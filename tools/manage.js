@@ -2,7 +2,7 @@
 //  - Tiêu chí tự đăng lên mục Nhà mẫu (bảng web_rules; trigger trong database tự bật web_published khi lưu căn)
 //  - Dung lượng gói Supabase miễn phí (database 500 MB, kho ảnh 1 GB) và xoá vĩnh viễn: ảnh thừa, nhật ký cũ, căn đã thuê
 import { sb, $, $$, esc, fmtDate, state, toast } from "./core.js";
-import { loadProps } from "./props.js";
+import { loadProps, thumbsFor } from "./props.js";
 
 const MB = (b) => (b / 1048576).toFixed(b < 10 * 1048576 ? 1 : 0) + " MB";
 const LIMIT = { db: 500 * 1048576, photos: 1024 * 1048576 };
@@ -40,7 +40,7 @@ async function loadUsage() {
     ]);
     if (error) throw error;
     // Ảnh thừa = file trong kho không thuộc căn nào (bỏ qua ảnh mới tải trong 24 giờ: có thể đang thêm căn chưa lưu)
-    const used = new Set(state.properties.flatMap((p) => p.photos || []));
+    const used = new Set(state.properties.flatMap((p) => [...(p.photos || []), ...Object.values(p.thumbs || {})])); // ảnh gốc + ảnh nhỏ
     const dayAgo = Date.now() - 864e5;
     orphans = (files || []).filter((f) => !used.has(f.name) && new Date(f.created_at).getTime() < dayAgo);
     oldLogs = count || 0;
@@ -88,7 +88,7 @@ async function delRented() {
   const nPhotos = ps.reduce((a, p) => a + (p.photos || []).length, 0);
   if (!confirm(`Xoá vĩnh viễn ${ps.length} căn và ${nPhotos} ảnh của chúng?\nTrang đề xuất đã gửi khách sẽ không còn hiện các căn này. Không khôi phục được.`)) return;
   try {
-    await removeFiles(ps.flatMap((p) => p.photos || []));
+    await removeFiles(ps.flatMap((p) => [...(p.photos || []), ...Object.values(p.thumbs || {})]));
     const { error } = await sb.from("properties").delete().in("id", ps.map((p) => p.id));
     if (error) throw error;
     toast(`Đã xoá vĩnh viễn ${ps.length} căn.`);
@@ -101,8 +101,26 @@ export function initManage() {
   box.addEventListener("toggle", () => { if (box.open) loadRules(); });
   $("#rule-form").addEventListener("submit", saveRules);
   $("#usage-load").addEventListener("click", loadUsage);
+  $("#thumbs-make").addEventListener("click", makeThumbs);
   $("#orphan-del").addEventListener("click", delOrphans);
   $("#oldlog-del").addEventListener("click", delOldLogs);
   $("#rented-all").addEventListener("click", () => $$("#rented-list input").forEach((x) => { x.checked = +x.dataset.days > 30; }));
   $("#rented-del").addEventListener("click", delRented);
+}
+
+// Căn do AI / MCP thêm có thể chưa có ảnh nhỏ → tạo bù cho tất cả (web tải nhanh hơn, tiết kiệm băng thông)
+async function makeThumbs() {
+  const btn = $("#thumbs-make");
+  const need = state.properties.filter((p) => (p.photos || []).some((x) => !(p.thumbs || {})[x] && !/^(https?:|data:)/.test(x)));
+  if (!need.length) { toast("Mọi căn đều đã có ảnh nhỏ."); return; }
+  btn.disabled = true;
+  let done = 0;
+  for (const p of need) {
+    btn.textContent = `Đang tạo… ${done + 1}/${need.length} căn`;
+    const thumbs = await thumbsFor(p.photos, p.thumbs || {}, p.id);
+    await sb.from("properties").update({ thumbs }).eq("id", p.id);
+    done++;
+  }
+  btn.disabled = false; btn.textContent = "Tạo ảnh nhỏ còn thiếu";
+  toast(`Đã tạo ảnh nhỏ cho ${done} căn.`); loadProps();
 }

@@ -51,6 +51,7 @@
       <button type="button" data-tab="tpl">Mẫu tin</button>
     </nav>
     <button class="btn btn-ghost sm" type="button" id="install-btn" hidden>⤓ Cài app</button>
+    <button class="btn btn-ghost sm icon-btn" type="button" id="palette-btn" aria-label="Tìm nhanh (Ctrl+K)" title="Tìm nhanh khách, căn, thao tác (Ctrl+K)">⌕</button>
     <button class="btn btn-ghost sm icon-btn" type="button" id="theme-btn" aria-label="Đổi giao diện sáng / tối" title="Đổi giao diện sáng / tối">◐</button>
     <button class="btn btn-ghost sm" type="button" id="ai-btn">Kết nối AI</button>
     <button class="btn btn-ghost sm" type="button" id="set-pass-btn">Mật khẩu</button>
@@ -126,7 +127,7 @@
 
         <h4>Dung lượng (gói Supabase miễn phí)</h4>
         <div class="usage" id="usage"><p class="muted">Bấm "Kiểm tra" để xem.</p></div>
-        <div class="row-actions"><button class="btn btn-ghost sm" type="button" id="usage-load">Kiểm tra dung lượng</button></div>
+        <div class="row-actions"><button class="btn btn-ghost sm" type="button" id="usage-load">Kiểm tra dung lượng</button><button class="btn btn-ghost sm" type="button" id="thumbs-make" title="Ảnh nhỏ 480px giúp web tải nhanh và tiết kiệm băng thông (căn do AI thêm có thể chưa có)">Tạo ảnh nhỏ còn thiếu</button></div>
         <div id="cleanup" hidden>
           <h4>Xoá vĩnh viễn để giải phóng chỗ</h4>
           <p class="muted">Không khôi phục được. Muốn giữ ảnh thì tải về máy hoặc Google Drive trước.</p>
@@ -438,7 +439,9 @@
         </div>
         <button class="btn btn-primary sm" type="button" id="web-toggle">Đăng lên web</button>
         <a class="btn btn-ghost sm" id="web-view" href="https://baryuu.com/#nha-mau" target="_blank" rel="noopener">Xem trên web ↗</a>
+        <button class="btn btn-ghost sm" type="button" id="web-copy" title="Link trang chi tiết căn trên baryuu.com, gửi khách qua Zalo/Messenger">Copy link web</button>
         <button class="btn btn-ghost sm" type="button" id="web-check" title="Mở lại link nguồn (Leopalace, SUUMO…) xem căn còn đăng không">Kiểm tra link nguồn</button>
+        <button class="btn btn-ghost sm" type="button" id="to-cost" title="So sánh chi phí vào nhà với căn khác ở tab Chi phí">Đưa sang tab Chi phí</button>
       </div>
     </div>
     <details class="paste" id="pp-box">

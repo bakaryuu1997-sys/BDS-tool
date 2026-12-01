@@ -150,7 +150,7 @@ function renderProps() {
   $("#prop-list").innerHTML = list.map((p) => {
     const n = matchesFor(p).length;
     return `<li class="card pcard${selected.has(p.id) ? " sel" : ""}">${selMode ? `<label class="pcard-check" title="Chọn căn này"><input type="checkbox" data-sel="${p.id}"${selected.has(p.id) ? " checked" : ""} aria-label="Chọn ${esc(p.title)}"></label>` : ""}<button type="button" data-id="${p.id}">
-      ${p.photos?.length ? `<img src="${esc(photoUrl(p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
+      ${p.photos?.length ? `<img src="${esc(photoUrl(p.thumbs?.[p.photos[0]] || p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
       <span class="pcard-body">
         <span class="card-top"><span class="card-name">${esc(p.title)}</span><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}</span>
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
@@ -173,7 +173,7 @@ const PB = ["foreigner_ok", "zero_initial", "furnished", "pet_ok", "available", 
 let editing = null; // { id, isNew, photos: [] }
 export function openProp(id) {
   const p = state.properties.find((x) => x.id === id);
-  editing = p ? { id: p.id, isNew: false, photos: [...(p.photos || [])], orig: [...(p.photos || [])], plan: p.plan_photo || "" } : { id: crypto.randomUUID(), isNew: true, photos: [], orig: [], plan: "" };
+  editing = p ? { id: p.id, isNew: false, photos: [...(p.photos || [])], orig: [...(p.photos || [])], plan: p.plan_photo || "", thumbs: { ...(p.thumbs || {}) } } : { id: crypto.randomUUID(), isNew: true, photos: [], orig: [], plan: "", thumbs: {} };
   const f = $("#prop-form");
   const d = p || { kind: "rent", foreigner_ok: true, available: true, confirmed_at: today(), shiki: 1, rei: 1 };
   PF.forEach((k) => { f.elements[k].value = d[k] ?? ""; });
@@ -211,7 +211,8 @@ function renderWebBar(p) {
   $$("#web-status button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.av === "1") === !!p.available)));
   $("#web-toggle").textContent = p.web_published ? "Ẩn khỏi web" : "🌐 Đăng lên web";
   $("#web-toggle").className = "btn sm " + (p.web_published ? "btn-ghost" : "btn-primary");
-  $("#web-view").hidden = !p.web_published;
+  $("#web-view").hidden = !p.web_published; $("#web-copy").hidden = !p.web_published;
+  $("#web-view").href = `https://baryuu.com/nha/?id=${p.id}`;
   $("#web-check").hidden = !p.source_url;
   // Vì sao căn này chưa tự đăng lên web: đọc đúng tiêu chí đang lưu trong web_rules (giống trigger trong database)
   const r = state.webRules || { enabled: true, need_zero: true, need_foreigner: true, need_photos: true, min_ad_months: 3 };
@@ -279,6 +280,29 @@ async function shrink(file) {
   const cv = Object.assign(document.createElement("canvas"), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
   cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
   return new Promise((r) => cv.toBlob(r, "image/webp", 0.82)); // vẽ lại → bỏ luôn thông tin GPS trong ảnh
+}
+// Ảnh nhỏ 480px (webp) cho web: { ảnh gốc: ảnh nhỏ }. Ảnh gốc ở kho Supabase → tải về, thu nhỏ bằng canvas, tải lên.
+export async function thumbsFor(photos, thumbs, propId, onProgress) {
+  const out = {};
+  const { data: { user } } = await sb.auth.getUser();
+  let n = 0;
+  for (const path of photos || []) {
+    if (thumbs?.[path]) { out[path] = thumbs[path]; continue; }
+    if (!user || /^(https?:|data:)/.test(path)) continue;
+    try {
+      onProgress?.(++n);
+      const blob = await (await fetch(photoUrl(path))).blob();
+      const im = await createImageBitmap(blob);
+      const s = Math.min(1, 480 / im.width);
+      const cv = Object.assign(document.createElement("canvas"), { width: Math.round(im.width * s), height: Math.round(im.height * s) });
+      cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+      const small = await new Promise((r) => cv.toBlob(r, "image/webp", 0.7));
+      const tp = `${user.id}/${propId}/${Date.now()}-t.webp`;
+      const { error } = await sb.storage.from("photos").upload(tp, small, { contentType: "image/webp", upsert: false });
+      if (!error) out[path] = tp;
+    } catch { /* thiếu ảnh nhỏ thì web dùng ảnh gốc */ }
+  }
+  return out;
 }
 // plan = true: ảnh sơ đồ 間取り (thay sơ đồ cũ, ảnh sơ đồ cũ vẫn giữ trong danh sách để bạn tự xoá nếu muốn)
 async function uploadPhotos(files, { plan = false } = {}) {
@@ -708,6 +732,8 @@ export function initProps() {
     setWeb(p, av ? { available: true, confirmed_at: today(), check_note: null } : { available: false, confirmed_at: today() },
       av ? "Đã chuyển lại Còn trống." : `"${p.title}" → Đã có người thuê.${p.web_published ? " Trên web hiện nhãn đã thuê, tự ẩn sau 14 ngày." : ""}`); }));
   $("#web-check").addEventListener("click", () => { const p = curProp(); if (p) checkNow(p); });
+  $("#web-copy").addEventListener("click", async () => { const p = curProp(); if (p) toast((await copyText(`https://baryuu.com/nha/?id=${p.id}`)) ? "Đã copy link căn trên web. Dán gửi khách qua Zalo/Messenger." : "Không copy được."); });
+  $("#to-cost").addEventListener("click", () => { const p = curProp(); if (!p) return; $("#prop-dlg").close(); state.addToCost?.(p); });
   $("#prop-still").addEventListener("click", async () => {
     const p = state.properties.find((x) => x.id === editing?.id); if (!p) return;
     if (await quickStatus(p, { confirmed_at: today() }, "Đã xác nhận hôm nay: căn vẫn còn trống.")) { $("#prop-form").elements.confirmed_at.value = today(); renderStaleBar(p); }
@@ -725,12 +751,18 @@ export function initProps() {
     ["shiki", "rei", "size_m2", "ad_months"].forEach((k) => { if (row[k] !== null) row[k] = parseFloat(row[k]); });
     if (!row.title) { $("#prop-err").textContent = "Cần tiêu đề (VD: 1K · 池袋駅 徒歩8分)."; f.elements.title.focus(); return; }
     if (row.kanri === null) row.kanri = 0;
+    // Ảnh nhỏ 480px cho web (thẻ căn, dải ảnh): tạo cho ảnh mới, bỏ ảnh nhỏ của ảnh đã xoá
+    const oldThumbs = { ...(editing.thumbs || {}) };
+    $("#prop-err").textContent = "";
+    row.thumbs = await thumbsFor(editing.photos, oldThumbs, editing.id, (n) => { $("#photo-status").textContent = `Đang tạo ảnh nhỏ cho web (${n})…`; });
     const wasOnWeb = !!state.properties.find((x) => x.id === editing.id)?.web_published;
     const { error } = editing.isNew ? await sb.from("properties").insert(row) : await sb.from("properties").update(row).eq("id", editing.id);
     if (error) { $("#prop-err").textContent = "Lưu không được: " + error.message; return; }
-    // Ảnh đã bấm ✕ bỏ khỏi căn → xoá hẳn file trong kho để không tốn dung lượng
+    editing.thumbs = row.thumbs; $("#photo-status").textContent = "";
+    // Ảnh đã bấm ✕ bỏ khỏi căn → xoá hẳn file (cả ảnh nhỏ) trong kho để không tốn dung lượng
     const removed = (editing.orig || []).filter((x) => !editing.photos.includes(x) && !/^(https?:|data:)/.test(x));
-    if (removed.length) await sb.storage.from("photos").remove(removed);
+    const removedThumbs = Object.entries(oldThumbs).filter(([k]) => !editing.photos.includes(k)).map(([, v]) => v);
+    if (removed.length || removedThumbs.length) await sb.storage.from("photos").remove([...removed, ...removedThumbs]);
     editing.orig = [...editing.photos];
     await loadProps();
     const saved = state.properties.find((x) => x.id === editing.id);
@@ -739,11 +771,20 @@ export function initProps() {
   });
   $("#prop-del").addEventListener("click", async () => {
     const p = state.properties.find((x) => x.id === editing.id);
-    if (!p || !confirm(`Xoá hẳn căn "${p.title}"? Không khôi phục được.\n(Căn đã có người thuê thì chỉ cần bỏ tích "Còn trống".)`)) return;
+    if (!p || !confirm(`Xoá căn "${p.title}"?\n(Căn đã có người thuê thì chỉ cần bấm "Đã có người thuê".)`)) return;
     const { error } = await sb.from("properties").delete().eq("id", p.id);
     if (error) { $("#prop-err").textContent = error.message; return; }
-    if (p.photos?.length) await sb.storage.from("photos").remove(p.photos);
-    $("#prop-dlg").close(); toast("Đã xoá căn."); loadProps();
+    $("#prop-dlg").close(); loadProps();
+    // Có 8 giây để hoàn tác; hết giờ mới xoá hẳn ảnh trong kho
+    let undone = false;
+    const files = [...(p.photos || []), ...Object.values(p.thumbs || {})].filter((x) => !/^(https?:|data:)/.test(x));
+    setTimeout(() => { if (!undone && files.length) sb.storage.from("photos").remove(files); }, 8000);
+    toast(`Đã xoá căn "${p.title}".`, { label: "Hoàn tác", run: async () => {
+      undone = true;
+      const { user_id, ...back } = p; // user_id do Supabase tự điền
+      const { error: e2 } = await sb.from("properties").insert(back);
+      toast(e2 ? "Không hoàn tác được: " + e2.message : `Đã khôi phục "${p.title}".`); loadProps();
+    } });
   });
   $$("#content-tabs button").forEach((b) => b.addEventListener("click", () => { const p = state.properties.find((x) => x.id === editing.id); if (p) renderContent(p, b.dataset.t); }));
   $("#content-copy").addEventListener("click", async () => toast((await copyText($("#content-out").value)) ? "Đã copy." : "Không copy được."));

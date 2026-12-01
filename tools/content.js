@@ -92,7 +92,9 @@ export function parseListing(t) {
   if (built && +built[1] >= 1950 && +built[1] <= new Date().getFullYear() + 1) out.built_year = +built[1];
   else if (age) out.built_year = new Date().getFullYear() - +age[1];
   else if (/新築/.test(text)) out.built_year = new Date().getFullYear();
-  const fl = text.match(/(\d{1,2})\s*階\s*(?:\/|／)?\s*(?:地上)?\s*(\d{1,2})?\s*階?建?/);
+  // Tầng của phòng / số tầng toà nhà: "所在階/階数 2/3" (Leopalace), "3階/10階建", "所在階 3階". Chỉ có "2階建て" (số tầng toà nhà) thì bỏ qua.
+  const fl = text.match(/所在階\s*\/\s*階数[\s:：|]*(\d{1,2})\s*[\/／]\s*(\d{1,2})/) || text.match(/(\d{1,2})\s*階\s*[\/／]\s*(?:地上)?\s*(\d{1,2})\s*階建/)
+    || text.match(/所在階[\s:：|]*(\d{1,2})\s*階?()/) || text.match(/(?<!\d)(\d{1,2})\s*階(?!建|部分|以上|以下)()/);
   if (fl) out.floor = fl[2] ? `${fl[1]}F/${fl[2]}F` : `${fl[1]}F`;
   const addr = text.match(/(?:所在地|住所)[\s:：]*([^\n]+)/) || text.match(/((?:東京都|神奈川県|埼玉県|千葉県|大阪府|愛知県|[^\s]{2,3}県)[^\s\n]{3,30})/);
   if (addr) out.address = addr[1].trim().slice(0, 80);

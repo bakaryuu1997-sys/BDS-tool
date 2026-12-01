@@ -586,3 +586,18 @@ span.label { display: block; font-size: var(--t-xs); font-weight: 600; color: va
 .pf-count { margin: 0; }
 .pf-count b { color: var(--c-ink); }
 .link-btn { border: 0; background: none; padding: 0; color: var(--c-gold); text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* Ctrl+K tìm nhanh */
+dialog.palette { width: min(38rem, calc(100vw - 2rem)); margin-top: 12vh; padding: 0; border: 1px solid var(--c-rule); border-radius: 14px; background: var(--c-card); color: var(--c-ink); box-shadow: 0 20px 60px rgb(0 0 0 / .35); }
+dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
+.palette input { width: 100%; border: 0; border-bottom: 1px solid var(--c-rule); border-radius: 14px 14px 0 0; padding: 1rem 1.1rem; font-size: 1.05rem; background: transparent; }
+.palette input:focus { outline: none; }
+.palette ul { list-style: none; margin: 0; padding: 6px; max-height: 55vh; overflow: auto; }
+.palette li { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+.palette li[aria-selected="true"] { background: var(--c-soft-2); }
+.pal-ic { width: 1.6rem; text-align: center; }
+.pal-t { display: grid; min-width: 0; }
+.pal-t b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-t small { color: var(--c-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-none { color: var(--c-ink-3); cursor: default; }
+.pal-hint { margin: 0; padding: 8px 12px; border-top: 1px solid var(--c-rule); font-size: var(--t-xs); color: var(--c-ink-3); }

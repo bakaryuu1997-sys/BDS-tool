@@ -591,6 +591,16 @@
   if (!L) return;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const img = (path) => (/^https?:/.test(path) ? path : `${SB}/storage/v1/object/public/photos/${path}`);
+  const tImg = (p, path) => img((p.thumbs || {})[path] || path); // ảnh nhỏ 480px nếu có (tải nhanh, tiết kiệm băng thông)
+  const XL = {
+    vi: { new: "Mới", save: "Lưu căn này", detail: "Xem chi tiết", favs: (n) => `♥ Đã lưu (${n})` },
+    en: { new: "New", save: "Save this home", detail: "View details", favs: (n) => `♥ Saved (${n})` },
+    ja: { new: "新着", save: "お気に入り", detail: "詳細を見る", favs: (n) => `♥ お気に入り (${n})` },
+  }[LANG];
+  // Căn đã lưu (♡): chỉ lưu trong trình duyệt của khách
+  const favs = new Set((() => { try { return JSON.parse(localStorage.getItem("bds-fav") || "[]"); } catch { return []; } })());
+  const saveFavs = () => { try { localStorage.setItem("bds-fav", JSON.stringify([...favs])); } catch { /* chế độ riêng tư */ } };
+  const detailUrl = (p) => `/nha/?id=${encodeURIComponent(p.id)}${LANG === "vi" ? "" : "&lang=" + LANG}`;
   // Ước tính giống BDS Tools: cọc + lễ + môi giới 1.1 tháng + tháng đầu + bảo lãnh 50% + bảo hiểm/khoá 40.000
   const cost = (p) => {
     const r = +p.rent || 0, m = r + (+p.kanri || 0);
@@ -625,7 +635,7 @@
       <div class="gal-main"><img alt="" decoding="async">
         ${list.length > 1 ? `<button type="button" class="gal-nav prev" data-gal="-1" aria-label="${esc(GL.prev)}">‹</button><button type="button" class="gal-nav next" data-gal="1" aria-label="${esc(GL.next)}">›</button>` : ""}
         <span class="gal-count"></span></div>
-      ${list.length > 1 ? `<div class="gal-thumbs">${list.map((x, j) => `<button type="button" data-gi="${j}" aria-label="${j + 1}"><img src="${esc(img(x.path))}" alt="" loading="lazy" decoding="async"></button>`).join("")}</div>` : ""}
+      ${list.length > 1 ? `<div class="gal-thumbs">${list.map((x, j) => `<button type="button" data-gi="${j}" aria-label="${j + 1}"><img src="${esc(tImg(p, x.path))}" alt="" loading="lazy" decoding="async"></button>`).join("")}</div>` : ""}
     </div>`);
     dlg.classList.add("is-gallery");
     showGal(start);
@@ -675,7 +685,8 @@
   const FEAT = { zero: (p) => p.zero_initial, noshiki: (p) => !+p.shiki, norei: (p) => !+p.rei, furn: (p) => p.furnished || p.kind === "leo", foreign: (p) => p.foreigner_ok, pet: (p) => p.pet_ok };
   const PRICES = [["5", 50000], ["6", 60000], ["7", 70000], ["8", 80000], ["10", 100000], ["10+", Infinity]];
   const pass = (p) => {
-    if (F.kind !== "all" && !(F.kind === "leo" ? isLeo(p) : F.kind === "rent" ? p.kind === "rent" && !p.furnished : p.kind === F.kind)) return false;
+    if (F.kind === "fav") { if (!favs.has(p.id)) return false; }
+    else if (F.kind !== "all" && !(F.kind === "leo" ? isLeo(p) : F.kind === "rent" ? p.kind === "rent" && !p.furnished : p.kind === F.kind)) return false;
     if (F.pref && prefOf(p) !== F.pref) return false;
     if (F.city && cityOf(p) !== F.city) return false;
     if (F.price) { const m = monthly(p); if (F.price === "10+" ? m < 100000 : m > +F.price * 10000) return false; }
@@ -690,11 +701,12 @@
   const sel = (key, label, opts) => `<label class="lst-sel"><span>${esc(label)}</span><select data-f="${key}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(F[key]) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
   function renderFilter() {
     const has = (k) => all.some((p) => (k === "leo" ? isLeo(p) : k === "rent" ? p.kind === "rent" && !p.furnished : p.kind === k));
-    const kinds = ["all", "rent", "leo", "buy"].filter((k) => k === "all" || has(k));
+    const nFav = all.filter((p) => favs.has(p.id)).length;
+    const kinds = ["all", "rent", "leo", "buy"].filter((k) => k === "all" || has(k)).concat(nFav || F.kind === "fav" ? ["fav"] : []);
     const prefs = [...new Set(all.map(prefOf).filter(Boolean))];
     const cities = F.pref ? [...new Set(all.filter((p) => prefOf(p) === F.pref).map(cityOf).filter(Boolean))] : [];
     const n = all.filter(pass).length, active = F.kind !== "all" || F.pref || F.price || F.lay || F.walk || F.feats.size;
-    fbox.innerHTML = `<div class="lst-kinds">${kinds.map((k) => `<button type="button" data-fk="${k}" aria-pressed="${k === F.kind}">${esc(L.f[k])}</button>`).join("")}</div>
+    fbox.innerHTML = `<div class="lst-kinds">${kinds.map((k) => `<button type="button" data-fk="${k}" aria-pressed="${k === F.kind}">${esc(k === "fav" ? XL.favs(nFav) : L.f[k])}</button>`).join("")}</div>
       <div class="lst-sels">
         ${sel("pref", FL.area, [["", FL.allArea], ...prefs.map((x) => [x, PREF[x] || x])])}
         ${cities.length > 1 ? sel("city", FL.city, [["", FL.allCity], ...cities.map((x) => [x, x])]) : ""}
@@ -739,14 +751,17 @@
       const price = p.kind === "buy" ? `${L.buy} ${L.money(+p.price || 0)}` : `${L.money(+p.rent || 0)}<small>${L.per}</small>`;
       const tags = [p.zero_initial && L.zero, p.furnished && L.furn, p.foreigner_ok && L.foreign, p.pet_ok && L.pet].filter(Boolean);
       const hl = LANG === "vi" ? String(p.highlights || "").split(/\n+/).map((s) => s.replace(/^[-•・*\s]+/, "").trim()).filter(Boolean).slice(0, 2) : [];
+      const isNew = p.created_at && Date.now() - new Date(p.created_at) < 3 * 864e5;
       return `<li class="lst${p.available ? "" : " gone"}">
         <button type="button" class="lst-photo" data-photos="${i}" aria-label="${esc(L.photos(all))}">
-          ${cover ? `<img src="${esc(img(cover))}" alt="${esc(nameOf(p))}" loading="lazy" decoding="async">` : `<span class="lst-ph">${esc(p.layout || "")}</span>`}
+          ${cover ? `<img src="${esc(tImg(p, cover))}" alt="${esc(nameOf(p))}" loading="lazy" decoding="async">` : `<span class="lst-ph">${esc(p.layout || "")}</span>`}
           <span class="lst-badge${p.available ? "" : " off"}">${p.available ? L.avail : L.rented}</span>${isLeo(p) ? `<span class="lst-badge leo">${esc(L.leoTag)}</span>` : ""}
+          ${isNew && p.available ? `<span class="lst-badge new">${esc(XL.new)}</span>` : ""}
           ${all > 1 ? `<span class="lst-count">${esc(L.photos(all))}</span>` : ""}
         </button>
         <div class="lst-body">
-          <h3>${esc(nameOf(p))}</h3>
+          <div class="lst-title"><h3><a href="${esc(detailUrl(p))}">${esc(nameOf(p))}</a></h3>
+            <button type="button" class="lst-fav" data-fav="${esc(p.id)}" aria-pressed="${favs.has(p.id)}" aria-label="${esc(XL.save)}" title="${esc(XL.save)}">${favs.has(p.id) ? "♥" : "♡"}</button></div>
           <p class="lst-price">${price}</p>
           ${p.kind !== "buy" && +p.kanri ? `<p class="lst-sub">${esc(L.fee(+p.kanri))}</p>` : ""}
           ${p.kind !== "buy" && p.rent ? `<p class="lst-sub">${esc(L.movein(cost(p)))}</p>` : ""}
@@ -758,11 +773,17 @@
             ${p.area ? `<button type="button" class="btn lst-map" data-map="${i}">📍 ${esc(L.map)}</button>` : ""}
             <a class="btn btn-gold" href="#lien-he" data-ask="${i}">${esc(p.available ? L.ask : L.similar)}</a>
           </div>
+          <a class="lst-more-link" href="${esc(detailUrl(p))}">${esc(XL.detail)} →</a>
         </div></li>`;
     }).join("");
   }
   grid.addEventListener("click", (e) => {
-    const m = e.target.closest("[data-map]"), ph = e.target.closest("[data-photos]"), ask = e.target.closest("[data-ask]");
+    const m = e.target.closest("[data-map]"), ph = e.target.closest("[data-photos]"), ask = e.target.closest("[data-ask]"), fv = e.target.closest("[data-fav]");
+    if (fv) {
+      const id = fv.dataset.fav; favs.has(id) ? favs.delete(id) : favs.add(id); saveFavs();
+      fv.setAttribute("aria-pressed", String(favs.has(id))); fv.textContent = favs.has(id) ? "♥" : "♡";
+      renderFilter(); return;
+    }
     if (m) {
       const p = items[+m.dataset.map], q = encodeURIComponent(p.area);
       open(`${nameOf(p)} · ${p.area}`, `<iframe class="lst-iframe" title="${esc(L.map)}" src="https://maps.google.com/maps?q=${q}&z=15&hl=${LANG}&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
@@ -775,7 +796,7 @@
       set("c-need", { rent: "rent", leo: "leo", buy: "buy", stay: "stay" }[p.kind] || "rent");
       set("c-area", p.station ? `${p.station.replace(/駅$/, "")}駅` : p.area);
       if (p.kind === "buy" ? p.price : p.rent) set("c-budget", p.kind === "buy" ? L.money(+p.price) : `${L.money(+p.rent + (+p.kanri || 0))}${L.per}`);
-      set("c-note", (p.available ? L.askMsg : L.similarMsg)(`${nameOf(p)}${p.area ? `, ${p.area}` : ""}${p.kind === "buy" ? (p.price ? `, ${L.money(+p.price)}` : "") : p.rent ? `, ${L.money(+p.rent)}${L.per}` : ""}`));
+      set("c-note", (p.available ? L.askMsg : L.similarMsg)(`${nameOf(p)}${p.area ? `, ${p.area}` : ""}${p.kind === "buy" ? (p.price ? `, ${L.money(+p.price)}` : "") : p.rent ? `, ${L.money(+p.rent)}${L.per}` : ""}`) + `\n${location.origin}${detailUrl(p)}`); // link căn → Long biết khách hỏi căn nào (lưu trong ghi chú khách)
       f?.dispatchEvent(new Event("input"));
       setTimeout(() => document.getElementById("c-contact")?.focus({ preventScroll: true }), 600);
     }

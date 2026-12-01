@@ -133,6 +133,23 @@ server.registerTool("save_property", {
   const row = { kind: "rent", available: true, foreigner_ok: true, kanri: 0, photos: [], ...v };
   return ok(propSummary((await ins("properties", row))[0]), "Đã thêm căn.");
 });
+server.registerTool("publish_web", {
+  title: "Đưa căn lên / ẩn khỏi baryuu.com",
+  description: "publish=true: đưa căn lên mục Nhà mẫu (chỉ căn còn trống, không trùng link nguồn với căn đã có trên web). publish=false: ẩn khỏi web (không tự đăng lại). Dùng ids hoặc all_available=true. CHỈ làm khi Long yêu cầu. Web chỉ hiện căn có ảnh và xác nhận còn trống trong 7 ngày.",
+  inputSchema: { ids: z.array(z.string()).optional(), all_available: z.boolean().optional(), publish: z.boolean() },
+}, async ({ ids, all_available, publish }) => {
+  const rows = await sel("properties", { select: "id,title,available,web_published,source_url,ad_allowed", limit: 1000 });
+  const pick = all_available ? rows.filter((p) => p.available) : rows.filter((p) => (ids || []).includes(p.id));
+  let targets;
+  if (publish) {
+    const onWeb = new Set(rows.filter((p) => p.web_published && p.source_url).map((p) => p.source_url));
+    targets = pick.filter((p) => { if (!p.available || p.web_published || (p.source_url && onWeb.has(p.source_url))) return false; if (p.source_url) onWeb.add(p.source_url); return true; });
+  } else targets = pick.filter((p) => p.web_published);
+  for (const p of targets) await upd("properties", p.id, publish ? { web_published: true, web_optout: false } : { web_published: false, web_optout: true, web_auto: false });
+  const noAd = publish ? targets.filter((p) => !p.ad_allowed).length : 0;
+  return ok({ changed: targets.length, titles: targets.map((p) => p.title), not_ad_allowed: noAd },
+    `${publish ? "Đã đưa lên web" : "Đã ẩn khỏi web"} ${targets.length} căn.${noAd ? ` ⚠ ${noAd} căn chưa có 広告転載可.` : ""}`);
+});
 server.registerTool("set_property_status", {
   title: "Xác nhận còn trống / Đã cho thuê",
   description: "still_available: xác nhận hôm nay căn vẫn còn trống. rented: chuyển sang Đã có người thuê (trang đề xuất và baryuu.com hiện nhãn đã thuê, web tự ẩn sau 14 ngày).",
