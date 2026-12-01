@@ -1,0 +1,104 @@
+// Edge function "proposal": phục vụ trang đề xuất nhà công khai app.baryuu.com/p/<slug>.
+// GET  ?s=<slug>                       → dữ liệu trang (chỉ các căn trong đề xuất, không lộ thông tin khách)
+// POST { s, action: "view" | "want_view", property_id } → ghi nhận; "want_view" gửi email báo cho Long (nếu có RESEND_API_KEY)
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+// Email công việc nhận báo khách mới. Người gửi: NOTIFY_FROM (VD "BDS Tools <thongbao@baryuu.com>" sau khi xác minh baryuu.com trong Resend).
+// Chưa xác minh tên miền thì Resend chỉ gửi được tới đúng email đăng ký tài khoản Resend.
+const OWNER_EMAIL = Deno.env.get("NOTIFY_EMAIL") || "longhomejp124@gmail.com";
+const FROM = Deno.env.get("NOTIFY_FROM") || "BDS Tools <thongbao@baryuu.com>"; // baryuu.com đã xác minh trong Resend (DNS trên Cloudflare)
+const APP_URL = "https://app.baryuu.com";
+const ALLOWED = ["https://app.baryuu.com", "https://bds-tools-ecru.vercel.app", "http://localhost:5501"];
+
+const cors = (o: string | null) => ({
+  "Access-Control-Allow-Origin": o && ALLOWED.includes(o) ? o : ALLOWED[0],
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "content-type, apikey, authorization, x-client-info",
+  "Vary": "Origin",
+});
+const json = (b: unknown, s: number, o: string | null) =>
+  new Response(JSON.stringify(b), { status: s, headers: { ...cors(o), "Content-Type": "application/json", "Cache-Control": "no-store" } });
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+const slugOk = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{10}$/.test(s);
+
+const PUBLIC_FIELDS = "id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,furnished,pet_ok,photos,hazard_url,confirmed_at,available";
+
+Deno.serve(async (req) => {
+  const o = req.headers.get("origin");
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors(o) });
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const sb = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+
+  const load = async (slug: string) => {
+    const { data } = await sb.from("proposals").select("id,user_id,client_id,title,message,lang,items,active,expires_at,created_at").eq("slug", slug).maybeSingle();
+    if (!data || !data.active || new Date(data.expires_at) < new Date()) return null;
+    return data;
+  };
+
+  if (req.method === "GET") {
+    const slug = new URL(req.url).searchParams.get("s");
+    if (!slugOk(slug)) return json({ ok: false, error: "slug" }, 400, o);
+    const p = await load(slug);
+    if (!p) return json({ ok: false, error: "notfound" }, 404, o);
+    const items = (Array.isArray(p.items) ? p.items : []) as { property_id: string; note?: string }[];
+    const ids = items.map((i) => i.property_id).filter(Boolean);
+    const { data: props } = ids.length ? await sb.from("properties").select(PUBLIC_FIELDS).in("id", ids) : { data: [] };
+    const byId = new Map((props || []).map((x: Record<string, unknown>) => [x.id as string, x]));
+    const out = items.map((i) => {
+      const pr = byId.get(i.property_id) as Record<string, unknown> | undefined;
+      if (!pr) return null;
+      return { ...pr, note: i.note || "", photos: ((pr.photos as string[]) || []).map((path) => `${url}/storage/v1/object/public/photos/${path}`) };
+    }).filter(Boolean);
+    return json({ ok: true, title: p.title, message: p.message, lang: p.lang, created_at: p.created_at, expires_at: p.expires_at, items: out }, 200, o);
+  }
+
+  if (req.method !== "POST") return json({ ok: false }, 405, o);
+  if (!o || !ALLOWED.includes(o)) return json({ ok: false, error: "origin" }, 403, o);
+  let b: Record<string, unknown>;
+  try { b = await req.json(); } catch { return json({ ok: false }, 400, o); }
+  if (!slugOk(b.s) || !["view", "want_view"].includes(String(b.action))) return json({ ok: false }, 400, o);
+  const p = await load(b.s);
+  if (!p) return json({ ok: false, error: "notfound" }, 404, o);
+
+  const items = (Array.isArray(p.items) ? p.items : []) as { property_id: string }[];
+  const propId = typeof b.property_id === "string" && items.some((i) => i.property_id === b.property_id) ? b.property_id : null;
+  if (b.action === "want_view" && !propId) return json({ ok: false }, 400, o);
+
+  // Chống bấm lặp: cùng hành động cùng căn trong 10 phút thì bỏ qua
+  const since = new Date(Date.now() - 10 * 60_000).toISOString();
+  let q = sb.from("proposal_events").select("id", { count: "exact", head: true }).eq("proposal_id", p.id).eq("action", b.action).gte("created_at", since);
+  q = propId ? q.eq("property_id", propId) : q.is("property_id", null);
+  const { count } = await q;
+  if ((count ?? 0) > 0) return json({ ok: true, dup: true }, 200, o);
+
+  await sb.from("proposal_events").insert({ user_id: p.user_id, proposal_id: p.id, property_id: propId, action: b.action });
+
+  if (b.action === "want_view" && propId) {
+    const [{ data: prop }, { data: client }] = await Promise.all([
+      sb.from("properties").select("title,station,rent").eq("id", propId).single(),
+      sb.from("clients").select("id,name,contact,stage").eq("id", p.client_id).single(),
+    ]);
+    if (client) {
+      const upd: Record<string, unknown> = { next_action: `Khách muốn đi xem: ${prop?.title ?? ""}`.slice(0, 200), next_action_at: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) };
+      if (["new", "proposed"].includes(client.stage)) upd.stage = "viewing";
+      await sb.from("clients").update(upd).eq("id", client.id);
+    }
+    const key = Deno.env.get("RESEND_API_KEY");
+    if (key && client) {
+      const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5">
+        <h2 style="margin:0 0 8px">${esc(client.name)} muốn đi xem nhà</h2>
+        <p>Căn: <b>${esc(prop?.title ?? "")}</b>${prop?.station ? " · " + esc(prop.station) : ""}</p>
+        <p>Liên hệ khách: <b>${esc(client.contact ?? "")}</b></p>
+        <p><a href="${APP_URL}/#c=${client.id}" style="background:#161c38;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Mở thẻ khách</a></p>
+        <p style="color:#889;font-size:13px">Gọi hoặc nhắn ngay để hẹn lịch 内見.</p></div>`;
+      try {
+        const r = await fetch("https://api.resend.com/emails", {
+          method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ from: FROM, to: [OWNER_EMAIL], subject: `[Muốn đi xem] ${client.name} · ${prop?.title ?? ""}`, html }),
+        });
+        if (!r.ok) console.error("resend", r.status, await r.text());
+      } catch (e) { console.error("resend", e); }
+    }
+  }
+  return json({ ok: true }, 200, o);
+});

@@ -1,0 +1,757 @@
+// Tab "Nhà": lưu căn, đọc text REINS/ATBB, tạo bài đăng (không dùng AI), ảnh thẻ,
+// ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
+import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, state, toast, copyText, downloadCsv } from "./core.js";
+import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing } from "./content.js";
+import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
+export { stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing };
+const KIND = { rent: "Thuê", leo: "Nhà Leo (có đồ)", buy: "Bán", stay: "Homestay" };
+
+/* ═════════ Ga: chữ La-tinh ↔ chữ Nhật (để ghép khu vực khách viết tiếng Việt) ═════════ */
+const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/[\s\-_.,、・]/g, "");
+function areaTokens(area) {
+  const raw = String(area || "").toLowerCase().replace(/gần|gan|ga|khu|vực|vuc|station|駅|周辺|tuyến|tuyen|line|quanh|near/g, " ");
+  return raw.split(/[\s,、/／;・]+/).map((t) => t.trim()).filter((t) => t.length >= 2).flatMap((t) => { const n = norm(t); return STATIONS[n] ? [n, STATIONS[n]] : [n]; });
+}
+
+/* ═════════ Ghép căn ↔ khách ═════════ */
+function budgetYen(b) {
+  if (!b) return null;
+  const s = String(b).replace(/,/g, "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+  if (!nums.length) return null;
+  const v = Math.max(...nums);
+  return /man|万|vạn|van/i.test(s) || v < 1000 ? v * 10000 : v;
+}
+export function matchScore(c, p) {
+  const reasons = []; let score = 0;
+  const kindOk = c.need === "buy" ? p.kind === "buy" : c.need === "stay" ? p.kind === "stay" : ["rent", "leo"].includes(p.kind);
+  if (!kindOk) return null;
+  if (c.need === "leo") { if (p.furnished || p.kind === "leo") { score += 2; reasons.push("Có sẵn đồ"); } else { score -= 2; reasons.push("Không có đồ"); } }
+  if (p.foreigner_ok === false) { score -= 5; reasons.push("Không nhận người nước ngoài"); }
+  const budget = budgetYen(c.budget), monthly = (+p.rent || 0) + (+p.kanri || 0);
+  if (c.need !== "buy" && budget && monthly) {
+    if (monthly <= budget) { score += 3; reasons.push("Trong ngân sách"); }
+    else if (monthly <= budget * 1.1) { score += 1; reasons.push("Hơi vượt ngân sách"); }
+    else { score -= 3; reasons.push(`Vượt ngân sách (${man(monthly)})`); }
+  }
+  const toks = areaTokens(c.area);
+  if (toks.length) {
+    const hay = norm([p.station, p.address, p.title].join(" ")) + " " + [p.station, p.address, p.title].join(" ");
+    if (toks.some((t) => hay.includes(t))) { score += 3; reasons.push("Đúng khu vực"); }
+  }
+  const rooms = parseInt(p.layout, 10) || 1, ppl = +c.people || 0;
+  if (ppl >= 3 && rooms < 2) { score -= 2; reasons.push("Hơi chật cho " + ppl + " người"); }
+  else if (ppl === 2 && rooms === 1 && /^1[RK]$/.test(p.layout || "") && (+p.size_m2 || 0) < 25) { score -= 1; reasons.push("Hơi chật cho 2 người"); }
+  if (p.zero_initial) { score += 1; reasons.push("0 円 đầu vào"); }
+  return { score, reasons };
+}
+const ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
+export const matchesFor = (p) => state.clients.filter((c) => ACTIVE.includes(c.stage)).map((c) => ({ c, m: matchScore(c, p) })).filter((x) => x.m && x.m.score >= 2).sort((a, b) => b.m.score - a.m.score);
+
+/* ═════════ Tab Nhà ═════════ */
+/* Tin cũ = căn "còn trống" nhưng quá STALE_DAYS ngày chưa xác nhận lại với 管理会社 → rủi ro おとり広告. */
+export const staleProps = () => state.properties.filter(isStale).map((p) => ({ p, days: ageDays(p) })).sort((a, b) => b.days - a.days);
+let propFilter = "available", propKind = "";
+// Nhà Leo = loại "Nhà Leo" hoặc căn thuê có sẵn đồ; nhà thường = căn thuê không có đồ
+export const isLeo = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
+const kindOk = (p) => !propKind || (propKind === "web" ? p.web_published : propKind === "rent" ? p.kind === "rent" && !p.furnished : propKind === "leo" ? isLeo(p) : p.kind === propKind);
+export async function loadProps() {
+  const { data, error } = await sb.from("properties").select("*").order("updated_at", { ascending: false });
+  if (error) { toast("Không tải được danh sách nhà: " + error.message); return; }
+  state.properties = data; renderProps(); state.onPropsChanged?.();
+}
+// Bấm "Vẫn còn trống" (xác nhận hôm nay) hoặc "Đã cho thuê"
+async function quickStatus(p, patch, msg) {
+  const { error } = await sb.from("properties").update(patch).eq("id", p.id);
+  if (error) { toast("Lưu không được: " + error.message); return false; }
+  Object.assign(p, patch); toast(msg); renderProps(); state.onPropsChanged?.();
+  return true;
+}
+/* ─── Chọn nhiều căn → đưa lên / ẩn khỏi baryuu.com một lần ─── */
+let selMode = false, shownIds = [];
+const selected = new Set();
+function toggleSel(id) { selected.has(id) ? selected.delete(id) : selected.add(id); renderProps(); }
+function renderSelBar() {
+  $("#sel-toggle").textContent = selMode ? "✕ Thoát chọn" : "☑ Chọn nhiều";
+  $("#sel-bar").hidden = !selMode;
+  if (!selMode) return;
+  const ps = state.properties.filter((p) => selected.has(p.id));
+  const toPub = webTargets(ps);
+  $("#sel-count").textContent = `Đã chọn ${ps.length} căn` + (ps.length ? ` · ${toPub.length} căn sẽ lên web` : "");
+  $("#sel-pub").disabled = !toPub.length;
+  $("#sel-hide").disabled = !ps.some((p) => p.web_published);
+}
+// Căn sẽ được đưa lên web: còn trống, chưa có trên web, không trùng (cùng link nguồn với căn đã có / đã chọn thì chỉ lấy 1)
+function webTargets(ps) {
+  const onWeb = new Set(state.properties.filter((p) => p.web_published && p.source_url).map((p) => p.source_url));
+  const out = [];
+  for (const p of ps) {
+    if (!p.available || p.web_published) continue;
+    if (p.source_url && onWeb.has(p.source_url)) continue;
+    if (p.source_url) onWeb.add(p.source_url);
+    out.push(p);
+  }
+  return out;
+}
+async function bulkWeb(publish) {
+  const ps = state.properties.filter((p) => selected.has(p.id));
+  const targets = publish ? webTargets(ps) : ps.filter((p) => p.web_published);
+  if (!targets.length) return;
+  const noAd = targets.filter((p) => !p.ad_allowed).length;
+  if (publish && noAd && !confirm(`${noAd}/${targets.length} căn chưa tích 広告転載可 (管理会社 cho phép quảng cáo). Vẫn đưa tất cả lên web?`)) return;
+  const stale = publish ? targets.filter(isStale).length : 0;
+  const patch = publish ? { web_published: true, web_optout: false } : { web_published: false, web_optout: true, web_auto: false };
+  const { error } = await sb.from("properties").update(patch).in("id", targets.map((p) => p.id));
+  if (error) { toast("Không lưu được: " + error.message); return; }
+  toast(publish ? `Đã đưa ${targets.length} căn lên baryuu.com.${stale ? ` ${stale} căn quá 7 ngày chưa xác nhận nên web chưa hiện, bấm "Vẫn còn trống" sau khi kiểm tra.` : ""}` : `Đã ẩn ${targets.length} căn khỏi web.`);
+  selected.clear(); selMode = false; await loadProps();
+}
+
+/* ─── Bộ lọc kiểu app tìm nhà: khu vực, giá, sơ đồ, đi bộ, tiện ích, sắp xếp ─── */
+const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", sort: "new", feats: new Set() };
+const prefOf = (p) => (String(p.address || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/) || [])[1] || "";
+const cityOf = (p) => (String(p.address || "").match(/^(?:東京都|北海道|(?:大阪|京都)府|.{2,3}県)(.+?[市区町村])/) || [])[1] || "";
+const monthlyOf = (p) => (p.kind === "buy" ? +p.price || 0 : (+p.rent || 0) + (+p.kanri || 0));
+const layOf = (p) => { const l = String(p.layout || "").toUpperCase(); return (parseInt(l, 10) || 1) >= 2 ? "2" : /LDK|DK/.test(l) ? "1dk" : "1k"; };
+const PREF_VI = { "東京都": "Tokyo", "神奈川県": "Kanagawa", "埼玉県": "Saitama", "千葉県": "Chiba", "大阪府": "Osaka", "愛知県": "Aichi", "福岡県": "Fukuoka" };
+const FEATS = { zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["Nhận người nước ngoài", (p) => p.foreigner_ok],
+  adok: ["広告転載可", (p) => p.ad_allowed], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
+const SORTS = { new: ["Mới cập nhật", (a, b) => String(b.updated_at).localeCompare(String(a.updated_at))], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
+  dear: ["Giá cao → thấp", (a, b) => monthlyOf(b) - monthlyOf(a)], near: ["Gần ga nhất", (a, b) => (a.walk_min || 99) - (b.walk_min || 99)],
+  ad: ["AD cao nhất", (a, b) => (+b.ad_months || 0) - (+a.ad_months || 0)], big: ["Rộng nhất", (a, b) => (+b.size_m2 || 0) - (+a.size_m2 || 0)] };
+const pass2 = (p) => (!PF2.pref || prefOf(p) === PF2.pref) && (!PF2.city || cityOf(p) === PF2.city)
+  && (!PF2.price || (PF2.price === "10+" ? monthlyOf(p) >= 100000 : monthlyOf(p) <= +PF2.price * 10000))
+  && (!PF2.lay || layOf(p) === PF2.lay) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))
+  && [...PF2.feats].every((k) => FEATS[k][1](p));
+function renderFilters2(n) {
+  const box = $("#prop-filters"); if (!box) return;
+  const prefs = [...new Set(state.properties.map(prefOf).filter(Boolean))];
+  const cities = PF2.pref ? [...new Set(state.properties.filter((p) => prefOf(p) === PF2.pref).map(cityOf).filter(Boolean))] : [];
+  const sel = (k, label, opts) => `<label class="pf-sel"><span>${label}</span><select data-pf="${k}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(PF2[k]) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+  const active = PF2.pref || PF2.price || PF2.lay || PF2.walk || PF2.feats.size;
+  box.innerHTML = `<div class="pf-sels">
+      ${sel("pref", "Khu vực", [["", "Tất cả"], ...prefs.map((x) => [x, PREF_VI[x] ? `${PREF_VI[x]} (${x})` : x])])}
+      ${cities.length > 1 ? sel("city", "Quận / TP", [["", "Tất cả"], ...cities.map((x) => [x, x])]) : ""}
+      ${sel("price", "Giá/tháng (gồm phí QL)", [["", "Mọi giá"], ...["5", "6", "7", "8", "10"].map((v) => [v, `Dưới ${v} man`]), ["10+", "Từ 10 man"]])}
+      ${sel("lay", "Sơ đồ", [["", "Mọi sơ đồ"], ["1k", "1R · 1K"], ["1dk", "1DK · 1LDK"], ["2", "2K trở lên"]])}
+      ${sel("walk", "Đi bộ tới ga", [["", "Không giới hạn"], ["5", "≤ 5 phút"], ["10", "≤ 10 phút"], ["15", "≤ 15 phút"]])}
+      ${sel("sort", "Sắp xếp", Object.entries(SORTS).map(([k, [t]]) => [k, t]))}
+    </div>
+    <div class="chips pf-feats">${Object.entries(FEATS).map(([k, [t]]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
+    <p class="muted pf-count"><b>${n}</b> căn${active ? ` · <button type="button" class="link-btn" data-pfreset>Xoá bộ lọc</button>` : ""}</p>`;
+}
+
+function renderProps() {
+  const q = norm($("#pq").value);
+  const list = state.properties.filter((p) => (propFilter === "all" || p.available) && kindOk(p) && pass2(p) && (!q || norm([p.title, p.station, p.address, p.notes].join(" ")).includes(q)))
+    .sort((SORTS[PF2.sort] || SORTS.new)[1]);
+  renderFilters2(list.length);
+  $("#prop-empty").hidden = list.length > 0;
+  $("#prop-list").innerHTML = list.map((p) => {
+    const n = matchesFor(p).length;
+    return `<li class="card pcard${selected.has(p.id) ? " sel" : ""}">${selMode ? `<label class="pcard-check" title="Chọn căn này"><input type="checkbox" data-sel="${p.id}"${selected.has(p.id) ? " checked" : ""} aria-label="Chọn ${esc(p.title)}"></label>` : ""}<button type="button" data-id="${p.id}">
+      ${p.photos?.length ? `<img src="${esc(photoUrl(p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
+      <span class="pcard-body">
+        <span class="card-top"><span class="card-name">${esc(p.title)}</span><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}</span>
+        ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
+        <span class="card-meta">${esc([p.kind === "buy" ? man(p.price || 0) : p.rent && man(+p.rent + (+p.kanri || 0)) + "/tháng", p.size_m2 && p.size_m2 + "㎡", p.zero_initial && "0円 đầu vào"].filter(Boolean).join(" · "))}</span>
+        ${isStale(p) ? `<span class="card-next stale">⚠ Cần xác nhận lại · ${ageDays(p) >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${ageDays(p)} ngày trước`}</span>` : ""}
+        <span class="card-next">${n ? `${n} khách phù hợp` : "Chưa có khách phù hợp"}</span>
+      </span></button></li>`;
+  }).join("");
+  $$("#prop-list [data-id]").forEach((b) => b.addEventListener("click", () => { if (selMode) toggleSel(b.dataset.id); else openProp(b.dataset.id); }));
+  $$("#prop-list [data-sel]").forEach((c) => c.addEventListener("change", () => toggleSel(c.dataset.sel)));
+  shownIds = list.map((p) => p.id);
+  renderSelBar();
+  $$("#prop-chips button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === propFilter)));
+  $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === propKind)));
+}
+
+/* ─── Form căn ─── */
+const PF = ["title", "kind", "station", "walk_min", "address", "rent", "kanri", "shiki", "rei", "layout", "size_m2", "built_year", "floor", "price", "hazard_url", "confirmed_at", "notes", "source_text", "source_url", "source_title", "highlights", "ad_months"];
+const PB = ["foreigner_ok", "zero_initial", "furnished", "pet_ok", "available", "ad_allowed"];
+let editing = null; // { id, isNew, photos: [] }
+export function openProp(id) {
+  const p = state.properties.find((x) => x.id === id);
+  editing = p ? { id: p.id, isNew: false, photos: [...(p.photos || [])], orig: [...(p.photos || [])], plan: p.plan_photo || "" } : { id: crypto.randomUUID(), isNew: true, photos: [], orig: [], plan: "" };
+  const f = $("#prop-form");
+  const d = p || { kind: "rent", foreigner_ok: true, available: true, confirmed_at: today(), shiki: 1, rei: 1 };
+  PF.forEach((k) => { f.elements[k].value = d[k] ?? ""; });
+  PB.forEach((k) => { f.elements[k].checked = !!d[k]; });
+  $("#prop-dlg-title").textContent = p ? p.title : "Thêm căn";
+  $("#prop-del").hidden = !p; $("#prop-err").textContent = "";
+  $("#pp-box").open = !p; $("#pp-text").value = p?.source_text || "";
+  $("#pp-url").value = ""; $("#pp-status").textContent = ""; $("#pp-imgs").hidden = true;
+  $("#prop-extra").hidden = !p;
+  renderStaleBar(p); renderWebBar(p);
+  $("#photo-from-src").hidden = !p?.source_url;
+  renderPhotos();
+  if (p) { renderContent(p, "fb"); renderMatches(p); }
+  $("#prop-dlg").showModal();
+}
+function renderStaleBar(p) {
+  const bar = $("#prop-stale");
+  bar.hidden = !(p && p.available);
+  if (bar.hidden) return;
+  const d = ageDays(p);
+  $("#prop-stale-text").textContent = isStale(p)
+    ? `⚠ Thông tin ${d >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${d} ngày trước`}. Gọi 管理会社 hỏi còn trống không trước khi đăng hoặc gửi khách.`
+    : `Xác nhận ${d === 0 ? "hôm nay" : d + " ngày trước"}. Nên kiểm tra lại mỗi tuần.`;
+  bar.classList.toggle("is-stale", isStale(p));
+}
+/* ─── Trên baryuu.com (mục Nhà mẫu): đăng/ẩn, Còn trống ↔ Đã có người thuê, tự kiểm tra link nguồn ─── */
+const curProp = () => state.properties.find((x) => x.id === editing?.id);
+function renderWebBar(p) {
+  const bar = $("#web-bar");
+  bar.hidden = !p;
+  if (!p) return;
+  const st = $("#web-state");
+  st.textContent = p.web_published ? (p.available ? "Đang hiện trên web" : "Hiện \"Đã có người thuê\", tự ẩn sau 14 ngày") : "Chưa đăng lên web";
+  st.className = "badge" + (p.web_published ? (p.available ? " ok" : " warn") : "");
+  $$("#web-status button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.av === "1") === !!p.available)));
+  $("#web-toggle").textContent = p.web_published ? "Ẩn khỏi web" : "🌐 Đăng lên web";
+  $("#web-toggle").className = "btn sm " + (p.web_published ? "btn-ghost" : "btn-primary");
+  $("#web-view").hidden = !p.web_published;
+  $("#web-check").hidden = !p.source_url;
+  // Vì sao căn này chưa tự đăng lên web: đọc đúng tiêu chí đang lưu trong web_rules (giống trigger trong database)
+  const r = state.webRules || { enabled: true, need_zero: true, need_foreigner: true, need_photos: true, min_ad_months: 3 };
+  const miss = [!p.ad_allowed && "chưa tích 広告転載可", r.need_zero && !p.zero_initial && "không phải 0円", r.need_foreigner && !p.foreigner_ok && "chưa ghi nhận người nước ngoài",
+    !(+p.ad_months >= +r.min_ad_months) && `AD dưới ${r.min_ad_months} tháng`, r.need_photos && !(p.photos || []).length && "chưa có ảnh", isStale(p) && "quá 7 ngày chưa xác nhận"].filter(Boolean);
+  if (!p.web_published && p.available) $("#web-auto").textContent = !r.enabled ? "Tự đăng web đang tắt (bật trong tab Nhà → Tự đăng web)." : p.web_optout ? "Bạn đã ẩn căn này nên không tự đăng lại." : miss.length ? `Chưa tự đăng vì: ${miss.join(", ")}.` : "Đạt tiêu chí tự đăng: lưu lại là lên web.";
+  else $("#web-auto").textContent = p.web_auto && p.web_published ? "Căn này được tự đăng vì đạt tiêu chí." : "";
+  // Link trang nguồn của căn (Leopalace, SUUMO…): bấm để mở nhanh
+  $("#web-src").hidden = !p.source_url;
+  if (p.source_url) { const a = $("#web-src-link"); a.href = p.source_url; a.textContent = `${(p.source_title || new URL(p.source_url).hostname).replace(/^【[^】]*】/, "")} ↗`; a.title = p.source_url; }
+  $("#web-note").textContent = [p.source_url ? `Tự kiểm tra trang nguồn lúc 9:00 và 18:00 mỗi ngày` : "Không có link nguồn: tự đổi trạng thái khi có người thuê.",
+    p.check_note ? `Lần kiểm tra gần nhất${p.checked_at ? " " + fmtDate(p.checked_at) : ""}: ${p.check_note}` : ""].filter(Boolean).join("\n");
+}
+async function setWeb(p, patch, msg) {
+  if (await quickStatus(p, patch, msg)) { renderWebBar(p); renderStaleBar(p); const f = $("#prop-form"); if ("available" in patch) f.elements.available.checked = patch.available; }
+}
+const webDeclined = new Set();
+// Sau khi lưu: căn còn trống mà chưa có trên web → hỏi có đăng lên baryuu.com không
+function askPublish(p) {
+  if (!p || p.web_published || !p.available || webDeclined.has(p.id)) return;
+  const d = $("#web-dlg");
+  $("#web-dlg-name").textContent = p.title + (p.address ? ` · ${p.address}` : "");
+  d.returnValue = "";
+  d.addEventListener("close", async () => {
+    if (d.returnValue === "yes") await setWeb(p, { web_published: true, web_optout: false }, "Đã đăng lên baryuu.com (mục Nhà mẫu). Web cập nhật sau khoảng 1 phút.");
+    else webDeclined.add(p.id);
+  }, { once: true });
+  d.showModal();
+}
+async function checkNow(p) {
+  const btn = $("#web-check"); btn.disabled = true; btn.textContent = "Đang kiểm tra…";
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/listing-check`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` }, body: JSON.stringify({ id: p.id }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || r.status);
+    const x = j.results?.[0];
+    if (!x) toast("Căn này không cần kiểm tra (đã hết hoặc không có link nguồn).");
+    else if (x.gone === null) toast(x.note);
+    else toast(x.gone ? `Căn đã hết trên trang nguồn → đã chuyển sang "Đã có người thuê". ${x.note}` : "Trang nguồn vẫn còn đăng căn này ✓");
+    await loadProps(); const np = curProp(); if (np) { renderWebBar(np); renderStaleBar(np); $("#prop-form").elements.available.checked = !!np.available; }
+  } catch (e) { toast("Không kiểm tra được: " + e.message); }
+  btn.disabled = false; btn.textContent = "Kiểm tra link nguồn";
+}
+
+function renderPhotos() {
+  if (editing.plan && !editing.photos.includes(editing.plan)) editing.plan = "";
+  const firstNonPlan = editing.photos.find((x) => x !== editing.plan);
+  $("#photo-list").innerHTML = editing.photos.map((path, i) => {
+    const isPlan = path === editing.plan, isCover = path === firstNonPlan;
+    return `<li class="${isPlan ? "is-plan" : ""}"><img src="${esc(photoUrl(path))}" alt=""><button type="button" class="btn btn-ghost sm" data-rm="${i}" aria-label="Bỏ ảnh ${i + 1}">✕</button>${i ? `<button type="button" class="btn btn-ghost sm" data-left="${i}" title="Đưa lên trước (thứ tự trên ảnh thẻ)" aria-label="Đưa ảnh ${i + 1} lên trước">◀</button>` : ""}
+      ${isCover ? `<span class="muted">Ảnh bìa</span>` : isPlan ? "" : `<button type="button" class="btn btn-ghost sm" data-first="${i}">Ảnh bìa</button>`}
+      <button type="button" class="btn btn-ghost sm" data-plan="${i}" aria-pressed="${isPlan}">${isPlan ? "✓ Sơ đồ 間取り" : "Là sơ đồ"}</button></li>`;
+  }).join("");
+  $$("#photo-list [data-rm]").forEach((b) => b.addEventListener("click", () => { editing.photos.splice(+b.dataset.rm, 1); renderPhotos(); }));
+  $$("#photo-list [data-first]").forEach((b) => b.addEventListener("click", () => { const [x] = editing.photos.splice(+b.dataset.first, 1); editing.photos.unshift(x); renderPhotos(); }));
+  $$("#photo-list [data-left]").forEach((b) => b.addEventListener("click", () => { const i = +b.dataset.left; [editing.photos[i - 1], editing.photos[i]] = [editing.photos[i], editing.photos[i - 1]]; renderPhotos(); }));
+  $$("#photo-list [data-plan]").forEach((b) => b.addEventListener("click", () => { const x = editing.photos[+b.dataset.plan]; editing.plan = editing.plan === x ? "" : x; renderPhotos(); }));
+  const p = state.properties.find((x) => x.id === editing.id);
+  if (p && !$("#prop-extra").hidden) drawCard($("#card"), { ...p, photos: editing.photos, plan_photo: editing.plan });
+}
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const cv = Object.assign(document.createElement("canvas"), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
+  cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+  return new Promise((r) => cv.toBlob(r, "image/webp", 0.82)); // vẽ lại → bỏ luôn thông tin GPS trong ảnh
+}
+// plan = true: ảnh sơ đồ 間取り (thay sơ đồ cũ, ảnh sơ đồ cũ vẫn giữ trong danh sách để bạn tự xoá nếu muốn)
+async function uploadPhotos(files, { plan = false } = {}) {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) { toast("Cần đăng nhập để tải ảnh."); return; }
+  $("#photo-status").textContent = `Đang tải ${files.length} ảnh…`;
+  let done = 0;
+  for (const file of files) {
+    if (!file.type.startsWith("image/")) continue;
+    const blob = await shrink(file);
+    const path = `${user.id}/${editing.id}/${Date.now()}-${done}.webp`;
+    const { error } = await sb.storage.from("photos").upload(path, blob, { contentType: "image/webp", upsert: false });
+    if (error) { $("#photo-status").textContent = "Lỗi tải ảnh: " + error.message; return; }
+    editing.photos.push(path); if (plan) editing.plan = path;
+    done++; renderPhotos();
+  }
+  $("#photo-status").textContent = plan ? "Đã thêm ảnh sơ đồ 間取り. Nhớ bấm Lưu." : `Đã tải ${done} ảnh. Bấm ✕ ở ảnh không muốn, rồi Lưu.`;
+}
+
+/* ─── Nội dung + ảnh thẻ ─── */
+let contentType = "fb";
+function renderContent(p, type = contentType) {
+  contentType = type;
+  $$("#content-tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.t === type)));
+  $("#content-out").value = contentFor(p, type);
+  drawCard($("#card"), { ...p, photos: editing.photos, plan_photo: editing.plan });
+}
+
+/* ═════════ Ảnh thẻ theo mẫu (cards.js) ═════════ */
+// QR → Messenger của Page (khách quét là nhắn được ngay)
+export const QR_URL = "https://m.me/japanhomesupport.jp?ref=card";
+let qrSvg = "", qrLoading = null;
+function loadQr() {
+  qrLoading ||= import("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm").then((m) => {
+    const qrcode = m.default || m; const q = qrcode(0, "M"); q.addData(QR_URL); q.make();
+    qrSvg = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    $$("[data-tpl].jc-box").forEach((el) => { if (!el._cardP) return; if (el.classList.contains("editable")) drawCard(el, el._cardP, el.dataset.tpl); else thumbCard(el, el._cardP, el.dataset.tpl, +el.style.getPropertyValue("--s") || 0.24); });
+  }).catch(() => {});
+  return qrLoading;
+}
+let cssDone = false;
+const ensureCss = () => { if (cssDone) return; cssDone = true; document.head.insertAdjacentHTML("beforeend", `<style id="card-css">${CARD_CSS}</style>`); };
+export let cardTpl = (() => { try { return localStorage.getItem("bds-card-tpl") || "noir"; } catch { return "noir"; } })();
+if (!CARD_TEMPLATES.some((t) => t.id === cardTpl)) cardTpl = "noir";
+export function setCardTpl(id) { cardTpl = id; try { localStorage.setItem("bds-card-tpl", id); } catch {} }
+// Vẽ ảnh thẻ (kích thước thật) vào khung xem trước thu nhỏ 50%
+export const qrNow = () => qrSvg;
+// Ảnh thẻ thu nhỏ, không sửa được (thư viện mẫu)
+export function thumbCard(box, p, tpl, scale = 0.24) {
+  ensureCss(); loadQr();
+  const photos = (p.photos || []).filter((x) => x !== p.plan_photo).map(photoUrl);
+  const sz = cardSize(tpl);
+  box.classList.add("jc-box"); box.style.setProperty("--s", scale);
+  box.style.width = sz.w * scale + "px"; box.style.height = sz.h * scale + "px";
+  box._cardP = p; box.dataset.tpl = tpl;
+  box.innerHTML = renderCard(p, { template: tpl, photos, plan: p.plan_photo ? photoUrl(p.plan_photo) : "", qrSvg });
+}
+export function drawCard(box, p, tpl = cardTpl, { skipPanel = false } = {}) {
+  ensureCss(); loadQr();
+  const rp = state.properties.find((x) => x.id === p.id);
+  p = { ...p, card_text: (rp ? rp.card_text : p.card_text) || {} }; // chữ đã sửa luôn lấy bản mới nhất
+  const photos = (p.photos || []).filter((x) => x !== p.plan_photo).map(photoUrl);
+  const sz = cardSize(tpl);
+  const scale = +(box.dataset.scale || 0.5);
+  box.classList.add("jc-box", "editable"); box.style.setProperty("--s", scale);
+  box.style.width = sz.w * scale + "px"; box.style.height = sz.h * scale + "px";
+  box._cardP = p; box.dataset.tpl = tpl;
+  box.innerHTML = renderCard(p, { template: tpl, photos, plan: p.plan_photo ? photoUrl(p.plan_photo) : "", qrSvg });
+  box.querySelectorAll("[data-f]").forEach((el) => { el.setAttribute("contenteditable", "plaintext-only"); if (el.contentEditable !== "plaintext-only") el.contentEditable = "true"; el.spellcheck = false; });
+  initInlineEdit(box);
+  if (box._panel && !skipPanel) renderCtPanel(box);
+}
+
+/* ─── Sửa chữ trên ảnh thẻ (lưu vào properties.card_text, dùng chung mọi mẫu) ─── */
+const saveTimers = {};
+function setCardText(pid, ct) {
+  const rp = state.properties.find((x) => x.id === pid);
+  if (rp) rp.card_text = ct;
+  if (!rp || String(pid).startsWith("demo")) return; // xem thử trên máy: không ghi
+  clearTimeout(saveTimers[pid]);
+  saveTimers[pid] = setTimeout(async () => {
+    const { error } = await sb.from("properties").update({ card_text: ct }).eq("id", pid);
+    if (error) toast("Không lưu được chữ đã sửa: " + error.message);
+  }, 700);
+}
+function putText(box, key, value) {
+  const p = box._cardP, def = cardFacts(p).def, ct = { ...(p.card_text || {}) };
+  if (value === null || value === def[key]) delete ct[key]; else ct[key] = value;
+  p.card_text = ct; setCardText(p.id, ct);
+}
+function initInlineEdit(box) {
+  if (box._edInit) return; box._edInit = true;
+  box.addEventListener("input", (e) => { const el = e.target.closest("[data-f]"); if (el) putText(box, el.dataset.f, el.textContent.replace(/\s+/g, " ").trim()); });
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.closest("[data-f]")) { e.preventDefault(); e.target.blur(); } });
+  box.addEventListener("paste", (e) => { if (!e.target.closest("[data-f]")) return; e.preventDefault(); document.execCommand("insertText", false, (e.clipboardData?.getData("text/plain") || "").replace(/\s+/g, " ")); });
+  // Rời ô → vẽ lại (ẩn dòng đã xoá hết chữ, cập nhật bảng sửa chữ)
+  box.addEventListener("focusout", (e) => { if (e.relatedTarget && box.contains(e.relatedTarget)) return; setTimeout(() => { if (!box.contains(document.activeElement)) drawCard(box, box._cardP, box.dataset.tpl); }, 0); });
+}
+// Bảng "Sửa chữ trên ảnh": mỗi dòng một ô; để trống = ẩn dòng; ↺ = về chữ gốc
+export function bindCardPanel(box, panel) {
+  box._panel = panel;
+  panel.innerHTML = `<summary>Sửa chữ trên ảnh</summary>
+    <p class="muted">Bấm thẳng vào chữ trên ảnh để sửa, hoặc sửa ở đây. Để trống một ô là ẩn dòng đó. Chữ sửa được lưu cho căn này, dùng chung cho mọi mẫu. Thông tin pháp lý và liên hệ cố định.</p>
+    <div class="ct-grid"></div>
+    <div class="row-actions"><button class="btn btn-ghost sm" type="button" data-ct-reset>Khôi phục toàn bộ chữ gốc</button></div>`;
+  panel.addEventListener("toggle", () => { if (panel.open) renderCtPanel(box); });
+  panel.querySelector("[data-ct-reset]").addEventListener("click", () => {
+    if (!box._cardP) return;
+    box._cardP.card_text = {}; setCardText(box._cardP.id, {});
+    drawCard(box, box._cardP, box.dataset.tpl); toast("Đã khôi phục chữ gốc.");
+  });
+  let t;
+  panel.addEventListener("input", (e) => {
+    const inp = e.target.closest("[data-k]"); if (!inp || !box._cardP) return;
+    putText(box, inp.dataset.k, inp.value.replace(/\s+/g, " ").trim());
+    clearTimeout(t); t = setTimeout(() => drawCard(box, box._cardP, box.dataset.tpl, { skipPanel: true }), 200);
+  });
+  panel.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-undo]"); if (!b || !box._cardP) return;
+    putText(box, b.dataset.undo, null); drawCard(box, box._cardP, box.dataset.tpl);
+  });
+}
+function renderCtPanel(box) {
+  const panel = box._panel; if (!panel?.open || !box._cardP) return;
+  const { def, val } = cardFacts(box._cardP), ct = box._cardP.card_text || {};
+  const keys = Object.keys(CARD_FIELDS);
+  let extra = false;
+  for (let i = 0; i < MAX_BULLETS; i++) {
+    if (def["b" + i] !== "" || (val["b" + i] || "") !== "") keys.push("b" + i);
+    else if (!extra) { keys.push("b" + i); extra = true; } // một ô trống để thêm dòng mới
+  }
+  panel.querySelector(".ct-grid").innerHTML = keys.map((k) => {
+    const label = CARD_FIELDS[k] || `Dòng ${+k.slice(1) + 1}${def[k] === "" && !(k in ct) ? " (thêm mới)" : ""}`;
+    return `<label class="ct-row"><span>${esc(label)}</span><input data-k="${k}" value="${esc(val[k])}" placeholder="${esc(def[k] || "(trống = ẩn)")}">${k in ct ? `<button class="btn btn-ghost sm" type="button" data-undo="${k}" title="Về chữ gốc: ${esc(def[k])}">↺</button>` : "<i></i>"}</label>`;
+  }).join("");
+}
+// Nút chọn mẫu
+export function tplChips(el, onPick) {
+  const draw = () => { el.innerHTML = CARD_TEMPLATES.map((t) => `<button type="button" data-tpl="${t.id}" aria-pressed="${t.id === cardTpl}" title="${esc(t.desc)}">${esc(t.name)}</button>`).join(""); };
+  draw();
+  el.addEventListener("click", (e) => { const b = e.target.closest("[data-tpl]"); if (!b) return; setCardTpl(b.dataset.tpl); draw(); onPick(b.dataset.tpl); });
+  return draw;
+}
+export async function saveCardPngFrom(box, name) {
+  const node = box.querySelector(".jc"); if (!node) throw new Error("chưa có ảnh thẻ");
+  if (box.contains(document.activeElement)) document.activeElement.blur();
+  await loadQr();
+  const sz = cardSize(box.dataset.tpl);
+  const { toPng } = await import("https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm");
+  const url = await toPng(node, { pixelRatio: 1, cacheBust: true, width: sz.w, height: sz.h, style: { transform: "none" } });
+  Object.assign(document.createElement("a"), { href: url, download: `${String(name || "can-nha").replace(/[^\p{L}\p{N}-]+/gu, "-")}-${box.dataset.tpl}.png` }).click();
+  return sz;
+}
+async function saveCardPng() {
+  const btn = $("#card-png"); btn.disabled = true;
+  try {
+    const p = state.properties.find((x) => x.id === editing.id);
+    const sz = await saveCardPngFrom($("#card"), p?.title);
+    toast(`Đã lưu ảnh thẻ ${sz.w}×${sz.h}.`);
+  } catch (e) { toast("Không tạo được ảnh: " + e.message); }
+  btn.disabled = false;
+}
+
+/* ─── Khách phù hợp ─── */
+function renderMatches(p) {
+  const list = matchesFor(p);
+  $("#match-list").innerHTML = list.length ? list.slice(0, 15).map(({ c, m }) => `<li>
+      <div><b>${esc(c.name)}</b> <span class="muted">· ${esc([c.area, c.budget].filter(Boolean).join(" · "))}</span><br>
+      <span class="mini-sub">${esc(m.reasons.join(" · "))}</span></div>
+      <div class="row-actions"><button class="btn btn-ghost sm" type="button" data-zalo="${c.id}">Copy tin</button><button class="btn btn-primary sm" type="button" data-prop="${c.id}">Tạo trang đề xuất</button></div>
+    </li>`).join("") : `<li class="muted">Chưa có khách nào hợp với căn này.</li>`;
+  $$("#match-list [data-zalo]").forEach((b) => b.addEventListener("click", async () => {
+    const c = state.clients.find((x) => x.id === b.dataset.zalo);
+    toast((await copyText(contentFor(p, "zalo", c.name))) ? `Đã copy tin cho ${c.name}.` : "Không copy được.");
+  }));
+  $$("#match-list [data-prop]").forEach((b) => b.addEventListener("click", () => { $("#prop-dlg").close(); openProposal(b.dataset.prop, [p.id]); }));
+}
+
+/* ═════════ Trang đề xuất ═════════ */
+function openProposal(clientId, preselect = []) {
+  const c = state.clients.find((x) => x.id === clientId);
+  if (!c) { toast("Chọn khách trước."); return; }
+  const props = state.properties.filter((p) => p.available);
+  const scored = props.map((p) => ({ p, m: matchScore(c, p) })).sort((a, b) => (b.m?.score ?? -99) - (a.m?.score ?? -99));
+  const pre = new Set(preselect.length ? preselect : scored.filter((x) => x.m && x.m.score >= 3).slice(0, 5).map((x) => x.p.id));
+  $("#pz-client").textContent = c.name;
+  $("#pz-title").value = c.lang === "ja" ? `${c.name}様へのご提案` : c.lang === "en" ? `Homes for ${c.name}` : `Nhà đề xuất cho ${c.name}`;
+  $("#pz-msg").value = c.lang === "en" ? `Hi ${c.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like and I'll arrange a viewing.` : c.lang === "ja" ? `${c.name}様、ご希望に合う物件をまとめました。気になる物件の「内見したい」を押してください。` : `Chào ${c.name}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem", mình sẽ hẹn lịch ngay.`;
+  $("#pz-lang").value = c.lang || "vi";
+  $("#pz-items").innerHTML = scored.length ? scored.map(({ p, m }) => `<li>
+      <label><input type="checkbox" value="${p.id}"${pre.has(p.id) ? " checked" : ""}> <b>${esc(p.title)}</b> <span class="muted">${esc([p.rent && man(+p.rent + (+p.kanri || 0)), m ? `${m.score} điểm` : "không hợp nhu cầu"].filter(Boolean).join(" · "))}</span></label>
+      <input type="text" data-note="${p.id}" placeholder="Ghi chú cho khách (VD: 25 phút tới công ty bạn)">
+    </li>`).join("") : `<li class="muted">Chưa có căn nào đang trống. Thêm căn ở tab Nhà trước.</li>`;
+  $("#pz-result").hidden = true; $("#pz-err").textContent = "";
+  $("#proposal-dlg").dataset.client = clientId;
+  $("#proposal-dlg").showModal();
+}
+async function saveProposal(e) {
+  e.preventDefault();
+  const clientId = $("#proposal-dlg").dataset.client;
+  const items = $$("#pz-items input[type=checkbox]:checked").map((cb) => ({ property_id: cb.value, note: ($(`#pz-items [data-note="${cb.value}"]`)?.value || "").trim() }));
+  if (!items.length) { $("#pz-err").textContent = "Chọn ít nhất 1 căn."; return; }
+  const row = { client_id: clientId, title: $("#pz-title").value.trim(), message: $("#pz-msg").value.trim(), lang: $("#pz-lang").value, items };
+  const { data, error } = await sb.from("proposals").insert(row).select("slug").single();
+  if (error) { $("#pz-err").textContent = error.message; return; }
+  const c = state.clients.find((x) => x.id === clientId);
+  if (c && c.stage === "new") await sb.from("clients").update({ stage: "proposed" }).eq("id", clientId);
+  const link = `${APP_URL}/p/${data.slug}`;
+  $("#pz-link").textContent = link; $("#pz-link").href = link; $("#pz-result").hidden = false;
+  await copyText(link); toast("Đã tạo trang và copy link. Gửi cho khách qua Zalo/Messenger.");
+  renderClientProposals(clientId);
+}
+export async function renderClientProposals(clientId) {
+  const box = $("#client-proposals"); if (!box) return;
+  if (!clientId) { box.hidden = true; return; }
+  box.hidden = false;
+  const { data: list } = await sb.from("proposals").select("id,slug,title,created_at,items,active").eq("client_id", clientId).order("created_at", { ascending: false });
+  const ids = (list || []).map((x) => x.id);
+  const { data: ev } = ids.length ? await sb.from("proposal_events").select("proposal_id,property_id,action,created_at").in("proposal_id", ids).order("created_at", { ascending: false }) : { data: [] };
+  const title = (pid) => state.properties.find((p) => p.id === pid)?.title || "căn đã xoá";
+  $("#cp-list").innerHTML = (list || []).length ? list.map((pz) => {
+    const e = (ev || []).filter((x) => x.proposal_id === pz.id);
+    const views = e.filter((x) => x.action === "view"), wants = e.filter((x) => x.action === "want_view");
+    return `<li><a href="${APP_URL}/p/${pz.slug}" target="_blank" rel="noopener">${esc(pz.title || pz.slug)}</a>
+      <span class="mini-sub">${fmtDate(pz.created_at)} · ${pz.items.length} căn · ${views.length ? `khách đã mở ${views.length} lần (gần nhất ${fmtDate(views[0].created_at)})` : "khách chưa mở"}</span>
+      ${wants.length ? `<span class="want">Muốn đi xem: ${wants.map((w) => esc(title(w.property_id))).join(", ")}</span>` : ""}
+      <button class="btn btn-ghost sm" type="button" data-copy="${pz.slug}">Copy link</button></li>`;
+  }).join("") : `<li class="muted">Chưa có trang đề xuất.</li>`;
+  $$("#cp-list [data-copy]").forEach((b) => b.addEventListener("click", async () => toast((await copyText(`${APP_URL}/p/${b.dataset.copy}`)) ? "Đã copy link." : "Không copy được.")));
+}
+
+/* ═════════ ⑧ Chăm sóc khách cũ ═════════ */
+const CARE_MSG = {
+  review: (c) => c.lang === "en"
+    ? `Hi ${c.name}, how's the new place? If you have a minute, could you write 1–2 sentences about your experience? It helps others a lot.\nIf friends need a home, send them this link: https://baryuu.com/?ref=${c.ref_code}`
+    : `Chào ${c.name}, nhà mới ở có ổn không? Nếu tiện, bạn viết giúp mình 1–2 câu cảm nhận nhé, giúp người sau tin tưởng hơn nhiều.\nBạn bè cần tìm nhà thì gửi họ link này giúp mình: https://baryuu.com/?ref=${c.ref_code}`,
+  koshin: (c) => c.lang === "en"
+    ? `Hi ${c.name}, your lease ends on ${fmtDate(c.contract_end)}. Are you planning to renew or move? If moving, I can start looking now so you avoid paying the renewal fee.`
+    : `Chào ${c.name}, hợp đồng nhà của bạn hết hạn ngày ${fmtDate(c.contract_end)}. Bạn định gia hạn (更新) hay chuyển nhà? Nếu chuyển, mình tìm trước giúp bạn để khỏi mất phí gia hạn.`,
+  visa: (c) => c.lang === "en"
+    ? `Hi ${c.name}, just a reminder: your visa expires on ${fmtDate(c.visa_expiry)}. After renewing, send the management company a photo of your new residence card.`
+    : `Chào ${c.name}, nhắc nhẹ: visa của bạn hết hạn ngày ${fmtDate(c.visa_expiry)}. Gia hạn xong nhớ gửi ảnh thẻ ngoại kiều mới cho bên quản lý nhà nhé.`,
+  out: (c) => c.lang === "en"
+    ? `Hi ${c.name}, before moving out: give notice 1 month ahead, clean thoroughly, and take photos of every room. Normal wear and tear isn't your cost under the 原状回復 guidelines. Message me if they try to deduct too much.`
+    : `Chào ${c.name}, trước khi trả nhà bạn nhớ: báo trước 1 tháng, dọn sạch và chụp ảnh từng phòng. Hao mòn tự nhiên không phải bạn trả (theo 原状回復ガイドライン). Bị trừ cọc vô lý thì nhắn mình nhé.`,
+};
+export function careItems() {
+  const out = [];
+  for (const c of state.clients) {
+    const done = c.care_done || {};
+    if (c.stage === "moved_in" && c.move_in && daysUntil(c.move_in) <= -7 && daysUntil(c.move_in) >= -60 && !done.review) out.push({ c, key: "review", why: "Đã nhận nhà hơn 1 tuần: xin cảm nhận + gửi link giới thiệu" });
+    if (c.contract_end && daysUntil(c.contract_end) <= 100 && daysUntil(c.contract_end) > 30 && !done["koshin_" + c.contract_end]) out.push({ c, key: "koshin_" + c.contract_end, msg: "koshin", why: `Hợp đồng hết hạn ${fmtDate(c.contract_end)}: hỏi gia hạn hay chuyển nhà` });
+    if (c.contract_end && daysUntil(c.contract_end) <= 30 && daysUntil(c.contract_end) >= -14 && !done["out_" + c.contract_end]) out.push({ c, key: "out_" + c.contract_end, msg: "out", why: "Sắp hết hợp đồng: hướng dẫn trả nhà không bị trừ cọc" });
+    if (c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && daysUntil(c.visa_expiry) >= -7 && c.stage !== "lost" && !done["visa_" + c.visa_expiry]) out.push({ c, key: "visa_" + c.visa_expiry, msg: "visa", why: `Visa hết hạn ${fmtDate(c.visa_expiry)}` });
+  }
+  return out;
+}
+export function renderCare() {
+  const el = $("#care-box"); if (!el) return;
+  const items = careItems();
+  el.innerHTML = `<h3>Chăm sóc khách cũ<span class="count">${items.length}</span></h3>` + (items.length ? `<ul class="mini care">${items.map((it, i) => `<li>
+      <span class="mini-name">${esc(it.c.name)}</span><span class="mini-sub">${esc(it.why)}</span>
+      <span class="row-actions"><button class="btn btn-primary sm" type="button" data-cc="${i}">Copy tin</button><button class="btn btn-ghost sm" type="button" data-cd="${i}">Đã làm</button></span></li>`).join("")}</ul>`
+    : `<p class="none">Không có việc nào. Ghi "Hết hạn hợp đồng" và "Hạn visa" cho khách để app tự nhắc.</p>`);
+  $$("#care-box [data-cc]").forEach((b) => b.addEventListener("click", async () => {
+    const it = items[+b.dataset.cc]; toast((await copyText(CARE_MSG[it.msg || it.key](it.c))) ? "Đã copy tin, dán vào Zalo/Messenger của khách." : "Không copy được.");
+  }));
+  $$("#care-box [data-cd]").forEach((b) => b.addEventListener("click", async () => {
+    const it = items[+b.dataset.cd];
+    const care_done = { ...(it.c.care_done || {}), [it.key]: today() };
+    const { error } = await sb.from("clients").update({ care_done }).eq("id", it.c.id);
+    if (error) { toast(error.message); return; }
+    it.c.care_done = care_done; renderCare();
+  }));
+}
+
+/* ═════════ Khởi tạo ═════════ */
+export function initProps() {
+  sb.from("web_rules").select("*").maybeSingle().then(({ data }) => { if (data) state.webRules = data; }); // tiêu chí tự đăng web
+  $("#add-prop").addEventListener("click", () => openProp(null));
+  $("#prop-csv").addEventListener("click", () => {
+    const cols = ["title", "kind", "available", "confirmed_at", "station", "walk_min", "address", "layout", "size_m2", "rent", "kanri", "shiki", "rei", "price", "built_year", "floor", "foreigner_ok", "zero_initial", "furnished", "pet_ok", "highlights", "notes"];
+    downloadCsv(`can-nha-${today()}.csv`, [cols, ...state.properties.map((p) => cols.map((k) => p[k]))]);
+    toast(`Đã xuất ${state.properties.length} căn.`);
+  });
+  $("#add-prop-url").addEventListener("click", () => { openProp(null); setTimeout(() => $("#pp-url").focus(), 50); });
+  $("#pq").addEventListener("input", renderProps);
+  $$("#prop-chips button").forEach((b) => b.addEventListener("click", () => { propFilter = b.dataset.k; renderProps(); }));
+  $$("#prop-kind button").forEach((b) => b.addEventListener("click", () => { propKind = b.dataset.kind; renderProps(); }));
+  $("#prop-filters").addEventListener("change", (e) => { const s = e.target.closest("[data-pf]"); if (!s) return; PF2[s.dataset.pf] = s.value; if (s.dataset.pf === "pref") PF2.city = ""; renderProps(); });
+  $("#prop-filters").addEventListener("click", (e) => {
+    const f = e.target.closest("[data-pft]"), r = e.target.closest("[data-pfreset]");
+    if (f) { const k = f.dataset.pft; PF2.feats.has(k) ? PF2.feats.delete(k) : PF2.feats.add(k); renderProps(); }
+    else if (r) { Object.assign(PF2, { pref: "", city: "", price: "", lay: "", walk: "" }); PF2.feats.clear(); renderProps(); }
+  });
+  $("#sel-toggle").addEventListener("click", () => { selMode = !selMode; if (!selMode) selected.clear(); renderProps(); });
+  $("#sel-all").addEventListener("click", () => { shownIds.forEach((id) => selected.add(id)); renderProps(); });
+  $("#sel-none").addEventListener("click", () => { selected.clear(); renderProps(); });
+  $("#sel-pub").addEventListener("click", () => bulkWeb(true));
+  $("#sel-hide").addEventListener("click", () => bulkWeb(false));
+  // Điền form từ text tin (dùng chung cho dán text và lấy từ link)
+  const fillFrom = (text, extraNote = "") => {
+    const got = parseListing(text), f = $("#prop-form");
+    Object.entries(got).forEach(([k, v]) => { if (PB.includes(k)) f.elements[k].checked = v; else if (f.elements[k]) f.elements[k].value = v; });
+    f.elements.source_text.value = (extraNote ? extraNote + "\n\n" : "") + text.slice(0, 20000);
+    if (!f.elements.confirmed_at.value) f.elements.confirmed_at.value = today();
+    return Object.keys(got).length;
+  };
+  $("#pp-apply").addEventListener("click", () => {
+    const n = fillFrom($("#pp-text").value);
+    toast(n ? `Đã điền ${n} mục. Kiểm tra lại trước khi lưu.` : "Không nhận ra thông tin nào. Điền tay giúp mình nhé.");
+  });
+  // Thêm nhanh bằng link: Edge Function listing-import đọc trang → điền form + gợi ý ảnh
+  const importApi = async (body) => {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) throw new Error("Cần đăng nhập.");
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/listing-import`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({ ok: false, error: `Lỗi ${r.status}` }));
+    if (!j.ok) throw new Error(j.error || `Lỗi ${r.status}`);
+    return j;
+  };
+  $("#pp-fetch").addEventListener("click", async () => {
+    const url = $("#pp-url").value.trim(); if (!url) { $("#pp-url").focus(); return; }
+    const btn = $("#pp-fetch"); btn.disabled = true; $("#pp-status").textContent = "Đang đọc trang…"; $("#pp-imgs").hidden = true;
+    try {
+      const j = await importApi({ url });
+      const n = fillFrom(j.text, `Nguồn: ${j.url}`);
+      const f = $("#prop-form");
+      f.elements.source_url.value = j.url; f.elements.source_title.value = j.title || "";
+      // Tiêu đề chỉ có "1K" → thêm tên toà nhà: "1K · レオパレスキャピタルⅠ"
+      const bname = (j.title || "").replace(/【[^】]*】|\[[^\]]*\]/g, " ").trim().split(/[\s（(｜|:：/／,、]+/).find((x) => x.length >= 3) || "";
+      if (bname && !f.elements.title.value.includes(bname) && !f.elements.station.value) f.elements.title.value = [f.elements.title.value, bname].filter(Boolean).join(" · ");
+      $("#pp-status").textContent = n ? `Đã điền ${n} mục từ ${j.host}. Kiểm tra lại giá, 礼敷, ga trước khi lưu.` : `Đã đọc ${j.host} nhưng không nhận ra thông tin. Thử dán text bên dưới.`;
+      const meta = j.imageMeta || (j.images || []).map((url) => ({ url, label: "", plan: false }));
+      if (meta.length) await autoPhotos(meta, $("#pp-status"));
+      else $("#pp-status").textContent += " Không thấy ảnh căn trên trang: copy ảnh rồi Ctrl+V vào form, hoặc chọn file ở mục Ảnh căn.";
+    } catch (e) { $("#pp-status").textContent = e.message; }
+    btn.disabled = false;
+  });
+  $("#pp-img-add").addEventListener("click", async () => {
+    const boxes = $$("#pp-grid input:checked"); if (!boxes.length) return;
+    const urls = boxes.map((x) => x.value), planUrl = (boxes.find((x) => x.dataset.plan) || {}).value;
+    const btn = $("#pp-img-add"); btn.disabled = true; $("#pp-status").textContent = `Đang tải ${urls.length} ảnh…`;
+    try {
+      const j = await importApi({ op: "images", property_id: editing.id, urls: urls.slice(0, 16) });
+      editing.photos.push(...j.paths);
+      const plan = (j.done || []).find((d) => d.url === planUrl);
+      if (plan && !editing.plan) editing.plan = plan.path; // ảnh 間取り → sơ đồ trên ảnh thẻ
+      renderPhotos();
+      $("#pp-status").textContent = `Đã thêm ${j.paths.length} ảnh${plan ? " (đã đặt ảnh 間取り làm sơ đồ)" : ""}${j.failed.length ? `, ${j.failed.length} ảnh không tải được` : ""}. Bấm Lưu để giữ.`;
+      $("#pp-imgs").hidden = true;
+    } catch (e) { $("#pp-status").textContent = e.message; }
+    btn.disabled = false;
+  });
+  // Tự tải ảnh của căn từ trang tin: 12 ảnh đầu (ảnh 間取り tự làm sơ đồ). Ảnh còn lại hiện ở lưới để chọn thêm.
+  // Ảnh không muốn: bấm ✕ trên ảnh rồi Lưu (file bị xoá hẳn khỏi kho).
+  async function autoPhotos(meta, statusEl) {
+    const take = [...meta.filter((m) => m.plan).slice(0, 1), ...meta.filter((m) => !m.plan)].slice(0, 12);
+    const rest = meta.filter((m) => !take.includes(m));
+    const base = statusEl.textContent;
+    statusEl.textContent = `${base} Đang tự tải ${take.length} ảnh của căn…`;
+    try {
+      const j = await importApi({ op: "images", property_id: editing.id, urls: take.map((m) => m.url) });
+      const planUrl = (take.find((m) => m.plan) || {}).url;
+      const order = take.map((m) => (j.done || []).find((d) => d.url === m.url)?.path).filter(Boolean); // giữ thứ tự trên trang tin
+      editing.photos.push(...order.filter((x) => !editing.photos.includes(x)));
+      const plan = (j.done || []).find((d) => d.url === planUrl);
+      if (plan && !editing.plan) editing.plan = plan.path;
+      renderPhotos();
+      statusEl.textContent = `${base} Đã tự thêm ${order.length} ảnh${plan ? " (ảnh 間取り làm sơ đồ)" : ""}${j.failed?.length ? `, ${j.failed.length} ảnh không tải được` : ""}. Bấm ✕ ở ảnh không muốn, rồi Lưu.`;
+    } catch (e) { statusEl.textContent = `${base} Không tự tải được ảnh: ${e.message}`; }
+    if (rest.length) {
+      $("#pp-grid").innerHTML = rest.map((m) => `<li${m.plan ? ' class="is-plan"' : ""}><label><input type="checkbox" value="${esc(m.url)}" data-plan="${m.plan ? 1 : ""}"><img src="${esc(m.url)}" alt="" loading="lazy" referrerpolicy="no-referrer">${m.label || m.plan ? `<span class="pp-lbl">${m.plan ? "間取り · " : ""}${esc(m.label)}</span>` : ""}</label></li>`).join("");
+      $("#pp-imgs").hidden = false; ppCount();
+    }
+  }
+  // Căn đã có link nguồn mà chưa có ảnh (hoặc muốn lấy lại ảnh)
+  $("#photo-from-src").addEventListener("click", async () => {
+    const url = $("#prop-form").elements.source_url.value; if (!url) return;
+    const btn = $("#photo-from-src"); btn.disabled = true; $("#photo-status").textContent = "Đang đọc trang nguồn…";
+    try {
+      const j = await importApi({ url });
+      const meta = j.imageMeta || (j.images || []).map((u) => ({ url: u, label: "", plan: false }));
+      if (!meta.length) $("#photo-status").textContent = "Trang nguồn không có ảnh của căn.";
+      else { $("#photo-status").textContent = ""; $("#pp-box").open = true; await autoPhotos(meta, $("#photo-status")); }
+    } catch (e) { $("#photo-status").textContent = e.message; }
+    btn.disabled = false;
+  });
+  $("#plan-input").addEventListener("change", (e) => { const f = [...e.target.files]; if (f.length) uploadPhotos(f.slice(0, 1), { plan: true }); e.target.value = ""; });
+  const planDrop = $("#plan-drop");
+  ["dragenter", "dragover"].forEach((t) => planDrop.addEventListener(t, (e) => { e.preventDefault(); e.stopPropagation(); planDrop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((t) => planDrop.addEventListener(t, () => planDrop.classList.remove("over")));
+  planDrop.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); const fs = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/")); if (fs.length) uploadPhotos(fs.slice(0, 1), { plan: true }); });
+  const ppCount = () => { const n = $$("#pp-grid input:checked").length; $("#pp-count").textContent = `Đã chọn ${n} ảnh${n > 16 ? " (tải tối đa 16 ảnh mỗi lần)" : ""}`; };
+  $("#pp-grid").addEventListener("change", ppCount);
+  $("#pp-all").addEventListener("click", () => { $$("#pp-grid input").forEach((x) => { x.checked = true; }); ppCount(); });
+  $("#pp-none").addEventListener("click", () => { $$("#pp-grid input").forEach((x) => { x.checked = false; }); ppCount(); });
+  $("#photo-input").addEventListener("change", (e) => { uploadPhotos([...e.target.files]); e.target.value = ""; });
+  // Dán ảnh (Ctrl+V) khi đang mở form căn: ảnh chụp màn hình / "Sao chép hình ảnh" → tải lên luôn.
+  // Copy ảnh từ trang web mà trình duyệt chỉ đưa link ảnh → nhờ listing-import tải về.
+  $("#prop-dlg").addEventListener("paste", async (e) => {
+    const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
+    if (files.length) { e.preventDefault(); toast(`Đang dán ${files.length} ảnh…`); await uploadPhotos(files); return; }
+    const tgt = e.target;
+    if (tgt.matches?.("input:not([type=file]), textarea")) return; // dán chữ vào ô nhập: để bình thường
+    const html = e.clipboardData?.getData("text/html") || "";
+    const urls = [...html.matchAll(/<img[^>]+src=["'](https?:[^"']+)["']/gi)].map((m) => m[1].replace(/&amp;/g, "&")).slice(0, 16);
+    if (!urls.length) return;
+    e.preventDefault(); $("#photo-status").textContent = `Đang tải ${urls.length} ảnh từ trang web…`;
+    try {
+      const j = await importApi({ op: "images", property_id: editing.id, urls });
+      editing.photos.push(...j.paths); renderPhotos();
+      $("#photo-status").textContent = `Đã dán ${j.paths.length} ảnh. Nhớ bấm Lưu.`;
+    } catch (err) { $("#photo-status").textContent = "Không tải được ảnh: " + err.message; }
+  });
+  const drop = $("#photo-drop");
+  ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, () => drop.classList.remove("over")));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); const fs = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/")); if (fs.length) uploadPhotos(fs); });
+  // Trên baryuu.com
+  $("#web-toggle").addEventListener("click", () => { const p = curProp(); if (!p) return;
+    if (!p.web_published && !p.ad_allowed && !confirm("Căn này chưa tích 広告転載可 (管理会社 cho phép quảng cáo).\nĐăng căn chưa được phép lên web có thể vi phạm quy định quảng cáo. Vẫn đăng?")) return;
+    if (!p.web_published && isStale(p) && !confirm("Căn này quá 7 ngày chưa xác nhận còn trống nên web sẽ chưa hiện. Bấm \"Vẫn còn trống\" sau khi gọi 管理会社. Vẫn bật đăng web?")) return;
+    setWeb(p, p.web_published ? { web_published: false, web_optout: true, web_auto: false } : { web_published: true, web_optout: false }, p.web_published ? "Đã ẩn căn khỏi baryuu.com." : "Đã đăng lên baryuu.com (mục Nhà mẫu)."); });
+  $$("#web-status button").forEach((b) => b.addEventListener("click", () => { const p = curProp(); if (!p) return;
+    const av = b.dataset.av === "1"; if (av === !!p.available) return;
+    setWeb(p, av ? { available: true, confirmed_at: today(), check_note: null } : { available: false, confirmed_at: today() },
+      av ? "Đã chuyển lại Còn trống." : `"${p.title}" → Đã có người thuê.${p.web_published ? " Trên web hiện nhãn đã thuê, tự ẩn sau 14 ngày." : ""}`); }));
+  $("#web-check").addEventListener("click", () => { const p = curProp(); if (p) checkNow(p); });
+  $("#prop-still").addEventListener("click", async () => {
+    const p = state.properties.find((x) => x.id === editing?.id); if (!p) return;
+    if (await quickStatus(p, { confirmed_at: today() }, "Đã xác nhận hôm nay: căn vẫn còn trống.")) { $("#prop-form").elements.confirmed_at.value = today(); renderStaleBar(p); }
+  });
+  $("#prop-gone").addEventListener("click", async () => {
+    const p = state.properties.find((x) => x.id === editing?.id); if (!p) return;
+    if (await quickStatus(p, { available: false, confirmed_at: today() }, `"${p.title}" đã chuyển sang Hết. Trang đề xuất sẽ hiện "Đã có người đặt".`)) $("#prop-dlg").close();
+  });
+  $("#prop-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, row = { id: editing.id, photos: editing.photos, plan_photo: editing.plan || null };
+    PF.forEach((k) => { const v = f.elements[k].value.trim(); row[k] = v === "" ? null : v; });
+    PB.forEach((k) => { row[k] = f.elements[k].checked; });
+    ["walk_min", "rent", "kanri", "built_year", "price"].forEach((k) => { if (row[k] !== null) row[k] = parseInt(row[k], 10); });
+    ["shiki", "rei", "size_m2", "ad_months"].forEach((k) => { if (row[k] !== null) row[k] = parseFloat(row[k]); });
+    if (!row.title) { $("#prop-err").textContent = "Cần tiêu đề (VD: 1K · 池袋駅 徒歩8分)."; f.elements.title.focus(); return; }
+    if (row.kanri === null) row.kanri = 0;
+    const wasOnWeb = !!state.properties.find((x) => x.id === editing.id)?.web_published;
+    const { error } = editing.isNew ? await sb.from("properties").insert(row) : await sb.from("properties").update(row).eq("id", editing.id);
+    if (error) { $("#prop-err").textContent = "Lưu không được: " + error.message; return; }
+    // Ảnh đã bấm ✕ bỏ khỏi căn → xoá hẳn file trong kho để không tốn dung lượng
+    const removed = (editing.orig || []).filter((x) => !editing.photos.includes(x) && !/^(https?:|data:)/.test(x));
+    if (removed.length) await sb.storage.from("photos").remove(removed);
+    editing.orig = [...editing.photos];
+    await loadProps();
+    const saved = state.properties.find((x) => x.id === editing.id);
+    toast(saved?.web_published && !wasOnWeb && saved.web_auto ? "Đã lưu căn. Căn đạt tiêu chí nên đã tự đăng lên baryuu.com (mục Nhà mẫu)." : "Đã lưu căn.");
+    if (saved) { editing.isNew = false; $("#prop-extra").hidden = false; $("#prop-del").hidden = false; $("#prop-dlg-title").textContent = saved.title; renderContent(saved, contentType); renderMatches(saved); renderWebBar(saved); renderStaleBar(saved); $("#prop-extra").scrollIntoView({ behavior: "smooth" }); askPublish(saved); }
+  });
+  $("#prop-del").addEventListener("click", async () => {
+    const p = state.properties.find((x) => x.id === editing.id);
+    if (!p || !confirm(`Xoá hẳn căn "${p.title}"? Không khôi phục được.\n(Căn đã có người thuê thì chỉ cần bỏ tích "Còn trống".)`)) return;
+    const { error } = await sb.from("properties").delete().eq("id", p.id);
+    if (error) { $("#prop-err").textContent = error.message; return; }
+    if (p.photos?.length) await sb.storage.from("photos").remove(p.photos);
+    $("#prop-dlg").close(); toast("Đã xoá căn."); loadProps();
+  });
+  $$("#content-tabs button").forEach((b) => b.addEventListener("click", () => { const p = state.properties.find((x) => x.id === editing.id); if (p) renderContent(p, b.dataset.t); }));
+  $("#content-copy").addEventListener("click", async () => toast((await copyText($("#content-out").value)) ? "Đã copy." : "Không copy được."));
+  $("#card-png").addEventListener("click", saveCardPng);
+  bindCardPanel($("#card"), $("#card-ct"));
+  tplChips($("#card-tpls"), () => { const p = state.properties.find((x) => x.id === editing?.id); if (p) drawCard($("#card"), { ...p, photos: editing.photos, plan_photo: editing.plan }); });
+  $("#proposal-form").addEventListener("submit", saveProposal);
+  $("#pz-copy").addEventListener("click", async () => toast((await copyText($("#pz-link").textContent)) ? "Đã copy link." : "Không copy được."));
+  $("#cp-new").addEventListener("click", () => { const id = $("#client-dlg").dataset.id; if (id) { $("#client-dlg").close(); openProposal(id); } });
+  state.onClientsChanged = () => { renderProps(); renderCare(); };
+}

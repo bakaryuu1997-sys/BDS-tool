@@ -1,0 +1,51 @@
+:root {
+  --bg: oklch(97.2% 0.01 85); --card: oklch(99.4% 0.004 85); --ink: oklch(23% 0.035 262); --ink2: oklch(40% 0.03 262); --ink3: oklch(52% 0.022 262);
+  --rule: oklch(88% 0.015 82); --indigo: oklch(26% 0.07 264); --on: oklch(96% 0.012 85); --on2: oklch(82% 0.025 255);
+  --gold: oklch(80% 0.11 84); --gold-deep: oklch(50% 0.1 68); --gold-ink: oklch(22% 0.04 264); --ok: oklch(48% 0.11 150);
+  --font: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1rem/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 46rem; margin: 0 auto; padding-inline: 1rem; }
+:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 2px; }
+.ph { background: var(--indigo); color: var(--on); padding: 2rem 0 2.25rem; }
+.brand { margin: 0 0 0.75rem; color: var(--gold); font-weight: 700; font-size: 0.9rem; }
+.brand span { color: var(--on2); font-weight: 400; }
+h1 { margin: 0; font-size: clamp(1.5rem, 1.1rem + 2vw, 2.1rem); line-height: 1.25; }
+.msg { margin: 0.75rem 0 0; color: var(--on2); white-space: pre-line; }
+.loading, .empty { padding: 3rem 0; text-align: center; color: var(--ink3); }
+.home { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; margin: 1.25rem 0; box-shadow: 0 2px 12px oklch(20% 0.04 264 / 0.06); }
+.gallery { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; background: oklch(93% 0.02 264); }
+.gallery img { flex: 0 0 100%; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; scroll-snap-align: start; }
+.gallery .noimg { flex: 0 0 100%; aspect-ratio: 16 / 7; display: grid; place-items: center; font-size: 2rem; font-weight: 700; color: var(--indigo); }
+.count { font-size: 0.8rem; color: var(--ink3); padding: 0.4rem 1rem 0; }
+.body { padding: 1rem 1.1rem 1.2rem; display: grid; gap: 0.5rem; }
+.body h2 { margin: 0; font-size: 1.2rem; line-height: 1.35; }
+.where { margin: 0; color: var(--ink2); font-size: 0.95rem; }
+.price { margin: 0.25rem 0 0; font-size: 1.6rem; font-weight: 700; color: var(--gold-deep); line-height: 1.2; }
+.price small { font-size: 0.9rem; color: var(--ink2); font-weight: 400; }
+.tags { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.tags li { font-size: 0.8rem; border: 1px solid var(--rule); border-radius: 999px; padding: 0.1rem 0.6rem; color: var(--ink2); }
+.note { margin: 0; background: oklch(95% 0.04 84); border-radius: 6px; padding: 0.55rem 0.75rem; font-size: 0.92rem; }
+details { border-top: 1px solid var(--rule); padding-top: 0.5rem; }
+summary { cursor: pointer; font-weight: 600; font-size: 0.95rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; margin-top: 0.4rem; }
+th { text-align: left; font-weight: 400; color: var(--ink2); padding: 0.2rem 0; }
+td { text-align: right; padding: 0.2rem 0; white-space: nowrap; }
+tr + tr { border-top: 1px solid var(--rule); }
+tfoot th, tfoot td { font-weight: 700; color: var(--ink); border-top: 2px solid var(--ink); }
+.links { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; font-size: 0.9rem; }
+.links a { color: var(--indigo); }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.9rem; padding: 0 1.2rem; border-radius: 6px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.btn.gold { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+.btn.primary { background: var(--indigo); border-color: var(--indigo); color: var(--on); width: 100%; margin-top: 0.4rem; }
+.btn.primary[disabled] { background: var(--ok); border-color: var(--ok); opacity: 1; cursor: default; }
+.btn:active { transform: translateY(1px); }
+.confirmed { font-size: 0.78rem; color: var(--ink3); margin: 0; }
+.contact { padding-block: 1.5rem; }
+.contact p { margin: 0 0 0.6rem; font-weight: 600; }
+.btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.legal { padding-block: 1rem 2.5rem; font-size: 0.75rem; color: var(--ink3); border-top: 1px solid var(--rule); }
+.legal p { margin: 0.25rem 0; }
+@media (max-width: 380px) { .btns { grid-template-columns: minmax(0, 1fr); } }

@@ -1,0 +1,21 @@
+{
+  "name": "BDS Tools · Japan Home Support",
+  "short_name": "BDS Tools",
+  "description": "Công cụ làm việc của Nguyễn Thành Long: khách, nhà, đăng bài, ảnh thẻ.",
+  "lang": "vi",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121110",
+  "theme_color": "#121110",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Thêm căn từ link", "url": "/?go=add-url" },
+    { "name": "Ảnh thẻ", "url": "/?go=cards" }
+  ]
+}

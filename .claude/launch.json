@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "website",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5530", "--directory", "website"],
+      "port": 5530
+    },
+    {
+      "name": "tools",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5531", "--directory", "tools"],
+      "port": 5531
+    }
+  ]
+}

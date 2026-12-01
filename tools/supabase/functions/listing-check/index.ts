@@ -1,0 +1,106 @@
+// Edge function "listing-check": mở lại link nguồn của các căn đang "Còn trống" để biết căn đã có người thuê chưa.
+//   Gọi bởi pg_cron (9:00 và 18:00 giờ Nhật, header x-cron-key) hoặc nút "Kiểm tra ngay" trong BDS Tools (JWT chủ tài khoản).
+//   POST {}                 → kiểm tra mọi căn còn trống có link nguồn
+//   POST { id }             → chỉ kiểm tra 1 căn
+// Chỉ tự đánh dấu "Đã có người thuê" khi chắc chắn: trang báo 404/410, trang nguồn ghi 募集終了/成約済…,
+// hoặc tiêu đề trang không còn tên toà nhà lúc thêm căn (VD Leopalace: phòng hết thì trả về trang tìm kiếm chung).
+// Lỗi mạng / trang chậm: bỏ qua, lần sau kiểm tra lại.
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const ALLOWED = ["https://app.baryuu.com", "https://bds-tools-ecru.vercel.app", "http://localhost:5531"];
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
+const cors = (o: string | null) => ({
+  "Access-Control-Allow-Origin": o && ALLOWED.includes(o) ? o : ALLOWED[0],
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "content-type, apikey, authorization, x-client-info, x-cron-key",
+  "Vary": "Origin",
+});
+const json = (b: unknown, s: number, o: string | null) => new Response(JSON.stringify(b), { status: s, headers: { ...cors(o), "Content-Type": "application/json", "Cache-Control": "no-store" } });
+
+const ENDED = /(募集終了|募集を終了|掲載終了|掲載を終了|掲載期間が終了|成約済|成約しました|契約済|ご成約|申込済|この物件は(?:現在)?(?:募集|掲載|ご紹介)(?:され|し)ておりません|お探しの物件(?:情報)?は(?:見つかりません|掲載を終了|削除)|物件が見つかりません|ページが見つかりません|This property is no longer available|listing (?:has )?ended)/i;
+
+function decode(buf: Uint8Array, ctype: string) {
+  let cs = (ctype.match(/charset=([\w-]+)/i) || [])[1];
+  if (!cs) { const head = new TextDecoder("latin1").decode(buf.slice(0, 4096)); cs = (head.match(/<meta[^>]+charset=["']?([\w-]+)/i) || [])[1]; }
+  cs = (cs || "utf-8").toLowerCase().replace(/^(x-)?sjis$/, "shift_jis").replace(/^windows-31j$/, "shift_jis");
+  try { return new TextDecoder(cs).decode(buf); } catch { return new TextDecoder("utf-8").decode(buf); }
+}
+const visibleText = (html: string) => html.replace(/<(script|style|noscript|template|svg)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const pageTitle = (html: string) => ((html.match(/<meta[^>]+property=["']og:title["'][^>]*content=["']([^"']+)/i) || html.match(/<title[^>]*>([^<]+)/i) || [])[1] || "").trim();
+// "【レオパレス21】レオパレスキャピタルⅠ（建物情報）" → "レオパレスキャピタルⅠ"
+const buildingKey = (t: string) => t.replace(/【[^】]*】|\[[^\]]*\]/g, " ").trim().split(/[\s（(｜|:：/／・,、]+/).find((x) => x.length >= 3) || "";
+
+const OWNER_SITES = ["leopalace21.com"]; // trang do chính 管理会社 / chủ nhà đăng
+function safeUrl(raw: string): URL | null {
+  try {
+    const u = new URL(raw);
+    if (!/^https?:$/.test(u.protocol)) return null;
+    const h = u.hostname.toLowerCase();
+    if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[)/.test(h)) return null;
+    return u;
+  } catch { return null; }
+}
+type Row = { id: string; title: string; source_url: string; source_title: string | null };
+async function check(p: Row): Promise<{ gone: boolean; note: string } | null> {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    // tự đi theo chuyển hướng, chặn địa chỉ nội bộ ở mỗi bước (SSRF)
+    let cur = safeUrl(p.source_url), r: Response | null = null;
+    for (let hop = 0; cur && hop < 6; hop++) {
+      r = await fetch(cur, { headers: { "User-Agent": UA, "Accept": "text/html", "Accept-Language": "ja,en;q=0.8" }, redirect: "manual", signal: ctl.signal });
+      if (r.status < 300 || r.status >= 400) break;
+      const loc = r.headers.get("location"); cur = loc ? safeUrl(new URL(loc, cur).href) : null; r = null;
+    }
+    if (!r) return null;
+    if (r.status === 404 || r.status === 410) return { gone: true, note: `Trang nguồn báo lỗi ${r.status} (tin đã gỡ)` };
+    if (!r.ok) return null; // 5xx / chặn tạm thời: thử lại lần sau
+    const html = decode(new Uint8Array(await r.arrayBuffer()), r.headers.get("content-type") || "");
+    const m = visibleText(html).match(ENDED);
+    if (m) return { gone: true, note: `Trang nguồn ghi "${m[0]}"` };
+    const key = p.source_title ? buildingKey(p.source_title) : "";
+    const now = pageTitle(html);
+    if (key && now && !now.includes(key)) return { gone: true, note: `Trang nguồn không còn căn này (tiêu đề giờ là "${now.slice(0, 60)}")` };
+    return { gone: false, note: "Trang nguồn vẫn còn đăng" };
+  } catch { return null; } finally { clearTimeout(t); }
+}
+
+Deno.serve(async (req) => {
+  const o = req.headers.get("origin");
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors(o) });
+  if (req.method !== "POST") return json({ ok: false, error: "method" }, 405, o);
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+
+  let userId: string | null = null;
+  const key = req.headers.get("x-cron-key");
+  if (key) {
+    const { data } = await sb.rpc("check_cron_key", { k: key });
+    if (data !== true) return json({ ok: false, error: "forbidden" }, 403, o);
+  } else {
+    const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const { data: { user } } = await sb.auth.getUser(token);
+    if (!user) return json({ ok: false, error: "Cần đăng nhập BDS Tools" }, 401, o);
+    userId = user.id;
+  }
+  const b = await req.json().catch(() => ({})) as { id?: string };
+
+  let q = sb.from("properties").select("id,title,source_url,source_title").eq("available", true).not("source_url", "is", null).order("checked_at", { ascending: true, nullsFirst: true }).limit(40);
+  if (userId) q = q.eq("user_id", userId);
+  if (b.id) q = q.eq("id", b.id);
+  const { data: rows, error } = await q;
+  if (error) return json({ ok: false, error: error.message }, 500, o);
+
+  const results: { id: string; title: string; gone: boolean | null; note: string }[] = [];
+  for (const p of (rows || []) as Row[]) {
+    const r = await check(p);
+    const now = new Date().toISOString();
+    if (!r) { results.push({ id: p.id, title: p.title, gone: null, note: "Không mở được trang nguồn, sẽ thử lại" }); continue; }
+    const patch: Record<string, unknown> = { checked_at: now, check_note: r.gone ? `Tự đánh dấu đã thuê ${now.slice(0, 10)}: ${r.note}` : r.note };
+    if (r.gone) patch.available = false;
+    // Trang của chính công ty quản lý (VD Leopalace) còn đăng = còn trống → gia hạn ngày xác nhận.
+    // Trang môi giới khác (SUUMO…) còn đăng thì KHÔNG tính là xác nhận: vẫn phải hỏi 管理会社.
+    else if (OWNER_SITES.some((h) => new URL(p.source_url).hostname.endsWith(h))) patch.confirmed_at = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+    await sb.from("properties").update(patch).eq("id", p.id);
+    results.push({ id: p.id, title: p.title, gone: r.gone, note: r.note });
+  }
+  return json({ ok: true, checked: results.length, rented: results.filter((x) => x.gone).length, results }, 200, o);
+});

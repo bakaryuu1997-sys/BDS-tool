@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#121110">
+  <meta name="color-scheme" content="light dark">
+  <meta name="darkreader-lock">
+  <title>BDS Tools · Nguyễn Thành Long</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BDS Tools">
+  <script>try{var t=localStorage.getItem("bds-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- ─── Đăng nhập ─── -->
+<section class="auth" id="auth" hidden>
+  <form class="auth-card" id="auth-form" novalidate>
+    <p class="brand">BDS Tools</p>
+    <h1>Đăng nhập</h1>
+    <p class="muted">Công cụ làm việc riêng. Đăng nhập một lần, máy này sẽ nhớ cho tới khi bạn bấm Đăng xuất.</p>
+    <label for="auth-email">Email</label>
+    <input id="auth-email" type="email" autocomplete="username" inputmode="email" value="longhomejp124@gmail.com" required>
+    <label for="auth-pass">Mật khẩu</label>
+    <input id="auth-pass" type="password" autocomplete="current-password">
+    <p class="err" id="auth-err" role="alert"></p>
+    <p class="ok" id="auth-ok" role="status"></p>
+    <button class="btn btn-primary" type="submit" id="auth-submit">Đăng nhập</button>
+    <button class="btn btn-ghost" type="button" id="auth-link">Quên mật khẩu? Gửi link qua email</button>
+  </form>
+</section>
+
+<!-- ─── App ─── -->
+<div class="app" id="app" hidden>
+  <header class="top">
+    <p class="brand"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="2"/><path d="M17 30 32 18 47 30" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><text x="32" y="45" text-anchor="middle" font-family="Cambria,Georgia,serif" font-size="14" fill="currentColor">JHS</text></svg><span><b>BDS Tools</b><small>Japan Home Support</small></span></p>
+    <nav class="tabs" aria-label="Chức năng">
+      <button type="button" data-tab="today" aria-current="page">Hôm nay</button>
+      <button type="button" data-tab="clients">Khách</button>
+      <button type="button" data-tab="props">Nhà</button>
+      <button type="button" data-tab="posts">Đăng</button>
+      <button type="button" data-tab="cards">Ảnh thẻ</button>
+      <button type="button" data-tab="cost">Chi phí</button>
+      <button type="button" data-tab="tpl">Mẫu tin</button>
+    </nav>
+    <button class="btn btn-ghost sm" type="button" id="install-btn" hidden>⤓ Cài app</button>
+    <button class="btn btn-ghost sm icon-btn" type="button" id="theme-btn" aria-label="Đổi giao diện sáng / tối" title="Đổi giao diện sáng / tối">◐</button>
+    <button class="btn btn-ghost sm" type="button" id="ai-btn">Kết nối AI</button>
+    <button class="btn btn-ghost sm" type="button" id="set-pass-btn">Mật khẩu</button>
+    <button class="btn btn-ghost sm" type="button" id="logout">Đăng xuất</button>
+  </header>
+  <div class="banner" id="pass-banner" hidden>
+    <p>Đặt mật khẩu để lần sau đăng nhập không cần chờ email.</p>
+    <button class="btn btn-primary sm" type="button" id="pass-banner-go">Đặt mật khẩu</button>
+  </div>
+
+  <main class="main">
+    <!-- Hôm nay -->
+    <section class="view" data-view="today">
+      <div class="view-head">
+        <h2>Hôm nay</h2>
+        <p class="muted" id="today-date"></p>
+      </div>
+      <div class="pipeline" id="pipeline"></div>
+      <div class="today-grid" id="today-lists"></div>
+      <section class="box info care-wrap" id="care-box"></section>
+    </section>
+
+    <!-- Nhà -->
+    <section class="view" data-view="props" hidden>
+      <div class="view-head">
+        <h2>Nhà</h2>
+        <div class="row-actions">
+          <button class="btn btn-ghost" type="button" id="prop-csv">⤓ Xuất CSV</button>
+          <button class="btn btn-ghost" type="button" id="add-prop">＋ Thêm căn</button>
+          <button class="btn btn-primary" type="button" id="add-prop-url">⚡ Thêm từ link</button>
+        </div>
+      </div>
+      <div class="filters">
+        <input type="search" id="pq" placeholder="Tìm theo ga, địa chỉ, ghi chú…" aria-label="Tìm căn">
+        <div class="chips" id="prop-chips" role="group" aria-label="Lọc">
+          <button type="button" data-k="available" aria-pressed="true">Còn trống</button>
+          <button type="button" data-k="all" aria-pressed="false">Tất cả</button>
+        </div>
+        <div class="chips" id="prop-kind" role="group" aria-label="Loại nhà">
+          <button type="button" data-kind="" aria-pressed="true">Mọi loại</button>
+          <button type="button" data-kind="rent" aria-pressed="false">Nhà thường</button>
+          <button type="button" data-kind="leo" aria-pressed="false">Nhà Leo (có đồ)</button>
+          <button type="button" data-kind="buy" aria-pressed="false">Bán</button>
+          <button type="button" data-kind="web" aria-pressed="false">🌐 Trên web</button>
+        </div>
+      </div>
+      <div class="pfilters" id="prop-filters"></div>
+      <div class="sel-row">
+        <button class="btn btn-ghost sm" type="button" id="sel-toggle">☑ Chọn nhiều</button>
+        <div class="sel-bar" id="sel-bar" hidden>
+          <button class="btn btn-ghost sm" type="button" id="sel-all">Chọn tất cả đang hiện</button>
+          <button class="btn btn-ghost sm" type="button" id="sel-none">Bỏ chọn</button>
+          <span class="muted" id="sel-count"></span>
+          <button class="btn btn-primary sm" type="button" id="sel-pub">🌐 Đưa lên web</button>
+          <button class="btn btn-ghost sm" type="button" id="sel-hide">Ẩn khỏi web</button>
+        </div>
+      </div>
+      <ul class="cards" id="prop-list"></ul>
+
+      <details class="box manage" id="manage-box">
+        <summary>⚙ Tự đăng web &amp; dọn dung lượng</summary>
+        <h4>Tự đăng lên mục Nhà mẫu (baryuu.com)</h4>
+        <p class="muted">Căn thoả hết các điều kiện dưới đây sẽ tự hiện trên web ngay khi lưu. Căn quá 7 ngày chưa xác nhận còn trống tự ẩn khỏi web; căn đã thuê hiện nhãn 14 ngày rồi ẩn. Bấm "Ẩn khỏi web" ở căn nào thì căn đó không tự đăng lại. AD không bao giờ hiện trên web.</p>
+        <form class="rule-form" id="rule-form">
+          <label><input type="checkbox" name="enabled"> Bật tự đăng</label>
+          <label><input type="checkbox" name="need_zero"> 0円 đầu vào</label>
+          <label><input type="checkbox" name="need_foreigner"> Nhận người nước ngoài</label>
+          <label><input type="checkbox" name="need_photos"> Có ảnh</label>
+          <label class="rule-ad">AD từ <input name="min_ad_months" type="number" min="0" max="12" step="0.5" inputmode="decimal"> tháng</label>
+          <span class="muted">+ luôn cần 広告転載可, còn trống, xác nhận ≤ 7 ngày</span>
+          <button class="btn btn-primary sm" type="submit">Lưu tiêu chí</button>
+        </form>
+
+        <h4>Dung lượng (gói Supabase miễn phí)</h4>
+        <div class="usage" id="usage"><p class="muted">Bấm "Kiểm tra" để xem.</p></div>
+        <div class="row-actions"><button class="btn btn-ghost sm" type="button" id="usage-load">Kiểm tra dung lượng</button></div>
+        <div id="cleanup" hidden>
+          <h4>Xoá vĩnh viễn để giải phóng chỗ</h4>
+          <p class="muted">Không khôi phục được. Muốn giữ ảnh thì tải về máy hoặc Google Drive trước.</p>
+          <div class="clean-row"><span id="orphan-info"></span><button class="btn btn-danger sm" type="button" id="orphan-del" hidden>Xoá ảnh thừa</button></div>
+          <div class="clean-row"><span id="oldlog-info"></span><button class="btn btn-danger sm" type="button" id="oldlog-del" hidden>Xoá nhật ký cũ</button></div>
+          <p><b>Căn đã thuê</b> (chọn căn muốn xoá hẳn cùng ảnh):</p>
+          <ul class="clean-list" id="rented-list"></ul>
+          <div class="row-actions"><button class="btn btn-ghost sm" type="button" id="rented-all">Chọn căn đã thuê quá 30 ngày</button><button class="btn btn-danger sm" type="button" id="rented-del">Xoá vĩnh viễn căn đã chọn</button></div>
+        </div>
+      </details>
+      <p class="empty" id="prop-empty" hidden>Chưa có căn nào. Bấm “＋ Thêm căn”, dán text từ REINS/ATBB để tự điền.</p>
+    </section>
+
+    <!-- Khách -->
+    <section class="view" data-view="clients" hidden>
+      <div class="view-head">
+        <h2>Khách hàng</h2>
+        <div class="row-actions"><button class="btn btn-ghost" type="button" id="client-csv">⤓ Xuất CSV</button><button class="btn btn-primary" type="button" id="add-client">＋ Thêm khách</button></div>
+      </div>
+      <div class="filters">
+        <input type="search" id="q" placeholder="Tìm tên, khu vực, ghi chú…" aria-label="Tìm khách">
+        <div class="chips" id="stage-chips" role="group" aria-label="Lọc theo bước"></div>
+      </div>
+      <ul class="cards" id="client-list"></ul>
+      <p class="empty" id="client-empty" hidden>Chưa có khách nào. Bấm “＋ Thêm khách” hoặc dán tin nhắn khách gửi từ web.</p>
+    </section>
+
+    <!-- Đăng nhanh -->
+    <section class="view" data-view="posts" hidden>
+      <div class="view-head">
+        <div><h2>Đăng nhanh</h2><p class="muted" id="post-stat"></p></div>
+        <a class="btn btn-ghost" id="open-page" target="_blank" rel="noopener">Mở Facebook Page</a>
+      </div>
+
+      <div class="post-src box">
+        <div class="chips" id="pf-mode" role="group" aria-label="Nguồn nội dung">
+          <button type="button" data-mode="prop" aria-pressed="true">Từ căn nhà</button>
+          <button type="button" data-mode="free" aria-pressed="false">Tự viết</button>
+        </div>
+        <div id="pf-prop-box">
+          <label for="pf-prop">Chọn căn</label>
+          <select id="pf-prop"></select>
+          <p class="pf-stale" id="pf-stale" role="status" hidden></p>
+        </div>
+        <div id="pf-free-box" hidden>
+          <div class="idea-row">
+            <label for="pf-idea" class="sr-only">Mẫu bài chia sẻ</label>
+            <select id="pf-idea" aria-label="Mẫu bài chia sẻ kiến thức"><option value="">✍ Tự viết, hoặc chọn mẫu bài chia sẻ kiến thức…</option></select>
+          </div>
+          <p class="muted" id="pf-idea-hint" hidden>Bài chia sẻ kiến thức được nhóm cho đăng nhiều hơn bài quảng cáo và kéo khách inbox. Nhóm người nước ngoài tự dùng bản tiếng Anh.</p>
+          <label for="pf-text">Nội dung (viết 1 lần, app tự làm bản cho từng nơi)</label>
+          <textarea id="pf-text" rows="5" placeholder="VD: 5 điều cần biết trước khi thuê nhà ở Nhật…"></textarea>
+          <label for="pf-link">Link kèm theo</label>
+          <input id="pf-link" type="url" placeholder="https://baryuu.com">
+        </div>
+        <div id="post-card-box" hidden>
+          <p class="muted">Ảnh để đăng kèm (Facebook, Instagram, Threads, Zalo). Chọn mẫu:</p>
+          <div class="chips tpl-chips" id="post-card-tpls" role="group" aria-label="Mẫu ảnh thẻ"></div>
+          <p class="muted card-hint">Bấm vào chữ trên ảnh để sửa (giá, khu vực, các dòng…). Ảnh tự chia bố cục theo số ảnh (tối đa 6); ảnh đầu là ảnh bìa, đổi thứ tự bằng nút ◀ ở danh sách ảnh.</p>
+          <div class="card-frame"><div class="jc-box" id="post-card"></div></div>
+          <details class="ct-panel" id="post-card-ct"></details>
+          <div class="row-actions"><button class="btn btn-primary sm" type="button" id="post-card-png">Lưu ảnh thẻ</button><span class="muted" id="post-photos"></span></div>
+        </div>
+      </div>
+
+      <h3 class="sec-title">Kênh của bạn</h3>
+      <ul class="platforms" id="platforms"></ul>
+
+      <h3 class="sec-title">Nhóm Facebook / Zalo hay đăng</h3>
+      <p class="muted">Mỗi nhóm được một câu mở đầu khác nhau để không bị coi là spam. Đọc luật nhóm trước khi đăng. Nên đăng khoảng 10–15 nhóm mỗi ngày, rải đều sáng và tối.</p>
+      <form class="ch-form" id="ch-form" novalidate>
+        <input id="ch-url" type="url" placeholder="Dán link nhóm (https://facebook.com/groups/…)" aria-label="Link nhóm">
+        <input id="ch-name" placeholder="Tên nhóm (bỏ trống cũng được)" aria-label="Tên nhóm">
+        <select id="ch-kind" aria-label="Nền tảng"><option value="fb_group">Nhóm Facebook</option><option value="zalo_group">Nhóm Zalo</option><option value="other">Khác</option></select>
+        <select id="ch-cat" aria-label="Loại nhóm"><option value="rent">Nhóm nhà</option><option value="community">Cộng đồng Việt</option><option value="intl">Người nước ngoài</option></select>
+        <select id="ch-lang" aria-label="Ngôn ngữ bài đăng"><option value="vi">Bài tiếng Việt</option><option value="en">Bài tiếng Anh</option></select>
+        <select id="ch-country-in" aria-label="Quốc gia của nhóm"></select>
+        <select id="ch-member" aria-label="Trạng thái tham gia"><option value="joined">Đã vào nhóm</option><option value="pending">Chờ duyệt</option><option value="questions">Cần trả lời câu hỏi</option></select>
+        <input id="ch-note" placeholder="Ghi chú (VD: chỉ đăng thứ 7)" aria-label="Ghi chú">
+        <button class="btn btn-primary" type="submit">＋ Thêm nhóm</button>
+      </form>
+      <div class="ch-bar">
+        <div class="chips" id="ch-filter" role="group" aria-label="Lọc nhóm">
+          <button type="button" data-f="todo" aria-pressed="true">Chưa đăng hôm nay</button>
+          <button type="button" data-f="rent" aria-pressed="false">Nhóm nhà</button>
+          <button type="button" data-f="community" aria-pressed="false">Cộng đồng Việt</button>
+          <button type="button" data-f="intl" aria-pressed="false">Người nước ngoài</button>
+          <button type="button" data-f="notjoined" aria-pressed="false">Chưa vào được</button>
+          <button type="button" data-f="all" aria-pressed="false">Tất cả</button>
+        </div>
+        <input id="ch-search" type="search" placeholder="Tìm nhóm: Osaka, Saitama…" aria-label="Tìm nhóm">
+        <button class="btn btn-primary" type="button" id="ch-next">Đăng nhóm tiếp theo →</button>
+      </div>
+      <div class="chips country" id="ch-country" role="group" aria-label="Lọc theo quốc gia"></div>
+      <div class="gs-row" id="gs-row">
+        <b>Kiểu bài cho nhóm:</b>
+        <div class="chips" id="ch-style" role="group" aria-label="Kiểu bài đăng nhóm"></div>
+        <span class="muted" id="ch-style-desc"></span>
+      </div>
+      <details class="ct-panel" id="gs-preview"><summary>Xem trước bài nhóm (tiếng Việt / English)</summary>
+        <div class="grid2"><textarea id="gs-vi" rows="10" readonly aria-label="Bài nhóm tiếng Việt"></textarea><textarea id="gs-en" rows="10" readonly aria-label="Bài nhóm tiếng Anh"></textarea></div>
+      </details>
+      <p class="ch-count muted" id="ch-count"></p>
+      <ul class="channels" id="channel-list"></ul>
+    </section>
+
+    <!-- Ảnh thẻ -->
+    <section class="view" data-view="cards" hidden>
+      <div class="view-head">
+        <div><h2>Ảnh thẻ</h2><p class="muted">6 mẫu có logo Japan Home Support. Chọn căn, chọn mẫu, bấm vào chữ trên ảnh để sửa, rồi lưu ảnh để đăng.</p></div>
+        <div class="cg-pick"><label for="cg-prop">Căn</label><select id="cg-prop"></select></div>
+      </div>
+      <p class="cg-note" id="cg-note">Đang xem bằng <b>căn mẫu</b>. Thêm căn ở tab Nhà (dán link hoặc text tin), ảnh thẻ sẽ tự lấy ảnh, sơ đồ và giá của căn đó.</p>
+      <ul class="cg-grid" id="cg-grid"></ul>
+      <div class="cg-editor">
+        <div class="cg-editor-head"><h3 id="cg-title"></h3><button class="btn btn-primary" type="button" id="cg-png">Lưu ảnh thẻ (PNG)</button></div>
+        <p class="muted card-hint">Bấm vào chữ trên ảnh để sửa (giá, khu vực, các dòng…). Xoá hết chữ một dòng để ẩn dòng đó. Ảnh tự chia bố cục theo số ảnh (tối đa 6).</p>
+        <div class="cg-work">
+          <div class="card-frame"><div class="jc-box" id="cg-card"></div></div>
+          <details class="ct-panel" id="cg-ct" open></details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Chi phí -->
+    <section class="view" data-view="cost" hidden>
+      <div class="view-head">
+        <h2>Tính chi phí &amp; so sánh căn</h2>
+        <div class="row-actions">
+          <div class="chips" id="cost-lang" role="group" aria-label="Ngôn ngữ gửi khách">
+            <button type="button" data-lang="vi" aria-pressed="true">Tiếng Việt</button>
+            <button type="button" data-lang="ja" aria-pressed="false">日本語</button>
+          </div>
+          <button class="btn btn-ghost" type="button" id="cost-add">＋ Thêm căn</button>
+          <button class="btn btn-ghost" type="button" id="cost-copy">Copy gửi khách</button>
+          <button class="btn btn-primary" type="button" id="cost-png">Lưu ảnh</button>
+        </div>
+      </div>
+      <div class="cost-wrap" id="cost-sheet">
+        <div class="cost-cols" id="cost-cols"></div>
+        <p class="note" id="cost-note"></p>
+      </div>
+      <p class="status" id="cost-status" role="status"></p>
+    </section>
+
+    <!-- Mẫu tin -->
+    <section class="view" data-view="tpl" hidden>
+      <div class="view-head">
+        <h2>Mẫu tin nhắn</h2>
+        <button class="btn btn-primary" type="button" id="tpl-add">＋ Thêm mẫu</button>
+      </div>
+      <div class="tpl-fill">
+        <label for="fill-name">Tên khách (điền vào {ten})</label>
+        <input id="fill-name" type="text" placeholder="VD: Anh Minh">
+        <div class="chips" id="tpl-lang" role="group" aria-label="Ngôn ngữ">
+          <button type="button" data-lang="all" aria-pressed="true">Tất cả</button>
+          <button type="button" data-lang="vi" aria-pressed="false">Tiếng Việt</button>
+          <button type="button" data-lang="ja" aria-pressed="false">日本語</button>
+          <button type="button" data-lang="en" aria-pressed="false">English</button>
+        </div>
+      </div>
+      <ul class="tpl-list" id="tpl-list"></ul>
+      <p class="status" id="tpl-status" role="status"></p>
+    </section>
+  </main>
+</div>
+
+<!-- ─── Form khách ─── -->
+<dialog class="sheet" id="client-dlg" aria-labelledby="client-dlg-title">
+  <form id="client-form" method="dialog" novalidate>
+    <div class="sheet-head">
+      <h3 id="client-dlg-title">Khách hàng</h3>
+      <button class="btn btn-ghost sm" type="button" data-close>Đóng</button>
+    </div>
+
+    <details class="paste" id="paste-box">
+      <summary>Dán tin nhắn khách gửi từ web để tự điền</summary>
+      <textarea id="paste-text" rows="5" placeholder="Dán nguyên tin nhắn (Xin chào, mình cần tư vấn… • Khu vực / ga mong muốn: …)"></textarea>
+      <button class="btn btn-ghost sm" type="button" id="paste-apply">Tự điền từ tin nhắn</button>
+    </details>
+
+    <div class="grid">
+      <div class="f wide"><label for="f-name">Tên *</label><input id="f-name" name="name" required></div>
+      <div class="f"><label for="f-channel">Kênh liên hệ</label>
+        <select id="f-channel" name="channel">
+          <option value="">—</option><option value="facebook">Facebook</option><option value="zalo">Zalo</option><option value="line">LINE</option><option value="phone">Điện thoại</option><option value="email">Email</option><option value="web">Chat web</option><option value="other">Khác</option>
+        </select></div>
+      <div class="f"><label for="f-contact">Liên hệ (SĐT, link, email…)</label><input id="f-contact" name="contact"></div>
+      <div class="f"><label for="f-need">Nhu cầu</label>
+        <select id="f-need" name="need"><option value="rent">Thuê nhà</option><option value="leo">Nhà Leo (có đồ)</option><option value="buy">Mua nhà</option><option value="stay">Homestay</option></select></div>
+      <div class="f"><label for="f-stage">Bước hiện tại</label><select id="f-stage" name="stage"></select></div>
+      <div class="f"><label for="f-area">Khu vực / ga</label><input id="f-area" name="area"></div>
+      <div class="f"><label for="f-budget">Ngân sách</label><input id="f-budget" name="budget"></div>
+      <div class="f"><label for="f-move">Ngày vào ở</label><input id="f-move" name="move_in" type="date"></div>
+      <div class="f"><label for="f-people">Số người</label><input id="f-people" name="people" type="number" min="1" max="20" inputmode="numeric"></div>
+      <div class="f"><label for="f-visa">Tư cách lưu trú</label><input id="f-visa" name="visa" list="visa-list">
+        <datalist id="visa-list"><option value="Du học"><option value="Kỹ sư / nhân viên"><option value="Kỹ năng đặc định"><option value="Thực tập sinh"><option value="Vĩnh trú / định cư"><option value="Visa gia đình"><option value="Chưa sang Nhật"></datalist></div>
+      <div class="f"><label for="f-visa-exp">Hạn visa</label><input id="f-visa-exp" name="visa_expiry" type="date"></div>
+      <div class="f"><label for="f-source">Nguồn khách</label>
+        <select id="f-source" name="source"><option value="">—</option><option value="web">Web baryuu.com</option><option value="facebook">Facebook</option><option value="zalo">Zalo</option><option value="line">LINE</option><option value="referral">Người quen giới thiệu</option><option value="company">Công ty chia</option><option value="other">Khác</option></select></div>
+      <div class="f"><label for="f-contract-end">Hết hạn hợp đồng (更新)</label><input id="f-contract-end" name="contract_end" type="date"></div>
+      <div class="f wide"><label for="f-next">Việc cần làm tiếp</label><input id="f-next" name="next_action" placeholder="VD: Gửi 3 căn ở Ikebukuro"></div>
+      <div class="f"><label for="f-next-at">Ngày làm</label><input id="f-next-at" name="next_action_at" type="date">
+        <div class="quick" role="group" aria-label="Chọn nhanh ngày">
+          <button type="button" data-days="0">Hôm nay</button><button type="button" data-days="1">Mai</button><button type="button" data-days="3">+3</button><button type="button" data-days="7">+7</button>
+        </div></div>
+      <div class="f wide"><label for="f-notes">Ghi chú</label><textarea id="f-notes" name="notes" rows="4"></textarea></div>
+    </div>
+
+    <div class="refbox" id="client-proposals" hidden>
+      <div class="sheet-head"><b>Trang đề xuất nhà</b><button class="btn btn-primary sm" type="button" id="cp-new">＋ Tạo trang đề xuất</button></div>
+      <ul class="cp-list" id="cp-list"></ul>
+    </div>
+    <div class="refbox" id="ref-box" hidden>
+      <p class="muted" id="origin-line"></p>
+      <p><span class="muted">Link giới thiệu của khách này:</span> <code id="ref-link"></code>
+        <button class="btn btn-ghost sm" type="button" id="ref-copy">Copy</button></p>
+      <p class="muted" id="ref-count"></p>
+    </div>
+    <p class="err" id="client-err" role="alert"></p>
+    <div class="sheet-foot">
+      <button class="btn btn-danger" type="button" id="client-del" hidden>Xoá khách</button>
+      <a class="btn btn-ghost" id="client-open" target="_blank" rel="noopener" hidden>Nhắn khách</a>
+      <button class="btn btn-primary" type="submit" id="client-save">Lưu</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ─── Form mẫu tin ─── -->
+<dialog class="sheet" id="ai-dlg" aria-labelledby="ai-dlg-title">
+  <div class="sheet-head">
+    <h3 id="ai-dlg-title">Kết nối AI (MCP)</h3>
+    <button class="btn btn-ghost sm" type="button" data-close>Đóng</button>
+  </div>
+  <p class="muted">Cho AI agent (Claude Desktop, Claude Code, Antigravity, Cursor…) dùng tool này: xem việc hôm nay, thêm/sửa căn và khách, tạo bài đăng cho mọi nền tảng, xuất ảnh thẻ, tạo trang đề xuất. Mỗi khoá có toàn quyền trên dữ liệu của bạn, nên chỉ dán vào máy của mình. Thu hồi bất cứ lúc nào.</p>
+  <form class="ai-new" id="ai-form">
+    <input id="ai-name" placeholder="Tên khoá, VD: Laptop · Claude" aria-label="Tên khoá" required maxlength="60">
+    <button class="btn btn-primary sm" type="submit">Tạo khoá</button>
+  </form>
+  <div class="ai-result" id="ai-result" hidden>
+    <p><b>Khoá mới (chỉ hiện một lần, hãy copy ngay):</b></p>
+    <code id="ai-key"></code>
+    <div class="row-actions"><button class="btn btn-primary sm" type="button" id="ai-copy">Copy khoá</button></div>
+    <p class="muted">Cài trên máy (một lần): mở thư mục <code>BDS\mcp</code>, chạy:</p>
+    <pre id="ai-cmd"></pre>
+    <div class="row-actions"><button class="btn btn-ghost sm" type="button" id="ai-copy-cmd">Copy lệnh</button></div>
+    <p class="muted">Rồi khởi động lại Claude / Antigravity và hỏi: “Dùng bds-tools xem tổng quan hôm nay”.</p>
+  </div>
+  <h4>Khoá đang có</h4>
+  <ul class="ai-keys" id="ai-keys"></ul>
+</dialog>
+
+<dialog class="sheet" id="tpl-dlg" aria-labelledby="tpl-dlg-title">
+  <form id="tpl-form" method="dialog" novalidate>
+    <div class="sheet-head">
+      <h3 id="tpl-dlg-title">Mẫu tin nhắn</h3>
+      <button class="btn btn-ghost sm" type="button" data-close>Đóng</button>
+    </div>
+    <div class="grid">
+      <div class="f wide"><label for="t-title">Tiêu đề *</label><input id="t-title" required></div>
+      <div class="f"><label for="t-lang">Ngôn ngữ</label><select id="t-lang"><option value="vi">Tiếng Việt</option><option value="ja">日本語</option><option value="en">English</option></select></div>
+      <div class="f wide"><label for="t-body">Nội dung * <span class="muted">— dùng {ten} cho tên khách</span></label><textarea id="t-body" rows="8" required></textarea></div>
+    </div>
+    <p class="err" id="tpl-err" role="alert"></p>
+    <div class="sheet-foot">
+      <button class="btn btn-danger" type="button" id="tpl-del" hidden>Xoá mẫu</button>
+      <button class="btn btn-primary" type="submit">Lưu</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ─── Hỏi đăng lên baryuu.com sau khi lưu ─── -->
+<dialog class="sheet ask" id="web-dlg" aria-labelledby="web-dlg-title">
+  <form method="dialog">
+    <h3 id="web-dlg-title">Đăng căn này lên baryuu.com?</h3>
+    <p id="web-dlg-name" class="web-dlg-name"></p>
+    <p class="muted">Căn sẽ hiện ở mục <b>Nhà mẫu</b> trên trang chủ (tiếng Việt, English, 日本語) với ảnh, giá, chi phí vào nhà và bản đồ khu vực. Bản đồ chỉ hiện tới tên khu (VD 千葉市中央区都町), không hiện số nhà.</p>
+    <p class="muted">Sửa thông tin, ẩn khỏi web hoặc đổi sang "Đã có người thuê" lúc nào cũng được. Căn có link nguồn sẽ được tự kiểm tra 2 lần/ngày.</p>
+    <div class="sheet-foot">
+      <button class="btn btn-ghost" value="no">Để sau</button>
+      <button class="btn btn-primary" value="yes">Đăng lên web</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ─── Form căn nhà ─── -->
+<dialog class="sheet" id="prop-dlg" aria-labelledby="prop-dlg-title">
+  <form id="prop-form" method="dialog" novalidate>
+    <div class="sheet-head">
+      <h3 id="prop-dlg-title">Căn nhà</h3>
+      <button class="btn btn-ghost sm" type="button" data-close>Đóng</button>
+    </div>
+    <div class="stale-bar" id="prop-stale" hidden>
+      <p id="prop-stale-text"></p>
+      <div class="row-actions">
+        <button class="btn btn-primary sm" type="button" id="prop-still">✓ Vẫn còn trống (xác nhận hôm nay)</button>
+        <button class="btn btn-ghost sm" type="button" id="prop-gone">Đã cho thuê</button>
+      </div>
+    </div>
+    <div class="web-bar" id="web-bar" hidden>
+      <div class="web-bar-head"><b>Trên baryuu.com</b> <span class="badge" id="web-state"></span></div>
+      <p class="web-src" id="web-src" hidden>🔗 Nguồn: <a id="web-src-link" target="_blank" rel="noopener noreferrer"></a></p>
+      <p class="muted" id="web-note"></p>
+      <p class="muted" id="web-auto"></p>
+      <div class="row-actions">
+        <div class="chips" id="web-status" role="group" aria-label="Tình trạng căn">
+          <button type="button" data-av="1" aria-pressed="true">Còn trống</button>
+          <button type="button" data-av="0" aria-pressed="false">Đã có người thuê</button>
+        </div>
+        <button class="btn btn-primary sm" type="button" id="web-toggle">Đăng lên web</button>
+        <a class="btn btn-ghost sm" id="web-view" href="https://baryuu.com/#nha-mau" target="_blank" rel="noopener">Xem trên web ↗</a>
+        <button class="btn btn-ghost sm" type="button" id="web-check" title="Mở lại link nguồn (Leopalace, SUUMO…) xem căn còn đăng không">Kiểm tra link nguồn</button>
+      </div>
+    </div>
+    <details class="paste" id="pp-box">
+      <summary>⚡ Thêm nhanh: dán link hoặc text tin để tự điền</summary>
+      <div class="pp-url">
+        <input id="pp-url" type="url" inputmode="url" placeholder="Link tin: SUUMO, HOME'S, at home, Leopalace, trang 管理会社…" aria-label="Link tin">
+        <button class="btn btn-primary sm" type="button" id="pp-fetch">Lấy thông tin</button>
+      </div>
+      <p class="muted" id="pp-status" role="status"></p>
+      <div class="pp-imgs" id="pp-imgs" hidden>
+        <p class="muted">Ảnh của căn trên trang (đã bỏ logo và ảnh căn khác). Bỏ chọn ảnh không cần, rồi bấm tải. Ảnh 間取り tự đặt làm sơ đồ. Chỉ dùng ảnh khi 管理会社 cho phép đăng quảng cáo (広告転載可).</p>
+        <div class="row-actions pp-sel"><button class="btn btn-ghost sm" type="button" id="pp-all">Chọn hết</button><button class="btn btn-ghost sm" type="button" id="pp-none">Bỏ chọn hết</button><span class="muted" id="pp-count"></span></div>
+        <ul class="pp-grid" id="pp-grid"></ul>
+        <button class="btn btn-ghost sm" type="button" id="pp-img-add">Tải ảnh đã chọn vào căn</button>
+      </div>
+      <p class="muted pp-or">Hoặc với REINS / ATBB / ITANDI (cần đăng nhập): mở tin, Ctrl+A rồi Ctrl+C, dán vào đây:</p>
+      <textarea id="pp-text" rows="5" placeholder="Dán toàn bộ chữ của trang chi tiết căn (賃料, 管理費, 敷金, 礼金, 間取り, 駅 徒歩…)"></textarea>
+      <button class="btn btn-ghost sm" type="button" id="pp-apply">Tự điền từ text</button>
+    </details>
+    <div class="grid">
+      <div class="f wide"><label for="p-title">Tiêu đề *</label><input id="p-title" name="title" placeholder="VD: 1K · 池袋駅 徒歩8分" required></div>
+      <div class="f"><label for="p-kind">Loại</label><select id="p-kind" name="kind"><option value="rent">Thuê</option><option value="leo">Nhà Leo (có đồ)</option><option value="buy">Bán</option><option value="stay">Homestay</option></select></div>
+      <div class="f"><label for="p-layout">Sơ đồ 間取り</label><input id="p-layout" name="layout" placeholder="1K, 1LDK…"></div>
+      <div class="f"><label for="p-station">Ga gần nhất</label><input id="p-station" name="station" placeholder="池袋駅"></div>
+      <div class="f"><label for="p-walk">Phút đi bộ</label><input id="p-walk" name="walk_min" type="number" min="0" max="120" inputmode="numeric"></div>
+      <div class="f wide"><label for="p-address">Địa chỉ</label><input id="p-address" name="address"></div>
+      <div class="f"><label for="p-rent">Tiền nhà (円/tháng)</label><input id="p-rent" name="rent" type="number" min="0" step="1000" inputmode="numeric"></div>
+      <div class="f"><label for="p-kanri">Phí quản lý (円)</label><input id="p-kanri" name="kanri" type="number" min="0" step="500" inputmode="numeric"></div>
+      <div class="f"><label for="p-shiki">敷金 (tháng)</label><input id="p-shiki" name="shiki" type="number" min="0" max="6" step="0.5" inputmode="decimal"></div>
+      <div class="f"><label for="p-rei">礼金 (tháng)</label><input id="p-rei" name="rei" type="number" min="0" max="6" step="0.5" inputmode="decimal"></div>
+      <div class="f"><label for="p-size">Diện tích (㎡)</label><input id="p-size" name="size_m2" type="number" min="0" step="0.01" inputmode="decimal"></div>
+      <div class="f"><label for="p-built">Năm xây</label><input id="p-built" name="built_year" type="number" min="1950" max="2100" inputmode="numeric"></div>
+      <div class="f"><label for="p-floor">Tầng</label><input id="p-floor" name="floor" placeholder="3F/10F"></div>
+      <div class="f"><label for="p-price">Giá bán (円, nếu là căn bán)</label><input id="p-price" name="price" type="number" min="0" step="10000" inputmode="numeric"></div>
+      <div class="f wide checks">
+        <label><input type="checkbox" name="foreigner_ok"> Nhận người nước ngoài</label>
+        <label><input type="checkbox" name="zero_initial"> 0 円 đầu vào</label>
+        <label><input type="checkbox" name="furnished"> Có sẵn đồ</label>
+        <label><input type="checkbox" name="pet_ok"> Thú cưng OK</label>
+        <label><input type="checkbox" name="available"> Còn trống</label>
+        <label title="管理会社 / 元付 cho phép đăng quảng cáo (広告転載可). Cần có để đăng lên baryuu.com."><input type="checkbox" name="ad_allowed"> 広告転載可 (được phép quảng cáo)</label>
+      </div>
+      <div class="f"><label for="p-ad">AD 広告料 (tháng, chỉ mình thấy)</label><input id="p-ad" name="ad_months" type="number" min="0" max="12" step="0.5" inputmode="decimal" placeholder="VD 3 = AD300%"></div>
+      <div class="f"><label for="p-confirmed">Ngày xác nhận thông tin (情報確認日)</label><input id="p-confirmed" name="confirmed_at" type="date"></div>
+      <div class="f"><label for="p-hazard">Link bản đồ rủi ro (tuỳ chọn)</label><input id="p-hazard" name="hazard_url" type="url" placeholder="https://disaportal.gsi.go.jp/…"></div>
+      <div class="f wide"><label for="p-hl">Điểm nổi bật (mỗi dòng 1 ý, hiện trên ảnh thẻ và bài đăng)</label><textarea id="p-hl" name="highlights" rows="3" placeholder="Tách bếp, cách âm tốt&#10;Gần siêu thị, nhiều quán Việt"></textarea></div>
+      <div class="f wide"><label for="p-notes">Ghi chú nội bộ</label><textarea id="p-notes" name="notes" rows="2"></textarea></div>
+      <input type="hidden" name="source_text"><input type="hidden" name="source_url"><input type="hidden" name="source_title">
+      <div class="f wide">
+        <span class="label">Ảnh căn (tự nén, bỏ GPS)</span>
+        <div class="photo-ups">
+          <div class="drop" id="photo-drop">
+            <label for="photo-input">📷 Ảnh phòng (chọn nhiều ảnh)</label>
+            <input id="photo-input" type="file" accept="image/*" multiple>
+            <p class="muted">Kéo thả ảnh vào đây, hoặc copy ảnh rồi bấm <kbd>Ctrl</kbd>+<kbd>V</kbd> khi đang mở form này.</p>
+          </div>
+          <div class="drop plan-drop" id="plan-drop">
+            <label for="plan-input">📐 Ảnh sơ đồ 間取り (1 ảnh)</label>
+            <input id="plan-input" type="file" accept="image/*">
+            <p class="muted">Sơ đồ hiện ở ô riêng trên ảnh thẻ.</p>
+          </div>
+        </div>
+        <div class="row-actions"><button class="btn btn-ghost sm" type="button" id="photo-from-src" hidden>⟳ Lấy ảnh từ link nguồn</button></div>
+        <p class="muted" id="photo-status" role="status"></p>
+        <ul class="photos" id="photo-list"></ul>
+      </div>
+    </div>
+    <p class="err" id="prop-err" role="alert"></p>
+    <div class="sheet-foot">
+      <button class="btn btn-danger" type="button" id="prop-del" hidden>Xoá căn</button>
+      <button class="btn btn-primary" type="submit">Lưu</button>
+    </div>
+
+    <div id="prop-extra" hidden>
+      <section class="refbox">
+        <div class="sheet-head"><b>Nội dung đăng bài</b>
+          <div class="chips" id="content-tabs" role="group" aria-label="Loại nội dung">
+            <button type="button" data-t="fb" aria-pressed="true">Facebook / TikTok</button>
+            <button type="button" data-t="zalo" aria-pressed="false">Tin Zalo</button>
+            <button type="button" data-t="ja" aria-pressed="false">Hỏi 管理会社</button>
+          </div></div>
+        <textarea id="content-out" rows="10" aria-label="Nội dung"></textarea>
+        <div class="row-actions"><button class="btn btn-primary sm" type="button" id="content-copy">Copy</button></div>
+        <p class="muted">Ảnh thẻ để đăng. Chọn mẫu (logo Japan Home Support, tự lấy ảnh + thông tin căn):</p>
+        <div class="chips tpl-chips" id="card-tpls" role="group" aria-label="Mẫu ảnh thẻ"></div>
+        <p class="muted card-hint">Bấm vào chữ trên ảnh để sửa (giá, khu vực, các dòng…). Ảnh tự chia bố cục theo số ảnh (tối đa 6); ảnh đầu là ảnh bìa, đổi thứ tự bằng nút ◀ ở danh sách ảnh.</p>
+        <div class="card-frame"><div class="jc-box" id="card"></div></div>
+        <details class="ct-panel" id="card-ct"></details>
+        <div class="row-actions"><button class="btn btn-primary sm" type="button" id="card-png">Lưu ảnh thẻ</button></div>
+      </section>
+      <section class="refbox">
+        <b>Khách phù hợp với căn này</b>
+        <ul class="match" id="match-list"></ul>
+      </section>
+    </div>
+  </form>
+</dialog>
+
+<!-- ─── Tạo trang đề xuất ─── -->
+<dialog class="sheet" id="proposal-dlg" aria-labelledby="pz-dlg-title">
+  <form id="proposal-form" method="dialog" novalidate>
+    <div class="sheet-head">
+      <h3 id="pz-dlg-title">Trang đề xuất cho <span id="pz-client"></span></h3>
+      <button class="btn btn-ghost sm" type="button" data-close>Đóng</button>
+    </div>
+    <div class="grid">
+      <div class="f wide"><label for="pz-title">Tiêu đề trang</label><input id="pz-title"></div>
+      <div class="f wide"><label for="pz-msg">Lời nhắn cho khách</label><textarea id="pz-msg" rows="3"></textarea></div>
+      <div class="f"><label for="pz-lang">Ngôn ngữ trang</label><select id="pz-lang"><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="ja">日本語</option></select></div>
+    </div>
+    <p class="muted">Chọn căn (đã sắp xếp theo độ phù hợp):</p>
+    <ul class="pz-items" id="pz-items"></ul>
+    <p class="err" id="pz-err" role="alert"></p>
+    <div class="refbox" id="pz-result" hidden>
+      <p>Link gửi khách: <a id="pz-link" target="_blank" rel="noopener"></a></p>
+      <div class="row-actions"><button class="btn btn-ghost sm" type="button" id="pz-copy">Copy link</button></div>
+    </div>
+    <div class="sheet-foot"><button class="btn btn-primary" type="submit">Tạo trang &amp; copy link</button></div>
+  </form>
+</dialog>
+
+<!-- ─── Đặt mật khẩu ─── -->
+<dialog class="sheet narrow" id="pass-dlg" aria-labelledby="pass-dlg-title">
+  <form id="pass-form" method="dialog" novalidate>
+    <div class="sheet-head">
+      <h3 id="pass-dlg-title">Đặt mật khẩu</h3>
+      <button class="btn btn-ghost sm" type="button" data-close>Đóng</button>
+    </div>
+    <p class="muted">Ít nhất 8 ký tự, nên có chữ hoa, số và ký tự đặc biệt. Lưu vào trình duyệt hoặc trình quản lý mật khẩu để không phải nhớ.</p>
+    <input type="email" autocomplete="username" value="longhomejp124@gmail.com" hidden aria-hidden="true">
+    <div><label for="p-new">Mật khẩu mới</label><input id="p-new" type="password" autocomplete="new-password" minlength="8" required></div>
+    <div><label for="p-again">Nhập lại</label><input id="p-again" type="password" autocomplete="new-password" minlength="8" required></div>
+    <p class="err" id="pass-err" role="alert"></p>
+    <div class="sheet-foot"><button class="btn btn-primary" type="submit">Lưu mật khẩu</button></div>
+  </form>
+</dialog>
+
+<p class="toast" id="toast" role="status" hidden></p>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

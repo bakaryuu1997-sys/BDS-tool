@@ -1,0 +1,574 @@
+// BDS Tools — CRM, nhắc việc, tính chi phí, mẫu tin nhắn.
+// Dữ liệu lưu trên Supabase (dự án bds-tools, Tokyo). Mỗi dòng có khoá theo tài khoản (RLS).
+import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, toast, copyText, state, downloadCsv } from "./core.js";
+import { initProps, loadProps, renderCare, renderClientProposals, staleProps, openProp } from "./props.js";
+import { initPosts, loadPosts, renderPosts, setDemoChannels, srcLabel } from "./posts.js";
+import { initAi } from "./ai.js";
+import { initGallery, renderGallery } from "./gallery.js";
+import { initManage } from "./manage.js";
+
+const STAGES = [
+  ["new", "Mới"], ["proposed", "Đã gửi nhà"], ["viewing", "Đi xem (内見)"], ["applied", "Nộp hồ sơ (申込)"],
+  ["screening", "Thẩm định (審査)"], ["contract", "Ký hợp đồng"], ["moved_in", "Đã nhận nhà"], ["lost", "Dừng"],
+];
+const STAGE = Object.fromEntries(STAGES);
+const NEED = { rent: "Thuê nhà", leo: "Nhà Leo", buy: "Mua nhà", stay: "Homestay" };
+const ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
+
+/* ═════════ Đăng nhập ═════════ */
+const authEl = $("#auth"), appEl = $("#app");
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  show(session);
+  sb.auth.onAuthStateChange((_e, s) => show(s));
+}
+let booted = false;
+function show(session) {
+  if (session && (session.user.email || "").toLowerCase() !== OWNER_EMAIL) {
+    sb.auth.signOut(); session = null;
+    $("#auth-err").textContent = "Tài khoản này không có quyền dùng công cụ.";
+  }
+  authEl.hidden = !!session; appEl.hidden = !session;
+  $("#pass-banner").hidden = !session || !!session.user.user_metadata?.has_password;
+  if (session && !booted) { booted = true; startApp(); }
+  if (!session) booted = false;
+}
+// Chỉ một email được dùng app. Cơ sở dữ liệu cũng chặn mọi email khác (trigger + RLS), dòng này chỉ để báo lỗi sớm.
+const OWNER_EMAIL = "longhomejp124@gmail.com";
+const authMsg = (errText = "", okText = "") => { $("#auth-err").textContent = errText; $("#auth-ok").textContent = okText; };
+const ownerEmail = () => {
+  const email = $("#auth-email").value.trim().toLowerCase();
+  if (email !== OWNER_EMAIL) { authMsg("Email này không có quyền dùng công cụ."); return null; }
+  return email;
+};
+// Đăng nhập bằng mật khẩu — không cần email
+$("#auth-form").addEventListener("submit", async (e) => {
+  e.preventDefault(); authMsg();
+  const email = ownerEmail(); if (!email) return;
+  const password = $("#auth-pass").value;
+  if (!password) { authMsg("Nhập mật khẩu. Chưa có mật khẩu thì bấm nút gửi link bên dưới."); $("#auth-pass").focus(); return; }
+  const btn = $("#auth-submit"); btn.disabled = true;
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  btn.disabled = false;
+  if (error) authMsg(/invalid/i.test(error.message) ? "Sai mật khẩu, hoặc bạn chưa đặt mật khẩu (bấm nút gửi link bên dưới)." : error.message);
+});
+// Lần đầu / quên mật khẩu: gửi link qua email (Supabase miễn phí chỉ gửi ~2 email mỗi giờ)
+$("#auth-link").addEventListener("click", async () => {
+  authMsg();
+  const email = ownerEmail(); if (!email) return;
+  const btn = $("#auth-link"); btn.disabled = true;
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin, shouldCreateUser: true } });
+  btn.disabled = false;
+  if (error) { authMsg(/rate|security purposes/i.test(error.message) ? "Đã gửi quá số email cho phép (khoảng 2 email/giờ). Đợi khoảng 1 tiếng rồi thử lại, hoặc dùng link trong email gần nhất." : error.message); return; }
+  authMsg("", "Đã gửi link. Mở Gmail (xem cả mục Spam), bấm link để vào app rồi đặt mật khẩu ngay.");
+});
+$("#logout").addEventListener("click", () => sb.auth.signOut());
+
+/* ─── Đặt / đổi mật khẩu ─── */
+const pdlg = $("#pass-dlg");
+const openPass = () => { $("#p-new").value = ""; $("#p-again").value = ""; $("#pass-err").textContent = ""; pdlg.showModal(); $("#p-new").focus(); };
+$("#set-pass-btn").addEventListener("click", openPass);
+$("#pass-banner-go").addEventListener("click", openPass);
+$("#pass-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const a = $("#p-new").value, b = $("#p-again").value, err = $("#pass-err");
+  if (a.length < 8) { err.textContent = "Mật khẩu cần ít nhất 8 ký tự."; return; }
+  if (a !== b) { err.textContent = "Hai lần nhập không giống nhau."; return; }
+  const { error } = await sb.auth.updateUser({ password: a, data: { has_password: true } });
+  if (error) { err.textContent = error.message; return; }
+  pdlg.close(); $("#pass-banner").hidden = true;
+  toast("Đã lưu mật khẩu. Lần sau đăng nhập bằng email + mật khẩu.");
+});
+
+/* ═════════ Tabs ═════════ */
+function goTab(name) {
+  $$(".tabs button").forEach((b) => (b.dataset.tab === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  $$(".view").forEach((v) => (v.hidden = v.dataset.view !== name));
+  try { localStorage.setItem("bds-tab", name); } catch {}
+  if (name === "cards") renderGallery();
+  window.scrollTo(0, 0);
+}
+$$(".tabs button").forEach((b) => b.addEventListener("click", () => goTab(b.dataset.tab)));
+
+/* ═════════ Dữ liệu khách ═════════ */
+let clients = [];
+async function loadClients() {
+  const { data, error } = await sb.from("clients").select("*").order("updated_at", { ascending: false });
+  if (error) { toast("Không tải được danh sách khách: " + error.message); return; }
+  clients = data; state.clients = data; renderToday(); renderClients(); state.onClientsChanged(); renderPosts(); // số khách theo nhóm
+  openFromHash(); loadFollow();
+}
+// Khách đã mở trang đề xuất (14 ngày gần đây) nhưng vẫn ở bước "Đã gửi nhà" → nên gọi hỏi ngay
+let follow = [];
+async function loadFollow() {
+  const since = new Date(Date.now() - 14 * 864e5).toISOString();
+  const { data: ev } = await sb.from("proposal_events").select("proposal_id,action,created_at").gte("created_at", since).order("created_at", { ascending: false });
+  if (!ev?.length) { follow = []; renderToday(); return; }
+  const ids = [...new Set(ev.map((e) => e.proposal_id))];
+  const { data: pz } = await sb.from("proposals").select("id,client_id,title").in("id", ids);
+  const byP = new Map((pz || []).map((p) => [p.id, p]));
+  const seen = new Set(); follow = [];
+  for (const e of ev) {
+    const p = byP.get(e.proposal_id); const c = p && clients.find((x) => x.id === p.client_id);
+    if (!c || seen.has(c.id) || c.stage !== "proposed") continue;
+    seen.add(c.id); follow.push({ c, at: e.created_at, title: p.title, views: ev.filter((x) => x.proposal_id === e.proposal_id && x.action === "view").length });
+  }
+  renderToday();
+}
+// Link trong email báo khách mới: https://app.baryuu.com/#c=<id>
+function openFromHash() {
+  const m = location.hash.match(/^#c=([0-9a-f-]{36})$/);
+  if (!m) return;
+  history.replaceState(null, "", location.pathname);
+  if (clients.some((c) => c.id === m[1])) { goTab("clients"); openClient(m[1]); }
+  else toast("Không tìm thấy khách này (có thể đã bị xoá).");
+}
+const ORIGIN = { web_form: "Form web", quiz: "Quiz 審査", proposal: "Trang đề xuất" };
+const REF_BASE = "https://baryuu.com/?ref=";
+
+/* ─── Hôm nay ─── */
+function renderToday() {
+  $("#today-date").textContent = new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  $("#pipeline").innerHTML = STAGES.filter(([k]) => k !== "lost").map(([k, label]) =>
+    `<button class="pipe" type="button" data-stage="${k}"><b>${clients.filter((c) => c.stage === k).length}</b><span>${label}</span></button>`).join("");
+  $$("#pipeline .pipe").forEach((b) => b.addEventListener("click", () => { stageFilter = b.dataset.stage; goTab("clients"); renderClients(); }));
+
+  const t = today(), active = clients.filter((c) => ACTIVE.includes(c.stage));
+  const lists = [
+    { cls: "alert", title: "Cần liên hệ hôm nay", items: active.filter((c) => c.next_action_at && c.next_action_at <= t).sort((a, b) => a.next_action_at.localeCompare(b.next_action_at)),
+      sub: (c) => `${c.next_action || "Liên hệ"} · ${c.next_action_at < t ? "trễ " + -daysUntil(c.next_action_at) + " ngày" : "hôm nay"}` },
+    { cls: "warn", title: "Khách mới chưa xử lý", items: clients.filter((c) => c.stage === "new"),
+      sub: (c) => `${NEED[c.need]} · ${c.area || "chưa rõ khu vực"} · nhận ${fmtDate(c.created_at.slice(0, 10))}${c.src ? " · từ " + srcLabel(c.src) : ""}` },
+    { cls: "info", title: "Sắp đến ngày vào ở (30 ngày)", items: active.filter((c) => c.move_in && daysUntil(c.move_in) >= 0 && daysUntil(c.move_in) <= 30).sort((a, b) => a.move_in.localeCompare(b.move_in)),
+      sub: (c) => `Vào ở ${fmtDate(c.move_in)} · còn ${daysUntil(c.move_in)} ngày · ${STAGE[c.stage]}` },
+    { cls: "warn", title: "Visa sắp hết hạn (60 ngày)", items: clients.filter((c) => c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && c.stage !== "lost").sort((a, b) => a.visa_expiry.localeCompare(b.visa_expiry)),
+      sub: (c) => `Hạn visa ${fmtDate(c.visa_expiry)} · ${daysUntil(c.visa_expiry) < 0 ? "đã hết" : "còn " + daysUntil(c.visa_expiry) + " ngày"}` },
+    { cls: "info", title: "Hợp đồng sắp gia hạn 更新 (90 ngày)", items: clients.filter((c) => c.contract_end && daysUntil(c.contract_end) >= -7 && daysUntil(c.contract_end) <= 90).sort((a, b) => a.contract_end.localeCompare(b.contract_end)),
+      sub: (c) => `Hết hạn ${fmtDate(c.contract_end)} · hỏi khách có muốn chuyển nhà không` },
+    { cls: "alert", title: "Khách đã mở đề xuất, chưa hẹn xem", items: follow.map((f) => ({ ...f.c, _f: f })),
+      sub: (c) => `Mở trang đề xuất ${fmtDate(c._f.at)}${c._f.views > 1 ? ` · ${c._f.views} lần` : ""} · gọi hỏi căn nào thích để hẹn 内見` },
+  ];
+  $("#today-lists").innerHTML = lists.map((l, i) => `
+    <section class="box ${l.cls}">
+      <h3>${l.title}<span class="count">${l.items.length}</span></h3>
+      ${l.items.length ? `<ul class="mini">${l.items.slice(0, 12).map((c) => `<li><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button></li>`).join("")}</ul>` : `<p class="none">Không có.</p>`}
+    </section>`).join("");
+  $$("#today-lists [data-id]").forEach((b) => b.addEventListener("click", () => openClient(b.dataset.id)));
+  // Căn đang "còn trống" nhưng quá 7 ngày chưa xác nhận lại → dễ thành おとり広告
+  const stale = staleProps();
+  $("#today-lists").insertAdjacentHTML("beforeend", `
+    <section class="box warn" id="stale-box">
+      <h3>Căn cần xác nhận lại (quá 7 ngày)<span class="count">${stale.length}</span></h3>
+      ${stale.length ? `<ul class="mini">${stale.slice(0, 12).map(({ p, days }) => `<li><button type="button" data-pid="${p.id}"><span class="mini-name">${esc(p.title)}</span><span class="mini-sub">Xác nhận ${days} ngày trước · gọi 管理会社 hỏi còn trống không, rồi bấm "Vẫn còn trống" hoặc "Đã cho thuê"</span></button></li>`).join("")}</ul>` : `<p class="none">Không có. Mọi căn đều mới xác nhận.</p>`}
+    </section>`);
+  $$("#stale-box [data-pid]").forEach((b) => b.addEventListener("click", () => openProp(b.dataset.pid)));
+  renderCare();
+}
+
+/* ─── Danh sách khách ─── */
+let stageFilter = "active";
+function renderChips() {
+  const opts = [["active", "Đang xử lý"], ...STAGES, ["all", "Tất cả"]];
+  $("#stage-chips").innerHTML = opts.map(([k, l]) => `<button type="button" data-k="${k}" aria-pressed="${k === stageFilter}">${l}</button>`).join("");
+  $$("#stage-chips button").forEach((b) => b.addEventListener("click", () => { stageFilter = b.dataset.k; renderClients(); }));
+}
+function renderClients() {
+  renderChips();
+  const q = $("#q").value.trim().toLowerCase(), t = today();
+  const list = clients.filter((c) =>
+    (stageFilter === "all" || (stageFilter === "active" ? ACTIVE.includes(c.stage) : c.stage === stageFilter)) &&
+    (!q || [c.name, c.area, c.notes, c.contact, c.visa, c.next_action].some((v) => (v || "").toLowerCase().includes(q))));
+  $("#client-empty").hidden = list.length > 0;
+  $("#client-list").innerHTML = list.map((c) => {
+    const due = c.next_action_at && c.next_action_at <= t && ACTIVE.includes(c.stage);
+    const meta = [NEED[c.need], c.area, c.budget, c.move_in && "vào " + fmtDate(c.move_in)].filter(Boolean).join(" · ");
+    return `<li class="card"><button type="button" data-id="${c.id}">
+      <span class="card-top"><span class="card-name">${esc(c.name)}</span><span class="badges">${ORIGIN[c.origin] ? `<span class="badge o-${c.origin}">${ORIGIN[c.origin]}</span>` : ""}${c.referred_by ? `<span class="badge o-ref">Giới thiệu</span>` : ""}${c.src ? `<span class="badge o-src" title="Khách bấm link trong bài đăng ở đây">Từ: ${esc(srcLabel(c.src))}</span>` : ""}<span class="badge s-${c.stage}">${STAGE[c.stage]}</span></span></span>
+      <span class="card-meta">${esc(meta)}</span>
+      ${c.next_action || c.next_action_at ? `<span class="card-next${due ? " due" : ""}">→ ${esc(c.next_action || "Liên hệ")}${c.next_action_at ? " · " + fmtDate(c.next_action_at) : ""}</span>` : ""}
+    </button></li>`;
+  }).join("");
+  $$("#client-list [data-id]").forEach((b) => b.addEventListener("click", () => openClient(b.dataset.id)));
+}
+$("#q").addEventListener("input", renderClients);
+$("#client-csv").addEventListener("click", () => {
+  const cols = ["name", "stage", "need", "channel", "contact", "area", "budget", "move_in", "people", "visa", "visa_expiry", "source", "src", "referred_by", "contract_end", "next_action", "next_action_at", "notes", "created_at"];
+  const head = ["Tên", "Bước", "Nhu cầu", "Kênh", "Liên hệ", "Khu vực", "Ngân sách", "Ngày vào", "Số người", "Visa", "Hạn visa", "Nguồn", "Mã link", "Giới thiệu bởi", "Hết HĐ", "Việc tiếp", "Ngày việc tiếp", "Ghi chú", "Ngày tạo"];
+  downloadCsv(`khach-${today()}.csv`, [head, ...clients.map((c) => cols.map((k) => (k === "stage" ? STAGE[c[k]] : k === "need" ? NEED[c[k]] : c[k])))]);
+  toast(`Đã xuất ${clients.length} khách (mở được bằng Excel).`);
+});
+
+/* ─── Form khách ─── */
+const dlg = $("#client-dlg"), form = $("#client-form");
+$("#f-stage").innerHTML = STAGES.map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+const FIELDS = ["name", "channel", "contact", "need", "stage", "area", "budget", "move_in", "people", "visa", "visa_expiry", "source", "contract_end", "next_action", "next_action_at", "notes"];
+let editingId = null;
+
+function contactLink(c) {
+  const v = (c.contact || "").trim(); if (!v) return "";
+  if (/^https?:\/\//.test(v)) return v;
+  const digits = v.replace(/[^\d+]/g, "");
+  if (c.channel === "zalo" && digits) return "https://zalo.me/" + digits.replace(/^\+/, "");
+  if (c.channel === "email" || v.includes("@")) return "mailto:" + v;
+  if ((c.channel === "phone" || !c.channel) && digits.length >= 9) return "tel:" + digits;
+  return "";
+}
+function openClient(id) {
+  editingId = id || null;
+  const c = clients.find((x) => x.id === id) || { need: "rent", stage: "new", source: "", next_action_at: today() };
+  FIELDS.forEach((f) => { form.elements[f].value = c[f] ?? ""; });
+  $("#client-dlg-title").textContent = id ? c.name : "Thêm khách";
+  dlg.dataset.id = id || "";
+  renderClientProposals(id);
+  $("#client-del").hidden = !id;
+  const link = id ? contactLink(c) : "";
+  $("#client-open").hidden = !link; if (link) $("#client-open").href = link;
+  // Nguồn khách + link giới thiệu riêng (⑨)
+  $("#ref-box").hidden = !id || !c.ref_code;
+  if (id && c.ref_code) {
+    const by = c.referred_by ? clients.find((x) => x.ref_code === c.referred_by) : null;
+    const parts = [ORIGIN[c.origin] ? `Nguồn: ${ORIGIN[c.origin]}` : "", c.lang ? `ngôn ngữ ${c.lang.toUpperCase()}` : "",
+      c.referred_by ? `được giới thiệu bởi ${by ? by.name : "mã " + c.referred_by}` : "", c.consent_at ? "đã đồng ý lưu thông tin" : ""].filter(Boolean);
+    $("#origin-line").textContent = parts.join(" · ");
+    $("#origin-line").hidden = !parts.length;
+    $("#ref-link").textContent = REF_BASE + c.ref_code;
+    const n = clients.filter((x) => x.referred_by === c.ref_code).length;
+    $("#ref-count").textContent = n ? `Đã giới thiệu ${n} khách: ${clients.filter((x) => x.referred_by === c.ref_code).map((x) => x.name).join(", ")}` : "Chưa giới thiệu ai. Gửi link này cho khách sau khi nhận nhà.";
+  }
+  $("#paste-box").open = !id; $("#paste-text").value = "";
+  $("#client-err").textContent = ""; form.elements.name.removeAttribute("aria-invalid");
+  dlg.showModal();
+  (id ? form.elements.next_action : $("#paste-text")).focus();
+}
+$("#add-client").addEventListener("click", () => openClient(null));
+$("#ref-copy").addEventListener("click", async () => { toast((await copyText($("#ref-link").textContent)) ? "Đã copy link giới thiệu." : "Không copy được."); });
+window.addEventListener("hashchange", openFromHash);
+$$("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+$$(".quick [data-days]").forEach((b) => b.addEventListener("click", () => { form.elements.next_action_at.value = addDays(+b.dataset.days); }));
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const row = {};
+  FIELDS.forEach((f) => { const v = form.elements[f].value.trim(); row[f] = v === "" ? null : v; });
+  if (!row.name) { $("#client-err").textContent = "Cần nhập tên khách."; form.elements.name.setAttribute("aria-invalid", "true"); form.elements.name.focus(); return; }
+  row.people = row.people ? parseInt(row.people, 10) : null;
+  const btn = $("#client-save"); btn.disabled = true;
+  const q = editingId ? sb.from("clients").update(row).eq("id", editingId) : sb.from("clients").insert(row);
+  const { error } = await q; btn.disabled = false;
+  if (error) { $("#client-err").textContent = "Lưu không được: " + error.message; return; }
+  dlg.close(); toast(editingId ? "Đã lưu." : "Đã thêm khách."); loadClients();
+});
+$("#client-del").addEventListener("click", async () => {
+  const c = clients.find((x) => x.id === editingId);
+  if (!c || !confirm(`Xoá khách “${c.name}”?\n(Nếu chỉ dừng chăm sóc, chọn bước “Dừng” thay vì xoá.)`)) return;
+  // Giữ bản sao (kèm trang đề xuất) để bấm Hoàn tác
+  const { data: props } = await sb.from("proposals").select("*").eq("client_id", c.id);
+  const { error } = await sb.from("clients").delete().eq("id", editingId);
+  if (error) { $("#client-err").textContent = error.message; return; }
+  dlg.close(); loadClients();
+  toast(`Đã xoá “${c.name}”.`, { label: "Hoàn tác", run: async () => {
+    const { user_id, ...row } = c;
+    const { error: e1 } = await sb.from("clients").insert(row);
+    if (!e1 && props?.length) await sb.from("proposals").insert(props.map(({ user_id: _u, ...p }) => p));
+    toast(e1 ? "Không hoàn tác được: " + e1.message : `Đã khôi phục “${c.name}”.`); loadClients();
+  } });
+});
+
+/* ─── Dán tin nhắn từ baryuu.com để tự điền ─── */
+const LABELS = {
+  need: ["nhu cầu", "i want to", "ご相談内容"],
+  area: ["khu vực", "area", "希望エリア"],
+  budget: ["ngân sách", "budget", "予算"],
+  move_in: ["ngày muốn vào ở", "move-in", "入居希望日"],
+  people: ["số người", "number of people", "入居人数"],
+  visa: ["tư cách lưu trú", "residence status", "在留資格"],
+  notes: ["điều kiện khác", "other requirements", "その他"],
+  name: ["tên của bạn", "your name", "お名前"],
+};
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+function parseDate(s) {
+  let m = s.match(/(\d{4})年(\d{1,2})月(\d{1,2})日/); if (m) return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  m = s.match(/(\d{1,2})\s*tháng\s*(\d{1,2}),?\s*(\d{4})/i); if (m) return `${m[3]}-${pad(m[2])}-${pad(m[1])}`;
+  m = s.match(/(\d{1,2})\s+([a-z]+)\s+(\d{4})/i); if (m && MONTHS.indexOf(m[2].toLowerCase()) >= 0) return `${m[3]}-${pad(MONTHS.indexOf(m[2].toLowerCase()) + 1)}-${pad(m[1])}`;
+  m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return `${m[3]}-${pad(m[2])}-${pad(m[1])}`;
+  return "";
+}
+$("#paste-apply").addEventListener("click", () => {
+  const text = $("#paste-text").value; if (!text.trim()) return;
+  let filled = 0;
+  text.split(/\r?\n/).forEach((line) => {
+    const m = line.replace(/^[\s•\-*・]+/, "").match(/^([^:：]+)[:：]\s*(.+)$/); if (!m) return;
+    const label = m[1].trim().toLowerCase(), val = m[2].trim();
+    const key = Object.keys(LABELS).find((k) => LABELS[k].some((l) => label.startsWith(l)));
+    if (!key) return;
+    if (key === "need") form.elements.need.value = /leo|furnish|家具/i.test(val) ? "leo" : /mua|buy|購入/i.test(val) ? "buy" : /homestay|short|短期/i.test(val) ? "stay" : "rent";
+    else if (key === "move_in") form.elements.move_in.value = parseDate(val);
+    else if (key === "people") form.elements.people.value = (val.match(/\d+/) || [""])[0];
+    else form.elements[key].value = val;
+    filled++;
+  });
+  if (!form.elements.source.value) form.elements.source.value = "web";
+  if (!form.elements.next_action.value) form.elements.next_action.value = "Trả lời và gửi căn phù hợp";
+  toast(filled ? `Đã điền ${filled} mục từ tin nhắn.` : "Không nhận ra mục nào. Kiểm tra lại tin nhắn.");
+  if (!form.elements.name.value) form.elements.name.focus();
+});
+
+/* ═════════ Tính chi phí & so sánh ═════════ */
+const COST_DEFAULT = { name: "", rent: 70000, kanri: 5000, shiki: 1, rei: 1, chukai: 1, hosho: 50, kasai: 20000, kagi: 20000, other: 0, koshin: 1, move: today() };
+let houses;
+try { houses = JSON.parse(localStorage.getItem("bds-cost") || "null"); } catch { houses = null; }
+if (!Array.isArray(houses) || !houses.length) houses = [{ ...COST_DEFAULT, name: "Căn A" }];
+const saveHouses = () => { try { localStorage.setItem("bds-cost", JSON.stringify(houses)); } catch {} };
+
+// Ngôn ngữ của bảng chi phí gửi khách (copy, ảnh, bảng trên màn hình). Đơn vị luôn giữ 円.
+const COST_LANG = {
+  vi: {
+    shiki: "Tiền cọc (敷金)", rei: "Tiền lễ (礼金)", chukai: "Phí môi giới (仲介手数料, gồm thuế)", mae: "Tiền nhà tháng sau (前家賃)",
+    hiwari: (n) => `Tiền nhà ${n} ngày đầu (日割り)`, hosho: "Công ty bảo lãnh (保証会社)", kasai: "Bảo hiểm hoả hoạn (火災保険)",
+    kagi: "Thay khoá (鍵交換)", other: "Phí khác (消毒・24hサポート…)",
+    head: (h) => `Tiền nhà ${yenL(h.rent, "vi")} + phí quản lý ${yenL(h.kanri, "vi")}`,
+    initial: "Chi phí ban đầu", two: "Tổng 2 năm (gồm 更新料)", cheapest: "✓ rẻ nhất", bullet: "- ",
+    note: "(Số ước tính, có thể thay đổi theo từng căn.)",
+    sheetNote: "Ước tính. Bảo lãnh, bảo hiểm, thay khoá… theo từng căn. Tiền nhà tháng đầu tính theo ngày (日割り) từ ngày vào ở đến cuối tháng.",
+    house: (x) => "Căn " + x,
+  },
+  ja: {
+    shiki: "敷金", rei: "礼金", chukai: "仲介手数料（税込）", mae: "前家賃（翌月分）",
+    hiwari: (n) => `日割り家賃（${n}日分）`, hosho: "保証会社 初回保証料", kasai: "火災保険",
+    kagi: "鍵交換費用", other: "その他（消毒・24時間サポート等）",
+    head: (h) => `賃料 ${yenL(h.rent, "ja")} ＋ 管理費 ${yenL(h.kanri, "ja")}`,
+    initial: "初期費用合計", two: "2年間の総額（更新料含む）", cheapest: "✓ 最安", bullet: "・",
+    note: "※概算です。物件・保証会社により金額は異なります。",
+    sheetNote: "概算です。保証料・保険料・鍵交換費用は物件により異なります。入居月の家賃は入居日から月末までの日割りで計算しています。",
+    house: (x) => "物件" + x,
+  },
+};
+const yenL = (n, lang) => Math.round(+n || 0).toLocaleString("ja-JP") + (lang === "ja" ? "円" : " 円");
+let costLang = "vi";
+try { costLang = localStorage.getItem("bds-cost-lang") === "ja" ? "ja" : "vi"; } catch {}
+// "Căn A" ↔ "物件A" khi đổi ngôn ngữ (tên tự đặt thì giữ nguyên)
+const houseName = (h) => { const m = String(h.name || "").match(/^(?:Căn |物件)([ABC])$/); return m ? COST_LANG[costLang].house(m[1]) : h.name; };
+
+function calc(h) {
+  const L = COST_LANG[costLang];
+  const r = +h.rent || 0, k = +h.kanri || 0, monthly = r + k;
+  const mv = h.move ? new Date(h.move + "T00:00:00") : null;
+  let hiwari = 0, hiwariDays = 0;
+  if (mv && mv.getDate() > 1) {
+    const dim = new Date(mv.getFullYear(), mv.getMonth() + 1, 0).getDate();
+    hiwariDays = dim - mv.getDate() + 1; hiwari = Math.round(monthly * hiwariDays / dim);
+  }
+  const items = [
+    [L.shiki, r * h.shiki], [L.rei, r * h.rei],
+    [L.chukai, r * h.chukai * 1.1],
+    [L.mae, monthly],
+    [L.hiwari(hiwariDays), hiwari],
+    [L.hosho, monthly * (h.hosho / 100)],
+    [L.kasai, +h.kasai || 0], [L.kagi, +h.kagi || 0], [L.other, +h.other || 0],
+  ].filter((i) => i[1] > 0);
+  const initial = items.reduce((a, i) => a + i[1], 0);
+  const twoYear = initial + monthly * 23 + r * (h.koshin || 0);
+  return { items, initial, twoYear };
+}
+const COST_FIELDS = [
+  ["rent", "Tiền nhà (円)", "number"], ["kanri", "Phí quản lý (円)", "number"],
+  ["shiki", "敷金 (tháng)", "sel", [0, 0.5, 1, 2]], ["rei", "礼金 (tháng)", "sel", [0, 0.5, 1, 2]],
+  ["chukai", "Môi giới (tháng)", "sel", [0, 0.5, 1]], ["hosho", "Bảo lãnh (% tháng)", "sel", [0, 30, 50, 80, 100]],
+  ["kasai", "Bảo hiểm (円)", "number"], ["kagi", "Thay khoá (円)", "number"],
+  ["other", "Khác (円)", "number"], ["koshin", "更新料 (tháng)", "sel", [0, 0.5, 1]],
+  ["move", "Ngày vào ở", "date"],
+];
+function renderCost() {
+  const L = COST_LANG[costLang];
+  $$("#cost-lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === costLang)));
+  $("#cost-note").textContent = L.sheetNote;
+  $("#cost-sheet").lang = costLang;
+  const results = houses.map(calc), minInit = Math.min(...results.map((r) => r.initial)), min2 = Math.min(...results.map((r) => r.twoYear));
+  $("#cost-cols").innerHTML = houses.map((h, i) => {
+    const r = results[i];
+    const fields = COST_FIELDS.map(([k, l, type, opts]) => {
+      const id = `c${i}-${k}`;
+      const input = type === "sel"
+        ? `<select id="${id}" data-i="${i}" data-k="${k}">${opts.map((o) => `<option value="${o}"${+h[k] === o ? " selected" : ""}>${o}</option>`).join("")}</select>`
+        : `<input id="${id}" data-i="${i}" data-k="${k}" type="${type}" ${type === "number" ? 'inputmode="numeric" min="0" step="1000"' : ""} value="${esc(h[k])}">`;
+      return `<div><label for="${id}">${l}</label>${input}</div>`;
+    });
+    const pairs = []; for (let j = 0; j < fields.length; j += 2) pairs.push(`<div class="two">${fields[j]}${fields[j + 1] || ""}</div>`);
+    return `<div class="ccol">
+      <div class="ccol-head"><input aria-label="Tên căn" data-i="${i}" data-k="name" value="${esc(houseName(h))}">${houses.length > 1 ? `<button class="btn btn-ghost sm" type="button" data-rm="${i}" aria-label="Bỏ ${esc(h.name)}">Bỏ</button>` : ""}</div>
+      ${pairs.join("")}
+      <table class="ledger"><tbody>
+        ${r.items.map(([l, v]) => `<tr><th scope="row">${esc(l)}</th><td>${yenL(v, costLang)}</td></tr>`).join("")}
+        <tr class="sum${houses.length > 1 && r.initial === minInit ? " best" : ""}"><th scope="row">${L.initial}</th><td>${yenL(r.initial, costLang)}</td></tr>
+        <tr class="two-year"><th scope="row">${L.two}</th><td>${yenL(r.twoYear, costLang)}${houses.length > 1 && r.twoYear === min2 ? " " + L.cheapest : ""}</td></tr>
+      </tbody></table>
+    </div>`;
+  }).join("");
+  $$("#cost-cols [data-k]").forEach((el) => el.addEventListener("change", () => {
+    const h = houses[+el.dataset.i]; const k = el.dataset.k;
+    h[k] = ["name", "move"].includes(k) ? el.value : +el.value; saveHouses(); renderCost();
+    const again = $(`#cost-cols [data-i="${el.dataset.i}"][data-k="${k}"]`); if (again && k !== "name") again.focus();
+  }));
+  $$("#cost-cols [data-rm]").forEach((b) => b.addEventListener("click", () => { houses.splice(+b.dataset.rm, 1); saveHouses(); renderCost(); }));
+}
+$("#cost-add").addEventListener("click", () => {
+  if (houses.length >= 3) { toast("So sánh tối đa 3 căn."); return; }
+  houses.push({ ...houses[houses.length - 1], name: "Căn " + "ABC"[houses.length] }); saveHouses(); renderCost();
+});
+$$("#cost-lang button").forEach((b) => b.addEventListener("click", () => {
+  costLang = b.dataset.lang; try { localStorage.setItem("bds-cost-lang", costLang); } catch {}
+  renderCost();
+}));
+function costText() {
+  const L = COST_LANG[costLang], sep = costLang === "ja" ? "：" : ": ";
+  return houses.map((h) => {
+    const r = calc(h);
+    return `【${houseName(h)}】 ${L.head(h)}\n` + r.items.map(([l, v]) => `${L.bullet}${l}${sep}${yenL(v, costLang)}`).join("\n") +
+      `\n→ ${L.initial}${sep}${yenL(r.initial, costLang)}\n→ ${L.two}${sep}${yenL(r.twoYear, costLang)}`;
+  }).join("\n\n") + "\n\n" + L.note;
+}
+$("#cost-copy").addEventListener("click", async () => {
+  const ok = await copyText(costText());
+  $("#cost-status").textContent = ok ? (costLang === "ja" ? "Đã copy bản tiếng Nhật." : "Đã copy bản tiếng Việt.") + " Dán vào Zalo/Messenger để gửi khách." : "Không copy được.";
+});
+$("#cost-png").addEventListener("click", async () => {
+  const btn = $("#cost-png"); btn.disabled = true; $("#cost-status").textContent = "Đang tạo ảnh…";
+  try {
+    const { toPng } = await import("https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm");
+    const node = $("#cost-sheet");
+    $$("input, select", node).forEach((el) => el.setAttribute("value", el.value));
+    const url = await toPng(node, { backgroundColor: "#fdfcfa", pixelRatio: 2 });
+    const a = Object.assign(document.createElement("a"), { href: url, download: `chi-phi-${today()}.png` }); a.click();
+    $("#cost-status").textContent = "Đã lưu ảnh. Gửi ảnh cho khách qua Zalo/Messenger.";
+  } catch (e) { $("#cost-status").textContent = "Không tạo được ảnh: " + e.message; }
+  btn.disabled = false;
+});
+
+/* ═════════ Mẫu tin nhắn ═════════ */
+const DEFAULT_TEMPLATES = [
+  ["vi", "Chào khách mới", "Chào {ten}, mình là Long, tư vấn nhà ở Nhật. Bạn cho mình xin vài thông tin để lọc căn phù hợp nhé:\n- Khu vực / ga muốn ở\n- Ngân sách mỗi tháng\n- Ngày muốn vào ở\n- Số người ở\n- Tư cách lưu trú (visa) và hạn visa"],
+  ["vi", "Gửi danh sách căn", "Chào {ten}, mình gửi bạn mấy căn hợp điều kiện, kèm chi phí ban đầu từng căn. Bạn xem và chọn căn muốn đi xem nhé. Căn nào cũng có thể hết nhanh nên bạn báo sớm giúp mình."],
+  ["vi", "Hẹn đi xem nhà (内見)", "Mình hẹn {ten} đi xem nhà lúc __ giờ ngày __, gặp ở cửa ga __. Bạn mang theo thẻ ngoại kiều (在留カード) nhé."],
+  ["vi", "Giấy tờ nộp hồ sơ (審査)", "Để nộp hồ sơ, {ten} chuẩn bị giúp mình:\n- Ảnh 2 mặt thẻ ngoại kiều\n- Ảnh hộ chiếu\n- Giấy tờ thu nhập (源泉徴収票 hoặc 3 tháng 給与明細) hoặc thẻ sinh viên\n- Tên, số điện thoại người liên lạc khẩn cấp"],
+  ["vi", "Đậu thẩm định", "Tin vui: hồ sơ của {ten} đã qua thẩm định! Bước tiếp theo là chuyển khoản chi phí ban đầu và hẹn ngày ký hợp đồng. Mình gửi chi tiết ngay sau tin này."],
+  ["vi", "Nhận chìa + việc cần làm", "Chúc mừng {ten} nhận nhà! Bạn nhớ:\n1. Đăng ký địa chỉ mới ở 区役所 trong 14 ngày\n2. Gọi mở điện, gas, nước\n3. Chụp ảnh/quay video hiện trạng phòng ngay hôm nay để khi trả nhà không bị trừ cọc\nCó gì cứ nhắn mình nhé."],
+  ["ja", "管理会社へ空室確認", "お世話になっております。グエンと申します。\n__（物件名・号室）の空室状況と、外国籍の方（在留資格：__）のお申込みが可能かご確認いただけますでしょうか。\nよろしくお願いいたします。"],
+  ["ja", "内見の予約", "お世話になっております。グエンです。\n__（物件名・号室）の内見を__月__日__時に希望しております。鍵の手配方法をご教示いただけますでしょうか。\nよろしくお願いいたします。"],
+  ["ja", "申込書類の送付", "お世話になっております。グエンです。\n__（物件名・号室）のお申込みにつきまして、申込書と必要書類をお送りいたします。ご確認のほどよろしくお願いいたします。"],
+  ["en", "Welcome (English)", "Hi {ten}, this is Long. To find the right place for you, could you tell me:\n- Preferred area / station\n- Monthly budget\n- Move-in date\n- Number of people\n- Visa type and expiry date"],
+];
+let templates = [], tplLang = "all", tplEditing = null;
+async function loadTemplates() {
+  let { data, error } = await sb.from("templates").select("*").order("sort");
+  if (error) { toast("Không tải được mẫu tin: " + error.message); return; }
+  if (!data.length) {
+    const rows = DEFAULT_TEMPLATES.map(([lang, title, body], i) => ({ lang, title, body, sort: i }));
+    const ins = await sb.from("templates").insert(rows).select("*");
+    if (!ins.error) data = ins.data.sort((a, b) => a.sort - b.sort);
+  }
+  templates = data; renderTemplates();
+}
+const fillTpl = (body) => body.replaceAll("{ten}", $("#fill-name").value.trim() || "bạn");
+function renderTemplates() {
+  const list = templates.filter((t) => tplLang === "all" || t.lang === tplLang);
+  $("#tpl-list").innerHTML = list.map((t) => `<li class="tpl">
+    <div class="tpl-head"><span class="tpl-title">${esc(t.title)}</span><span class="badge">${{ vi: "VI", ja: "JA", en: "EN" }[t.lang]}</span></div>
+    <p class="tpl-body" ${t.lang !== "vi" ? `lang="${t.lang}"` : ""}>${esc(fillTpl(t.body))}</p>
+    <div class="tpl-actions"><button class="btn btn-primary sm" type="button" data-copy="${t.id}">Copy</button><button class="btn btn-ghost sm" type="button" data-edit="${t.id}">Sửa</button></div>
+  </li>`).join("");
+  $$("#tpl-list [data-copy]").forEach((b) => b.addEventListener("click", async () => {
+    const t = templates.find((x) => x.id === b.dataset.copy);
+    $("#tpl-status").textContent = (await copyText(fillTpl(t.body))) ? `Đã copy “${t.title}”.` : "Không copy được.";
+  }));
+  $$("#tpl-list [data-edit]").forEach((b) => b.addEventListener("click", () => openTpl(b.dataset.edit)));
+}
+$("#fill-name").addEventListener("input", renderTemplates);
+$$("#tpl-lang button").forEach((b) => b.addEventListener("click", () => {
+  tplLang = b.dataset.lang; $$("#tpl-lang button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); renderTemplates();
+}));
+const tdlg = $("#tpl-dlg");
+function openTpl(id) {
+  tplEditing = id || null;
+  const t = templates.find((x) => x.id === id) || { title: "", lang: "vi", body: "" };
+  $("#t-title").value = t.title; $("#t-lang").value = t.lang; $("#t-body").value = t.body;
+  $("#tpl-del").hidden = !id; $("#tpl-err").textContent = ""; tdlg.showModal(); $("#t-title").focus();
+}
+$("#tpl-add").addEventListener("click", () => openTpl(null));
+$("#tpl-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const row = { title: $("#t-title").value.trim(), lang: $("#t-lang").value, body: $("#t-body").value.trim() };
+  if (!row.title || !row.body) { $("#tpl-err").textContent = "Cần tiêu đề và nội dung."; return; }
+  if (!tplEditing) row.sort = templates.length;
+  const { error } = tplEditing ? await sb.from("templates").update(row).eq("id", tplEditing) : await sb.from("templates").insert(row);
+  if (error) { $("#tpl-err").textContent = error.message; return; }
+  tdlg.close(); toast("Đã lưu mẫu."); loadTemplates();
+});
+$("#tpl-del").addEventListener("click", async () => {
+  const t = templates.find((x) => x.id === tplEditing);
+  const { error } = await sb.from("templates").delete().eq("id", tplEditing);
+  if (error) { $("#tpl-err").textContent = error.message; return; }
+  tdlg.close(); loadTemplates();
+  if (t) toast(`Đã xoá mẫu “${t.title}”.`, { label: "Hoàn tác", run: async () => {
+    const { user_id, ...row } = t;
+    const { error: e2 } = await sb.from("templates").insert(row);
+    toast(e2 ? "Không hoàn tác được: " + e2.message : "Đã khôi phục mẫu."); loadTemplates();
+  } });
+});
+
+/* ═════════ Cài như app (PWA) + giao diện sáng/tối ═════════ */
+if ("serviceWorker" in navigator && location.hostname !== "localhost") navigator.serviceWorker.register("/sw.js").catch(() => {});
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; $("#install-btn").hidden = false; });
+window.addEventListener("appinstalled", () => { $("#install-btn").hidden = true; toast("Đã cài BDS Tools. Mở từ màn hình chính nhé."); });
+$("#install-btn").addEventListener("click", async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("#install-btn").hidden = true; });
+// iPhone không có nút cài tự động → hướng dẫn một lần
+if (/iphone|ipad/i.test(navigator.userAgent) && !navigator.standalone) {
+  $("#install-btn").hidden = false;
+  $("#install-btn").addEventListener("click", () => { if (!installEvt) toast("Trên iPhone: bấm nút Chia sẻ (□↑) trong Safari → \"Thêm vào MH chính\"."); });
+}
+$("#theme-btn").addEventListener("click", () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const next = cur === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("bds-theme", next); } catch {}
+});
+// Lối tắt từ biểu tượng app: ?go=add-url | ?go=cards
+function handleShortcut() {
+  const go = new URLSearchParams(location.search).get("go"); if (!go) return;
+  history.replaceState(null, "", location.pathname);
+  if (go === "cards") goTab("cards");
+  if (go === "add-url") { goTab("props"); $("#add-prop-url").click(); }
+}
+
+/* ═════════ Khởi động ═════════ */
+function startApp() {
+  let tab = "today"; try { tab = localStorage.getItem("bds-tab") || "today"; } catch {}
+  initGallery(); goTab(tab); renderCost(); initProps(); initPosts(); initAi(); initManage();
+  state.onPropsChanged = () => { renderToday(); renderPosts(); if (!$('[data-view="cards"]').hidden) renderGallery(); }; // ô "Căn cần xác nhận lại" + cảnh báo ở tab Đăng
+  loadClients(); loadProps().then(loadPosts); loadTemplates(); handleShortcut();
+}
+// Sơ đồ 1K mẫu (chỉ để xem thử ảnh thẻ trên máy)
+const DEMO_PLAN = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 420"><rect width="300" height="420" fill="#fff"/><g fill="none" stroke="#222" stroke-width="6"><rect x="20" y="20" width="260" height="380"/><path d="M20 150h150M170 20v130M200 150h80M110 150v-80M20 70h90"/></g><g fill="#f1e6cf"><rect x="23" y="153" width="254" height="244"/></g><g font-family="sans-serif" font-size="18" fill="#333" text-anchor="middle"><text x="150" y="280">洋室 8.2帖</text><text x="65" y="115">UB</text><text x="140" y="60">玄関</text><text x="235" y="90">K</text></g><path d="M20 400h260" stroke="#222" stroke-width="6"/><text x="150" y="415" font-family="sans-serif" font-size="14" text-anchor="middle">バルコニー</text></svg>`);
+// Xem thử giao diện trên máy (localhost/?preview) mà không cần đăng nhập — không ảnh hưởng bản thật.
+if (location.hostname === "localhost" && location.search.includes("preview")) {
+  authEl.hidden = true; appEl.hidden = false; initGallery(); goTab("today"); renderCost(); initProps(); initPosts(); initManage(); renderToday(); renderClients();
+  // 1 căn mẫu để xem thử tab "Đăng" (chỉ trên máy, không ghi vào dữ liệu thật)
+  state.properties = [{ id: "demo", title: "Leopalace Ikebukuro 1K", kind: "rent", available: true, rent: 58000, kanri: 6000, shiki: 0, rei: 0, layout: "1K", size_m2: 20.3,
+    station: "池袋", walk_min: 8, furnished: true, zero_initial: true, foreigner_ok: true, pet_ok: false, built_year: 2006, address: "東京都豊島区", confirmed_at: today(),
+    photos: ["01-phong-ngu", "02-phong-khach-bep", "04-bep", "05-phong-tam"].map((n) => `https://baryuu.com/images/shinjuku-${n}.webp`).concat([DEMO_PLAN]), plan_photo: DEMO_PLAN,
+    highlights: "Tách bếp, cách âm tốt\nGần siêu thị 24h" },
+    { id: "demo2", title: "1LDK · 大塚駅 徒歩6分", kind: "rent", available: true, rent: 98000, kanri: 8000, shiki: 1, rei: 1, layout: "1LDK", size_m2: 35,
+    station: "大塚", walk_min: 6, furnished: false, zero_initial: false, foreigner_ok: true, pet_ok: true, built_year: 2015, address: "東京都豊島区", photos: [], confirmed_at: addDays(-10) }];
+  // 1 khách mẫu đến từ link đăng ở nhóm demo đầu tiên (mã ?src=gd0)
+  clients = [{ id: "c1", name: "Khách mẫu (Minh)", need: "rent", stage: "new", area: "Ikebukuro", budget: "7 man", origin: "web_form", src: "gd0", created_at: new Date().toISOString(), next_action: "Trả lời khách từ web", next_action_at: today() }];
+  state.clients = clients;
+  renderPosts();
+  setDemoChannels([["Thuê, Nhượng, Tìm nhà ở Ghép (Tokyo)", "Nhóm nhà · 226K thành viên"], ["Tìm Nhà Osaka", "Nhóm nhà · 16K thành viên"], ["Cộng Đồng Người Việt Tại Osaka", "Cộng đồng · 135K thành viên"], ["Người Việt ở Saitama", "Cộng đồng · nhóm đã tham gia từ trước"]]
+    .map(([name, note], i) => ({ id: "d" + i, kind: "fb_group", name, url: "https://www.facebook.com/groups/demo" + i, sort: i,
+      category: /^Cộng đồng/.test(note) ? "community" : "rent", members: [226179, 16381, 135000, 121801][i], posts_month: [3564, 1817, 2700, 1122][i], rules_limit_ads: i === 1, pinned: i === 3 })));
+  renderToday(); renderClients(); state.onClientsChanged?.();
+  templates = DEFAULT_TEMPLATES.map(([lang, title, body], i) => ({ id: "p" + i, lang, title, body, sort: i })); renderTemplates();
+} else {
+  boot();
+}

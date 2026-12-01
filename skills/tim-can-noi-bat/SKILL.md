@@ -1,0 +1,47 @@
+---
+name: tim-can-noi-bat
+description: Mỗi ngày tìm các căn "nổi bật" để đăng bài và đưa lên mục Nhà mẫu trên baryuu.com — căn 0円 đầu vào, nhận người nước ngoài, AD cao (mặc định từ 3 tháng = AD300%), được phép quảng cáo (広告転載可), ở các vùng đông người nước ngoài (Tokyo, Kanagawa/Yokohama, Saitama, Chiba, Osaka, Aichi/Nagoya, Fukuoka). Lưu căn vào BDS Tools kèm ảnh và làm ảnh poster có logo. Dùng khi Long nói "tìm căn nổi bật hôm nay", "tìm căn AD cao để đăng", "cập nhật nhà mẫu".
+---
+
+# Tìm căn nổi bật mỗi ngày
+
+## Quy tắc
+
+- Chỉ đọc trang B2B (ATBB, ITANDI BB, いい生活スクエア) **khi Long đã tự đăng nhập** trong trình duyệt. Không nhập mật khẩu, gặp CAPTCHA thì dừng, báo Long.
+- Đọc chậm, mỗi phiên tối đa khoảng 60 tin, không tải hàng loạt.
+- **Chỉ lấy căn ghi rõ 広告転載可 / 広告可.** Căn 広告不可 hoặc không ghi: không đưa lên web, không đăng nhóm (chỉ dùng để giới thiệu riêng cho khách).
+- AD là thông tin nội bộ: chỉ ghi vào trường `ad_months` và `notes`, không viết vào bài đăng, ảnh, trang web.
+- Ảnh: chỉ dùng ảnh trong tin (ảnh của 元付), không lấy ảnh từ trang khác. Có ảnh 間取り thì đặt làm sơ đồ.
+- Không trùng: trước khi lưu, `list_properties` (status `all`, query tên toà nhà) xem đã có chưa.
+
+## Tiêu chí (sửa được trong BDS Tools → tab Nhà → "Tự đăng web & dọn dung lượng")
+
+| Mục | Mặc định |
+|---|---|
+| Chi phí đầu vào | 0円 (敷金 0, 礼金 0), ưu tiên thêm フリーレント |
+| Người nước ngoài | 外国人可 hoặc 外国人相談可 |
+| AD | ≥ 3 tháng (AD300%) |
+| Quảng cáo | 広告転載可 |
+| Giá | 4–9 man (1R–1K), tới 13 man (1LDK–2DK) |
+| Ga | đi bộ ≤ 15 phút |
+| Vùng | 東京23区 + 多摩, 神奈川 (横浜・川崎), 埼玉 (川口・さいたま), 千葉 (船橋・市川・松戸), 大阪市, 名古屋市, 福岡市 |
+
+## Các bước
+
+1. Mở ATBB / ITANDI BB (đã đăng nhập). Lọc: vùng → 賃料 → 敷金なし・礼金なし → 外国人可 → 広告可 → sắp xếp theo AD hoặc 新着. Nếu trang có lọc AD (広告料) thì đặt ≥ 300%.
+2. Với mỗi căn đạt tiêu chí, mở trang chi tiết, copy toàn bộ chữ.
+3. Lưu vào BDS Tools bằng `save_property`:
+   - các trường giá / ga / sơ đồ / ㎡ / năm xây;
+   - `zero_initial`, `foreigner_ok`, `ad_months`, `ad_allowed: true`;
+   - `source_url`, `source_title`, `source_text` (chữ đã copy, `parseListing` của tool cũng đọc được AD và 広告転載 trong text này);
+   - `confirmed_at` = hôm nay **chỉ khi** trang B2B ghi rõ 空室 / 募集中 với ngày cập nhật gần đây; nếu không, để trống và ghi vào báo cáo "cần gọi 管理会社";
+   - `highlights`: 2–3 điểm mạnh bằng tiếng Việt (VD "Có sẵn đồ, xách vali vào ở", "Free rent 1 tháng").
+4. Ảnh: `add_property_photo` cho 4–8 ảnh đẹp nhất (ngoại thất, phòng, bếp, nhà tắm, 間取り).
+   Căn đạt hết tiêu chí → database **tự bật hiện trên web** khi lưu (không cần làm gì thêm).
+5. Poster: `render_card` với mẫu `noir` hoặc `ivory` (có logo Japan Home Support + ảnh căn) → file PNG để đăng nhóm.
+6. Báo cáo cho Long (bảng): căn · vùng · giá · AD · 0円 · ảnh · đã lên web? · cần gọi xác nhận? · link gốc.
+   Gợi ý 3 căn nên đăng nhóm hôm nay (đa dạng vùng: VD 1 Tokyo, 1 Kanagawa, 1 Osaka).
+
+## Tự chạy mỗi ngày
+
+Có thể đặt lịch chạy skill này lúc 8:00 (Claude Desktop: Scheduled tasks; Antigravity: workflow `/tim-can-noi-bat`). Máy phải mở và trình duyệt còn đăng nhập ATBB / ITANDI. Không chạy quá 1 lần/ngày.

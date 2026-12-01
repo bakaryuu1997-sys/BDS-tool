@@ -1,0 +1,48 @@
+// Dùng chung cho app.js (CRM) và props.js (Nhà, đề xuất, bài đăng).
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
+
+import { SUPABASE_URL } from "./content.js";
+const SUPABASE_KEY = "sb_publishable_F7RPOCtZvNXkbcmaK8r75Q_dTHXxOGS"; // khoá công khai, an toàn khi để ở trình duyệt
+// Giữ đăng nhập trên máy: phiên lưu trong trình duyệt và tự gia hạn, chỉ mất khi bấm Đăng xuất hoặc xoá dữ liệu trình duyệt.
+export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "bds-tools-auth" },
+});
+
+export { SUPABASE_URL, APP_URL, LEGAL, AGENT, pad, iso, today, addDays, daysUntil, fmtDate, yen, man, initialCost } from "./content.js";
+
+export const $ = (s, el = document) => el.querySelector(s);
+export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* ─── Trạng thái chia sẻ giữa các module ─── */
+export const state = { clients: [], properties: [], onClientsChanged: () => {} };
+
+/* ─── Toast & copy ─── */
+let toastT;
+// toast("Đã xoá", { label: "Hoàn tác", run: async () => … }) → thông báo có nút, giữ lâu hơn (6 giây)
+export const toast = (msg, action) => {
+  const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT);
+  if (action) {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "toast-act", textContent: action.label });
+    b.addEventListener("click", async () => { t.hidden = true; clearTimeout(toastT); await action.run(); }, { once: true });
+    t.append(" ", b);
+  }
+  toastT = setTimeout(() => (t.hidden = true), action ? 6000 : 2600);
+};
+// Xuất CSV mở đúng tiếng Việt / tiếng Nhật trong Excel (có BOM)
+export function downloadCsv(name, rows) {
+  const cell = (v) => { const s = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const csv = "﻿" + rows.map((r) => r.map(cell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  Object.assign(document.createElement("a"), { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {
+    const ta = Object.assign(document.createElement("textarea"), { value: text });
+    ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch { ok = false; }
+    ta.remove(); return ok;
+  }
+}

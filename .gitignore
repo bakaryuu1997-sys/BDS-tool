@@ -1,0 +1,21 @@
+# Thư viện tải về
+node_modules/
+
+# Khoá / token (không bao giờ đưa lên GitHub)
+.env
+.env.*
+*.pem
+
+# Cấu hình Vercel trên máy
+.vercel/
+
+# Kết quả có thể chứa thông tin khách (tên, liên hệ, visa)
+ket-qua-tim-nha/
+ho-so/
+bao-cao/
+
+# Linh tinh
+.hallmark/
+.DS_Store
+Thumbs.db
+__pycache__/

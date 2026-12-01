@@ -1,0 +1,238 @@
+// Tab "Đăng": từ 1 căn (hoặc 1 bài tự viết) → bản riêng cho từng nền tảng + nút Copy & mở trang đăng,
+// danh sách nhóm Facebook/Zalo hay đăng, và nhật ký đã đăng (tránh đăng trùng).
+// Không dùng API đăng tự động: các nền tảng chặn đăng tự động vào nhóm/trang cá nhân; mở trang đăng + dán là an toàn.
+import { sb, $, $$, esc, today, fmtDate, state, toast, copyText } from "./core.js";
+import { drawCard, tplChips, bindCardPanel, saveCardPngFrom, photoUrl, isStale, ageDays } from "./props.js";
+import { PAGE_URL, PLATFORMS, propText, propTitle, freeText, PL_SRC, SRC_NAME, chSrc, withSrc, chCat, CAT_NAME, groupKey, perDay, chScore, easyPost, rankChannels, DAILY_GROUP_LIMIT, COUNTRIES, COUNTRY_NAME, isJoined } from "./content.js";
+import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "./templates-post.js";
+export { withSrc };
+
+export function srcLabel(code) {
+  if (!code) return "";
+  const c = channels.find((x) => chSrc(x) === code);
+  return c ? c.name : SRC_NAME[code] || code;
+}
+const leadsFrom = (code) => (state.clients || []).filter((c) => c.src === code).length;
+/* ═════════ Trạng thái ═════════ */
+let mode = "prop", propId = "", channels = [], logs = [], chFilter = "todo", chQuery = "", chCountry = "all", ideaId = "";
+const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* chế độ riêng tư */ } } };
+let gStyle = ls.get("bds-gstyle") || "std";
+const MEMBER = { pending: "Chờ duyệt vào nhóm", questions: "Cần trả lời câu hỏi để vào nhóm", none: "Chưa tham gia" };
+const countryOf = (c) => c.country || "vn";
+const fmtK = (n) => (n >= 1000 ? Math.round(n / 1000) + "K" : String(n));
+const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+const todayKey = () => today();
+const posted = (platform, channelId = null) => logs.some((l) => l.platform === platform && (channelId ? l.channel_id === channelId : true) &&
+  (mode === "prop" ? l.property_id === propId : !l.property_id) && l.created_at.slice(0, 10) === todayKey());
+const currentProp = () => state.properties.find((p) => p.id === propId);
+
+export async function loadPosts() {
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const [{ data: ch }, { data: lg }] = await Promise.all([
+    sb.from("channels").select("*").order("sort"),
+    sb.from("post_log").select("*").gte("created_at", since).order("created_at", { ascending: false }),
+  ]);
+  channels = rankChannels(ch || []); logs = lg || [];
+  renderPosts();
+}
+
+function textFor(key, variant = 0) {
+  if (mode === "prop") { const p = currentProp(); return p ? propText(p, key, variant) : ""; }
+  return freeText($("#pf-text").value, key, $("#pf-link").value.trim(), variant);
+}
+// Bài cho 1 nhóm: theo kiểu bài đã chọn; nhóm người nước ngoài / nhóm tiếng Anh → bản tiếng Anh
+function groupText(c, variant = 0) {
+  const en = groupKey(c) === "group_en";
+  if (mode === "prop") { const p = currentProp(); return p ? groupPost(p, gStyle, en ? "en" : "vi", variant) : ""; }
+  const t = $("#pf-text").value;
+  const base = en && ideaId && t.trim() === ideaText(ideaId, "vi").trim() ? ideaText(ideaId, "en") : t; // mẫu kiến thức chưa sửa → dùng bản tiếng Anh có sẵn
+  return freeText(base, en ? "group_en" : "group", $("#pf-link").value.trim(), variant);
+}
+function renderGroupStyle() {
+  const box = $("#ch-style"); if (!box) return;
+  $("#gs-row").hidden = mode !== "prop";
+  box.innerHTML = GROUP_STYLES.map((g) => `<button type="button" data-gs="${g.id}" aria-pressed="${g.id === gStyle}" title="${esc(g.desc)}">${esc(g.name)}</button>`).join("");
+  $("#ch-style-desc").textContent = (GROUP_STYLES.find((g) => g.id === gStyle) || {}).desc || "";
+  const p = currentProp();
+  $("#gs-preview").hidden = mode !== "prop" || !p;
+  if (p) { $("#gs-vi").value = groupPost(p, gStyle, "vi", 0); $("#gs-en").value = groupPost(p, gStyle, "en", 0); }
+  $$("#ch-style [data-gs]").forEach((b) => b.addEventListener("click", () => { gStyle = b.dataset.gs; ls.set("bds-gstyle", gStyle); renderGroupStyle(); }));
+}
+function renderCountries() {
+  const n = {}; channels.forEach((c) => { const k = countryOf(c); n[k] = (n[k] || 0) + 1; });
+  if (chCountry !== "all" && !n[chCountry]) chCountry = "all";
+  $("#ch-country").innerHTML = `<button type="button" data-cc="all" aria-pressed="${chCountry === "all"}">🌏 Mọi quốc gia<span class="n">${channels.length}</span></button>` +
+    COUNTRIES.filter(([k]) => n[k]).map(([k, name]) => `<button type="button" data-cc="${k}" aria-pressed="${chCountry === k}">${esc(name)}<span class="n">${n[k]}</span></button>`).join("");
+  $$("#ch-country [data-cc]").forEach((b) => b.addEventListener("click", () => { chCountry = b.dataset.cc; renderPosts(); }));
+}
+
+export function renderPosts() {
+  const sel = $("#pf-prop");
+  if (!sel) return;
+  const avail = state.properties.filter((p) => p.available);
+  const prevId = propId;
+  sel.innerHTML = avail.length ? avail.map((p) => `<option value="${p.id}">${isStale(p) ? "⚠ " : ""}${esc(p.title)}</option>`).join("") : `<option value="">(Chưa có căn nào — thêm ở tab Nhà)</option>`;
+  propId = avail.some((p) => p.id === prevId) ? prevId : (avail[0]?.id || "");
+  sel.value = propId;
+  const sp = mode === "prop" && avail.find((p) => p.id === propId);
+  $("#pf-stale").hidden = !(sp && isStale(sp));
+  if (sp && isStale(sp)) $("#pf-stale").textContent = `⚠ Căn này ${ageDays(sp) >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${ageDays(sp)} ngày trước`}. Gọi 管理会社 kiểm tra còn trống rồi bấm "Vẫn còn trống" ở tab Nhà trước khi đăng, tránh đăng căn đã có người thuê (おとり広告).`;
+  $$("#pf-mode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  $("#pf-prop-box").hidden = mode !== "prop"; $("#pf-free-box").hidden = mode !== "free";
+
+  // ảnh thẻ
+  const p = currentProp();
+  $("#post-card-box").hidden = mode !== "prop" || !p;
+  if (p && mode === "prop") drawCard($("#post-card"), p);
+  $("#post-photos").innerHTML = p && mode === "prop" && p.photos?.length ? p.photos.map((path, i) => `<a href="${esc(photoUrl(path))}" target="_blank" rel="noopener" download>Ảnh ${i + 1}</a>`).join(" · ") : "";
+
+  // các nền tảng
+  $("#platforms").innerHTML = PLATFORMS.map((pl) => {
+    const t = withSrc(textFor(pl.key), PL_SRC[pl.key]), done = posted(pl.key);
+    return `<li class="pl${done ? " done" : ""}" data-key="${pl.key}">
+      <div class="pl-head"><b>${pl.name}</b><span class="pl-count${t.length > pl.limit ? " over" : ""}">${t.length}/${pl.limit}</span></div>
+      ${pl.hint ? `<p class="pl-hint">${esc(pl.hint)}</p>` : ""}
+      <textarea rows="6" aria-label="Nội dung ${pl.name}">${esc(t)}</textarea>
+      <div class="row-actions">
+        <button class="btn btn-primary sm" type="button" data-go="${pl.key}">Copy &amp; mở ${pl.name.split(" (")[0]}</button>
+        <button class="btn btn-ghost sm" type="button" data-copy="${pl.key}">Copy</button>
+        <button class="btn btn-ghost sm" type="button" data-done="${pl.key}">${done ? "✓ Đã đăng hôm nay" : "Đánh dấu đã đăng"}</button>
+      </div></li>`;
+  }).join("");
+  $$("#platforms textarea").forEach((ta) => ta.addEventListener("input", () => {
+    const li = ta.closest(".pl"), pl = PLATFORMS.find((x) => x.key === li.dataset.key), c = li.querySelector(".pl-count");
+    c.textContent = `${ta.value.length}/${pl.limit}`; c.classList.toggle("over", ta.value.length > pl.limit);
+  }));
+  $$("#platforms [data-copy]").forEach((b) => b.addEventListener("click", async () => {
+    const ta = b.closest(".pl").querySelector("textarea"); toast((await copyText(ta.value)) ? "Đã copy." : "Không copy được.");
+  }));
+  $$("#platforms [data-go]").forEach((b) => b.addEventListener("click", async () => {
+    const pl = PLATFORMS.find((x) => x.key === b.dataset.go), t = b.closest(".pl").querySelector("textarea").value;
+    const ok = await copyText(t);
+    window.open(pl.open(t, { title: mode === "prop" && currentProp() ? propTitle(currentProp()) : "" }), "_blank", "noopener");
+    toast(ok ? `Đã copy, đang mở ${pl.name}. Dán (Ctrl+V) rồi đăng.` : `Đang mở ${pl.name}. Copy tay nội dung nhé.`);
+  }));
+  $$("#platforms [data-done]").forEach((b) => b.addEventListener("click", () => markPosted(b.dataset.done)));
+
+  // nhóm Facebook / Zalo
+  $$("#ch-filter button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.f === chFilter)));
+  const groupsToday = new Set(logs.filter((l) => l.channel_id && l.created_at.slice(0, 10) === todayKey()).map((l) => l.channel_id)).size;
+  renderCountries(); renderGroupStyle();
+  const shown = channels.map((c, i) => [c, i]).filter(([c]) =>
+    (chFilter === "all" || (chFilter === "todo" ? isJoined(c) && !posted(c.kind, c.id) : chFilter === "notjoined" ? !isJoined(c) : chFilter === "intl" ? (chCat(c) === "intl" || c.lang === "en") : chCat(c) === chFilter)) &&
+    (chCountry === "all" || countryOf(c) === chCountry) && (!chQuery || norm(c.name + " " + (c.note || "")).includes(norm(chQuery))));
+  const cnt = $("#ch-count");
+  cnt.textContent = `Hiện ${shown.length}/${channels.length} nhóm · Hôm nay đã đăng ${groupsToday} nhóm` + (groupsToday >= DAILY_GROUP_LIMIT ? ` — đã đủ ${DAILY_GROUP_LIMIT} nhóm, nên nghỉ để tránh bị Facebook chặn đăng bài.` : "");
+  cnt.classList.toggle("warn", groupsToday >= DAILY_GROUP_LIMIT);
+  $("#channel-list").innerHTML = shown.length ? shown.map(([c, i]) => {
+    const done = posted(c.kind, c.id);
+    const last = logs.find((l) => l.channel_id === c.id);
+    const sc = chScore(c), nLead = leadsFrom(chSrc(c));
+    const stats = [c.posts_month ? `~${Math.round(perDay(c))} bài/ngày` : "", c.members ? `${fmtK(c.members)} thành viên` : ""].filter(Boolean).join(" · ");
+    return `<li class="${done ? "done" : ""}${c.pinned ? " pinned" : ""}">
+      <span class="ch-score${sc >= 60 ? " hi" : sc >= 35 ? " mid" : ""}" title="Điểm tương tác (0–100)">${sc || "–"}</span>
+      <div class="ch-main"><b>${esc(c.name)}</b>
+        <span class="ch-tags">${isJoined(c) ? "" : `<span class="badge q">${MEMBER[c.member_status] || "Chưa tham gia"}</span>`}<span class="badge">${CAT_NAME[chCat(c)]}</span>${countryOf(c) !== "vn" ? `<span class="badge">${esc(COUNTRY_NAME[countryOf(c)] || countryOf(c))}</span>` : ""}${c.lang === "en" ? '<span class="badge o-src">Bài tiếng Anh</span>' : ""}${c.kind === "zalo_group" ? '<span class="badge">Zalo</span>' : ""}${easyPost(c) ? '<span class="badge ok">Dễ đăng</span>' : ""}${c.rules_limit_ads ? '<span class="badge warn">Luật hạn chế quảng cáo</span>' : ""}${c.pinned ? '<span class="badge pin">★ Ưu tiên</span>' : ""}${nLead ? `<span class="badge lead" title="Số khách đã điền form trên web từ link đăng ở nhóm này">${nLead} khách</span>` : ""}</span>
+        <span class="mini-sub">${stats ? stats + " · " : ""}${last ? "Đăng gần nhất " + fmtDate(last.created_at) : "Chưa đăng lần nào"}${c.note ? " · " + esc(c.note) : ""}</span></div>
+      <div class="row-actions">
+        ${isJoined(c) ? `<button class="btn btn-primary sm" type="button" data-cgo="${i}">Copy &amp; mở nhóm</button>` : `<a class="btn btn-primary sm" href="${esc(c.url || "#")}" target="_blank" rel="noopener">Mở nhóm để vào</a><button class="btn btn-ghost sm" type="button" data-cjoin="${i}" title="Đã được duyệt vào nhóm">✓ Đã vào</button>`}
+        <button class="btn btn-ghost sm" type="button" data-cpin="${i}" aria-pressed="${c.pinned ? "true" : "false"}" title="${c.pinned ? "Bỏ ưu tiên" : "Đưa lên đầu danh sách"}">${c.pinned ? "★" : "☆"}</button>
+        <button class="btn btn-ghost sm" type="button" data-cdone="${i}">${done ? "✓ Đã đăng" : "Đã đăng"}</button>
+        <button class="btn btn-ghost sm" type="button" data-cdel="${i}" aria-label="Xoá ${esc(c.name)}">✕</button>
+      </div></li>`;
+  }).join("") : `<li class="muted">${channels.length ? "Không có nhóm nào khớp bộ lọc." : "Chưa có nhóm nào. Thêm các nhóm bạn hay đăng (VD: Nhà ở Nhật, Cộng đồng người Việt tại Nhật Bản…)."}</li>`;
+  $$("#channel-list [data-cgo]").forEach((b) => b.addEventListener("click", async () => {
+    const i = +b.dataset.cgo, c = channels[i];
+    const ok = await copyText(withSrc(groupText(c, i), chSrc(c))); // mỗi nhóm một câu mở đầu khác → không trùng y hệt
+    if (c.url) window.open(c.url, "_blank", "noopener");
+    toast(ok ? `Đã copy bài cho "${c.name}". Dán vào ô viết bài của nhóm.` : "Không copy được.");
+  }));
+  $$("#channel-list [data-cjoin]").forEach((b) => b.addEventListener("click", async () => {
+    const c = channels[+b.dataset.cjoin];
+    const { error } = await sb.from("channels").update({ member_status: "joined" }).eq("id", c.id);
+    if (error) { toast(error.message); return; }
+    c.member_status = "joined"; renderPosts(); toast(`Đã vào "${c.name}". Nhóm đã có trong danh sách đăng.`);
+  }));
+  $$("#channel-list [data-cdone]").forEach((b) => b.addEventListener("click", () => { const c = channels[+b.dataset.cdone]; markPosted(c.kind, c.id); }));
+  $$("#channel-list [data-cpin]").forEach((b) => b.addEventListener("click", async () => {
+    const c = channels[+b.dataset.cpin];
+    const { error } = await sb.from("channels").update({ pinned: !c.pinned }).eq("id", c.id);
+    if (error) { toast(error.message); return; }
+    c.pinned = !c.pinned; channels = rankChannels(channels); renderPosts();
+    toast(c.pinned ? `Đã đưa "${c.name}" lên đầu.` : `Đã bỏ ưu tiên "${c.name}".`);
+  }));
+  $$("#channel-list [data-cdel]").forEach((b) => b.addEventListener("click", async () => {
+    const c = channels[+b.dataset.cdel];
+    const { error } = await sb.from("channels").delete().eq("id", c.id);
+    if (error) { toast(error.message); return; }
+    channels = channels.filter((x) => x.id !== c.id); renderPosts();
+    toast(`Đã bỏ nhóm "${c.name}".`, { label: "Hoàn tác", run: async () => {
+      const { user_id, ...row } = c; // user_id do Supabase tự điền
+      const { error: e2 } = await sb.from("channels").insert(row);
+      toast(e2 ? "Không hoàn tác được: " + e2.message : `Đã khôi phục "${c.name}".`); loadPosts();
+    } });
+  }));
+
+  // thống kê hôm nay
+  const n = new Set(logs.filter((l) => l.created_at.slice(0, 10) === todayKey()).map((l) => l.platform + (l.channel_id || ""))).size;
+  $("#post-stat").textContent = `Hôm nay đã đăng ${n} nơi`;
+}
+
+async function markPosted(platform, channelId = null) {
+  if (posted(platform, channelId)) { toast("Đã đánh dấu hôm nay rồi."); return; }
+  const row = { platform, channel_id: channelId, property_id: mode === "prop" ? propId || null : null };
+  const { data, error } = await sb.from("post_log").insert(row).select("*").single();
+  if (error) { toast(error.message); return; }
+  logs.unshift(data); renderPosts();
+}
+
+// Chỉ dùng cho chế độ xem thử trên máy (?preview)
+export function setDemoChannels(list) { channels = rankChannels(list); logs = []; renderPosts(); }
+
+export function initPosts() {
+  $$("#pf-mode button").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; renderPosts(); }));
+  $("#pf-prop").addEventListener("change", (e) => { propId = e.target.value; renderPosts(); });
+  let tmr; $("#pf-text").addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(renderPosts, 300); });
+  $("#pf-idea").innerHTML += POST_IDEAS.map((x) => `<option value="${x.id}">💡 ${esc(x.title)}</option>`).join("");
+  $("#pf-idea").addEventListener("change", (e) => {
+    ideaId = e.target.value; $("#pf-idea-hint").hidden = !ideaId;
+    if (ideaId) { $("#pf-text").value = ideaText(ideaId, "vi"); renderPosts(); }
+  });
+  $("#ch-country-in").innerHTML = COUNTRIES.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join("");
+  $("#ch-cat").addEventListener("change", (e) => { if (e.target.value === "intl") { $("#ch-lang").value = "en"; if ($("#ch-country-in").value === "vn") $("#ch-country-in").value = "intl"; } });
+  $("#pf-link").addEventListener("change", renderPosts);
+  $("#post-card-png").addEventListener("click", async () => {
+    const btn = $("#post-card-png"); btn.disabled = true;
+    try {
+      const sz = await saveCardPngFrom($("#post-card"), currentProp()?.title || `anh-the-${today()}`);
+      toast(`Đã lưu ảnh thẻ ${sz.w}×${sz.h} (dùng cho Facebook, Instagram, Threads, Zalo).`);
+    } catch (e) { toast("Không tạo được ảnh: " + e.message); }
+    btn.disabled = false;
+  });
+  bindCardPanel($("#post-card"), $("#post-card-ct"));
+  tplChips($("#post-card-tpls"), () => { const p = currentProp(); if (p && mode === "prop") drawCard($("#post-card"), p); });
+  $("#ch-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = $("#ch-url").value.trim();
+    const slug = (url.match(/groups\/([^/?#]+)/) || [])[1];
+    const name = $("#ch-name").value.trim() || (slug ? `Nhóm ${slug}` : "");
+    if (!name) { toast("Dán link nhóm hoặc nhập tên nhóm."); $("#ch-url").focus(); return; }
+    if (url && channels.some((c) => c.url && c.url.replace(/\/$/, "") === url.replace(/\/$/, ""))) { toast("Nhóm này đã có trong danh sách."); return; }
+    // nhóm tự thêm được ghim lên đầu (bấm ★ để bỏ)
+    const { error } = await sb.from("channels").insert({ name, url: url || null, kind: $("#ch-kind").value, category: $("#ch-cat").value, lang: $("#ch-cat").value === "intl" || $("#ch-lang").value === "en" ? "en" : "vi", country: $("#ch-country-in").value, member_status: $("#ch-member").value, note: $("#ch-note").value.trim() || null, sort: channels.length, pinned: true });
+    if (error) { toast(error.message); return; }
+    e.target.reset(); toast(`Đã thêm "${name}" và đưa lên đầu danh sách.`); loadPosts();
+  });
+  $("#open-page").href = PAGE_URL;
+  $$("#ch-filter button").forEach((b) => b.addEventListener("click", () => { chFilter = b.dataset.f; renderPosts(); }));
+  let st; $("#ch-search").addEventListener("input", (e) => { clearTimeout(st); st = setTimeout(() => { chQuery = e.target.value.trim(); renderPosts(); }, 200); });
+  // Mở nhóm kế tiếp chưa đăng hôm nay theo thứ hạng (ưu tiên → điểm cao) + copy sẵn bài
+  $("#ch-next").addEventListener("click", async () => {
+    const i = channels.findIndex((c) => isJoined(c) && !posted(c.kind, c.id) && c.url && (chCountry === "all" || countryOf(c) === chCountry)); // đã xếp: ưu tiên → điểm cao; theo quốc gia đang lọc
+    if (i < 0) { toast("Hôm nay đã đăng hết các nhóm rồi."); return; }
+    const c = channels[i];
+    const ok = await copyText(withSrc(groupText(c, i), chSrc(c)));
+    window.open(c.url, "_blank", "noopener");
+    toast(ok ? `Đã copy bài, đang mở "${c.name}". Dán vào nhóm rồi quay lại bấm "Đã đăng".` : "Không copy được.");
+  });
+}

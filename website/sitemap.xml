@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://baryuu.com/</loc>
+    <lastmod>2026-11-30</lastmod>
+    <xhtml:link rel="alternate" hreflang="vi" href="https://baryuu.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://baryuu.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://baryuu.com/ja/"/>
+  </url>
+  <url>
+    <loc>https://baryuu.com/en/</loc>
+    <lastmod>2026-11-30</lastmod>
+    <xhtml:link rel="alternate" hreflang="vi" href="https://baryuu.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://baryuu.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://baryuu.com/ja/"/>
+  </url>
+  <url>
+    <loc>https://baryuu.com/ja/</loc>
+    <lastmod>2026-11-30</lastmod>
+    <xhtml:link rel="alternate" hreflang="vi" href="https://baryuu.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://baryuu.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://baryuu.com/ja/"/>
+  </url>
+</urlset>

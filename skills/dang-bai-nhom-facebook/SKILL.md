@@ -1,0 +1,51 @@
+---
+name: dang-bai-nhom-facebook
+description: Đăng bài vào các nhóm Facebook một cách an toàn. Tự chọn nội dung hút người đọc (căn nổi bật 0円, nhận người nước ngoài, AD cao ở Tokyo, Yokohama, Osaka…, hoặc bài kiến thức theo mùa), làm ảnh poster có logo và ảnh căn, viết câu mở đầu hay, mở nhóm và dán sẵn; Long duyệt trước khi bấm Đăng. Dùng khi Long nói "đăng nhóm hôm nay", "đăng căn … lên các nhóm", "đăng nhóm Nepal/Myanmar…".
+---
+
+# Đăng bài nhóm Facebook
+
+## Quy tắc (Facebook dễ khoá tài khoản nếu thấy giống máy)
+
+- **Tối đa 15 nhóm/ngày** (`list_channels` → `posted_today`). Chia 2 đợt: sáng 7–9h, tối 19–22h (giờ người đọc lướt nhiều). Mỗi nhóm cách nhau 2–5 phút, không dán y hệt một bài vào nhiều nhóm liên tiếp (tool đã đổi câu mở đầu theo từng nhóm).
+- **Long duyệt rồi mới đăng.** Agent mở nhóm, dán bài, gắn ảnh, rồi hỏi "Đăng nhóm này chứ?". Long trả lời "đăng" (hoặc "đăng hết đợt này") thì mới bấm.
+- Không kết bạn, không nhắn tin thành viên, không bình luận dạo, không tham gia nhóm hàng loạt.
+- Không nhập mật khẩu; Facebook hỏi xác minh → dừng, báo Long.
+- Chỉ đăng vào nhóm `member_status = joined`. Nhóm cấm quảng cáo (`limits_ads`) → chỉ đăng bài kiến thức.
+- Chỉ đăng căn còn trống, xác nhận trong 7 ngày, có 広告転載可. Không ghi AD, không "giá rẻ / 格安", không hứa chắc chắn qua thẩm định.
+
+## 1. Chọn nội dung hôm nay
+
+Ưu tiên theo thứ tự:
+1. **Căn nổi bật** từ skill `tim-can-noi-bat` (hoặc `list_properties` available, chọn căn 0円 + nhận người nước ngoài + AD cao + có ảnh). Mỗi ngày 1–3 căn, khác vùng nhau (Tokyo / Kanagawa-Yokohama / Saitama / Chiba / Osaka / Nagoya). Đăng căn vào nhóm cùng vùng (nhóm Osaka → căn Osaka).
+2. **Bài kiến thức** (`post_texts` với `idea`): chọn theo mùa:
+   - tháng 1–3: chi phí ban đầu, căn 0円, giấy tờ 審査 (mùa chuyển nhà, du học sinh mới);
+   - tháng 4–6: trả nhà không mất cọc, đọc sơ đồ;
+   - tháng 7–9: nhà có sẵn đồ (người mới sang kỳ tháng 10);
+   - tháng 10–12: mua nhà khi chưa có vĩnh trú, cảnh giác lừa đảo.
+   Tỷ lệ nên giữ: khoảng 1 bài kiến thức cho 2 bài căn, nhóm ít bị coi là spam và người đọc tin hơn.
+
+## 2. Viết bài hút người đọc
+
+- Dùng `post_texts` (`property_id` + `style`) làm khung, rồi **sửa câu mở đầu** cho hay hơn, giữ đúng thông tin:
+  - mở bằng điều người đọc quan tâm nhất: "Vào nhà chỉ khoảng 6 man", "0 cọc 0 lễ, nhận người nước ngoài", "Gần ga Yokohama 5 phút, có sẵn đồ";
+  - 1 câu hỏi gợi bình luận: "Bạn nào đang tìm quanh … không ạ?";
+  - 3–5 gạch đầu dòng, emoji vừa phải (🏠 💴 ✅ 📍);
+  - cuối bài: "Inbox trực tiếp mình…" + "Hỗ trợ toàn quốc" (đã có sẵn trong mẫu).
+- Kiểu bài theo nhóm: nhóm nhà đông bài → `short`/`std`; nhóm cộng đồng → `hook`; nhóm du học sinh → `student`; nhóm cho tặng đồ / baito → `moving`; nhóm nước ngoài tự là tiếng Anh.
+- Không bịa thông tin, không phóng đại ("đẹp nhất", "rẻ nhất").
+
+## 3. Ảnh poster
+
+`render_card` cho căn đó (mẫu `noir` cho căn sang, `ivory` cho căn sáng, `story` khi đăng Story). Poster có logo Japan Home Support, ảnh căn, giá, chi phí vào nhà, ga. Đăng kèm 2–4 ảnh phòng thật.
+
+## 4. Đăng
+
+1. `list_channels` (`filter: todo`, thêm `country` nếu cần) → chọn nhóm theo vùng và điểm.
+2. Với từng nhóm: mở link nhóm → ô viết bài → dán → gắn ảnh poster + ảnh phòng → **hỏi Long**.
+3. Long đồng ý → bấm Đăng → `mark_posted` (`fb_group`, `channel_id`, `property_id`).
+4. Bài bị chờ duyệt / bị từ chối → ghi lại, báo Long.
+
+## 5. Báo cáo cuối đợt
+
+Số nhóm đã đăng / còn lại trong ngày, nhóm chờ duyệt bài, nhóm có bình luận hỏi giá (nhắc Long trả lời hoặc dùng skill `tra-loi-khach-moi`).
