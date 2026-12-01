@@ -31,6 +31,7 @@ Cập nhật: 2026-12-01. Chỉ giữ những việc **chưa làm được** ho�
 | 10 | Sáng 02/12 xem kết quả lịch tự chạy 8:00 (thư mục `ket-qua-tim-nha/`). Chrome phải mở và còn đăng nhập ATBB / ITANDI. | 🟢 |
 | 11 | Ảnh chân dung thật cho phần "Về tôi" trên baryuu.com. | 🟢 |
 | 12 | Repo GitHub `BDS-tool`: kiểm tra đang để **Private**. | 🟢 |
+| 12b | tawk.to (chỉ hiện khi khách bấm "Chat ngay trên web"): vào tawk.to → Administration → Chat Widget → đổi **Widget Language** sang Tiếng Việt, sửa lời chào và bỏ 2 nút "I have a question / Tell me more". | 🟢 |
 | 13 | **Bắt đầu dùng thật:** nhập các khách đang có vào tool, gửi ≥ 5 trang đề xuất trong tuần. | 🔴 Quan trọng nhất |
 
 ## B. Chưa làm được (cần thêm thời gian / quyết định)
