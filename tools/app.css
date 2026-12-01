@@ -601,3 +601,7 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .pal-t small { color: var(--c-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pal-none { color: var(--c-ink-3); cursor: default; }
 .pal-hint { margin: 0; padding: 8px 12px; border-top: 1px solid var(--c-rule); font-size: var(--t-xs); color: var(--c-ink-3); }
+
+/* Trạng thái tự cập nhật (realtime) */
+.sync-state { margin: 2px 0 0; font-size: var(--t-xs); color: var(--c-ok); }
+.sync-state.off { color: var(--c-warn); }

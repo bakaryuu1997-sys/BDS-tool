@@ -338,50 +338,109 @@
     });
   }
 
-  /* ─── Chat CSKH realtime ─── */
-  // ✎ Dán mã tawk.to vào đây (dạng "6xxxxxxxxxxxxxxx/1xxxxxxxx") để bật chat realtime.
-  //   Lấy ở tawk.to → Administration → Chat Widget → Direct Chat Link: phần sau "tawk.to/chat/".
-  //   Khi để trống, trang hiện nút chat dẫn sang Messenger / Zalo.
+  /* ─── Khung chat: lời chào theo ngôn ngữ, câu gợi ý, báo có thể trả lời chậm, nhắn thẳng Fanpage ───
+     Khách chọn câu gợi ý (hoặc tự gõ) → "Gửi qua Messenger" mở Fanpage với tin soạn sẵn (đồng thời copy để dán nếu cần).
+     tawk.to (chat ngay trên web) chỉ mở khi khách chọn; bong bóng mặc định của tawk.to (tiếng Anh) được ẩn. */
   const TAWK_ID = "6b0a9e414a343f3cafb39458/1k8gnkch6";
-  const CHAT = {
-    vi: { open: "Chat với mình", title: "Nhắn tin ngay", sub: "Mình nhận tin nhắn 24/24", call: "Gọi điện", close: "Đóng" },
-    en: { open: "Chat with me", title: "Message me now", sub: "I take messages 24/7", call: "Call", close: "Close" },
-    ja: { open: "チャットで相談", title: "今すぐメッセージ", sub: "24時間受付中", call: "電話", close: "閉じる" },
-  }[LANG];
-
-  // Nút chat dự phòng (Messenger / Zalo / Gọi) — dùng khi chưa có mã hoặc tawk.to bị chặn.
-  const fallbackChat = () => {
+  const PAGE_MS = "https://m.me/japanhomesupport.jp", ZALO = "https://zalo.me/817090793076", TEL = "tel:+817090793076";
+  const CHAT_L = {
+    vi: { open: "Nhắn tin", who: "Nguyễn Thành Long", brand: "Japan Home Support",
+      status: "Thường trả lời trong ngày. Có thể trả lời chậm khi mình đang dẫn khách đi xem nhà, bạn thông cảm nhé 🙏",
+      hello: "Chào bạn 👋 Mình là Long, tư vấn nhà ở Nhật bằng tiếng Việt. Bạn đang tìm nhà ở khu nào, khoảng bao nhiêu một tháng?",
+      pick: "Chọn nhanh một câu hỏi:", ph: "Nhập tin nhắn… (tiếng Việt, English, 日本語 đều được)",
+      chips: ["Mình đang tìm phòng gần ga …, khoảng … man/tháng", "Có căn 0 円 đầu vào (không cọc, không lễ) không ạ?", "Người nước ngoài / du học sinh thuê được không?", "Chi phí vào nhà khoảng bao nhiêu?", "Mình chưa sang Nhật, thuê trước được không?", "Mình muốn hỏi về mua nhà ở Nhật"],
+      ms: "Gửi qua Messenger (Fanpage)", zalo: "Zalo", web: "Chat ngay trên web", call: "Gọi", copied: "Đã copy tin nhắn. Nếu Messenger chưa điền sẵn, bạn dán (Ctrl+V) vào nhé.", close: "Đóng", langs: "Ngôn ngữ" },
+    en: { open: "Message", who: "Nguyen Thanh Long", brand: "Japan Home Support",
+      status: "Usually replies the same day. Replies may be slower while I'm out showing homes — thanks for your patience 🙏",
+      hello: "Hi 👋 I'm Long. I help foreigners find homes in Japan (English · Tiếng Việt · 日本語). Which area and what budget are you looking for?",
+      pick: "Pick a question to start:", ph: "Type your message… (English, Tiếng Việt or 日本語)",
+      chips: ["I'm looking for a room near … station, around ¥… per month", "Do you have homes with no deposit / no key money?", "Can foreigners or students rent?", "How much is the move-in cost?", "I'm not in Japan yet — can I rent in advance?", "I'd like to ask about buying a home"],
+      ms: "Send on Messenger (Page)", zalo: "Zalo", web: "Chat on this website", call: "Call", copied: "Message copied. If Messenger isn't pre-filled, just paste it (Ctrl+V).", close: "Close", langs: "Language" },
+    ja: { open: "メッセージ", who: "グエン・タイン・ロン", brand: "Japan Home Support",
+      status: "通常は当日中にご返信します。内見のご案内中は返信が遅れることがあります。ご了承ください🙏",
+      hello: "こんにちは👋 ロンです。日本でのお部屋探しを日本語・ベトナム語・英語でお手伝いしています。ご希望のエリアとご予算を教えてください。",
+      pick: "よくあるご質問から選べます：", ph: "メッセージを入力…（日本語・English・Tiếng Việt）",
+      chips: ["…駅の近くで、家賃…万円くらいの部屋を探しています", "敷金・礼金なしの物件はありますか？", "外国籍・留学生でも借りられますか？", "初期費用はいくらくらいですか？", "来日前でも契約できますか？", "購入について相談したいです"],
+      ms: "Messengerで送る（ページ）", zalo: "Zalo", web: "このサイトでチャット", call: "電話", copied: "メッセージをコピーしました。Messengerに入力されていない場合は貼り付けてください。", close: "閉じる", langs: "言語" },
+  };
+  let chatLang = CHAT_L[LANG] ? LANG : "vi";
+  let tawkReady = false;
+  const copy = async (t) => { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } };
+  const buildChat = () => {
     if (document.querySelector(".chat")) return;
-    const ms = document.querySelector('[data-send="messenger"]'), zl = document.querySelector('[data-send="zalo"]'), tl = document.querySelector('[data-send="tel"]');
-    if (ms && zl && tl) {
-      const wrap = document.createElement("div");
-      wrap.className = "chat";
-      wrap.innerHTML = `
-        <div class="chat-pop" id="chat-pop" hidden>
-          <p class="chat-title">${CHAT.title}</p>
-          <p class="chat-sub">${CHAT.sub}</p>
-          <a class="btn btn-gold" href="${ms.dataset.href}" target="_blank" rel="noopener">Messenger</a>
-          <a class="btn btn-gold" href="${zl.dataset.href}" target="_blank" rel="noopener">Zalo</a>
-          <a class="btn" href="${tl.dataset.href}">${CHAT.call}</a>
+    const wrap = document.createElement("div");
+    wrap.className = "chat";
+    wrap.innerHTML = `
+      <section class="chat-pop" id="chat-pop" hidden role="dialog" aria-labelledby="chat-who">
+        <header class="chat-head">
+          <span class="chat-av" aria-hidden="true">JHS</span>
+          <div><b id="chat-who"></b><small class="chat-brand"></small></div>
+          <button class="chat-x" type="button">×</button>
+        </header>
+        <div class="chat-langs" role="group"></div>
+        <p class="chat-status"></p>
+        <div class="chat-body">
+          <p class="chat-bubble"></p>
+          <p class="chat-pick"></p>
+          <div class="chat-chips"></div>
         </div>
-        <button class="chat-fab" type="button" aria-expanded="false" aria-controls="chat-pop">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-          <span>${CHAT.open}</span>
-        </button>`;
-      document.body.appendChild(wrap);
-      const fab = wrap.querySelector(".chat-fab"), pop = wrap.querySelector(".chat-pop");
-      const toggle = (open) => { pop.hidden = !open; fab.setAttribute("aria-expanded", String(open)); };
-      fab.addEventListener("click", () => toggle(pop.hidden));
-      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { toggle(false); fab.focus(); } });
-      document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) toggle(false); });
-    }
+        <textarea class="chat-input" rows="3"></textarea>
+        <a class="btn btn-gold chat-ms" href="${PAGE_MS}" target="_blank" rel="noopener"></a>
+        <div class="chat-more">
+          <a class="btn chat-zalo" href="${ZALO}" target="_blank" rel="noopener"></a>
+          <button class="btn chat-web" type="button" hidden></button>
+          <a class="btn chat-call" href="${TEL}"></a>
+        </div>
+        <p class="chat-note" role="status"></p>
+      </section>
+      <button class="chat-fab" type="button" aria-expanded="false" aria-controls="chat-pop">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span></span>
+      </button>`;
+    document.body.appendChild(wrap);
+    const q = (s) => wrap.querySelector(s);
+    const pop = q(".chat-pop"), fab = q(".chat-fab"), input = q(".chat-input"), note = q(".chat-note");
+    const msgText = () => input.value.trim() || CHAT_L[chatLang].hello.split("?")[0];
+    const paint = () => {
+      const C = CHAT_L[chatLang];
+      q("#chat-who").textContent = C.who; q(".chat-brand").textContent = C.brand;
+      q(".chat-x").setAttribute("aria-label", C.close);
+      q(".chat-langs").setAttribute("aria-label", C.langs);
+      q(".chat-langs").innerHTML = [["vi", "Tiếng Việt"], ["en", "English"], ["ja", "日本語"]].map(([k, n]) => `<button type="button" data-cl="${k}" aria-pressed="${k === chatLang}">${n}</button>`).join("");
+      q(".chat-status").textContent = C.status; q(".chat-bubble").textContent = C.hello; q(".chat-pick").textContent = C.pick;
+      q(".chat-chips").innerHTML = C.chips.map((c, i) => `<button type="button" data-chip="${i}">${c.replace(/[&<>"]/g, (x) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[x]))}</button>`).join("");
+      input.placeholder = C.ph; q(".chat-ms").textContent = C.ms + " →"; q(".chat-zalo").textContent = C.zalo; q(".chat-web").textContent = C.web; q(".chat-call").textContent = C.call;
+      q(".chat-web").hidden = !tawkReady;
+      fab.querySelector("span").textContent = CHAT_L[LANG]?.open || C.open;
+    };
+    paint();
+    const toggle = (open) => { pop.hidden = !open; fab.setAttribute("aria-expanded", String(open)); if (open) setTimeout(() => input.focus({ preventScroll: true }), 50); };
+    fab.addEventListener("click", () => toggle(pop.hidden));
+    q(".chat-x").addEventListener("click", () => { toggle(false); fab.focus(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { toggle(false); fab.focus(); } });
+    pop.addEventListener("click", async (e) => {
+      const l = e.target.closest("[data-cl]"), c = e.target.closest("[data-chip]");
+      if (l) { chatLang = l.dataset.cl; paint(); }
+      if (c) { input.value = CHAT_L[chatLang].chips[+c.dataset.chip]; input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+    });
+    // Messenger: mở Fanpage với tin soạn sẵn (?text=), đồng thời copy để dán nếu trình duyệt không điền sẵn
+    q(".chat-ms").addEventListener("click", async () => {
+      const t = msgText(); q(".chat-ms").href = `${PAGE_MS}?text=${encodeURIComponent(t)}`;
+      if (await copy(t)) note.textContent = CHAT_L[chatLang].copied;
+    });
+    q(".chat-zalo").addEventListener("click", async () => { if (await copy(msgText())) note.textContent = CHAT_L[chatLang].copied; });
+    q(".chat-web").addEventListener("click", async () => {
+      await copy(msgText()); toggle(false);
+      try { window.Tawk_API.showWidget(); window.Tawk_API.maximize(); } catch { /* tawk.to chưa tải xong */ }
+    });
+    window.__chatRefresh = paint;
   };
 
-  /* Tự động báo cho khách khi Long chưa trả lời kịp */
+  /* Tự động báo cho khách khi Long chưa trả lời kịp (chat trên web) */
   const AWAY = {
-    vi: { t: "Đã nhận tin nhắn của bạn", p: "Cảm ơn bạn! Long sẽ trả lời ngay khi online. Nếu chờ lâu, bạn nhắn thẳng qua Facebook hoặc Zalo nhé.", x: "Đóng" },
-    en: { t: "Message received", p: "Thanks! Long will reply as soon as he's online. If it's taking a while, message him directly on Facebook or Zalo.", x: "Close" },
-    ja: { t: "メッセージを受け付けました", p: "ありがとうございます。オンラインになり次第ご返信します。お急ぎの場合は Facebook または Zalo へ直接ご連絡ください。", x: "閉じる" },
+    vi: { t: "Đã nhận tin nhắn của bạn", p: "Cảm ơn bạn! Long sẽ trả lời ngay khi online, có thể hơi chậm khi đang dẫn khách đi xem nhà. Nếu chờ lâu, bạn nhắn thẳng Fanpage hoặc Zalo nhé.", x: "Đóng" },
+    en: { t: "Message received", p: "Thanks! Long will reply as soon as he's online (it may take a while if he's showing homes). If it's urgent, message the Facebook Page or Zalo directly.", x: "Close" },
+    ja: { t: "メッセージを受け付けました", p: "ありがとうございます。内見ご案内中は返信が遅れることがあります。お急ぎの場合は Facebookページ または Zalo へ直接ご連絡ください。", x: "閉じる" },
   }[LANG];
   const REPLY_WAIT_MS = 90 * 1000; // đang online mà chưa trả lời sau 90 giây thì hiện thông báo
   let awayTimer = null, awayShown = false;
@@ -389,23 +448,25 @@
   const showAway = () => {
     if (awayShown) return;
     awayShown = true;
-    const fb = document.querySelector('[data-send="messenger"]'), zl = document.querySelector('[data-send="zalo"]');
     const box = document.createElement("div");
     box.className = "away"; box.setAttribute("role", "status");
     box.innerHTML = `
       <p class="away-t">${AWAY.t}</p>
       <p class="away-p">${AWAY.p}</p>
       <div class="away-a">
-        ${fb ? `<a class="btn btn-gold" href="${fb.dataset.href}" target="_blank" rel="noopener">Facebook</a>` : ""}
-        ${zl ? `<a class="btn btn-gold" href="${zl.dataset.href}" target="_blank" rel="noopener">Zalo</a>` : ""}
+        <a class="btn btn-gold" href="${PAGE_MS}" target="_blank" rel="noopener">Facebook</a>
+        <a class="btn btn-gold" href="${ZALO}" target="_blank" rel="noopener">Zalo</a>
         <button class="btn" type="button">${AWAY.x}</button>
       </div>`;
     box.querySelector("button").addEventListener("click", hideAway);
     document.body.appendChild(box);
   };
 
+  buildChat();
   if (TAWK_ID) {
     window.Tawk_API = window.Tawk_API || {};
+    window.Tawk_API.onLoad = () => { tawkReady = true; try { window.Tawk_API.hideWidget(); } catch {} window.__chatRefresh?.(); };
+    window.Tawk_API.onChatMinimized = () => { try { window.Tawk_API.hideWidget(); } catch {} };
     window.Tawk_API.onChatMessageVisitor = () => {
       if (awayShown || awayTimer) return;
       const st = typeof window.Tawk_API.getStatus === "function" ? window.Tawk_API.getStatus() : "offline";
@@ -413,15 +474,11 @@
       else setTimeout(showAway, 1200);
     };
     window.Tawk_API.onChatMessageAgent = hideAway;
-    // Đẩy bong bóng chat lên trên thanh liên hệ cố định
     window.Tawk_API.customStyle = { visibility: { desktop: { position: "br", xOffset: 20, yOffset: 92 }, mobile: { position: "br", xOffset: 12, yOffset: 84 } } };
     window.Tawk_LoadStart = new Date();
     const s = document.createElement("script");
     s.async = true; s.src = `https://embed.tawk.to/${TAWK_ID}`; s.charset = "UTF-8"; s.setAttribute("crossorigin", "*");
-    s.onerror = fallbackChat; // bị trình chặn quảng cáo chặn → vẫn có nút chat
     document.head.appendChild(s);
-  } else {
-    fallbackChat();
   }
 
   /* ─── Thanh menu: thu gọn và đậm màu khi cuộn xuống ─── */
@@ -538,7 +595,7 @@
     });
     const close = () => box.remove();
     box.querySelector(".greet-x").addEventListener("click", close);
-    box.querySelector(".greet-ms").addEventListener("click", close);
+    box.querySelector(".greet-ms").addEventListener("click", (e) => { e.preventDefault(); close(); document.querySelector(".chat-fab")?.click(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
     document.body.appendChild(box);
   };
@@ -698,6 +755,12 @@
   const SORT = { new: (a, b) => (b.available - a.available) || String(b.updated_at).localeCompare(String(a.updated_at)), cheap: (a, b) => monthly(a) - monthly(b), dear: (a, b) => monthly(b) - monthly(a),
     near: (a, b) => (a.walk_min || 99) - (b.walk_min || 99), big: (a, b) => (+b.size_m2 || 0) - (+a.size_m2 || 0) };
   const fbox = document.getElementById("lst-filter");
+  const hm = (t) => (t ? new Date(t).toLocaleTimeString(LANG === "en" ? "en-GB" : LANG === "ja" ? "ja-JP" : "vi-VN", { hour: "2-digit", minute: "2-digit" }) : "");
+  const RL = {
+    vi: { at: (t) => `cập nhật lúc ${hm(t)}`, btn: "⟳ Cập nhật", loading: "Đang cập nhật…", done: "✓ Mới nhất", fail: "Lỗi mạng, thử lại" },
+    en: { at: (t) => `updated ${hm(t)}`, btn: "⟳ Refresh", loading: "Refreshing…", done: "✓ Up to date", fail: "Network error, retry" },
+    ja: { at: (t) => `${hm(t)} 更新`, btn: "⟳ 最新に更新", loading: "更新中…", done: "✓ 最新です", fail: "通信エラー、再試行" },
+  }[LANG];
   const sel = (key, label, opts) => `<label class="lst-sel"><span>${esc(label)}</span><select data-f="${key}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(F[key]) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
   function renderFilter() {
     const has = (k) => all.some((p) => (k === "leo" ? isLeo(p) : k === "rent" ? p.kind === "rent" && !p.furnished : p.kind === k));
@@ -716,7 +779,7 @@
         ${sel("sort", FL.sort, Object.entries(FL.sorts))}
       </div>
       <div class="lst-feats">${Object.entries(FL.feats).filter(([k]) => all.some(FEAT[k])).map(([k, t]) => `<button type="button" data-ft="${k}" aria-pressed="${F.feats.has(k)}">${F.feats.has(k) ? "✓ " : ""}${esc(t)}</button>`).join("")}</div>
-      <p class="lst-count"><b>${esc(FL.count(n))}</b>${active ? ` · <button type="button" class="lst-reset" data-reset>${esc(FL.reset)}</button>` : ""}</p>`;
+      <p class="lst-count"><b>${esc(FL.count(n))}</b> · <span class="lst-upd">${esc(RL.at(lastLoad))}</span> <button type="button" class="lst-reset" data-reload>${esc(RL.btn)}</button>${active ? ` · <button type="button" class="lst-reset" data-reset>${esc(FL.reset)}</button>` : ""}</p>`;
   }
   fbox?.addEventListener("click", (e) => {
     const k = e.target.closest("[data-fk]"), ft = e.target.closest("[data-ft]"), rs = e.target.closest("[data-reset]");
@@ -802,15 +865,27 @@
     }
   });
 
-  fetch(`${SB}/rest/v1/rpc/web_listings`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: "{}" })
-    .then((r) => (r.ok ? r.json() : []))
-    .then((rows) => {
+  // Tải danh sách căn. Tự tải lại mỗi 5 phút khi trang đang mở, và khi khách quay lại tab (≥ 1 phút); nút ⟳ để tải ngay.
+  // Giữ nguyên bộ lọc, số căn đang hiện và vị trí cuộn khi cập nhật.
+  let lastLoad = 0, firstLoad = true;
+  async function load(manual = false) {
+    try {
+      const r = await fetch(`${SB}/rest/v1/rpc/web_listings`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: "{}", cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      const rows = await r.json();
+      lastLoad = Date.now();
       all = Array.isArray(rows) ? rows : [];
       if (!all.length) return; // chưa có căn nào → giữ ẩn cả mục
-      apply();
+      const keep = shown; apply(); if (!firstLoad) { shown = Math.max(shown, keep); render(); }
       const sec = document.getElementById("nha-mau");
       sec.hidden = false;
-      if (location.hash === "#nha-mau") sec.scrollIntoView(); // mở link baryuu.com/#nha-mau: mục hiện sau khi tải xong nên cuộn lại
-    })
-    .catch(() => {});
+      if (firstLoad && location.hash === "#nha-mau") sec.scrollIntoView(); // mở link baryuu.com/#nha-mau: mục hiện sau khi tải xong nên cuộn lại
+      firstLoad = false;
+      if (manual) { const b = fbox?.querySelector("[data-reload]"); if (b) b.textContent = RL.done; }
+    } catch { if (manual) { const b = fbox?.querySelector("[data-reload]"); if (b) b.textContent = RL.fail; } }
+  }
+  fbox?.addEventListener("click", (e) => { const b = e.target.closest("[data-reload]"); if (b) { b.textContent = RL.loading; load(true); } });
+  setInterval(() => { if (document.visibilityState === "visible") load(); }, 5 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastLoad > 60 * 1000) load(); });
+  load();
 })();

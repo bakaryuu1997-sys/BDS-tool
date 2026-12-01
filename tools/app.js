@@ -559,6 +559,33 @@ function startApp() {
   initGallery(); goTab(tab); renderCost(); initProps(); initPosts(); initAi(); initManage(); initPalette({ goTab, openProp, openClient });
   state.onPropsChanged = () => { renderToday(); renderPosts(); if (!$('[data-view="cards"]').hidden) renderGallery(); }; // ô "Căn cần xác nhận lại" + cảnh báo ở tab Đăng
   loadClients(); loadProps().then(loadPosts); loadTemplates(); handleShortcut();
+  startLive();
+}
+/* ─── Cập nhật realtime: căn tự đổi trạng thái (9:00 / 18:00), khách mới từ web, AI thêm căn → danh sách tự làm mới ───
+   Mất kết nối / quay lại tab sau ≥ 1 phút → tải lại. Nút ⟳ ở tab Nhà để tải ngay. */
+let lastSync = Date.now(), liveT = {};
+const debounce = (k, fn) => { clearTimeout(liveT[k]); liveT[k] = setTimeout(() => { lastSync = Date.now(); fn(); renderSync(); }, 1200); };
+function renderSync(state2) {
+  const el = $("#sync-state"); if (!el) return;
+  const t = new Date(lastSync).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  el.textContent = state2 === "off" ? `⚠ Mất kết nối realtime · cập nhật lúc ${t}` : `● Tự cập nhật · ${t}`;
+  el.classList.toggle("off", state2 === "off");
+}
+function startLive() {
+  if (startLive.on) return; startLive.on = true; // đăng nhập lại không mở thêm kết nối
+  sb.channel("bds-live")
+    .on("postgres_changes", { event: "*", schema: "public", table: "properties" }, () => debounce("p", loadProps))
+    .on("postgres_changes", { event: "*", schema: "public", table: "clients" }, () => debounce("c", loadClients))
+    .subscribe((st) => renderSync(st === "SUBSCRIBED" ? "on" : st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED" ? "off" : undefined));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && Date.now() - lastSync > 60 * 1000) { lastSync = Date.now(); loadProps(); loadClients(); renderSync(); }
+  });
+  $("#sync-now")?.addEventListener("click", async () => {
+    const b = $("#sync-now"); b.disabled = true; b.textContent = "Đang tải…";
+    await Promise.all([loadProps(), loadClients()]); lastSync = Date.now(); renderSync();
+    b.disabled = false; b.textContent = "⟳ Cập nhật"; toast("Đã tải dữ liệu mới nhất.");
+  });
+  renderSync();
 }
 // Sơ đồ 1K mẫu (chỉ để xem thử ảnh thẻ trên máy)
 const DEMO_PLAN = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 420"><rect width="300" height="420" fill="#fff"/><g fill="none" stroke="#222" stroke-width="6"><rect x="20" y="20" width="260" height="380"/><path d="M20 150h150M170 20v130M200 150h80M110 150v-80M20 70h90"/></g><g fill="#f1e6cf"><rect x="23" y="153" width="254" height="244"/></g><g font-family="sans-serif" font-size="18" fill="#333" text-anchor="middle"><text x="150" y="280">洋室 8.2帖</text><text x="65" y="115">UB</text><text x="140" y="60">玄関</text><text x="235" y="90">K</text></g><path d="M20 400h260" stroke="#222" stroke-width="6"/><text x="150" y="415" font-family="sans-serif" font-size="14" text-anchor="middle">バルコニー</text></svg>`);
