@@ -46,7 +46,7 @@ Nhóm do Japan Home Support lập ra để cập nhật căn mới mỗi ngày v
 📌 Trong nhóm, bạn sẽ thấy:
 🏠 Căn mới mỗi ngày, ưu tiên căn 0 円 đầu vào, căn có sẵn đồ, căn nhận người nước ngoài
 📚 Bài kiến thức: chi phí vào nhà, giấy tờ 審査, đọc sơ đồ phòng, trả nhà không mất cọc, cảnh giác lừa đảo
-🙋 Hỏi đáp: bạn cứ đăng câu hỏi, mình và mọi người cùng trả lời
+🙋 Hỏi đáp: bạn bình luận câu hỏi dưới bài, mình trả lời sớm nhất
 
 🤝 Mình (Long – Japan Home Support) hỗ trợ trọn gói bằng tiếng Việt:
 thuê nhà · nhà Leo có sẵn đồ · mua nhà · hồ sơ thẩm định · giải thích hợp đồng · tính trước chi phí. Hỗ trợ toàn quốc 🗾
@@ -57,11 +57,11 @@ Ngân sách / tháng: …
 Ngày vào ở, số người: …
 Visa: …
 
-📏 Nội quy nhỏ để nhóm luôn sạch:
-1. Tôn trọng nhau, không công kích
-2. Không spam, không đăng nội dung không liên quan đến nhà ở
-3. Không đăng tin yêu cầu chuyển tiền cọc trước khi xem nhà / ký hợp đồng
-4. Thấy dấu hiệu lừa đảo, báo admin ngay
+📌 Lưu ý:
+• Bài trong nhóm do admin đăng, để thông tin căn luôn chính xác và mới nhất
+• Mọi người hỏi bằng cách bình luận dưới bài hoặc inbox Page, mình trả lời từng người
+• Căn nào có người thuê rồi, mình sẽ cập nhật ngay trong bài
+• Cảnh giác lừa đảo: đừng chuyển tiền cọc cho ai trước khi xem nhà và ký hợp đồng
 
 📩 Inbox Fanpage Japan Home Support: m.me/japanhomesupport.jp
 💬 Zalo: +81 70-9079-3076 · 🌐 baryuu.com
