@@ -1,30 +1,30 @@
-/* Hallmark · tokens · theme: custom "Ai & Brass" (indigo 藍 + brushed brass on washi ivory)
- * axes: paper-band light w/ dark indigo bands · display high-contrast-serif · accent warm-gold (80°) on cool ground (262°)
+/* Hallmark · tokens · theme: "Sumi & Champagne" (đen sơn mài ấm 墨 + vàng champagne trên giấy ngà)
+ * Tên biến --color-indigo* giữ nguyên để không phải sửa CSS khác; giá trị giờ là đen ấm (hue 60), không còn xanh.
  */
 :root {
   /* — Light ground — */
   --color-paper:      oklch(97.2% 0.01 85);
   --color-paper-2:    oklch(93.8% 0.02 82);
   --color-card:       oklch(99% 0.006 85);
-  --color-ink:        oklch(23% 0.035 262);
-  --color-ink-2:      oklch(35% 0.03 262);
-  --color-ink-3:      oklch(48% 0.025 262);
-  --color-rule:       oklch(86% 0.018 82);
-  --color-gold-deep:  oklch(50% 0.1 68);
+  --color-ink:        oklch(21% 0.012 60);
+  --color-ink-2:      oklch(35% 0.012 60);
+  --color-ink-3:      oklch(49% 0.012 60);
+  --color-rule:       oklch(86% 0.016 80);
+  --color-gold-deep:  oklch(49% 0.085 70);
 
   /* — Indigo bands — */
-  --color-indigo:      oklch(26% 0.07 264);
-  --color-indigo-deep: oklch(21% 0.06 264);
-  --color-indigo-2:    oklch(32% 0.075 264);
-  --color-on-indigo:   oklch(96% 0.012 85);
-  --color-on-indigo-2: oklch(82% 0.025 255);
-  --color-indigo-rule: oklch(42% 0.055 262);
-  --color-gold:        oklch(80% 0.11 84);
-  --color-gold-ink:    oklch(22% 0.04 264);
+  --color-indigo:      oklch(20% 0.008 60);
+  --color-indigo-deep: oklch(16% 0.007 60);
+  --color-indigo-2:    oklch(26% 0.01 60);
+  --color-on-indigo:   oklch(95% 0.012 85);
+  --color-on-indigo-2: oklch(79% 0.02 80);
+  --color-indigo-rule: oklch(36% 0.012 60);
+  --color-gold:        oklch(81% 0.085 82);
+  --color-gold-ink:    oklch(18% 0.01 60);
 
-  --color-focus:      oklch(55% 0.13 70);
-  --color-focus-dark: oklch(82% 0.12 84);
-  --color-link-dark:  oklch(82% 0.12 226);
+  --color-focus:      oklch(55% 0.11 70);
+  --color-focus-dark: oklch(84% 0.09 84);
+  --color-link-dark:  oklch(85% 0.08 84);
   --color-error:      oklch(52% 0.17 28);
   --color-ph:         oklch(89% 0.02 80);
 

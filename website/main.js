@@ -344,23 +344,23 @@
   const TAWK_ID = "6b0a9e414a343f3cafb39458/1k8gnkch6";
   const PAGE_MS = "https://m.me/japanhomesupport.jp", ZALO = "https://zalo.me/817090793076", TEL = "tel:+817090793076";
   const CHAT_L = {
-    vi: { open: "Nhắn tin", who: "Nguyễn Thành Long", brand: "Japan Home Support",
-      status: "Thường trả lời trong ngày. Có thể trả lời chậm khi mình đang dẫn khách đi xem nhà, bạn thông cảm nhé 🙏",
-      hello: "Chào bạn 👋 Mình là Long, tư vấn nhà ở Nhật bằng tiếng Việt. Bạn đang tìm nhà ở khu nào, khoảng bao nhiêu một tháng?",
-      pick: "Chọn nhanh một câu hỏi:", ph: "Nhập tin nhắn… (tiếng Việt, English, 日本語 đều được)",
-      chips: ["Mình đang tìm phòng gần ga …, khoảng … man/tháng", "Có căn 0 円 đầu vào (không cọc, không lễ) không ạ?", "Người nước ngoài / du học sinh thuê được không?", "Chi phí vào nhà khoảng bao nhiêu?", "Mình chưa sang Nhật, thuê trước được không?", "Mình muốn hỏi về mua nhà ở Nhật"],
+    vi: { open: "Nhắn tin", fallback: "Chào bạn, mình cần tư vấn tìm nhà ở Nhật.", who: "Nguyễn Thành Long", brand: "Japan Home Support",
+      status: "Thường trả lời trong ngày · có thể chậm khi đang dẫn khách xem nhà",
+      hello: "Chào bạn 👋 Bạn cần tìm nhà thế nào?",
+      pick: "Chọn nhanh", ph: "Hoặc tự nhập tin nhắn…",
+      chips: [["🏠 Tìm phòng theo ga", "Mình đang tìm phòng gần ga …, khoảng … man/tháng"], ["0 円 đầu vào", "Có căn 0 円 đầu vào (không cọc, không lễ) không ạ?"], ["🌏 Người nước ngoài", "Người nước ngoài / du học sinh thuê được không?"], ["💴 Chi phí vào nhà", "Chi phí vào nhà khoảng bao nhiêu?"], ["✈️ Chưa sang Nhật", "Mình chưa sang Nhật, thuê trước được không?"], ["🏡 Mua nhà", "Mình muốn hỏi về mua nhà ở Nhật"]],
       ms: "Gửi qua Messenger (Fanpage)", zalo: "Zalo", web: "Chat ngay trên web", call: "Gọi", copied: "Đã copy tin nhắn. Nếu Messenger chưa điền sẵn, bạn dán (Ctrl+V) vào nhé.", close: "Đóng", langs: "Ngôn ngữ" },
-    en: { open: "Message", who: "Nguyen Thanh Long", brand: "Japan Home Support",
-      status: "Usually replies the same day. Replies may be slower while I'm out showing homes — thanks for your patience 🙏",
-      hello: "Hi 👋 I'm Long. I help foreigners find homes in Japan (English · Tiếng Việt · 日本語). Which area and what budget are you looking for?",
-      pick: "Pick a question to start:", ph: "Type your message… (English, Tiếng Việt or 日本語)",
-      chips: ["I'm looking for a room near … station, around ¥… per month", "Do you have homes with no deposit / no key money?", "Can foreigners or students rent?", "How much is the move-in cost?", "I'm not in Japan yet — can I rent in advance?", "I'd like to ask about buying a home"],
+    en: { open: "Message", fallback: "Hello, I'd like help finding a home in Japan.", who: "Nguyen Thanh Long", brand: "Japan Home Support",
+      status: "Usually replies the same day · may be slower during viewings",
+      hello: "Hi 👋 What kind of home are you looking for?",
+      pick: "Quick start", ph: "Or type your own message…",
+      chips: [["🏠 Near a station", "I'm looking for a room near … station, around ¥… per month"], ["No deposit", "Do you have homes with no deposit / no key money?"], ["🌏 Foreigners OK?", "Can foreigners or students rent?"], ["💴 Move-in cost", "How much is the move-in cost?"], ["✈️ Not in Japan yet", "I'm not in Japan yet — can I rent in advance?"], ["🏡 Buying", "I'd like to ask about buying a home"]],
       ms: "Send on Messenger (Page)", zalo: "Zalo", web: "Chat on this website", call: "Call", copied: "Message copied. If Messenger isn't pre-filled, just paste it (Ctrl+V).", close: "Close", langs: "Language" },
-    ja: { open: "メッセージ", who: "グエン・タイン・ロン", brand: "Japan Home Support",
-      status: "通常は当日中にご返信します。内見のご案内中は返信が遅れることがあります。ご了承ください🙏",
-      hello: "こんにちは👋 ロンです。日本でのお部屋探しを日本語・ベトナム語・英語でお手伝いしています。ご希望のエリアとご予算を教えてください。",
-      pick: "よくあるご質問から選べます：", ph: "メッセージを入力…（日本語・English・Tiếng Việt）",
-      chips: ["…駅の近くで、家賃…万円くらいの部屋を探しています", "敷金・礼金なしの物件はありますか？", "外国籍・留学生でも借りられますか？", "初期費用はいくらくらいですか？", "来日前でも契約できますか？", "購入について相談したいです"],
+    ja: { open: "メッセージ", fallback: "こんにちは。住まい探しについて相談したいです。", who: "グエン・タイン・ロン", brand: "Japan Home Support",
+      status: "通常当日中に返信 · 内見中は遅れることがあります",
+      hello: "こんにちは👋 どんなお部屋をお探しですか？",
+      pick: "よくあるご相談", ph: "メッセージを入力…",
+      chips: [["🏠 駅から探す", "…駅の近くで、家賃…万円くらいの部屋を探しています"], ["敷金礼金なし", "敷金・礼金なしの物件はありますか？"], ["🌏 外国籍OK？", "外国籍・留学生でも借りられますか？"], ["💴 初期費用", "初期費用はいくらくらいですか？"], ["✈️ 来日前", "来日前でも契約できますか？"], ["🏡 購入相談", "購入について相談したいです"]],
       ms: "Messengerで送る（ページ）", zalo: "Zalo", web: "このサイトでチャット", call: "電話", copied: "メッセージをコピーしました。Messengerに入力されていない場合は貼り付けてください。", close: "閉じる", langs: "言語" },
   };
   let chatLang = CHAT_L[LANG] ? LANG : "vi";
@@ -400,7 +400,7 @@
     document.body.appendChild(wrap);
     const q = (s) => wrap.querySelector(s);
     const pop = q(".chat-pop"), fab = q(".chat-fab"), input = q(".chat-input"), note = q(".chat-note");
-    const msgText = () => input.value.trim() || CHAT_L[chatLang].hello.split("?")[0];
+    const msgText = () => input.value.trim() || CHAT_L[chatLang].fallback;
     const paint = () => {
       const C = CHAT_L[chatLang];
       q("#chat-who").textContent = C.who; q(".chat-brand").textContent = C.brand;
@@ -408,7 +408,7 @@
       q(".chat-langs").setAttribute("aria-label", C.langs);
       q(".chat-langs").innerHTML = [["vi", "Tiếng Việt"], ["en", "English"], ["ja", "日本語"]].map(([k, n]) => `<button type="button" data-cl="${k}" aria-pressed="${k === chatLang}">${n}</button>`).join("");
       q(".chat-status").textContent = C.status; q(".chat-bubble").textContent = C.hello; q(".chat-pick").textContent = C.pick;
-      q(".chat-chips").innerHTML = C.chips.map((c, i) => `<button type="button" data-chip="${i}">${c.replace(/[&<>"]/g, (x) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[x]))}</button>`).join("");
+      q(".chat-chips").innerHTML = C.chips.map(([c], i) => `<button type="button" data-chip="${i}">${c.replace(/[&<>"]/g, (x) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[x]))}</button>`).join("");
       input.placeholder = C.ph; q(".chat-ms").textContent = C.ms + " →"; q(".chat-zalo").textContent = C.zalo; q(".chat-web").textContent = C.web; q(".chat-call").textContent = C.call;
       q(".chat-web").hidden = !tawkReady;
       fab.querySelector("span").textContent = CHAT_L[LANG]?.open || C.open;
@@ -421,7 +421,7 @@
     pop.addEventListener("click", async (e) => {
       const l = e.target.closest("[data-cl]"), c = e.target.closest("[data-chip]");
       if (l) { chatLang = l.dataset.cl; paint(); }
-      if (c) { input.value = CHAT_L[chatLang].chips[+c.dataset.chip]; input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+      if (c) { input.value = CHAT_L[chatLang].chips[+c.dataset.chip][1]; pop.querySelectorAll("[data-chip]").forEach((b) => b.setAttribute("aria-pressed", String(b === c))); input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
     });
     // Messenger: mở Fanpage với tin soạn sẵn (?text=), đồng thời copy để dán nếu trình duyệt không điền sẵn
     q(".chat-ms").addEventListener("click", async () => {
@@ -779,7 +779,7 @@
         ${sel("sort", FL.sort, Object.entries(FL.sorts))}
       </div>
       <div class="lst-feats">${Object.entries(FL.feats).filter(([k]) => all.some(FEAT[k])).map(([k, t]) => `<button type="button" data-ft="${k}" aria-pressed="${F.feats.has(k)}">${F.feats.has(k) ? "✓ " : ""}${esc(t)}</button>`).join("")}</div>
-      <p class="lst-count"><b>${esc(FL.count(n))}</b> · <span class="lst-upd">${esc(RL.at(lastLoad))}</span> <button type="button" class="lst-reset" data-reload>${esc(RL.btn)}</button>${active ? ` · <button type="button" class="lst-reset" data-reset>${esc(FL.reset)}</button>` : ""}</p>`;
+      <p class="lst-total"><b>${esc(FL.count(n))}</b> · <span class="lst-upd">${esc(RL.at(lastLoad))}</span> <button type="button" class="lst-reset" data-reload>${esc(RL.btn)}</button>${active ? ` · <button type="button" class="lst-reset" data-reset>${esc(FL.reset)}</button>` : ""}</p>`;
   }
   fbox?.addEventListener("click", (e) => {
     const k = e.target.closest("[data-fk]"), ft = e.target.closest("[data-ft]"), rs = e.target.closest("[data-reset]");
