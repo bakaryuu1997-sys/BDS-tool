@@ -619,8 +619,9 @@ html[lang="ja"] .lst-head h2 { font-family: var(--font-jp); font-weight: 600; }
 .lst-dlg.is-gallery .lst-x { background: rgb(255 255 255 / .12); color: #fff; }
 .lst-dlg.is-gallery #lst-dlg-body { padding: 0 0 var(--space-sm); }
 .gal { display: grid; gap: var(--space-xs); }
-.gal-main { position: relative; display: grid; place-items: center; height: min(60dvh, 36rem); background: #1d1a17; user-select: none; }
-.gal-main img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.gal-main { position: relative; display: grid; place-items: center; height: min(60dvh, 36rem); background: #1d1a17; user-select: none; overflow: hidden; }
+/* width/height 100% + contain: ảnh to (sơ đồ dọc 1200×3800…) luôn thu gọn vừa khung, không tràn đè hàng ảnh nhỏ */
+.gal-main img { width: 100%; height: 100%; min-height: 0; object-fit: contain; display: block; }
 .gal-main.is-plan { background: #fff; }
 .gal-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border: 0; border-radius: 999px; background: rgb(20 18 16 / .72); color: #fff; font-size: 2rem; line-height: 1; cursor: pointer; display: grid; place-items: center; padding-bottom: 4px; }
 .gal-nav:hover { background: rgb(20 18 16 / .92); }
