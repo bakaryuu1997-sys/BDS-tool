@@ -44,6 +44,10 @@
     const name = [p.layout, p.size_m2 && `${p.size_m2}㎡`].filter(Boolean).join(" · ") || p.title;
     const st = p.station ? p.station.replace(/駅$/, "") + (LANG === "ja" ? "駅" : "") : "";
     document.title = `${name}${st ? " · " + st : ""} | Japan Home Support`;
+    // SEO: mô tả + canonical riêng cho từng căn
+    const desc = `${name}${st ? " · " + st : ""}${p.area ? " · " + p.area : ""} · ${p.kind === "buy" ? money(+p.price || 0) : money(+p.rent || 0) + T.per}${p.kind !== "buy" && p.rent ? " · " + T.movein + " " + money(cost(p)) : ""}. Japan Home Support.`;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", desc);
+    document.querySelector('link[rel="canonical"]')?.setAttribute("href", `https://baryuu.com/nha/?id=${encodeURIComponent(p.id)}${LANG === "vi" ? "" : "&lang=" + LANG}`);
     const photos = [...(p.photos || []).filter((x) => x !== p.plan_photo).map((path) => ({ path, plan: false })), ...(p.plan_photo ? [{ path: p.plan_photo, plan: true }] : [])];
     const feats = [p.zero_initial && T.feats.zero, (p.furnished || p.kind === "leo") && T.feats.furn, p.foreigner_ok && T.feats.foreign, p.pet_ok && T.feats.pet].filter(Boolean);
     const hl = LANG === "vi" ? String(p.highlights || "").split(/\n+/).map((s) => s.replace(/^[-•・*\s]+/, "").trim()).filter(Boolean) : [];

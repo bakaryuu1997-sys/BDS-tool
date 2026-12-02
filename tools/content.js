@@ -170,7 +170,7 @@ export function contentFor(p, type, clientName = "bạn") {
       `🎯 Hợp với: ${suitsVi(p)}`,
       `🤝 Mình hỗ trợ tiếng Việt từ A–Z: đi xem nhà, đọc hợp đồng, chuẩn bị hồ sơ 審査, đến ngày nhận chìa khoá.`, "",
       "📩 Inbox trực tiếp cho mình để được tư vấn:", `💬 Messenger: ${AGENT.messenger} · Zalo: ${AGENT.zalo}`, `🌐 Xem thêm căn: ${AGENT.web}`, MORE_VI,
-      "", `#thuenhanhat #nhaonhat #nguoivietonhat #nhanhat${tag}`, "—", legal].filter((l) => l !== null && l !== undefined && l !== false).join("\n").replace(/\n{3,}/g, "\n\n");
+      "", `#JapanHomeSupport #thuenhanhatban #thuenhanhat #nhaonhat #nguoivietonhat${tag}`, "—", legal].filter((l) => l !== null && l !== undefined && l !== false).join("\n").replace(/\n{3,}/g, "\n\n");
   }
   if (type === "zalo") {
     return `Chào ${clientName}, mình gửi bạn căn ${p.title}${where ? " " + where : ""}.\n- ${rent}\n${p.kind !== "buy" ? `- Chi phí vào nhà khoảng ${man(ic.total)}\n` : ""}${[...feats, ...hl].slice(0, 4).map((f) => "- " + f).join("\n")}\nBạn muốn đi xem không? Mình hẹn lịch giúp bạn nhé.`;
@@ -204,7 +204,7 @@ export function propText(p, key, variant = 0) {
   const price = p.kind === "buy" ? man(p.price || 0) : `${man(+p.rent || 0)}/tháng`;
   const shortWhere = st ? `gần ga ${st}${p.walk_min ? ` (${p.walk_min}′)` : ""}` : (p.address || "");
   const perks = [p.zero_initial && "0円 đầu vào", p.furnished && "có sẵn đồ", p.foreigner_ok && "nhận người nước ngoài", p.pet_ok && "nuôi thú cưng được"].filter(Boolean);
-  const tags = ["#thuenhanhat", "#nhaonhat", "#nguoivietonhat", "#duhocsinhnhat", "#kysunhat", "#tokyo", "#japanlife", "#東京賃貸", "#外国人可",
+  const tags = ["#JapanHomeSupport", "#thuenhanhatban", "#thuenhanhat", "#nhaonhat", "#nguoivietonhat", "#duhocsinhnhat", "#kysunhat", "#tokyo", "#japanlife", "#東京賃貸", "#外国人可",
     p.furnished && "#家具家電付き", p.zero_initial && "#初期費用0円", st && hashtag(st.split(" (")[0]), st && hashtag(p.station), p.layout && hashtag(p.layout)].filter(Boolean).filter((t, i, a) => a.indexOf(t) === i);
   switch (key) {
     case "fb_page": case "own_group": return contentFor(p, "fb");

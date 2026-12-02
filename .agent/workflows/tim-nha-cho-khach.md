@@ -1,5 +1,5 @@
 ---
-description: Tìm căn thuê cho một khách cụ thể bằng trình duyệt. Mở các trang tin (SUUMO, HOME'S, at home, Leopalace, CHINTAI…) và trang B2B Long đã đăng nhập (ATBB, ITANDI BB, いい生活), lọc theo điều kiện khách, chấm điểm phù hợp và lợi nhuận (仲介手数料 + AD/広告料), rồi xuất bảng xếp hạng chia theo từng trang, có link từng căn để Long kiểm tra. Dùng khi Long nói "tìm nhà cho khách…", "tìm căn ở … dưới … man", "lọc căn AD cao cho khách…".
+description: Tìm căn thuê cho một khách cụ thể bằng trình duyệt trên ATBB, ITANDI BB, いい生活スクエア, REINS (Long đã đăng nhập), at home và Leopalace; chỉ lấy căn người nước ngoài thuê được; lọc theo điều kiện khách, chấm điểm phù hợp và lợi nhuận (仲介手数料 + AD/広告料), rồi xuất bảng xếp hạng chia theo từng trang, có link từng căn để Long kiểm tra. Dùng khi Long nói "tìm nhà cho khách…", "tìm căn ở … dưới … man", "lọc căn AD cao cho khách…".
 ---
 
 # Tìm nhà cho khách
@@ -37,25 +37,28 @@ Chuẩn hoá thành bảng này (hỏi Long nếu thiếu mục ★):
 
 Ngân sách so sánh = 賃料 + 管理費/共益費. Chấp nhận vượt tối đa 5% và ghi chú.
 
-## 2. Các trang tìm (theo thứ tự)
+## 2. Các trang tìm (chỉ những trang này, theo thứ tự)
 
-**Trang công khai (không cần đăng nhập):**
-1. SUUMO (suumo.jp)
-2. LIFULL HOME'S (homes.co.jp)
-3. at home (athome.co.jp)
-4. CHINTAI (chintai.net)
-5. Leopalace21 (leopalace21.com) khi khách cần nhà có sẵn đồ, hợp đồng ngắn hoặc thủ tục đơn giản
-6. Trang nhận người nước ngoài: GTN (gtn.co.jp), Real Estate Japan, Village House (nhà UR / chi phí đầu vào thấp)
+| # | Trang | Đăng nhập | Vì sao dùng |
+|---|---|---|---|
+| 1 | **ATBB** (atbb.athome.jp) | Long đăng nhập | Nhiều tin nhất, có AD, 広告転載可, ghi rõ 外国籍可 |
+| 2 | **ITANDI BB** (itandibb.com) | Long đăng nhập | Tin cập nhật nhanh, có AD, xác nhận trống realtime |
+| 3 | **いい生活スクエア** | Long đăng nhập | Tin của nhiều 管理会社 vừa và nhỏ |
+| 4 | **REINS** (system.reins.jp) | Long đăng nhập | Dữ liệu chung của ngành, kiểm tra chéo |
+| 5 | **at home** (athome.co.jp) | Không | Trang công khai, lọc "外国人入居可" |
+| 6 | **Leopalace21** (leopalace21.com) | Không | Nhà có sẵn đồ, nhận người nước ngoài, thủ tục đơn giản |
 
-**Trang B2B (Long đăng nhập trước, có AD và 取引条件):**
-7. ATBB (atbb.athome.jp)
-8. ITANDI BB (itandibb.com)
-9. いい生活スクエア
+**Chỉ lấy căn người nước ngoài thuê được:** có ghi 外国人可 / 外国籍可 / 外国人入居可, hoặc 外国人相談可 (ghi "cần hỏi"). Không ghi gì, hoặc ghi 外国人不可 / 日本人限定 → **bỏ**, không đưa vào bảng. Riêng Leopalace mặc định nhận người nước ngoài.
 
 Cách dùng mỗi trang: dùng **ô tìm kiếm và bộ lọc của chính trang đó** (đừng tự đoán tham số URL):
-khu vực / tuyến / ga → 賃料上限 (bật "管理費・共益費込み") → 間取り → 駅徒歩 → 専有面積 → các mục 外国人可 / 外国人相談可 / ペット / 家具家電付き → sắp xếp "新着順".
-Sau khi lọc, **copy URL trang kết quả** vào báo cáo để Long mở lại được.
-Đọc nội dung bằng công cụ lấy text/accessibility của trình duyệt (nhanh, ít lỗi hơn chụp màn hình).
+khu vực / tuyến / ga → 賃料上限 (bật "管理費・共益費込み") → 間取り → 駅徒歩 → 専有面積 → **外国人可 / 外国籍可** → các mục ペット / 家具家電付き / 敷金礼金なし nếu khách cần → sắp xếp "新着順".
+
+**Bắt buộc lưu link:**
+- **Link trang kết quả đã lọc** của mỗi trang: copy URL sau khi bấm tìm. Trang B2B nào URL không giữ bộ lọc thì ghi lại các bộ lọc đã chọn (VD: "ATBB · 東京都豊島区 · 〜7万 · 1K〜1DK · 徒歩10分 · 外国籍可").
+- **Link chi tiết từng căn.**
+- **Link bản đồ từng căn:** `https://www.google.com/maps/search/?api=1&query=` + địa chỉ (đã mã hoá URL). Chỉ có tên ga thì dùng `tên ga + 駅`.
+
+Đọc nội dung bằng công cụ lấy text / accessibility của trình duyệt (nhanh, ít lỗi hơn chụp màn hình).
 
 ## 3. Thu thập từng căn
 
@@ -97,11 +100,12 @@ Gộp tin trùng giữa các trang: cùng tên toà nhà + số phòng, hoặc c
 Ghi file `BDS/ket-qua-tim-nha/YYYY-MM-DD-<tên-khach-viet-tat>.md` gồm:
 
 1. **Tóm tắt**: điều kiện khách (1 đoạn), số tin đã xem mỗi trang, số căn A/B/C, 3 căn nên gửi khách trước và lý do.
-2. **Top 10 (mọi trang)**: bảng `# · Nhóm · Điểm · Doanh thu ước tính · AD · Căn · Ga/phút · Tổng/tháng · Đầu vào · ㎡ · Link`.
-3. **Theo từng trang** (SUUMO, HOME'S, at home, ATBB…): bảng như trên + link trang kết quả đã lọc.
-4. **Đã loại** (ngắn gọn, lý do).
-5. **Việc Long cần làm**: gọi 管理会社 xác nhận còn trống các căn A; hỏi AD các căn "AD ?"; dùng tin nhắn mẫu tiếng Nhật (`property_message` type `ja` nếu đã lưu căn).
-6. **Bản gửi khách (tiếng Việt)**: 3–5 căn tốt nhất, chỉ có thông tin khách cần (giá, chi phí vào nhà, ga, sơ đồ, điểm hợp), **không có AD, không có ghi chú nội bộ**, cuối bản ghi "Giá và tình trạng có thể thay đổi, mình sẽ xác nhận còn trống trước khi hẹn xem."
+2. **Link tìm kiếm đã lọc**: mỗi trang 1 dòng `Trang · bộ lọc đã dùng · [Mở kết quả](link)` để Long bấm mở lại ngay.
+3. **Top 10 (mọi trang)**: bảng `# · Nhóm · Điểm · Doanh thu ước tính · AD · Căn · Ga/phút · Tổng/tháng · Đầu vào · ㎡ · 外国人 · [Tin](link) · [Bản đồ](link)`.
+4. **Theo từng trang** (ATBB, ITANDI BB, いい生活スクエア, REINS, at home, Leopalace): link kết quả đã lọc + bảng như trên.
+5. **Đã loại** (ngắn gọn, lý do; gồm căn không nhận người nước ngoài).
+6. **Việc Long cần làm**: gọi 管理会社 xác nhận còn trống các căn A; hỏi AD các căn "AD ?"; dùng tin nhắn mẫu tiếng Nhật (`property_message` type `ja` nếu đã lưu căn).
+7. **Bản gửi khách (tiếng Việt)**: 3–5 căn tốt nhất, chỉ có thông tin khách cần (giá, chi phí vào nhà, ga, sơ đồ, điểm hợp, link bản đồ), **không có AD, không có ghi chú nội bộ**, cuối bản ghi "Giá và tình trạng có thể thay đổi, mình sẽ xác nhận còn trống trước khi hẹn xem."
 
 Trả lời Long trong chat: đường dẫn file + bảng Top 5 + câu hỏi "Lưu căn nào vào BDS Tools và tạo trang đề xuất cho khách?".
 

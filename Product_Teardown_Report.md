@@ -32,6 +32,8 @@ Cập nhật: 2026-12-01. Chỉ giữ những việc **chưa làm được** ho�
 | 11 | Ảnh chân dung thật cho phần "Về tôi" trên baryuu.com. | 🟢 |
 | 12 | Repo GitHub `BDS-tool`: kiểm tra đang để **Private**. | 🟢 |
 | 12b | tawk.to (chỉ hiện khi khách bấm "Chat ngay trên web"): vào tawk.to → Administration → Chat Widget → đổi **Widget Language** sang Tiếng Việt, sửa lời chào và bỏ 2 nút "I have a question / Tell me more". | 🟢 |
+| 12c | **Page Facebook chưa hiện khi tìm kiếm:** Page mới, 0 người theo dõi thì Facebook xếp rất thấp (thường mất 1–4 tuần). Cần làm: (1) Cài đặt Page → Hiển thị Page = **Đã đăng**; (2) Hạng mục "Dịch vụ bất động sản", phần Giới thiệu có từ khoá "thuê nhà Nhật Bản, người Việt, nhà Leo"; (3) **Mời bạn bè thích Page**, mục tiêu 100 người đầu; (4) Đăng 3–5 bài/tuần, chia sẻ bài Page về trang cá nhân và các nhóm; (5) Xin khách cũ để lại **đánh giá / đề xuất** cho Page. | 🟡 |
+| 12d | **Google:** Search Console → Sơ đồ trang web → gửi lại `sitemap.xml` (đã có 92 trang căn), rồi "Kiểm tra URL" trang chủ → Yêu cầu lập chỉ mục. Khi công ty đồng ý: tạo **Google Business Profile** (mạnh nhất khi khách tìm "thuê nhà" theo khu vực). | 🟡 |
 | 13 | **Bắt đầu dùng thật:** nhập các khách đang có vào tool, gửi ≥ 5 trang đề xuất trong tuần. | 🔴 Quan trọng nhất |
 
 ## B. Chưa làm được (cần thêm thời gian / quyết định)

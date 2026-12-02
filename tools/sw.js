@@ -1,7 +1,7 @@
 // Service worker của BDS Tools: cho phép cài như app và mở nhanh.
 // Chỉ lưu tạm giao diện (HTML/CSS/JS/font/icon cùng tên miền). Dữ liệu khách/nhà (Supabase) KHÔNG lưu ở đây.
 // Luôn lấy bản mới từ mạng trước; mất mạng mới dùng bản đã lưu.
-const CACHE = "bds-shell-v10";
+const CACHE = "bds-shell-v11";
 const SHELL = ["/", "/index.html", "/app.css", "/fonts.css", "/app.js", "/core.js", "/content.js", "/templates-post.js", "/cards.js", "/props.js", "/posts.js", "/gallery.js", "/manage.js", "/palette.js", "/ai.js", "/favicon.svg", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
