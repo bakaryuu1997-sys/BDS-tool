@@ -205,6 +205,16 @@ input[aria-invalid="true"] { border-color: var(--c-danger); }
 .pcard > button { grid-template-columns: 6.5rem minmax(0, 1fr); align-items: start; gap: var(--s-3); padding: var(--s-3); }
 .pcard img, .pcard-ph { width: 6.5rem; aspect-ratio: 1; object-fit: cover; border-radius: 4px; background: oklch(93% 0.02 264); display: grid; place-items: center; font-weight: 700; color: var(--c-indigo); }
 .pcard-body { display: grid; gap: var(--s-1); min-width: 0; }
+/* Nhãn lên một hàng riêng để tên căn có đủ chiều ngang (không còn xuống dòng từng chữ) */
+.pcard-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.pcard .card-name { line-height: 1.35; }
+.badge.ad { font-variant-numeric: tabular-nums; }
+.badge.ad-hi { background: var(--c-gold); color: var(--c-gold-ink); }
+.badge.ad-mid { background: color-mix(in oklch, var(--c-gold) 45%, transparent); color: inherit; }
+.badge.ad-lo { background: color-mix(in oklch, var(--c-gold) 20%, transparent); color: inherit; }
+.badge.ad-none { background: transparent; color: var(--c-ink-3); border: 1px dashed currentColor; }
+.card-cost { font-size: var(--t-sm, 0.875rem); }
+.card-cost b { color: var(--c-accent); }
 .checks { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); }
 .checks label { display: inline-flex; align-items: center; gap: var(--s-1); font-weight: 500; color: var(--c-ink); margin: 0; }
 .checks input { width: 1.05rem; height: 1.05rem; min-height: 0; accent-color: var(--c-indigo); }

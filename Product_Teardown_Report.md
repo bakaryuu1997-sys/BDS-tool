@@ -28,7 +28,7 @@ Cập nhật: 2026-12-01. Chỉ giữ những việc **chưa làm được** ho�
 | 7 | Tạo tài khoản **Microsoft Clarity** (miễn phí), gửi mình mã dự án để gắn vào baryuu.com (đo lượt xem, bấm). | 🟢 |
 | 8 | Trả lời câu hỏi để vào 3 nhóm: Japan Filipinos Community, Jobs For Foreigners in Japan, Osaka Baito. | 🟢 |
 | 9 | Dán 10–20 tin nhắn thật đã trả lời khách vào `skills/tra-loi-khach-moi/van-cua-long.md` (để AI viết đúng giọng). | 🟢 |
-| 10 | Sáng 02/12 xem kết quả lịch tự chạy 8:00 (thư mục `ket-qua-tim-nha/`). Chrome phải mở và còn đăng nhập ATBB / ITANDI. | 🟢 |
+| 10 | **Thứ 6 04/12 (ngày đầu ở công ty): đăng nhập ATBB + ITANDI BB trong Cốc Cốc** (tích giữ đăng nhập), mở khung Claude. Lịch nhắc tự chạy 12:00 hôm đó sẽ kiểm tra rồi chạy tìm căn. Lần chạy 02/12, 03/12 dừng vì chưa kết nối / chưa đăng nhập. | 🔴 |
 | 11 | Ảnh chân dung thật cho phần "Về tôi" trên baryuu.com. | 🟢 |
 | 12 | Repo GitHub `BDS-tool`: kiểm tra đang để **Private**. | 🟢 |
 | 12b | tawk.to (chỉ hiện khi khách bấm "Chat ngay trên web"): vào tawk.to → Administration → Chat Widget → đổi **Widget Language** sang Tiếng Việt, sửa lời chào và bỏ 2 nút "I have a question / Tell me more". | 🟢 |
@@ -51,3 +51,12 @@ Cập nhật: 2026-12-01. Chỉ giữ những việc **chưa làm được** ho�
 | 9 | Bài kiến thức tiếng Nepal / Myanmar / Filipino cho 34 nhóm nước ngoài | Cần người duyệt bản dịch | 2 ngày |
 | 10 | MCP: công cụ sửa tiêu chí tự đăng web (`web_rules`) | Cần mở quyền bảng này trong `ai-api` | 0.5 ngày |
 | 11 | Chạy thử thật các skill với Facebook / ATBB / Messenger | Cần Long mở trình duyệt đã đăng nhập và ngồi duyệt | Theo lịch Long |
+| 12 | **Gửi sự kiện Lead từ máy chủ cho Meta (Conversions API)**: function `lead` báo Meta mỗi khi có khách gửi form → quảng cáo tối ưu theo khách thật, không bị chặn bởi trình chặn quảng cáo | Cần tạo mã truy cập trong Trình quản lý sự kiện (Long bấm) | 0.5 ngày |
+| 13 | **Tin nhắn Messenger tự vào CRM + báo điện thoại** (n8n workflow 5 / Meta app): khi chạy quảng cáo nhắn tin, không sót khách | Cần Meta Developer App | 1–2 ngày |
+| 14 | **Báo ngay khi có căn mới AD cao** (Telegram / thông báo app) sau mỗi lần tìm căn | Cần chọn kênh nhận (Telegram bot hoặc LINE OA) | 0.5 ngày |
+| 15 | Chi phí đầu vào cho **nhà Leo** đang tính cả 仲介手数料 1 tháng (Leopalace ghi 不要) → ước tính cao hơn thực tế khoảng 1 tháng tiền nhà | Cần Long xác nhận khi đi qua môi giới thì khách có trả phí môi giới không | 0.5 giờ |
+
+## C. Đã nâng cấp 03/12
+- Thẻ căn (tab Nhà): nhãn **AD 100% / 200% / 300%** (AD ? khi chưa biết), dòng **Đầu vào ≈ … man**, tên căn không còn xuống dòng từng chữ.
+- Tự kiểm tra căn còn trống: **3 lần/ngày** (9:00 · 13:00 · 18:00), mỗi lượt quét **toàn bộ** căn (4 trang song song) thay vì 40 căn; trang lỗi không còn chặn hàng đợi.
+- baryuu.com: sửa khung ảnh (sơ đồ dọc tràn khung), gắn Meta Pixel.

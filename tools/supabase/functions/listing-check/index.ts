@@ -1,5 +1,5 @@
 // Edge function "listing-check": mở lại link nguồn của các căn đang "Còn trống" để biết căn đã có người thuê chưa.
-//   Gọi bởi pg_cron (9:00 và 18:00 giờ Nhật, header x-cron-key) hoặc nút "Kiểm tra ngay" trong BDS Tools (JWT chủ tài khoản).
+//   Gọi bởi pg_cron (9:00, 13:00 và 18:00 giờ Nhật, header x-cron-key) hoặc nút "Kiểm tra ngay" trong BDS Tools (JWT chủ tài khoản).
 //   POST {}                 → kiểm tra mọi căn còn trống có link nguồn
 //   POST { id }             → chỉ kiểm tra 1 căn
 // Chỉ tự đánh dấu "Đã có người thuê" khi chắc chắn: trang báo 404/410, trang nguồn ghi 募集終了/成約済…,
@@ -42,7 +42,7 @@ function safeUrl(raw: string): URL | null {
 }
 type Row = { id: string; title: string; source_url: string; source_title: string | null };
 async function check(p: Row): Promise<{ gone: boolean; note: string } | null> {
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 12000);
   try {
     // tự đi theo chuyển hướng, chặn địa chỉ nội bộ ở mỗi bước (SSRF)
     let cur = safeUrl(p.source_url), r: Response | null = null;
@@ -83,17 +83,33 @@ Deno.serve(async (req) => {
   }
   const b = await req.json().catch(() => ({})) as { id?: string };
 
-  let q = sb.from("properties").select("id,title,source_url,source_title").eq("available", true).not("source_url", "is", null).order("checked_at", { ascending: true, nullsFirst: true }).limit(40);
+  // 4 trang mở song song (nhẹ nhàng với trang nguồn), tối đa 150 căn, dừng nhận việc mới sau 100 giây (giới hạn thời gian của Edge Function).
+  // Trước đây 40 căn/lượt chạy tuần tự → 92 căn phải mất 1,5 ngày mới quét hết một vòng.
+  let q = sb.from("properties").select("id,title,source_url,source_title").eq("available", true).not("source_url", "is", null).order("checked_at", { ascending: true, nullsFirst: true }).limit(150);
   if (userId) q = q.eq("user_id", userId);
   if (b.id) q = q.eq("id", b.id);
   const { data: rows, error } = await q;
   if (error) return json({ ok: false, error: error.message }, 500, o);
 
   const results: { id: string; title: string; gone: boolean | null; note: string }[] = [];
-  for (const p of (rows || []) as Row[]) {
+  const queue = [...((rows || []) as Row[])], started = Date.now();
+  const worker = async () => {
+    for (let p = queue.shift(); p; p = queue.shift()) {
+      if (Date.now() - started > 100_000) return;
+      await handle(p);
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  return json({ ok: true, checked: results.length, rented: results.filter((x) => x.gone).length, left: queue.length, results }, 200, o);
+
+  async function handle(p: Row) {
     const r = await check(p);
     const now = new Date().toISOString();
-    if (!r) { results.push({ id: p.id, title: p.title, gone: null, note: "Không mở được trang nguồn, sẽ thử lại" }); continue; }
+    if (!r) {
+      // Không mở được: vẫn ghi giờ để căn này xuống cuối hàng (không chặn các căn khác), KHÔNG gia hạn ngày xác nhận.
+      await sb.from("properties").update({ checked_at: now, check_note: "Không mở được trang nguồn, sẽ thử lại lượt sau" }).eq("id", p.id);
+      results.push({ id: p.id, title: p.title, gone: null, note: "Không mở được trang nguồn, sẽ thử lại" }); return;
+    }
     const patch: Record<string, unknown> = { checked_at: now, check_note: r.gone ? `Tự đánh dấu đã thuê ${now.slice(0, 10)}: ${r.note}` : r.note };
     if (r.gone) patch.available = false;
     // Trang của chính công ty quản lý (VD Leopalace) còn đăng = còn trống → gia hạn ngày xác nhận.
@@ -102,5 +118,4 @@ Deno.serve(async (req) => {
     await sb.from("properties").update(patch).eq("id", p.id);
     results.push({ id: p.id, title: p.title, gone: r.gone, note: r.note });
   }
-  return json({ ok: true, checked: results.length, rented: results.filter((x) => x.gone).length, results }, 200, o);
 });
