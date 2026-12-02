@@ -29,13 +29,15 @@ export const yen = (n) => Math.round(n).toLocaleString("ja-JP") + " 円";
 export const man = (n) => (Math.round(n / 1000) / 10).toLocaleString("vi-VN") + " man";
 
 /* ─── Chi phí ban đầu ước tính của một căn (thuê) ─── */
+export const isLeopalace = (p) => p.kind === "leo" || /leopalace21\.com/i.test(p.source_url || "") || /^(?:\S+\s·\s)?レオ(?:パレス|ネクスト)/.test(p.title || "");
 export function initialCost(p) {
   const r = +p.rent || 0, k = +p.kanri || 0, m = r + k;
   const zero = !!p.zero_initial;
+  const leo = isLeopalace(p); // Leopalace: 仲介手数料 不要
   const items = [
     ["Tiền cọc 敷金", zero ? 0 : r * (+p.shiki || 0)],
     ["Tiền lễ 礼金", zero ? 0 : r * (+p.rei || 0)],
-    ["Phí môi giới 仲介手数料", zero ? 0 : r * 1.1],
+    ["Phí môi giới 仲介手数料", zero || leo ? 0 : r * 1.1],
     ["Tiền nhà tháng đầu 前家賃", m],
     ["Bảo lãnh 保証会社 (~50%)", m * 0.5],
     ["Bảo hiểm + thay khoá", 40000],

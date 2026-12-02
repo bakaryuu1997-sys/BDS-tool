@@ -127,5 +127,40 @@ Deno.serve(async (req) => {
     } catch (e) { console.error("resend", e); }
   }
 
+  await sendMetaLead(b, kind, src, ip, req.headers.get("user-agent") || "", origin!);
   return json({ ok: true }, 200, origin);
 });
+
+// Meta Conversions API: báo Meta "có 1 Lead" từ máy chủ (không bị trình chặn quảng cáo chặn) để quảng cáo tối ưu theo khách thật.
+// Chỉ gửi mã cookie Meta (_fbp/_fbc), IP và trình duyệt. KHÔNG gửi tên, số điện thoại, email hay nội dung tin nhắn.
+// event_id trùng với sự kiện Lead của Pixel trên trình duyệt → Meta tự gộp, không đếm 2 lần.
+// Cần secret META_CAPI_TOKEN (Trình quản lý sự kiện → Cài đặt → Conversions API → Tạo mã truy cập). Chưa có thì bỏ qua.
+const PIXEL_ID = "1440195628313491";
+async function sendMetaLead(b: Record<string, unknown>, kind: string, src: string | null, ip: string, ua: string, origin: string) {
+  const token = Deno.env.get("META_CAPI_TOKEN");
+  if (!token) return;
+  const eventId = str(b.event_id, 64).replace(/[^a-z0-9_-]/gi, "");
+  const fbp = str(b.fbp, 120), fbc = str(b.fbc, 300);
+  const page = str(b.page_url, 300);
+  const user_data: Record<string, unknown> = { client_user_agent: ua.slice(0, 400) };
+  if (ip && ip !== "unknown") user_data.client_ip_address = ip;
+  if (/^fb\.\d\.\d+\.\d+$/.test(fbp)) user_data.fbp = fbp;
+  if (/^fb\.\d\.\d+\.[\w-]+$/.test(fbc)) user_data.fbc = fbc;
+  const body: Record<string, unknown> = {
+    data: [{
+      event_name: "Lead", event_time: Math.floor(Date.now() / 1000), action_source: "website",
+      event_source_url: page.startsWith(origin) ? page : origin + "/",
+      ...(eventId ? { event_id: eventId } : {}),
+      user_data, custom_data: { content_category: kind, ...(src ? { src } : {}) },
+    }],
+  };
+  const test = Deno.env.get("META_TEST_EVENT_CODE"); // tuỳ chọn: xem sự kiện ở tab "Kiểm tra sự kiện"
+  if (test) body.test_event_code = test;
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const r = await fetch(`https://graph.facebook.com/v24.0/${PIXEL_ID}/events?access_token=${encodeURIComponent(token)}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal,
+    });
+    if (!r.ok) console.error("meta capi", r.status, (await r.text()).slice(0, 300));
+  } catch (e) { console.error("meta capi", String(e)); } finally { clearTimeout(t); }
+}

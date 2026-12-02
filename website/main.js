@@ -66,11 +66,15 @@
   const SRC = getSrc();
   const sendLead = async (payload) => {
     try {
-      const r = await fetch(LEAD_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang: LANG, ref: REF, src: SRC, ...payload }) });
+      // event_id dùng chung cho Pixel (trình duyệt) và Conversions API (máy chủ) để Meta không đếm trùng
+      const eventId = "lead-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+      const ck = (n) => (document.cookie.match(new RegExp("(?:^|; )" + n + "=([^;]*)")) || [])[1] || "";
+      const meta = { event_id: eventId, fbp: ck("_fbp"), fbc: ck("_fbc"), page_url: location.origin + location.pathname };
+      const r = await fetch(LEAD_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang: LANG, ref: REF, src: SRC, ...payload, ...meta }) });
       if (r.status === 429) return "rate";
       const j = await r.json().catch(() => ({}));
       const ok = r.ok && j.ok;
-      if (ok && window.jhsLead) window.jhsLead(payload.kind); // Meta Pixel: Lead (pixel.js)
+      if (ok && window.jhsLead) window.jhsLead(payload.kind, eventId); // Meta Pixel: Lead (pixel.js)
       return ok ? "ok" : "fail";
     } catch (e) { return "fail"; }
   };
@@ -660,10 +664,11 @@
   const favs = new Set((() => { try { return JSON.parse(localStorage.getItem("bds-fav") || "[]"); } catch { return []; } })());
   const saveFavs = () => { try { localStorage.setItem("bds-fav", JSON.stringify([...favs])); } catch { /* chế độ riêng tư */ } };
   const detailUrl = (p) => `/nha/?id=${encodeURIComponent(p.id)}${LANG === "vi" ? "" : "&lang=" + LANG}`;
-  // Ước tính giống BDS Tools: cọc + lễ + môi giới 1.1 tháng + tháng đầu + bảo lãnh 50% + bảo hiểm/khoá 40.000
+  // Ước tính giống BDS Tools: cọc + lễ + môi giới 1.1 tháng (nhà Leo: 仲介手数料 不要) + tháng đầu + bảo lãnh 50% + bảo hiểm/khoá 40.000
+  const noAgentFee = (p) => p.kind === "leo" || /leopalace21\.com/i.test(p.source_url || "") || /^(?:\S+\s·\s)?レオ(?:パレス|ネクスト)/.test(p.title || "");
   const cost = (p) => {
     const r = +p.rent || 0, m = r + (+p.kanri || 0);
-    return (p.zero_initial ? 0 : r * (+p.shiki || 0) + r * (+p.rei || 0) + r * 1.1) + m + m * 0.5 + 40000;
+    return (p.zero_initial ? 0 : r * (+p.shiki || 0) + r * (+p.rei || 0) + (noAgentFee(p) ? 0 : r * 1.1)) + m + m * 0.5 + 40000;
   };
   const dlg = document.getElementById("lst-dlg"), body = document.getElementById("lst-dlg-body"), ttl = document.getElementById("lst-dlg-title");
   const open = (title, html) => { if (!dlg || typeof dlg.showModal !== "function") return; ttl.textContent = title; body.innerHTML = html; dlg.showModal(); };

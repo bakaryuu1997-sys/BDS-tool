@@ -51,10 +51,10 @@ Cập nhật: 2026-12-01. Chỉ giữ những việc **chưa làm được** ho�
 | 9 | Bài kiến thức tiếng Nepal / Myanmar / Filipino cho 34 nhóm nước ngoài | Cần người duyệt bản dịch | 2 ngày |
 | 10 | MCP: công cụ sửa tiêu chí tự đăng web (`web_rules`) | Cần mở quyền bảng này trong `ai-api` | 0.5 ngày |
 | 11 | Chạy thử thật các skill với Facebook / ATBB / Messenger | Cần Long mở trình duyệt đã đăng nhập và ngồi duyệt | Theo lịch Long |
-| 12 | **Gửi sự kiện Lead từ máy chủ cho Meta (Conversions API)**: function `lead` báo Meta mỗi khi có khách gửi form → quảng cáo tối ưu theo khách thật, không bị chặn bởi trình chặn quảng cáo | Cần tạo mã truy cập trong Trình quản lý sự kiện (Long bấm) | 0.5 ngày |
+| 12 | **Conversions API**: code đã xong và đã triển khai (03/12). Chỉ chờ Long tạo mã trong Trình quản lý sự kiện và lưu vào Supabase secret `META_CAPI_TOKEN` | Long bấm tạo mã | 5 phút |
 | 13 | **Tin nhắn Messenger tự vào CRM + báo điện thoại** (n8n workflow 5 / Meta app): khi chạy quảng cáo nhắn tin, không sót khách | Cần Meta Developer App | 1–2 ngày |
 | 14 | **Báo ngay khi có căn mới AD cao** (Telegram / thông báo app) sau mỗi lần tìm căn | Cần chọn kênh nhận (Telegram bot hoặc LINE OA) | 0.5 ngày |
-| 15 | Chi phí đầu vào cho **nhà Leo** đang tính cả 仲介手数料 1 tháng (Leopalace ghi 不要) → ước tính cao hơn thực tế khoảng 1 tháng tiền nhà | Cần Long xác nhận khi đi qua môi giới thì khách có trả phí môi giới không | 0.5 giờ |
+| 15 | ✅ Đã sửa 03/12: nhà Leo không tính 仲介手数料 (tool + web) | — | — |
 
 ## C. Đã nâng cấp 03/12
 - Thẻ căn (tab Nhà): nhãn **AD 100% / 200% / 300%** (AD ? khi chưa biết), dòng **Đầu vào ≈ … man**, tên căn không còn xuống dòng từng chữ.

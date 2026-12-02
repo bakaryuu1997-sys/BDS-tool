@@ -51,5 +51,6 @@
   }, true);
 
   // main.js gọi khi gửi form thành công
-  window.jhsLead = (kind) => fbq("track", "Lead", { content_category: kind || "form", ...base() });
+  // eventID trùng với Conversions API (function "lead" gửi từ máy chủ) → Meta gộp thành 1 Lead
+  window.jhsLead = (kind, eventID) => fbq("track", "Lead", { content_category: kind || "form", ...base() }, eventID ? { eventID } : undefined);
 })();
