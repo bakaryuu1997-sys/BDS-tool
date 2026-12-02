@@ -29,11 +29,11 @@ export const yen = (n) => Math.round(n).toLocaleString("ja-JP") + " 円";
 export const man = (n) => (Math.round(n / 1000) / 10).toLocaleString("vi-VN") + " man";
 
 /* ─── Chi phí ban đầu ước tính của một căn (thuê) ─── */
-export const isLeopalace = (p) => p.kind === "leo" || /leopalace21\.com/i.test(p.source_url || "") || /^(?:\S+\s·\s)?レオ(?:パレス|ネクスト)/.test(p.title || "");
+export const isLeopalace = (p) => /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
 export function initialCost(p) {
   const r = +p.rent || 0, k = +p.kanri || 0, m = r + k;
   const zero = !!p.zero_initial;
-  const leo = isLeopalace(p); // Leopalace: 仲介手数料 不要
+  const leo = isLeopalace(p); // chỉ Leopalace (theo link nguồn / tên toà nhà): 仲介手数料 不要. Nhà có đồ của công ty khác vẫn tính phí môi giới
   const items = [
     ["Tiền cọc 敷金", zero ? 0 : r * (+p.shiki || 0)],
     ["Tiền lễ 礼金", zero ? 0 : r * (+p.rei || 0)],

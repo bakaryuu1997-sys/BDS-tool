@@ -1,6 +1,6 @@
 // BDS Tools — CRM, nhắc việc, tính chi phí, mẫu tin nhắn.
 // Dữ liệu lưu trên Supabase (dự án bds-tools, Tokyo). Mỗi dòng có khoá theo tài khoản (RLS).
-import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, toast, copyText, state, downloadCsv } from "./core.js";
+import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, isLeopalace, toast, copyText, state, downloadCsv } from "./core.js";
 import { initProps, loadProps, renderCare, renderClientProposals, staleProps, openProp } from "./props.js";
 import { initPosts, loadPosts, renderPosts, setDemoChannels, srcLabel } from "./posts.js";
 import { initAi } from "./ai.js";
@@ -415,7 +415,7 @@ function renderCost() {
 }
 // Từ form căn (tab Nhà) → đưa căn vào bảng so sánh chi phí. Căn mặc định chưa sửa thì thay thế, đủ 3 căn thì thay căn cuối.
 state.addToCost = (p) => {
-  const h = { ...COST_DEFAULT, name: p.title, rent: +p.rent || 0, kanri: +p.kanri || 0, shiki: +p.shiki || 0, rei: +p.rei || 0, chukai: p.zero_initial ? 0 : 1 };
+  const h = { ...COST_DEFAULT, name: p.title, rent: +p.rent || 0, kanri: +p.kanri || 0, shiki: +p.shiki || 0, rei: +p.rei || 0, chukai: p.zero_initial || isLeopalace(p) ? 0 : 1 };
   const untouched = houses.length === 1 && houses[0].name === "Căn A" && houses[0].rent === COST_DEFAULT.rent;
   if (untouched) houses = [h];
   else if (houses.some((x) => x.name === h.name)) houses = houses.map((x) => (x.name === h.name ? h : x));

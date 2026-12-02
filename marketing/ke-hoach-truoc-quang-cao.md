@@ -8,18 +8,20 @@ Mục tiêu: khi bật quảng cáo, người lạ bấm vào Page thấy một 
 - [x] Hạng mục: Dịch vụ bất động sản · Người môi giới bất động sản
 - [x] Tiểu sử có từ khoá: thuê nhà Nhật Bản, người Việt, toàn quốc, 0円 đầu vào, nhà Leo có sẵn đồ, Zalo, baryuu.com
 - [x] Liên hệ: SĐT/Zalo +81 70-9079-3076, email, website baryuu.com
-- [x] Tài khoản quảng cáo MỚI **1141681781998554**: Nhật Bản · Yên Nhật (JPY) · giờ Tokyo (GMT+9). Tài khoản cũ 3568566606734702 (VND) đã bị Facebook đóng khi đổi tiền tệ
+- [x] **Portfolio doanh nghiệp "Japan Home Support"** (ID 2073598610008416), Long toàn quyền; Page đã ở trong portfolio
+- [x] Tài khoản quảng cáo dùng để chạy: **Japan Home Support - JPY · 1877660253269362** (trong portfolio, Yên Nhật, giờ Tokyo). Không dùng: 3568566606734702 (VND, đã đóng), 1141681781998554 (cá nhân, Meta không cho chuyển vào portfolio vì chưa từng thanh toán)
 - [x] Bài 03/12 "Chi phí ban đầu" đã đăng trên Page + nhóm riêng, đã ghi vào BDS Tools
 
 ## Tuần 1 · 03/12 → 09/12: nền móng
 
 **Tài khoản & bảo mật (Long tự làm các bước có thẻ/mật khẩu)**
-- [ ] Long tự thêm phương thức thanh toán (thẻ JCB/Visa Nhật hoặc PayPal) trong Lập hoá đơn & thanh toán
+- [ ] Long tự thêm phương thức thanh toán (thẻ JCB/Visa Nhật hoặc PayPal) cho tài khoản **1877660253269362**
 - [ ] Bật xác thực 2 lớp cho tài khoản Facebook cá nhân (Meta bắt buộc với người quản lý quảng cáo)
 - [ ] Điền "Tên doanh nghiệp" trên hoá đơn: chỉ ghi Japan Home Support hoặc tên Long, không ghi tên công ty ATST
 
 **Web baryuu.com: đo được khách đến từ quảng cáo**
-- [x] Meta Pixel **1440195628313491** ("baryuu.com - Japan Home Support") đã gắn và chạy trên baryuu.com (03/12, file `website/pixel.js`)
+- [x] Meta Pixel **2416853339086181** ("baryuu.com - Japan Home Support", trong portfolio) đã gắn trên baryuu.com (`website/pixel.js`). Pixel cá nhân cũ 1440195628313491 bỏ không dùng
+- [x] Conversions API: function `lead` gửi Lead từ máy chủ (mã `META_CAPI_TOKEN` trong Supabase Secrets), chung event_id với Pixel → không đếm trùng. Đã thử 1 form 03/12
 - [x] Sự kiện: PageView · ViewContent (mở trang căn) · Contact (bấm Zalo / Messenger / gọi) · Lead (gửi form), kèm mã `src`
 - [ ] Xác minh tên miền baryuu.com trong Cài đặt doanh nghiệp (thẻ meta hoặc DNS)
 - [ ] Link quảng cáo dùng `?src=ads_<tên>` để BDS Tools đếm khách theo từng quảng cáo

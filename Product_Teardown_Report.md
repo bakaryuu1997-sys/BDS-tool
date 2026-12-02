@@ -51,7 +51,7 @@ Cập nhật: 2026-12-01. Chỉ giữ những việc **chưa làm được** ho�
 | 9 | Bài kiến thức tiếng Nepal / Myanmar / Filipino cho 34 nhóm nước ngoài | Cần người duyệt bản dịch | 2 ngày |
 | 10 | MCP: công cụ sửa tiêu chí tự đăng web (`web_rules`) | Cần mở quyền bảng này trong `ai-api` | 0.5 ngày |
 | 11 | Chạy thử thật các skill với Facebook / ATBB / Messenger | Cần Long mở trình duyệt đã đăng nhập và ngồi duyệt | Theo lịch Long |
-| 12 | **Conversions API**: code đã xong và đã triển khai (03/12). Chỉ chờ Long tạo mã trong Trình quản lý sự kiện và lưu vào Supabase secret `META_CAPI_TOKEN` | Long bấm tạo mã | 5 phút |
+| 12 | ✅ Conversions API chạy từ 03/12 (Pixel mới 2416853339086181 trong portfolio). Việc còn: xoá thẻ khách thử "TEST Meta CAPI - Claude (xoá được)" | — | — |
 | 13 | **Tin nhắn Messenger tự vào CRM + báo điện thoại** (n8n workflow 5 / Meta app): khi chạy quảng cáo nhắn tin, không sót khách | Cần Meta Developer App | 1–2 ngày |
 | 14 | **Báo ngay khi có căn mới AD cao** (Telegram / thông báo app) sau mỗi lần tìm căn | Cần chọn kênh nhận (Telegram bot hoặc LINE OA) | 0.5 ngày |
 | 15 | ✅ Đã sửa 03/12: nhà Leo không tính 仲介手数料 (tool + web) | — | — |
@@ -60,3 +60,23 @@ Cập nhật: 2026-12-01. Chỉ giữ những việc **chưa làm được** ho�
 - Thẻ căn (tab Nhà): nhãn **AD 100% / 200% / 300%** (AD ? khi chưa biết), dòng **Đầu vào ≈ … man**, tên căn không còn xuống dòng từng chữ.
 - Tự kiểm tra căn còn trống: **3 lần/ngày** (9:00 · 13:00 · 18:00), mỗi lượt quét **toàn bộ** căn (4 trang song song) thay vì 40 căn; trang lỗi không còn chặn hàng đợi.
 - baryuu.com: sửa khung ảnh (sơ đồ dọc tràn khung), gắn Meta Pixel.
+
+## D. Từ đánh giá Antigravity (03/12)
+Đã sửa 03/12:
+- Khung xem ảnh trang chủ: ảnh thu gọn vừa khung (tab cũ của Long chưa tải lại nên vẫn thấy bản lỗi).
+- Chi phí đầu vào: chỉ miễn 仲介手数料 cho **Leopalace** (theo link nguồn / tên toà nhà, web dùng cờ `leo_direct` từ `web_listings`), đồng bộ 5 nơi: tool (content.js, bảng Chi phí app.js), web (main.js, /nha/), trang đề xuất /p/.
+- JSON-LD: gộp khoá `alternateName` bị lặp (vi/en/ja).
+- Form khách: gửi Lead cho Meta chạy nền, khách thấy "Đã gửi" ngay.
+
+Chưa làm (xếp theo ưu tiên):
+| # | Việc | Ghi chú |
+|---|---|---|
+| D1 | Footer pháp lý 取引態様 + số giấy phép + Chính sách bảo mật (vi/en/ja, /nha/, /p/) | **Chờ Long xác nhận với công ty thứ 6 04/12**. Long quyết định không ẩn căn trong lúc chờ |
+| D2 | Ảnh xem trước riêng từng căn khi gửi link /nha/?id=… (OG theo căn) | Cần Vercel function nhỏ |
+| D3 | Nút Messenger ở /nha/: copy sẵn tin nhắn (tên căn) trước khi mở Messenger, ghi lead | Messenger mobile hay bỏ `?text=` |
+| D4 | Trang đề xuất /p/: Pixel, footer pháp lý, chọn ngày giờ muốn đi xem | |
+| D5 | /p/: 3 căn Leopalace tên không có chữ レオパレス (クレイノ…, REVANCE) vẫn tính phí môi giới | Cần thêm cờ leo_direct vào function `proposal` |
+| D6 | Ảnh "Lấy thông tin từ link" tải lên Storage trước khi bấm Lưu → ảnh rác nếu bỏ ngang | Dời tải ảnh sang lúc Lưu |
+| D7 | Sitemap thêm bản ?lang=en / ?lang=ja, tự sinh khi thêm/ẩn căn | |
+| D8 | Dọn CSS khung chat bị khai báo 2 lần (styles.css) | Không ảnh hưởng hiển thị |
+Không làm: highlights tiếng Việt cho khách en/ja — nội dung đang là tiếng Việt, hiện cho khách nước ngoài sẽ sai ngôn ngữ.

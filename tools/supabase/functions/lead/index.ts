@@ -127,7 +127,11 @@ Deno.serve(async (req) => {
     } catch (e) { console.error("resend", e); }
   }
 
-  await sendMetaLead(b, kind, src, ip, req.headers.get("user-agent") || "", origin!);
+  // Gửi Lead cho Meta chạy nền: khách thấy "Đã gửi" ngay, không phải chờ Graph API
+  const metaTask = sendMetaLead(b, kind, src, ip, req.headers.get("user-agent") || "", origin!);
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(metaTask); else await metaTask;
   return json({ ok: true }, 200, origin);
 });
 
@@ -135,7 +139,7 @@ Deno.serve(async (req) => {
 // Chỉ gửi mã cookie Meta (_fbp/_fbc), IP và trình duyệt. KHÔNG gửi tên, số điện thoại, email hay nội dung tin nhắn.
 // event_id trùng với sự kiện Lead của Pixel trên trình duyệt → Meta tự gộp, không đếm 2 lần.
 // Cần secret META_CAPI_TOKEN (Trình quản lý sự kiện → Cài đặt → Conversions API → Tạo mã truy cập). Chưa có thì bỏ qua.
-const PIXEL_ID = "1440195628313491";
+const PIXEL_ID = "2416853339086181";
 async function sendMetaLead(b: Record<string, unknown>, kind: string, src: string | null, ip: string, ua: string, origin: string) {
   const token = Deno.env.get("META_CAPI_TOKEN");
   if (!token) return;

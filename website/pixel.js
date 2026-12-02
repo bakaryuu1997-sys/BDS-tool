@@ -6,7 +6,7 @@
    - Lead         : gửi form tìm nhà hoặc bài trắc nghiệm thành công (gọi từ main.js)
    Không gửi tên, số điện thoại, email hay nội dung tin nhắn của khách cho Meta. */
 (function () {
-  const PIXEL_ID = "1440195628313491"; // tập dữ liệu "baryuu.com - Japan Home Support"
+  const PIXEL_ID = "2416853339086181"; // tập dữ liệu "baryuu.com - Japan Home Support" trong portfolio Japan Home Support (thay Pixel cá nhân 1440195628313491 cũ)
   if (!PIXEL_ID || window.fbq) return;
 
   /* Mã gốc của Meta (rút gọn, giữ nguyên hành vi) */

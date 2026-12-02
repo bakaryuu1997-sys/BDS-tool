@@ -30,7 +30,8 @@ const man = (n, L) => (L === T.ja ? (Math.round(n / 1000) / 10) + "万円" : (Ma
 const fmtDate = (s, L) => (s ? new Date(String(s).slice(0, 10) + "T00:00:00").toLocaleDateString(L.locale, { year: "numeric", month: "2-digit", day: "2-digit" }) : "");
 function cost(p) {
   const r = +p.rent || 0, m = r + (+p.kanri || 0), z = !!p.zero_initial;
-  const v = [z ? 0 : r * (+p.shiki || 0), z ? 0 : r * (+p.rei || 0), z ? 0 : r * 1.1, m, m * 0.5, 40000];
+  const leo = /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || ""); // Leopalace: 仲介手数料 不要 (giống content.js)
+  const v = [z ? 0 : r * (+p.shiki || 0), z ? 0 : r * (+p.rei || 0), z || leo ? 0 : r * 1.1, m, m * 0.5, 40000];
   return { v, total: v.reduce((a, b) => a + b, 0) };
 }
 

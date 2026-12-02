@@ -38,7 +38,7 @@
   const $ = (s) => document.querySelector(s);
   $("#d-home").href = HOME; $("#d-back").href = HOME + "#nha-mau"; $("#d-back").textContent = T.back; $("#d-tagline").textContent = T.tag;
   // nhà Leo: 仲介手数料 不要
-  const noAgentFee = (p) => p.kind === "leo" || /leopalace21\.com/i.test(p.source_url || "") || /^(?:\S+\s·\s)?レオ(?:パレス|ネクスト)/.test(p.title || "");
+  const noAgentFee = (p) => p.leo_direct || /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
   const cost = (p) => { const r = +p.rent || 0, m = r + (+p.kanri || 0); return (p.zero_initial ? 0 : r * (+p.shiki || 0) + r * (+p.rei || 0) + (noAgentFee(p) ? 0 : r * 1.1)) + m + m * 0.5 + 40000; };
   const box = $("#detail");
 

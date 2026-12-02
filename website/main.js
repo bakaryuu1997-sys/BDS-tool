@@ -665,7 +665,7 @@
   const saveFavs = () => { try { localStorage.setItem("bds-fav", JSON.stringify([...favs])); } catch { /* chế độ riêng tư */ } };
   const detailUrl = (p) => `/nha/?id=${encodeURIComponent(p.id)}${LANG === "vi" ? "" : "&lang=" + LANG}`;
   // Ước tính giống BDS Tools: cọc + lễ + môi giới 1.1 tháng (nhà Leo: 仲介手数料 不要) + tháng đầu + bảo lãnh 50% + bảo hiểm/khoá 40.000
-  const noAgentFee = (p) => p.kind === "leo" || /leopalace21\.com/i.test(p.source_url || "") || /^(?:\S+\s·\s)?レオ(?:パレス|ネクスト)/.test(p.title || "");
+  const noAgentFee = (p) => p.leo_direct || /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
   const cost = (p) => {
     const r = +p.rent || 0, m = r + (+p.kanri || 0);
     return (p.zero_initial ? 0 : r * (+p.shiki || 0) + r * (+p.rei || 0) + (noAgentFee(p) ? 0 : r * 1.1)) + m + m * 0.5 + 40000;
