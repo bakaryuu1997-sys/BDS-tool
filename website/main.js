@@ -69,7 +69,9 @@
       const r = await fetch(LEAD_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang: LANG, ref: REF, src: SRC, ...payload }) });
       if (r.status === 429) return "rate";
       const j = await r.json().catch(() => ({}));
-      return r.ok && j.ok ? "ok" : "fail";
+      const ok = r.ok && j.ok;
+      if (ok && window.jhsLead) window.jhsLead(payload.kind); // Meta Pixel: Lead (pixel.js)
+      return ok ? "ok" : "fail";
     } catch (e) { return "fail"; }
   };
 
