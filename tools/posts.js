@@ -3,7 +3,7 @@
 // Không dùng API đăng tự động: các nền tảng chặn đăng tự động vào nhóm/trang cá nhân; mở trang đăng + dán là an toàn.
 import { sb, $, $$, esc, today, fmtDate, state, toast, copyText } from "./core.js";
 import { drawCard, tplChips, bindCardPanel, saveCardPngFrom, photoUrl, isStale, ageDays } from "./props.js";
-import { PAGE_URL, PLATFORMS, propText, propTitle, freeText, PL_SRC, SRC_NAME, chSrc, withSrc, chCat, CAT_NAME, groupKey, perDay, chScore, easyPost, rankChannels, DAILY_GROUP_LIMIT, COUNTRIES, COUNTRY_NAME, isJoined } from "./content.js";
+import { PAGE_URL, postableProps, propOptionLabel, PLATFORMS, propText, propTitle, freeText, PL_SRC, SRC_NAME, chSrc, withSrc, chCat, CAT_NAME, groupKey, perDay, chScore, easyPost, rankChannels, DAILY_GROUP_LIMIT, COUNTRIES, COUNTRY_NAME, isJoined } from "./content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "./templates-post.js";
 export { withSrc };
 
@@ -69,9 +69,9 @@ function renderCountries() {
 export function renderPosts() {
   const sel = $("#pf-prop");
   if (!sel) return;
-  const avail = state.properties.filter((p) => p.available);
+  const avail = postableProps(state.properties); // còn trống, mới thêm lên đầu, ⚠ = quá 7 ngày chưa xác nhận (xuống cuối)
   const prevId = propId;
-  sel.innerHTML = avail.length ? avail.map((p) => `<option value="${p.id}">${isStale(p) ? "⚠ " : ""}${esc(p.title)}</option>`).join("") : `<option value="">(Chưa có căn nào — thêm ở tab Nhà)</option>`;
+  sel.innerHTML = avail.length ? avail.map((p) => `<option value="${p.id}">${esc(propOptionLabel(p))}</option>`).join("") : `<option value="">(Chưa có căn nào — thêm ở tab Nhà)</option>`;
   propId = avail.some((p) => p.id === prevId) ? prevId : (avail[0]?.id || "");
   sel.value = propId;
   const sp = mode === "prop" && avail.find((p) => p.id === propId);

@@ -49,6 +49,16 @@ export function initialCost(p) {
 export const STALE_DAYS = 7;
 export const ageDays = (p) => (p.confirmed_at ? Math.floor((Date.now() - new Date(String(p.confirmed_at).slice(0, 10) + "T00:00:00")) / 864e5) : 999);
 export const isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
+// Danh sách căn để làm Ảnh thẻ / Đăng nhanh: chỉ căn còn trống; căn đã xác nhận trong 7 ngày lên trước,
+// trong đó căn mới thêm lên đầu (lịch tìm căn 8:00 thêm căn mới → tự hiện ở đầu danh sách nhờ realtime).
+export const isNewProp = (p) => p.created_at && Date.now() - new Date(p.created_at) < 3 * 864e5;
+export const postableProps = (list) => (list || []).filter((p) => p.available)
+  .sort((a, b) => (isStale(a) - isStale(b)) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+export const propOptionLabel = (p) => {
+  const ad = +p.ad_months > 0 ? ` · AD ${Math.round(+p.ad_months * 100)}%` : "";
+  const price = p.kind === "buy" ? "" : +p.rent ? ` · ${(Math.round((+p.rent + (+p.kanri || 0)) / 1000) / 10).toLocaleString("vi-VN")} man` : "";
+  return `${isStale(p) ? "⚠ " : isNewProp(p) ? "🆕 " : ""}${p.title}${price}${ad}`;
+};
 
 /* ─── Ga: chữ La-tinh ↔ chữ Nhật ─── */
 export const STATIONS = { ikebukuro: "池袋", shinjuku: "新宿", shibuya: "渋谷", ueno: "上野", akihabara: "秋葉原", takadanobaba: "高田馬場", shinokubo: "新大久保", okubo: "大久保", nakano: "中野", kichijoji: "吉祥寺", ogikubo: "荻窪", koenji: "高円寺", oji: "王子", akabane: "赤羽", itabashi: "板橋", nerima: "練馬", kitasenju: "北千住", kinshicho: "錦糸町", kameido: "亀戸", kasai: "葛西", nishikasai: "西葛西", funabashi: "船橋", nishifunabashi: "西船橋", ichikawa: "市川", matsudo: "松戸", kawaguchi: "川口", warabi: "蕨", omiya: "大宮", urawa: "浦和", kawagoe: "川越", tokorozawa: "所沢", kawasaki: "川崎", yokohama: "横浜", shinagawa: "品川", gotanda: "五反田", meguro: "目黒", ebisu: "恵比寿", tamachi: "田町", tokyo: "東京", kanda: "神田", asakusa: "浅草", ryogoku: "両国", oshiage: "押上", machida: "町田", hachioji: "八王子", tachikawa: "立川", kokubunji: "国分寺", mitaka: "三鷹", chiba: "千葉", gyotoku: "行徳", urayasu: "浦安", toda: "戸田", sugamo: "巣鴨", komagome: "駒込", nippori: "日暮里", otsuka: "大塚", mejiro: "目白", ichigaya: "市ヶ谷", iidabashi: "飯田橋", kamata: "蒲田", omori: "大森", oimachi: "大井町", kitaakabane: "北赤羽", jujo: "十条", tabata: "田端", minamisenju: "南千住", kitasando: "北参道", nishinippori: "西日暮里", higashijujo: "東十条", saitama: "埼玉", kanagawa: "神奈川", osaka: "大阪", nagoya: "名古屋" };

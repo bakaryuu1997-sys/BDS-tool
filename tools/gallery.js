@@ -1,5 +1,6 @@
 // Tab "Ảnh thẻ": xem đủ 6 mẫu (logo Japan Home Support) với một căn thật hoặc căn mẫu, chọn mẫu, sửa chữ, lưu ảnh.
 import { $, esc, state, toast } from "./core.js";
+import { postableProps, propOptionLabel } from "./content.js";
 import { drawCard, thumbCard, bindCardPanel, saveCardPngFrom, cardTpl, setCardTpl } from "./props.js";
 import { CARD_TEMPLATES } from "./cards.js";
 
@@ -18,8 +19,8 @@ const current = () => state.properties.find((p) => p.id === pid) || SAMPLE;
 
 export function renderGallery() {
   const sel = $("#cg-prop"); if (!sel) return;
-  const props = state.properties.filter((p) => p.available);
-  sel.innerHTML = `<option value="">Căn mẫu (xem thử)</option>` + props.map((p) => `<option value="${p.id}">${esc(p.title)}</option>`).join("");
+  const props = postableProps(state.properties); // chỉ căn còn trống, căn mới thêm lên đầu, căn quá 7 ngày chưa xác nhận xuống cuối (⚠)
+  sel.innerHTML = `<option value="">Căn mẫu (xem thử)</option>` + props.map((p) => `<option value="${p.id}">${esc(propOptionLabel(p))}</option>`).join("");
   if (!props.some((p) => p.id === pid)) pid = props[0]?.id || "";
   sel.value = pid;
   $("#cg-note").hidden = !!props.length;

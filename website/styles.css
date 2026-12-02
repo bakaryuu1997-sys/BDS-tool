@@ -623,6 +623,27 @@ html[lang="ja"] .lst-head h2 { font-family: var(--font-jp); font-weight: 600; }
 /* width/height 100% + contain: ảnh to (sơ đồ dọc 1200×3800…) luôn thu gọn vừa khung, không tràn đè hàng ảnh nhỏ */
 .gal-main img { width: 100%; height: 100%; min-height: 0; object-fit: contain; display: block; }
 .gal-main.is-plan { background: #fff; }
+/* Nút ⤢ phóng to (galzoom.js) + bấm ảnh để phóng to */
+.gal-main > img { cursor: zoom-in; }
+.gal-zoom { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; border: 0; border-radius: 999px; background: rgb(20 18 16 / .72); color: #fff; font-size: 1.35rem; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.gal-zoom:hover { background: rgb(20 18 16 / .92); }
+.gal-zoom:focus-visible { outline: 3px solid var(--color-focus-dark); outline-offset: 2px; }
+/* Xem ảnh toàn màn hình */
+.zv { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #0c0b0a; color: #fff; overflow: hidden; }
+.zv::backdrop { background: #0c0b0a; }
+.zv-stage { position: absolute; inset: 0; overflow: auto; display: grid; place-items: safe center; overscroll-behavior: contain; touch-action: pan-x pan-y pinch-zoom; }
+.zv-stage img { display: block; max-width: none; user-select: none; -webkit-user-drag: none; cursor: zoom-in; background: #fff; }
+.zv.is-zoom .zv-stage img { cursor: grab; }
+.zv.is-zoom .zv-stage:active img { cursor: grabbing; }
+.zv-x, .zv-nav { position: absolute; z-index: 2; border: 0; border-radius: 999px; background: rgb(255 255 255 / .14); color: #fff; cursor: pointer; display: grid; place-items: center; line-height: 1; }
+.zv-x { top: 14px; right: 14px; width: 48px; height: 48px; font-size: 1.9rem; }
+.zv-nav { top: 50%; transform: translateY(-50%); width: 52px; height: 52px; font-size: 2rem; padding-bottom: 4px; }
+.zv-nav.prev { left: 14px; } .zv-nav.next { right: 14px; }
+.zv-x:hover, .zv-nav:hover { background: rgb(255 255 255 / .26); }
+.zv-x:focus-visible, .zv-nav:focus-visible { outline: 3px solid var(--color-focus-dark); outline-offset: 2px; }
+.zv-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 999px; background: rgb(0 0 0 / .55); font-size: 0.8125rem; white-space: nowrap; pointer-events: none; }
+.zv.is-zoom .zv-hint { display: none; }
+@media (max-width: 560px) { .zv-nav { width: 44px; height: 44px; font-size: 1.6rem; } .zv-hint { white-space: normal; width: max-content; max-width: calc(100vw - 32px); text-align: center; } }
 .gal-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border: 0; border-radius: 999px; background: rgb(20 18 16 / .72); color: #fff; font-size: 2rem; line-height: 1; cursor: pointer; display: grid; place-items: center; padding-bottom: 4px; }
 .gal-nav:hover { background: rgb(20 18 16 / .92); }
 .gal-nav:focus-visible { outline: 3px solid var(--color-focus-dark); outline-offset: 2px; }
