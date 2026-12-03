@@ -6,6 +6,7 @@
 |---|---|
 | `tim-nha-cho-khach` | Tìm căn theo điều kiện khách trên SUUMO, HOME'S, at home, Leopalace, ATBB, ITANDI…, chấm điểm phù hợp + AD, xuất bảng có link |
 | `tim-can-noi-bat` | Mỗi ngày tìm căn 0円 + nhận người nước ngoài + AD ≥ 300% + 広告転載可 ở Tokyo, Yokohama, Saitama, Chiba, Osaka…, lưu kèm ảnh, làm poster; căn đạt tiêu chí tự lên mục Nhà mẫu |
+| `tim-khach-facebook` | Đọc chậm các nhóm Facebook, tìm người đang đăng / comment tìm nhà (thuê, ở ghép, homestay, KTX, mua), lưu vào tab **Tìm khách** kèm tin nhắn mở đầu soạn sẵn. Chỉ đọc, Long tự nhắn. Lịch tự chạy 9:30 · 13:30 · 20:30 |
 | `dang-bai-nhom-facebook` | Tự chọn nội dung (căn nổi bật, bài kiến thức theo mùa), viết câu mở đầu hút, poster có logo; Long duyệt rồi mới đăng, tối đa 15 nhóm/ngày |
 | `xac-nhan-phong-trong` | Dọn căn cũ, soạn tin hỏi 管理会社, đổi trạng thái |
 | `ho-so-tham-dinh` | Giấy tờ 審査 theo visa + tờ giới thiệu người thuê tiếng Nhật |

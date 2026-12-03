@@ -338,7 +338,9 @@ server.registerTool("fb_scan_plan", {
   if (country) rows = rows.filter((c) => (c.country || "vn") === country);
   const n = (id) => leads.filter((l) => l.channel_id === id).length;
   // Chưa đọc lần nào → trước; rồi nhóm đọc lâu nhất; cùng mức thì nhóm hay ra khách / nhiều bài hơn
-  rows.sort((a, b) => String(a.fb_scanned_at || "").localeCompare(String(b.fb_scanned_at || "")) || n(b.id) - n(a.id) || chScore(b) - chScore(a));
+  // Nhóm nhà trước (nhóm cộng đồng đa số bài bán hàng), rồi nhóm lâu chưa đọc nhất; cùng mức thì nhóm hay ra khách / nhiều bài hơn
+  const rentFirst = (c) => (chCat(c) === "rent" ? 0 : 1);
+  rows.sort((a, b) => rentFirst(a) - rentFirst(b) || String(a.fb_scanned_at || "").localeCompare(String(b.fb_scanned_at || "")) || n(b.id) - n(a.id) || chScore(b) - chScore(a));
   return ok(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, url: c.url, category: CAT_NAME[chCat(c)], country: c.country || "vn", lang: c.lang || "vi", last_scanned: c.fb_scanned_at || "chưa đọc lần nào", leads_found: n(c.id), posts_per_day: Math.round(perDay(c)) })),
     "Đọc nhóm theo thứ tự này. Đọc xong mỗi nhóm gọi mark_group_scanned.");
 });

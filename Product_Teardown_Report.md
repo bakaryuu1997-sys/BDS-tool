@@ -107,3 +107,20 @@ Cách thử: bản xem thử trên máy (`localhost:5531/?preview`, 1024px và �
 | E14 | 🟢 Trang /p/ link sai: tiêu đề trống (chỉ dấu —) | `app.baryuu.com/p/0123456789` | Ghi "Không tìm thấy trang đề xuất" |
 
 Đã kiểm, không thấy lỗi: đổi 7 tab (không lỗi console), Ctrl+K, chế độ sáng/tối, dán tin nhắn tự điền khách, CSV, trang /p/ hết hạn, `proposal`/`listing-check`/`listing-import` từ chối slug sai, hành động lạ, chưa đăng nhập; `lead`/`ai-api` từ chối origin lạ / thiếu khoá.
+
+## F. Tìm khách trên Facebook + Đăng nhanh (03/12)
+Đã làm:
+- **Tab "Tìm khách"** (app.baryuu.com): người đang tìm nhà trên Facebook, chia **Thuê nhà · Share house/ở ghép · Homestay/ngắn ngày · KTX · Mua nhà · Khác**; trạng thái **Mới · Đã nhắn · Đã trả lời · Không hợp · Đã chuyển thành khách**. Mỗi người: link Facebook (tab mới), nút ẩn/hiện nội dung gốc, lúc đăng + lúc tìm thấy, tin nhắn mở đầu soạn sẵn theo loại + nội dung (sửa được, tự lưu), Copy, **Copy & mở Messenger** (tự chuyển "Đã nhắn", có Hoàn tác), Copy comment, **→ Chuyển thành khách** (tạo thẻ khách đủ nội dung + link). Ô đầu trang Hôm nay + số đỏ trên tab.
+- Bảng `fb_leads` (RLS theo chủ, bỏ trùng theo link bài/comment), cột `channels.fb_scanned_at` để xoay vòng nhóm. MCP: `fb_scan_plan`, `save_fb_leads`, `list_fb_leads`, `update_fb_lead`, `mark_group_scanned`.
+- Skill `tim-khach-facebook` + script đọc nhóm `doc-nhom.js` (chỉ đọc). Lịch **9:30 · 13:30 · 20:30** (Claude desktop + Cốc Cốc phải đang mở).
+- **Đăng nhanh:** bộ lọc chọn căn (tìm ga/khu kể cả chữ Latinh, tỉnh, giá, phí vào nhà, loại, AD, 0円, 広告転載可, chưa đăng 7 ngày) + nhãn "đã đăng x ngày trước"; nút **📋 Copy ảnh** dán thẳng vào ô viết bài Facebook bằng Ctrl+V (không cần tải file).
+
+Chạy thử 03/12 tối (4 nhóm, ~60 bài): **1 người** (KTX gần ga Takaido). Nhóm nhà đa số là bài cho thuê/nhượng/bán hàng (~1 người tìm nhà trên 15–20 bài); nhóm "Cộng đồng" gần như toàn bán hàng.
+
+Đề xuất tiếp (xếp theo hiệu quả, ít bấm tay nhất):
+| # | Việc | Vì sao |
+|---|---|---|
+| F1 | 🔴 **Đọc comment dưới bài của chính Long** (Page + bài đã đăng ở nhóm, có trong `post_log`) → người comment "ib", "giá sao", "còn không" vào Tìm khách | Tỉ lệ ra khách cao hơn nhiều so với quét bảng tin nhóm; skill đã có sẵn phần đọc comment |
+| F2 | 🟡 Khi Long bấm "Đã nhắn" quá 2 ngày chưa "Đã trả lời" → nhắc ở Hôm nay + soạn tin nhắc lại | Không bỏ sót người |
+| F3 | 🟡 Gợi ý 2–3 căn hợp (khu + ngân sách) ngay trên thẻ người tìm nhà, nút "Tạo trang đề xuất" | Tin nhắn đầu có căn cụ thể → trả lời nhiều hơn |
+| F4 | 🟢 Đăng Page bằng Graph API (Long vẫn bấm "Đăng" trong tool, ảnh + chữ gửi một lần) | Bỏ bước dán; cần Page token |
