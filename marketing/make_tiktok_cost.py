@@ -157,6 +157,46 @@ def build():
     return DIR / "cost-01.mp4", total
 
 
+def wav_len(p):
+    import wave
+    with wave.open(str(p)) as w: return w.getnframes() / w.getframerate()
+
+
+def build_voice(lead=0.25, tail=0.45):
+    """Bản có giọng đọc (giọng clone của Long, file tiktok/voice/NN.wav theo từng cảnh).
+    Mỗi cảnh dài bằng lời đọc + khoảng nghỉ; lời đọc bắt đầu sau 0.25 giây khi cảnh hiện lên."""
+    vo = [DIR / "voice" / f"{i:02d}.wav" for i in range(1, len(SLIDES) + 1)]
+    durs = [max(dur, wav_len(v) + lead + tail) for (_, dur), v in zip(SLIDES, vo)]
+    files = []
+    for i, ((fn, _), dur) in enumerate(zip(SLIDES, durs), 1):
+        p = DIR / f"cost-{i:02d}.png"; fn().save(p); files.append((p, dur))
+    fps, xf = 30, 0.5
+    cmd = [FFMPEG, "-y"]
+    for p, dur in files: cmd += ["-loop", "1", "-t", f"{dur + xf}", "-i", str(p)]
+    for v in vo: cmd += ["-i", str(v)]
+    parts, n = [], len(files)
+    for i, (p, dur) in enumerate(files):
+        k = int((dur + xf) * fps)
+        parts.append(f"[{i}:v]scale=1188:2112,zoompan=z='1+0.035*on/{k}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={k}:s={W}x{H}:fps={fps},format=yuv420p,setsar=1[v{i}]")
+    prev, off, starts = "v0", 0.0, [0.0]
+    for i in range(1, n):
+        off += files[i - 1][1]; starts.append(off)
+        parts.append(f"[{prev}][v{i}]xfade=transition=fade:duration={xf}:offset={off:.2f}[x{i}]")
+        prev = f"x{i}"
+    for i, s in enumerate(starts):
+        ms = int((s + lead) * 1000)
+        parts.append(f"[{n + i}:a]aresample=44100,aformat=channel_layouts=stereo,adelay={ms}|{ms}[a{i}]")
+    parts.append("".join(f"[a{i}]" for i in range(n)) + f"amix=inputs={n}:normalize=0,loudnorm=I=-15:TP=-1.5:LRA=11[aout]")
+    total = sum(durs) + xf
+    out = DIR / "cost-01-voice.mp4"
+    cmd += ["-filter_complex", ";".join(parts), "-map", f"[{prev}]", "-map", "[aout]", "-t", f"{total:.2f}",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-movflags", "+faststart", str(out)]
+    subprocess.run(cmd, check=True, capture_output=True)
+    return out, total
+
+
 if __name__ == "__main__":
-    out, total = build()
-    print("ok:", out, f"{total:.1f}s")
+    import sys
+    out, total = build_voice() if "--voice" in sys.argv else build()
+    print("ok", f"{total:.1f}s")
