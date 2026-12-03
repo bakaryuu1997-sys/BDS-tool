@@ -74,6 +74,9 @@ export function isSeeker(x, kw = {}) {
     // Còn lại (dưới bài tìm nhà / không rõ): "mình có phòng", "ib mình nhé", "liên hệ zalo" = người chào hàng → bỏ.
     // Không xét "còn phòng / cọc 0…" của OFFER vì người hỏi cũng viết vậy.
     if (anyOf(OFFER_C, t) || anyOf(OFFER.slice(3), t)) return { keep: false, reason: "comment chào hàng" };
+    // Dưới bài NGƯỜI TÌM NHÀ: đa số comment là môi giới ("ib em hỗ trợ tìm nhà", "ngân sách tầm bao nhiêu?") → chỉ giữ người cũng đang tìm
+    if (parent && isSeeker({ source: "post", text: x.parent }).keep && !/\b(cung|minh cung|em cung)\s+(dang\s+)?(can|tim|kiem|muon)\b|\bxin ke\b|\bcho (em|minh) (hong|ke|xin ke)\b|\bme too\b|\bi'?m also looking\b/.test(t))
+      return { keep: false, reason: "comment dưới bài tìm nhà (thường là môi giới)" };
     if (anyOf(SEEK, t) || hasKw(kw.seek, t)) return { keep: true, reason: "comment đang tìm nhà" };
     return { keep: false, reason: "comment không hỏi nhà" };
   }

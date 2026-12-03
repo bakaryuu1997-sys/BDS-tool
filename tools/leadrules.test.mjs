@@ -33,6 +33,8 @@ const cases = [
   ["comment", "Ib", "Phòng 1K gần ga Warabi, 4.5 man/tháng, nhận người nước ngoài", true, "rent"],
   ["comment", "ib", "Gà rán giao tận nhà, đặt hàng trước 5h chiều", false],
   ["comment", "ib", "Mình tìm ký túc xá đi tàu đến ga takaido", false],
+  ["comment", "Ib em hỗ trợ tìm nhà ạ", "minh cần tim nha ga kobuchi ai biết căn nào gt mình với", false],
+  ["comment", "Ngân sách thuê của e tầm bao nhiêu vậy, ib a hỗ trợ tìm nha", "Tôi cần tìm nhà cho con gái tại ga Osaka, tuần sau cháu nó sang", false],
   ["comment", "mình cũng đang tìm phòng khu này ạ", "Mình tìm ký túc xá đi tàu đến ga takaido", true, "ktx"],
 ];
 let bad = 0;
