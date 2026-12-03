@@ -55,7 +55,7 @@ export function cardFacts(p) {
     price: buy ? `${Math.round((p.price || 0) / 10000).toLocaleString("ja-JP")}万円` : `${yenN(p.rent)}円`,
     priceSub: buy ? "Giá bán" : `/ tháng${+p.kanri ? ` + 管理費 ${yenN(p.kanri)}円` : ""}`,
     rs: buy ? "" : `礼${rei}　敷${shiki}`,
-    ic: buy ? "" : `Vào nhà khoảng ${man(ic.total)}`,
+    ic: buy ? "" : `Phí vào nhà (trả 1 lần) ≈ ${man(ic.total)}`, // ghi rõ "1 lần" để khách không tưởng là tiền mỗi tháng
     flag: zero ? "0円 đầu vào" : p.furnished ? "Có sẵn đồ" : p.pet_ok ? "Thú cưng OK" : "",
     chip: "Tư vấn tiếng Việt",
   };
@@ -120,8 +120,10 @@ function makeT(F) {
         <div class="jc-planbox">${x("b", "flag", "jc-flag")}${plan ? img(plan) : img(ph[0])}${plan ? "" : `<span>Bấm "Là sơ đồ" trên ảnh 間取り để hiện ở đây</span>`}</div>
         <div class="jc-lower${gal.length ? "" : " solo"}">
           <div>${bl("✓", 4)}
-            <div class="jc-chips"><b class="jc-price">${x("span", "price")}${F.buy ? "" : "<small>/tháng</small>"}</b>${x("b", "chip", "jc-chip")}</div>
-            <p class="jc-ic">${x("span", "ic")}${x("span", "priceSub")}</p>
+            <div class="jc-chips"><b class="jc-price">${x("span", "price")}${F.buy ? "" : "<small>/tháng</small>"}</b></div>
+            ${x("p", "priceSub", "jc-psub")}
+            ${x("p", "ic", "jc-ic")}
+            ${x("b", "chip", "jc-chip")}
           </div>
           ${gal.length ? `<div class="jc-gal g${gal.length}">${gal.map((u) => `<div>${img(u)}</div>`).join("")}</div>` : ""}
         </div>
@@ -252,14 +254,14 @@ export const CARD_CSS = `
 .jc-ivory .jc-sub{font-size:21px;color:#5c564e;margin-top:6px}
 .jc-ivory .jc-rs{font-size:28px;letter-spacing:.08em;margin-top:14px;border-top:1px solid #d6c7a8;border-bottom:1px solid #d6c7a8;padding:8px 0;display:inline-block}
 .jc-ivory .jc-ic{font-size:28px;color:#3d3832;margin-top:10px;font-weight:600}
-.jc-ivory .jc-planimg{height:290px;margin-top:16px;background:#fff;border:1px solid #d6c7a8;border-radius:10px;padding:8px}.jc-ivory .jc-planimg img{object-fit:contain}
+.jc-ivory .jc-planimg{height:258px;margin-top:16px;background:#fff;border:1px solid #d6c7a8;border-radius:10px;padding:8px}.jc-ivory .jc-planimg img{object-fit:contain}
 .jc-ivory .jc-col .jc-list{margin-top:20px}
 .jc-ivory>.jc-list{grid-template-columns:1fr 1fr;margin-top:18px;gap:8px 30px}.jc-ivory>.jc-list li{font-size:27px}
 .jc-ivory .jc-list i{color:#b08d57}
 .jc-ivory .jc-foot{margin-top:auto;padding-top:18px;border-top:1px solid #d6c7a8}
 .jc-ivory.has-strip .jc-title h1{font-size:80px}
 .jc-ivory.has-strip .jc-arch{height:470px}
-.jc-ivory.has-strip .jc-planimg{height:198px}
+.jc-ivory.has-strip .jc-planimg{height:164px}
 .jc-ivory .jc-strip{height:140px;margin-top:18px}
 .jc-ivory .jc-strip>div{border:1px solid #d6c7a8;padding:6px;background:#fff}
 .jc-ivory .jc-strip img{border-radius:6px}
@@ -281,8 +283,8 @@ export const CARD_CSS = `
 .jc-plan .jc-chips{display:flex;gap:14px;margin-top:16px;flex-wrap:wrap}
 .jc-plan .jc-price,.jc-plan .jc-chip{background:#e8dcc5;color:#221f1c;font-size:46px;font-family:${SERIF};font-weight:400;padding:10px 24px;border-radius:6px}
 .jc-plan .jc-price small{font-size:26px;margin-left:6px}
-.jc-plan .jc-chip{font-size:28px;font-family:${SANS};font-weight:600;display:flex;align-items:center}
-.jc-plan .jc-ic{margin-top:12px}.jc-plan .jc-ic span{display:block}.jc-plan .jc-ic span:first-child{font-size:30px;color:#221f1c;font-weight:700}.jc-plan .jc-ic span+span{font-size:23px;color:#5c564e;margin-top:4px}
+.jc-plan .jc-chip{font-size:24px;font-family:${SANS};font-weight:600;display:inline-block;margin-top:12px;padding:6px 16px}
+.jc-plan .jc-psub{font-size:23px;color:#5c564e;margin-top:6px}.jc-plan .jc-ic{font-size:29px;color:#221f1c;font-weight:700;margin-top:12px;padding:8px 14px;border-left:5px solid #b08d57;background:#f3ece0}
 .jc-plan .jc-gal{display:grid;gap:12px;height:290px}
 .jc-plan .jc-gal>div{border-radius:14px;overflow:hidden;border:5px solid #e8dcc5}
 .jc-plan .jc-gal.g2{grid-template-columns:1fr 1fr}

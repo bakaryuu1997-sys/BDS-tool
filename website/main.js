@@ -635,7 +635,7 @@
   const SB = "https://tuonjcaakedziblemgas.supabase.co", KEY = "sb_publishable_F7RPOCtZvNXkbcmaK8r75Q_dTHXxOGS"; // khoá công khai
   const man = (n) => (Math.round(n / 1000) / 10).toLocaleString("vi-VN") + " man";
   const L = {
-    vi: { avail: "Còn trống", rented: "Đã có người thuê", per: "/tháng", fee: (n) => `+ phí quản lý ${n.toLocaleString("ja-JP")} 円`, money: man, movein: (n) => `Vào nhà khoảng ${man(n)}`,
+    vi: { avail: "Còn trống", rented: "Đã có người thuê", per: "/tháng", fee: (n) => `+ phí quản lý ${n.toLocaleString("ja-JP")} 円`, money: man, movein: (n) => `Phí vào nhà (1 lần) ≈ ${man(n)}`,
       walk: (s, n) => `${s}${n ? ` · ${n} phút đi bộ` : ""}`, built: (y) => `Xây năm ${y}`, zero: "0 円 đầu vào", furn: "Có sẵn đồ", foreign: "Nhận người nước ngoài", pet: "Nuôi thú cưng được",
       map: "Xem bản đồ", ask: "Hỏi căn này", similar: "Tìm căn tương tự", photos: (n) => `${n} ảnh`, openMaps: "Mở Google Maps ↗", mapNote: "Bản đồ hiện khu vực gần đúng, không phải vị trí chính xác của toà nhà.",
       askMsg: (t) => `Mình muốn hỏi căn: ${t}`, similarMsg: (t) => `Mình muốn tìm căn tương tự: ${t}`, buy: "Giá bán",

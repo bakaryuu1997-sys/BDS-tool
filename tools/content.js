@@ -225,7 +225,7 @@ export function propText(p, key, variant = 0) {
         perks.length ? "✅ " + perks.join(" · ") : "", "", `📩 Nhắn tin trực tiếp hoặc xem link ở bio (${AGENT.web}). Tư vấn tiếng Việt · 日本語 · English.`,
         "", MORE_VI, SHOW_LEGAL ? LEGAL : "", "", tags.slice(0, 20).join(" ")].filter((l) => l !== "").join("\n").replace(/\n\n\n+/g, "\n\n");
     case "threads":
-      return truncate([`🏠 ${p.layout || ""} ${shortWhere} · ${price}`, perks.length ? perks.join(" · ") : "", p.kind !== "buy" ? `Vào nhà khoảng ${man(ic.total)}.` : "",
+      return truncate([`🏠 ${p.layout || ""} ${shortWhere} · ${price}`, perks.length ? perks.join(" · ") : "", p.kind !== "buy" ? `Phí vào nhà (trả 1 lần) khoảng ${man(ic.total)}.` : "",
         `Inbox trực tiếp mình: ${WEB}`, legalShort()].filter(Boolean).join("\n"), 500);
     case "x": {
       const tail = `\n${WEB}${legalShort() ? "\n" + legalShort() : ""}`;
