@@ -40,8 +40,9 @@ Deno.serve(async (req) => {
     const enabled = rules ? rules.tour_enabled : true, n = Math.min(Math.max(Number(b.n) || rules?.tour_groups || 4, 1), 10);
     if (!enabled) return json({ ok: true, enabled: false, groups: [] });
     const { data: ch } = await sb.from("channels").select("id,name,url,category,member_status,fb_scanned_at,pinned").eq("user_id", uid).eq("kind", "fb_group").not("url", "is", null);
+    const rentFirst = (g: { category?: string }) => (g.category === "rent" ? 0 : 1); // nhóm nhà (rent) đọc trước
     const list = (ch || []).filter((c) => !c.member_status || c.member_status === "joined")
-      .sort((a, c) => (a.category === "rent" ? 0 : 1) - (c.category === "rent" ? 0 : 1) || String(a.fb_scanned_at || "").localeCompare(String(c.fb_scanned_at || "")) || Number(!!c.pinned) - Number(!!a.pinned))
+      .sort((g1, g2) => rentFirst(g1) - rentFirst(g2) || String(g1.fb_scanned_at || "").localeCompare(String(g2.fb_scanned_at || "")) || Number(!!g2.pinned) - Number(!!g1.pinned))
       .slice(0, n);
     if (list.length) await sb.from("channels").update({ fb_scanned_at: new Date().toISOString() }).in("id", list.map((c) => c.id));
     return json({ ok: true, enabled: true, groups: list.map((c) => ({ id: c.id, name: c.name, url: c.url })) });
@@ -103,6 +104,11 @@ Deno.serve(async (req) => {
     ]);
     const have = new Set((d1 || []).map((x) => x.dedupe_key)), haveUid = new Set((d2 || []).map((x) => x.fb_uid));
     fresh = uniq.filter((r) => !have.has(r.dedupe_key) && !(r.fb_uid && haveUid.has(r.fb_uid)));
+    // Cùng nội dung đăng nhiều nhóm (nhất là người đăng ẩn danh, không có id) trong 3 ngày → chỉ giữ 1
+    const sig = (s: unknown) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "").slice(0, 120);
+    const { data: recent } = await sb.from("fb_leads").select("content").eq("user_id", uid).eq("source", "post").gte("found_at", new Date(now.getTime() - 3 * 864e5).toISOString()).limit(1000);
+    const seenSig = new Set((recent || []).map((x) => sig(x.content)).filter((s) => s.length >= 20));
+    fresh = fresh.filter((r) => { if (r.source !== "post") return true; const s = sig(r.content); if (s.length < 20) return true; if (seenSig.has(s)) return false; seenSig.add(s); return true; });
   }
   let saved: { id: string; name: string; kind: string; area: string | null; budget: string | null; source: string }[] = [];
   if (fresh.length) {

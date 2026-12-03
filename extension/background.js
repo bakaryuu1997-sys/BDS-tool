@@ -93,12 +93,14 @@ async function runTour(force = false) {
   let read = 0, groups = [];
   try {
     groups = (await call({ op: "plan", n: s.tourGroups || 4 })).groups || [];
+    // Trang chủ Facebook trước: gom bài mới của mọi nhóm bạn đã vào (thử thật 04/12: 1 màn hình ra 5 người tìm nhà)
+    if (s.tourHome !== false) groups.unshift({ name: "Trang chủ Facebook", url: "https://www.facebook.com/", home: true });
     for (const g of groups) {
-      const url = g.url.replace(/\/+$/, "") + "/?sorting_setting=CHRONOLOGICAL";
+      const url = g.home ? g.url : g.url.replace(/\/+$/, "") + "/?sorting_setting=CHRONOLOGICAL";
       const tab = await chrome.tabs.create({ url, active: false });
       tourTabs.add(tab.id);
       await chrome.storage.local.set({ touring: Date.now(), tourStatus: `Đang đọc: ${g.name}` });
-      await Promise.race([new Promise((r) => tourDone.set(tab.id, r)), sleep(75000)]);
+      await Promise.race([new Promise((r) => tourDone.set(tab.id, r)), sleep(120000)]);
       tourDone.delete(tab.id); tourTabs.delete(tab.id);
       await sleep(2500); await flush();
       chrome.tabs.remove(tab.id).catch(() => {});

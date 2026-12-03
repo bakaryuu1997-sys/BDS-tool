@@ -13,8 +13,13 @@ export function suggestFor(l) {
     .map((p) => ({ p, m: matchScore(c, p) })).filter((x) => x.m && x.m.score >= 3)
     .sort((a, b) => b.m.score - a.m.score || (+a.p.rent || 0) - (+b.p.rent || 0)).slice(0, 3);
 }
-const propLine = (p) => {
+const propLine = (p, lang = "vi") => {
   const monthly = (+p.rent || 0) + (+p.kanri || 0), ic = p.kind !== "buy" && +p.rent ? initialCost(p).total : 0;
+  if (lang === "en") { // khách viết tiếng Anh → dòng căn cũng tiếng Anh
+    const yen = (n) => `¥${Math.round(n).toLocaleString("en-US")}`;
+    const st = (stationVi(p) || "").replace(/^(\S.*?) \((.+)\)$/, "$1 Station ($2)");
+    return `${p.layout || "Apartment"} ${p.station ? "near " + (/Station/.test(st) ? st : st + " Station") : p.title}`.trim() + (monthly ? `, ${yen(monthly)}/month` : "") + (ic ? `, move-in cost about ${yen(ic)}` : "") + (p.zero_initial ? " (no deposit, no key money)" : "");
+  }
   return `${p.layout || ""} ${p.station ? "gần ga " + stationVi(p) : p.title}`.trim() + (monthly ? `, ${manS(monthly)} man/tháng` : "") + (ic ? `, vào nhà khoảng ${manS(ic)} man` : "") + (p.zero_initial ? " (0 yên cọc lễ)" : "");
 };
 // Nhắc lại khi đã nhắn mà quá 48 giờ chưa trả lời
@@ -213,7 +218,7 @@ export function initLeads(opts) {
       case "add-props": {
         const t = $(`#lo-${l.id}`), sug = suggestFor(l);
         if (!sug.length) break;
-        const block = (l.lang === "en" ? "Here are a few places that fit:\n" : "Mình có mấy căn hợp với bạn nè:\n") + sug.map(({ p }) => "- " + propLine(p)).join("\n");
+        const block = (l.lang === "en" ? "Here are a few places that fit:\n" : "Mình có mấy căn hợp với bạn nè:\n") + sug.map(({ p }) => "- " + propLine(p, l.lang === "en" ? "en" : "vi")).join("\n");
         const lines = t.value.split("\n"), i = Math.max(1, lines.length - 1); // chèn trước câu kết
         lines.splice(i, 0, block); t.value = lines.join("\n"); await saveOpener(l, t.value);
         toast("Đã chèn căn vào tin nhắn."); break;

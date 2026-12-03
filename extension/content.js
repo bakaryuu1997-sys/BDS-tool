@@ -114,7 +114,8 @@
   async function runTour() {
     await sleep(6000);
     let total = await scan();
-    for (let i = 0; i < 3; i++) {
+    const rounds = location.pathname === "/" ? 6 : 3; // trang chủ: cuộn nhiều hơn (bài của nhiều nhóm)
+    for (let i = 0; i < rounds; i++) {
       const feed = document.querySelector('[role="feed"]');
       (feed?.lastElementChild || document.body).scrollIntoView({ block: "end" });
       window.scrollBy(0, Math.round(innerHeight * 1.5));

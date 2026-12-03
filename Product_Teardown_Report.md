@@ -143,3 +143,22 @@ Chạy thử 03/12 tối (4 nhóm, ~60 bài): **1 người** (KTX gần ga Takai
 | Đề xuất | Làm | Thẻ Tìm khách gợi ý **3 căn hợp** (khu + ngân sách + số người, chỉ căn còn trống / mới xác nhận) + nút **Chèn vào tin nhắn**; **"Đã nhắn > 2 ngày chưa trả lời"** trên Hôm nay + nút **Copy tin nhắc lại** |
 
 Thêm 04/12: **Facebook đổi giao diện trang chủ** (không còn `role=feed`, bài đánh dấu `aria-posinset`, nội dung ở `data-ad-rendering-role="story_message"`, link bài chỉ hiện sau khi rê chuột vào mốc giờ có chữ bị làm rối) → tiện ích v1.2.1 đọc được; cấu trúc trang giờ do máy chủ gửi (`fb-ingest` op `config`) nên lần sau Facebook đổi chỉ cần deploy lại hàm, không phải cài lại tiện ích. Bộ lọc thêm "kts", "cần tìm nhà nhượng" (31 mẫu thật, đúng hết). Thử thật trên trang chủ Facebook của Long: đọc 5 bài tìm nhà → 3 người mới vào Tìm khách, 2 bài "tìm bạn vào ở ghép" bị bỏ đúng.
+
+## H. Đánh giá Antigravity lần 2 (04/12 00:21) + nâng cấp tìm khách
+| Mục | Kết luận | Đã làm |
+|---|---|---|
+| "fb-ingest:44 trừ a cho a" | **Báo nhầm lần 2** (code là `(a, c)`), đã đổi thành `rentFirst(g1) - rentFirst(g2)` cho dễ đọc | Deploy fb-ingest v6 |
+| CSS ≤ 420px tên to hơn 560px | Đúng | Giữ `--text-sm` |
+| "Chèn vào tin nhắn" trộn tiếng Việt vào khách tiếng Anh | Đúng | Dòng căn tiếng Anh: "1K near Ikebukuro Station (池袋), ¥64,000/month, move-in cost about ¥136,000" |
+| Bài ẩn danh đăng nhiều nhóm bị lưu 2 lần | Phát hiện khi chạy thật | Bỏ trùng theo nội dung trong 3 ngày (đã thử) |
+| Lịch tự đọc | Nâng cấp | Tiện ích 1.3.0: đọc **trang chủ Facebook trước** (cuộn 6 lần, gom bài mới của mọi nhóm đã vào; thử thật 1 màn hình ra 5 người) rồi 4 nhóm |
+| Kết quả thật 03/12 23:30 → 04/12 00:20 | ~15 người tìm nhà tự vào Tìm khách; 3 môi giới lọt đã đánh dấu Không hợp và chặn bằng quy tắc mới |
+
+Đề xuất tiếp để tìm khách tự động tốt hơn (xếp theo hiệu quả):
+| # | Việc | Ai làm |
+|---|---|---|
+| H1 | 🔴 Bật thông báo **"Tất cả bài viết"** cho 10–15 nhóm nhà đông nhất → bài mới lên trang chủ + Thông báo, tiện ích bắt được nhiều hơn | Long (2 phút/nhóm) |
+| H2 | 🔴 Báo **về điện thoại** khi có người mới (Web Push của app BDS Tools hoặc email tóm tắt qua Resend) — hiện chỉ báo trên máy tính | Mình, ~0.5 ngày |
+| H3 | 🟡 Xếp hạng người tìm nhà: ưu tiên người **mới đăng < 3 giờ** + **có căn hợp** (đã có gợi ý 3 căn) → đầu danh sách, nhãn "🔥 Nóng" | Mình, ~2 giờ |
+| H4 | 🟡 Vào thêm nhóm nhà cho người nước ngoài (khách tiếng Anh: sinh viên, gia đình) — 2 người đầu tiên tìm qua Thông báo đều từ nhóm tiếng Anh | Long |
+| H5 | 🟢 Lịch tự đọc chạy cả khi máy tắt: cần máy chủ đăng nhập Facebook thay Long → **không làm** (dễ bị khoá tài khoản) | — |
