@@ -668,3 +668,6 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .lead-help summary { cursor: pointer; font-weight: 600; }
 .lead-help ol { margin: var(--s-2) 0; padding-left: 1.3rem; display: grid; gap: 4px; }
 .lead-help code { font-size: .85em; }
+.kw-form { display: grid; gap: var(--s-2); margin-top: var(--s-2); }
+.kw-form label { display: grid; gap: 4px; font-size: var(--t-sm); }
+.kw-form textarea { font: inherit; font-size: var(--t-sm); }

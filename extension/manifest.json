@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "BDS Tìm khách (Facebook)",
-  "version": "1.0.0",
-  "description": "Khi bạn lướt Facebook, tự lọc bài / comment của người đang tìm nhà và gửi vào BDS Tools (tab Tìm khách). Chỉ đọc, không nhắn tin, không bấm gì.",
-  "permissions": ["storage", "alarms"],
+  "version": "1.1.0",
+  "description": "Tự đọc các nhóm Facebook theo lịch (và khi bạn lướt), lọc bài / comment của người đang tìm nhà, đưa vào BDS Tools và báo ngay. Chỉ đọc, không nhắn tin, không bấm gì.",
+  "permissions": ["storage", "alarms", "notifications", "scripting", "tabs"],
   "host_permissions": ["https://www.facebook.com/*", "https://web.facebook.com/*", "https://tuonjcaakedziblemgas.supabase.co/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [{ "matches": ["https://www.facebook.com/*", "https://web.facebook.com/*"], "js": ["content.js"], "run_at": "document_idle" }],

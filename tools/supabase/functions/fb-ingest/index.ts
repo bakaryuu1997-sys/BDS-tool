@@ -3,7 +3,7 @@
 // Xác thực bằng khoá AI (Bearer bds_…, tạo trong BDS Tools → Kết nối AI). Chỉ ghi bảng fb_leads của chủ khoá.
 // leadrules.js và fbleads.js là BẢN SAO từ tools/ (chạy `node scripts/sync-fb-ingest.mjs` sau khi sửa bản gốc).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { isSeeker, kindOf, extract, fbTime } from "./leadrules.js";
+import { isSeeker, kindOf, extract, fbTime, keywords } from "./leadrules.js";
 import { leadKey, normFbUrl, openerFor } from "./fbleads.js";
 
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type" } });
@@ -28,6 +28,20 @@ Deno.serve(async (req) => {
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json({ ok: false, error: "json" }, 400); }
   if (b.op === "ping") return json({ ok: true });
+  const { data: rules } = await sb.from("lead_rules").select("*").eq("user_id", uid).maybeSingle();
+
+  // Lịch tự đọc nhóm của tiện ích: trả N nhóm Facebook (nhóm nhà trước, lâu chưa đọc nhất) và ghi lại giờ đọc
+  if (b.op === "plan") {
+    const enabled = rules ? rules.tour_enabled : true, n = Math.min(Math.max(Number(b.n) || rules?.tour_groups || 4, 1), 10);
+    if (!enabled) return json({ ok: true, enabled: false, groups: [] });
+    const { data: ch } = await sb.from("channels").select("id,name,url,category,member_status,fb_scanned_at,pinned").eq("user_id", uid).eq("kind", "fb_group").not("url", "is", null);
+    const list = (ch || []).filter((c) => !c.member_status || c.member_status === "joined")
+      .sort((a, c) => (a.category === "rent" ? 0 : 1) - (c.category === "rent" ? 0 : 1) || String(a.fb_scanned_at || "").localeCompare(String(c.fb_scanned_at || "")) || Number(!!c.pinned) - Number(!!a.pinned))
+      .slice(0, n);
+    if (list.length) await sb.from("channels").update({ fb_scanned_at: new Date().toISOString() }).in("id", list.map((c) => c.id));
+    return json({ ok: true, enabled: true, groups: list.map((c) => ({ id: c.id, name: c.name, url: c.url })) });
+  }
+  const kw = { seek: keywords(rules?.seek), offer: keywords(rules?.offer), ask: keywords(rules?.ask ?? "ib, inbox, còn phòng không, giá sao, bao nhiêu, quan tâm, interested") };
   const items = (Array.isArray(b.items) ? b.items : []).slice(0, 100) as Record<string, unknown>[];
   const now = new Date(), cutoff = now.getTime() - 14 * 864e5;
   const reasons: Record<string, number> = {};
@@ -40,7 +54,7 @@ Deno.serve(async (req) => {
   for (const it of items) {
     const source = it.source === "comment" ? "comment" : "post";
     const text = str(it.text, 3000), parent = str(it.parent, 1500);
-    const r = isSeeker({ source, text, parent, byPostAuthor: !!it.by_post_author });
+    const r = isSeeker({ source, text, parent, byPostAuthor: !!it.by_post_author }, kw);
     if (!r.keep) { reasons[r.reason] = (reasons[r.reason] || 0) + 1; continue; }
     const group = ID.test(str(it.group, 80)) ? str(it.group, 80) : "";
     const post = /^\d{5,25}$/.test(str(it.post_id, 25)) ? str(it.post_id, 25) : "";
@@ -81,11 +95,11 @@ Deno.serve(async (req) => {
     const have = new Set((d1 || []).map((x) => x.dedupe_key)), haveUid = new Set((d2 || []).map((x) => x.fb_uid));
     fresh = uniq.filter((r) => !have.has(r.dedupe_key) && !(r.fb_uid && haveUid.has(r.fb_uid)));
   }
-  let saved: { id: string; name: string }[] = [];
+  let saved: { id: string; name: string; kind: string; area: string | null; budget: string | null; source: string }[] = [];
   if (fresh.length) {
-    const { data, error } = await sb.from("fb_leads").insert(fresh).select("id,name");
+    const { data, error } = await sb.from("fb_leads").insert(fresh).select("id,name,kind,area,budget,source");
     if (error) return json({ ok: false, error: error.message }, 500);
     saved = data || [];
   }
-  return json({ ok: true, received: items.length, kept: rows.length, new: saved.length, names: saved.map((s) => s.name), skipped: reasons });
+  return json({ ok: true, received: items.length, kept: rows.length, new: saved.length, names: saved.map((s) => s.name), leads: saved, skipped: reasons });
 });

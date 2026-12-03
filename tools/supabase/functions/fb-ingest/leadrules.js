@@ -25,7 +25,7 @@ const OFFER = [
   /\b(ben minh|ben em|minh co|em co|cong ty)\s+(co|chuyen|nhan|ho tro)\b/,
   /\b(for rent|now available|available now|we have|vacancy|move-in ready|no key money|no deposit)\b/,
   /(入居者募集|空室あり|仲介|募集中)/,
-  /\b(ship|chuyen khoan|order|giam gia|sale|viec lam|tuyen|luong|don hang|vay tien|sim|pocket wifi)\b/,
+  /\b(ship|chuyen khoan|order|giam gia|sale|viec lam|tuyen|luong|don hang|vay tien|sim|pocket wifi|giao hang|giao tan|dat hang|ban hang|my pham|thuc pham|do an|ga ran)\b/,
 ];
 // Comment hỏi nhà dưới bài cho thuê của người khác (ngắn): "còn không ạ", "ib em", "giá sao", "interested"
 const ASK_C = [
@@ -48,28 +48,37 @@ export const KIND_RULES = [
 export const kindOf = (text) => KIND_RULES.find(([, re]) => re.test(flat(text)))[0];
 
 const anyOf = (list, s) => list.some((re) => re.test(s));
+// Từ khoá Long tự thêm (mỗi dòng 1 từ, có dấu hay không dấu đều được) → so trên chữ không dấu, nguyên từ
+export const keywords = (text) => String(text || "").split(/[\n,;]+/).map((k) => flat(k).trim()).filter((k) => k.length >= 2);
+const hasKw = (list, t) => (list || []).some((k) => (/[a-z0-9]/.test(k) ? new RegExp(`(^|[^a-z0-9])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(t) : t.includes(k)));
+// Bài gốc có nói về nhà / phòng không (để biết "ib", "giá sao" là hỏi thuê nhà chứ không phải hỏi mua hàng)
+const HOUSING = /\b(phong|nha|can ho|ktx|share|thue|rent|room|apartment|apt|house|1k|1r|1dk|1ldk|2dk|2ldk|man\/thang|man \/ thang|tien nha|station|o ghep|homestay|leo)\b|円|部屋|物件|賃貸/;
 /**
  * Có phải người đang tìm chỗ ở không.
  * @param {{source:"post"|"comment", text:string, parent?:string, byPostAuthor?:boolean}} x
+ * @param {{seek?:string[], offer?:string[], ask?:string[]}} [kw] từ khoá Long tự thêm (đã qua keywords())
  * @returns {{keep:boolean, reason:string}}
  */
-export function isSeeker(x) {
+export function isSeeker(x, kw = {}) {
   const t = flat(x.text), raw = String(x.text || "");
   if (!t.trim()) return { keep: false, reason: "rỗng" };
+  if (hasKw(kw.offer, t)) return { keep: false, reason: "có từ khoá loại của bạn" };
   if (x.source === "comment") {
     if (x.byPostAuthor) return { keep: false, reason: "comment của chính chủ bài" };
     if (t.length > 400) return { keep: false, reason: "comment quá dài (thường là quảng cáo)" };
     const parent = flat(x.parent || "");
-    const parentIsOffer = parent && anyOf(OFFER, parent) && !isSeeker({ source: "post", text: x.parent }).keep; // bài cho thuê / nhượng của người khác
-    // Dưới bài CHO THUÊ: "ib em ạ", "còn phòng không", "giá sao" = người hỏi thuê → khách
-    if (parentIsOffer && anyOf(ASK_C, t) && !anyOf(OFFER.slice(3), t)) return { keep: true, reason: "hỏi căn dưới bài cho thuê" };
+    // Bài gốc là bài về nhà mà KHÔNG phải bài người tìm nhà (= bài cho thuê / nhượng / giới thiệu căn)
+    const parentIsListing = parent && HOUSING.test(parent) && !anyOf(OFFER.slice(6), parent) && !isSeeker({ source: "post", text: x.parent }).keep;
+    // Dưới bài cho thuê: "ib", "ib em ạ", "còn phòng không", "giá sao" = người hỏi thuê → khách
+    if (parentIsListing && (anyOf(ASK_C, t) || hasKw(kw.ask, t)) && !anyOf(OFFER.slice(3), t)) return { keep: true, reason: "hỏi căn dưới bài cho thuê" };
     // Còn lại (dưới bài tìm nhà / không rõ): "mình có phòng", "ib mình nhé", "liên hệ zalo" = người chào hàng → bỏ.
     // Không xét "còn phòng / cọc 0…" của OFFER vì người hỏi cũng viết vậy.
     if (anyOf(OFFER_C, t) || anyOf(OFFER.slice(3), t)) return { keep: false, reason: "comment chào hàng" };
-    if (anyOf(SEEK, t)) return { keep: true, reason: "comment đang tìm nhà" };
+    if (anyOf(SEEK, t) || hasKw(kw.seek, t)) return { keep: true, reason: "comment đang tìm nhà" };
     return { keep: false, reason: "comment không hỏi nhà" };
   }
   if (raw.length > 1500) return { keep: false, reason: "bài quá dài (thường là tin cho thuê)" };
+  if (hasKw(kw.seek, t) && !anyOf(OFFER, t)) return { keep: true, reason: "có từ khoá tìm nhà của bạn" };
   const seek = anyOf(SEEK, t), offer = anyOf(OFFER, t);
   if (seek && !offer) return { keep: true, reason: "bài tìm nhà" };
   if (seek && offer) {

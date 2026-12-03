@@ -1,34 +1,108 @@
-// BDS Tìm khách — gom bài/comment do content.js gửi lên, gửi ngay (gom 2 giây) tới Edge Function fb-ingest.
-// Khoá: khoá AI tạo trong app.baryuu.com → Kết nối AI (đặt tên "Tiện ích Facebook"), dán vào ô của tiện ích.
-const URL_INGEST = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/fb-ingest";
-let buf = [];
+// BDS Tìm khách — nền của tiện ích.
+//  1. Nhận bài/comment content.js đọc được → gửi Edge Function fb-ingest (lọc bằng quy tắc, lưu vào Tìm khách).
+//  2. Có người mới → thông báo trên máy (bấm để mở tab Tìm khách) + ô nhỏ ngay trên trang Facebook.
+//  3. TỰ ĐỌC NHÓM theo lịch (mặc định 3 giờ/lần, 8:00–23:00, 4 nhóm/lượt): mở nhóm trong tab nền (không chiếm màn hình),
+//     sắp "bài mới nhất", cuộn chậm 3 lần, đọc xong tự đóng tab. Chỉ đọc: không nhắn, không bấm, không comment.
+// Khoá: app.baryuu.com → Kết nối AI → khoá "Tiện ích Facebook", dán vào ô của tiện ích.
+const API = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/fb-ingest";
+const APP_LEADS = "https://app.baryuu.com/?go=leads";
+const KIND = { rent: "Thuê nhà", share: "Ở ghép", stay: "Ngắn ngày", ktx: "KTX", buy: "Mua nhà", other: "Khác" };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const jstHour = () => new Date(Date.now() + 9 * 3600e3).getUTCHours();
+const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+let buf = [], t;
 
-// Service worker MV3 có thể ngủ sau ~30 giây → gửi ngay sau khi nhận (gom 2 giây), không giữ hàng đợi lâu
-let t;
-chrome.runtime.onMessage.addListener((m) => { if (m?.type === "items" && Array.isArray(m.items)) { buf.push(...m.items); clearTimeout(t); t = setTimeout(flush, 2000); } });
+async function call(body) {
+  const { key } = await chrome.storage.local.get("key");
+  if (!key) throw new Error("Chưa dán khoá. Mở tiện ích, dán khoá từ BDS Tools → Kết nối AI.");
+  const r = await fetch(API, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status);
+  return j;
+}
 
+/* ─── 1. Gửi bài/comment đi lọc ─── */
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m?.type === "items" && Array.isArray(m.items)) { buf.push(...m.items.map((x) => ({ ...x, _tab: sender.tab?.id }))); clearTimeout(t); t = setTimeout(flush, 1500); }
+  if (m?.type === "am-i-tour") { reply({ tour: tourTabs.has(sender.tab?.id) }); return true; }
+  if (m?.type === "tour-done" && sender.tab?.id) tourDone.get(sender.tab.id)?.(m);
+  if (m?.type === "tour-now") { runTour(true); reply({ ok: true }); }
+  if (m?.type === "seen") { chrome.storage.local.get(["statDay", "seenToday"]).then((s) => chrome.storage.local.set({ statDay: s.statDay === today() ? s.statDay : today(), seenToday: (s.statDay === today() ? s.seenToday || 0 : 0) + (m.n || 0) })); }
+});
 async function flush() {
   if (!buf.length) return;
-  const { key, enabled = true } = await chrome.storage.local.get(["key", "enabled"]);
+  const { enabled = true } = await chrome.storage.local.get("enabled");
   if (!enabled) { buf = []; return; }
-  if (!key) { await chrome.storage.local.set({ lastError: "Chưa dán khoá. Mở tiện ích, dán khoá từ BDS Tools → Kết nối AI." }); return; }
-  const items = buf.splice(0, 100);
+  const batch = buf.splice(0, 100), tabs = [...new Set(batch.map((x) => x._tab).filter(Boolean))];
   try {
-    const r = await fetch(URL_INGEST, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ items }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status);
-    const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+    const j = await call({ items: batch.map(({ _tab, ...x }) => x) });
     const s = await chrome.storage.local.get(["statDay", "sentToday", "newToday", "recent"]);
-    const same = s.statDay === day;
-    const recent = [...(j.names || []).map((n) => ({ n, t: Date.now() })), ...(s.recent || [])].slice(0, 15);
-    const newToday = (same ? s.newToday || 0 : 0) + (j.new || 0);
-    await chrome.storage.local.set({ statDay: day, sentToday: (same ? s.sentToday || 0 : 0) + items.length, newToday, recent, lastOk: Date.now(), lastError: "" });
+    const same = s.statDay === today(), leads = j.leads || [];
+    const newToday = (same ? s.newToday || 0 : 0) + leads.length;
+    await chrome.storage.local.set({ statDay: today(), sentToday: (same ? s.sentToday || 0 : 0) + batch.length, newToday, lastOk: Date.now(), lastError: "",
+      recent: [...leads.map((l) => ({ n: l.name, k: KIND[l.kind] || "", a: l.area || "", t: Date.now() })), ...(same ? s.recent || [] : [])].slice(0, 20) });
     chrome.action.setBadgeText({ text: newToday ? String(newToday) : "" });
     chrome.action.setBadgeBackgroundColor({ color: "#c0392b" });
+    if (leads.length) notify(leads, tabs);
   } catch (e) {
-    buf.unshift(...items.slice(0, 200)); // gửi lại lần sau
+    buf.unshift(...batch.slice(0, 200));
     await chrome.storage.local.set({ lastError: "Không gửi được: " + (e.message || e) });
   }
 }
-chrome.alarms.create("flush", { periodInMinutes: 1 }); // gửi lại phần còn sót (lỗi mạng)
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "flush") flush(); });
+
+/* ─── 2. Báo người mới ─── */
+function notify(leads, tabs) {
+  const line = (l) => [l.name || "(không rõ tên)", KIND[l.kind], l.area, l.budget].filter(Boolean).join(" · ");
+  chrome.notifications.create("leads-" + Date.now(), {
+    type: "basic", iconUrl: "icon.png", priority: 2,
+    title: `🏠 ${leads.length} người đang tìm nhà mới`,
+    message: leads.slice(0, 4).map(line).join("\n") + (leads.length > 4 ? `\n… và ${leads.length - 4} người nữa` : ""),
+    contextMessage: "Bấm để mở tab Tìm khách (BDS Tools)",
+  });
+  for (const id of tabs) if (!tourTabs.has(id)) chrome.tabs.sendMessage(id, { type: "toast", text: `BDS: đã thêm ${leads.length} người tìm nhà — ${leads.slice(0, 2).map((l) => l.name).join(", ")}` }).catch(() => {});
+}
+chrome.notifications.onClicked.addListener(async (id) => {
+  chrome.notifications.clear(id);
+  const [tab] = await chrome.tabs.query({ url: "https://app.baryuu.com/*" });
+  if (tab) { await chrome.tabs.update(tab.id, { active: true, url: APP_LEADS }); chrome.windows.update(tab.windowId, { focused: true }); }
+  else chrome.tabs.create({ url: APP_LEADS });
+});
+
+/* ─── 3. Tự đọc nhóm theo lịch ─── */
+const tourTabs = new Set(), tourDone = new Map();
+async function runTour(force = false) {
+  const s = await chrome.storage.local.get(["tour", "tourEvery", "tourGroups", "lastTour", "touring", "enabled", "key"]);
+  if (!s.key || s.enabled === false) return;
+  if (!force && (s.tour === false || jstHour() < 8 || jstHour() >= 23 || Date.now() - (s.lastTour || 0) < (s.tourEvery || 3) * 3600e3)) return;
+  if (s.touring && Date.now() - s.touring < 15 * 60e3) return; // đang có lượt khác chạy
+  await chrome.storage.local.set({ touring: Date.now(), lastTour: Date.now(), tourStatus: "Đang đọc nhóm…" });
+  let read = 0, groups = [];
+  try {
+    groups = (await call({ op: "plan", n: s.tourGroups || 4 })).groups || [];
+    for (const g of groups) {
+      const url = g.url.replace(/\/+$/, "") + "/?sorting_setting=CHRONOLOGICAL";
+      const tab = await chrome.tabs.create({ url, active: false });
+      tourTabs.add(tab.id);
+      await chrome.storage.local.set({ touring: Date.now(), tourStatus: `Đang đọc: ${g.name}` });
+      await Promise.race([new Promise((r) => tourDone.set(tab.id, r)), sleep(75000)]);
+      tourDone.delete(tab.id); tourTabs.delete(tab.id);
+      await sleep(2500); await flush();
+      chrome.tabs.remove(tab.id).catch(() => {});
+      read++;
+      await sleep(8000 + Math.random() * 8000); // nghỉ như người thật giữa 2 nhóm
+    }
+    await chrome.storage.local.set({ tourStatus: `Lượt gần nhất ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: đọc ${read} nhóm (${groups.map((g) => g.name).join(", ").slice(0, 120)})` });
+  } catch (e) {
+    await chrome.storage.local.set({ tourStatus: "Lượt đọc nhóm lỗi: " + (e.message || e) });
+  }
+  await chrome.storage.local.set({ touring: 0 });
+}
+chrome.alarms.create("tour", { periodInMinutes: 20 });
+chrome.alarms.create("flush", { periodInMinutes: 1 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "tour") runTour(); if (a.name === "flush") flush(); });
+
+// Mới cài / cập nhật: chạy ngay trên các tab Facebook đang mở (không cần tải lại trang)
+chrome.runtime.onInstalled.addListener(async () => {
+  for (const tab of await chrome.tabs.query({ url: ["https://www.facebook.com/*", "https://web.facebook.com/*"] }))
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }).catch(() => {});
+});

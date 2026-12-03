@@ -34,3 +34,15 @@ create index if not exists fb_leads_user_uid on public.fb_leads (user_id, fb_uid
 -- 03/12 (tối): nguồn "ext" = tiện ích Cốc Cốc tự lọc (Edge Function fb-ingest)
 alter table public.fb_leads drop constraint if exists fb_leads_via_check;
 alter table public.fb_leads add constraint fb_leads_via_check check (via in ('feed','notif','own','ext'));
+
+-- 03/12 (khuya): từ khoá Long tự thêm + cấu hình tự đọc nhóm (xem migration lead_rules trên Supabase)
+create table if not exists public.lead_rules (
+  user_id uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  seek text not null default '', offer text not null default '',
+  ask text not null default E'ib\ninbox\ncòn phòng không\ncòn không\ngiá sao\nbao nhiêu\nquan tâm\ninterested\nstill available',
+  tour_enabled boolean not null default true, tour_groups int not null default 4 check (tour_groups between 1 and 10),
+  updated_at timestamptz not null default now()
+);
+alter table public.lead_rules enable row level security;
+create policy "owner lead_rules all" on public.lead_rules for all to authenticated
+  using (is_owner() and (select auth.uid()) = user_id) with check (is_owner() and (select auth.uid()) = user_id);

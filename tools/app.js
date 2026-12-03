@@ -556,6 +556,7 @@ function handleShortcut() {
   const go = new URLSearchParams(location.search).get("go"); if (!go) return;
   history.replaceState(null, "", location.pathname);
   if (go === "cards") goTab("cards");
+  if (go === "leads") goTab("leads");
   if (go === "add-url") { goTab("props"); $("#add-prop-url").click(); }
 }
 

@@ -25,8 +25,12 @@ export async function loadLeads() {
   if (demo) { renderLeads(); return; }
   const { data, error } = await sb.from("fb_leads").select("*").order("found_at", { ascending: false }).limit(500);
   if (error) { $("#lead-stat").textContent = "Không tải được: " + error.message; return; }
+  const before = new Set(leads.map((l) => l.id)), first = !loadedOnce; loadedOnce = true;
   leads = data || []; renderLeads(); state.onLeadsChanged?.();
+  const fresh = first ? [] : leads.filter((l) => !before.has(l.id) && l.status === "new");
+  if (fresh.length) toast(`🔔 ${fresh.length} người tìm nhà mới: ${fresh.slice(0, 2).map((l) => l.name || "?").join(", ")}${fresh.length > 2 ? "…" : ""}`, { label: "Xem", run: () => openLeadsTab(fresh[0].id) });
 }
+let loadedOnce = false;
 export function setDemoLeads(list) { demo = true; leads = list; renderLeads(); }
 
 function renderChips() {
@@ -132,8 +136,27 @@ async function saveOpener(l, text) {
   if (!demo) { const { error } = await sb.from("fb_leads").update({ opener: text }).eq("id", l.id); if (error) toast("Không lưu được tin nhắn: " + error.message); }
 }
 
+/* ─── Từ khoá của bạn (tiện ích Cốc Cốc lọc theo, không cần AI) ─── */
+async function loadRules() {
+  if (demo) return;
+  const { data } = await sb.from("lead_rules").select("*").maybeSingle();
+  const f = $("#kw-form"); if (!f) return;
+  f.elements.seek.value = data?.seek ?? ""; f.elements.offer.value = data?.offer ?? "";
+  f.elements.ask.value = data?.ask ?? ["ib", "inbox", "còn phòng không", "còn không", "giá sao", "bao nhiêu", "quan tâm", "interested", "still available"].join("\n");
+}
+async function saveRules(e) {
+  e.preventDefault();
+  if (demo) { toast("Bản xem thử: không lưu."); return; }
+  const f = e.target, { data: { user } } = await sb.auth.getUser();
+  const row = { user_id: user.id, seek: f.elements.seek.value.trim(), offer: f.elements.offer.value.trim(), ask: f.elements.ask.value.trim(), updated_at: new Date().toISOString() };
+  const { error } = await sb.from("lead_rules").upsert(row);
+  toast(error ? "Không lưu được: " + error.message : "Đã lưu từ khoá. Tiện ích dùng ngay từ lần đọc tiếp theo.");
+}
+
 export function initLeads(opts) {
   api = opts;
+  $("#kw-form")?.addEventListener("submit", saveRules);
+  $("#kw-box")?.addEventListener("toggle", () => { if ($("#kw-box").open) loadRules(); });
   $("#lq").addEventListener("input", renderLeads);
   $("#lead-reload").addEventListener("click", async () => { const b = $("#lead-reload"); b.disabled = true; await loadLeads(); b.disabled = false; toast("Đã tải danh sách mới nhất."); });
   $("#lead-kinds").addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (b) { kindF = b.dataset.k; renderLeads(); } });

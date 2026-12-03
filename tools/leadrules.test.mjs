@@ -23,6 +23,10 @@ const cases = [
   ["comment", "Mình có ktx ơ okubo 5m5-6m/th", "Mình tìm ký túc xá đi tàu đến ga takaido", false],
   ["comment", "Hi check at ELMA - Estate Living Management Asia", "I'm looking for accommodation in Tokyo", false],
   ["comment", "ib mình nhé, bên mình có phòng gần ga", "Mình tìm ký túc xá đi tàu đến ga takaido", false],
+  ["comment", "ib", "Affordable Apartment in Nerima, Tokyo! 2 min to station", true, "rent"],
+  ["comment", "Ib", "Phòng 1K gần ga Warabi, 4.5 man/tháng, nhận người nước ngoài", true, "rent"],
+  ["comment", "ib", "Gà rán giao tận nhà, đặt hàng trước 5h chiều", false],
+  ["comment", "ib", "Mình tìm ký túc xá đi tàu đến ga takaido", false],
   ["comment", "mình cũng đang tìm phòng khu này ạ", "Mình tìm ký túc xá đi tàu đến ga takaido", true, "ktx"],
 ];
 let bad = 0;

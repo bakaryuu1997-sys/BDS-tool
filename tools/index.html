@@ -173,9 +173,18 @@
           <li>Bấm <b>Kết nối AI</b> (góc trên) → tạo khoá tên <b>Tiện ích Facebook</b> → Copy khoá.</li>
           <li>Cốc Cốc mở <code>coccoc://extensions</code> → bật <b>Chế độ nhà phát triển</b> → <b>Tải tiện ích đã giải nén</b> → chọn thư mục <code>Downloads › dự án › BDS › extension</code>.</li>
           <li>Bấm biểu tượng tiện ích (hình ngôi nhà) → dán khoá → <b>Lưu khoá</b>.</li>
-          <li>Xong. Mỗi khi bạn mở / lướt nhóm Facebook, bài và comment của người <b>đang tìm nhà</b> (cả comment hỏi nhà dưới bài người khác) tự vào đây với nhãn <b>Tự lọc</b>, số người mới hiện trên biểu tượng.</li>
+          <li>Xong. Tiện ích <b>tự đọc nhóm</b> mỗi 3 giờ (8:00–23:00, 4 nhóm/lượt, tab nền tự đóng) và đọc cả khi bạn tự lướt. Có người mới: hiện <b>thông báo trên máy</b> + số đỏ trên biểu tượng + ô nhỏ trên Facebook; bấm thông báo là mở tab này.</li>
         </ol>
         <p class="muted">Tiện ích chỉ đọc những gì đang hiện trên màn hình: không nhắn tin, không bấm, không tự cuộn, không mở trang. Lọc bằng quy tắc nên đôi khi sót / nhầm: bấm <b>Không hợp</b> để bỏ.</p>
+      </details>
+      <details class="box lead-help" id="kw-box"><summary>🔤 Từ khoá của bạn (thêm / bớt để lọc đúng hơn)</summary>
+        <form class="kw-form" id="kw-form">
+          <p class="muted">Mỗi dòng 1 từ / cụm từ, có dấu hay không dấu đều được. Thêm vào là tiện ích lọc theo ngay, không cần AI. Bộ lọc có sẵn vẫn chạy (cần tìm phòng, tìm nhà, cần thuê, ai có phòng, ktx, homestay, ở ghép với, looking for a room…).</p>
+          <label>✅ Có từ này là <b>người đang tìm nhà</b> (bài hoặc comment)<textarea name="seek" rows="4" placeholder="VD:&#10;xin phòng&#10;cần chỗ ở gấp&#10;tìm nhà cho bạn"></textarea></label>
+          <label>💬 Comment ngắn dưới <b>bài cho thuê / giới thiệu căn</b> = người hỏi thuê<textarea name="ask" rows="5"></textarea></label>
+          <label>🚫 Có từ này thì <b>bỏ</b> (môi giới, bán hàng…)<textarea name="offer" rows="3" placeholder="VD:&#10;mỹ phẩm&#10;tuyển dụng"></textarea></label>
+          <div class="row-actions"><button class="btn btn-primary sm" type="submit">Lưu từ khoá</button></div>
+        </form>
       </details>
       <ul class="cards leads" id="lead-list"></ul>
       <p class="empty" id="lead-empty" hidden>Chưa có ai. Lịch tự động đọc nhóm 3 lần/ngày (9:30 · 13:30 · 20:30) khi Cốc Cốc đang mở; hoặc nói với Claude: “tìm khách trên Facebook”.</p>
