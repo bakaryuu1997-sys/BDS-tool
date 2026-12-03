@@ -2,7 +2,7 @@
 // danh sách nhóm Facebook/Zalo hay đăng, và nhật ký đã đăng (tránh đăng trùng).
 // Không dùng API đăng tự động: các nền tảng chặn đăng tự động vào nhóm/trang cá nhân; mở trang đăng + dán là an toàn.
 import { sb, $, $$, esc, today, fmtDate, state, toast, copyText } from "./core.js";
-import { drawCard, tplChips, bindCardPanel, saveCardPngFrom, photoUrl, isStale, ageDays } from "./props.js";
+import { drawCard, tplChips, bindCardPanel, bindPhotoPanel, saveCardPngFrom, photoUrl, isStale, ageDays } from "./props.js";
 import { PAGE_URL, postableProps, propOptionLabel, PLATFORMS, propText, propTitle, freeText, PL_SRC, SRC_NAME, chSrc, withSrc, chCat, CAT_NAME, groupKey, perDay, chScore, easyPost, rankChannels, DAILY_GROUP_LIMIT, COUNTRIES, COUNTRY_NAME, isJoined } from "./content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "./templates-post.js";
 export { withSrc };
@@ -210,6 +210,7 @@ export function initPosts() {
     btn.disabled = false;
   });
   bindCardPanel($("#post-card"), $("#post-card-ct"));
+  bindPhotoPanel($("#post-card"), $("#post-card-photos"));
   tplChips($("#post-card-tpls"), () => { const p = currentProp(); if (p && mode === "prop") drawCard($("#post-card"), p); });
   $("#ch-form").addEventListener("submit", async (e) => {
     e.preventDefault();

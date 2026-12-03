@@ -1,7 +1,7 @@
 // Tab "Ảnh thẻ": xem đủ 6 mẫu (logo Japan Home Support) với một căn thật hoặc căn mẫu, chọn mẫu, sửa chữ, lưu ảnh.
 import { $, esc, state, toast } from "./core.js";
 import { postableProps, propOptionLabel } from "./content.js";
-import { drawCard, thumbCard, bindCardPanel, saveCardPngFrom, cardTpl, setCardTpl } from "./props.js";
+import { drawCard, thumbCard, bindCardPanel, bindPhotoPanel, saveCardPngFrom, cardTpl, setCardTpl } from "./props.js";
 import { CARD_TEMPLATES } from "./cards.js";
 
 // Sơ đồ 1K mẫu + ảnh mẫu (căn Shinjuku trên baryuu.com) để xem thử khi chưa có căn nào
@@ -35,6 +35,7 @@ export function renderGallery() {
 export function initGallery() {
   $("#cg-card").dataset.scale = window.innerWidth < 720 ? "0.32" : "0.5";
   bindCardPanel($("#cg-card"), $("#cg-ct"));
+  bindPhotoPanel($("#cg-card"), $("#cg-photos"));
   $("#cg-prop").addEventListener("change", (e) => { pid = e.target.value; renderGallery(); });
   $("#cg-grid").addEventListener("click", (e) => {
     const b = e.target.closest("[data-t]"); if (!b) return;

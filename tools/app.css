@@ -497,6 +497,23 @@ label { color: var(--c-ink-2); letter-spacing: .01em; }
 .cg-editor-head h3 { font-size: 1.5rem; }
 .cg-work { display: flex; flex-wrap: wrap; gap: var(--s-5); align-items: flex-start; }
 .cg-work .ct-panel { flex: 1 1 20rem; margin-top: 0; max-width: 34rem; }
+.cg-panels { flex: 1 1 20rem; max-width: 34rem; display: grid; gap: var(--s-3); }
+.cg-panels .ct-panel { max-width: none; }
+/* Bảng "Ảnh trên thẻ" */
+.cp-panel { max-width: 640px; }
+.cp-grid { list-style: none; margin: var(--s-2) 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: var(--s-2); }
+.cp-grid li { display: grid; gap: 4px; }
+.cp-img { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 2px solid var(--c-rule); border-radius: 8px; overflow: hidden; background: var(--c-card-2, #eee); cursor: pointer; opacity: .45; filter: grayscale(.6); }
+.cp-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cp-img b { position: absolute; left: 4px; top: 4px; min-width: 1.6rem; height: 1.6rem; padding: 0 .35rem; border-radius: 999px; background: rgb(0 0 0 / .6); color: #fff; font-size: .8rem; display: grid; place-items: center; }
+.cp-grid li.on .cp-img { opacity: 1; filter: none; border-color: var(--c-gold); }
+.cp-grid li.on .cp-img b { background: var(--c-gold); color: var(--c-gold-ink, #222); }
+.cp-grid li.plan .cp-img { opacity: 1; filter: none; border-color: var(--c-accent); background: #fff; cursor: default; }
+.cp-grid li.plan .cp-img img { object-fit: contain; }
+.cp-act { display: flex; flex-wrap: wrap; gap: 3px; }
+.cp-act button { flex: 1 1 auto; min-height: 1.8rem; padding: 0 .3rem; border: 1px solid var(--c-rule); border-radius: 6px; background: var(--c-card); color: var(--c-ink-2); font-size: .75rem; cursor: pointer; }
+.cp-act button[aria-pressed="true"] { background: var(--c-gold); color: var(--c-gold-ink, #222); border-color: var(--c-gold); }
+.cp-act button:disabled { opacity: .35; cursor: default; }
 
 /* ─── Thêm nhanh từ link ─── */
 .pp-url { display: flex; gap: var(--s-2); margin-top: var(--s-2); }

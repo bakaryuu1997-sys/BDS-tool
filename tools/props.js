@@ -355,30 +355,145 @@ if (!CARD_TEMPLATES.some((t) => t.id === cardTpl)) cardTpl = "noir";
 export function setCardTpl(id) { cardTpl = id; try { localStorage.setItem("bds-card-tpl", id); } catch {} }
 // Vẽ ảnh thẻ (kích thước thật) vào khung xem trước thu nhỏ 50%
 export const qrNow = () => qrSvg;
+
+/* ─── Ảnh trên thẻ ───
+   card_text._photos = [ảnh theo thứ tự, ảnh đầu = ảnh bìa] (không có = tự lấy hết ảnh như cũ);
+   card_text._plan = ảnh sơ đồ ("" = không dùng sơ đồ; không có = dùng sơ đồ của căn). Lưu cho căn, dùng chung mọi mẫu. */
+export function cardMedia(p) {
+  const ct = p.card_text || {}, all = p.photos || [];
+  const plan = typeof ct._plan === "string" ? ct._plan : (p.plan_photo || "");
+  const sel = Array.isArray(ct._photos) ? ct._photos.filter((x) => all.includes(x)) : all;
+  return { photos: sel.filter((x) => x !== plan), plan };
+}
+// Sơ đồ 間取り thường có nhiều viền trắng → cắt sát nét vẽ để sơ đồ to, rõ trong khung (làm 1 lần mỗi ảnh)
+const planCache = new Map(); // url → ảnh đã cắt (data URL) | "" (giữ ảnh gốc) | Promise (đang làm)
+function trimmedPlan(url, onReady) {
+  if (!url) return "";
+  const c = planCache.get(url);
+  if (typeof c === "string") return c || url;
+  if (!c) planCache.set(url, trimWhite(url).then((d) => { planCache.set(url, d); onReady?.(); }, () => { planCache.set(url, ""); }));
+  return url;
+}
+async function trimWhite(url) {
+  const im = new Image(); im.crossOrigin = "anonymous"; im.src = url; await im.decode();
+  const W = im.naturalWidth, H = im.naturalHeight, s = Math.min(1, 600 / Math.max(W, H));
+  const w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
+  const cv = Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    if (d[i] < 228 || d[i + 1] < 228 || d[i + 2] < 228) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) return "";
+  const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.03) + 2;
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > w * h * 0.97) return ""; // gần như không có viền: giữ nguyên
+  const sx = x0 / s, sy = y0 / s, sw = (x1 - x0 + 1) / s, sh = (y1 - y0 + 1) / s, k = Math.min(1, 1400 / Math.max(sw, sh));
+  const out = Object.assign(document.createElement("canvas"), { width: Math.round(sw * k), height: Math.round(sh * k) });
+  const og = out.getContext("2d"); og.fillStyle = "#fff"; og.fillRect(0, 0, out.width, out.height);
+  og.drawImage(im, sx, sy, sw, sh, 0, 0, out.width, out.height);
+  return out.toDataURL("image/jpeg", 0.92);
+}
+function cardHtml(box, p, tpl, redraw) {
+  const m = cardMedia(p);
+  const plan = m.plan ? trimmedPlan(photoUrl(m.plan), () => { if (box._cardP?.id === p.id && box.dataset.tpl === tpl) redraw(); }) : "";
+  return renderCard(p, { template: tpl, photos: m.photos.map(photoUrl), plan, qrSvg });
+}
 // Ảnh thẻ thu nhỏ, không sửa được (thư viện mẫu)
 export function thumbCard(box, p, tpl, scale = 0.24) {
   ensureCss(); loadQr();
-  const photos = (p.photos || []).filter((x) => x !== p.plan_photo).map(photoUrl);
   const sz = cardSize(tpl);
   box.classList.add("jc-box"); box.style.setProperty("--s", scale);
   box.style.width = sz.w * scale + "px"; box.style.height = sz.h * scale + "px";
   box._cardP = p; box.dataset.tpl = tpl;
-  box.innerHTML = renderCard(p, { template: tpl, photos, plan: p.plan_photo ? photoUrl(p.plan_photo) : "", qrSvg });
+  box.innerHTML = cardHtml(box, p, tpl, () => thumbCard(box, box._cardP, tpl, scale));
 }
 export function drawCard(box, p, tpl = cardTpl, { skipPanel = false } = {}) {
   ensureCss(); loadQr();
   const rp = state.properties.find((x) => x.id === p.id);
-  p = { ...p, card_text: (rp ? rp.card_text : p.card_text) || {} }; // chữ đã sửa luôn lấy bản mới nhất
-  const photos = (p.photos || []).filter((x) => x !== p.plan_photo).map(photoUrl);
+  p = { ...p, card_text: (rp ? rp.card_text : p.card_text) || {} }; // chữ / ảnh đã chọn luôn lấy bản mới nhất
   const sz = cardSize(tpl);
   const scale = +(box.dataset.scale || 0.5);
   box.classList.add("jc-box", "editable"); box.style.setProperty("--s", scale);
   box.style.width = sz.w * scale + "px"; box.style.height = sz.h * scale + "px";
   box._cardP = p; box.dataset.tpl = tpl;
-  box.innerHTML = renderCard(p, { template: tpl, photos, plan: p.plan_photo ? photoUrl(p.plan_photo) : "", qrSvg });
+  box.innerHTML = cardHtml(box, p, tpl, () => drawCard(box, box._cardP, tpl, { skipPanel: true }));
   box.querySelectorAll("[data-f]").forEach((el) => { el.setAttribute("contenteditable", "plaintext-only"); if (el.contentEditable !== "plaintext-only") el.contentEditable = "true"; el.spellcheck = false; });
   initInlineEdit(box);
   if (box._panel && !skipPanel) renderCtPanel(box);
+  if (box._photoPanel && !skipPanel) renderPhotoPanel(box);
+}
+
+/* Bảng "Ảnh trên thẻ": bấm ảnh để bật/tắt, ★ ảnh bìa, ◀ ▶ đổi thứ tự, 間取り = sơ đồ, ＋ thêm ảnh (lưu vào căn) */
+export function bindPhotoPanel(box, panel, { canAdd = true } = {}) {
+  box._photoPanel = panel; panel._canAdd = canAdd;
+  panel.addEventListener("toggle", () => { if (panel.open) renderPhotoPanel(box); });
+  panel.addEventListener("click", async (e) => {
+    const p = box._cardP; if (!p) return;
+    const b = e.target.closest("[data-pa]"); if (!b) return;
+    const act = b.dataset.pa, x = b.dataset.x;
+    if (act === "add") { panel.querySelector("input[type=file]").click(); return; }
+    const ct = { ...(p.card_text || {}) }, m = cardMedia(p);
+    let list = [...m.photos], plan = m.plan;
+    if (act === "auto") { delete ct._photos; delete ct._plan; }
+    else {
+      if (act === "toggle") list = list.includes(x) ? list.filter((y) => y !== x) : [...list, x];
+      if (act === "cover") list = [x, ...list.filter((y) => y !== x)];
+      if (act === "left" || act === "right") {
+        const i = list.indexOf(x), j = i + (act === "left" ? -1 : 1);
+        if (i >= 0 && j >= 0 && j < list.length) [list[i], list[j]] = [list[j], list[i]];
+      }
+      if (act === "plan") { if (plan === x) plan = ""; else { if (plan && !list.includes(plan)) list.push(plan); plan = x; list = list.filter((y) => y !== x); } }
+      ct._photos = list; ct._plan = plan;
+    }
+    p.card_text = ct; setCardText(p.id, ct);
+    drawCard(box, p, box.dataset.tpl);
+  });
+  panel.addEventListener("change", async (e) => {
+    const inp = e.target.closest("input[type=file]"); if (!inp || !box._cardP) return;
+    const files = [...inp.files]; inp.value = "";
+    const p = box._cardP, rp = state.properties.find((y) => y.id === p.id);
+    const { data: { user } } = await sb.auth.getUser();
+    if (!user || !rp) { toast("Cần đăng nhập và chọn một căn thật để thêm ảnh."); return; }
+    const st = panel.querySelector(".cp-status"); const added = [];
+    for (const [i, f] of files.entries()) {
+      if (!f.type.startsWith("image/")) continue;
+      st.textContent = `Đang tải ảnh ${i + 1}/${files.length}…`;
+      const path = `${user.id}/${p.id}/${Date.now()}-c${i}.webp`;
+      const { error } = await sb.storage.from("photos").upload(path, await shrink(f), { contentType: "image/webp", upsert: false });
+      if (error) { st.textContent = "Lỗi tải ảnh: " + error.message; return; }
+      added.push(path);
+    }
+    if (!added.length) { st.textContent = ""; return; }
+    const photos = [...(rp.photos || []), ...added];
+    const { error } = await sb.from("properties").update({ photos }).eq("id", p.id);
+    if (error) { st.textContent = "Không lưu được ảnh vào căn: " + error.message; return; }
+    rp.photos = photos; p.photos = photos;
+    const ct = { ...(p.card_text || {}) };
+    if (Array.isArray(ct._photos)) { ct._photos = [...ct._photos, ...added]; p.card_text = ct; setCardText(p.id, ct); }
+    st.textContent = `Đã thêm ${added.length} ảnh vào căn này (web cũng dùng được).`;
+    drawCard(box, p, box.dataset.tpl);
+  });
+}
+function renderPhotoPanel(box) {
+  const panel = box._photoPanel, p = box._cardP; if (!panel || !p) return;
+  const all = p.photos || [], m = cardMedia(p), custom = Array.isArray((p.card_text || {})._photos) || typeof (p.card_text || {})._plan === "string";
+  const order = [...m.photos, ...all.filter((x) => !m.photos.includes(x))];
+  const thumb = (x) => photoUrl((p.thumbs || {})[x] || x);
+  const keepOpen = panel.open;
+  panel.innerHTML = `<summary>Ảnh trên thẻ <span class="muted">· ${m.photos.length}/${all.length} ảnh${m.plan ? " + sơ đồ" : ""}</span></summary>
+    <p class="muted">Bấm vào ảnh để <b>bật / tắt</b> trên thẻ. ★ = ảnh bìa (ảnh lớn nhất). ◀ ▶ đổi thứ tự. <b>間取り</b> = dùng làm sơ đồ. Mỗi mẫu chỉ hiện số ảnh vừa khung, theo thứ tự này. Lưu cho căn này, dùng chung mọi mẫu.</p>
+    <ul class="cp-grid">${order.map((x) => {
+      const on = m.photos.indexOf(x), isPlan = x === m.plan;
+      return `<li class="${on >= 0 ? "on" : ""}${isPlan ? " plan" : ""}">
+        <button type="button" class="cp-img" data-pa="toggle" data-x="${esc(x)}" title="${on >= 0 ? "Bỏ khỏi thẻ" : "Đưa lên thẻ"}"${isPlan ? " disabled" : ""}><img src="${esc(thumb(x))}" alt="" loading="lazy"><b>${isPlan ? "間取り" : on >= 0 ? on + 1 : "—"}</b></button>
+        <span class="cp-act">${on >= 0 ? `<button type="button" data-pa="cover" data-x="${esc(x)}" title="Ảnh bìa"${on === 0 ? " aria-pressed=\"true\"" : ""}>★</button><button type="button" data-pa="left" data-x="${esc(x)}" title="Lên trước"${on === 0 ? " disabled" : ""}>◀</button><button type="button" data-pa="right" data-x="${esc(x)}" title="Ra sau"${on === m.photos.length - 1 ? " disabled" : ""}>▶</button>` : ""}<button type="button" data-pa="plan" data-x="${esc(x)}" aria-pressed="${isPlan}" title="Dùng làm sơ đồ 間取り">間取り</button></span></li>`;
+    }).join("")}</ul>
+    <div class="row-actions">${panel._canAdd ? `<button class="btn btn-ghost sm" type="button" data-pa="add">＋ Thêm ảnh</button><input type="file" accept="image/*" multiple hidden>` : ""}${custom ? `<button class="btn btn-ghost sm" type="button" data-pa="auto">↺ Tự chọn như cũ</button>` : ""}<span class="muted cp-status"></span></div>`;
+  panel.open = keepOpen;
 }
 
 /* ─── Sửa chữ trên ảnh thẻ (lưu vào properties.card_text, dùng chung mọi mẫu) ─── */
@@ -416,7 +531,8 @@ export function bindCardPanel(box, panel) {
   panel.addEventListener("toggle", () => { if (panel.open) renderCtPanel(box); });
   panel.querySelector("[data-ct-reset]").addEventListener("click", () => {
     if (!box._cardP) return;
-    box._cardP.card_text = {}; setCardText(box._cardP.id, {});
+    const keep = Object.fromEntries(Object.entries(box._cardP.card_text || {}).filter(([k]) => k.startsWith("_"))); // giữ ảnh đã chọn
+    box._cardP.card_text = keep; setCardText(box._cardP.id, keep);
     drawCard(box, box._cardP, box.dataset.tpl); toast("Đã khôi phục chữ gốc.");
   });
   let t;
@@ -795,6 +911,7 @@ export function initProps() {
   $("#content-copy").addEventListener("click", async () => toast((await copyText($("#content-out").value)) ? "Đã copy." : "Không copy được."));
   $("#card-png").addEventListener("click", saveCardPng);
   bindCardPanel($("#card"), $("#card-ct"));
+  bindPhotoPanel($("#card"), $("#card-photos"), { canAdd: false }); // ở form Nhà: thêm ảnh bằng khung Ảnh phía trên
   tplChips($("#card-tpls"), () => { const p = state.properties.find((x) => x.id === editing?.id); if (p) drawCard($("#card"), { ...p, photos: editing.photos, plan_photo: editing.plan }); });
   $("#proposal-form").addEventListener("submit", saveProposal);
   $("#pz-copy").addEventListener("click", async () => toast((await copyText($("#pz-link").textContent)) ? "Đã copy link." : "Không copy được."));

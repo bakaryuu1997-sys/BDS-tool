@@ -189,6 +189,7 @@
           <div class="chips tpl-chips" id="post-card-tpls" role="group" aria-label="Mẫu ảnh thẻ"></div>
           <p class="muted card-hint">Bấm vào chữ trên ảnh để sửa (giá, khu vực, các dòng…). Ảnh tự chia bố cục theo số ảnh (tối đa 6); ảnh đầu là ảnh bìa, đổi thứ tự bằng nút ◀ ở danh sách ảnh.</p>
           <div class="card-frame"><div class="jc-box" id="post-card"></div></div>
+          <details class="ct-panel cp-panel" id="post-card-photos"></details>
           <details class="ct-panel" id="post-card-ct"></details>
           <div class="row-actions"><button class="btn btn-primary sm" type="button" id="post-card-png">Lưu ảnh thẻ</button><span class="muted" id="post-photos"></span></div>
         </div>
@@ -248,7 +249,8 @@
         <p class="muted card-hint">Bấm vào chữ trên ảnh để sửa (giá, khu vực, các dòng…). Xoá hết chữ một dòng để ẩn dòng đó. Ảnh tự chia bố cục theo số ảnh (tối đa 6).</p>
         <div class="cg-work">
           <div class="card-frame"><div class="jc-box" id="cg-card"></div></div>
-          <details class="ct-panel" id="cg-ct" open></details>
+          <div class="cg-panels"><details class="ct-panel cp-panel" id="cg-photos" open></details>
+          <details class="ct-panel" id="cg-ct"></details></div>
         </div>
       </div>
     </section>
@@ -530,6 +532,7 @@
         <div class="chips tpl-chips" id="card-tpls" role="group" aria-label="Mẫu ảnh thẻ"></div>
         <p class="muted card-hint">Bấm vào chữ trên ảnh để sửa (giá, khu vực, các dòng…). Ảnh tự chia bố cục theo số ảnh (tối đa 6); ảnh đầu là ảnh bìa, đổi thứ tự bằng nút ◀ ở danh sách ảnh.</p>
         <div class="card-frame"><div class="jc-box" id="card"></div></div>
+        <details class="ct-panel cp-panel" id="card-photos"></details>
         <details class="ct-panel" id="card-ct"></details>
         <div class="row-actions"><button class="btn btn-primary sm" type="button" id="card-png">Lưu ảnh thẻ</button></div>
       </section>

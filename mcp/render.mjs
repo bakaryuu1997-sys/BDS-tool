@@ -33,8 +33,12 @@ export function qrSvg() {
 }
 
 export function cardHtmlPage(p, template) {
-  const photos = (p.photos || []).filter((x) => x !== p.plan_photo).map(photoUrl);
-  const body = renderCard(p, { template, photos, plan: p.plan_photo ? photoUrl(p.plan_photo) : "", qrSvg: qrSvg() });
+  // Ảnh đã chọn trong BDS Tools (card_text._photos / _plan), giống tools/props.js cardMedia()
+  const ct = p.card_text || {}, all = p.photos || [];
+  const planPath = typeof ct._plan === "string" ? ct._plan : (p.plan_photo || "");
+  const sel = Array.isArray(ct._photos) ? ct._photos.filter((x) => all.includes(x)) : all;
+  const photos = sel.filter((x) => x !== planPath).map(photoUrl);
+  const body = renderCard(p, { template, photos, plan: planPath ? photoUrl(planPath) : "", qrSvg: qrSvg() });
   return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#fff}${CARD_CSS}</style></head><body>${body}</body></html>`;
 }
 
