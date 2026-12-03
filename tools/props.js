@@ -1,7 +1,7 @@
 // Tab "Nhà": lưu căn, đọc text REINS/ATBB, tạo bài đăng (không dùng AI), ảnh thẻ,
 // ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
 import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, state, toast, copyText, downloadCsv } from "./core.js";
-import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing } from "./content.js";
+import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias } from "./content.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 export { stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing };
 const KIND = { rent: "Thuê", leo: "Nhà Leo (có đồ)", buy: "Bán", stay: "Homestay" };
@@ -113,7 +113,8 @@ const prefOf = (p) => (String(p.address || "").match(/^(東京都|北海道|(?:�
 const cityOf = (p) => (String(p.address || "").match(/^(?:東京都|北海道|(?:大阪|京都)府|.{2,3}県)(.+?[市区町村])/) || [])[1] || "";
 const monthlyOf = (p) => (p.kind === "buy" ? +p.price || 0 : (+p.rent || 0) + (+p.kanri || 0));
 const layOf = (p) => { const l = String(p.layout || "").toUpperCase(); return (parseInt(l, 10) || 1) >= 2 ? "2" : /LDK|DK/.test(l) ? "1dk" : "1k"; };
-const PREF_VI = { "東京都": "Tokyo", "神奈川県": "Kanagawa", "埼玉県": "Saitama", "千葉県": "Chiba", "大阪府": "Osaka", "愛知県": "Aichi", "福岡県": "Fukuoka" };
+const PREF_VI = { "東京都": "Tokyo", "神奈川県": "Kanagawa", "埼玉県": "Saitama", "千葉県": "Chiba", "大阪府": "Osaka", "愛知県": "Aichi", "福岡県": "Fukuoka",
+  "茨城県": "Ibaraki", "兵庫県": "Hyogo", "京都府": "Kyoto", "広島県": "Hiroshima", "群馬県": "Gunma", "栃木県": "Tochigi", "静岡県": "Shizuoka", "北海道": "Hokkaido", "宮城県": "Miyagi" };
 const FEATS = { zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["Nhận người nước ngoài", (p) => p.foreigner_ok],
   adok: ["広告転載可", (p) => p.ad_allowed], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
 const SORTS = { new: ["Mới cập nhật", (a, b) => String(b.updated_at).localeCompare(String(a.updated_at))], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
@@ -142,8 +143,9 @@ function renderFilters2(n) {
 }
 
 function renderProps() {
-  const q = norm($("#pq").value);
-  const list = state.properties.filter((p) => (propFilter === "all" || p.available) && kindOk(p) && pass2(p) && (!q || norm([p.title, p.station, p.address, p.notes].join(" ")).includes(q)))
+  const q = norm($("#pq").value), qa = placeAlias($("#pq").value);
+  const hit = (p) => { const h = norm([p.title, p.station, p.address, p.notes].join(" ")); return h.includes(q) || qa.some((a) => h.includes(a)); };
+  const list = state.properties.filter((p) => (propFilter === "all" || p.available) && kindOk(p) && pass2(p) && (!q || hit(p)))
     .sort((SORTS[PF2.sort] || SORTS.new)[1]);
   renderFilters2(list.length);
   $("#prop-empty").hidden = list.length > 0;
@@ -871,7 +873,17 @@ export function initProps() {
     ["walk_min", "rent", "kanri", "built_year", "price"].forEach((k) => { if (row[k] !== null) row[k] = parseInt(row[k], 10); });
     ["shiki", "rei", "size_m2", "ad_months"].forEach((k) => { if (row[k] !== null) row[k] = parseFloat(row[k]); });
     if (!row.title) { $("#prop-err").textContent = "Cần tiêu đề (VD: 1K · 池袋駅 徒歩8分)."; f.elements.title.focus(); return; }
+    // Chặn số âm / số sai đơn vị (hay gõ 6.4 thay cho 64000 円) trước khi lưu
+    const bad = ["walk_min", "rent", "kanri", "price", "shiki", "rei", "size_m2", "ad_months"].find((k) => row[k] !== null && (Number.isNaN(row[k]) || row[k] < 0));
+    if (bad) { $("#prop-err").textContent = "Số không hợp lệ (không được âm)."; f.elements[bad].focus(); return; }
+    if (row.rent !== null && row.rent > 0 && row.rent < 1000) { $("#prop-err").textContent = `Tiền nhà tính bằng 円: gõ ${Math.round(parseFloat(f.elements.rent.value) * 10000).toLocaleString("ja-JP")} chứ không phải ${f.elements.rent.value} (man).`; f.elements.rent.focus(); return; }
     if (row.kanri === null) row.kanri = 0;
+    const saveBtn = f.querySelector('button[type="submit"]');
+    if (saveBtn.disabled) return; // bấm Lưu 2 lần liền
+    saveBtn.disabled = true;
+    try { await savePropRow(f, row); } finally { saveBtn.disabled = false; }
+  });
+  async function savePropRow(f, row) {
     // Ảnh nhỏ 480px cho web (thẻ căn, dải ảnh): tạo cho ảnh mới, bỏ ảnh nhỏ của ảnh đã xoá
     const oldThumbs = { ...(editing.thumbs || {}) };
     $("#prop-err").textContent = "";
@@ -889,7 +901,7 @@ export function initProps() {
     const saved = state.properties.find((x) => x.id === editing.id);
     toast(saved?.web_published && !wasOnWeb && saved.web_auto ? "Đã lưu căn. Căn đạt tiêu chí nên đã tự đăng lên baryuu.com (mục Nhà mẫu)." : "Đã lưu căn.");
     if (saved) { editing.isNew = false; $("#prop-extra").hidden = false; $("#prop-del").hidden = false; $("#prop-dlg-title").textContent = saved.title; renderContent(saved, contentType); renderMatches(saved); renderWebBar(saved); renderStaleBar(saved); $("#prop-extra").scrollIntoView({ behavior: "smooth" }); askPublish(saved); }
-  });
+  }
   $("#prop-del").addEventListener("click", async () => {
     const p = state.properties.find((x) => x.id === editing.id);
     if (!p || !confirm(`Xoá căn "${p.title}"?\n(Căn đã có người thuê thì chỉ cần bấm "Đã có người thuê".)`)) return;

@@ -268,7 +268,7 @@ input[aria-invalid="true"] { border-color: var(--c-danger); }
 .cd-legal { font-size: 10px; color: #a99f8e; margin: 2px 0 0; line-height: 1.4; }
 
 /* ─── Đăng nhanh ─── */
-.post-src { display: grid; gap: var(--s-3); margin-bottom: var(--s-5); }
+.post-src { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); margin-bottom: var(--s-5); } /* minmax(0) để ảnh thẻ cuộn trong khung, không đẩy cả form tràn ra ngoài trên điện thoại */
 .post-src label { margin-top: var(--s-1); }
 .sec-title { font-size: var(--t-lg); margin: var(--s-5) 0 var(--s-2); }
 .platforms { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); gap: var(--s-3); }

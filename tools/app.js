@@ -253,6 +253,7 @@ form.addEventListener("submit", async (e) => {
   FIELDS.forEach((f) => { const v = form.elements[f].value.trim(); row[f] = v === "" ? null : v; });
   if (!row.name) { $("#client-err").textContent = "Cần nhập tên khách."; form.elements.name.setAttribute("aria-invalid", "true"); form.elements.name.focus(); return; }
   row.people = row.people ? parseInt(row.people, 10) : null;
+  if (row.people !== null && !(row.people >= 1 && row.people <= 20)) { $("#client-err").textContent = "Số người từ 1 đến 20."; form.elements.people.focus(); return; }
   const btn = $("#client-save"); btn.disabled = true;
   const q = editingId ? sb.from("clients").update(row).eq("id", editingId) : sb.from("clients").insert(row);
   const { error } = await q; btn.disabled = false;
@@ -408,7 +409,7 @@ function renderCost() {
   }).join("");
   $$("#cost-cols [data-k]").forEach((el) => el.addEventListener("change", () => {
     const h = houses[+el.dataset.i]; const k = el.dataset.k;
-    h[k] = ["name", "move"].includes(k) ? el.value : +el.value; saveHouses(); renderCost();
+    h[k] = ["name", "move"].includes(k) ? el.value : Math.max(0, +el.value || 0); saveHouses(); renderCost(); // bỏ số âm / chữ
     const again = $(`#cost-cols [data-i="${el.dataset.i}"][data-k="${k}"]`); if (again && k !== "name") again.focus();
   }));
   $$("#cost-cols [data-rm]").forEach((b) => b.addEventListener("click", () => { houses.splice(+b.dataset.rm, 1); saveHouses(); renderCost(); }));

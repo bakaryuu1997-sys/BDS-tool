@@ -27,7 +27,13 @@ export function renderGallery() {
   const p = current();
   $("#cg-grid").innerHTML = CARD_TEMPLATES.map((t) => `<li><button type="button" class="cg-item" data-t="${t.id}" aria-pressed="${t.id === cardTpl}">
       <span class="cg-thumb" data-thumb="${t.id}"></span><span class="cg-name">${esc(t.name)}</span><span class="cg-desc">${esc(t.desc)}</span></button></li>`).join("");
-  $("#cg-grid").querySelectorAll("[data-thumb]").forEach((el) => thumbCard(el, p, el.dataset.thumb, 0.2));
+  // Ảnh nhỏ vừa khung: trên điện thoại cột hẹp hơn 216px → thu nhỏ theo bề rộng thật, không đè lên thẻ bên cạnh
+  $("#cg-grid").querySelectorAll("[data-thumb]").forEach((el) => {
+    const b = el.parentElement, cs = getComputedStyle(b);
+    const avail = b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const w = (CARD_TEMPLATES.find((t) => t.id === el.dataset.thumb) || CARD_TEMPLATES[0]).w;
+    thumbCard(el, p, el.dataset.thumb, Math.min(0.2, avail > 0 ? avail / w : 0.2));
+  });
   drawCard($("#cg-card"), p, cardTpl);
   $("#cg-title").textContent = CARD_TEMPLATES.find((t) => t.id === cardTpl)?.name || "";
 }

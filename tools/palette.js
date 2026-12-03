@@ -1,5 +1,6 @@
 // Ctrl+K (⌘K): tìm nhanh khách, căn, thao tác. ↑ ↓ để chọn, Enter để mở, Esc để đóng.
 import { $, esc, state } from "./core.js";
+import { placeAlias } from "./content.js";
 
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
 let dlg, input, list, items = [], sel = 0, api = {};
@@ -16,7 +17,8 @@ function search(q) {
   const n = norm(q.trim());
   const acts = ACTIONS().filter((a) => !n || norm(a.label + " " + a.sub).includes(n));
   if (!n) return acts;
-  const props = (state.properties || []).filter((p) => norm([p.title, p.station, p.address, p.layout, p.notes].join(" ")).includes(n)).slice(0, 8)
+  const qa = placeAlias(q);
+  const props = (state.properties || []).filter((p) => { const h = norm([p.title, p.station, p.address, p.layout, p.notes].join(" ")); return h.includes(n) || qa.some((a) => h.includes(a)); }).slice(0, 8)
     .map((p) => ({ icon: "🏠", label: p.title, sub: [p.available ? "Còn trống" : "Đã thuê", p.station, p.rent && Math.round(p.rent / 1000) / 10 + " man", p.web_published && "🌐 web"].filter(Boolean).join(" · "), run: () => { api.goTab("props"); api.openProp(p.id); } }));
   const clients = (state.clients || []).filter((c) => norm([c.name, c.area, c.contact, c.note, c.notes].join(" ")).includes(n)).slice(0, 8)
     .map((c) => ({ icon: "👤", label: c.name || "(chưa có tên)", sub: [c.area, c.budget, c.contact].filter(Boolean).join(" · "), run: () => { api.goTab("clients"); api.openClient(c.id); } }));

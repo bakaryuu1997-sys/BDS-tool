@@ -80,3 +80,30 @@ Chưa làm (xếp theo ưu tiên):
 | D7 | Sitemap thêm bản ?lang=en / ?lang=ja, tự sinh khi thêm/ẩn căn | |
 | D8 | Dọn CSS khung chat bị khai báo 2 lần (styles.css) | Không ảnh hưởng hiển thị |
 Không làm: highlights tiếng Việt cho khách en/ja — nội dung đang là tiếng Việt, hiện cho khách nước ngoài sẽ sai ngôn ngữ.
+
+## E. Kiểm thử khắt khe BDS Tools (03/12)
+Cách thử: bản xem thử trên máy (`localhost:5531/?preview`, 1024px và điện thoại 375px, sáng/tối, nhập sai) + app thật trong Cốc Cốc (chỉ đọc, 92 căn, 164 nhóm, 0 khách) + gọi thẳng 5 Edge Function với dữ liệu sai. Không sửa/xoá dữ liệu thật.
+
+**Đã sửa ngay (đã lên app.baryuu.com):**
+| # | Lỗi | Tái hiện | Đã sửa |
+|---|---|---|---|
+| E1 | 🔴 Tab **Đăng** trên điện thoại bị cắt mất nửa phải (ô chọn căn, ảnh thẻ, nút) | Điện thoại 375px → tab Đăng: form rộng 581px, phần thừa bị ẩn, không cuộn được | Khung form co theo màn hình, ảnh thẻ cuộn trong khung |
+| E2 | 🔴 Tab **Ảnh thẻ** trên điện thoại: 6 ảnh mẫu đè lên nhau | 375px → Ảnh thẻ: ảnh nhỏ rộng 216px trong cột 168px | Ảnh nhỏ tự thu theo bề rộng cột |
+| E3 | 🟡 Form Nhà nhận **tiền nhà gõ theo man** (6.4 → lưu 6 円) và số âm | Thêm căn → Tiền nhà `6.4` → Lưu | Báo "gõ 64,000 chứ không phải 6.4 (man)"; chặn số âm |
+| E4 | 🟡 Bấm **Lưu** căn 2 lần liền → lần 2 báo lỗi trùng khoá | Bấm Lưu nhanh 2 lần khi mạng chậm | Khoá nút trong lúc lưu |
+| E5 | 🟡 Khách: số người âm / 0 vẫn lưu | Thêm khách → Số người `-3` | Chỉ nhận 1–20 |
+| E6 | 🟢 Chi phí: gõ số âm làm tổng sai | Chi phí → Tiền nhà `-50000` | Số âm / chữ tính là 0 |
+| E7 | 🟡 Tìm bằng chữ Latinh không ra căn (căn ghi tiếng Nhật) | Ctrl+K hoặc ô tìm tab Nhà → `saitama`, `shinjuku`, `osaka` → 0 kết quả | Tự đổi ~60 tên tỉnh/ga/quận phổ biến sang chữ Nhật (shinjuku → 新宿) |
+| E8 | 🟢 Bộ lọc Khu vực: 茨城県, 兵庫県, 京都府… không có tên Latinh | Tab Nhà → Khu vực | Thêm tên Ibaraki, Hyogo, Kyoto, Hiroshima, Gunma… |
+
+**Chưa sửa (đề xuất, xếp theo ưu tiên):**
+| # | Vấn đề | Tái hiện / ghi chú | Đề xuất |
+|---|---|---|---|
+| E9 | 🔴 **Hôm nay toàn số 0** vì 0 khách → trang đầu không giúp gì | Mở app thật | Đã thêm ô "Người đang tìm nhà trên Facebook" (mục F) để trang Hôm nay luôn có việc. Thêm: "Đăng nhóm hôm nay x/15", "Căn mới tự tìm được" |
+| E10 | 🟡 Mạng chậm: trong lúc tải, Hôm nay hiện "Không có." và Nhà hiện trống như thể không có dữ liệu | Throttle mạng → mở app | Hiện khung xám "Đang tải…" cho đến khi có dữ liệu |
+| E11 | 🟡 Tạo khách bằng tay vẫn nhiều bước | — | **Tự động:** skill trả lời tin nhắn + skill Tìm khách FB tự tạo thẻ khách (đã làm ở mục F) |
+| E12 | 🟢 `lead` lưu nguyên `payload` khách gửi, không giới hạn độ dài | POST body rất lớn (vẫn bị chặn origin + 5 lần/giờ) | Cắt payload ≤ 5 KB |
+| E13 | 🟢 `listing-import` chặn IP nội bộ theo tên máy, chưa chặn tên miền trỏ về IP nội bộ | Rủi ro thấp (chỉ chủ tài khoản gọi được) | Phân giải DNS rồi kiểm tra IP |
+| E14 | 🟢 Trang /p/ link sai: tiêu đề trống (chỉ dấu —) | `app.baryuu.com/p/0123456789` | Ghi "Không tìm thấy trang đề xuất" |
+
+Đã kiểm, không thấy lỗi: đổi 7 tab (không lỗi console), Ctrl+K, chế độ sáng/tối, dán tin nhắn tự điền khách, CSV, trang /p/ hết hạn, `proposal`/`listing-check`/`listing-import` từ chối slug sai, hành động lạ, chưa đăng nhập; `lead`/`ai-api` từ chối origin lạ / thiếu khoá.

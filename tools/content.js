@@ -327,3 +327,12 @@ export const COUNTRIES = [
 ];
 export const COUNTRY_NAME = Object.fromEntries(COUNTRIES);
 export const isJoined = (c) => !c.member_status || c.member_status === "joined";
+
+// Tìm bằng chữ Latinh ra căn ghi tiếng Nhật: "shinjuku" → 新宿, "saitama" → 埼玉 (ô tìm tab Nhà + Ctrl+K)
+const PLACE_JA = { tokyo: "東京", osaka: "大阪", saitama: "埼玉", chiba: "千葉", kanagawa: "神奈川", yokohama: "横浜", kawasaki: "川崎", nagoya: "名古屋", aichi: "愛知",
+  fukuoka: "福岡", kyoto: "京都", kobe: "神戸", hyogo: "兵庫", ibaraki: "茨城", gunma: "群馬", tochigi: "栃木", shizuoka: "静岡", hiroshima: "広島", sendai: "仙台", sapporo: "札幌",
+  shinjuku: "新宿", ikebukuro: "池袋", shibuya: "渋谷", ueno: "上野", akihabara: "秋葉原", shinagawa: "品川", nerima: "練馬", itabashi: "板橋", kita: "北区", adachi: "足立",
+  katsushika: "葛飾", edogawa: "江戸川", koto: "江東", sumida: "墨田", arakawa: "荒川", toshima: "豊島", nakano: "中野", suginami: "杉並", setagaya: "世田谷", ota: "大田",
+  meguro: "目黒", hachioji: "八王子", machida: "町田", kawaguchi: "川口", warabi: "蕨", omiya: "大宮", tokorozawa: "所沢", funabashi: "船橋", matsudo: "松戸", ichikawa: "市川",
+  kashiwa: "柏", sagamihara: "相模原", namba: "難波", umeda: "梅田", sakai: "堺", higashiosaka: "東大阪" };
+export const placeAlias = (q) => { const k = String(q || "").toLowerCase().replace(/[\s\-_.]/g, ""); return k.length >= 3 ? Object.entries(PLACE_JA).filter(([r]) => r.startsWith(k)).map(([, j]) => j) : []; };
