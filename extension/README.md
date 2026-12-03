@@ -11,7 +11,7 @@ Máy chủ lọc kỹ bằng quy tắc (`tools/leadrules.js`, **không dùng AI*
 
 - Bắt cả: bài người đăng tìm nhà; comment hỏi nhà dưới bài người khác ("còn phòng không", "ib em", "giá sao", "interested"…); comment "mình cũng đang tìm" dưới bài tìm nhà.
 - Bỏ: bài cho thuê / nhượng phòng / tìm người vào ở ghép phòng của họ, môi giới chào hàng, bán hàng, bài cũ hơn 14 ngày, comment của chính chủ bài.
-- Chỉ đọc: không nhắn tin, không bấm, không tự cuộn, không mở trang. Tab Facebook phải đang hiện trên màn hình.
+- Chỉ đọc: không nhắn tin, không bấm nút, không comment. Chỉ tự mở / cuộn / đóng tab nhóm khi chạy lịch "Tự đọc nhóm".
 
 ## Cài (1 lần)
 1. app.baryuu.com → **Kết nối AI** → tạo khoá tên "Tiện ích Facebook" → copy.
