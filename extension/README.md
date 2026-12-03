@@ -1,8 +1,10 @@
-# BDS Tìm khách (tiện ích Cốc Cốc / Chrome) — v1.3
+# BDS Tìm khách (tiện ích Cốc Cốc / Chrome) — v1.5
 
 **Tự đọc nhóm (không cần lướt):** mỗi 3 giờ (8:00–23:00), đọc trang chủ Facebook (cuộn 6 lần) rồi 4 nhóm lâu chưa đọc nhất (nhóm nhà trước) từ BDS Tools, mở từng nhóm trong tab nền (sắp "bài mới nhất"), cuộn chậm 3 lần, đọc xong tự đóng tab, nghỉ 8–16 giây rồi sang nhóm sau. Đổi giờ / số nhóm / tắt trong ô của tiện ích; nút "Đọc ngay".
 **Báo ngay:** có người mới → thông báo trên máy (bấm để mở tab Tìm khách), số đỏ trên biểu tượng, ô nhỏ góc dưới trang Facebook; app BDS Tools đang mở cũng hiện "🔔 X người tìm nhà mới".
 **Từ khoá:** BDS Tools → Tìm khách → "Từ khoá của bạn": thêm từ tìm nhà / từ hỏi dưới bài cho thuê (mặc định có "ib", "còn phòng không", "giá sao"…) / từ loại bỏ. Có hiệu lực ngay, không cần cài lại.
+**2 danh tính Facebook (1.5):** tiện ích tự biết Facebook đang dùng **trang cá nhân** hay **Trang Japan Home Support** (cookie `i_user`) và chỉ đọc / kiểm tra nhóm của danh tính đó (cột `channels.joined_as`: `me` / `page`). Muốn đọc cả 2 cùng lúc: tạo thêm 1 hồ sơ (profile) Cốc Cốc, đăng nhập Facebook rồi chuyển sang Trang, cài tiện ích ở đó với cùng khoá.
+**Kiểm tra đã vào nhóm (1.4):** nút trong ô tiện ích hoặc tab Đăng của BDS Tools → đọc trang "Nhóm của bạn", tự sửa trạng thái, mở từng nhóm nghi ngờ xem nút "Đã tham gia" (chỉ xem). Có chốt an toàn: khớp < 50% thì không sửa gì.
 Cập nhật tiện ích sau khi sửa code: `coccoc://extensions` → bấm ⟳ trên thẻ "BDS Tìm khách".
 
 

@@ -49,3 +49,23 @@ create policy "owner lead_rules all" on public.lead_rules for all to authenticat
 
 -- 04/12: tiện ích kiểm tra "đã vào nhóm thật chưa" (H6) → lưu kết quả lần gần nhất
 alter table public.lead_rules add column if not exists groups_check jsonb;
+
+-- 04/12: Facebook có 2 danh tính (trang cá nhân 'me' / Trang 'page'); tiện ích đọc & kiểm tra theo danh tính đang mở
+alter table public.channels add column if not exists joined_as text[] not null default '{}';
+create or replace function public.fb_set_joined(p_user uuid, p_ids uuid[], p_who text, p_status text)
+returns int language sql security invoker set search_path = public as $$
+  with u as (
+    update public.channels c set
+      joined_as = case when p_status = 'joined'
+                       then (select coalesce(array_agg(distinct x), '{}') from unnest(c.joined_as || array[p_who]) x)
+                       else array_remove(c.joined_as, p_who) end,
+      member_status = case when p_status = 'joined' then 'joined'
+                           when cardinality(array_remove(c.joined_as, p_who)) > 0 then 'joined'
+                           else p_status end
+    where c.user_id = p_user and c.id = any(p_ids)
+      and p_who in ('me', 'page') and p_status in ('joined', 'pending', 'none')
+    returning 1)
+  select count(*)::int from u
+$$;
+revoke all on function public.fb_set_joined(uuid, uuid[], text, text) from public, anon, authenticated;
+grant execute on function public.fb_set_joined(uuid, uuid[], text, text) to service_role;

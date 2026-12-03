@@ -24,6 +24,7 @@ async function call(body) {
   return j;
 }
 
+const WHO_NAME = { me: "trang cá nhân", page: "Trang Japan Home Support" };
 /* ─── 1. Gửi bài/comment đi lọc ─── */
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "items" && Array.isArray(m.items)) { buf.push(...m.items.map((x) => ({ ...x, _tab: sender.tab?.id }))); keepBuf(); clearTimeout(t); t = setTimeout(flush, 1500); }
@@ -32,6 +33,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "tour-done" && sender.tab?.id) tourDone.get(sender.tab.id)?.(m);
   if (m?.type === "tour-now") { runTour(true); reply({ ok: true }); }
   if (m?.type === "check-groups") { checkGroups(); reply({ ok: true }); }
+  if (m?.type === "who" && (m.who === "me" || m.who === "page")) chrome.storage.local.set({ fbWho: m.who, fbWhoAt: Date.now() });
   if (m?.type === "seen") { chrome.storage.local.get(["statDay", "seenToday"]).then((s) => chrome.storage.local.set({ statDay: s.statDay === today() ? s.statDay : today(), seenToday: (s.statDay === today() ? s.seenToday || 0 : 0) + (m.n || 0) })); }
 });
 async function flush() {
@@ -94,10 +96,19 @@ async function runTour(force = false) {
   await chrome.storage.local.set({ touring: Date.now(), lastTour: Date.now(), tourStatus: "Đang đọc nhóm…" });
   let read = 0, groups = [];
   try {
-    groups = (await call({ op: "plan", n: s.tourGroups || 4 })).groups || [];
-    // Trang chủ Facebook trước: gom bài mới của mọi nhóm bạn đã vào (thử thật 04/12: 1 màn hình ra 5 người tìm nhà)
-    if (s.tourHome !== false) groups.unshift({ name: "Trang chủ Facebook", url: "https://www.facebook.com/", home: true });
-    for (const g of groups) {
+    // Trang chủ Facebook trước: gom bài mới của mọi nhóm bạn đã vào (thử thật 04/12: 1 màn hình ra 5 người tìm nhà).
+    // Mở trang chủ cũng cho biết Facebook đang ở danh tính nào → xin danh sách nhóm của đúng danh tính đó.
+    const home = { name: "Trang chủ Facebook", url: "https://www.facebook.com/", home: true };
+    let planned = false;
+    groups = s.tourHome !== false ? [home] : [];
+    const plan = async () => {
+      planned = true;
+      const { fbWho = "me" } = await chrome.storage.local.get("fbWho");
+      groups.push(...((await call({ op: "plan", n: s.tourGroups || 4, who: fbWho })).groups || []));
+    };
+    if (!groups.length) await plan();
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i];
       const url = g.home ? g.url : g.url.replace(/\/+$/, "") + "/?sorting_setting=CHRONOLOGICAL";
       const tab = await chrome.tabs.create({ url, active: false });
       tourTabs.add(tab.id);
@@ -107,9 +118,11 @@ async function runTour(force = false) {
       await sleep(2500); await flush();
       chrome.tabs.remove(tab.id).catch(() => {});
       read++;
+      if (!planned) await plan();
       await sleep(8000 + Math.random() * 8000); // nghỉ như người thật giữa 2 nhóm
     }
-    await chrome.storage.local.set({ tourStatus: `Lượt gần nhất ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: đọc ${read} nhóm (${groups.map((g) => g.name).join(", ").slice(0, 120)})` });
+    const { fbWho: w = "me" } = await chrome.storage.local.get("fbWho");
+    await chrome.storage.local.set({ tourStatus: `Lượt gần nhất (${WHO_NAME[w]}) ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: đọc ${read} nhóm (${groups.map((g) => g.name).join(", ").slice(0, 120)})` });
   } catch (e) {
     await chrome.storage.local.set({ tourStatus: "Lượt đọc nhóm lỗi: " + (e.message || e) });
   }
@@ -154,7 +167,7 @@ async function readJoined() {
     m = grab(); if (m.size === last) same++; else { same = 0; last = m.size; }
   }
   const total = +((document.body.innerText.match(/(?:đã tham gia|groups you've joined|joined)\s*\((\d+)\)/i) || [])[1] || 0);
-  return { groups: [...m].map(([slug, name]) => ({ slug, name })), total };
+  return { groups: [...m].map(([slug, name]) => ({ slug, name })), total, who: /(^|;s*)i_user=/.test(document.cookie) ? "page" : "me" };
 }
 // Chạy trong trang một nhóm: đã vào / chờ duyệt / chưa vào (chỉ xem nút, không bấm)
 async function groupState() {
@@ -185,8 +198,11 @@ async function checkGroups() {
   try {
     const r = await inTab("https://www.facebook.com/groups/joins/?nav_source=tab", readJoined);
     if (!r || r.error || !r.groups) throw new Error(r?.error || "Không đọc được trang Nhóm của bạn");
-    const m = await call({ op: "groups_match", joined: r.groups });
-    const res = { facebook: r.groups.length, facebook_total: r.total || null, matched: m.matched, fixed_in: m.fixed_in || [], not_joined: [], pending: [], unknown: [], extra: m.extra || [] };
+    const who = r.who === "page" ? "page" : "me";
+    await chrome.storage.local.set({ fbWho: who, fbWhoAt: Date.now() });
+    tellApp({ phase: "who", who });
+    const m = await call({ op: "groups_match", who, joined: r.groups });
+    const res = { who, facebook: r.groups.length, facebook_total: r.total || null, matched: m.matched, fixed_in: m.fixed_in || [], not_joined: [], pending: [], unknown: [], extra: m.extra || [] };
     const updates = [], list = (m.check || []).filter((g) => /^https:\/\/(www|web)\.facebook\.com\/groups\/[A-Za-z0-9._-]+/.test(g.url || ""));
     for (const [i, g] of list.entries()) {
       await status(`Đang xem nhóm ${i + 1}/${list.length}: ${g.name}`); tellApp({ phase: "progress", i: i + 1, n: list.length, name: g.name });
@@ -195,8 +211,8 @@ async function checkGroups() {
       else if (st !== "joined") res.unknown.push(g.name);
       await sleep(3000 + Math.random() * 3000); // chậm như người thật
     }
-    await call({ op: "groups_set", updates, summary: res });
-    const msg = `Kiểm tra xong: Facebook ${res.facebook} nhóm · ${res.fixed_in.length} nhóm sửa thành "Đã vào" · ${res.not_joined.length} nhóm chưa vào thật${res.pending.length ? ` · ${res.pending.length} chờ duyệt` : ""}`;
+    await call({ op: "groups_set", who, updates, summary: res });
+    const msg = `Kiểm tra xong (${WHO_NAME[who]}): Facebook ${res.facebook} nhóm · ${res.fixed_in.length} nhóm sửa thành "Đã vào" · ${res.not_joined.length} nhóm chưa vào thật${res.pending.length ? ` · ${res.pending.length} chờ duyệt` : ""}`;
     await chrome.storage.local.set({ checkStatus: msg });
     chrome.notifications.create("groups-" + Date.now(), { type: "basic", iconUrl: "icon.png", title: "🔎 Đã kiểm tra nhóm Facebook", message: msg + (res.not_joined.length ? "\nChưa vào: " + res.not_joined.slice(0, 4).join(", ") : ""), contextMessage: "Bấm để mở BDS Tools" });
     tellApp({ phase: "done", ...res });

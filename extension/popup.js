@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 async function render() {
-  const s = await chrome.storage.local.get(["enabled", "key", "statDay", "newToday", "sentToday", "seenToday", "recent", "lastError", "tour", "tourEvery", "tourGroups", "tourStatus", "lastTour", "checkStatus"]);
+  const s = await chrome.storage.local.get(["enabled", "key", "statDay", "newToday", "sentToday", "seenToday", "recent", "lastError", "tour", "tourEvery", "tourGroups", "tourStatus", "lastTour", "checkStatus", "fbWho"]);
   const same = s.statDay === today();
   $("#on").checked = s.enabled !== false;
   $("#tour").checked = s.tour !== false;
@@ -18,6 +18,7 @@ async function render() {
   const next = s.lastTour ? new Date(s.lastTour + (s.tourEvery || 3) * 3600e3).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : "trong 20 phút";
   $("#tour-status").textContent = (s.tourStatus || "Chưa chạy lượt nào.") + (s.tour !== false ? ` · Lượt sau khoảng ${next}` : "");
   if (s.checkStatus) $("#check-status").textContent = s.checkStatus;
+  if (s.fbWho) $("#who").textContent = `Facebook đang dùng: ${s.fbWho === "page" ? "Trang Japan Home Support → đọc các nhóm Trang đã vào" : "trang cá nhân → đọc các nhóm trang cá nhân đã vào"}. Đổi danh tính trên Facebook thì lượt sau tự đổi theo.`;
   $("#err").textContent = s.lastError || (s.key ? "" : "Chưa có khoá: dán khoá bên dưới.");
   $("#key").placeholder = s.key ? "Đã lưu khoá …" + s.key.slice(-4) : "bds_…";
 }

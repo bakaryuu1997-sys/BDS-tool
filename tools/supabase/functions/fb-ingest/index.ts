@@ -34,14 +34,19 @@ Deno.serve(async (req) => {
     msg: ['[data-ad-preview="message"]', '[data-ad-comet-preview="message"]', '[data-ad-rendering-role="story_message"]'],
   } });
   const { data: rules } = await sb.from("lead_rules").select("*").eq("user_id", uid).maybeSingle();
+  // Facebook có 2 danh tính trên cùng trình duyệt: trang cá nhân ("me") và Trang Japan Home Support ("page").
+  // Tiện ích báo danh tính đang mở (cookie i_user) → chỉ đọc / kiểm tra nhóm danh tính đó đã vào. joined_as rỗng = chưa rõ, coi như "me".
+  const who = b.who === "page" ? "page" : "me";
+  const joinedBy = (c: { joined_as?: string[] | null; member_status?: string | null }) =>
+    (c.joined_as || []).includes(who) || (who === "me" && !(c.joined_as || []).length && (!c.member_status || c.member_status === "joined"));
 
   // Lịch tự đọc nhóm của tiện ích: trả N nhóm Facebook (nhóm nhà trước, lâu chưa đọc nhất) và ghi lại giờ đọc
   if (b.op === "plan") {
     const enabled = rules ? rules.tour_enabled : true, n = Math.min(Math.max(Number(b.n) || rules?.tour_groups || 4, 1), 10);
     if (!enabled) return json({ ok: true, enabled: false, groups: [] });
-    const { data: ch } = await sb.from("channels").select("id,name,url,category,member_status,fb_scanned_at,pinned").eq("user_id", uid).eq("kind", "fb_group").not("url", "is", null);
+    const { data: ch } = await sb.from("channels").select("id,name,url,category,member_status,joined_as,fb_scanned_at,pinned").eq("user_id", uid).eq("kind", "fb_group").not("url", "is", null);
     const rentFirst = (g: { category?: string }) => (g.category === "rent" ? 0 : 1); // nhóm nhà (rent) đọc trước
-    const list = (ch || []).filter((c) => !c.member_status || c.member_status === "joined")
+    const list = (ch || []).filter(joinedBy)
       .sort((g1, g2) => rentFirst(g1) - rentFirst(g2) || String(g1.fb_scanned_at || "").localeCompare(String(g2.fb_scanned_at || "")) || Number(!!g2.pinned) - Number(!!g1.pinned))
       .slice(0, n);
     if (list.length) await sb.from("channels").update({ fb_scanned_at: new Date().toISOString() }).in("id", list.map((c) => c.id));
@@ -58,30 +63,33 @@ Deno.serve(async (req) => {
       .filter((g) => ID.test(g.slug));
     if (joined.length < 5) return json({ ok: false, error: "Đọc được quá ít nhóm từ trang Nhóm của bạn (trang chưa tải xong hoặc Facebook chưa đăng nhập)" }, 400);
     const set = new Set(joined.map((g) => g.slug));
-    const { data: ch } = await sb.from("channels").select("id,name,url,member_status").eq("user_id", uid).eq("kind", "fb_group").not("url", "is", null);
+    const { data: ch } = await sb.from("channels").select("id,name,url,member_status,joined_as").eq("user_id", uid).eq("kind", "fb_group").not("url", "is", null);
     const mine = (ch || []).filter((c) => slugOf(c.url));
-    // Chốt an toàn: Facebook đang dùng tên Trang (Page) thì "Nhóm của bạn" là nhóm của Trang (04/12: 36 so với 157) → không sửa gì
-    const joinedDb = mine.filter((c) => !c.member_status || c.member_status === "joined"), seen = joinedDb.filter((c) => set.has(slugOf(c.url))).length;
+    const label = who === "page" ? "Trang Japan Home Support" : "trang cá nhân";
+    // Chốt an toàn: danh sách Facebook gửi lên khớp chưa tới một nửa số nhóm danh tính này đã vào → đọc sai / chưa tải xong → không sửa gì
+    const joinedDb = mine.filter(joinedBy), seen = joinedDb.filter((c) => set.has(slugOf(c.url))).length;
     if (joinedDb.length >= 20 && seen < joinedDb.length * 0.5)
-      return json({ ok: false, error: `Facebook chỉ thấy ${seen}/${joinedDb.length} nhóm bạn ghi "Đã vào" → có thể Cốc Cốc đang dùng Facebook dưới tên Trang (Japan Home Support). Bấm ảnh đại diện góc phải → chuyển về trang cá nhân rồi kiểm tra lại. Chưa sửa gì.` }, 409);
-    const fixIn =mine.filter((c) => set.has(slugOf(c.url)) && c.member_status !== "joined");
-    if (fixIn.length) await sb.from("channels").update({ member_status: "joined" }).eq("user_id", uid).in("id", fixIn.map((c) => c.id));
-    const check = mine.filter((c) => !set.has(slugOf(c.url)) && (!c.member_status || c.member_status === "joined")).map((c) => ({ id: c.id, name: c.name, url: c.url }));
+      return json({ ok: false, error: `Facebook (${label}) chỉ thấy ${seen}/${joinedDb.length} nhóm mà ${label} đã vào → trang chưa tải hết hoặc đang dùng nhầm danh tính. Chưa sửa gì, thử lại sau.` }, 409);
+    const fixIn = mine.filter((c) => set.has(slugOf(c.url)) && !(c.joined_as || []).includes(who));
+    if (fixIn.length) await sb.rpc("fb_set_joined", { p_user: uid, p_ids: fixIn.map((c) => c.id), p_who: who, p_status: "joined" });
+    const check = joinedDb.filter((c) => !set.has(slugOf(c.url))).map((c) => ({ id: c.id, name: c.name, url: c.url }));
     const known = new Set(mine.map((c) => slugOf(c.url)));
     const HOUSE = /nhà|thuê|phòng|ở ghép|ktx|house|apartment|rent|room|share|housing|accommodation|不動産|賃貸|部屋/i;
     const extra = joined.filter((g) => !known.has(g.slug) && HOUSE.test(g.name)).slice(0, 30);
-    return json({ ok: true, facebook: joined.length, matched: mine.length - check.length, fixed_in: fixIn.map((c) => c.name), check: check.slice(0, 60), extra });
+    return json({ ok: true, who, facebook: joined.length, matched: joinedDb.length - check.length, fixed_in: fixIn.map((c) => c.name), check: check.slice(0, 60), extra });
   }
   if (b.op === "groups_set") {
-    const STATUS = ["joined", "pending", "none", "questions"];
     const ups = (Array.isArray(b.updates) ? b.updates : []).slice(0, 200) as { id?: unknown; status?: unknown }[];
     let n = 0;
-    for (const st of STATUS) {
+    for (const st of ["joined", "pending", "none"]) {
       const ids = ups.filter((u) => u?.status === st && typeof u.id === "string" && /^[0-9a-f-]{36}$/.test(u.id)).map((u) => u.id as string);
-      if (ids.length) { await sb.from("channels").update({ member_status: st }).eq("user_id", uid).in("id", ids); n += ids.length; }
+      if (ids.length) { const { data } = await sb.rpc("fb_set_joined", { p_user: uid, p_ids: ids, p_who: who, p_status: st }); n += Number(data) || 0; }
     }
-    if (b.summary && typeof b.summary === "object" && JSON.stringify(b.summary).length < 20000)
-      await sb.from("lead_rules").upsert({ user_id: uid, groups_check: { ...(b.summary as Record<string, unknown>), at: new Date().toISOString() } });
+    // Kết quả lần gần nhất, tách theo danh tính: { me: {...}, page: {...} }
+    if (b.summary && typeof b.summary === "object" && JSON.stringify(b.summary).length < 20000) {
+      const prev = rules?.groups_check && typeof rules.groups_check === "object" && !("facebook" in rules.groups_check) ? rules.groups_check : {};
+      await sb.from("lead_rules").upsert({ user_id: uid, groups_check: { ...prev, [who]: { ...(b.summary as Record<string, unknown>), who, at: new Date().toISOString() } } });
+    }
     return json({ ok: true, updated: n });
   }
   const kw = { seek: keywords(rules?.seek), offer: keywords(rules?.offer), ask: keywords(rules?.ask ?? "ib, inbox, còn phòng không, giá sao, bao nhiêu, quan tâm, interested") };

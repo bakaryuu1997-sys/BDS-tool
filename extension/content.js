@@ -21,6 +21,8 @@
     boxes: ['[role="feed"] > *', '[role="main"] [aria-posinset]', "[aria-posinset]"],
     msg: ['[data-ad-preview="message"]', '[data-ad-comet-preview="message"]', '[data-ad-rendering-role="story_message"]'],
   };
+  // Facebook đang dùng danh tính nào: có cookie i_user = đang dùng tên Trang (Page), không có = trang cá nhân
+  chrome.runtime.sendMessage({ type: "who", who: /(^|;\s*)i_user=/.test(document.cookie) ? "page" : "me" }).catch(() => {});
   chrome.runtime.sendMessage({ type: "config" }).then((c) => { if (c?.boxes?.length) SEL = { ...SEL, ...c }; }).catch(() => {});
   // Nhớ bài/comment đã gửi 24 giờ (tắt mở tab, lịch chạy lại không gửi trùng)
   const sent = new Map();

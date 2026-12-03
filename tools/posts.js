@@ -79,38 +79,47 @@ export async function loadPosts() {
 
 /* ─── H6: kiểm tra "đã vào nhóm thật chưa" bằng tiện ích BDS Tìm khách (cầu nối bridge.js) ───
    04/12 phát hiện 35 nhóm ghi "Đã vào" nhưng Facebook chưa vào → tiện ích không bao giờ đọc được các nhóm đó. */
-let lastCheck = null, extVer = "", checkLive = "";
-const verOk = (v) => { const [a, b] = String(v).split(".").map(Number); return a > 1 || (a === 1 && b >= 4); };
+let lastCheck = null, extVer = "", checkLive = "", checkWho = "";
+// Facebook có 2 danh tính: trang cá nhân ("me") và Trang Japan Home Support ("page"); tiện ích 1.5 tự nhận danh tính đang mở
+const WHO_NAME = { me: "Trang cá nhân", page: "Trang Japan Home Support" };
+const verOk = (v) => { const [a, b] = String(v).split(".").map(Number); return a > 1 || (a === 1 && b >= 5); };
 const looksEn = (s) => !/[^\x00-\x7F]/.test(String(s).replace(/[・|｜\-–—·•()（）]/g, ""));
+const checksOf = (c) => (!c ? [] : "facebook" in c ? [["me", c]] : ["me", "page"].filter((w) => c[w]).map((w) => [w, c[w]]));
 function renderVerify() {
   const box = $("#ch-verify-st"); if (!box) return;
-  if (checkLive) { box.innerHTML = `<span class="spin" aria-hidden="true"></span> ${esc(checkLive)}`; return; }
-  const c = lastCheck;
-  if (!c) { box.innerHTML = `<span class="muted">Chưa kiểm tra lần nào. Bấm "🔎 Kiểm tra đã vào nhóm": tiện ích đọc trang <i>Nhóm của bạn</i> trên Facebook (tab nền, ~1–5 phút) và tự sửa trạng thái từng nhóm.</span>`; return; }
-  const d = c.at ? new Date(c.at) : null, p2 = (n) => String(n).padStart(2, "0");
-  const when = d ? `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}` : "";
+  if (checkLive) { box.innerHTML = `<span class="spin" aria-hidden="true"></span> ${checkWho ? `<b>${esc(WHO_NAME[checkWho])}:</b> ` : ""}${esc(checkLive)}`; return; }
+  const all = checksOf(lastCheck);
+  if (!all.length) { box.innerHTML = `<span class="muted">Chưa kiểm tra lần nào. Bấm "🔎 Kiểm tra đã vào nhóm": tiện ích đọc trang <i>Nhóm của bạn</i> trên Facebook (tab nền, ~1–5 phút), tự nhận Facebook đang ở trang cá nhân hay Trang, và sửa trạng thái nhóm của danh tính đó.</span>`; return; }
+  const p2 = (n) => String(n).padStart(2, "0");
   const list = (a) => a.slice(0, 8).map(esc).join(", ") + (a.length > 8 ? ` … +${a.length - 8}` : "");
-  const nj = c.not_joined || [], pd = c.pending || [], fx = c.fixed_in || [], uk = c.unknown || [], ex = (c.extra || []).filter((g) => !channels.some((x) => String(x.url || "").toLowerCase().includes("/groups/" + String(g.slug).toLowerCase())));
-  box.innerHTML = `<p><b>Kiểm tra lần cuối ${esc(when)}:</b> Facebook ${c.facebook || 0} nhóm · ${c.matched || 0} nhóm trong danh sách đã vào thật</p>
+  const extras = [];
+  box.innerHTML = all.map(([who, c]) => {
+    const d = c.at ? new Date(c.at) : null, when = d ? `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}` : "";
+    const nj = c.not_joined || [], pd = c.pending || [], fx = c.fixed_in || [], uk = c.unknown || [];
+    const ex = (c.extra || []).filter((g) => !channels.some((x) => String(x.url || "").toLowerCase().includes("/groups/" + String(g.slug).toLowerCase())));
+    const base = extras.length; ex.forEach((g) => extras.push({ ...g, who }));
+    return `<div class="chv-who"><p><b>${esc(WHO_NAME[who])} · kiểm tra ${esc(when)}:</b> Facebook ${c.facebook || 0} nhóm · ${c.matched || 0} nhóm trong danh sách đã vào thật</p>
     ${fx.length ? `<p class="ok">✓ Sửa thành "Đã vào": ${list(fx)}</p>` : ""}
-    ${nj.length ? `<p class="warn">✗ <b>${nj.length} nhóm chưa vào thật</b> (đã đổi thành "Chưa tham gia", tiện ích không đọc): ${list(nj)} <button type="button" class="link-btn" data-vshow>Xem các nhóm này</button></p>` : `<p class="ok">✓ Không có nhóm nào ghi nhầm "Đã vào".</p>`}
+    ${nj.length ? `<p class="warn">✗ <b>${nj.length} nhóm ${esc(WHO_NAME[who])} chưa vào</b>: ${list(nj)} <button type="button" class="link-btn" data-vshow>Xem các nhóm chưa vào</button></p>` : `<p class="ok">✓ Không có nhóm nào ghi nhầm "Đã vào".</p>`}
     ${pd.length ? `<p>⏳ Chờ duyệt: ${list(pd)}</p>` : ""}
     ${uk.length ? `<p class="muted">? Không xem được (nhóm bị xoá / đổi link): ${list(uk)}</p>` : ""}
-    ${ex.length ? `<p>Nhóm nhà bạn đã vào nhưng chưa có trong danh sách: ${ex.slice(0, 12).map((g, i) => `<button type="button" class="chip-add" data-vadd="${i}" title="Thêm vào danh sách nhóm">＋ ${esc(g.name)}</button>`).join(" ")}</p>` : ""}`;
-  box.querySelector("[data-vshow]")?.addEventListener("click", () => $('#ch-filter [data-f="notjoined"]')?.click());
+    ${ex.length ? `<p>Nhóm nhà đã vào nhưng chưa có trong danh sách: ${ex.slice(0, 12).map((g, i) => `<button type="button" class="chip-add" data-vadd="${base + i}" title="Thêm vào danh sách nhóm">＋ ${esc(g.name)}</button>`).join(" ")}</p>` : ""}</div>`;
+  }).join("");
+  box.querySelectorAll("[data-vshow]").forEach((b) => b.addEventListener("click", () => $('#ch-filter [data-f="notjoined"]')?.click()));
   box.querySelectorAll("[data-vadd]").forEach((b) => b.addEventListener("click", async () => {
-    const g = ex[+b.dataset.vadd], en = looksEn(g.name);
+    const g = extras[+b.dataset.vadd], en = looksEn(g.name);
     b.disabled = true;
-    const { error } = await sb.from("channels").insert({ name: g.name, url: `https://www.facebook.com/groups/${g.slug}/`, kind: "fb_group", category: en ? "intl" : "rent", lang: en ? "en" : "vi", country: en ? "intl" : "vn", member_status: "joined", sort: channels.length });
+    const { error } = await sb.from("channels").insert({ name: g.name, url: `https://www.facebook.com/groups/${g.slug}/`, kind: "fb_group", category: en ? "intl" : "rent", lang: en ? "en" : "vi", country: en ? "intl" : "vn", member_status: "joined", joined_as: [g.who], sort: channels.length });
     if (error) { toast(error.message); b.disabled = false; return; }
     toast(`Đã thêm "${g.name}". Tiện ích sẽ đọc nhóm này ở lượt sau.`); loadPosts();
   }));
 }
 function onCheckEvent(d) {
-  if (d.phase === "start") checkLive = "Đang đọc trang Nhóm của bạn trên Facebook (tab nền)…";
+  if (d.phase === "start") { checkWho = ""; checkLive = "Đang đọc trang Nhóm của bạn trên Facebook (tab nền)…"; }
+  else if (d.phase === "who") checkWho = d.who === "page" ? "page" : "me";
   else if (d.phase === "progress") checkLive = `Đang xem từng nhóm ghi "Đã vào" mà không thấy trong Facebook: ${d.i}/${d.n} · ${d.name || ""}`;
   else if (d.phase === "error") { checkLive = ""; toast(d.error || "Kiểm tra nhóm lỗi"); $("#ch-verify").disabled = false; }
-  else if (d.phase === "done") { checkLive = ""; $("#ch-verify").disabled = false; toast(`Kiểm tra xong: ${(d.not_joined || []).length} nhóm chưa vào thật, ${(d.fixed_in || []).length} nhóm sửa thành "Đã vào".`); loadPosts(); return; }
+  else if (d.phase === "done") { checkLive = ""; $("#ch-verify").disabled = false; toast(`Kiểm tra xong (${WHO_NAME[d.who] || "Facebook"}): ${(d.not_joined || []).length} nhóm chưa vào, ${(d.fixed_in || []).length} nhóm sửa thành "Đã vào".`); loadPosts(); return; }
   renderVerify();
 }
 function initVerify() {
@@ -122,7 +131,7 @@ function initVerify() {
   window.postMessage({ bdsApp: "ping" }, location.origin);
   $("#ch-verify").addEventListener("click", (e) => {
     if (!extVer) { toast('Cần tiện ích "BDS Tìm khách" trên Cốc Cốc (mở app này trong Cốc Cốc). Nếu đã cài: coccoc://extensions → bấm ⟳ rồi tải lại trang.'); return; }
-    if (!verOk(extVer)) { toast(`Tiện ích đang bản ${extVer}, cần 1.4: coccoc://extensions → bấm ⟳ trên "BDS Tìm khách" rồi tải lại trang.`); return; }
+    if (!verOk(extVer)) { toast(`Tiện ích đang bản ${extVer}, cần 1.5: coccoc://extensions → bấm ⟳ trên "BDS Tìm khách" rồi tải lại trang.`); return; }
     const btn = e.currentTarget; btn.disabled = true;
     setTimeout(() => { if (btn.disabled) { btn.disabled = false; checkLive = ""; renderVerify(); } }, 20 * 60e3); // tiện ích bị tắt giữa chừng
     window.postMessage({ bdsApp: "check-groups" }, location.origin);
@@ -229,7 +238,7 @@ export function renderPosts() {
     return `<li class="${done ? "done" : ""}${c.pinned ? " pinned" : ""}">
       <span class="ch-score${sc >= 60 ? " hi" : sc >= 35 ? " mid" : ""}" title="Điểm tương tác (0–100)">${sc || "–"}</span>
       <div class="ch-main"><b>${esc(c.name)}</b>
-        <span class="ch-tags">${isJoined(c) ? "" : `<span class="badge q">${MEMBER[c.member_status] || "Chưa tham gia"}</span>`}<span class="badge">${CAT_NAME[chCat(c)]}</span>${countryOf(c) !== "vn" ? `<span class="badge">${esc(COUNTRY_NAME[countryOf(c)] || countryOf(c))}</span>` : ""}${c.lang === "en" ? '<span class="badge o-src">Bài tiếng Anh</span>' : ""}${c.kind === "zalo_group" ? '<span class="badge">Zalo</span>' : ""}${easyPost(c) ? '<span class="badge ok">Dễ đăng</span>' : ""}${c.rules_limit_ads ? '<span class="badge warn">Luật hạn chế quảng cáo</span>' : ""}${c.pinned ? '<span class="badge pin">★ Ưu tiên</span>' : ""}${nLead ? `<span class="badge lead" title="Số khách đã điền form trên web từ link đăng ở nhóm này">${nLead} khách</span>` : ""}</span>
+        <span class="ch-tags">${isJoined(c) ? "" : `<span class="badge q">${MEMBER[c.member_status] || "Chưa tham gia"}</span>`}${(c.joined_as || []).includes("page") ? `<span class="badge" title="Đăng / đọc nhóm này bằng danh tính đã vào">${(c.joined_as || []).includes("me") ? "Cá nhân + Trang" : "Trang JHS"}</span>` : ""}<span class="badge">${CAT_NAME[chCat(c)]}</span>${countryOf(c) !== "vn" ? `<span class="badge">${esc(COUNTRY_NAME[countryOf(c)] || countryOf(c))}</span>` : ""}${c.lang === "en" ? '<span class="badge o-src">Bài tiếng Anh</span>' : ""}${c.kind === "zalo_group" ? '<span class="badge">Zalo</span>' : ""}${easyPost(c) ? '<span class="badge ok">Dễ đăng</span>' : ""}${c.rules_limit_ads ? '<span class="badge warn">Luật hạn chế quảng cáo</span>' : ""}${c.pinned ? '<span class="badge pin">★ Ưu tiên</span>' : ""}${nLead ? `<span class="badge lead" title="Số khách đã điền form trên web từ link đăng ở nhóm này">${nLead} khách</span>` : ""}</span>
         <span class="mini-sub">${stats ? stats + " · " : ""}${last ? "Đăng gần nhất " + fmtDate(last.created_at) : "Chưa đăng lần nào"}${c.note ? " · " + esc(c.note) : ""}</span></div>
       <div class="row-actions">
         ${isJoined(c) ? `<button class="btn btn-primary sm" type="button" data-cgo="${i}">Copy &amp; mở nhóm</button>` : `<a class="btn btn-primary sm" href="${esc(c.url || "#")}" target="_blank" rel="noopener">Mở nhóm để vào</a><button class="btn btn-ghost sm" type="button" data-cjoin="${i}" title="Đã được duyệt vào nhóm">✓ Đã vào</button>`}

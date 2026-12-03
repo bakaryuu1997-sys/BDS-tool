@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BDS Tìm khách (Facebook)",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Tự đọc các nhóm Facebook theo lịch (và khi bạn lướt), lọc bài / comment của người đang tìm nhà, đưa vào BDS Tools và báo ngay. Kiểm tra đã vào nhóm thật chưa. Chỉ đọc, không nhắn tin, không bấm gì.",
   "permissions": ["storage", "alarms", "notifications", "scripting", "tabs"],
   "host_permissions": ["https://www.facebook.com/*", "https://web.facebook.com/*", "https://tuonjcaakedziblemgas.supabase.co/*", "https://app.baryuu.com/*"],
