@@ -10,7 +10,8 @@ const manS = (y) => (Math.round(y / 1000) / 10).toLocaleString("vi-VN");
 export function suggestFor(l) {
   const c = { need: LEAD_TO_NEED[l.kind] || "rent", area: l.area, budget: l.budget, people: l.people };
   return (state.properties || []).filter((p) => p.available && !isStale(p))
-    .map((p) => ({ p, m: matchScore(c, p) })).filter((x) => x.m && x.m.score >= 3)
+    .map((p) => ({ p, m: matchScore(c, p) }))
+    .filter((x) => x.m && x.m.score >= 3 && (!l.area || x.m.reasons.includes("Đúng khu vực"))) // đã ghi khu → chỉ căn đúng khu
     .sort((a, b) => b.m.score - a.m.score || (+a.p.rent || 0) - (+b.p.rent || 0)).slice(0, 3);
 }
 const propLine = (p, lang = "vi") => {
@@ -45,6 +46,10 @@ const p2 = (n) => String(n).padStart(2, "0");
 const at = (t) => { const d = new Date(t); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 const when = (l) => l.posted_at || l.found_at;
 
+const HOT_H = 3;
+export const isHot = (l) => l.status === "new" && Date.now() - new Date(when(l)) < HOT_H * 3600e3 && suggestFor(l).length > 0;
+// Thứ tự: 🔥 comment bài của Long → 🔥 Nóng (mới đăng + có căn hợp) → mới nhất
+const rank = (a, b) => (b.via === "own") - (a.via === "own") || isHot(b) - isHot(a) || String(when(b)).localeCompare(String(when(a)));
 export const newLeads = () => leads.filter((l) => l.status === "new");
 
 export async function loadLeads() {
@@ -81,7 +86,7 @@ export function renderLeads() {
   const q = $("#lq").value.trim().toLowerCase();
   const list = leads.filter((l) => (statusF === "all" || l.status === statusF) && (kindF === "all" || l.kind === kindF)
     && (!q || [l.name, l.area, l.budget, l.content, l.group_name, l.need, l.notes].some((v) => String(v || "").toLowerCase().includes(q))))
-    .sort((a, b) => (b.via === "own") - (a.via === "own") || String(when(b)).localeCompare(String(when(a)))); // comment dưới bài của Long lên đầu
+    .sort(rank); // 🔥 bài của Long → 🔥 Nóng → mới nhất
   const last = leads.reduce((m, l) => (l.found_at > m ? l.found_at : m), "");
   $("#lead-stat").textContent = leads.length
     ? `${nNew} người mới chưa nhắn · tổng ${leads.length} · lần tìm gần nhất ${last ? at(last) : "—"}. Mình chỉ soạn sẵn tin nhắn, bạn tự gửi.`
@@ -107,7 +112,7 @@ function cardHtml(l) {
   return `<li class="card lcard s-${l.status}" data-id="${l.id}">
     <div class="lc-top">
       ${prof ? `<a class="card-name" href="${esc(prof)}" target="_blank" rel="noopener noreferrer" title="Mở trang Facebook của người này (tab mới)">${esc(l.name || "(không rõ tên)")} ↗</a>` : `<span class="card-name">${esc(l.name || "(không rõ tên)")}</span>`}
-      <span class="badges"><span class="badge k-${l.kind}">${esc(LEAD_KIND[l.kind] || l.kind)}</span><span class="badge">${l.source === "comment" ? "Comment" : "Bài đăng"}</span>${l.via === "ext" ? `<span class="badge" title="Tiện ích trên Cốc Cốc tự lọc khi bạn lướt Facebook (không dùng AI): xem lại nội dung gốc trước khi nhắn">Tự lọc</span>` : ""}${l.via === "own" ? `<span class="badge hot" title="Người này comment dưới bài của bạn: nhắn ngay">${LEAD_VIA.own}</span>` : ""}${l.lang === "en" ? '<span class="badge o-src">EN</span>' : ""}</span>
+      <span class="badges">${isHot(l) ? `<span class="badge hot" title="Đăng chưa tới ${HOT_H} giờ và đang có căn hợp: nhắn ngay">🔥 Nóng</span>` : ""}<span class="badge k-${l.kind}">${esc(LEAD_KIND[l.kind] || l.kind)}</span><span class="badge">${l.source === "comment" ? "Comment" : "Bài đăng"}</span>${l.via === "ext" ? `<span class="badge" title="Tiện ích trên Cốc Cốc tự lọc khi bạn lướt Facebook (không dùng AI): xem lại nội dung gốc trước khi nhắn">Tự lọc</span>` : ""}${l.via === "own" ? `<span class="badge hot" title="Người này comment dưới bài của bạn: nhắn ngay">${LEAD_VIA.own}</span>` : ""}${l.lang === "en" ? '<span class="badge o-src">EN</span>' : ""}</span>
     </div>
     ${l.need ? `<p class="lc-need">${esc(l.need)}</p>` : ""}
     ${meta ? `<p class="card-meta">${esc(meta)}</p>` : ""}
@@ -236,10 +241,10 @@ export function initLeads(opts) {
 
 // Ô trên tab "Hôm nay"
 export function leadsTodayHtml() {
-  const list = newLeads().sort((a, b) => (b.via === "own") - (a.via === "own") || String(when(b)).localeCompare(String(when(a))));
+  const list = newLeads().sort(rank);
   return `<section class="box alert" id="leads-box">
     <h3>Người đang tìm nhà trên Facebook (chưa nhắn)<span class="count">${list.length}</span></h3>
-    ${list.length ? `<ul class="mini">${list.slice(0, 8).map((l) => `<li><button type="button" data-lead="${l.id}"><span class="mini-name">${l.via === "own" ? "🔥 " : ""}${esc(l.name || "(không rõ tên)")} · ${esc(LEAD_KIND[l.kind] || "")}</span><span class="mini-sub">${esc([l.area, l.budget, l.group_name].filter(Boolean).join(" · "))} · ${l.posted_at ? "đăng " + esc(ago(l.posted_at)) : "tìm thấy " + esc(ago(l.found_at))}</span></button></li>`).join("")}</ul>`
+    ${list.length ? `<ul class="mini">${list.slice(0, 8).map((l) => `<li><button type="button" data-lead="${l.id}"><span class="mini-name">${l.via === "own" || isHot(l) ? "🔥 " : ""}${esc(l.name || "(không rõ tên)")} · ${esc(LEAD_KIND[l.kind] || "")}</span><span class="mini-sub">${esc([l.area, l.budget, l.group_name].filter(Boolean).join(" · "))} · ${l.posted_at ? "đăng " + esc(ago(l.posted_at)) : "tìm thấy " + esc(ago(l.found_at))}</span></button></li>`).join("")}</ul>`
       : `<p class="none">Không có người mới. Tiện ích tự đọc nhóm Facebook mỗi 3 giờ khi Cốc Cốc đang mở.</p>`}
   </section>` + followTodayHtml();
 }
