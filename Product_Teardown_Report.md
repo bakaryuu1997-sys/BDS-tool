@@ -168,7 +168,7 @@ Thêm 04/12: **Facebook đổi giao diện trang chủ** (không còn `role=feed
 |---|---|
 | H1 | ✅ Bật "Tất cả bài viết" cho **23 nhóm** nhà: 16 nhóm tiếng Việt + 7 nhóm tiếng Anh mới vào |
 | H3 | ✅ Nhãn 🔥 Nóng: đăng < 3 giờ + có căn hợp (đúng khu vực) → lên đầu Tìm khách và Hôm nay |
-| H4 | ✅ **Lỗi dữ liệu lớn:** 35 nhóm người nước ngoài trong BDS Tools ghi "Đã vào" nhưng Facebook chưa vào → tiện ích chưa bao giờ đọc được. Đã vào **28 nhóm** (11 nhóm nhà tiếng Anh, 17 nhóm cộng đồng Myanmar/Nepal/Philippines/Sri Lanka/Bangladesh/Ấn Độ/Indonesia/Expats). 10 nhóm còn lại + 6 nhóm nhà tiếng Anh mới tìm được để trạng thái **"Chưa tham gia"** (vào dần, ≤ 15 nhóm/ngày để Facebook không khoá) |
+| H4 | ✅ **Lỗi dữ liệu lớn:** 35 nhóm người nước ngoài trong BDS Tools ghi "Đã vào" nhưng Facebook chưa vào → tiện ích chưa bao giờ đọc được. Đã vào **28 nhóm** (12 nhóm nhà tiếng Anh, 16 nhóm cộng đồng Myanmar/Nepal/Philippines/Sri Lanka/Bangladesh/Ấn Độ/Indonesia/Expats). 10 nhóm còn lại + 6 nhóm nhà tiếng Anh mới tìm được để trạng thái **"Chưa tham gia"** (vào dần, ≤ 15 nhóm/ngày để Facebook không khoá) |
 | Mới | Lịch tìm căn 8:00 + lịch 12:00 hôm nay kiểm tra **ATBB, ITANDI BB, いい生活スクエア, REINS**; trang nào đã đăng nhập thì dùng, trang chưa đăng nhập thì bỏ qua và ghi báo cáo |
 
 Đề xuất thêm:
