@@ -1,7 +1,7 @@
 // Tab "Tìm khách": người đang tìm nhà trên Facebook (bài đăng / comment trong nhóm) do skill tim-khach-facebook tìm được.
 // Tool chỉ soạn sẵn tin nhắn — Long tự mở Facebook và tự gửi. Không tự nhắn, không kết bạn, không comment.
 import { sb, $, $$, esc, state, toast, copyText, today, fmtDate } from "./core.js";
-import { LEAD_KINDS, LEAD_KIND, LEAD_STATUSES, LEAD_STATUS, LEAD_TO_NEED, openerFor, commentFor, messengerUrl, guessKind } from "./fbleads.js";
+import { LEAD_KINDS, LEAD_KIND, LEAD_STATUSES, LEAD_STATUS, LEAD_TO_NEED, LEAD_VIA, openerFor, commentFor, messengerUrl, guessKind } from "./fbleads.js";
 
 let leads = [], kindF = "all", statusF = "new", api = {}, demo = false;
 const openRaw = new Set();
@@ -51,7 +51,7 @@ export function renderLeads() {
   const q = $("#lq").value.trim().toLowerCase();
   const list = leads.filter((l) => (statusF === "all" || l.status === statusF) && (kindF === "all" || l.kind === kindF)
     && (!q || [l.name, l.area, l.budget, l.content, l.group_name, l.need, l.notes].some((v) => String(v || "").toLowerCase().includes(q))))
-    .sort((a, b) => String(when(b)).localeCompare(String(when(a))));
+    .sort((a, b) => (b.via === "own") - (a.via === "own") || String(when(b)).localeCompare(String(when(a)))); // comment dưới bài của Long lên đầu
   const last = leads.reduce((m, l) => (l.found_at > m ? l.found_at : m), "");
   $("#lead-stat").textContent = leads.length
     ? `${nNew} người mới chưa nhắn · tổng ${leads.length} · lần tìm gần nhất ${last ? at(last) : "—"}. Mình chỉ soạn sẵn tin nhắn, bạn tự gửi.`
@@ -69,7 +69,7 @@ function cardHtml(l) {
   return `<li class="card lcard s-${l.status}" data-id="${l.id}">
     <div class="lc-top">
       ${prof ? `<a class="card-name" href="${esc(prof)}" target="_blank" rel="noopener noreferrer" title="Mở trang Facebook của người này (tab mới)">${esc(l.name || "(không rõ tên)")} ↗</a>` : `<span class="card-name">${esc(l.name || "(không rõ tên)")}</span>`}
-      <span class="badges"><span class="badge k-${l.kind}">${esc(LEAD_KIND[l.kind] || l.kind)}</span><span class="badge">${l.source === "comment" ? "Comment" : "Bài đăng"}</span>${l.lang === "en" ? '<span class="badge o-src">EN</span>' : ""}</span>
+      <span class="badges"><span class="badge k-${l.kind}">${esc(LEAD_KIND[l.kind] || l.kind)}</span><span class="badge">${l.source === "comment" ? "Comment" : "Bài đăng"}</span>${l.via === "own" ? `<span class="badge hot" title="Người này comment dưới bài của bạn: nhắn ngay">${LEAD_VIA.own}</span>` : ""}${l.lang === "en" ? '<span class="badge o-src">EN</span>' : ""}</span>
     </div>
     ${l.need ? `<p class="lc-need">${esc(l.need)}</p>` : ""}
     ${meta ? `<p class="card-meta">${esc(meta)}</p>` : ""}
@@ -167,10 +167,10 @@ export function initLeads(opts) {
 
 // Ô trên tab "Hôm nay"
 export function leadsTodayHtml() {
-  const list = newLeads().sort((a, b) => String(when(b)).localeCompare(String(when(a))));
+  const list = newLeads().sort((a, b) => (b.via === "own") - (a.via === "own") || String(when(b)).localeCompare(String(when(a))));
   return `<section class="box alert" id="leads-box">
     <h3>Người đang tìm nhà trên Facebook (chưa nhắn)<span class="count">${list.length}</span></h3>
-    ${list.length ? `<ul class="mini">${list.slice(0, 8).map((l) => `<li><button type="button" data-lead="${l.id}"><span class="mini-name">${esc(l.name || "(không rõ tên)")} · ${esc(LEAD_KIND[l.kind] || "")}</span><span class="mini-sub">${esc([l.area, l.budget, l.group_name].filter(Boolean).join(" · "))} · ${l.posted_at ? "đăng " + esc(ago(l.posted_at)) : "tìm thấy " + esc(ago(l.found_at))}</span></button></li>`).join("")}</ul>`
+    ${list.length ? `<ul class="mini">${list.slice(0, 8).map((l) => `<li><button type="button" data-lead="${l.id}"><span class="mini-name">${l.via === "own" ? "🔥 " : ""}${esc(l.name || "(không rõ tên)")} · ${esc(LEAD_KIND[l.kind] || "")}</span><span class="mini-sub">${esc([l.area, l.budget, l.group_name].filter(Boolean).join(" · "))} · ${l.posted_at ? "đăng " + esc(ago(l.posted_at)) : "tìm thấy " + esc(ago(l.found_at))}</span></button></li>`).join("")}</ul>`
       : `<p class="none">Không có người mới. Lịch tự đọc nhóm Facebook 3 lần/ngày khi Cốc Cốc đang mở.</p>`}
   </section>`;
 }

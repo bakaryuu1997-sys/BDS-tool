@@ -34,6 +34,9 @@ export function normFbUrl(u) {
     return x.toString().replace(/\/+$/, "").replace(/\/(\?|$)/, "$1");
   } catch { return s; }
 }
+// id Facebook của người (từ /groups/<g>/user/<id>/, profile.php?id=<id>, /people/<tên>/<id>) — bỏ trùng khi 1 người đăng nhiều nhóm
+export const fbUid = (u) => (String(u || "").match(/\/user\/(\d{5,})|[?&]id=(\d{5,})|\/people\/[^/]+\/(\d{5,})/) || []).slice(1).find(Boolean) || "";
+export const LEAD_VIA = { feed: "Bảng tin nhóm", notif: "Thông báo nhóm", own: "🔥 Comment bài của bạn" };
 // Mã bỏ trùng: comment → link comment; bài → link bài; không có link → người + 80 chữ đầu
 export function leadKey(l) {
   const c = normFbUrl(l.comment_url), p = normFbUrl(l.post_url), who = normFbUrl(l.profile_url) || String(l.name || "").trim().toLowerCase();
@@ -61,6 +64,14 @@ const AREA_EN = (a) => a;
 export function openerFor(l) {
   if (l.lang === "en") return openerEn(l);
   const kind = l.kind || guessKind(l.content);
+  if (l.via === "own") { // comment dưới bài của chính Long: họ đã quan tâm căn / bài đó → trả lời thẳng, gửi chi tiết
+    return [
+      "Chào bạn 😊 Mình là Long, bên Japan Home Support. Cảm ơn bạn đã quan tâm bài mình đăng nha.",
+      "Mình gửi bạn chi tiết căn và chi phí vào nhà ngay đây. Nếu căn đó chưa hợp, mình lọc thêm vài căn khác cho bạn.",
+      `Bạn cho mình xin ${[!l.area && "khu / ga muốn ở", !l.budget && "ngân sách mỗi tháng", !l.move_in && "ngày muốn vào", "đang visa gì"].filter(Boolean).join(", ")} để mình chọn căn qua thẩm định dễ hơn nhé.`,
+      "Có gì bạn cứ nhắn mình nhé 🙏",
+    ].join("\n");
+  }
   const where = l.source === "comment" ? `hỏi tìm nhà trong nhóm${l.group_name ? " " + l.group_name : ""}` : `đăng tìm nhà trong nhóm${l.group_name ? " " + l.group_name : ""}`;
   const want = [
     { rent: "thuê nhà", share: "share house / ở ghép", stay: "chỗ ở ngắn ngày", ktx: "KTX / chỗ ở cho nhiều người", buy: "mua nhà", other: "nhà" }[kind],
@@ -88,6 +99,7 @@ function openerEn(l) {
   const want = [{ rent: "an apartment to rent", share: "a share house / room share", stay: "a short-term place", ktx: "a dorm / place for a group", buy: "a home to buy", other: "a place" }[kind],
     l.area && `in ${AREA_EN(l.area)}`, l.budget && `around ${l.budget}`, l.move_in && `from ${l.move_in}`].filter(Boolean).join(" ");
   const ask = [!l.area && "preferred area / station", !l.budget && "monthly budget", !l.move_in && "move-in date", !l.people && "number of people", "visa type"].filter(Boolean);
+  if (l.via === "own") return ["Hi 😊 I'm Long from Japan Home Support. Thanks for your interest in my post!", "Here are the details and the full move-in cost. If it's not the right fit, I can send you a few other options.", `Could you tell me your ${ask.join(", ")}?`, "Feel free to message me anytime 🙏"].join("\n");
   return [
     "Hi 😊 I'm Long from Japan Home Support. I help foreigners find apartments in Japan.",
     `I saw you're looking for ${want}${l.group_name ? " in " + l.group_name : ""}.`,

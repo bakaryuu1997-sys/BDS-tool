@@ -120,7 +120,7 @@ Chạy thử 03/12 tối (4 nhóm, ~60 bài): **1 người** (KTX gần ga Takai
 Đề xuất tiếp (xếp theo hiệu quả, ít bấm tay nhất):
 | # | Việc | Vì sao |
 |---|---|---|
-| F1 | 🔴 **Đọc comment dưới bài của chính Long** (Page + bài đã đăng ở nhóm, có trong `post_log`) → người comment "ib", "giá sao", "còn không" vào Tìm khách | Tỉ lệ ra khách cao hơn nhiều so với quét bảng tin nhóm; skill đã có sẵn phần đọc comment |
+| F1 | ✅ **Đã làm 03/12:** skill đọc trang **Thông báo** trước (comment dưới bài của Long → 🔥 lên đầu danh sách + tin nhắn riêng "cảm ơn bạn đã quan tâm bài"; bài mới trong nhóm có dấu hiệu tìm nhà), bỏ trùng theo người (1 người đăng 1 bài ở nhiều nhóm chỉ lưu 1 lần). Chạy thử: thêm 2 người (sinh viên Mexico cần ở 2 tháng gần ĐH Hosei; cặp vợ chồng + mèo sắp có em bé). Lúc thử chưa có comment nào dưới bài của Long | Thông báo Facebook ra khách nhanh hơn đọc bảng tin |
 | F2 | 🟡 Khi Long bấm "Đã nhắn" quá 2 ngày chưa "Đã trả lời" → nhắc ở Hôm nay + soạn tin nhắc lại | Không bỏ sót người |
 | F3 | 🟡 Gợi ý 2–3 căn hợp (khu + ngân sách) ngay trên thẻ người tìm nhà, nút "Tạo trang đề xuất" | Tin nhắn đầu có căn cụ thể → trả lời nhiều hơn |
 | F4 | 🟢 Đăng Page bằng Graph API (Long vẫn bấm "Đăng" trong tool, ảnh + chữ gửi một lần) | Bỏ bước dán; cần Page token |

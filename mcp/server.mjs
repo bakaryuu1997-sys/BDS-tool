@@ -15,7 +15,7 @@ import {
 } from "../tools/content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "../tools/templates-post.js";
 import { CARD_TEMPLATES } from "../tools/cards.js";
-import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, guessKind, leadKey, normFbUrl, openerFor, commentFor, messengerUrl } from "../tools/fbleads.js";
+import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, LEAD_VIA, guessKind, leadKey, normFbUrl, openerFor, commentFor, messengerUrl, fbUid } from "../tools/fbleads.js";
 import { renderCardPng, findBrowser } from "./render.mjs";
 
 /* ─── Cấu hình ─── */
@@ -326,6 +326,7 @@ const LEAD_IN = z.object({
   content: z.string().describe("Nội dung gốc (nguyên văn, tối đa ~1500 chữ)"),
   area: z.string().optional(), budget: z.string().optional().describe("VD '5–6 man', '60.000円'"), people: z.number().int().optional(), move_in: z.string().optional().describe("VD 'đầu tháng 1', '2027-01-10'"),
   need: z.string().optional().describe("Tóm tắt nhu cầu 1 dòng"), lang: z.enum(["vi", "en", "ja"]).optional(),
+  via: z.enum(["feed", "notif", "own"]).optional().describe("feed = đọc bảng tin nhóm (mặc định), notif = từ trang Thông báo (bài mới trong nhóm), own = comment dưới bài của chính Long"),
   posted_at: z.string().optional().describe("Thời điểm đăng (ISO 8601, giờ Nhật +09:00). Facebook chỉ ghi '3 giờ' thì tự quy đổi"),
 });
 server.registerTool("fb_scan_plan", {
@@ -357,15 +358,19 @@ server.registerTool("save_fb_leads", {
     const r = clean({ ...l, kind: l.kind || guessKind(l.content), profile_url: normFbUrl(l.profile_url) || undefined, post_url: normFbUrl(l.post_url) || undefined, comment_url: normFbUrl(l.comment_url) || undefined, content: String(l.content || "").slice(0, 3000) });
     if (r.people !== undefined && !(r.people >= 1 && r.people <= 20)) delete r.people;
     if (r.posted_at && Number.isNaN(Date.parse(r.posted_at))) delete r.posted_at;
-    return { ...r, dedupe_key: leadKey(r), opener: openerFor(r) };
+    const uid = fbUid(r.profile_url);
+    return { ...r, ...(uid ? { fb_uid: uid } : {}), dedupe_key: leadKey(r), opener: openerFor(r) };
   });
-  const uniq = [...new Map(rows.map((r) => [r.dedupe_key, r])).values()];
-  const have = new Set();
+  // Bỏ trùng: cùng link bài / comment, hoặc cùng người đã có trong 14 ngày (1 người hay đăng 1 bài ở nhiều nhóm)
+  const uniq = [...new Map(rows.map((r) => [r.dedupe_key, r])).values()].filter((r, i, a) => !r.fb_uid || a.findIndex((x) => x.fb_uid === r.fb_uid) === i);
+  const have = new Set(), haveUid = new Set();
   for (let i = 0; i < uniq.length; i += 50) {
-    const keys = uniq.slice(i, i + 50).map((r) => r.dedupe_key);
-    (await sel("fb_leads", { select: "dedupe_key", filters: [{ col: "dedupe_key", op: "in", value: keys }], limit: 100 })).forEach((r) => have.add(r.dedupe_key));
+    const part = uniq.slice(i, i + 50);
+    (await sel("fb_leads", { select: "dedupe_key", filters: [{ col: "dedupe_key", op: "in", value: part.map((r) => r.dedupe_key) }], limit: 100 })).forEach((r) => have.add(r.dedupe_key));
+    const uids = part.map((r) => r.fb_uid).filter(Boolean);
+    if (uids.length) (await sel("fb_leads", { select: "fb_uid", filters: [{ col: "fb_uid", op: "in", value: uids }, { col: "found_at", op: "gte", value: new Date(Date.now() - 14 * 864e5).toISOString() }], limit: 100 })).forEach((r) => haveUid.add(r.fb_uid));
   }
-  const fresh = uniq.filter((r) => !have.has(r.dedupe_key));
+  const fresh = uniq.filter((r) => !have.has(r.dedupe_key) && !(r.fb_uid && haveUid.has(r.fb_uid)));
   const saved = fresh.length ? await ins("fb_leads", fresh) : [];
   return ok({ new: saved.length, skipped_duplicates: rows.length - saved.length, saved: saved.map((r) => ({ id: r.id, name: r.name, kind: LEAD_KIND[r.kind], area: r.area })) },
     saved.length ? `Đã lưu ${saved.length} người mới. Long xem ở app.baryuu.com → tab Tìm khách.` : "Không có người mới (đã có hết).");
@@ -379,7 +384,7 @@ server.registerTool("list_fb_leads", {
   if (kind) filters.push({ col: "kind", op: "eq", value: kind });
   if (days) filters.push({ col: "found_at", op: "gte", value: new Date(Date.now() - days * 864e5).toISOString() });
   const rows = await sel("fb_leads", { filters, order: { col: "found_at", asc: false }, limit });
-  return ok(rows.map((l) => ({ id: l.id, name: l.name, kind: LEAD_KIND[l.kind], status: LEAD_STATUS[l.status], group: l.group_name, area: l.area, budget: l.budget, people: l.people, move_in: l.move_in, posted_at: l.posted_at, found_at: l.found_at, profile_url: l.profile_url, post_url: l.comment_url || l.post_url, messenger: messengerUrl(l.profile_url), opener: l.opener, comment: commentFor(l), content: l.content })), `${rows.length} người`);
+  return ok(rows.map((l) => ({ id: l.id, name: l.name, kind: LEAD_KIND[l.kind], status: LEAD_STATUS[l.status], via: LEAD_VIA[l.via], group: l.group_name, area: l.area, budget: l.budget, people: l.people, move_in: l.move_in, posted_at: l.posted_at, found_at: l.found_at, profile_url: l.profile_url, post_url: l.comment_url || l.post_url, messenger: messengerUrl(l.profile_url), opener: l.opener, comment: commentFor(l), content: l.content })), `${rows.length} người`);
 });
 server.registerTool("update_fb_lead", {
   title: "Cập nhật người tìm nhà", description: "Đổi trạng thái (new/messaged/replied/unfit/converted), loại, ghi chú, tin nhắn mở đầu.",

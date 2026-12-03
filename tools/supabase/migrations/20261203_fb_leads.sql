@@ -25,3 +25,8 @@ create policy "owner fb_leads all" on public.fb_leads for all to authenticated
 create trigger fb_leads_touch before update on public.fb_leads for each row execute function touch_updated_at();
 alter publication supabase_realtime add table public.fb_leads;
 alter table public.channels add column if not exists fb_scanned_at timestamptz;
+
+-- 03/12 (sau): nguồn tìm thấy + id Facebook để bỏ trùng theo người
+alter table public.fb_leads add column if not exists via text not null default 'feed' check (via in ('feed','notif','own'));
+alter table public.fb_leads add column if not exists fb_uid text;
+create index if not exists fb_leads_user_uid on public.fb_leads (user_id, fb_uid);
