@@ -4,7 +4,7 @@
 
 const lc = (s) => String(s || "").toLowerCase().normalize("NFC");
 // Bỏ dấu tiếng Việt để bắt cả người gõ không dấu ("can tim phong", "thue nha")
-const flat = (s) => lc(s).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
+const flat = (s) => lc(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
 
 // Có ý TÌM chỗ ở (so trên chữ đã bỏ dấu)
 const SEEK = [

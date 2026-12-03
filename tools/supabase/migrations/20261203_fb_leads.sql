@@ -46,3 +46,6 @@ create table if not exists public.lead_rules (
 alter table public.lead_rules enable row level security;
 create policy "owner lead_rules all" on public.lead_rules for all to authenticated
   using (is_owner() and (select auth.uid()) = user_id) with check (is_owner() and (select auth.uid()) = user_id);
+
+-- 04/12: tiện ích kiểm tra "đã vào nhóm thật chưa" (H6) → lưu kết quả lần gần nhất
+alter table public.lead_rules add column if not exists groups_check jsonb;

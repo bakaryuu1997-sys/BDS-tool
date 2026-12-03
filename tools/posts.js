@@ -68,12 +68,65 @@ function renderPF(all, shown) {
 
 export async function loadPosts() {
   const since = new Date(Date.now() - 30 * 864e5).toISOString();
-  const [{ data: ch }, { data: lg }] = await Promise.all([
+  const [{ data: ch }, { data: lg }, { data: lr }] = await Promise.all([
     sb.from("channels").select("*").order("sort"),
     sb.from("post_log").select("*").gte("created_at", since).order("created_at", { ascending: false }),
+    sb.from("lead_rules").select("groups_check").maybeSingle(),
   ]);
-  channels = rankChannels(ch || []); logs = lg || [];
-  renderPosts();
+  channels = rankChannels(ch || []); logs = lg || []; lastCheck = lr?.groups_check || null;
+  renderPosts(); renderVerify();
+}
+
+/* ─── H6: kiểm tra "đã vào nhóm thật chưa" bằng tiện ích BDS Tìm khách (cầu nối bridge.js) ───
+   04/12 phát hiện 35 nhóm ghi "Đã vào" nhưng Facebook chưa vào → tiện ích không bao giờ đọc được các nhóm đó. */
+let lastCheck = null, extVer = "", checkLive = "";
+const verOk = (v) => { const [a, b] = String(v).split(".").map(Number); return a > 1 || (a === 1 && b >= 4); };
+const looksEn = (s) => !/[^\x00-\x7F]/.test(String(s).replace(/[・|｜\-–—·•()（）]/g, ""));
+function renderVerify() {
+  const box = $("#ch-verify-st"); if (!box) return;
+  if (checkLive) { box.innerHTML = `<span class="spin" aria-hidden="true"></span> ${esc(checkLive)}`; return; }
+  const c = lastCheck;
+  if (!c) { box.innerHTML = `<span class="muted">Chưa kiểm tra lần nào. Bấm "🔎 Kiểm tra đã vào nhóm": tiện ích đọc trang <i>Nhóm của bạn</i> trên Facebook (tab nền, ~1–5 phút) và tự sửa trạng thái từng nhóm.</span>`; return; }
+  const when = c.at ? new Date(c.at).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  const list = (a) => a.slice(0, 8).map(esc).join(", ") + (a.length > 8 ? ` … +${a.length - 8}` : "");
+  const nj = c.not_joined || [], pd = c.pending || [], fx = c.fixed_in || [], uk = c.unknown || [], ex = (c.extra || []).filter((g) => !channels.some((x) => String(x.url || "").toLowerCase().includes("/groups/" + String(g.slug).toLowerCase())));
+  box.innerHTML = `<p><b>Kiểm tra lần cuối ${esc(when)}:</b> Facebook ${c.facebook || 0} nhóm · ${c.matched || 0} nhóm trong danh sách đã vào thật</p>
+    ${fx.length ? `<p class="ok">✓ Sửa thành "Đã vào": ${list(fx)}</p>` : ""}
+    ${nj.length ? `<p class="warn">✗ <b>${nj.length} nhóm chưa vào thật</b> (đã đổi thành "Chưa tham gia", tiện ích không đọc): ${list(nj)} <button type="button" class="link-btn" data-vshow>Xem các nhóm này</button></p>` : `<p class="ok">✓ Không có nhóm nào ghi nhầm "Đã vào".</p>`}
+    ${pd.length ? `<p>⏳ Chờ duyệt: ${list(pd)}</p>` : ""}
+    ${uk.length ? `<p class="muted">? Không xem được (nhóm bị xoá / đổi link): ${list(uk)}</p>` : ""}
+    ${ex.length ? `<p>Nhóm nhà bạn đã vào nhưng chưa có trong danh sách: ${ex.slice(0, 12).map((g, i) => `<button type="button" class="chip-add" data-vadd="${i}" title="Thêm vào danh sách nhóm">＋ ${esc(g.name)}</button>`).join(" ")}</p>` : ""}`;
+  box.querySelector("[data-vshow]")?.addEventListener("click", () => $('#ch-filter [data-f="notjoined"]')?.click());
+  box.querySelectorAll("[data-vadd]").forEach((b) => b.addEventListener("click", async () => {
+    const g = ex[+b.dataset.vadd], en = looksEn(g.name);
+    b.disabled = true;
+    const { error } = await sb.from("channels").insert({ name: g.name, url: `https://www.facebook.com/groups/${g.slug}/`, kind: "fb_group", category: en ? "intl" : "rent", lang: en ? "en" : "vi", country: en ? "intl" : "vn", member_status: "joined", sort: channels.length });
+    if (error) { toast(error.message); b.disabled = false; return; }
+    toast(`Đã thêm "${g.name}". Tiện ích sẽ đọc nhóm này ở lượt sau.`); loadPosts();
+  }));
+}
+function onCheckEvent(d) {
+  if (d.phase === "start") checkLive = "Đang đọc trang Nhóm của bạn trên Facebook (tab nền)…";
+  else if (d.phase === "progress") checkLive = `Đang xem từng nhóm ghi "Đã vào" mà không thấy trong Facebook: ${d.i}/${d.n} · ${d.name || ""}`;
+  else if (d.phase === "error") { checkLive = ""; toast(d.error || "Kiểm tra nhóm lỗi"); $("#ch-verify").disabled = false; }
+  else if (d.phase === "done") { checkLive = ""; $("#ch-verify").disabled = false; toast(`Kiểm tra xong: ${(d.not_joined || []).length} nhóm chưa vào thật, ${(d.fixed_in || []).length} nhóm sửa thành "Đã vào".`); loadPosts(); return; }
+  renderVerify();
+}
+function initVerify() {
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || e.origin !== location.origin || !e.data?.bdsExt) return;
+    if (e.data.bdsExt === "ready") extVer = String(e.data.version || "");
+    if (e.data.bdsExt === "groups-check") onCheckEvent(e.data.data || {});
+  });
+  window.postMessage({ bdsApp: "ping" }, location.origin);
+  $("#ch-verify").addEventListener("click", (e) => {
+    if (!extVer) { toast('Cần tiện ích "BDS Tìm khách" trên Cốc Cốc (mở app này trong Cốc Cốc). Nếu đã cài: coccoc://extensions → bấm ⟳ rồi tải lại trang.'); return; }
+    if (!verOk(extVer)) { toast(`Tiện ích đang bản ${extVer}, cần 1.4: coccoc://extensions → bấm ⟳ trên "BDS Tìm khách" rồi tải lại trang.`); return; }
+    const btn = e.currentTarget; btn.disabled = true;
+    setTimeout(() => { if (btn.disabled) { btn.disabled = false; checkLive = ""; renderVerify(); } }, 20 * 60e3); // tiện ích bị tắt giữa chừng
+    window.postMessage({ bdsApp: "check-groups" }, location.origin);
+    onCheckEvent({ phase: "start" });
+  });
 }
 
 function textFor(key, variant = 0) {
@@ -233,6 +286,7 @@ async function markPosted(platform, channelId = null) {
 export function setDemoChannels(list) { channels = rankChannels(list); logs = []; renderPosts(); }
 
 export function initPosts() {
+  initVerify();
   $$("#pf-mode button").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; renderPosts(); }));
   $("#pf-prop").addEventListener("change", (e) => { propId = e.target.value; renderPosts(); });
   const pfBox = $("#pf-filters");

@@ -557,6 +557,7 @@ function handleShortcut() {
   history.replaceState(null, "", location.pathname);
   if (go === "cards") goTab("cards");
   if (go === "leads") goTab("leads");
+  if (go === "groups") { goTab("posts"); setTimeout(() => $("#ch-verify-st")?.scrollIntoView({ block: "center" }), 600); }
   if (go === "add-url") { goTab("props"); $("#add-prop-url").click(); }
 }
 

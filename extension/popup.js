@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 async function render() {
-  const s = await chrome.storage.local.get(["enabled", "key", "statDay", "newToday", "sentToday", "seenToday", "recent", "lastError", "tour", "tourEvery", "tourGroups", "tourStatus", "lastTour"]);
+  const s = await chrome.storage.local.get(["enabled", "key", "statDay", "newToday", "sentToday", "seenToday", "recent", "lastError", "tour", "tourEvery", "tourGroups", "tourStatus", "lastTour", "checkStatus"]);
   const same = s.statDay === today();
   $("#on").checked = s.enabled !== false;
   $("#tour").checked = s.tour !== false;
@@ -17,6 +17,7 @@ async function render() {
   }
   const next = s.lastTour ? new Date(s.lastTour + (s.tourEvery || 3) * 3600e3).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : "trong 20 phút";
   $("#tour-status").textContent = (s.tourStatus || "Chưa chạy lượt nào.") + (s.tour !== false ? ` · Lượt sau khoảng ${next}` : "");
+  if (s.checkStatus) $("#check-status").textContent = s.checkStatus;
   $("#err").textContent = s.lastError || (s.key ? "" : "Chưa có khoá: dán khoá bên dưới.");
   $("#key").placeholder = s.key ? "Đã lưu khoá …" + s.key.slice(-4) : "bds_…";
 }
@@ -25,6 +26,7 @@ $("#tour").addEventListener("change", async (e) => { await chrome.storage.local.
 $("#every").addEventListener("change", async (e) => { await chrome.storage.local.set({ tourEvery: +e.target.value }); render(); });
 $("#groups").addEventListener("change", async (e) => { await chrome.storage.local.set({ tourGroups: +e.target.value }); render(); });
 $("#tour-now").addEventListener("click", async () => { await chrome.runtime.sendMessage({ type: "tour-now" }); $("#tour-status").textContent = "Đang đọc nhóm… (mở tab nền, xong tự đóng)"; });
+$("#check").addEventListener("click", async () => { await chrome.runtime.sendMessage({ type: "check-groups" }); $("#check-status").textContent = "Đang kiểm tra… (mở tab nền, xong tự đóng, có thông báo khi xong)"; });
 $("#save").addEventListener("click", async () => {
   const key = $("#key").value.trim();
   if (!/^bds_[A-Za-z0-9_-]{30,}$/.test(key)) { $("#err").textContent = "Khoá phải bắt đầu bằng bds_ (copy từ BDS Tools → Kết nối AI)."; return; }

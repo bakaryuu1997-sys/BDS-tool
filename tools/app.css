@@ -678,3 +678,15 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 
 .content-lang { margin: 0 0 var(--s-2); align-items: center; }
 .content-lang .muted { font-size: var(--t-xs); margin-right: 2px; }
+
+/* H6: kết quả "Kiểm tra đã vào nhóm" (tab Đăng) */
+.ch-verify { font-size: var(--text-sm, .875rem); color: var(--c-ink-2); margin: var(--s-2) 0; }
+.ch-verify:empty { display: none; }
+.ch-verify p { margin: 2px 0; }
+.ch-verify .ok { color: var(--c-ok); }
+.ch-verify .warn { color: var(--c-warn); }
+.ch-verify .spin { display: inline-block; width: .9em; height: .9em; border: 2px solid var(--c-rule-2, var(--c-rule)); border-top-color: var(--c-gold); border-radius: 50%; vertical-align: -2px; animation: chv-spin .8s linear infinite; }
+@keyframes chv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ch-verify .spin { animation: none; } }
+.ch-verify .chip-add { border: 1px solid var(--c-rule-2, var(--c-rule)); background: var(--c-card); color: var(--c-ink); border-radius: 999px; padding: 2px 10px; margin: 2px 2px 0 0; font: inherit; cursor: pointer; }
+.ch-verify .chip-add:hover { border-color: var(--c-gold); }

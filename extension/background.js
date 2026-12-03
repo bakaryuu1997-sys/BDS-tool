@@ -31,6 +31,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "config") { getConfig().then(reply).catch(() => reply(null)); return true; }
   if (m?.type === "tour-done" && sender.tab?.id) tourDone.get(sender.tab.id)?.(m);
   if (m?.type === "tour-now") { runTour(true); reply({ ok: true }); }
+  if (m?.type === "check-groups") { checkGroups(); reply({ ok: true }); }
   if (m?.type === "seen") { chrome.storage.local.get(["statDay", "seenToday"]).then((s) => chrome.storage.local.set({ statDay: s.statDay === today() ? s.statDay : today(), seenToday: (s.statDay === today() ? s.seenToday || 0 : 0) + (m.n || 0) })); }
 });
 async function flush() {
@@ -73,13 +74,14 @@ function notify(leads, tabs) {
     message: leads.slice(0, 4).map(line).join("\n") + (leads.length > 4 ? `\n… và ${leads.length - 4} người nữa` : ""),
     contextMessage: "Bấm để mở tab Tìm khách (BDS Tools)",
   });
-  for (const id of tabs) if (!tourTabs.has(id)) chrome.tabs.sendMessage(id, { type: "toast", text: `BDS: đã thêm ${leads.length} người tìm nhà — ${leads.slice(0, 2).map((l) => l.name).join(", ")}` }).catch(() => {});
+  for (const id of tabs) if (!tourTabs.has(id) && !quietTabs.has(id)) chrome.tabs.sendMessage(id, { type: "toast", text: `BDS: đã thêm ${leads.length} người tìm nhà — ${leads.slice(0, 2).map((l) => l.name).join(", ")}` }).catch(() => {});
 }
 chrome.notifications.onClicked.addListener(async (id) => {
   chrome.notifications.clear(id);
+  const url = id.startsWith("groups-") ? "https://app.baryuu.com/?go=groups" : APP_LEADS;
   const [tab] = await chrome.tabs.query({ url: "https://app.baryuu.com/*" });
-  if (tab) { await chrome.tabs.update(tab.id, { active: true, url: APP_LEADS }); chrome.windows.update(tab.windowId, { focused: true }); }
-  else chrome.tabs.create({ url: APP_LEADS });
+  if (tab) { await chrome.tabs.update(tab.id, { active: true, url }); chrome.windows.update(tab.windowId, { focused: true }); }
+  else chrome.tabs.create({ url });
 });
 
 /* ─── 3. Tự đọc nhóm theo lịch ─── */
@@ -113,6 +115,97 @@ async function runTour(force = false) {
   }
   await chrome.storage.local.set({ touring: 0 });
 }
+/* ─── 4. Kiểm tra "đã vào nhóm thật chưa" (bấm trong tab Đăng nhóm của BDS Tools hoặc ô tiện ích) ───
+   Đọc trang "Nhóm của bạn" (tab nền) → máy chủ so với danh sách nhóm → nhóm ghi "Đã vào" mà không thấy thì
+   mở từng nhóm xem nút "Đã tham gia" / "Tham gia nhóm" / "Hủy yêu cầu". CHỈ ĐỌC: không bấm tham gia, không rời nhóm. */
+const quietTabs = new Set(); // tab kiểm tra: content.js không tự cuộn, không hiện ô báo
+const waitLoad = (tabId, ms = 30000) => new Promise((res) => {
+  let t;
+  const fn = (id, info) => { if (id === tabId && info.status === "complete") done(); };
+  const done = () => { clearTimeout(t); chrome.tabs.onUpdated.removeListener(fn); res(); };
+  chrome.tabs.onUpdated.addListener(fn); t = setTimeout(done, ms);
+});
+async function inTab(url, func) {
+  const tab = await chrome.tabs.create({ url, active: false });
+  quietTabs.add(tab.id);
+  try {
+    await waitLoad(tab.id); await sleep(2500);
+    const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func });
+    return r?.result;
+  } finally { quietTabs.delete(tab.id); chrome.tabs.remove(tab.id).catch(() => {}); }
+}
+// Chạy trong trang "Nhóm của bạn": cuộn tới khi danh sách không dài thêm, lấy mã + tên nhóm
+async function readJoined() {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  if (/\/(login|checkpoint)/.test(location.pathname) || document.querySelector('input[name="pass"]')) return { error: "Facebook chưa đăng nhập hoặc đang yêu cầu xác minh" };
+  const SKIP = /^(joins|feed|discover|create|notifications|search|you)$/;
+  const grab = () => {
+    const m = new Map();
+    for (const a of document.querySelectorAll('a[href*="/groups/"]')) {
+      let p = ""; try { p = new URL(a.href).pathname; } catch { continue; }
+      const g = (p.match(/^\/groups\/([A-Za-z0-9._-]+)\/?$/) || [])[1], name = (a.innerText || "").trim().split("\n")[0];
+      if (g && name && !SKIP.test(g) && !m.has(g)) m.set(g, name.slice(0, 120));
+    }
+    return m;
+  };
+  let m = grab(), last = -1, same = 0;
+  for (let i = 0; i < 80 && same < 4; i++) {
+    window.scrollTo(0, document.documentElement.scrollHeight); await sleep(1500);
+    m = grab(); if (m.size === last) same++; else { same = 0; last = m.size; }
+  }
+  const total = +((document.body.innerText.match(/(?:đã tham gia|groups you've joined|joined)\s*\((\d+)\)/i) || [])[1] || 0);
+  return { groups: [...m].map(([slug, name]) => ({ slug, name })), total };
+}
+// Chạy trong trang một nhóm: đã vào / chờ duyệt / chưa vào (chỉ xem nút, không bấm)
+async function groupState() {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const read = () => {
+    const L = [...document.querySelectorAll('[role="button"], button')].filter((b) => b.offsetParent !== null).map((b) => (b.getAttribute("aria-label") || b.innerText || "").trim());
+    if (L.some((t) => /^(Đã tham gia|Joined)$/i.test(t))) return "joined";
+    if (L.some((t) => /^(Hủy yêu cầu|Cancel request)$/i.test(t))) return "pending";
+    if (L.some((t) => /^(Tham gia nhóm|Join group|Join)$/i.test(t))) return "none";
+    return "";
+  };
+  for (let i = 0; i < 12; i++) {
+    const s = read();
+    if (s === "none") { await sleep(2000); return read() || "none"; } // chờ thêm: nút "Đã tham gia" đôi khi hiện sau gợi ý nhóm khác
+    if (s) return s;
+    await sleep(1000);
+  }
+  return /không hiển thị|isn't available|not available|bị gỡ|removed/i.test(document.body.innerText) ? "gone" : "unknown";
+}
+const tellApp = (data) => chrome.tabs.query({ url: "https://app.baryuu.com/*" })
+  .then((ts) => ts.forEach((t) => chrome.tabs.sendMessage(t.id, { type: "groups-check", ...data }).catch(() => {}))).catch(() => {});
+async function checkGroups() {
+  const s = await chrome.storage.local.get(["key", "checking"]);
+  if (!s.key) { tellApp({ phase: "error", error: "Tiện ích chưa có khoá: mở ô tiện ích, dán khoá từ Kết nối AI." }); return; }
+  if (s.checking && Date.now() - s.checking < 20 * 60e3) { tellApp({ phase: "error", error: "Đang có một lượt kiểm tra chạy, đợi xong nhé." }); return; }
+  const status = (t) => chrome.storage.local.set({ checking: Date.now(), checkStatus: t });
+  await status("Đang đọc trang Nhóm của bạn…"); tellApp({ phase: "start" });
+  try {
+    const r = await inTab("https://www.facebook.com/groups/joins/?nav_source=tab", readJoined);
+    if (!r || r.error || !r.groups) throw new Error(r?.error || "Không đọc được trang Nhóm của bạn");
+    const m = await call({ op: "groups_match", joined: r.groups });
+    const res = { facebook: r.groups.length, facebook_total: r.total || null, matched: m.matched, fixed_in: m.fixed_in || [], not_joined: [], pending: [], unknown: [], extra: m.extra || [] };
+    const updates = [], list = (m.check || []).filter((g) => /^https:\/\/(www|web)\.facebook\.com\/groups\/[A-Za-z0-9._-]+/.test(g.url || ""));
+    for (const [i, g] of list.entries()) {
+      await status(`Đang xem nhóm ${i + 1}/${list.length}: ${g.name}`); tellApp({ phase: "progress", i: i + 1, n: list.length, name: g.name });
+      const st = await inTab(g.url, groupState).catch(() => "unknown");
+      if (st === "none" || st === "pending") { updates.push({ id: g.id, status: st }); res[st === "none" ? "not_joined" : "pending"].push(g.name); }
+      else if (st !== "joined") res.unknown.push(g.name);
+      await sleep(3000 + Math.random() * 3000); // chậm như người thật
+    }
+    await call({ op: "groups_set", updates, summary: res });
+    const msg = `Kiểm tra xong: Facebook ${res.facebook} nhóm · ${res.fixed_in.length} nhóm sửa thành "Đã vào" · ${res.not_joined.length} nhóm chưa vào thật${res.pending.length ? ` · ${res.pending.length} chờ duyệt` : ""}`;
+    await chrome.storage.local.set({ checkStatus: msg });
+    chrome.notifications.create("groups-" + Date.now(), { type: "basic", iconUrl: "icon.png", title: "🔎 Đã kiểm tra nhóm Facebook", message: msg + (res.not_joined.length ? "\nChưa vào: " + res.not_joined.slice(0, 4).join(", ") : ""), contextMessage: "Bấm để mở BDS Tools" });
+    tellApp({ phase: "done", ...res });
+  } catch (e) {
+    const msg = "Kiểm tra nhóm lỗi: " + (e.message || e);
+    await chrome.storage.local.set({ checkStatus: msg }); tellApp({ phase: "error", error: msg });
+  } finally { await chrome.storage.local.set({ checking: 0 }); }
+}
+
 chrome.alarms.create("tour", { periodInMinutes: 20 });
 chrome.alarms.create("flush", { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "tour") runTour(); if (a.name === "flush") flush(); });
@@ -121,4 +214,6 @@ chrome.alarms.onAlarm.addListener((a) => { if (a.name === "tour") runTour(); if 
 chrome.runtime.onInstalled.addListener(async () => {
   for (const tab of await chrome.tabs.query({ url: ["https://www.facebook.com/*", "https://web.facebook.com/*"] }))
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }).catch(() => {});
+  for (const tab of await chrome.tabs.query({ url: "https://app.baryuu.com/*" }))
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["bridge.js"] }).catch(() => {});
 });
