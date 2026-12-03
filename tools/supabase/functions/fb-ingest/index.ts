@@ -28,6 +28,11 @@ Deno.serve(async (req) => {
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json({ ok: false, error: "json" }, 400); }
   if (b.op === "ping") return json({ ok: true });
+  // Cấu trúc trang Facebook cho tiện ích (Facebook đổi giao diện → sửa ở đây, deploy lại, KHÔNG phải cài lại tiện ích)
+  if (b.op === "config") return json({ ok: true, config: {
+    boxes: ['[role="feed"] > *', '[role="main"] [aria-posinset]', "[aria-posinset]"],
+    msg: ['[data-ad-preview="message"]', '[data-ad-comet-preview="message"]', '[data-ad-rendering-role="story_message"]'],
+  } });
   const { data: rules } = await sb.from("lead_rules").select("*").eq("user_id", uid).maybeSingle();
 
   // Lịch tự đọc nhóm của tiện ích: trả N nhóm Facebook (nhóm nhà trước, lâu chưa đọc nhất) và ghi lại giờ đọc
@@ -57,22 +62,26 @@ Deno.serve(async (req) => {
     const r = isSeeker({ source, text, parent, byPostAuthor: !!it.by_post_author }, kw);
     if (!r.keep) { reasons[r.reason] = (reasons[r.reason] || 0) + 1; continue; }
     const group = ID.test(str(it.group, 80)) ? str(it.group, 80) : "";
-    const post = /^\d{5,25}$/.test(str(it.post_id, 25)) ? str(it.post_id, 25) : "";
+    const post = /^(\d{5,25}|pfbid[A-Za-z0-9]{10,80})$/.test(str(it.post_id, 90)) ? str(it.post_id, 90) : ""; // mã số cũ hoặc mã pfbid… mới
     const cid = /^\d{5,25}$/.test(str(it.cid, 25)) ? str(it.cid, 25) : "";
     const fid = /^\d{5,25}$/.test(str(it.uid, 25)) ? str(it.uid, 25) : "";
     if (!post && !cid && !fid) { reasons["thiếu link"] = (reasons["thiếu link"] || 0) + 1; continue; }
     const posted = fbTime(str(it.when, 80), now);
     if (posted && new Date(posted).getTime() < cutoff) { reasons["cũ hơn 14 ngày"] = (reasons["cũ hơn 14 ngày"] || 0) + 1; continue; }
     const ch = group ? chanOf(group) : undefined;
-    const post_url = group && post ? `https://www.facebook.com/groups/${group}/posts/${post}/` : "";
-    const ex = extract(source === "comment" ? text : text);
+    // Bài trong nhóm: ghép link từ id; bài trên Page / trang cá nhân: dùng link sạch tiện ích gửi (chỉ nhận dạng link facebook.com hợp lệ)
+    const href = str(it.post_href, 300);
+    const post_url = group && post ? `https://www.facebook.com/groups/${group}/posts/${post}/` : /^https:\/\/www\.facebook\.com\/[A-Za-z0-9._\/-]+(\?story_fbid=[A-Za-z0-9]+&id=\d+)?$/.test(href) ? href : "";
+    // Comment ngắn ("ib", "giá sao") không có khu / giá → lấy theo bài gốc họ hỏi
+    const ex = extract(text), exP = source === "comment" && parent ? extract(parent) : null;
+    if (exP) { ex.area = ex.area || exP.area; ex.budget = ex.budget || exP.budget; ex.people = ex.people || exP.people; ex.move_in = ex.move_in || exP.move_in; }
     const lead: Record<string, unknown> = {
       user_id: uid, via: "ext", source, kind: kindOf(source === "comment" && parent ? parent + " " + text : text),
       name: str(it.name, 80) || null,
       profile_url: fid ? (group ? `https://www.facebook.com/groups/${group}/user/${fid}/` : `https://www.facebook.com/profile.php?id=${fid}`) : null,
       fb_uid: fid || null,
       post_url: post_url || null,
-      comment_url: post_url && cid ? normFbUrl(post_url + "?comment_id=" + cid) : null,
+      comment_url: post_url && cid ? normFbUrl(post_url + (post_url.includes("?") ? "&" : "?") + "comment_id=" + cid) : null,
       channel_id: ch?.id || null, group_name: ch?.name || str(it.group_name, 120) || null,
       content: source === "comment" && parent ? `[Dưới bài: ${parent.replace(/\s+/g, " ").slice(0, 160)}]\n${text}` : text,
       area: ex.area, budget: ex.budget, people: ex.people, move_in: ex.move_in, lang: ex.lang, need: ex.need,

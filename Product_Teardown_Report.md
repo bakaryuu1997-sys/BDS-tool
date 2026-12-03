@@ -129,3 +129,17 @@ Chạy thử 03/12 tối (4 nhóm, ~60 bài): **1 người** (KTX gần ga Takai
 | F7 | ✅ **03/12 tối (theo góp ý Long):** tiện ích v1.1 **tự đọc nhóm theo lịch** (tab nền, 4 nhóm/3 giờ, 8:00–23:00) nên không cần tự lướt; **thông báo trên máy** + ô nhỏ trên Facebook + "🔔" trong app khi có người mới; **Từ khoá của bạn** trong tab Tìm khách (thêm từ tìm nhà / từ hỏi kiểu "ib" / từ loại bỏ, lọc theo ngay); "ib" dưới bất kỳ bài nhà nào (không chỉ bài có chữ "cho thuê") giờ được giữ, "ib" dưới bài bán hàng vẫn bỏ (24 bài mẫu đúng hết) | Long cần bấm ⟳ cập nhật tiện ích 1 lần |
 | F8 | 🟡 Comment "ib" dưới bài cho thuê: khu vực / giá lấy theo bài gốc (hiện chỉ ghi trong nội dung "[Dưới bài: …]") | Nhỏ |
 
+
+## G. Theo đánh giá Antigravity (04/12)
+| Mã | Kết luận | Đã làm |
+|---|---|---|
+| BUG-001 / 006 / 008 | Đúng (pháp lý, footer giấy phép, 0 khách thật) | Việc của Long: chờ công ty duyệt cách ghi 取引態様 + số giấy phép (D1), tích 広告転載可 khi được phép; bắt đầu nhập khách thật |
+| BUG-002 | **Báo nhầm**: hàm sắp xếp dùng `(a, c)` nên đã so sánh 2 nhóm khác nhau | — |
+| BUG-003 | Đúng | Tiện ích + fb-ingest nhận mã bài `pfbid…` và link bài ngoài nhóm (Page, trang cá nhân) |
+| BUG-004 | Đúng | baryuu.com ≤ 420px: tên thu nhỏ + cắt "…", nút ngôn ngữ không bị đè; lời chào gọn ở đáy |
+| BUG-005 | Đúng | `proposal` trả `leo_direct` (không lộ link nguồn) → /p/ không tính phí môi giới cho Leopalace |
+| BUG-007 | Đúng | Comment "ib / giá sao" lấy khu, giá, số người từ bài gốc |
+| Tiện ích | Đúng | Hàng đợi lưu `chrome.storage.session` (service worker ngủ không mất); nhớ bài đã gửi 24 giờ |
+| Đề xuất | Làm | Thẻ Tìm khách gợi ý **3 căn hợp** (khu + ngân sách + số người, chỉ căn còn trống / mới xác nhận) + nút **Chèn vào tin nhắn**; **"Đã nhắn > 2 ngày chưa trả lời"** trên Hôm nay + nút **Copy tin nhắc lại** |
+
+Thêm 04/12: **Facebook đổi giao diện trang chủ** (không còn `role=feed`, bài đánh dấu `aria-posinset`, nội dung ở `data-ad-rendering-role="story_message"`, link bài chỉ hiện sau khi rê chuột vào mốc giờ có chữ bị làm rối) → tiện ích v1.2.1 đọc được; cấu trúc trang giờ do máy chủ gửi (`fb-ingest` op `config`) nên lần sau Facebook đổi chỉ cần deploy lại hàm, không phải cài lại tiện ích. Bộ lọc thêm "kts", "cần tìm nhà nhượng" (31 mẫu thật, đúng hết). Thử thật trên trang chủ Facebook của Long: đọc 5 bài tìm nhà → 3 người mới vào Tìm khách, 2 bài "tìm bạn vào ở ghép" bị bỏ đúng.

@@ -21,7 +21,7 @@ const json = (b: unknown, s: number, o: string | null) =>
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const slugOk = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{10}$/.test(s);
 
-const PUBLIC_FIELDS = "id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,furnished,pet_ok,photos,hazard_url,confirmed_at,available";
+const PUBLIC_FIELDS = "id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,furnished,pet_ok,photos,hazard_url,confirmed_at,available,source_url"; // source_url chỉ dùng để tính leo_direct, không trả ra ngoài
 
 Deno.serve(async (req) => {
   const o = req.headers.get("origin");
@@ -47,7 +47,8 @@ Deno.serve(async (req) => {
     const out = items.map((i) => {
       const pr = byId.get(i.property_id) as Record<string, unknown> | undefined;
       if (!pr) return null;
-      return { ...pr, note: i.note || "", photos: ((pr.photos as string[]) || []).map((path) => `${url}/storage/v1/object/public/photos/${path}`) };
+      const { source_url, ...pub } = pr; // Leopalace (theo link nguồn): 仲介手数料 不要 — giống tool và baryuu.com
+      return { ...pub, leo_direct: /leopalace21\.com/i.test(String(source_url || "")), note: i.note || "", photos: ((pub.photos as string[]) || []).map((path) => `${url}/storage/v1/object/public/photos/${path}`) };
     }).filter(Boolean);
     return json({ ok: true, title: p.title, message: p.message, lang: p.lang, created_at: p.created_at, expires_at: p.expires_at, items: out }, 200, o);
   }

@@ -8,13 +8,24 @@
   const one = (s) => clean(s).replace(/\s+/g, " ");
   const flat = (s) => one(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
   const uidOf = (h) => (String(h || "").match(/\/user\/(\d{5,})/) || String(h || "").match(/[?&]id=(\d{5,})/) || [])[1] || "";
-  const pidOf = (h) => (String(h || "").match(/\/(?:posts|permalink)\/(\d{5,})/) || String(h || "").match(/[?&](?:multi_permalinks|story_fbid)=(\d{5,})/) || [])[1] || "";
+  const pidOf = (h) => (String(h || "").match(/\/(?:posts|permalink)\/(pfbid[A-Za-z0-9]{10,}|\d{5,})/) || String(h || "").match(/[?&](?:multi_permalinks|story_fbid)=(pfbid[A-Za-z0-9]{10,}|\d{5,})/) || [])[1] || "";
+  // Link bài sạch (không tham số theo dõi): dùng khi bài không nằm trong nhóm (Page, trang cá nhân)
+  const hrefOf = (h) => { try { const u = new URL(h, location.href); if (!/facebook\.com$/.test(u.hostname)) return ""; const sf = u.searchParams.get("story_fbid"), id = u.searchParams.get("id"); return "https://www.facebook.com" + u.pathname.replace(/\/+$/, "/") + (sf && id ? "?story_fbid=" + sf + "&id=" + id : ""); } catch { return ""; } };
   const groupOf = (h) => (String(h || "").match(/\/groups\/([A-Za-z0-9._-]+)/) || [])[1] || "";
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const TIME = /^(vừa xong|\d+\s*(phút|giờ|ngày|tuần|năm)( trước)?|khoảng \d+ (phút|giờ|ngày) trước|hôm qua.*|(thứ|chủ nhật).+ lúc \d{1,2}:\d{2}|\d{1,2} tháng \d{1,2}.*|\d+\s*(m|h|d|w|min|hr|hrs|mins)|yesterday.*|just now)$/i;
   // Lọc thô (rộng) để không gửi bài bán hàng; lọc kỹ + từ khoá của Long ở máy chủ
   const ROUGH = /\b(tim|kiem|can|thue|o ghep|share|ktx|ky tuc xa|homestay|mua nha|looking|need|search|room|apartment|accommodation|ib|inbox|in4|info|con|gia|bao nhieu|quan tam|interested|available|how much|xin|check|dm|pm)\b|部屋|探し/;
-  const sent = new Set();
+  // Cấu trúc trang: máy chủ gửi bản mới khi Facebook đổi giao diện → không phải cài lại tiện ích
+  let SEL = {
+    boxes: ['[role="feed"] > *', '[role="main"] [aria-posinset]', "[aria-posinset]"],
+    msg: ['[data-ad-preview="message"]', '[data-ad-comet-preview="message"]', '[data-ad-rendering-role="story_message"]'],
+  };
+  chrome.runtime.sendMessage({ type: "config" }).then((c) => { if (c?.boxes?.length) SEL = { ...SEL, ...c }; }).catch(() => {});
+  // Nhớ bài/comment đã gửi 24 giờ (tắt mở tab, lịch chạy lại không gửi trùng)
+  const sent = new Map();
+  chrome.storage.local.get("sentKeys").then(({ sentKeys = {} }) => { const now = Date.now(); for (const [k, t] of Object.entries(sentKeys)) if (now - t < 864e5) sent.set(k, t); }).catch(() => {});
+  let saveT; const saveSent = () => { clearTimeout(saveT); saveT = setTimeout(() => { const now = Date.now(); for (const [k, t] of sent) if (now - t > 864e5) sent.delete(k); chrome.storage.local.set({ sentKeys: Object.fromEntries([...sent].slice(-3000)) }).catch(() => {}); }, 3000); };
   let queue = [], tour = false;
 
   // Rê chuột giả lên link thời gian: Facebook mới gắn link bài thật (/posts/<id>) và hiện ngày giờ đầy đủ
@@ -38,41 +49,50 @@
   }
 
   async function readPost(box, fallbackGroup) {
-    const stamps = [...box.querySelectorAll("a[href]")].filter((a) => outside(a) && /^\/groups\/[^/]+\/?$/.test(new URL(a.href, location.href).pathname)).slice(0, 2);
-    if (stamps.length) { hover(stamps, true); await sleep(350); }
+    // Mốc giờ là 1 trong các link /groups/<nhóm>/ (chữ bị Facebook làm rối nên không phân biệt được với tên nhóm) → rê chuột vào cả
+    // (trước khi rê chuột, link mốc giờ có khi còn là "#" → rê vào mọi link ở phần đầu bài, trừ link ra ngoài Facebook / ảnh)
+    const stamps = [...box.querySelectorAll("a")].filter((a) => outside(a) && !/\/(l\.php|photo|photos|reel|watch|stories)\b/.test(a.getAttribute("href") || "") && !uidOf(a.getAttribute("href"))).slice(0, 6);
+    if (stamps.length) { hover(stamps, true); await sleep(650); }
     const links = [...box.querySelectorAll("a[href]")].filter(outside);
     const author = links.find((a) => uidOf(a.getAttribute("href")) && one(a.innerText));
-    const post = links.map((a) => pidOf(a.href)).find(Boolean) || pidOf(location.href);
+    const postLink = links.find((a) => pidOf(a.href));
+    const post = pidOf(postLink?.href) || pidOf(location.href);
+    const post_href = hrefOf(postLink?.href || (pidOf(location.href) ? location.href : ""));
     const group = links.map((a) => groupOf(a.getAttribute("href"))).find(Boolean) || fallbackGroup;
     const lines = clean(box.innerText).split("\n").map((s) => s.trim()).filter(Boolean);
     const when = lines.find((s) => /lúc \d{1,2}:\d{2}$/.test(s)) || lines.find((s) => TIME.test(s)) || "";
     if (stamps.length) hover(stamps, false);
-    const msg = [...box.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"]')].find(outside);
+    const msg = [...box.querySelectorAll(SEL.msg.join(","))].find(outside);
     const text = clean(msg?.innerText) || [...box.querySelectorAll('div[dir="auto"]')].filter(outside).map((x) => clean(x.innerText)).sort((a, b) => b.length - a.length)[0] || "";
     const authorUid = uidOf(author?.getAttribute("href"));
     const items = [];
-    if (text && post && ROUGH.test(flat(text))) items.push({ source: "post", text: text.slice(0, 3000), name: one(author?.innerText), uid: authorUid, group, post_id: post, when });
-    if (post) items.push(...readComments(box, text, authorUid, group, post));
-    return items;
+    if (text && post && ROUGH.test(flat(text))) items.push({ source: "post", text: text.slice(0, 3000), name: one(author?.innerText), uid: authorUid, group, post_id: post, post_href, when });
+    if (post) items.push(...readComments(box, text, authorUid, group, post).map((c) => ({ ...c, post_href })));
+    return { items, post };
   }
 
   async function scan() {
     if (!tour && document.visibilityState !== "visible") return 0;
     const pageGroup = groupOf(location.pathname);
-    const boxes = [
-      ...[...document.querySelectorAll('[role="feed"]')].flatMap((f) => [...f.children]),
-      ...[...document.querySelectorAll('[role="dialog"]')].filter((d) => /^(Bài viết của|.+'s post)/.test(one(d.querySelector('h1,h2,[role="heading"]')?.innerText))),
-    ];
+    // Bài trong bảng tin nhóm, trang chủ (aria-posinset), khung nổi "Bài viết của …"; bỏ khung nằm trong khung khác đã chọn
+    const found = new Set();
+    for (const sel of SEL.boxes) { try { document.querySelectorAll(sel).forEach((el) => found.add(el)); } catch {} }
+    document.querySelectorAll('[role="dialog"]').forEach((d) => { if (/^(Bài viết của|.+'s post)/.test(one(d.querySelector('h1,h2,[role="heading"]')?.innerText))) found.add(d); });
+    const list = [...found];
+    const boxes = list.filter((b) => b.querySelector("a[href]") && !list.some((o) => o !== b && o.contains(b)));
     let seen = 0;
     for (const box of boxes) {
       const r = box.getBoundingClientRect();
       if (!tour && (r.bottom < -200 || r.top > innerHeight + 400)) continue; // khi bạn lướt: chỉ bài gần màn hình
-      if (box.dataset.bdsSeen === String(box.innerText.length)) continue;     // bài đã đọc mà không đổi thì bỏ qua
-      box.dataset.bdsSeen = String(box.innerText.length); seen++;
-      for (const it of await readPost(box, pageGroup)) {
+      const sig = String(box.innerText.length);
+      if (box.dataset.bdsSeen === sig) continue; // bài đã đọc xong mà không đổi thì bỏ qua
+      const { items, post } = await readPost(box, pageGroup);
+      const tries = +(box.dataset.bdsTry || 0) + 1; box.dataset.bdsTry = String(tries);
+      if (post || tries >= 3) { box.dataset.bdsSeen = sig; seen++; } // chưa lấy được link bài thì thử lại lần sau (tối đa 3 lần)
+      for (const it of items) {
         const k = it.source + ":" + (it.cid || it.post_id);
         if (sent.has(k)) continue;
-        sent.add(k); queue.push(it);
+        sent.set(k, Date.now()); saveSent(); queue.push(it);
       }
     }
     if (seen) chrome.runtime.sendMessage({ type: "seen", n: seen }).catch(() => {});

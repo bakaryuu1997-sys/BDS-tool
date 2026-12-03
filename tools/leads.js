@@ -1,7 +1,28 @@
 // Tab "Tìm khách": người đang tìm nhà trên Facebook (bài đăng / comment trong nhóm) do skill tim-khach-facebook tìm được.
 // Tool chỉ soạn sẵn tin nhắn — Long tự mở Facebook và tự gửi. Không tự nhắn, không kết bạn, không comment.
-import { sb, $, $$, esc, state, toast, copyText, today, fmtDate } from "./core.js";
+import { sb, $, $$, esc, state, toast, copyText, today, fmtDate, initialCost } from "./core.js";
 import { LEAD_KINDS, LEAD_KIND, LEAD_STATUSES, LEAD_STATUS, LEAD_TO_NEED, LEAD_VIA, openerFor, commentFor, messengerUrl, guessKind } from "./fbleads.js";
+import { matchScore, isStale, openProp } from "./props.js";
+import { stationVi } from "./content.js";
+
+/* ─── 3 căn hợp nhất với người tìm nhà (khu + ngân sách + số người), chỉ căn còn trống, mới xác nhận ─── */
+const manS = (y) => (Math.round(y / 1000) / 10).toLocaleString("vi-VN");
+export function suggestFor(l) {
+  const c = { need: LEAD_TO_NEED[l.kind] || "rent", area: l.area, budget: l.budget, people: l.people };
+  return (state.properties || []).filter((p) => p.available && !isStale(p))
+    .map((p) => ({ p, m: matchScore(c, p) })).filter((x) => x.m && x.m.score >= 3)
+    .sort((a, b) => b.m.score - a.m.score || (+a.p.rent || 0) - (+b.p.rent || 0)).slice(0, 3);
+}
+const propLine = (p) => {
+  const monthly = (+p.rent || 0) + (+p.kanri || 0), ic = p.kind !== "buy" && +p.rent ? initialCost(p).total : 0;
+  return `${p.layout || ""} ${p.station ? "gần ga " + stationVi(p) : p.title}`.trim() + (monthly ? `, ${manS(monthly)} man/tháng` : "") + (ic ? `, vào nhà khoảng ${manS(ic)} man` : "") + (p.zero_initial ? " (0 yên cọc lễ)" : "");
+};
+// Nhắc lại khi đã nhắn mà quá 48 giờ chưa trả lời
+const FOLLOW_H = 48;
+export const followLeads = () => leads.filter((l) => l.status === "messaged" && l.status_at && Date.now() - new Date(l.status_at) > FOLLOW_H * 3600e3);
+const followText = (l) => l.lang === "en"
+  ? "Hi again 😊 Have you found a place yet? If you're still looking, I can send you a few new options with the full move-in cost."
+  : "Chào bạn, mình Long đây 😊 Bạn tìm được nhà chưa? Nếu vẫn đang tìm thì mình gửi bạn vài căn mới nhất kèm chi phí vào nhà nha.";
 
 let leads = [], kindF = "all", statusF = "new", api = {}, demo = false;
 const openRaw = new Set();
@@ -65,6 +86,14 @@ export function renderLeads() {
   $("#lead-list").innerHTML = list.map(cardHtml).join("");
 }
 
+function suggestHtml(l) {
+  if (!["rent", "share", "stay", "ktx", "other"].includes(l.kind) || ["unfit", "converted"].includes(l.status)) return "";
+  const sug = suggestFor(l);
+  if (!sug.length) return "";
+  return `<div class="lc-sug"><div class="lc-sug-head"><b>🏠 ${sug.length} căn hợp</b><button class="btn btn-ghost sm" type="button" data-act="add-props">Chèn vào tin nhắn</button></div>
+    <ul>${sug.map(({ p, m }) => `<li><button type="button" class="link-btn" data-act="open-prop" data-pid="${p.id}">${esc(p.title)}</button> <span class="muted">· ${esc(propLine(p))} · ${esc(m.reasons.slice(0, 2).join(", "))}</span></li>`).join("")}</ul></div>`;
+}
+
 function cardHtml(l) {
   const prof = fbHref(l.profile_url), post = fbHref(l.comment_url || l.post_url), msgr = messengerUrl(l.profile_url);
   const meta = [l.area, l.budget, l.people && `${l.people} người`, l.move_in && `vào ${l.move_in}`].filter(Boolean).join(" · ");
@@ -83,6 +112,8 @@ function cardHtml(l) {
       ${post ? `<a class="btn btn-ghost sm" href="${esc(post)}" target="_blank" rel="noopener noreferrer">Mở ${l.source === "comment" ? "comment" : "bài"} ↗</a>` : ""}
     </div>
     <blockquote class="lc-raw" ${raw ? "" : "hidden"}>${esc(l.content || "(không có nội dung)")}</blockquote>
+    ${l.status === "messaged" && l.status_at && Date.now() - new Date(l.status_at) > FOLLOW_H * 3600e3 ? `<div class="lc-follow">⏰ Đã nhắn ${esc(ago(l.status_at))}, chưa thấy trả lời. <button class="btn btn-ghost sm" type="button" data-act="copy-follow">Copy tin nhắc lại</button></div>` : ""}
+    ${suggestHtml(l)}
     <label class="lc-lbl" for="lo-${l.id}">Tin nhắn mở đầu (sửa được, tự lưu)</label>
     <textarea class="lc-msg" id="lo-${l.id}" rows="6" data-act="opener">${esc(l.opener || openerFor(l))}</textarea>
     <div class="row-actions lc-acts">
@@ -178,6 +209,16 @@ export function initLeads(opts) {
         toast(ok ? "Đã copy. Dán vào Messenger và tự bấm gửi (đã chuyển sang “Đã nhắn”)." : "Không copy được.", l.status === "messaged" ? { label: "Chưa nhắn", run: () => setStatus(l, "new", { silent: true }) } : undefined);
         break;
       }
+      case "copy-follow": toast((await copyText(followText(l))) ? "Đã copy tin nhắc lại. Dán vào Messenger và tự gửi." : "Không copy được."); break;
+      case "add-props": {
+        const t = $(`#lo-${l.id}`), sug = suggestFor(l);
+        if (!sug.length) break;
+        const block = (l.lang === "en" ? "Here are a few places that fit:\n" : "Mình có mấy căn hợp với bạn nè:\n") + sug.map(({ p }) => "- " + propLine(p)).join("\n");
+        const lines = t.value.split("\n"), i = Math.max(1, lines.length - 1); // chèn trước câu kết
+        lines.splice(i, 0, block); t.value = lines.join("\n"); await saveOpener(l, t.value);
+        toast("Đã chèn căn vào tin nhắn."); break;
+      }
+      case "open-prop": api.goTab("props"); openProp(b.dataset.pid); break;
       case "copy-comment": toast((await copyText(commentFor(l))) ? "Đã copy câu comment. Dán dưới bài nếu muốn." : "Không copy được."); break;
       case "unfit": setStatus(l, "unfit"); break;
       case "convert": b.disabled = true; await convert(l); b.disabled = false; break;
@@ -194,11 +235,19 @@ export function leadsTodayHtml() {
   return `<section class="box alert" id="leads-box">
     <h3>Người đang tìm nhà trên Facebook (chưa nhắn)<span class="count">${list.length}</span></h3>
     ${list.length ? `<ul class="mini">${list.slice(0, 8).map((l) => `<li><button type="button" data-lead="${l.id}"><span class="mini-name">${l.via === "own" ? "🔥 " : ""}${esc(l.name || "(không rõ tên)")} · ${esc(LEAD_KIND[l.kind] || "")}</span><span class="mini-sub">${esc([l.area, l.budget, l.group_name].filter(Boolean).join(" · "))} · ${l.posted_at ? "đăng " + esc(ago(l.posted_at)) : "tìm thấy " + esc(ago(l.found_at))}</span></button></li>`).join("")}</ul>`
-      : `<p class="none">Không có người mới. Lịch tự đọc nhóm Facebook 3 lần/ngày khi Cốc Cốc đang mở.</p>`}
+      : `<p class="none">Không có người mới. Tiện ích tự đọc nhóm Facebook mỗi 3 giờ khi Cốc Cốc đang mở.</p>`}
+  </section>` + followTodayHtml();
+}
+function followTodayHtml() {
+  const list = followLeads();
+  if (!list.length) return "";
+  return `<section class="box warn" id="follow-box">
+    <h3>Đã nhắn > 2 ngày chưa trả lời (Facebook)<span class="count">${list.length}</span></h3>
+    <ul class="mini">${list.slice(0, 8).map((l) => `<li><button type="button" data-lead="${l.id}" data-follow="1"><span class="mini-name">${esc(l.name || "(không rõ tên)")} · ${esc(LEAD_KIND[l.kind] || "")}</span><span class="mini-sub">nhắn ${esc(ago(l.status_at))} · bấm để mở, có nút "Copy tin nhắc lại"</span></button></li>`).join("")}</ul>
   </section>`;
 }
-export function openLeadsTab(id) {
-  statusF = "new"; kindF = "all"; if (id) openRaw.add(id);
+export function openLeadsTab(id, status = "new") {
+  statusF = status; kindF = "all"; if (id) openRaw.add(id);
   api.goTab("leads"); renderLeads();
   if (id) setTimeout(() => $(`[data-id="${id}"]`, $("#lead-list"))?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
 }

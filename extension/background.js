@@ -11,6 +11,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const jstHour = () => new Date(Date.now() + 9 * 3600e3).getUTCHours();
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 let buf = [], t;
+// Hàng đợi chưa gửi được lưu vào storage.session: service worker MV3 ngủ sau ~30 giây cũng không mất
+const keepBuf = () => chrome.storage.session.set({ buf: buf.slice(0, 500) }).catch(() => {});
+chrome.storage.session.get("buf").then((s) => { if (s.buf?.length) { buf = [...s.buf, ...buf]; flush(); } }).catch(() => {});
 
 async function call(body) {
   const { key } = await chrome.storage.local.get("key");
@@ -23,8 +26,9 @@ async function call(body) {
 
 /* ─── 1. Gửi bài/comment đi lọc ─── */
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (m?.type === "items" && Array.isArray(m.items)) { buf.push(...m.items.map((x) => ({ ...x, _tab: sender.tab?.id }))); clearTimeout(t); t = setTimeout(flush, 1500); }
+  if (m?.type === "items" && Array.isArray(m.items)) { buf.push(...m.items.map((x) => ({ ...x, _tab: sender.tab?.id }))); keepBuf(); clearTimeout(t); t = setTimeout(flush, 1500); }
   if (m?.type === "am-i-tour") { reply({ tour: tourTabs.has(sender.tab?.id) }); return true; }
+  if (m?.type === "config") { getConfig().then(reply).catch(() => reply(null)); return true; }
   if (m?.type === "tour-done" && sender.tab?.id) tourDone.get(sender.tab.id)?.(m);
   if (m?.type === "tour-now") { runTour(true); reply({ ok: true }); }
   if (m?.type === "seen") { chrome.storage.local.get(["statDay", "seenToday"]).then((s) => chrome.storage.local.set({ statDay: s.statDay === today() ? s.statDay : today(), seenToday: (s.statDay === today() ? s.seenToday || 0 : 0) + (m.n || 0) })); }
@@ -34,6 +38,7 @@ async function flush() {
   const { enabled = true } = await chrome.storage.local.get("enabled");
   if (!enabled) { buf = []; return; }
   const batch = buf.splice(0, 100), tabs = [...new Set(batch.map((x) => x._tab).filter(Boolean))];
+  keepBuf();
   try {
     const j = await call({ items: batch.map(({ _tab, ...x }) => x) });
     const s = await chrome.storage.local.get(["statDay", "sentToday", "newToday", "recent"]);
@@ -45,9 +50,18 @@ async function flush() {
     chrome.action.setBadgeBackgroundColor({ color: "#c0392b" });
     if (leads.length) notify(leads, tabs);
   } catch (e) {
-    buf.unshift(...batch.slice(0, 200));
+    buf.unshift(...batch.slice(0, 200)); keepBuf();
     await chrome.storage.local.set({ lastError: "Không gửi được: " + (e.message || e) });
   }
+}
+
+// Cấu trúc trang Facebook do máy chủ gửi (sửa ở fb-ingest khi Facebook đổi giao diện), nhớ 6 giờ
+async function getConfig() {
+  const s = await chrome.storage.local.get(["cfg", "cfgAt"]);
+  if (s.cfg && Date.now() - (s.cfgAt || 0) < 6 * 3600e3) return s.cfg;
+  const j = await call({ op: "config" });
+  await chrome.storage.local.set({ cfg: j.config || null, cfgAt: Date.now() });
+  return j.config || null;
 }
 
 /* ─── 2. Báo người mới ─── */

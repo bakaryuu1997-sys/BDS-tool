@@ -8,8 +8,8 @@ const flat = (s) => lc(s).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g
 
 // Có ý TÌM chỗ ở (so trên chữ đã bỏ dấu)
 const SEEK = [
-  /\b(can|dang|minh|em|e|anh|chi|toi|to|ban)?\s*(can|muon|dang)?\s*(tim|kiem|thue)\s+(gap\s+)?(nha|phong|can ho|cho o|ch[oô] o|ktx|ky tuc xa|homestay|share ?house|o ghep|nha leo|1k|1r|1ldk|2dk|2ldk)/,
-  /\bcan\s+(thue|o|nha|phong|cho o|ktx|homestay)\b/,
+  /\b(can|dang|minh|em|e|anh|chi|toi|to|ban)?\s*(can|muon|dang)?\s*(tim|kiem|thue)\s+(gap\s+)?(nha|phong|can ho|cho o|ch[oô] o|ktx|kts|ky tuc xa|homestay|share ?house|o ghep|nha leo|1k|1r|1ldk|2dk|2ldk)/,
+  /\bcan\s+(thue|o|nha|phong|cho o|ktx|kts|homestay)\b/,
   /\b(ai|co ai|bac nao|ban nao|ac nao|anh chi nao)\b.{0,25}\b(co|con)\s+(phong|nha|cho|ktx|can)\b.{0,40}\b(cho (em|minh|toi)|khong|ko|k|ib|inbox|nhan)\b/,
   /\b(xin|cho (em|minh) xin)\s+(info|thong tin|in4)\b.{0,30}\b(nha|phong|ktx|homestay)\b/,
   /\bo ghep\b.{0,30}\b(voi|cung)\s+(em|minh)\b|\bxin o ghep\b|\btim (cho|noi) o ghep\b/,
@@ -40,8 +40,8 @@ const OFFER_C = [/\b(minh co|em co|ben (minh|em) co|check ib|da ib|ib (minh|em) 
 
 export const KIND_RULES = [
   ["buy", /\b(mua (nha|can ho|chung cu|dat)|vay mua nha)\b|購入|buy (a )?(house|home|apartment)/],
-  ["ktx", /\b(ktx|ky tuc xa|ki tuc xa)\b|寮|dorm/],
-  ["stay", /\b(homestay|ngan ngay|o tam|vai (ngay|tuan)|\d+\s*(ngay|tuan|dem)\b|1 thang|2 thang|short[- ]term|monthly|weekly|airbnb|few weeks|\d+\s*weeks?)\b|マンスリー|ウィークリー/],
+  ["ktx", /\b(ktx|kts|ky tuc xa|ki tuc xa)\b|寮|dorm/],
+  ["stay", /\b(homestay|ngan ngay|o tam|vai (ngay|tuan)|\d+\s*(ngay|tuan|dem)\b|1 thang|2 thang|short[- ]term|monthly (apartment|mansion|contract|stay)|weekly (apartment|mansion)|airbnb|few weeks|\d+\s*weeks?)\b|マンスリー|ウィークリー/],
   ["share", /\b(share ?house|sharehouse|o ghep|ghep phong|o chung|o cung|roommate|room ?share|share room)\b|シェアハウス/],
   ["rent", /./],
 ];
@@ -52,7 +52,7 @@ const anyOf = (list, s) => list.some((re) => re.test(s));
 export const keywords = (text) => String(text || "").split(/[\n,;]+/).map((k) => flat(k).trim()).filter((k) => k.length >= 2);
 const hasKw = (list, t) => (list || []).some((k) => (/[a-z0-9]/.test(k) ? new RegExp(`(^|[^a-z0-9])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(t) : t.includes(k)));
 // Bài gốc có nói về nhà / phòng không (để biết "ib", "giá sao" là hỏi thuê nhà chứ không phải hỏi mua hàng)
-const HOUSING = /\b(phong|nha|can ho|ktx|share|thue|rent|room|apartment|apt|house|1k|1r|1dk|1ldk|2dk|2ldk|man\/thang|man \/ thang|tien nha|station|o ghep|homestay|leo)\b|円|部屋|物件|賃貸/;
+const HOUSING = /\b(phong|nha|can ho|ktx|kts|share|thue|rent|room|apartment|apt|house|1k|1r|1dk|1ldk|2dk|2ldk|man\/thang|man \/ thang|tien nha|station|o ghep|homestay|leo)\b|円|部屋|物件|賃貸/;
 /**
  * Có phải người đang tìm chỗ ở không.
  * @param {{source:"post"|"comment", text:string, parent?:string, byPostAuthor?:boolean}} x
@@ -83,7 +83,7 @@ export function isSeeker(x, kw = {}) {
   if (seek && !offer) return { keep: true, reason: "bài tìm nhà" };
   if (seek && offer) {
     // "cần tìm người ở ghép" (họ có phòng) bị OFFER bắt; "mình cần tìm phòng, ai có phòng trống cho em" vẫn là tìm nhà
-    const strong = /\b(can|minh|em|toi)\s+(dang\s+)?(can\s+)?tim\s+(phong|nha|cho o|ktx)\b|\blooking for\b|\bneed (a|an)\b/.test(t) && !/\b(tim|can)\s+(them\s+)?(\d+\s+)?(nguoi|ban|bn)\b/.test(t) && !/\bcho thue|sang nhuong|nhuong\b/.test(t);
+    const strong = /\b(can|minh|em|toi)\s+(dang\s+)?(can\s+)?tim\s+(phong|nha|cho o|ktx)\b|\blooking for\b|\bneed (a|an)\b/.test(t) && !/\b(tim|can)\s+(them\s+)?(\d+\s+)?(nguoi|ban|bn)\b/.test(t) && !/\b(cho thue|sang nhuong|nhuong (lai|phong|nha|can|cho))\b/.test(t); // "cần tìm nhà nhượng" là người tìm nhà
     return strong ? { keep: true, reason: "bài tìm nhà (có nhắc phòng trống)" } : { keep: false, reason: "giống tin cho thuê / tìm người ở ghép" };
   }
   return { keep: false, reason: offer ? "tin cho thuê / quảng cáo" : "không thấy ý tìm nhà" };
@@ -102,6 +102,7 @@ const PLACES = {
   "Kawaguchi": ["kawaguchi", "川口"], "Warabi": ["warabi", "蕨"], "Toda": ["toda", "戸田"], "Omiya": ["omiya", "大宮"], "Urawa": ["urawa", "浦和"], "Kawagoe": ["kawagoe", "川越"],
   "Tokorozawa": ["tokorozawa", "所沢"], "Hachioji": ["hachioji", "八王子"], "Machida": ["machida", "町田"], "Tachikawa": ["tachikawa", "立川"], "Shinagawa": ["shinagawa", "品川"],
   "Kamata": ["kamata", "蒲田"], "Takaido": ["takaido", "高井戸"], "Nakano": ["nakano", "中野"], "Koenji": ["koenji", "高円寺"], "Kichijoji": ["kichijoji", "吉祥寺"],
+  "Tengachaya": ["tengachaya", "天下茶屋"], "Hanaten": ["hanaten", "放出"], "Tsuruhashi": ["tsuruhashi", "鶴橋"], "Mejiro": ["mejiro", "目白"],
   "Chiyoda": ["chiyoda", "千代田"], "Sakai": ["sakai", "堺"], "Namba": ["namba", "難波"], "Umeda": ["umeda", "梅田"], "Toyota": ["toyota", "豊田"], "Gifu": ["gifu", "岐阜"], "Mie": ["mie", "三重"],
 };
 function areaOf(text) {

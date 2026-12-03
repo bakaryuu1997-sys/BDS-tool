@@ -746,3 +746,14 @@ html[lang="ja"] .chat-pick { text-transform: none; letter-spacing: 0; }
 .chat-pop .chat-more .btn:hover { background: var(--color-paper-2); color: var(--color-ink); border-color: var(--color-ink-3); }
 .chat-note { padding: var(--space-xs) var(--space-md) var(--space-md); color: var(--color-gold-deep); }
 .chat :focus-visible { outline-color: var(--color-gold-deep); }
+
+/* Điện thoại nhỏ (≤ 420px): tên không đè lên nút ngôn ngữ; lời chào gọn ở đáy, không che giữa màn hình */
+@media (max-width: 420px) {
+  .wordmark b { font-size: var(--text-md); overflow: hidden; text-overflow: ellipsis; }
+  .wordmark span { overflow: hidden; text-overflow: ellipsis; }
+  .lang { flex-shrink: 0; gap: 0; }
+  .lang a { padding: 0.3em 0.4em; }
+  .greet { bottom: 5.25rem; padding: var(--space-sm) var(--space-md); max-height: 42dvh; overflow-y: auto; }
+  .greet-chips { flex-wrap: nowrap; overflow-x: auto; }
+  .greet-chips button { flex: 0 0 auto; }
+}

@@ -158,7 +158,7 @@ function renderToday() {
       ${l.items.length ? `<ul class="mini">${l.items.slice(0, 12).map((c) => `<li><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button></li>`).join("")}</ul>` : `<p class="none">Không có.</p>`}
     </section>`).join("");
   $("#today-lists").insertAdjacentHTML("afterbegin", leadsTodayHtml()); // người tìm nhà trên Facebook: việc đầu tiên mỗi ngày
-  $$("#today-lists [data-lead]").forEach((b) => b.addEventListener("click", () => openLeadsTab(b.dataset.lead)));
+  $$("#today-lists [data-lead]").forEach((b) => b.addEventListener("click", () => openLeadsTab(b.dataset.lead, b.dataset.follow ? "messaged" : "new")));
   $$("#today-lists [data-id]").forEach((b) => b.addEventListener("click", () => openClient(b.dataset.id)));
   // Căn đang "còn trống" nhưng quá 7 ngày chưa xác nhận lại → dễ thành おとり広告
   const stale = staleProps();
