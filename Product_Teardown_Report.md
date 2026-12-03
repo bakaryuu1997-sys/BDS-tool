@@ -162,3 +162,15 @@ Thêm 04/12: **Facebook đổi giao diện trang chủ** (không còn `role=feed
 | H3 | 🟡 Xếp hạng người tìm nhà: ưu tiên người **mới đăng < 3 giờ** + **có căn hợp** (đã có gợi ý 3 căn) → đầu danh sách, nhãn "🔥 Nóng" | Mình, ~2 giờ |
 | H4 | 🟡 Vào thêm nhóm nhà cho người nước ngoài (khách tiếng Anh: sinh viên, gia đình) — 2 người đầu tiên tìm qua Thông báo đều từ nhóm tiếng Anh | Long |
 | H5 | 🟢 Lịch tự đọc chạy cả khi máy tắt: cần máy chủ đăng nhập Facebook thay Long → **không làm** (dễ bị khoá tài khoản) | — |
+
+### H — đã làm (04/12 sáng)
+| # | Kết quả |
+|---|---|
+| H1 | ✅ Bật "Tất cả bài viết" cho **23 nhóm** nhà: 16 nhóm tiếng Việt + 7 nhóm tiếng Anh mới vào |
+| H3 | ✅ Nhãn 🔥 Nóng: đăng < 3 giờ + có căn hợp (đúng khu vực) → lên đầu Tìm khách và Hôm nay |
+| H4 | ✅ **Lỗi dữ liệu lớn:** 35 nhóm người nước ngoài trong BDS Tools ghi "Đã vào" nhưng Facebook chưa vào → tiện ích chưa bao giờ đọc được. Đã vào **28 nhóm** (11 nhóm nhà tiếng Anh, 17 nhóm cộng đồng Myanmar/Nepal/Philippines/Sri Lanka/Bangladesh/Ấn Độ/Indonesia/Expats). 10 nhóm còn lại + 6 nhóm nhà tiếng Anh mới tìm được để trạng thái **"Chưa tham gia"** (vào dần, ≤ 15 nhóm/ngày để Facebook không khoá) |
+| Mới | Lịch tìm căn 8:00 + lịch 12:00 hôm nay kiểm tra **ATBB, ITANDI BB, いい生活スクエア, REINS**; trang nào đã đăng nhập thì dùng, trang chưa đăng nhập thì bỏ qua và ghi báo cáo |
+
+Đề xuất thêm:
+- **H6** 🔴 Nút "Kiểm tra đã vào nhóm thật chưa" trong tab Đăng nhóm (tiện ích đọc trang "Nhóm của bạn" rồi tự sửa trạng thái) → tránh lỗi như H4. Mình, ~2 giờ.
+- **H7** 🟡 Nhóm Expats in Tokyo, Filipinos in Japan: muốn đăng bài phải trả lời câu hỏi của quản trị viên → Long tự trả lời (mình không điền thông tin cá nhân).

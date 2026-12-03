@@ -6,7 +6,16 @@ description: Mỗi ngày tìm các căn "nổi bật" để đăng bài và đư
 
 ## Quy tắc
 
-- Chỉ đọc trang B2B (ATBB, ITANDI BB, いい生活スクエア) **khi Long đã tự đăng nhập** trong trình duyệt. Không nhập mật khẩu, gặp CAPTCHA thì dừng, báo Long.
+- Chỉ đọc trang B2B **khi Long đã tự đăng nhập** trong trình duyệt. Không nhập mật khẩu, gặp CAPTCHA thì dừng, báo Long.
+- Trước khi tìm, kiểm tra lần lượt các trang dưới đây (mở tab mới, xem có phải màn hình đăng nhập không) và ghi bảng "đã đăng nhập / chưa" vào đầu báo cáo. Trang nào đã đăng nhập thì dùng, trang nào chưa thì bỏ qua (không dừng cả lượt chỉ vì một trang):
+
+  | Trang | Địa chỉ | Ghi chú |
+  |---|---|---|
+  | ATBB | atbb.athome.jp | nhiều tin nhất, có AD, 広告転載可 |
+  | ITANDI BB | itandibb.com | cập nhật nhanh, xác nhận trống realtime |
+  | いい生活スクエア | es-square.net | 管理会社 vừa và nhỏ |
+  | REINS | system.reins.jp | kiểm tra chéo; không có 広告転載 thì không đưa lên web |
+  | Trang B2B khác Long đã đăng nhập (VD 不動産BB, 各社業者専用ページ) | — | đọc giống trên nếu có ghi AD + 広告可 |
 - Đọc chậm, mỗi phiên tối đa khoảng 60 tin, không tải hàng loạt.
 - **Chỉ lấy căn ghi rõ 広告転載可 / 広告可.** Căn 広告不可 hoặc không ghi: không đưa lên web, không đăng nhóm (chỉ dùng để giới thiệu riêng cho khách).
 - AD là thông tin nội bộ: chỉ ghi vào trường `ad_months` và `notes`, không viết vào bài đăng, ảnh, trang web.
@@ -27,7 +36,7 @@ description: Mỗi ngày tìm các căn "nổi bật" để đăng bài và đư
 
 ## Các bước
 
-1. Mở ATBB / ITANDI BB (đã đăng nhập). Lọc: vùng → 賃料 → 敷金なし・礼金なし → 外国人可 → 広告可 → sắp xếp theo AD hoặc 新着. Nếu trang có lọc AD (広告料) thì đặt ≥ 300%.
+1. Mở từng trang đã đăng nhập (ATBB, ITANDI BB, いい生活スクエア, REINS…), chia đều ~60 tin cho các trang. Lọc: vùng → 賃料 → 敷金なし・礼金なし → 外国人可 → 広告可 → sắp xếp theo AD hoặc 新着. Nếu trang có lọc AD (広告料) thì đặt ≥ 300%.
 2. Với mỗi căn đạt tiêu chí, mở trang chi tiết, copy toàn bộ chữ.
 3. Lưu vào BDS Tools bằng `save_property`:
    - các trường giá / ga / sơ đồ / ㎡ / năm xây;
@@ -43,4 +52,4 @@ description: Mỗi ngày tìm các căn "nổi bật" để đăng bài và đư
 
 ## Tự chạy mỗi ngày
 
-Có thể đặt lịch chạy skill này lúc 8:00 (Claude Desktop: Scheduled tasks; Antigravity: workflow `/tim-can-noi-bat`). Máy phải mở và trình duyệt còn đăng nhập ATBB / ITANDI. Không chạy quá 1 lần/ngày.
+Có thể đặt lịch chạy skill này lúc 8:00 (Claude Desktop: Scheduled tasks; Antigravity: workflow `/tim-can-noi-bat`). Máy phải mở và trình duyệt còn đăng nhập ít nhất một trang B2B (ATBB / ITANDI BB / いい生活スクエア / REINS). Không chạy quá 1 lần/ngày.
