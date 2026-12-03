@@ -1,0 +1,27 @@
+-- Đã chạy trên Supabase (tuonjcaakedziblemgas) ngày 03/12/2026. Lưu lại để biết cấu trúc bảng.
+-- Người đang tìm nhà trên Facebook (bài đăng / comment trong nhóm). Skill tim-khach-facebook ghi vào, Long tự nhắn.
+create table public.fb_leads (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  kind text not null default 'rent' check (kind in ('rent','share','stay','ktx','buy','other')),
+  status text not null default 'new' check (status in ('new','messaged','replied','unfit','converted')),
+  source text not null default 'post' check (source in ('post','comment')),
+  name text, profile_url text, post_url text, comment_url text,
+  channel_id uuid references public.channels(id) on delete set null,
+  group_name text, content text, area text, budget text,
+  people int check (people is null or (people between 1 and 20)),
+  move_in text, need text, lang text default 'vi',
+  posted_at timestamptz, found_at timestamptz not null default now(),
+  opener text, client_id uuid references public.clients(id) on delete set null,
+  notes text, dedupe_key text not null, status_at timestamptz,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  unique (user_id, dedupe_key)
+);
+create index fb_leads_user_found on public.fb_leads (user_id, found_at desc);
+alter table public.fb_leads enable row level security;
+create policy "owner fb_leads all" on public.fb_leads for all to authenticated
+  using (is_owner() and (select auth.uid()) = user_id)
+  with check (is_owner() and (select auth.uid()) = user_id);
+create trigger fb_leads_touch before update on public.fb_leads for each row execute function touch_updated_at();
+alter publication supabase_realtime add table public.fb_leads;
+alter table public.channels add column if not exists fb_scanned_at timestamptz;

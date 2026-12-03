@@ -15,6 +15,7 @@ import {
 } from "../tools/content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "../tools/templates-post.js";
 import { CARD_TEMPLATES } from "../tools/cards.js";
+import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, guessKind, leadKey, normFbUrl, openerFor, commentFor, messengerUrl } from "../tools/fbleads.js";
 import { renderCardPng, findBrowser } from "./render.mjs";
 
 /* ─── Cấu hình ─── */
@@ -50,13 +51,14 @@ const propSummary = (p) => ({
 
 const server = new McpServer({ name: "bds-tools", version: "1.0.0" }, {
   instructions: `BDS Tools của Nguyễn Thành Long (Japan Home Support, môi giới nhà ở Tokyo cho người Việt và người nước ngoài).
-Dữ liệu: properties (căn nhà), clients (khách), channels (nhóm Facebook/Zalo để đăng), post_log (nhật ký đã đăng), templates (mẫu tin), proposals (trang đề xuất nhà cho khách).
+Dữ liệu: properties (căn nhà), clients (khách), channels (nhóm Facebook/Zalo để đăng), post_log (nhật ký đã đăng), templates (mẫu tin), proposals (trang đề xuất nhà cho khách), fb_leads (người đang tìm nhà trên Facebook, Long tự nhắn).
 Quy tắc nghề (bắt buộc):
 - Không đăng căn đã có người thuê hay quá 7 ngày chưa xác nhận (おとり広告). Kiểm tra "stale" trước khi tạo bài; nếu stale, nhắc Long gọi 管理会社 rồi dùng set_property_status.
 - Không dùng chữ "giá rẻ", "格安", "最高", "chắc chắn qua thẩm định".
 - Không đăng quá ${DAILY_GROUP_LIMIT} nhóm Facebook/ngày. Nhóm FB phải đăng tay: dùng post_texts để lấy bài + link nhóm, rồi mark_posted sau khi Long đăng.
 - Thông tin cá nhân của khách (tên, liên hệ, visa) chỉ dùng trong tool, không đưa ra dịch vụ bên ngoài.
-- Hỏi lại Long trước khi xoá dữ liệu.`,
+- Hỏi lại Long trước khi xoá dữ liệu.
+- Tìm khách Facebook: chỉ đọc và lưu vào fb_leads. KHÔNG tự nhắn tin, KHÔNG kết bạn, KHÔNG comment thay Long.`,
 });
 
 /* ═════════ Tổng quan ═════════ */
@@ -314,9 +316,77 @@ server.registerTool("save_message_template", {
 server.registerTool("delete_message_template", { title: "Xoá mẫu tin", description: "Xoá mẫu tin.", inputSchema: { id: z.string() }, annotations: { destructiveHint: true } },
   async ({ id }) => { await del("templates", id); return ok("Đã xoá mẫu."); });
 
+/* ═════════ Tìm khách trên Facebook (fb_leads) ═════════ */
+const LEAD_IN = z.object({
+  kind: z.enum(LEAD_KINDS.map(([k]) => k)).optional().describe("rent=thuê nhà, share=share house/ở ghép, stay=homestay/ngắn ngày, ktx=KTX, buy=mua nhà, other=khác. Bỏ trống → tự đoán từ nội dung"),
+  source: z.enum(["post", "comment"]).describe("post = người tự đăng bài tìm nhà; comment = người comment hỏi tìm nhà dưới bài người khác"),
+  name: z.string().optional().describe("Tên hiển thị trên Facebook"),
+  profile_url: z.string().optional(), post_url: z.string().optional(), comment_url: z.string().optional().describe("Link tới chính comment (có comment_id) khi source=comment"),
+  channel_id: z.string().optional().describe("id nhóm trong bảng channels"), group_name: z.string().optional(),
+  content: z.string().describe("Nội dung gốc (nguyên văn, tối đa ~1500 chữ)"),
+  area: z.string().optional(), budget: z.string().optional().describe("VD '5–6 man', '60.000円'"), people: z.number().int().optional(), move_in: z.string().optional().describe("VD 'đầu tháng 1', '2027-01-10'"),
+  need: z.string().optional().describe("Tóm tắt nhu cầu 1 dòng"), lang: z.enum(["vi", "en", "ja"]).optional(),
+  posted_at: z.string().optional().describe("Thời điểm đăng (ISO 8601, giờ Nhật +09:00). Facebook chỉ ghi '3 giờ' thì tự quy đổi"),
+});
+server.registerTool("fb_scan_plan", {
+  title: "Nhóm nên đọc để tìm khách",
+  description: "Danh sách nhóm Facebook (đã vào nhóm) xếp theo lâu chưa đọc nhất, kèm số người tìm nhà đã thấy ở mỗi nhóm. Dùng đầu mỗi lượt tìm khách.",
+  inputSchema: { limit: z.number().int().optional(), country: z.string().optional() }, annotations: { readOnlyHint: true },
+}, async ({ limit = 5, country }) => {
+  const [ch, leads] = await Promise.all([sel("channels", { limit: 1000 }), sel("fb_leads", { select: "channel_id", limit: 1000 })]);
+  let rows = rankChannels(ch).filter((c) => c.kind === "fb_group" && isJoined(c) && c.url);
+  if (country) rows = rows.filter((c) => (c.country || "vn") === country);
+  const n = (id) => leads.filter((l) => l.channel_id === id).length;
+  // Chưa đọc lần nào → trước; rồi nhóm đọc lâu nhất; cùng mức thì nhóm hay ra khách / nhiều bài hơn
+  rows.sort((a, b) => String(a.fb_scanned_at || "").localeCompare(String(b.fb_scanned_at || "")) || n(b.id) - n(a.id) || chScore(b) - chScore(a));
+  return ok(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, url: c.url, category: CAT_NAME[chCat(c)], country: c.country || "vn", lang: c.lang || "vi", last_scanned: c.fb_scanned_at || "chưa đọc lần nào", leads_found: n(c.id), posts_per_day: Math.round(perDay(c)) })),
+    "Đọc nhóm theo thứ tự này. Đọc xong mỗi nhóm gọi mark_group_scanned.");
+});
+server.registerTool("mark_group_scanned", {
+  title: "Đánh dấu đã đọc nhóm", description: "Ghi lại lúc vừa đọc nhóm để lượt sau ưu tiên nhóm khác.",
+  inputSchema: { channel_id: z.string() },
+}, async ({ channel_id }) => { await upd("channels", channel_id, { fb_scanned_at: new Date().toISOString() }); return ok("Đã ghi."); });
+server.registerTool("save_fb_leads", {
+  title: "Lưu người đang tìm nhà (Facebook)",
+  description: "Lưu nhiều người tìm nhà cùng lúc vào BDS Tools (tab Tìm khách). Tự bỏ người đã có (theo link bài / comment), tự soạn tin nhắn mở đầu theo loại và nội dung. Trả về số người mới. Không nhắn tin gì cả.",
+  inputSchema: { leads: z.array(LEAD_IN).min(1).max(60) },
+}, async ({ leads }) => {
+  const rows = leads.map((l) => {
+    const r = clean({ ...l, kind: l.kind || guessKind(l.content), profile_url: normFbUrl(l.profile_url) || undefined, post_url: normFbUrl(l.post_url) || undefined, comment_url: normFbUrl(l.comment_url) || undefined, content: String(l.content || "").slice(0, 3000) });
+    if (r.people !== undefined && !(r.people >= 1 && r.people <= 20)) delete r.people;
+    if (r.posted_at && Number.isNaN(Date.parse(r.posted_at))) delete r.posted_at;
+    return { ...r, dedupe_key: leadKey(r), opener: openerFor(r) };
+  });
+  const uniq = [...new Map(rows.map((r) => [r.dedupe_key, r])).values()];
+  const have = new Set();
+  for (let i = 0; i < uniq.length; i += 50) {
+    const keys = uniq.slice(i, i + 50).map((r) => r.dedupe_key);
+    (await sel("fb_leads", { select: "dedupe_key", filters: [{ col: "dedupe_key", op: "in", value: keys }], limit: 100 })).forEach((r) => have.add(r.dedupe_key));
+  }
+  const fresh = uniq.filter((r) => !have.has(r.dedupe_key));
+  const saved = fresh.length ? await ins("fb_leads", fresh) : [];
+  return ok({ new: saved.length, skipped_duplicates: rows.length - saved.length, saved: saved.map((r) => ({ id: r.id, name: r.name, kind: LEAD_KIND[r.kind], area: r.area })) },
+    saved.length ? `Đã lưu ${saved.length} người mới. Long xem ở app.baryuu.com → tab Tìm khách.` : "Không có người mới (đã có hết).");
+});
+server.registerTool("list_fb_leads", {
+  title: "Người tìm nhà trên Facebook", description: "status: new (mặc định), messaged, replied, unfit, converted, all. kind: rent/share/stay/ktx/buy/other.",
+  inputSchema: { status: z.string().optional(), kind: z.string().optional(), days: z.number().int().optional().describe("Chỉ người tìm thấy trong N ngày gần đây"), limit: z.number().int().optional() }, annotations: { readOnlyHint: true },
+}, async ({ status = "new", kind, days, limit = 50 }) => {
+  const filters = [];
+  if (status !== "all") filters.push({ col: "status", op: "eq", value: status });
+  if (kind) filters.push({ col: "kind", op: "eq", value: kind });
+  if (days) filters.push({ col: "found_at", op: "gte", value: new Date(Date.now() - days * 864e5).toISOString() });
+  const rows = await sel("fb_leads", { filters, order: { col: "found_at", asc: false }, limit });
+  return ok(rows.map((l) => ({ id: l.id, name: l.name, kind: LEAD_KIND[l.kind], status: LEAD_STATUS[l.status], group: l.group_name, area: l.area, budget: l.budget, people: l.people, move_in: l.move_in, posted_at: l.posted_at, found_at: l.found_at, profile_url: l.profile_url, post_url: l.comment_url || l.post_url, messenger: messengerUrl(l.profile_url), opener: l.opener, comment: commentFor(l), content: l.content })), `${rows.length} người`);
+});
+server.registerTool("update_fb_lead", {
+  title: "Cập nhật người tìm nhà", description: "Đổi trạng thái (new/messaged/replied/unfit/converted), loại, ghi chú, tin nhắn mở đầu.",
+  inputSchema: { id: z.string(), status: z.enum(["new", "messaged", "replied", "unfit", "converted"]).optional(), kind: z.enum(LEAD_KINDS.map(([k]) => k)).optional(), notes: z.string().optional(), opener: z.string().optional(), client_id: z.string().optional() },
+}, async ({ id, ...f }) => { const v = clean(f); if (v.status) v.status_at = new Date().toISOString(); return ok(await upd("fb_leads", id, v), "Đã cập nhật."); });
+
 /* ═════════ Truy cập dữ liệu trực tiếp ═════════ */
 const FILTER = z.object({ col: z.string(), op: z.enum(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]), value: z.any() });
-const TABLE = z.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events"]);
+const TABLE = z.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads"]);
 server.registerTool("query_table", {
   title: "Đọc bảng (nâng cao)", description: "Đọc trực tiếp một bảng với bộ lọc, khi các công cụ trên chưa đủ. Chỉ dữ liệu của Long.",
   inputSchema: { table: TABLE, select: z.string().optional(), filters: z.array(FILTER).optional(), order_by: z.string().optional(), ascending: z.boolean().optional(), limit: z.number().int().optional() },

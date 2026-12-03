@@ -44,6 +44,7 @@
     <nav class="tabs" aria-label="Chức năng">
       <button type="button" data-tab="today" aria-current="page">Hôm nay</button>
       <button type="button" data-tab="clients">Khách</button>
+      <button type="button" data-tab="leads">Tìm khách<span class="tab-dot" id="leads-dot" hidden></span></button>
       <button type="button" data-tab="props">Nhà</button>
       <button type="button" data-tab="posts">Đăng</button>
       <button type="button" data-tab="cards">Ảnh thẻ</button>
@@ -154,6 +155,21 @@
       </div>
       <ul class="cards" id="client-list"></ul>
       <p class="empty" id="client-empty" hidden>Chưa có khách nào. Bấm “＋ Thêm khách” hoặc dán tin nhắn khách gửi từ web.</p>
+    </section>
+
+    <!-- Tìm khách trên Facebook -->
+    <section class="view" data-view="leads" hidden>
+      <div class="view-head">
+        <div><h2>Tìm khách trên Facebook</h2><p class="muted" id="lead-stat">Người đang đăng / comment tìm nhà trong các nhóm. Mình chỉ soạn sẵn tin nhắn, bạn tự gửi.</p></div>
+        <div class="row-actions"><button class="btn btn-ghost" type="button" id="lead-reload">⟳ Cập nhật</button></div>
+      </div>
+      <div class="filters">
+        <input type="search" id="lq" placeholder="Tìm tên, khu vực, nội dung, nhóm…" aria-label="Tìm người tìm nhà">
+        <div class="chips" id="lead-kinds" role="group" aria-label="Loại nhu cầu"></div>
+        <div class="chips" id="lead-status" role="group" aria-label="Trạng thái"></div>
+      </div>
+      <ul class="cards leads" id="lead-list"></ul>
+      <p class="empty" id="lead-empty" hidden>Chưa có ai. Lịch tự động đọc nhóm 3 lần/ngày (9:30 · 13:30 · 20:30) khi Cốc Cốc đang mở; hoặc nói với Claude: “tìm khách trên Facebook”.</p>
     </section>
 
     <!-- Đăng nhanh -->

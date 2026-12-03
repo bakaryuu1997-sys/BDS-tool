@@ -9,7 +9,7 @@ const ACTIONS = () => [
   { icon: "＋", label: "Thêm căn", sub: "Tab Nhà", run: () => { api.goTab("props"); $("#add-prop").click(); } },
   { icon: "⚡", label: "Thêm căn từ link", sub: "SUUMO, Leopalace, HOME'S…", run: () => { api.goTab("props"); $("#add-prop-url").click(); } },
   { icon: "＋", label: "Thêm khách", sub: "Tab Khách", run: () => { api.goTab("clients"); $("#add-client")?.click(); } },
-  ...[["today", "Hôm nay"], ["clients", "Khách"], ["props", "Nhà"], ["posts", "Đăng bài"], ["cards", "Ảnh thẻ"], ["cost", "Chi phí"], ["tpl", "Mẫu tin"]]
+  ...[["today", "Hôm nay"], ["clients", "Khách"], ["leads", "Tìm khách (Facebook)"], ["props", "Nhà"], ["posts", "Đăng bài"], ["cards", "Ảnh thẻ"], ["cost", "Chi phí"], ["tpl", "Mẫu tin"]]
     .map(([k, n]) => ({ icon: "→", label: `Mở tab ${n}`, sub: "", run: () => api.goTab(k) })),
 ];
 

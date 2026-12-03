@@ -11,6 +11,7 @@ const TABLES: Record<string, string[]> = {
   templates: ["select", "insert", "update", "delete"],
   proposals: ["select", "insert", "update", "delete"],
   proposal_events: ["select", "delete"],
+  fb_leads: ["select", "insert", "update", "delete"],
 };
 const FILTER_OPS = new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]);
 const COL = /^[a-z_][a-z0-9_]*$/;

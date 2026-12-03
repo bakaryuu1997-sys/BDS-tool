@@ -7,6 +7,8 @@ import { initAi } from "./ai.js";
 import { initGallery, renderGallery } from "./gallery.js";
 import { initManage } from "./manage.js";
 import { initPalette } from "./palette.js";
+import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDemoLeads } from "./leads.js";
+import { openerFor } from "./fbleads.js";
 
 const STAGES = [
   ["new", "Mới"], ["proposed", "Đã gửi nhà"], ["viewing", "Đi xem (内見)"], ["applied", "Nộp hồ sơ (申込)"],
@@ -87,6 +89,7 @@ function goTab(name) {
   $$(".view").forEach((v) => (v.hidden = v.dataset.view !== name));
   try { localStorage.setItem("bds-tab", name); } catch {}
   if (name === "cards") renderGallery();
+  if (name === "leads") renderLeads();
   window.scrollTo(0, 0);
 }
 $$(".tabs button").forEach((b) => b.addEventListener("click", () => goTab(b.dataset.tab)));
@@ -154,6 +157,8 @@ function renderToday() {
       <h3>${l.title}<span class="count">${l.items.length}</span></h3>
       ${l.items.length ? `<ul class="mini">${l.items.slice(0, 12).map((c) => `<li><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button></li>`).join("")}</ul>` : `<p class="none">Không có.</p>`}
     </section>`).join("");
+  $("#today-lists").insertAdjacentHTML("afterbegin", leadsTodayHtml()); // người tìm nhà trên Facebook: việc đầu tiên mỗi ngày
+  $$("#today-lists [data-lead]").forEach((b) => b.addEventListener("click", () => openLeadsTab(b.dataset.lead)));
   $$("#today-lists [data-id]").forEach((b) => b.addEventListener("click", () => openClient(b.dataset.id)));
   // Căn đang "còn trống" nhưng quá 7 ngày chưa xác nhận lại → dễ thành おとり広告
   const stale = staleProps();
@@ -557,9 +562,10 @@ function handleShortcut() {
 /* ═════════ Khởi động ═════════ */
 function startApp() {
   let tab = "today"; try { tab = localStorage.getItem("bds-tab") || "today"; } catch {}
-  initGallery(); goTab(tab); renderCost(); initProps(); initPosts(); initAi(); initManage(); initPalette({ goTab, openProp, openClient });
+  initGallery(); initLeads({ goTab, openClient, loadClients }); goTab(tab); renderCost(); initProps(); initPosts(); initAi(); initManage(); initPalette({ goTab, openProp, openClient });
+  state.onLeadsChanged = renderToday;
   state.onPropsChanged = () => { renderToday(); renderPosts(); if (!$('[data-view="cards"]').hidden) renderGallery(); }; // ô "Căn cần xác nhận lại" + cảnh báo ở tab Đăng
-  loadClients(); loadProps().then(loadPosts); loadTemplates(); handleShortcut();
+  loadClients(); loadProps().then(loadPosts); loadTemplates(); loadLeads(); handleShortcut();
   startLive();
 }
 /* ─── Cập nhật realtime: căn tự đổi trạng thái (9:00 / 18:00), khách mới từ web, AI thêm căn → danh sách tự làm mới ───
@@ -577,9 +583,10 @@ function startLive() {
   sb.channel("bds-live")
     .on("postgres_changes", { event: "*", schema: "public", table: "properties" }, () => debounce("p", loadProps))
     .on("postgres_changes", { event: "*", schema: "public", table: "clients" }, () => debounce("c", loadClients))
+    .on("postgres_changes", { event: "*", schema: "public", table: "fb_leads" }, () => debounce("l", loadLeads))
     .subscribe((st) => renderSync(st === "SUBSCRIBED" ? "on" : st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED" ? "off" : undefined));
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && Date.now() - lastSync > 60 * 1000) { lastSync = Date.now(); loadProps(); loadClients(); renderSync(); }
+    if (document.visibilityState === "visible" && Date.now() - lastSync > 60 * 1000) { lastSync = Date.now(); loadProps(); loadClients(); loadLeads(); renderSync(); }
   });
   $("#sync-now")?.addEventListener("click", async () => {
     const b = $("#sync-now"); b.disabled = true; b.textContent = "Đang tải…";
@@ -592,7 +599,7 @@ function startLive() {
 const DEMO_PLAN = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 420"><rect width="300" height="420" fill="#fff"/><g fill="none" stroke="#222" stroke-width="6"><rect x="20" y="20" width="260" height="380"/><path d="M20 150h150M170 20v130M200 150h80M110 150v-80M20 70h90"/></g><g fill="#f1e6cf"><rect x="23" y="153" width="254" height="244"/></g><g font-family="sans-serif" font-size="18" fill="#333" text-anchor="middle"><text x="150" y="280">洋室 8.2帖</text><text x="65" y="115">UB</text><text x="140" y="60">玄関</text><text x="235" y="90">K</text></g><path d="M20 400h260" stroke="#222" stroke-width="6"/><text x="150" y="415" font-family="sans-serif" font-size="14" text-anchor="middle">バルコニー</text></svg>`);
 // Xem thử giao diện trên máy (localhost/?preview) mà không cần đăng nhập — không ảnh hưởng bản thật.
 if (location.hostname === "localhost" && location.search.includes("preview")) {
-  authEl.hidden = true; appEl.hidden = false; initGallery(); goTab("today"); renderCost(); initProps(); initPosts(); initManage(); initPalette({ goTab, openProp, openClient }); renderToday(); renderClients();
+  authEl.hidden = true; appEl.hidden = false; initGallery(); initLeads({ goTab, openClient }); state.onLeadsChanged = renderToday; goTab("today"); renderCost(); initProps(); initPosts(); initManage(); initPalette({ goTab, openProp, openClient }); renderToday(); renderClients();
   // 1 căn mẫu để xem thử tab "Đăng" (chỉ trên máy, không ghi vào dữ liệu thật)
   state.properties = [{ id: "demo", title: "Leopalace Ikebukuro 1K", kind: "rent", available: true, rent: 58000, kanri: 6000, shiki: 0, rei: 0, layout: "1K", size_m2: 20.3,
     station: "池袋", walk_min: 8, furnished: true, zero_initial: true, foreigner_ok: true, pet_ok: false, built_year: 2006, address: "東京都豊島区", confirmed_at: today(),
@@ -607,6 +614,13 @@ if (location.hostname === "localhost" && location.search.includes("preview")) {
   setDemoChannels([["Thuê, Nhượng, Tìm nhà ở Ghép (Tokyo)", "Nhóm nhà · 226K thành viên"], ["Tìm Nhà Osaka", "Nhóm nhà · 16K thành viên"], ["Cộng Đồng Người Việt Tại Osaka", "Cộng đồng · 135K thành viên"], ["Người Việt ở Saitama", "Cộng đồng · nhóm đã tham gia từ trước"]]
     .map(([name, note], i) => ({ id: "d" + i, kind: "fb_group", name, url: "https://www.facebook.com/groups/demo" + i, sort: i,
       category: /^Cộng đồng/.test(note) ? "community" : "rent", members: [226179, 16381, 135000, 121801][i], posts_month: [3564, 1817, 2700, 1122][i], rules_limit_ads: i === 1, pinned: i === 3 })));
+  // Người tìm nhà mẫu (tab Tìm khách)
+  const hAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  setDemoLeads([
+    { id: "l1", kind: "rent", status: "new", source: "post", name: "Nguyễn Văn Nam", profile_url: "https://www.facebook.com/groups/344464203335514/user/100012345678", post_url: "https://www.facebook.com/groups/344464203335514/posts/1111", group_name: "Thuê, Nhượng, Tìm nhà ở Ghép (Tokyo)", content: "Mình cần tìm phòng 1K khu Ikebukuro hoặc Itabashi, tầm 6 man đổ lại, vào đầu tháng 1. Visa kỹ sư. Ai có căn inbox mình với ạ.", area: "Ikebukuro / Itabashi", budget: "≤ 6 man", people: 1, move_in: "đầu tháng 1", need: "1K, kỹ sư, 1 người", posted_at: hAgo(3), found_at: hAgo(1) },
+    { id: "l2", kind: "share", status: "new", source: "comment", name: "Trần Thị Hoa", profile_url: "https://www.facebook.com/profile.php?id=100099", post_url: "https://www.facebook.com/groups/354108433419823/posts/2222", comment_url: "https://www.facebook.com/groups/354108433419823/posts/2222?comment_id=3333", group_name: "Tokyo nhà ở ghép", content: "Em tìm chỗ ở ghép nữ khu Saitama, gần ga Warabi, khoảng 3 man ạ", area: "Warabi, Saitama", budget: "3 man", people: 1, posted_at: hAgo(20), found_at: hAgo(1) },
+    { id: "l3", kind: "stay", status: "messaged", source: "post", name: "Le Minh", profile_url: "https://www.facebook.com/le.minh.9", group_name: "Cộng Đồng Người Việt Tại Osaka", content: "Cần homestay 2 tuần ở Osaka từ 20/12, 2 người", area: "Osaka", people: 2, move_in: "20/12", posted_at: hAgo(50), found_at: hAgo(30) },
+  ].map((l) => ({ ...l, opener: openerFor(l) })));
   renderToday(); renderClients(); state.onClientsChanged?.();
   templates = DEFAULT_TEMPLATES.map(([lang, title, body], i) => ({ id: "p" + i, lang, title, body, sort: i })); renderTemplates();
 } else {
