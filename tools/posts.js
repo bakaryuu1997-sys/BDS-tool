@@ -87,7 +87,8 @@ function renderVerify() {
   if (checkLive) { box.innerHTML = `<span class="spin" aria-hidden="true"></span> ${esc(checkLive)}`; return; }
   const c = lastCheck;
   if (!c) { box.innerHTML = `<span class="muted">Chưa kiểm tra lần nào. Bấm "🔎 Kiểm tra đã vào nhóm": tiện ích đọc trang <i>Nhóm của bạn</i> trên Facebook (tab nền, ~1–5 phút) và tự sửa trạng thái từng nhóm.</span>`; return; }
-  const when = c.at ? new Date(c.at).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  const d = c.at ? new Date(c.at) : null, p2 = (n) => String(n).padStart(2, "0");
+  const when = d ? `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}` : "";
   const list = (a) => a.slice(0, 8).map(esc).join(", ") + (a.length > 8 ? ` … +${a.length - 8}` : "");
   const nj = c.not_joined || [], pd = c.pending || [], fx = c.fixed_in || [], uk = c.unknown || [], ex = (c.extra || []).filter((g) => !channels.some((x) => String(x.url || "").toLowerCase().includes("/groups/" + String(g.slug).toLowerCase())));
   box.innerHTML = `<p><b>Kiểm tra lần cuối ${esc(when)}:</b> Facebook ${c.facebook || 0} nhóm · ${c.matched || 0} nhóm trong danh sách đã vào thật</p>
