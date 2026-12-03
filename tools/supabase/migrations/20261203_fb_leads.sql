@@ -30,3 +30,7 @@ alter table public.channels add column if not exists fb_scanned_at timestamptz;
 alter table public.fb_leads add column if not exists via text not null default 'feed' check (via in ('feed','notif','own'));
 alter table public.fb_leads add column if not exists fb_uid text;
 create index if not exists fb_leads_user_uid on public.fb_leads (user_id, fb_uid);
+
+-- 03/12 (tối): nguồn "ext" = tiện ích Cốc Cốc tự lọc (Edge Function fb-ingest)
+alter table public.fb_leads drop constraint if exists fb_leads_via_check;
+alter table public.fb_leads add constraint fb_leads_via_check check (via in ('feed','notif','own','ext'));

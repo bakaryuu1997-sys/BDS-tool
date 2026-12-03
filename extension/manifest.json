@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "BDS Tìm khách (Facebook)",
+  "version": "1.0.0",
+  "description": "Khi bạn lướt Facebook, tự lọc bài / comment của người đang tìm nhà và gửi vào BDS Tools (tab Tìm khách). Chỉ đọc, không nhắn tin, không bấm gì.",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": ["https://www.facebook.com/*", "https://web.facebook.com/*", "https://tuonjcaakedziblemgas.supabase.co/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{ "matches": ["https://www.facebook.com/*", "https://web.facebook.com/*"], "js": ["content.js"], "run_at": "document_idle" }],
+  "action": { "default_popup": "popup.html", "default_title": "BDS Tìm khách", "default_icon": { "128": "icon.png" } },
+  "icons": { "128": "icon.png" }
+}

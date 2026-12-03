@@ -69,7 +69,7 @@ function cardHtml(l) {
   return `<li class="card lcard s-${l.status}" data-id="${l.id}">
     <div class="lc-top">
       ${prof ? `<a class="card-name" href="${esc(prof)}" target="_blank" rel="noopener noreferrer" title="Mở trang Facebook của người này (tab mới)">${esc(l.name || "(không rõ tên)")} ↗</a>` : `<span class="card-name">${esc(l.name || "(không rõ tên)")}</span>`}
-      <span class="badges"><span class="badge k-${l.kind}">${esc(LEAD_KIND[l.kind] || l.kind)}</span><span class="badge">${l.source === "comment" ? "Comment" : "Bài đăng"}</span>${l.via === "own" ? `<span class="badge hot" title="Người này comment dưới bài của bạn: nhắn ngay">${LEAD_VIA.own}</span>` : ""}${l.lang === "en" ? '<span class="badge o-src">EN</span>' : ""}</span>
+      <span class="badges"><span class="badge k-${l.kind}">${esc(LEAD_KIND[l.kind] || l.kind)}</span><span class="badge">${l.source === "comment" ? "Comment" : "Bài đăng"}</span>${l.via === "ext" ? `<span class="badge" title="Tiện ích trên Cốc Cốc tự lọc khi bạn lướt Facebook (không dùng AI): xem lại nội dung gốc trước khi nhắn">Tự lọc</span>` : ""}${l.via === "own" ? `<span class="badge hot" title="Người này comment dưới bài của bạn: nhắn ngay">${LEAD_VIA.own}</span>` : ""}${l.lang === "en" ? '<span class="badge o-src">EN</span>' : ""}</span>
     </div>
     ${l.need ? `<p class="lc-need">${esc(l.need)}</p>` : ""}
     ${meta ? `<p class="card-meta">${esc(meta)}</p>` : ""}

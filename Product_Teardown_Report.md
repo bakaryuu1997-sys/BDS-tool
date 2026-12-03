@@ -124,3 +124,5 @@ Chạy thử 03/12 tối (4 nhóm, ~60 bài): **1 người** (KTX gần ga Takai
 | F2 | 🟡 Khi Long bấm "Đã nhắn" quá 2 ngày chưa "Đã trả lời" → nhắc ở Hôm nay + soạn tin nhắc lại | Không bỏ sót người |
 | F3 | 🟡 Gợi ý 2–3 căn hợp (khu + ngân sách) ngay trên thẻ người tìm nhà, nút "Tạo trang đề xuất" | Tin nhắn đầu có căn cụ thể → trả lời nhiều hơn |
 | F4 | 🟢 Đăng Page bằng Graph API (Long vẫn bấm "Đăng" trong tool, ảnh + chữ gửi một lần) | Bỏ bước dán; cần Page token |
+| F5 | ✅ **Đã làm 03/12: tự động không cần AI** — tiện ích Cốc Cốc `extension/` đọc bài + comment đang hiện khi Long lướt Facebook (cả comment hỏi nhà dưới bài người khác) → Edge Function `fb-ingest` lọc bằng quy tắc `tools/leadrules.js` (20 bài mẫu thật, đúng hết: `node tools/leadrules.test.mjs`) → tab Tìm khách nhãn "Tự lọc". **Long cần cài 1 lần** (hướng dẫn trong tab Tìm khách) | Không tốn lượt AI, chạy mỗi khi mở Facebook |
+| F6 | 🟡 Lịch AI (skill) vẫn chạy 3 lần/ngày để đọc kỹ hơn (bài bị cắt "Xem thêm", phân loại khó); có thể giảm còn 1 lần/ngày khi tiện ích đã chạy ổn | |

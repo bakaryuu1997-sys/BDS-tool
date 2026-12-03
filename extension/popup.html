@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>BDS Tìm khách</title>
+<style>
+  body { width: 300px; margin: 0; padding: 14px; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; background: #151413; color: #f1ece2; }
+  h1 { font-size: 15px; margin: 0 0 8px; color: #d9b977; }
+  label { display: block; font-size: 12px; color: #b9b1a3; margin: 10px 0 4px; }
+  input[type=password] { width: 100%; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px solid #4a443b; background: #201e1b; color: inherit; }
+  button, a.btn { display: inline-block; margin-top: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid #d9b977; background: #d9b977; color: #1a1408; font-weight: 700; cursor: pointer; text-decoration: none; font-size: 13px; }
+  a.btn.ghost { background: transparent; color: #d9b977; }
+  .row { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  .stat b { color: #d9b977; font-size: 18px; }
+  .muted { color: #9c9486; font-size: 12px; }
+  .err { color: #ff8f7a; font-size: 12px; }
+  ul { margin: 6px 0 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+  <h1>BDS Tìm khách (Facebook)</h1>
+  <div class="row"><span>Tự lọc khi lướt Facebook</span><label style="margin:0"><input type="checkbox" id="on"> Bật</label></div>
+  <p class="stat">Hôm nay: <b id="new">0</b> người mới · <span class="muted" id="sent">0 bài/comment đã gửi lọc</span></p>
+  <ul id="recent" class="muted"></ul>
+  <p class="err" id="err"></p>
+  <label for="key">Khoá (app.baryuu.com → Kết nối AI → tạo khoá tên "Tiện ích Facebook")</label>
+  <input type="password" id="key" placeholder="bds_…" autocomplete="off">
+  <div class="row"><button id="save" type="button">Lưu khoá</button><a class="btn ghost" href="https://app.baryuu.com/" target="_blank" rel="noopener">Mở tab Tìm khách</a></div>
+  <p class="muted">Chỉ đọc những gì đang hiện trên Facebook. Không nhắn tin, không bấm, không cuộn hộ. Mở nhóm và lướt như bình thường là đủ.</p>
+  <script src="popup.js"></script>
+</body>
+</html>

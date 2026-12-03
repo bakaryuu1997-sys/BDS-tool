@@ -36,7 +36,7 @@ export function normFbUrl(u) {
 }
 // id Facebook của người (từ /groups/<g>/user/<id>/, profile.php?id=<id>, /people/<tên>/<id>) — bỏ trùng khi 1 người đăng nhiều nhóm
 export const fbUid = (u) => (String(u || "").match(/\/user\/(\d{5,})|[?&]id=(\d{5,})|\/people\/[^/]+\/(\d{5,})/) || []).slice(1).find(Boolean) || "";
-export const LEAD_VIA = { feed: "Bảng tin nhóm", notif: "Thông báo nhóm", own: "🔥 Comment bài của bạn" };
+export const LEAD_VIA = { feed: "Bảng tin nhóm", notif: "Thông báo nhóm", own: "🔥 Comment bài của bạn", ext: "Tiện ích tự lọc" };
 // Mã bỏ trùng: comment → link comment; bài → link bài; không có link → người + 80 chữ đầu
 export function leadKey(l) {
   const c = normFbUrl(l.comment_url), p = normFbUrl(l.post_url), who = normFbUrl(l.profile_url) || String(l.name || "").trim().toLowerCase();

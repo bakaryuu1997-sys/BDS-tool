@@ -1,0 +1,149 @@
+// Lọc "người đang tìm nhà" trên Facebook bằng QUY TẮC (không cần AI). Dùng ở Edge Function fb-ingest (tiện ích Cốc Cốc gửi lên)
+// và có thể chạy thử bằng Node: node tools/leadrules.test.mjs
+// Không gọi mạng, không dùng DOM.
+
+const lc = (s) => String(s || "").toLowerCase().normalize("NFC");
+// Bỏ dấu tiếng Việt để bắt cả người gõ không dấu ("can tim phong", "thue nha")
+const flat = (s) => lc(s).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
+
+// Có ý TÌM chỗ ở (so trên chữ đã bỏ dấu)
+const SEEK = [
+  /\b(can|dang|minh|em|e|anh|chi|toi|to|ban)?\s*(can|muon|dang)?\s*(tim|kiem|thue)\s+(gap\s+)?(nha|phong|can ho|cho o|ch[oô] o|ktx|ky tuc xa|homestay|share ?house|o ghep|nha leo|1k|1r|1ldk|2dk|2ldk)/,
+  /\bcan\s+(thue|o|nha|phong|cho o|ktx|homestay)\b/,
+  /\b(ai|co ai|bac nao|ban nao|ac nao|anh chi nao)\b.{0,25}\b(co|con)\s+(phong|nha|cho|ktx|can)\b.{0,40}\b(cho (em|minh|toi)|khong|ko|k|ib|inbox|nhan)\b/,
+  /\b(xin|cho (em|minh) xin)\s+(info|thong tin|in4)\b.{0,30}\b(nha|phong|ktx|homestay)\b/,
+  /\bo ghep\b.{0,30}\b(voi|cung)\s+(em|minh)\b|\bxin o ghep\b|\btim (cho|noi) o ghep\b/,
+  /\b(muon|can|dinh)\s+mua\s+(nha|can ho|chung cu|dat)\b/,
+  /\b(looking for|searching for|in search of|need|want to rent)\b.{0,40}\b(room|apartment|apt|flat|house|place|accommodation|share ?house|housing|sharehouse|studio)\b/,
+  /(部屋|物件|家)を?(探して|さがして)|部屋探し/,
+];
+// Người CHO THUÊ / môi giới / nhượng phòng / tìm người vào ở ghép phòng của họ
+const OFFER = [
+  /\b(cho thue|can cho thue|sang nhuong|nhuong (lai )?(phong|nha|can)|phong trong|con trong|con phong|nhan khach|don khach|khai truong|uu dai)\b/,
+  /\b(tim|can|kiem)\s+(them\s+)?(\d+\s+)?(nguoi|ban|bn|em|chi|anh|nu|nam)\b.{0,15}\b(o ghep|o cung|share|vao o|o chung)\b/,
+  /\b(0|khong|free|mien phi)\s*(yen\s*)?(dau vao|coc|le)\b|\bcoc 0\b|\ble 0\b/,
+  /\b(ben minh|ben em|minh co|em co|cong ty)\s+(co|chuyen|nhan|ho tro)\b/,
+  /\b(for rent|now available|available now|we have|vacancy|move-in ready|no key money|no deposit)\b/,
+  /(入居者募集|空室あり|仲介|募集中)/,
+  /\b(ship|chuyen khoan|order|giam gia|sale|viec lam|tuyen|luong|don hang|vay tien|sim|pocket wifi)\b/,
+];
+// Comment hỏi nhà dưới bài cho thuê của người khác (ngắn): "còn không ạ", "ib em", "giá sao", "interested"
+const ASK_C = [
+  /^\s*(ib|inbox|in4|info|check ib|da ib|ib e|ib em|ib minh|ib a|ib c)\b/,
+  /\b(con (phong|khong|ko|k)\b|con khong a|con ko a|het chua|con trong khong)/,
+  /\b(gia|chi phi|dau vao|phi vao nha)\s+(sao|bao nhieu|ntn|the nao)\b|\bbao nhieu\b.{0,10}\b(thang|man|yen)\b/,
+  /\b(quan tam|cho (em|minh) xin|xin (gia|info|thong tin)|nhan tin (cho )?(em|minh)|(em|minh) (muon|can) (thue|o|xem)|(em|minh) dang tim|cung dang tim)\b/,
+  /\b(interested|still available|is it available|how much|dm me|pm me|i want|i'm interested|available\?)\b/,
+];
+// Comment của người cho thuê / môi giới dưới bài tìm nhà
+const OFFER_C = [/\b(minh co|em co|ben (minh|em) co|check ib|da ib|ib (minh|em) (nhe|nha|a)|inbox (minh|em) nhe|lien he|zalo|0\d{9,10})\b/, /\b(we have|i have a room|check (my|our)|contact)\b/];
+
+export const KIND_RULES = [
+  ["buy", /\b(mua (nha|can ho|chung cu|dat)|vay mua nha)\b|購入|buy (a )?(house|home|apartment)/],
+  ["ktx", /\b(ktx|ky tuc xa|ki tuc xa)\b|寮|dorm/],
+  ["stay", /\b(homestay|ngan ngay|o tam|vai (ngay|tuan)|\d+\s*(ngay|tuan|dem)\b|1 thang|2 thang|short[- ]term|monthly|weekly|airbnb|few weeks|\d+\s*weeks?)\b|マンスリー|ウィークリー/],
+  ["share", /\b(share ?house|sharehouse|o ghep|ghep phong|o chung|o cung|roommate|room ?share|share room)\b|シェアハウス/],
+  ["rent", /./],
+];
+export const kindOf = (text) => KIND_RULES.find(([, re]) => re.test(flat(text)))[0];
+
+const anyOf = (list, s) => list.some((re) => re.test(s));
+/**
+ * Có phải người đang tìm chỗ ở không.
+ * @param {{source:"post"|"comment", text:string, parent?:string, byPostAuthor?:boolean}} x
+ * @returns {{keep:boolean, reason:string}}
+ */
+export function isSeeker(x) {
+  const t = flat(x.text), raw = String(x.text || "");
+  if (!t.trim()) return { keep: false, reason: "rỗng" };
+  if (x.source === "comment") {
+    if (x.byPostAuthor) return { keep: false, reason: "comment của chính chủ bài" };
+    if (t.length > 400) return { keep: false, reason: "comment quá dài (thường là quảng cáo)" };
+    const parent = flat(x.parent || "");
+    const parentIsOffer = parent && anyOf(OFFER, parent) && !isSeeker({ source: "post", text: x.parent }).keep; // bài cho thuê / nhượng của người khác
+    // Dưới bài CHO THUÊ: "ib em ạ", "còn phòng không", "giá sao" = người hỏi thuê → khách
+    if (parentIsOffer && anyOf(ASK_C, t) && !anyOf(OFFER.slice(3), t)) return { keep: true, reason: "hỏi căn dưới bài cho thuê" };
+    // Còn lại (dưới bài tìm nhà / không rõ): "mình có phòng", "ib mình nhé", "liên hệ zalo" = người chào hàng → bỏ.
+    // Không xét "còn phòng / cọc 0…" của OFFER vì người hỏi cũng viết vậy.
+    if (anyOf(OFFER_C, t) || anyOf(OFFER.slice(3), t)) return { keep: false, reason: "comment chào hàng" };
+    if (anyOf(SEEK, t)) return { keep: true, reason: "comment đang tìm nhà" };
+    return { keep: false, reason: "comment không hỏi nhà" };
+  }
+  if (raw.length > 1500) return { keep: false, reason: "bài quá dài (thường là tin cho thuê)" };
+  const seek = anyOf(SEEK, t), offer = anyOf(OFFER, t);
+  if (seek && !offer) return { keep: true, reason: "bài tìm nhà" };
+  if (seek && offer) {
+    // "cần tìm người ở ghép" (họ có phòng) bị OFFER bắt; "mình cần tìm phòng, ai có phòng trống cho em" vẫn là tìm nhà
+    const strong = /\b(can|minh|em|toi)\s+(dang\s+)?(can\s+)?tim\s+(phong|nha|cho o|ktx)\b|\blooking for\b|\bneed (a|an)\b/.test(t) && !/\b(tim|can)\s+(them\s+)?(\d+\s+)?(nguoi|ban|bn)\b/.test(t) && !/\bcho thue|sang nhuong|nhuong\b/.test(t);
+    return strong ? { keep: true, reason: "bài tìm nhà (có nhắc phòng trống)" } : { keep: false, reason: "giống tin cho thuê / tìm người ở ghép" };
+  }
+  return { keep: false, reason: offer ? "tin cho thuê / quảng cáo" : "không thấy ý tìm nhà" };
+}
+
+/* ─── Tách thông tin từ nội dung ─── */
+const PLACES = {
+  "Tokyo": ["tokyo", "東京"], "Saitama": ["saitama", "埼玉"], "Chiba": ["chiba", "千葉"], "Kanagawa": ["kanagawa", "神奈川"], "Yokohama": ["yokohama", "横浜"],
+  "Kawasaki": ["kawasaki", "川崎"], "Osaka": ["osaka", "大阪"], "Nagoya": ["nagoya", "名古屋"], "Aichi": ["aichi", "愛知"], "Fukuoka": ["fukuoka", "福岡"], "Kyoto": ["kyoto", "京都"],
+  "Kobe": ["kobe", "神戸"], "Hyogo": ["hyogo", "兵庫"], "Ibaraki": ["ibaraki", "茨城"], "Gunma": ["gunma", "群馬"], "Tochigi": ["tochigi", "栃木"], "Shizuoka": ["shizuoka", "静岡"],
+  "Hiroshima": ["hiroshima", "広島"], "Sendai": ["sendai", "仙台"], "Shinjuku": ["shinjuku", "新宿"], "Ikebukuro": ["ikebukuro", "池袋"], "Shibuya": ["shibuya", "渋谷"],
+  "Ueno": ["ueno", "上野"], "Akihabara": ["akihabara", "秋葉原"], "Shin-Okubo": ["shin okubo", "shinokubo", "shin ookubo", "新大久保"], "Okubo": ["okubo", "ookubo", "大久保"],
+  "Takadanobaba": ["takadanobaba", "高田馬場"], "Itabashi": ["itabashi", "板橋"], "Nerima": ["nerima", "練馬"], "Akabane": ["akabane", "赤羽"], "Oji": ["oji", "王子"],
+  "Kita-Senju": ["kitasenju", "kita senju", "北千住"], "Adachi": ["adachi", "足立"], "Edogawa": ["edogawa", "江戸川"], "Kasai": ["kasai", "葛西"], "Kinshicho": ["kinshicho", "錦糸町"],
+  "Kameido": ["kameido", "亀戸"], "Funabashi": ["funabashi", "船橋"], "Ichikawa": ["ichikawa", "市川"], "Matsudo": ["matsudo", "松戸"], "Kashiwa": ["kashiwa", "柏"],
+  "Kawaguchi": ["kawaguchi", "川口"], "Warabi": ["warabi", "蕨"], "Toda": ["toda", "戸田"], "Omiya": ["omiya", "大宮"], "Urawa": ["urawa", "浦和"], "Kawagoe": ["kawagoe", "川越"],
+  "Tokorozawa": ["tokorozawa", "所沢"], "Hachioji": ["hachioji", "八王子"], "Machida": ["machida", "町田"], "Tachikawa": ["tachikawa", "立川"], "Shinagawa": ["shinagawa", "品川"],
+  "Kamata": ["kamata", "蒲田"], "Takaido": ["takaido", "高井戸"], "Nakano": ["nakano", "中野"], "Koenji": ["koenji", "高円寺"], "Kichijoji": ["kichijoji", "吉祥寺"],
+  "Chiyoda": ["chiyoda", "千代田"], "Sakai": ["sakai", "堺"], "Namba": ["namba", "難波"], "Umeda": ["umeda", "梅田"], "Toyota": ["toyota", "豊田"], "Gifu": ["gifu", "岐阜"], "Mie": ["mie", "三重"],
+};
+function areaOf(text) {
+  const f = flat(text).replace(/[-_.]/g, " "), raw = String(text || "");
+  const hits = [];
+  for (const [name, keys] of Object.entries(PLACES)) {
+    const i = Math.min(...keys.map((k) => { const m = /[a-z]/.test(k) ? f.search(new RegExp(`\\b${k}\\b`)) : raw.indexOf(k); return m < 0 ? Infinity : m; }));
+    if (i < Infinity) hits.push([i, name]);
+  }
+  const ga = (raw.match(/([^\s、,。]{2,6})駅/) || [])[1];
+  if (ga && !hits.length) hits.push([0, ga + "駅"]);
+  return hits.sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, n]) => n).join(", ");
+}
+function budgetOf(text) {
+  const f = flat(text);
+  let m = f.match(/(duoi|toi da|tam|khoang|max|under|<=?|≤)?\s*(\d{1,2}(?:[.,]\d)?)\s*(man|m|万)(?![a-z])/);
+  if (m && +m[2].replace(",", ".") >= 2 && +m[2].replace(",", ".") <= 40) return `${m[1] ? (/duoi|toi da|max|under|<|≤/.test(m[1]) ? "≤ " : "~") : ""}${m[2].replace(".", ",")} man`;
+  m = f.match(/(\d{2,3})[.,]?(\d{3})\s*(yen|円|¥)|[¥￥]\s*(\d{2,3})[.,]?(\d{3})/);
+  if (m) return `${m[1] || m[4]}.${m[2] || m[5]}円`;
+  return "";
+}
+function peopleOf(text) {
+  const f = flat(text);
+  const m = f.match(/\b(\d)\s*(nguoi|ng|people|persons|adults|人)\b/) || f.match(/\b(mot|hai|ba|bon)\s+nguoi\b/);
+  if (m) return { mot: 1, hai: 2, ba: 3, bon: 4 }[m[1]] || +m[1];
+  if (/\b(vo chong|2 vo chong|couple|two adults)\b/.test(f)) return 2;
+  return null;
+}
+function moveInOf(text) {
+  const f = flat(text);
+  const m = f.match(/\b((dau|giua|cuoi)\s+thang\s*\d{1,2}|thang\s*\d{1,2}(\s*(nam|\/)\s*\d{4})?|tu\s+\d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2}(\/\d{2,4})?|ngay\s+\d{1,2}(\/\d{1,2})?|asap|cang som cang tot|ngay bay gio|(from|in|mid|early|end of)\s+(january|february|march|april|may|june|july|august|september|october|november|december))\b/);
+  return m ? m[0] : "";
+}
+export function extract(text) {
+  const raw = String(text || "");
+  return {
+    area: areaOf(raw) || null, budget: budgetOf(raw) || null, people: peopleOf(raw), move_in: moveInOf(raw) || null,
+    lang: /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(raw) || (flat(raw).match(/\b(can|tim|phong|nha|minh|em|khu|ga|thang|nguoi|o ghep|duoi|tam)\b/g) || []).length >= 2 ? "vi" : /[ぁ-んァ-ン一-龯]/.test(raw) && !/[a-z]{4,}/i.test(raw) ? "ja" : /[a-z]{3,}/i.test(raw) ? "en" : "vi",
+    need: raw.replace(/\s+/g, " ").trim().slice(0, 90),
+  };
+}
+
+// Giờ Facebook hiện → ISO giờ Nhật. "Thứ Năm, 3 Tháng 12, 2026 lúc 20:46" · "3 giờ" · "45 phút" · "Hôm qua lúc 21:10" · "2 ngày"
+export function fbTime(s, now = new Date()) {
+  const t = flat(s);
+  let m = t.match(/(\d{1,2}) thang (\d{1,2})(?:, (\d{4}))? luc (\d{1,2}):(\d{2})/);
+  if (m) { const y = m[3] || new Date(now.getTime() + 9 * 3600e3).getUTCFullYear(); return `${y}-${String(m[2]).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}T${String(m[4]).padStart(2, "0")}:${m[5]}:00+09:00`; }
+  m = t.match(/^(?:khoang\s+)?(\d+)\s*(phut|gio|ngay|tuan|m|h|d|w)\b/);
+  if (m) { const ms = { phut: 6e4, m: 6e4, gio: 36e5, h: 36e5, ngay: 864e5, d: 864e5, tuan: 6048e5, w: 6048e5 }[m[2]]; return new Date(now.getTime() - +m[1] * ms).toISOString(); }
+  if (/^vua xong|just now/.test(t)) return now.toISOString();
+  m = t.match(/hom qua luc (\d{1,2}):(\d{2})/);
+  if (m) { const j = new Date(now.getTime() + 9 * 3600e3 - 864e5); return `${j.toISOString().slice(0, 10)}T${String(m[1]).padStart(2, "0")}:${m[2]}:00+09:00`; }
+  return null;
+}

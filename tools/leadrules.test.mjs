@@ -1,0 +1,41 @@
+// Chạy: node tools/leadrules.test.mjs — kiểm tra bộ lọc bằng các bài thật đã gặp trên Facebook (03/12/2026)
+import { isSeeker, kindOf, extract, fbTime } from "./leadrules.js";
+
+const cases = [
+  // [nguồn, nội dung, bài gốc (nếu comment), mong đợi giữ?, loại mong đợi]
+  ["post", "Mình tìm ký túc xá đi tàu đến ga takaido càng gần càng tốt", "", true, "ktx"],
+  ["post", "Mình cần tìm phòng 1 người ở Kawasaki, Kanagawa. Mình dự định vào ở khoảng 15.12. - Phòng ở gần ga Kawasaki", "", true, "rent"],
+  ["post", "Hello!! I'm looking for accommodation IN TOKYO room or apartment from Mid January 2027 to mid March 2027 near Hosei University", "", true, "rent"],
+  ["post", "Hello! We are looking for an apartment for two adults and our cat, and we are expecting a baby.", "", true, "rent"],
+  ["post", "Cần homestay 2 tuần ở Osaka từ 20/12, 2 người", "", true, "stay"],
+  ["post", "can tim phong o ghep khu saitama gan ga warabi tam 3 man", "", true, "share"],
+  ["post", "Ai có phòng ở Ikebukuro cho em thuê với ạ, em ở 1 mình, ngân sách dưới 6 man", "", true, "rent"],
+  ["post", "Mình muốn mua nhà khu Saitama, có vĩnh trú rồi", "", true, "buy"],
+  ["post", "E cân tìm một bn nữ ở cùng ga shin ookubo cách ga bốn phút r nhà 3m7s chưa kể điện nước", "", false],
+  ["post", "Xin phép Admin gt cho mọi người căn nhà Free đầu vào", "", false],
+  ["post", "73,000¥/THÁNG — NHÀ MỚI XÂY 05/2026, 1R CÓ GÁC LỬNG, CỌC 0 LỄ 0 — GA KITA-AKABANE ĐI BỘ 10 PHÚT", "", false],
+  ["post", "NHẬN HÀNG TRƯỚC – CHUYỂN KHOẢN SAU nha anh chị", "", false],
+  ["post", "PHÒNG GIÁ TỐT CHỈ 3.8 MAN – KHÔNG CỌC, KHÔNG LỄ! NGƯỜI NƯỚC NGOÀI CÓ THỂ THUÊ", "", false],
+  ["post", "Tokorozawa (Greater Tokyo) Private Stay – Nature, Events & Easy City Access! (From 1 Night)", "", false],
+  ["comment", "còn phòng không ạ", "Cho thuê phòng 1K Kita-Akabane 7.3 man, cọc 0 lễ 0", true, "rent"],
+  ["comment", "ib em ạ", "Nhượng lại phòng ở Warabi, 4 man/tháng", true, "rent"],
+  ["comment", "Is it still available?", "Room for rent in Shinjuku, no key money", true, "rent"],
+  ["comment", "Mình có ktx ơ okubo 5m5-6m/th", "Mình tìm ký túc xá đi tàu đến ga takaido", false],
+  ["comment", "Hi check at ELMA - Estate Living Management Asia", "I'm looking for accommodation in Tokyo", false],
+  ["comment", "ib mình nhé, bên mình có phòng gần ga", "Mình tìm ký túc xá đi tàu đến ga takaido", false],
+  ["comment", "mình cũng đang tìm phòng khu này ạ", "Mình tìm ký túc xá đi tàu đến ga takaido", true, "ktx"],
+];
+let bad = 0;
+for (const [source, text, parent, want, kind] of cases) {
+  const r = isSeeker({ source, text, parent });
+  const k = kindOf(source === "comment" && parent ? parent + " " + text : text);
+  const ok = r.keep === want && (!want || !kind || k === kind);
+  if (!ok) bad++;
+  console.log(`${ok ? "✓" : "✗"} ${r.keep ? "GIỮ" : "bỏ "} ${want && kind ? `[${k}]` : ""} ${text.slice(0, 60)}  — ${r.reason}`);
+}
+console.log(extract("Cần homestay 2 tuần ở Osaka từ 20/12, 2 người, tầm 5 man"));
+console.log(extract("can tim phong o ghep khu saitama gan ga warabi duoi 3.5 man"));
+console.log(extract("Hello! We are looking for an apartment for two adults near Ōgi-Ōhashi, budget ¥120,000"));
+console.log(fbTime("Thứ Năm, 3 Tháng 12, 2026 lúc 20:46"), fbTime("3 giờ", new Date("2026-12-03T12:00:00Z")), fbTime("Hôm qua lúc 21:10", new Date("2026-12-03T12:00:00Z")));
+console.log(bad ? `${bad} ca sai` : "Tất cả đúng");
+process.exit(bad ? 1 : 0);

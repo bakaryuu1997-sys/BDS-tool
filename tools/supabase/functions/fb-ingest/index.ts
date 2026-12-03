@@ -1,0 +1,91 @@
+// Edge function "fb-ingest": tiện ích "BDS Tìm khách" trên Cốc Cốc gửi bài / comment Facebook đang hiện lên đây.
+// Lọc bằng QUY TẮC (leadrules.js, không cần AI) → giữ người đang tìm nhà → bỏ trùng → soạn tin nhắn mở đầu → lưu fb_leads (via "ext").
+// Xác thực bằng khoá AI (Bearer bds_…, tạo trong BDS Tools → Kết nối AI). Chỉ ghi bảng fb_leads của chủ khoá.
+// leadrules.js và fbleads.js là BẢN SAO từ tools/ (chạy `node scripts/sync-fb-ingest.mjs` sau khi sửa bản gốc).
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { isSeeker, kindOf, extract, fbTime } from "./leadrules.js";
+import { leadKey, normFbUrl, openerFor } from "./fbleads.js";
+
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type" } });
+const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const ID = /^[A-Za-z0-9._-]{1,80}$/;
+async function sha256(s: string) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return json({ ok: true });
+  if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
+  const key = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (!/^bds_[A-Za-z0-9_-]{30,}$/.test(key)) return json({ ok: false, error: "Thiếu hoặc sai khoá" }, 401);
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const { data: k } = await sb.from("ai_keys").select("id,user_id").eq("key_hash", await sha256(key)).is("revoked_at", null).maybeSingle();
+  if (!k) return json({ ok: false, error: "Khoá không đúng hoặc đã thu hồi" }, 401);
+  sb.from("ai_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => {});
+  const uid = k.user_id as string;
+
+  let b: Record<string, unknown>;
+  try { b = await req.json(); } catch { return json({ ok: false, error: "json" }, 400); }
+  if (b.op === "ping") return json({ ok: true });
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 100) as Record<string, unknown>[];
+  const now = new Date(), cutoff = now.getTime() - 14 * 864e5;
+  const reasons: Record<string, number> = {};
+  const rows: Record<string, unknown>[] = [];
+
+  // Nhóm của Long (để gắn channel_id + tên nhóm)
+  const { data: chans } = await sb.from("channels").select("id,name,url").eq("user_id", uid).eq("kind", "fb_group");
+  const chanOf = (g: string) => (chans || []).find((c) => String(c.url || "").replace(/\/+$/, "").split("/").pop() === g);
+
+  for (const it of items) {
+    const source = it.source === "comment" ? "comment" : "post";
+    const text = str(it.text, 3000), parent = str(it.parent, 1500);
+    const r = isSeeker({ source, text, parent, byPostAuthor: !!it.by_post_author });
+    if (!r.keep) { reasons[r.reason] = (reasons[r.reason] || 0) + 1; continue; }
+    const group = ID.test(str(it.group, 80)) ? str(it.group, 80) : "";
+    const post = /^\d{5,25}$/.test(str(it.post_id, 25)) ? str(it.post_id, 25) : "";
+    const cid = /^\d{5,25}$/.test(str(it.cid, 25)) ? str(it.cid, 25) : "";
+    const fid = /^\d{5,25}$/.test(str(it.uid, 25)) ? str(it.uid, 25) : "";
+    if (!post && !cid && !fid) { reasons["thiếu link"] = (reasons["thiếu link"] || 0) + 1; continue; }
+    const posted = fbTime(str(it.when, 80), now);
+    if (posted && new Date(posted).getTime() < cutoff) { reasons["cũ hơn 14 ngày"] = (reasons["cũ hơn 14 ngày"] || 0) + 1; continue; }
+    const ch = group ? chanOf(group) : undefined;
+    const post_url = group && post ? `https://www.facebook.com/groups/${group}/posts/${post}/` : "";
+    const ex = extract(source === "comment" ? text : text);
+    const lead: Record<string, unknown> = {
+      user_id: uid, via: "ext", source, kind: kindOf(source === "comment" && parent ? parent + " " + text : text),
+      name: str(it.name, 80) || null,
+      profile_url: fid ? (group ? `https://www.facebook.com/groups/${group}/user/${fid}/` : `https://www.facebook.com/profile.php?id=${fid}`) : null,
+      fb_uid: fid || null,
+      post_url: post_url || null,
+      comment_url: post_url && cid ? normFbUrl(post_url + "?comment_id=" + cid) : null,
+      channel_id: ch?.id || null, group_name: ch?.name || str(it.group_name, 120) || null,
+      content: source === "comment" && parent ? `[Dưới bài: ${parent.replace(/\s+/g, " ").slice(0, 160)}]\n${text}` : text,
+      area: ex.area, budget: ex.budget, people: ex.people, move_in: ex.move_in, lang: ex.lang, need: ex.need,
+      posted_at: posted, notes: `Tiện ích tự lọc: ${r.reason}`,
+    };
+    lead.post_url = lead.post_url ? normFbUrl(lead.post_url as string) : null;
+    lead.dedupe_key = leadKey(lead as never);
+    lead.opener = openerFor(lead as never);
+    rows.push(lead);
+  }
+
+  // Bỏ trùng trong lô + với dữ liệu đã có (cùng link, hoặc cùng người trong 14 ngày)
+  const uniq = [...new Map(rows.map((r) => [r.dedupe_key, r])).values()].filter((r, i, a) => !r.fb_uid || a.findIndex((x) => x.fb_uid === r.fb_uid) === i);
+  let fresh = uniq;
+  if (uniq.length) {
+    const [{ data: d1 }, { data: d2 }] = await Promise.all([
+      sb.from("fb_leads").select("dedupe_key").eq("user_id", uid).in("dedupe_key", uniq.map((r) => r.dedupe_key as string)),
+      sb.from("fb_leads").select("fb_uid").eq("user_id", uid).gte("found_at", new Date(cutoff).toISOString()).in("fb_uid", uniq.map((r) => r.fb_uid).filter(Boolean) as string[]),
+    ]);
+    const have = new Set((d1 || []).map((x) => x.dedupe_key)), haveUid = new Set((d2 || []).map((x) => x.fb_uid));
+    fresh = uniq.filter((r) => !have.has(r.dedupe_key) && !(r.fb_uid && haveUid.has(r.fb_uid)));
+  }
+  let saved: { id: string; name: string }[] = [];
+  if (fresh.length) {
+    const { data, error } = await sb.from("fb_leads").insert(fresh).select("id,name");
+    if (error) return json({ ok: false, error: error.message }, 500);
+    saved = data || [];
+  }
+  return json({ ok: true, received: items.length, kept: rows.length, new: saved.length, names: saved.map((s) => s.name), skipped: reasons });
+});
