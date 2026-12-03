@@ -174,3 +174,9 @@ Thêm 04/12: **Facebook đổi giao diện trang chủ** (không còn `role=feed
 Đề xuất thêm:
 - **H6** 🔴 Nút "Kiểm tra đã vào nhóm thật chưa" trong tab Đăng nhóm (tiện ích đọc trang "Nhóm của bạn" rồi tự sửa trạng thái) → tránh lỗi như H4. Mình, ~2 giờ.
 - **H7** 🟡 Nhóm Expats in Tokyo, Filipinos in Japan: muốn đăng bài phải trả lời câu hỏi của quản trị viên → Long tự trả lời (mình không điền thông tin cá nhân).
+
+### H6 — đã làm + phát hiện quan trọng (04/12 sáng)
+- **Nút "🔎 Kiểm tra đã vào nhóm"** (tab Đăng) + nút trong ô tiện ích (bản 1.4.0): đọc trang "Nhóm của bạn", tự sửa trạng thái, mở từng nhóm nghi ngờ xem nút "Đã tham gia" (chỉ xem, không bấm). fb-ingest v8 có `groups_match` / `groups_set`.
+- **Sửa lại kết luận H4:** Facebook trên Cốc Cốc có **2 danh tính**: trang cá nhân **Nguyễn Long** (157 nhóm, chủ yếu nhóm Việt) và Trang **Japan Home Support** (36 nhóm người nước ngoài). 35 nhóm "chưa vào thật" thực ra **Trang đã vào** từ 3 ngày trước; 24/28 nhóm mình bấm vào sáng nay cũng vào bằng tên Trang (Facebook đang để tên Trang), 4 nhóm nhà tiếng Anh cuối vào bằng trang cá nhân. Đã ghi rõ trong ghi chú từng nhóm.
+- **Chốt an toàn:** nếu Facebook chỉ thấy < 50% số nhóm ghi "Đã vào" (đang dùng tên khác) → dừng, không sửa gì, báo Long chuyển danh tính.
+- **Cần Long chọn:** tiện ích đọc Facebook bằng danh tính đang mở. Dùng tên Trang → đọc tốt 36 nhóm nước ngoài, nhóm Việt riêng tư thì không; dùng trang cá nhân → ngược lại. Đề xuất: để Cốc Cốc ở **trang cá nhân** (nhiều nhóm nhà Việt nhất) và cho trang cá nhân vào thêm các nhóm nước ngoài.

@@ -60,7 +60,11 @@ Deno.serve(async (req) => {
     const set = new Set(joined.map((g) => g.slug));
     const { data: ch } = await sb.from("channels").select("id,name,url,member_status").eq("user_id", uid).eq("kind", "fb_group").not("url", "is", null);
     const mine = (ch || []).filter((c) => slugOf(c.url));
-    const fixIn = mine.filter((c) => set.has(slugOf(c.url)) && c.member_status !== "joined");
+    // Chốt an toàn: Facebook đang dùng tên Trang (Page) thì "Nhóm của bạn" là nhóm của Trang (04/12: 36 so với 157) → không sửa gì
+    const joinedDb = mine.filter((c) => !c.member_status || c.member_status === "joined"), seen = joinedDb.filter((c) => set.has(slugOf(c.url))).length;
+    if (joinedDb.length >= 20 && seen < joinedDb.length * 0.5)
+      return json({ ok: false, error: `Facebook chỉ thấy ${seen}/${joinedDb.length} nhóm bạn ghi "Đã vào" → có thể Cốc Cốc đang dùng Facebook dưới tên Trang (Japan Home Support). Bấm ảnh đại diện góc phải → chuyển về trang cá nhân rồi kiểm tra lại. Chưa sửa gì.` }, 409);
+    const fixIn =mine.filter((c) => set.has(slugOf(c.url)) && c.member_status !== "joined");
     if (fixIn.length) await sb.from("channels").update({ member_status: "joined" }).eq("user_id", uid).in("id", fixIn.map((c) => c.id));
     const check = mine.filter((c) => !set.has(slugOf(c.url)) && (!c.member_status || c.member_status === "joined")).map((c) => ({ id: c.id, name: c.name, url: c.url }));
     const known = new Set(mine.map((c) => slugOf(c.url)));

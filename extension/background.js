@@ -143,7 +143,7 @@ async function readJoined() {
     const m = new Map();
     for (const a of document.querySelectorAll('a[href*="/groups/"]')) {
       let p = ""; try { p = new URL(a.href).pathname; } catch { continue; }
-      const g = (p.match(/^\/groups\/([A-Za-z0-9._-]+)\/?$/) || [])[1], name = (a.innerText || "").trim().split("\n")[0];
+      const g = (p.match(/^\/groups\/([A-Za-z0-9._-]+)\/?$/) || [])[1], name = (a.innerText || "").trim().split("\n")[0].replace(/^(Chưa đọc|Unread)\s*/i, "");
       if (g && name && !SKIP.test(g) && !m.has(g)) m.set(g, name.slice(0, 120));
     }
     return m;
