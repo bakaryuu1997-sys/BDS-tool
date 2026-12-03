@@ -1,9 +1,9 @@
 // Tab "Đăng": từ 1 căn (hoặc 1 bài tự viết) → bản riêng cho từng nền tảng + nút Copy & mở trang đăng,
 // danh sách nhóm Facebook/Zalo hay đăng, và nhật ký đã đăng (tránh đăng trùng).
 // Không dùng API đăng tự động: các nền tảng chặn đăng tự động vào nhóm/trang cá nhân; mở trang đăng + dán là an toàn.
-import { sb, $, $$, esc, today, fmtDate, state, toast, copyText } from "./core.js";
-import { drawCard, tplChips, bindCardPanel, bindPhotoPanel, saveCardPngFrom, photoUrl, isStale, ageDays } from "./props.js";
-import { PAGE_URL, postableProps, propOptionLabel, PLATFORMS, propText, propTitle, freeText, PL_SRC, SRC_NAME, chSrc, withSrc, chCat, CAT_NAME, groupKey, perDay, chScore, easyPost, rankChannels, DAILY_GROUP_LIMIT, COUNTRIES, COUNTRY_NAME, isJoined } from "./content.js";
+import { sb, $, $$, esc, today, fmtDate, state, toast, copyText, initialCost } from "./core.js";
+import { drawCard, tplChips, bindCardPanel, bindPhotoPanel, saveCardPngFrom, copyCardPng, photoUrl, isStale, ageDays, prefOf, monthlyOf, PREF_VI, isLeo } from "./props.js";
+import { placeAlias, PAGE_URL, postableProps, propOptionLabel, PLATFORMS, propText, propTitle, freeText, PL_SRC, SRC_NAME, chSrc, withSrc, chCat, CAT_NAME, groupKey, perDay, chScore, easyPost, rankChannels, DAILY_GROUP_LIMIT, COUNTRIES, COUNTRY_NAME, isJoined } from "./content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "./templates-post.js";
 export { withSrc };
 
@@ -25,6 +25,46 @@ const todayKey = () => today();
 const posted = (platform, channelId = null) => logs.some((l) => l.platform === platform && (channelId ? l.channel_id === channelId : true) &&
   (mode === "prop" ? l.property_id === propId : !l.property_id) && l.created_at.slice(0, 10) === todayKey());
 const currentProp = () => state.properties.find((p) => p.id === propId);
+
+/* ─── Bộ lọc chọn căn để đăng: tỉnh, giá, đầu vào, loại, AD, chưa đăng gần đây ─── */
+const PF = { q: "", pref: "", price: "", init: "", kind: "", ad: "", adok: false, fresh: false, zero: false };
+const lastPosted = (id) => logs.find((l) => l.property_id === id)?.created_at; // logs: 30 ngày, mới nhất trước
+const daysAgo = (t) => Math.floor((Date.now() - new Date(t)) / 864e5);
+const initOf = (p) => (p.kind === "buy" || !+p.rent ? Infinity : initialCost(p).total);
+function passPF(p) {
+  const n = norm(PF.q), qa = placeAlias(PF.q), h = norm([p.title, p.station, p.address, p.layout, p.notes].join(" "));
+  if (n && !h.includes(n) && !qa.some((a) => h.includes(a))) return false;
+  if (PF.pref && prefOf(p) !== PF.pref) return false;
+  if (PF.price && (PF.price === "10+" ? monthlyOf(p) < 100000 : monthlyOf(p) > +PF.price * 10000)) return false;
+  if (PF.init && initOf(p) > +PF.init * 10000) return false;
+  if (PF.kind === "leo" && !isLeo(p)) return false;
+  if (PF.kind === "rent" && (p.kind !== "rent" || isLeo(p))) return false;
+  if (PF.kind === "buy" && p.kind !== "buy") return false;
+  if (PF.ad && !(+p.ad_months >= +PF.ad)) return false;
+  if (PF.zero && !p.zero_initial) return false;
+  if (PF.adok && !p.ad_allowed) return false;
+  if (PF.fresh) { const t = lastPosted(p.id); if (t && daysAgo(t) < 7) return false; }
+  return true;
+}
+function renderPF(all, shown) {
+  const box = $("#pf-filters"); if (!box) return;
+  const cnt = {}; all.forEach((p) => { const k = prefOf(p); if (k) cnt[k] = (cnt[k] || 0) + 1; });
+  const prefs = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]); // tỉnh nhiều căn nhất lên đầu
+  const sel = (k, label, opts) => `<label class="pf-sel"><span>${label}</span><select data-pff="${k}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(PF[k]) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+  const chip = (k, t) => `<button type="button" data-pfc="${k}" aria-pressed="${PF[k]}">${t}</button>`;
+  const active = PF.q || PF.pref || PF.price || PF.init || PF.kind || PF.ad || PF.adok || PF.fresh || PF.zero;
+  if (!box.dataset.ready) { // ô tìm chỉ tạo 1 lần để không mất chữ đang gõ
+    box.innerHTML = `<input type="search" id="pf-q" placeholder="Tìm ga, tên toà, khu (VD: shinjuku, 池袋)…" aria-label="Tìm căn để đăng"><div class="pf-sels" id="pf-sels"></div><div class="chips pf-feats" id="pf-chips"></div><p class="muted pf-count" id="pf-count"></p>`;
+    box.dataset.ready = "1";
+  }
+  $("#pf-sels").innerHTML = sel("pref", "Khu vực", [["", "Tất cả"], ...prefs.map((x) => [x, `${PREF_VI[x] ? `${PREF_VI[x]} (${x})` : x} · ${cnt[x]}`])])
+    + sel("price", "Giá/tháng (gồm phí QL)", [["", "Mọi giá"], ...["5", "6", "7", "8", "10"].map((v) => [v, `Dưới ${v} man`]), ["10+", "Từ 10 man"]])
+    + sel("init", "Phí vào nhà", [["", "Mọi mức"], ...["10", "15", "20", "30"].map((v) => [v, `Dưới ${v} man`])])
+    + sel("kind", "Loại nhà", [["", "Mọi loại"], ["leo", "Nhà Leo (có đồ)"], ["rent", "Nhà thường"], ["buy", "Bán"]])
+    + sel("ad", "AD (chỉ mình thấy)", [["", "Mọi AD"], ["1", "AD ≥ 100%"], ["2", "AD ≥ 200%"], ["3", "AD ≥ 300%"]]);
+  $("#pf-chips").innerHTML = chip("zero", "0円 đầu vào") + chip("adok", "広告転載可") + chip("fresh", "Chưa đăng 7 ngày");
+  $("#pf-count").innerHTML = `<b>${shown}</b>/${all.length} căn${active ? ` · <button type="button" class="link-btn" data-pfreset>Xoá bộ lọc</button>` : ""}`;
+}
 
 export async function loadPosts() {
   const since = new Date(Date.now() - 30 * 864e5).toISOString();
@@ -69,9 +109,12 @@ function renderCountries() {
 export function renderPosts() {
   const sel = $("#pf-prop");
   if (!sel) return;
-  const avail = postableProps(state.properties); // còn trống, mới thêm lên đầu, ⚠ = quá 7 ngày chưa xác nhận (xuống cuối)
+  const all = postableProps(state.properties); // còn trống, mới thêm lên đầu, ⚠ = quá 7 ngày chưa xác nhận (xuống cuối)
+  const avail = all.filter(passPF);
+  renderPF(all, avail.length);
   const prevId = propId;
-  sel.innerHTML = avail.length ? avail.map((p) => `<option value="${p.id}">${esc(propOptionLabel(p))}</option>`).join("") : `<option value="">(Chưa có căn nào — thêm ở tab Nhà)</option>`;
+  const optLabel = (p) => { const t = lastPosted(p.id); return propOptionLabel(p) + (t ? ` · đã đăng ${daysAgo(t) ? daysAgo(t) + " ngày trước" : "hôm nay"}` : ""); };
+  sel.innerHTML = avail.length ? avail.map((p) => `<option value="${p.id}">${esc(optLabel(p))}</option>`).join("") : `<option value="">${all.length ? "(Không có căn hợp bộ lọc — đổi hoặc xoá bộ lọc)" : "(Chưa có căn nào — thêm ở tab Nhà)"}</option>`;
   propId = avail.some((p) => p.id === prevId) ? prevId : (avail[0]?.id || "");
   sel.value = propId;
   const sp = mode === "prop" && avail.find((p) => p.id === propId);
@@ -110,7 +153,7 @@ export function renderPosts() {
     const pl = PLATFORMS.find((x) => x.key === b.dataset.go), t = b.closest(".pl").querySelector("textarea").value;
     const ok = await copyText(t);
     window.open(pl.open(t, { title: mode === "prop" && currentProp() ? propTitle(currentProp()) : "" }), "_blank", "noopener");
-    toast(ok ? `Đã copy, đang mở ${pl.name}. Dán (Ctrl+V) rồi đăng.` : `Đang mở ${pl.name}. Copy tay nội dung nhé.`);
+    toast(ok ? `Đã copy chữ, đang mở ${pl.name}. Dán (Ctrl+V)${mode === "prop" ? `, rồi quay lại bấm "📋 Copy ảnh" và Ctrl+V lần nữa để thêm ảnh` : ""}.` : `Đang mở ${pl.name}. Copy tay nội dung nhé.`);
   }));
   $$("#platforms [data-done]").forEach((b) => b.addEventListener("click", () => markPosted(b.dataset.done)));
 
@@ -192,6 +235,22 @@ export function setDemoChannels(list) { channels = rankChannels(list); logs = []
 export function initPosts() {
   $$("#pf-mode button").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; renderPosts(); }));
   $("#pf-prop").addEventListener("change", (e) => { propId = e.target.value; renderPosts(); });
+  const pfBox = $("#pf-filters");
+  pfBox.addEventListener("change", (e) => { const s = e.target.closest("[data-pff]"); if (s) { PF[s.dataset.pff] = s.value; renderPosts(); } });
+  pfBox.addEventListener("click", (e) => {
+    const c = e.target.closest("[data-pfc]"); if (c) { PF[c.dataset.pfc] = !PF[c.dataset.pfc]; renderPosts(); return; }
+    if (e.target.closest("[data-pfreset]")) { Object.assign(PF, { q: "", pref: "", price: "", init: "", kind: "", ad: "", adok: false, fresh: false, zero: false }); $("#pf-q").value = ""; renderPosts(); }
+  });
+  let pq; pfBox.addEventListener("input", (e) => { if (e.target.id === "pf-q") { clearTimeout(pq); pq = setTimeout(() => { PF.q = e.target.value.trim(); renderPosts(); }, 200); } });
+  // Copy ảnh thẻ vào khay nhớ: dán thẳng (Ctrl+V) vào ô viết bài Facebook, không cần tải file
+  const copyImg = async (btn) => {
+    btn.disabled = true;
+    try { await copyCardPng($("#post-card")); toast("Đã copy ảnh. Bấm vào ô viết bài Facebook / Zalo rồi Ctrl+V là ảnh vào bài."); }
+    catch (e) { toast("Không copy được ảnh: " + e.message); }
+    btn.disabled = false;
+  };
+  $("#post-card-copy").addEventListener("click", (e) => copyImg(e.currentTarget));
+  $("#ch-copy-img").addEventListener("click", (e) => { if (mode !== "prop" || !currentProp()) { toast("Chọn căn ở trên trước."); return; } copyImg(e.currentTarget); });
   let tmr; $("#pf-text").addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(renderPosts, 300); });
   $("#pf-idea").innerHTML += POST_IDEAS.map((x) => `<option value="${x.id}">💡 ${esc(x.title)}</option>`).join("");
   $("#pf-idea").addEventListener("change", (e) => {
@@ -234,6 +293,6 @@ export function initPosts() {
     const c = channels[i];
     const ok = await copyText(withSrc(groupText(c, i), chSrc(c)));
     window.open(c.url, "_blank", "noopener");
-    toast(ok ? `Đã copy bài, đang mở "${c.name}". Dán vào nhóm rồi quay lại bấm "Đã đăng".` : "Không copy được.");
+    toast(ok ? `Đã copy bài, đang mở "${c.name}". Dán vào nhóm; muốn kèm ảnh thì bấm "📋 Copy ảnh" rồi Ctrl+V. Đăng xong quay lại bấm "Đã đăng".` : "Không copy được.");
   });
 }

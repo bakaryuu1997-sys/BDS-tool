@@ -109,11 +109,11 @@ async function bulkWeb(publish) {
 
 /* ─── Bộ lọc kiểu app tìm nhà: khu vực, giá, sơ đồ, đi bộ, tiện ích, sắp xếp ─── */
 const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", sort: "new", feats: new Set() };
-const prefOf = (p) => (String(p.address || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/) || [])[1] || "";
+export const prefOf = (p) => (String(p.address || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/) || [])[1] || "";
 const cityOf = (p) => (String(p.address || "").match(/^(?:東京都|北海道|(?:大阪|京都)府|.{2,3}県)(.+?[市区町村])/) || [])[1] || "";
-const monthlyOf = (p) => (p.kind === "buy" ? +p.price || 0 : (+p.rent || 0) + (+p.kanri || 0));
-const layOf = (p) => { const l = String(p.layout || "").toUpperCase(); return (parseInt(l, 10) || 1) >= 2 ? "2" : /LDK|DK/.test(l) ? "1dk" : "1k"; };
-const PREF_VI = { "東京都": "Tokyo", "神奈川県": "Kanagawa", "埼玉県": "Saitama", "千葉県": "Chiba", "大阪府": "Osaka", "愛知県": "Aichi", "福岡県": "Fukuoka",
+export const monthlyOf = (p) => (p.kind === "buy" ? +p.price || 0 : (+p.rent || 0) + (+p.kanri || 0));
+export const layOf = (p) => { const l = String(p.layout || "").toUpperCase(); return (parseInt(l, 10) || 1) >= 2 ? "2" : /LDK|DK/.test(l) ? "1dk" : "1k"; };
+export const PREF_VI = { "東京都": "Tokyo", "神奈川県": "Kanagawa", "埼玉県": "Saitama", "千葉県": "Chiba", "大阪府": "Osaka", "愛知県": "Aichi", "福岡県": "Fukuoka",
   "茨城県": "Ibaraki", "兵庫県": "Hyogo", "京都府": "Kyoto", "広島県": "Hiroshima", "群馬県": "Gunma", "栃木県": "Tochigi", "静岡県": "Shizuoka", "北海道": "Hokkaido", "宮城県": "Miyagi" };
 const FEATS = { zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["Nhận người nước ngoài", (p) => p.foreigner_ok],
   adok: ["広告転載可", (p) => p.ad_allowed], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
@@ -569,14 +569,27 @@ export function tplChips(el, onPick) {
   el.addEventListener("click", (e) => { const b = e.target.closest("[data-tpl]"); if (!b) return; setCardTpl(b.dataset.tpl); draw(); onPick(b.dataset.tpl); });
   return draw;
 }
-export async function saveCardPngFrom(box, name) {
+async function cardRender(box, kind) {
   const node = box.querySelector(".jc"); if (!node) throw new Error("chưa có ảnh thẻ");
   if (box.contains(document.activeElement)) document.activeElement.blur();
   await loadQr();
   const sz = cardSize(box.dataset.tpl);
-  const { toPng } = await import("https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm");
-  const url = await toPng(node, { pixelRatio: 1, cacheBust: true, width: sz.w, height: sz.h, style: { transform: "none" } });
+  const lib = await import("https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/+esm");
+  const out = await lib[kind](node, { pixelRatio: 1, cacheBust: true, width: sz.w, height: sz.h, style: { transform: "none" } });
+  return { out, sz };
+}
+export async function saveCardPngFrom(box, name) {
+  const { out: url, sz } = await cardRender(box, "toPng");
   Object.assign(document.createElement("a"), { href: url, download: `${String(name || "can-nha").replace(/[^\p{L}\p{N}-]+/gu, "-")}-${box.dataset.tpl}.png` }).click();
+  return sz;
+}
+// Copy ảnh thẻ vào khay nhớ → trong ô viết bài Facebook / Zalo / Messenger bấm Ctrl+V là ảnh vào bài, không cần tải file.
+// ClipboardItem nhận Promise nên vẫn tính là thao tác của người dùng dù ảnh vẽ mất 1–2 giây.
+export async function copyCardPng(box) {
+  if (!window.ClipboardItem || !navigator.clipboard?.write) throw new Error("trình duyệt này chưa cho copy ảnh, dùng nút Lưu ảnh");
+  let sz;
+  const blob = cardRender(box, "toBlob").then((r) => { sz = r.sz; return r.out; });
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
   return sz;
 }
 async function saveCardPng() {

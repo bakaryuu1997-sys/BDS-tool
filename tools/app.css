@@ -658,3 +658,7 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .badge.k-ktx { background: oklch(93% 0.05 150); color: oklch(35% 0.09 150); }
 .badge.k-buy { background: var(--c-gold); color: var(--c-gold-ink, #1a1408); }
 @media (max-width: 720px) { .tabs button[data-tab="leads"] { white-space: normal; line-height: 1.1; } .tab-dot { position: absolute; top: .2rem; right: .1rem; margin: 0; min-width: .95rem; line-height: .95rem; font-size: .55rem; padding: 0 .2rem; } }
+
+/* Đăng nhanh: bộ lọc chọn căn */
+.pf-filters { display: grid; gap: var(--s-2); margin-bottom: var(--s-3); padding-bottom: var(--s-3); border-bottom: 1px dashed var(--c-rule); }
+.pf-filters .pf-count { margin: 0; }

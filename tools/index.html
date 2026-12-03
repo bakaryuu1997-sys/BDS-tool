@@ -185,6 +185,7 @@
           <button type="button" data-mode="free" aria-pressed="false">Tự viết</button>
         </div>
         <div id="pf-prop-box">
+          <div class="pf-filters" id="pf-filters"></div>
           <label for="pf-prop">Chọn căn</label>
           <select id="pf-prop"></select>
           <p class="pf-stale" id="pf-stale" role="status" hidden></p>
@@ -207,7 +208,8 @@
           <div class="card-frame"><div class="jc-box" id="post-card"></div></div>
           <details class="ct-panel cp-panel" id="post-card-photos"></details>
           <details class="ct-panel" id="post-card-ct"></details>
-          <div class="row-actions"><button class="btn btn-primary sm" type="button" id="post-card-png">Lưu ảnh thẻ</button><span class="muted" id="post-photos"></span></div>
+          <div class="row-actions"><button class="btn btn-primary sm" type="button" id="post-card-copy" title="Copy ảnh vào khay nhớ, dán thẳng vào Facebook bằng Ctrl+V (không cần tải file)">📋 Copy ảnh</button><button class="btn btn-ghost sm" type="button" id="post-card-png">⤓ Lưu file</button><span class="muted" id="post-photos"></span></div>
+          <p class="muted card-hint">Đăng nhanh không cần tải file: bấm <b>Copy &amp; mở</b> ở Facebook Page bên dưới → dán chữ (Ctrl+V) → quay lại bấm <b>📋 Copy ảnh</b> → Ctrl+V lần nữa trong ô viết bài là ảnh vào bài.</p>
         </div>
       </div>
 
@@ -238,6 +240,7 @@
         </div>
         <input id="ch-search" type="search" placeholder="Tìm nhóm: Osaka, Saitama…" aria-label="Tìm nhóm">
         <button class="btn btn-primary" type="button" id="ch-next">Đăng nhóm tiếp theo →</button>
+        <button class="btn btn-ghost" type="button" id="ch-copy-img" title="Copy ảnh thẻ của căn đang chọn để dán vào bài nhóm">📋 Copy ảnh</button>
       </div>
       <div class="chips country" id="ch-country" role="group" aria-label="Lọc theo quốc gia"></div>
       <div class="gs-row" id="gs-row">
