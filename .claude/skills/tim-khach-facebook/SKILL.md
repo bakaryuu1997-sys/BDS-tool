@@ -7,6 +7,11 @@ description: Tìm người ĐANG TÌM NHÀ trên Facebook cho Long — đọc tr
 
 Mục tiêu: mỗi lượt tìm ra người **đang cần chỗ ở** trong các nhóm Facebook, đưa vào BDS Tools (tab **Tìm khách**) để Long **tự** nhắn.
 
+## Liên quan
+
+- **Tiện ích "BDS Tìm khách" (Cốc Cốc)** đã tự đọc trang chủ + 4 nhóm mỗi 3 giờ và lọc bằng quy tắc (không AI). Skill này dùng khi muốn đọc **kỹ hơn** (thông báo, comment dưới bài của Long, nhóm cụ thể).
+- **2 danh tính Facebook:** trang cá nhân Nguyễn Long (`joined_as` có `me`, chủ yếu nhóm Việt) và Trang Japan Home Support (`page`, phần lớn nhóm người nước ngoài). Trước khi đọc, xem Facebook đang ở danh tính nào (menu ảnh đại diện; hoặc `document.cookie` có `i_user` = đang dùng Trang) và **chỉ chọn nhóm danh tính đó đã vào** (`fb_scan_plan` với `as: "me"` hoặc `as: "page"`). Không tự chuyển danh tính.
+
 ## Quy tắc bắt buộc
 
 - **Chỉ đọc.** KHÔNG nhắn tin, KHÔNG kết bạn, KHÔNG comment, KHÔNG thả cảm xúc, KHÔNG tham gia nhóm, KHÔNG bấm nút nào trên Facebook ngoài cuộn trang. Tin nhắn chỉ soạn sẵn trong tool, Long tự gửi.

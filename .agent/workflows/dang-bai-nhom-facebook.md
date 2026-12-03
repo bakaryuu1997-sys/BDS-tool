@@ -10,7 +10,8 @@ description: Đăng bài vào các nhóm Facebook một cách an toàn. Tự ch�
 - **Long duyệt rồi mới đăng.** Agent mở nhóm, dán bài, gắn ảnh, rồi hỏi "Đăng nhóm này chứ?". Long trả lời "đăng" (hoặc "đăng hết đợt này") thì mới bấm.
 - Không kết bạn, không nhắn tin thành viên, không bình luận dạo, không tham gia nhóm hàng loạt.
 - Không nhập mật khẩu; Facebook hỏi xác minh → dừng, báo Long.
-- Chỉ đăng vào nhóm `member_status = joined`. Nhóm cấm quảng cáo (`limits_ads`) → chỉ đăng bài kiến thức.
+- Chỉ đăng vào nhóm `member_status = joined`. Nhóm cấm quảng cáo (`limits_ads` trong `list_channels`) → chỉ đăng bài kiến thức.
+- **Đăng bằng đúng danh tính đã vào nhóm** (`list_channels` trả `joined_as`, lọc bằng `as: "me"` hoặc `as: "page"`; tab Đăng hiện nhãn): `me` = trang cá nhân Nguyễn Long, `page` = Trang Japan Home Support (nhãn "Trang JHS"), cả hai = nhãn "Cá nhân + Trang". Facebook đang ở danh tính khác → nhắc Long chuyển (ảnh đại diện góc phải → chọn trang cá nhân / Trang), **agent không tự chuyển**. Nhóm người nước ngoài phần lớn do Trang vào.
 - Chỉ đăng căn còn trống, xác nhận trong 7 ngày, có 広告転載可. Không ghi AD, không "giá rẻ / 格安", không hứa chắc chắn qua thẩm định.
 
 ## 1. Chọn nội dung hôm nay

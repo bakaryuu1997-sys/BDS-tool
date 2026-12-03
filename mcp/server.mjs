@@ -215,22 +215,25 @@ server.registerTool("delete_client", { title: "Xoá khách", description: "Xoá 
   async ({ id }) => { const c = await one("clients", id); await del("clients", id); return ok(`Đã xoá khách "${c.name}".`); });
 
 /* ═════════ Nhóm đăng bài ═════════ */
+// Danh tính Facebook đã vào nhóm (rỗng = chưa rõ → coi như trang cá nhân)
+const joinedAs = (c) => (c.joined_as && c.joined_as.length ? c.joined_as : isJoined(c) ? ["me"] : []);
 server.registerTool("list_channels", {
   title: "Nhóm Facebook/Zalo để đăng",
   description: `Danh sách nhóm đã xếp hạng (ưu tiên → điểm cao). filter: todo (đã vào nhóm và chưa đăng hôm nay, mặc định), rent (nhóm nhà), community (cộng đồng Việt), intl (người nước ngoài, đăng tiếng Anh), notjoined (chưa được duyệt / cần trả lời câu hỏi), all. country: ${COUNTRIES.map(([k, n]) => `${k}=${n}`).join(", ")}. Có số khách mỗi nhóm mang lại (qua link ?src=).`,
-  inputSchema: { filter: z.enum(["todo", "rent", "community", "intl", "notjoined", "all"]).optional(), country: z.string().optional().describe("Mã quốc gia, VD np, mm, ph, vn, intl"), query: z.string().optional(), limit: z.number().int().optional() }, annotations: { readOnlyHint: true },
-}, async ({ filter = "todo", country, query, limit = 30 }) => {
+  inputSchema: { filter: z.enum(["todo", "rent", "community", "intl", "notjoined", "all"]).optional(), country: z.string().optional().describe("Mã quốc gia, VD np, mm, ph, vn, intl"), query: z.string().optional(), limit: z.number().int().optional(), as: z.enum(["me", "page"]).optional().describe("Chỉ nhóm danh tính này đã vào (me = trang cá nhân, page = Trang Japan Home Support)") }, annotations: { readOnlyHint: true },
+}, async ({ filter = "todo", country, query, limit = 30, as }) => {
   const [ch, logs, clients] = await Promise.all([sel("channels", { limit: 1000 }), sel("post_log", { filters: [{ col: "created_at", op: "gte", value: today() + "T00:00:00+09:00" }] }), sel("clients", { select: "id,src", limit: 1000 })]);
   const posted = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
   let rows = rankChannels(ch);
   if (country) rows = rows.filter((c) => (c.country || "vn") === country);
   if (filter === "todo") rows = rows.filter((c) => isJoined(c) && !posted.has(c.id)); else if (filter === "notjoined") rows = rows.filter((c) => !isJoined(c)); else if (filter === "intl") rows = rows.filter((c) => chCat(c) === "intl" || c.lang === "en"); else if (filter !== "all") rows = rows.filter((c) => chCat(c) === filter);
   if (query) { const q = query.toLowerCase(); rows = rows.filter((c) => (c.name + " " + (c.note || "")).toLowerCase().includes(q)); }
-  return ok({ posted_today: posted.size, daily_limit: DAILY_GROUP_LIMIT, channels: rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, url: c.url, kind: c.kind, category: CAT_NAME[chCat(c)], country: COUNTRY_NAME[c.country || "vn"] || c.country, member_status: c.member_status || "joined", post_lang: c.lang || "vi", score: chScore(c), posts_per_day: Math.round(perDay(c)), members: c.members, easy_post: easyPost(c), limits_ads: !!c.rules_limit_ads, pinned: !!c.pinned, posted_today: posted.has(c.id), leads: clients.filter((x) => x.src === chSrc(c)).length, src_code: chSrc(c) })) });
+  if (as) rows = rows.filter((c) => joinedAs(c).includes(as));
+  return ok({ posted_today: posted.size, daily_limit: DAILY_GROUP_LIMIT, channels: rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, url: c.url, kind: c.kind, category: CAT_NAME[chCat(c)], country: COUNTRY_NAME[c.country || "vn"] || c.country, member_status: c.member_status || "joined", joined_as: joinedAs(c), post_lang: c.lang || "vi", score: chScore(c), posts_per_day: Math.round(perDay(c)), members: c.members, easy_post: easyPost(c), limits_ads: !!c.rules_limit_ads, pinned: !!c.pinned, posted_today: posted.has(c.id), leads: clients.filter((x) => x.src === chSrc(c)).length, src_code: chSrc(c) })) });
 });
 server.registerTool("save_channel", {
   title: "Thêm / sửa nhóm", description: "Không có id → thêm nhóm (cần url hoặc name). Có id → cập nhật.",
-  inputSchema: { id: z.string().optional(), name: z.string().optional(), url: z.string().optional(), kind: z.enum(["fb_group", "zalo_group", "other"]).optional(), category: z.enum(["rent", "community", "intl"]).optional(), lang: z.enum(["vi", "en"]).optional().describe("Ngôn ngữ bài đăng cho nhóm"), country: z.string().optional().describe("Mã quốc gia: " + COUNTRIES.map(([k]) => k).join("/")), member_status: z.enum(["joined", "pending", "questions", "none"]).optional(), note: z.string().optional(), pinned: z.boolean().optional(), members: z.number().int().optional(), posts_month: z.number().int().optional(), rules_limit_ads: z.boolean().optional() },
+  inputSchema: { id: z.string().optional(), name: z.string().optional(), url: z.string().optional(), kind: z.enum(["fb_group", "zalo_group", "other"]).optional(), category: z.enum(["rent", "community", "intl"]).optional(), lang: z.enum(["vi", "en"]).optional().describe("Ngôn ngữ bài đăng cho nhóm"), country: z.string().optional().describe("Mã quốc gia: " + COUNTRIES.map(([k]) => k).join("/")), member_status: z.enum(["joined", "pending", "questions", "none"]).optional(), joined_as: z.array(z.enum(["me", "page"])).optional().describe("Danh tính Facebook đã vào nhóm: me = trang cá nhân, page = Trang Japan Home Support"), note: z.string().optional(), pinned: z.boolean().optional(), members: z.number().int().optional(), posts_month: z.number().int().optional(), rules_limit_ads: z.boolean().optional() },
 }, async ({ id, ...f }) => {
   const v = clean(f);
   if (id) return ok(await upd("channels", id, v), "Đã cập nhật nhóm.");
@@ -332,8 +335,8 @@ const LEAD_IN = z.object({
 server.registerTool("fb_scan_plan", {
   title: "Nhóm nên đọc để tìm khách",
   description: "Danh sách nhóm Facebook (đã vào nhóm) xếp theo lâu chưa đọc nhất, kèm số người tìm nhà đã thấy ở mỗi nhóm. Dùng đầu mỗi lượt tìm khách.",
-  inputSchema: { limit: z.number().int().optional(), country: z.string().optional() }, annotations: { readOnlyHint: true },
-}, async ({ limit = 5, country }) => {
+  inputSchema: { limit: z.number().int().optional(), country: z.string().optional(), as: z.enum(["me", "page"]).optional().describe("Chỉ nhóm danh tính này đã vào: me = trang cá nhân, page = Trang Japan Home Support (đúng với danh tính Facebook đang mở)") }, annotations: { readOnlyHint: true },
+}, async ({ limit = 5, country, as }) => {
   const [ch, leads] = await Promise.all([sel("channels", { limit: 1000 }), sel("fb_leads", { select: "channel_id", limit: 1000 })]);
   let rows = rankChannels(ch).filter((c) => c.kind === "fb_group" && isJoined(c) && c.url);
   if (country) rows = rows.filter((c) => (c.country || "vn") === country);
@@ -341,6 +344,7 @@ server.registerTool("fb_scan_plan", {
   // Chưa đọc lần nào → trước; rồi nhóm đọc lâu nhất; cùng mức thì nhóm hay ra khách / nhiều bài hơn
   // Nhóm nhà trước (nhóm cộng đồng đa số bài bán hàng), rồi nhóm lâu chưa đọc nhất; cùng mức thì nhóm hay ra khách / nhiều bài hơn
   const rentFirst = (c) => (chCat(c) === "rent" ? 0 : 1);
+  if (as) rows = rows.filter((c) => joinedAs(c).includes(as));
   rows.sort((a, b) => rentFirst(a) - rentFirst(b) || String(a.fb_scanned_at || "").localeCompare(String(b.fb_scanned_at || "")) || n(b.id) - n(a.id) || chScore(b) - chScore(a));
   return ok(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, url: c.url, category: CAT_NAME[chCat(c)], country: c.country || "vn", lang: c.lang || "vi", last_scanned: c.fb_scanned_at || "chưa đọc lần nào", leads_found: n(c.id), posts_per_day: Math.round(perDay(c)) })),
     "Đọc nhóm theo thứ tự này. Đọc xong mỗi nhóm gọi mark_group_scanned.");

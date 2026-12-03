@@ -1,0 +1,14 @@
+{
+  "name": "bds-tools",
+  "owner": { "name": "Nguyễn Thành Long", "url": "https://baryuu.com" },
+  "metadata": { "description": "Plugin BDS Tools cho Claude Code: skill môi giới nhà ở Nhật + MCP bds-tools." },
+  "plugins": [
+    {
+      "name": "bds-tools",
+      "source": "./",
+      "description": "8 skill môi giới nhà ở Nhật + MCP bds-tools (BDS Tools app.baryuu.com).",
+      "version": "1.5.0",
+      "category": "productivity"
+    }
+  ]
+}

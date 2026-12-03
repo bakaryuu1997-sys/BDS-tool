@@ -1,5 +1,5 @@
 ---
-description: Tìm căn thuê cho một khách cụ thể bằng trình duyệt trên ATBB, ITANDI BB, いい生活スクエア, REINS (Long đã đăng nhập), at home và Leopalace; chỉ lấy căn người nước ngoài thuê được; lọc theo điều kiện khách, chấm điểm phù hợp và lợi nhuận (仲介手数料 + AD/広告料), rồi xuất bảng xếp hạng chia theo từng trang, có link từng căn để Long kiểm tra. Dùng khi Long nói "tìm nhà cho khách…", "tìm căn ở … dưới … man", "lọc căn AD cao cho khách…".
+description: Tìm căn thuê cho một khách cụ thể bằng trình duyệt trên ATBB, ITANDI BB, いい生活スクエア, REINS (Long đã đăng nhập), at home và Leopalace; chỉ lấy căn người nước ngoài thuê được; lọc theo điều kiện khách, chấm điểm phù hợp, tính rõ chi phí đầu vào từng khoản, rồi xuất Top ưu tiên theo AD cao nhất → đầu vào thấp nhất → hợp khách nhất, kèm link danh sách lọc sẵn cho toàn bộ khu vực và link từng căn. Dùng khi Long nói "tìm nhà cho khách…", "tìm căn ở … dưới … man", "lọc căn AD cao cho khách…".
 ---
 
 # Tìm nhà cho khách
@@ -13,7 +13,7 @@ Mục tiêu: trong 15–30 phút, đưa cho Long một danh sách ngắn **các 
 - Gặp CAPTCHA / "ロボットではありません" / trang chặn: **dừng, báo Long**, không tìm cách vượt.
 - Đọc chậm như người dùng: tối đa khoảng 40 tin mỗi trang, không mở hàng trăm trang liên tục, không tải ảnh hàng loạt.
 - **AD (広告料), phí môi giới, ghi chú lợi nhuận chỉ để Long xem.** Không bao giờ đưa vào bản gửi khách, trang đề xuất, bài đăng.
-- **Phù hợp với khách luôn đứng trước lợi nhuận.** Căn AD cao nhưng sai điều kiện quan trọng (vượt ngân sách, không nhận người nước ngoài, xa chỗ làm) thì loại, không đẩy lên.
+- **Điều kiện bắt buộc của khách lọc trước, AD xếp sau.** Căn AD cao nhưng sai điều kiện quan trọng (vượt ngân sách, không nhận người nước ngoài, xa chỗ làm, cấm thú cưng khi khách có thú cưng) thì loại, không đẩy lên. Trong các căn đã đạt điều kiện mới xếp AD cao nhất lên đầu.
 - Không hứa "chắc chắn qua thẩm định", không viết "giá rẻ / 格安".
 - Giá và tình trạng trên trang tin có thể cũ: ghi rõ "cần gọi 管理会社 xác nhận còn trống" trước khi gửi khách (tránh おとり広告).
 - Thông tin cá nhân của khách (tên, liên hệ, visa) không gõ vào trang tìm kiếm bên ngoài. Chỉ dùng điều kiện nhà (khu vực, giá, sơ đồ…).
@@ -48,13 +48,15 @@ Ngân sách so sánh = 賃料 + 管理費/共益費. Chấp nhận vượt tối
 | 5 | **at home** (athome.co.jp) | Không | Trang công khai, lọc "外国人入居可" |
 | 6 | **Leopalace21** (leopalace21.com) | Không | Nhà có sẵn đồ, nhận người nước ngoài, thủ tục đơn giản |
 
+**at home không có bộ lọc 外国人可** (thử thật 04/12): lọc các điều kiện khác, ghi cột 外国人 = "cần hỏi" trừ khi tin ghi rõ (国籍不問 / 外国籍可 / 国籍障害人数制限無 → "có"). Có ATBB / ITANDI thì tra lại toà nhà ở đó để xem 外国籍可 + AD.
+
 **Chỉ lấy căn người nước ngoài thuê được:** có ghi 外国人可 / 外国籍可 / 外国人入居可, hoặc 外国人相談可 (ghi "cần hỏi"). Không ghi gì, hoặc ghi 外国人不可 / 日本人限定 → **bỏ**, không đưa vào bảng. Riêng Leopalace mặc định nhận người nước ngoài.
 
 Cách dùng mỗi trang: dùng **ô tìm kiếm và bộ lọc của chính trang đó** (đừng tự đoán tham số URL):
 khu vực / tuyến / ga → 賃料上限 (bật "管理費・共益費込み") → 間取り → 駅徒歩 → 専有面積 → **外国人可 / 外国籍可** → các mục ペット / 家具家電付き / 敷金礼金なし nếu khách cần → sắp xếp "新着順".
 
 **Bắt buộc lưu link:**
-- **Link trang kết quả đã lọc** của mỗi trang: copy URL sau khi bấm tìm. Trang B2B nào URL không giữ bộ lọc thì ghi lại các bộ lọc đã chọn (VD: "ATBB · 東京都豊島区 · 〜7万 · 1K〜1DK · 徒歩10分 · 外国籍可").
+- **Link trang kết quả đã lọc cho TỪNG khu vực khách chấp nhận, trên TỪNG trang** (khách chọn 3 vùng × 2 trang = 6 link): copy URL sau khi bấm tìm. Khu vực nhiều quận/thành phố cùng tỉnh thì chọn gộp trong 1 lần lọc nếu trang cho phép. Trang B2B nào URL không giữ bộ lọc thì ghi lại các bộ lọc đã chọn (VD: "ATBB · 東京都豊島区 · 〜7万 · 1K〜1DK · 徒歩10分 · 外国籍可").
 - **Link chi tiết từng căn.**
 - **Link bản đồ từng căn:** `https://www.google.com/maps/search/?api=1&query=` + địa chỉ (đã mã hoá URL). Chỉ có tên ga thì dùng `tên ga + 駅`.
 
@@ -91,23 +93,45 @@ Gộp tin trùng giữa các trang: cùng tên toà nhà + số phòng, hoặc c
 `doanh thu ≈ 賃料 × (AD tháng + 仲介手数料 tháng)`.
 仲介手数料 từ khách thường tối đa 1 tháng + thuế (tổng hai bên không quá 1.1 tháng). Không thấy AD → ghi "AD ?" (trang công khai không có AD; mở lại trên ATBB/ITANDI để xem).
 
-**Xếp hạng:**
-1. Chia nhóm: **A** (≥ 80 điểm), **B** (65–79), **C** (50–64). Dưới 50 bỏ.
-2. Trong cùng nhóm, xếp theo doanh thu ước tính giảm dần, rồi theo điểm.
+**Chi phí đầu vào (初期費用) — tính rõ từng khoản cho mọi căn trong Top:**
+| Khoản | Cách tính (giống BDS Tools) |
+|---|---|
+| 敷金 (cọc) | 賃料 × số tháng (ペット可 thường +1 tháng: ghi riêng "敷金 ペット") |
+| 礼金 (lễ) | 賃料 × số tháng |
+| 仲介手数料 | 賃料 × 1.1 (Leopalace: 0) |
+| 前家賃 | 賃料 + 管理費 tháng đầu (vào giữa tháng: + 日割 tháng đó, ghi rõ) |
+| 保証会社 | (賃料 + 管理費) × 50% nếu tin không ghi khác (tin ghi 初回 xx% thì theo tin) |
+| 火災保険 + 鍵交換 | 40,000円 nếu tin không ghi; tin có ghi thì lấy số trong tin |
+| Khác ghi trong tin | クリーニング, 消毒, 24h サポート, 町内会… (cộng đúng số tin ghi) |
+| フリーレント / 初期費用0円 | trừ đi, ghi rõ "FR 1 tháng −xx円" |
+Tổng = cộng các khoản trên, **làm tròn tới 1,000円**, ghi cả "≈ xx man". Không đoán khi tin không ghi số tháng cọc/lễ: ghi "? (cần hỏi)" và tính tạm 0 + đánh dấu.
+
+**Xếp hạng (Top ưu tiên — theo đúng thứ tự Long muốn):**
+1. **Lọc trước:** chỉ giữ căn **đạt điều kiện bắt buộc** của khách (ngân sách ≤ +5%, nhận người nước ngoài / 相談, đủ sơ đồ & ㎡, thú cưng nếu có, vị trí trong vùng khách chấp nhận) **và điểm phù hợp ≥ 65**. Còn lại đưa xuống "Đã loại" hoặc "Dự phòng".
+2. **Sắp xếp các căn đã lọc theo:**
+   1. **AD cao nhất trước** (AD tính theo tháng; AD 300% = 3). Căn "AD ?" (trang công khai) xếp **sau** các căn đã biết AD, và ghi "cần xem AD trên ATBB / ITANDI".
+   2. Cùng AD → **chi phí đầu vào thấp hơn** trước.
+   3. Cùng AD và đầu vào chênh < 1 man → **điểm phù hợp cao hơn** trước.
+3. Cột "Vì sao xếp ở đây" (1 dòng): VD "AD 300%, đầu vào 18.4 man, đúng ga".
 
 ## 5. Xuất kết quả
 
-Ghi file `BDS/ket-qua-tim-nha/YYYY-MM-DD-<tên-khach-viet-tat>.md` gồm:
+Ghi file `BDS/ket-qua-tim-nha/YYYY-MM-DD-<tên-khach-viet-tat>.md` gồm, theo đúng thứ tự:
 
-1. **Tóm tắt**: điều kiện khách (1 đoạn), số tin đã xem mỗi trang, số căn A/B/C, 3 căn nên gửi khách trước và lý do.
-2. **Link tìm kiếm đã lọc**: mỗi trang 1 dòng `Trang · bộ lọc đã dùng · [Mở kết quả](link)` để Long bấm mở lại ngay.
-3. **Top 10 (mọi trang)**: bảng `# · Nhóm · Điểm · Doanh thu ước tính · AD · Căn · Ga/phút · Tổng/tháng · Đầu vào · ㎡ · 外国人 · [Tin](link) · [Bản đồ](link)`.
-4. **Theo từng trang** (ATBB, ITANDI BB, いい生活スクエア, REINS, at home, Leopalace): link kết quả đã lọc + bảng như trên.
-5. **Đã loại** (ngắn gọn, lý do; gồm căn không nhận người nước ngoài).
-6. **Việc Long cần làm**: gọi 管理会社 xác nhận còn trống các căn A; hỏi AD các căn "AD ?"; dùng tin nhắn mẫu tiếng Nhật (`property_message` type `ja` nếu đã lưu căn).
-7. **Bản gửi khách (tiếng Việt)**: 3–5 căn tốt nhất, chỉ có thông tin khách cần (giá, chi phí vào nhà, ga, sơ đồ, điểm hợp, link bản đồ), **không có AD, không có ghi chú nội bộ**, cuối bản ghi "Giá và tình trạng có thể thay đổi, mình sẽ xác nhận còn trống trước khi hẹn xem."
+1. **Tóm tắt** (≤ 6 dòng): điều kiện khách, trang đã tìm / chưa đăng nhập được, số tin đã xem, số căn đạt, **3 căn nên gọi 管理会社 trước** (AD cao + đầu vào thấp + hợp khách).
+2. **Link danh sách lọc sẵn — toàn bộ khu vực khách chấp nhận**: bảng `Trang · Khu vực · Bộ lọc · Số căn · [Mở danh sách](link)`.
+   - **Mỗi khu vực một dòng, mỗi trang một dòng** (VD at home · 川口市・戸田市; at home · 横浜市港北区; ATBB · 東京都北区…), để Long bấm là ra ngay danh sách đã lọc, không phải lọc lại.
+   - Bộ lọc ghi đủ: giá (管理費込), sơ đồ, ㎡, 徒歩, 外国人可 / ペット可…, sắp xếp.
+   - Trang B2B không giữ bộ lọc trong link: ghi link trang tìm + bộ lọc đã chọn để Long chọn lại trong 30 giây.
+3. **Top ưu tiên (AD → đầu vào → phù hợp)**: bảng
+   `# · AD · Đầu vào (tổng) · Tổng/tháng · Điểm phù hợp · Căn · Ga / phút · ㎡ · Sơ đồ · 外国人 · Vì sao xếp ở đây · [Tin](link) · [Bản đồ](link)`.
+4. **Bảng chi phí đầu vào chi tiết** cho từng căn trong Top (mỗi căn 1 bảng nhỏ hoặc 1 dòng đủ các khoản: 敷金 · 礼金 · 仲介 · 前家賃 · 保証 · 保険+鍵 · khác · FR · **Tổng**).
+5. **Theo từng trang** (ATBB, ITANDI BB, いい生活スクエア, REINS, at home, Leopalace): link + bảng như mục 3.
+6. **Dự phòng / Đã loại** (ngắn gọn, lý do; gồm căn không nhận người nước ngoài).
+7. **Việc Long cần làm**: gọi 管理会社 xác nhận còn trống các căn Top; hỏi AD các căn "AD ?"; tin nhắn mẫu tiếng Nhật (`property_message` type `ja` nếu đã lưu căn).
+8. **Bản gửi khách** (ngôn ngữ của khách: Việt / English / 日本語): 3–5 căn tốt nhất, chỉ có thông tin khách cần (giá, **chi phí vào nhà từng khoản + tổng**, ga, sơ đồ, điểm hợp, link bản đồ), **không có AD, không có ghi chú nội bộ**, cuối bản ghi "Giá và tình trạng có thể thay đổi, mình sẽ xác nhận còn trống trước khi hẹn xem." (bản tiếng Anh: "Prices and availability may change; I'll confirm before we schedule a viewing.").
 
-Trả lời Long trong chat: đường dẫn file + bảng Top 5 + câu hỏi "Lưu căn nào vào BDS Tools và tạo trang đề xuất cho khách?".
+Trả lời Long trong chat: đường dẫn file + bảng **Top 5 (AD · Đầu vào · Tổng/tháng · Căn · Ga)** + dòng link danh sách lọc sẵn + câu hỏi "Lưu căn nào vào BDS Tools và tạo trang đề xuất cho khách?".
 
 ## 6. Sau khi Long chọn (chỉ khi Long đồng ý)
 

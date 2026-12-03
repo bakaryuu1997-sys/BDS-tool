@@ -4,16 +4,24 @@
   "private": true,
   "description": "MCP server cho BDS Tools (app.baryuu.com): AI agent đọc/ghi căn nhà, khách, nhóm đăng bài, tạo nội dung và ảnh thẻ.",
   "type": "module",
-  "bin": { "bds-tools-mcp": "server.mjs" },
+  "bin": {
+    "bds-tools-mcp": "server.mjs"
+  },
   "scripts": {
     "start": "node server.mjs",
     "install-clients": "node install.mjs",
-    "test": "node selftest.mjs"
+    "test": "node selftest.mjs",
+    "build": "esbuild server.mjs --bundle --platform=node --format=esm --target=node18 --outfile=dist/bds-tools-mcp.mjs --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\""
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.17.4",
     "qrcode-generator": "1.4.4",
     "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2"
   }
 }
