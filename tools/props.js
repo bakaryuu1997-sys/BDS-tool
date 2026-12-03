@@ -180,6 +180,7 @@ const PB = ["foreigner_ok", "zero_initial", "furnished", "pet_ok", "available", 
 let editing = null; // { id, isNew, photos: [] }
 export function openProp(id) {
   const p = state.properties.find((x) => x.id === id);
+  contentLang = "vi";
   editing = p ? { id: p.id, isNew: false, photos: [...(p.photos || [])], orig: [...(p.photos || [])], plan: p.plan_photo || "", thumbs: { ...(p.thumbs || {}) } } : { id: crypto.randomUUID(), isNew: true, photos: [], orig: [], plan: "", thumbs: {} };
   const f = $("#prop-form");
   const d = p || { kind: "rent", foreigner_ok: true, available: true, confirmed_at: today(), shiki: 1, rei: 1 };
@@ -330,11 +331,14 @@ async function uploadPhotos(files, { plan = false } = {}) {
 }
 
 /* ─── Nội dung + ảnh thẻ ─── */
-let contentType = "fb";
-function renderContent(p, type = contentType) {
-  contentType = type;
+let contentType = "fb", contentLang = "vi"; // mỗi lần mở căn: mặc định tiếng Việt
+function renderContent(p, type = contentType, lang = contentLang) {
+  contentType = type; contentLang = lang;
   $$("#content-tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.t === type)));
-  $("#content-out").value = contentFor(p, type);
+  $$("#content-lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  $("#content-lang").hidden = type === "ja"; // tin hỏi 管理会社 luôn là tiếng Nhật
+  $("#content-out").value = contentFor(p, type, "bạn", lang);
+  $("#content-out").lang = type === "ja" ? "ja" : lang;
   drawCard($("#card"), { ...p, photos: editing.photos, plan_photo: editing.plan });
 }
 
@@ -933,6 +937,7 @@ export function initProps() {
     } });
   });
   $$("#content-tabs button").forEach((b) => b.addEventListener("click", () => { const p = state.properties.find((x) => x.id === editing.id); if (p) renderContent(p, b.dataset.t); }));
+  $$("#content-lang button").forEach((b) => b.addEventListener("click", () => { const p = state.properties.find((x) => x.id === editing.id); if (p) renderContent(p, contentType, b.dataset.lang); }));
   $("#content-copy").addEventListener("click", async () => toast((await copyText($("#content-out").value)) ? "Đã copy." : "Không copy được."));
   $("#card-png").addEventListener("click", saveCardPng);
   bindCardPanel($("#card"), $("#card-ct"));

@@ -162,7 +162,66 @@ export function suitsVi(p) {
 }
 
 /* ═════════ Nội dung đăng theo căn (mẫu cố định) ═════════ */
-export function contentFor(p, type, clientName = "bạn") {
+/* Bản tiếng Anh / tiếng Nhật (nút VI · 日本語 · EN ở "Nội dung đăng bài"). Không đưa "điểm nổi bật" tự ghi vì đó là tiếng Việt. */
+const yenEn = (n) => `¥${Math.round(+n || 0).toLocaleString("en-US")}`;
+const yenJa = (n) => `${Math.round(+n || 0).toLocaleString("ja-JP")}円`;
+const manJa = (n) => `約${(Math.round((+n || 0) / 1000) / 10).toLocaleString("ja-JP")}万円`;
+const stEnOf = (p) => (stationVi(p) || "").split(" (")[0];
+const stEnFull = (p) => { const s = stationVi(p) || ""; return /\(/.test(s) ? s.replace(/^(\S.*?) \((.+)\)$/, "$1 Station ($2)") : s ? s + " Station" : ""; };
+function contentEn(p, type, clientName) {
+  const ic = initialCost(p), buy = p.kind === "buy", st = stEnOf(p);
+  const price = buy ? `Price ${yenEn(p.price)}` : `Rent ${yenEn(p.rent)}${+p.kanri ? ` + ${yenEn(p.kanri)} management fee` : ""} / month`;
+  const perks = [p.zero_initial && "No deposit, no key money", p.furnished && "Fully furnished (bed, fridge, washing machine)", p.foreigner_ok && "Foreigners welcome", p.pet_ok && "Pets negotiable"].filter(Boolean);
+  const confirmed = `Information confirmed on ${new Date(String(p.confirmed_at || today()).slice(0, 10) + "T00:00:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}. The room may already be taken, message me to check.`;
+  if (type === "zalo") {
+    return [`Hi ${clientName === "bạn" ? "there" : clientName}, here is ${p.layout ? "a " + p.layout : "an apartment"}${st ? ` near ${stEnFull(p)}` : ""}.`, `- ${price}`,
+      !buy ? `- Move-in cost: about ${yenEn(ic.total)}` : "", ...perks.slice(0, 3).map((f) => "- " + f), "Would you like to see it? I can book a viewing for you."].filter(Boolean).join("\n");
+  }
+  const hook = buy ? `🏡 Home for sale${st ? " near " + st : ""} · ${yenEn(p.price)}. I can explain mortgages for foreigners in English.`
+    : p.zero_initial && p.furnished ? `🔥 No deposit, no key money, fully furnished${st ? " near " + st : ""}. Move in with just your suitcase!`
+    : p.zero_initial ? `🔥 Zero deposit & key money${st ? " near " + st : ""}: a much lighter move-in cost!`
+    : p.furnished ? `🧳 Furnished apartment${st ? " near " + st : ""}: bed, fridge and washing machine included. Perfect if you just arrived in Japan!`
+    : p.walk_min && p.walk_min <= 5 ? `🚶 Only ${p.walk_min} min walk to ${st ? st + " Station" : "the station"}!`
+    : `🏠 Just confirmed available${st ? " near " + st : ""}. Have a look if you're searching in this area 👇`;
+  return [hook, "",
+    `🏠 ${[p.layout, p.size_m2 && p.size_m2 + " m²", p.floor].filter(Boolean).join(" · ")}${p.built_year ? ` · built ${p.built_year}` : ""}`,
+    p.station ? `🚉 ${stEnFull(p)}${p.walk_min ? ` · ${p.walk_min} min walk` : ""}` : false, areaOf(p) ? `📍 ${areaOf(p)}` : false,
+    `💴 ${price}`, !buy ? `💰 Move-in cost only about ${yenEn(ic.total)}${p.zero_initial ? " (no deposit, no key money)" : ""}` : false, "",
+    ...perks.map((f) => "✅ " + f), "",
+    "🤝 I help you in English, Vietnamese and Japanese from start to finish: viewing, contract, screening (審査) and key handover.", "",
+    "📩 Message me directly:", `💬 Messenger: ${AGENT.messenger}`, `🌐 More homes: ${WEB}/en/`, MORE_EN,
+    "", "#JapanHomeSupport #JapanApartment #RentInJapan #ForeignerFriendly #LivingInJapan" + (/[A-Za-z]/.test(st) ? ` #${st.replace(/[^A-Za-z0-9]/g, "")}` : ""), "—", (SHOW_LEGAL ? LEGAL + "\n" : "") + confirmed,
+  ].filter((l) => l !== false).join("\n").replace(/\n{3,}/g, "\n\n");
+}
+function contentJaPost(p, type, clientName) {
+  const ic = initialCost(p), buy = p.kind === "buy";
+  const eki = p.station ? `${String(p.station).replace(/駅$/, "")}駅${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : "";
+  const price = buy ? `価格 ${yenJa(p.price)}` : `賃料 ${yenJa(p.rent)}${+p.kanri ? ` ＋ 管理費 ${yenJa(p.kanri)}` : ""}`;
+  const perks = [p.zero_initial && "敷金・礼金 0円", p.furnished && "家具家電付き（ベッド・冷蔵庫・洗濯機）", p.foreigner_ok && "外国籍の方 相談可", p.pet_ok && "ペット相談可"].filter(Boolean);
+  const confirmed = `情報確認日：${String(p.confirmed_at || today()).slice(0, 10).replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日")}。成約済みの場合もございますので、お気軽にお問い合わせください。`;
+  if (type === "zalo") {
+    return [`${clientName === "bạn" ? "" : clientName + "様\n"}${eki || p.title}の${p.layout || "お部屋"}をご紹介します。`, `・${price}`,
+      !buy ? `・初期費用 ${manJa(ic.total)}` : "", ...perks.slice(0, 3).map((f) => "・" + f), "ご内見をご希望でしたら、日程を調整いたします。"].filter(Boolean).join("\n");
+  }
+  const hook = buy ? `🏡 売買物件${eki ? "｜" + eki : ""}｜外国籍の方の住宅ローンもご相談ください`
+    : p.zero_initial && p.furnished ? `🔥 敷金・礼金0円＋家具家電付き${eki ? "｜" + eki : ""}｜スーツケース1つで入居できます`
+    : p.zero_initial ? `🔥 敷金・礼金0円${eki ? "｜" + eki : ""}｜初期費用を抑えたい方に`
+    : p.furnished ? `🧳 家具家電付き${eki ? "｜" + eki : ""}｜来日直後の方もすぐ住めます`
+    : `🏠 空室確認済み${eki ? "｜" + eki : ""}｜このエリアでお部屋探し中の方はぜひ`;
+  return [hook, "",
+    `🏠 ${[p.layout, p.size_m2 && p.size_m2 + "㎡", p.floor].filter(Boolean).join("・")}${p.built_year ? `・${p.built_year}年築` : ""}`,
+    eki ? `🚉 ${eki}` : false, areaOf(p) ? `📍 ${areaOf(p)}` : false,
+    `💴 ${price}${buy ? "" : "／月"}`, !buy ? `💰 初期費用 ${manJa(ic.total)}${p.zero_initial ? "（敷金・礼金なし）" : ""}` : false, "",
+    ...perks.map((f) => "✅ " + f), "",
+    "🤝 日本語・ベトナム語・英語で、内見から契約・入居審査・鍵の受け渡しまでサポートします。", "",
+    "📩 お問い合わせはメッセージで：", `💬 Messenger: ${AGENT.messenger}`, `🌐 ほかの物件：${WEB}/ja/`, "👉 ほかにも多数ございます。全国対応です 🗾",
+    "", "#JapanHomeSupport #賃貸 #お部屋探し #外国人可" + (p.furnished ? " #家具家電付き" : "") + (p.zero_initial ? " #初期費用0円" : "") + (p.station ? ` #${String(p.station).replace(/駅$/, "")}` : ""), "—", (SHOW_LEGAL ? LEGAL + "\n" : "") + confirmed,
+  ].filter((l) => l !== false).join("\n").replace(/\n{3,}/g, "\n\n");
+}
+
+export function contentFor(p, type, clientName = "bạn", lang = "vi") {
+  if (type !== "ja" && lang === "en") return contentEn(p, type, clientName);
+  if (type !== "ja" && lang === "ja") return contentJaPost(p, type, clientName);
   const ic = initialCost(p);
   const rent = p.kind === "buy" ? `Giá ${man(p.price || 0)}` : `Tiền nhà ${man(+p.rent || 0)}${+p.kanri ? ` + phí quản lý ${(+p.kanri).toLocaleString("ja-JP")}円` : ""}/tháng`;
   const where = p.station ? `gần ga ${stationVi(p)}${p.walk_min ? ` (${p.walk_min} phút đi bộ)` : ""}` : (p.address || "");

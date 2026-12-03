@@ -675,3 +675,6 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .lc-sug { border: 1px dashed var(--c-rule); border-radius: 8px; padding: var(--s-2) var(--s-3); font-size: var(--t-sm); }
 .lc-sug-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); }
 .lc-sug ul { margin: var(--s-1) 0 0; padding-left: 1.1rem; display: grid; gap: 4px; }
+
+.content-lang { margin: 0 0 var(--s-2); align-items: center; }
+.content-lang .muted { font-size: var(--t-xs); margin-right: 2px; }
