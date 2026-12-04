@@ -31,6 +31,10 @@ const pageTitle = (html: string) => ((html.match(/<meta[^>]+property=["']og:titl
 const buildingKey = (t: string) => t.replace(/【[^】]*】|\[[^\]]*\]/g, " ").trim().split(/[\s（(｜|:：/／・,、]+/).find((x) => x.length >= 3) || "";
 
 const OWNER_SITES = ["leopalace21.com"]; // trang do chính 管理会社 / chủ nhà đăng
+// Trang B2B phải đăng nhập (ATBB, ITANDI BB, REINS, いい生活スクエア): máy chủ mở không có phiên → trả trang đăng nhập / "ATBB賃貸",
+// tiêu đề không còn tên toà nhà nên trước đây bị đánh dấu nhầm "đã thuê" (04/12: 5 căn ATBB). Không tự kiểm tra các trang này.
+const LOGIN_SITES = ["itandibb.com", "athome.jp", "reins.jp", "es-square.net"];
+const loginSite = (url: string) => { try { const h = new URL(url).hostname.toLowerCase(); return LOGIN_SITES.some((x) => h === x || h.endsWith("." + x)); } catch { return false; } };
 function safeUrl(raw: string): URL | null {
   try {
     const u = new URL(raw);
@@ -103,8 +107,12 @@ Deno.serve(async (req) => {
   return json({ ok: true, checked: results.length, rented: results.filter((x) => x.gone).length, left: queue.length, results }, 200, o);
 
   async function handle(p: Row) {
-    const r = await check(p);
     const now = new Date().toISOString();
+    if (loginSite(p.source_url)) {
+      await sb.from("properties").update({ checked_at: now, check_note: "Tin trên trang cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社" }).eq("id", p.id);
+      results.push({ id: p.id, title: p.title, gone: null, note: "Trang cần đăng nhập, bỏ qua" }); return;
+    }
+    const r = await check(p);
     if (!r) {
       // Không mở được: vẫn ghi giờ để căn này xuống cuối hàng (không chặn các căn khác), KHÔNG gia hạn ngày xác nhận.
       await sb.from("properties").update({ checked_at: now, check_note: "Không mở được trang nguồn, sẽ thử lại lượt sau" }).eq("id", p.id);
