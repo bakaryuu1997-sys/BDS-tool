@@ -1,0 +1,84 @@
+{
+ "prefix": "leo",
+ "page_image": "fb-post-2026-12-11.png",
+ "kicker": "NHÀ CÓ SẴN ĐỒ",
+ "title": "Nhà Leo hợp với ai?",
+ "page_title": "Nhà Leo (có sẵn đồ) hợp với ai? 4 điểm cộng và 2 điều cần biết",
+ "subtitle": "Xem bạn có hợp không ↓",
+ "icon": "home",
+ "items": [
+  {
+   "num": "+",
+   "title": "Xách vali vào ở",
+   "note": "thường có giường, tủ lạnh, máy giặt, điều hoà (xem từng căn)",
+   "short": "Xách vali vào ở: có sẵn đồ cơ bản"
+  },
+  {
+   "num": "+",
+   "title": "Không tốn tiền mua đồ, bỏ đồ khi chuyển",
+   "note": "tiết kiệm vài chục man khi mới sang hoặc đổi việc",
+   "short": "Không mua đồ, không tốn bỏ đồ"
+  },
+  {
+   "num": "+",
+   "title": "Quen làm hồ sơ cho người nước ngoài",
+   "note": "có hỗ trợ nhiều ngôn ngữ",
+   "short": "Quen hồ sơ người nước ngoài"
+  },
+  {
+   "num": "+",
+   "title": "Có căn ở nhiều tỉnh",
+   "note": "dễ tìm gần chỗ làm ở vùng xa",
+   "short": "Có căn ở nhiều tỉnh, gần chỗ làm"
+  },
+  {
+   "num": "!",
+   "title": "Phòng thường nhỏ, cách âm kém hơn nhà bê tông",
+   "note": "kiểu 1K khoảng 20m²; xem kỹ kết cấu",
+   "short": "Phòng nhỏ, cách âm kém hơn nhà RC"
+  },
+  {
+   "num": "!",
+   "title": "Đồ có sẵn khác nhau từng căn",
+   "note": "hỏi danh sách đồ, phí hằng tháng, điều kiện trả nhà",
+   "short": "Hỏi danh sách đồ, phí tháng, trả nhà"
+  }
+ ],
+ "frames": [
+  {
+   "type": "cover"
+  },
+  {
+   "type": "items",
+   "items": [
+    0,
+    1
+   ]
+  },
+  {
+   "type": "items",
+   "items": [
+    2,
+    3
+   ]
+  },
+  {
+   "type": "items",
+   "items": [
+    4,
+    5
+   ]
+  },
+  {
+   "type": "tip",
+   "kicker": "HỢP NHẤT VỚI",
+   "title": "Mới sang Nhật, đổi việc, ở 1–2 năm",
+   "highlight": "Thực tập sinh · kỹ năng đặc định · du học sinh",
+   "note": "Ở lâu, đi 2 người: cân nhắc nhà thường rộng hơn"
+  },
+  {
+   "type": "cta"
+  }
+ ],
+ "cta": "Đang tìm nhà? Nhắn khu vực + ngân sách, mình gửi căn phù hợp."
+}

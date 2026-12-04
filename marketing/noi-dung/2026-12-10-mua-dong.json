@@ -1,0 +1,77 @@
+{
+ "prefix": "dong",
+ "page_image": "fb-post-2026-12-10.png",
+ "kicker": "MÙA ĐÔNG Ở NHÀ NHẬT",
+ "title": "Chống nấm mốc và tiết kiệm tiền điện",
+ "page_title": "Mùa đông ở nhà Nhật: chống nấm mốc (結露) và tiết kiệm tiền điện",
+ "subtitle": "Áp dụng ngay tối nay ↓",
+ "icon": "home",
+ "items": [
+  {
+   "num": "01",
+   "title": "Lau hơi nước đọng ở kính mỗi sáng",
+   "note": "結露 để lâu sinh mốc ở khung cửa, rèm",
+   "short": "Lau 結露 ở kính mỗi sáng"
+  },
+  {
+   "num": "02",
+   "title": "Mở cửa sổ thông gió 5–10 phút/ngày",
+   "note": "luôn bật quạt hút 24h (24時間換気)",
+   "short": "Thông gió 5–10 phút, bật 24時間換気"
+  },
+  {
+   "num": "03",
+   "title": "Kê tủ, giường cách tường vài cm",
+   "note": "không phơi đồ trong phòng kín",
+   "short": "Tủ, giường cách tường; không phơi đồ phòng kín"
+  },
+  {
+   "num": "04",
+   "title": "Điều hoà sưởi khoảng 20°C",
+   "note": "để chế độ tự động, vệ sinh lưới lọc 2 tuần/lần",
+   "short": "Sưởi 20°C, vệ sinh lưới lọc"
+  },
+  {
+   "num": "05",
+   "title": "Rèm dày, thảm, miếng dán cách nhiệt kính",
+   "note": "mua ở 100均 / ホームセンター",
+   "short": "Rèm dày, thảm, dán cách nhiệt kính"
+  }
+ ],
+ "frames": [
+  {
+   "type": "cover"
+  },
+  {
+   "type": "items",
+   "items": [
+    0,
+    1
+   ]
+  },
+  {
+   "type": "items",
+   "items": [
+    2
+   ]
+  },
+  {
+   "type": "items",
+   "items": [
+    3,
+    4
+   ]
+  },
+  {
+   "type": "tip",
+   "kicker": "VÌ SAO QUAN TRỌNG",
+   "title": "Mốc nặng có thể bị trừ cọc khi trả nhà",
+   "highlight": "Phòng ngừa từ bây giờ",
+   "note": "Mốc do không thông gió thường bị tính là lỗi người ở"
+  },
+  {
+   "type": "cta"
+  }
+ ],
+ "cta": "Đang tìm nhà? Nhắn khu vực + ngân sách, mình gửi căn phù hợp."
+}

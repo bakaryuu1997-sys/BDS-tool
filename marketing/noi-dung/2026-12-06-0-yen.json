@@ -1,0 +1,76 @@
+{
+ "prefix": "zero",
+ "page_image": "fb-post-2026-12-06.png",
+ "kicker": "ĐỪNG CHỈ NHÌN CHỮ 0円",
+ "title": "Căn 0円 đầu vào: 4 điều phải đọc kỹ",
+ "page_title": "Căn 0円 đầu vào: 4 điều phải đọc kỹ trước khi ký",
+ "subtitle": "0円 không có nghĩa là không tốn gì ↓",
+ "icon": "warn",
+ "items": [
+  {
+   "num": "01",
+   "title": "Phạt trả nhà sớm 短期解約違約金",
+   "note": "thường 1–2 tháng tiền nhà nếu ở dưới 1–2 năm",
+   "short": "Phạt trả nhà sớm: 1–2 tháng tiền nhà"
+  },
+  {
+   "num": "02",
+   "title": "Phí dọn phòng khi trả nhà",
+   "note": "退去時クリーニング費, có căn 3–6 man",
+   "short": "Phí dọn phòng khi trả nhà 3–6 man"
+  },
+  {
+   "num": "03",
+   "title": "Phí bắt buộc hằng tháng",
+   "note": "サポート 24h, phí bảo lãnh hằng tháng… làm tiền tháng cao hơn",
+   "short": "Phí bắt buộc hằng tháng (24h, bảo lãnh)"
+  },
+  {
+   "num": "04",
+   "title": "“0円” chưa gồm hết",
+   "note": "có thể còn phí môi giới, bảo hiểm, đổi khoá, tháng đầu",
+   "short": "Có thể chưa gồm môi giới, bảo hiểm, khoá"
+  }
+ ],
+ "frames": [
+  {
+   "type": "cover"
+  },
+  {
+   "type": "items",
+   "items": [
+    0
+   ]
+  },
+  {
+   "type": "items",
+   "items": [
+    1
+   ]
+  },
+  {
+   "type": "items",
+   "items": [
+    2,
+    3
+   ]
+  },
+  {
+   "type": "tip",
+   "kicker": "HỎI TRƯỚC KHI KÝ",
+   "title": "Tổng tiền trả trước khi vào ở là bao nhiêu?",
+   "highlight": "Trả nhà sớm thì mất bao nhiêu?",
+   "note": "Xin bảng chi phí 初期費用 từng khoản"
+  },
+  {
+   "type": "big",
+   "kicker": "Nhớ nhé",
+   "big": "0円 ≠ miễn phí",
+   "note": "đọc kỹ 特約 trong hợp đồng"
+  },
+  {
+   "type": "cta"
+  }
+ ],
+ "cta": "Đang tìm nhà? Nhắn khu vực + ngân sách, mình gửi căn phù hợp."
+}

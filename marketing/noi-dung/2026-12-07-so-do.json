@@ -1,0 +1,77 @@
+{
+ "prefix": "sodo",
+ "page_image": "fb-post-2026-12-07.png",
+ "kicker": "ĐỌC SƠ ĐỒ NHÀ TRONG 30 GIÂY",
+ "title": "1R · 1K · 1DK · 1LDK khác nhau thế nào?",
+ "page_title": "1R · 1K · 1DK · 1LDK khác nhau thế nào?",
+ "subtitle": "Bạn đang ở loại nào? ↓",
+ "icon": "home",
+ "items": [
+  {
+   "num": "01",
+   "title": "1R: bếp chung với phòng",
+   "note": "rẻ nhất, mùi nấu ăn bay vào phòng",
+   "short": "1R: bếp chung với phòng"
+  },
+  {
+   "num": "02",
+   "title": "1K: bếp nhỏ tách phòng bằng cửa",
+   "note": "K = Kitchen, kiểu phổ biến nhất cho 1 người",
+   "short": "1K: bếp tách phòng bằng cửa"
+  },
+  {
+   "num": "03",
+   "title": "1DK: phòng ăn + bếp, thêm 1 phòng",
+   "note": "DK từ 4.5 chiếu (帖)",
+   "short": "1DK: phòng ăn + bếp từ 4.5 chiếu"
+  },
+  {
+   "num": "04",
+   "title": "1LDK: phòng khách + ăn + bếp, thêm 1 phòng",
+   "note": "LDK từ 8 chiếu, hợp 2 người",
+   "short": "1LDK: LDK từ 8 chiếu, hợp 2 người"
+  },
+  {
+   "num": "05",
+   "title": "1 chiếu (帖) ≈ 1.62m²",
+   "note": "6 chiếu ≈ 10m² · 洋室 sàn gỗ · 和室 chiếu tatami · UB phòng tắm liền khối",
+   "short": "1 chiếu ≈ 1.62m² (6 chiếu ≈ 10m²)"
+  }
+ ],
+ "frames": [
+  {
+   "type": "cover"
+  },
+  {
+   "type": "items",
+   "items": [
+    0,
+    1
+   ]
+  },
+  {
+   "type": "items",
+   "items": [
+    2,
+    3
+   ]
+  },
+  {
+   "type": "big",
+   "kicker": "Quy đổi nhanh",
+   "big": "1 帖 ≈ 1.62m²",
+   "note": "6 chiếu ≈ 10m² · 8 chiếu ≈ 13m²"
+  },
+  {
+   "type": "tip",
+   "kicker": "KÝ HIỆU HAY GẶP",
+   "title": "洋室 · 和室 · UB · 洗 · 冷",
+   "highlight": "phòng sàn gỗ · chiếu tatami · phòng tắm liền · máy giặt · tủ lạnh",
+   "note": "Nhìn sơ đồ là biết nhà có gì"
+  },
+  {
+   "type": "cta"
+  }
+ ],
+ "cta": "Đang tìm nhà? Nhắn khu vực + ngân sách, mình gửi căn phù hợp."
+}

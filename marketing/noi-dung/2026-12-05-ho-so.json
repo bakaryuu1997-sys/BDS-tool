@@ -1,0 +1,90 @@
+{
+ "prefix": "hoso",
+ "page_image": "fb-post-2026-12-05.png",
+ "kicker": "THUÊ NHÀ Ở NHẬT",
+ "title": "6 giấy tờ cần có khi thẩm định",
+ "page_title": "6 giấy tờ cần có khi thẩm định thuê nhà (入居審査)",
+ "subtitle": "Chuẩn bị đủ trước, qua nhanh hơn ↓",
+ "icon": "home",
+ "items": [
+  {
+   "num": "01",
+   "title": "Thẻ cư trú 在留カード (2 mặt)",
+   "note": "còn hạn; sắp hết hạn thì kèm giấy đang gia hạn",
+   "short": "Thẻ cư trú 2 mặt, còn hạn"
+  },
+  {
+   "num": "02",
+   "title": "Hộ chiếu",
+   "note": "trang ảnh + trang visa",
+   "short": "Hộ chiếu (trang ảnh + visa)"
+  },
+  {
+   "num": "03",
+   "title": "Giấy tờ thu nhập",
+   "note": "源泉徴収票 hoặc 3 tháng 給与明細; mới vào làm: 内定通知書 / 在職証明書",
+   "short": "Giấy thu nhập: 源泉徴収票, 給与明細"
+  },
+  {
+   "num": "04",
+   "title": "Thông tin công ty / trường",
+   "note": "tên, địa chỉ, số điện thoại, ngày vào làm; du học sinh: 在学証明書",
+   "short": "Thông tin công ty / trường"
+  },
+  {
+   "num": "05",
+   "title": "Người liên hệ khẩn cấp 緊急連絡先",
+   "note": "thường cần người đang sống ở Nhật",
+   "short": "Người liên hệ khẩn cấp ở Nhật"
+  },
+  {
+   "num": "06",
+   "title": "Số điện thoại Nhật luôn nghe máy",
+   "note": "công ty bảo lãnh sẽ gọi xác nhận",
+   "short": "SĐT Nhật, nghe máy khi được gọi"
+  }
+ ],
+ "frames": [
+  {
+   "type": "cover"
+  },
+  {
+   "type": "items",
+   "items": [
+    0,
+    1
+   ]
+  },
+  {
+   "type": "items",
+   "items": [
+    2,
+    3
+   ]
+  },
+  {
+   "type": "items",
+   "items": [
+    4,
+    5
+   ]
+  },
+  {
+   "type": "big",
+   "kicker": "Mẹo chọn căn dễ qua thẩm định",
+   "big": "Tiền nhà ≈ 1/3 lương",
+   "note": "tính cả phí quản lý"
+  },
+  {
+   "type": "tip",
+   "kicker": "HAY BỊ TỪ CHỐI VÌ",
+   "title": "Không nghe máy, khai thiếu, visa sắp hết hạn",
+   "highlight": "Khai đúng · nghe máy · nộp giấy gia hạn",
+   "note": "Không ai chắc chắn qua thẩm định, nhưng chuẩn bị đủ thì nhanh hơn nhiều"
+  },
+  {
+   "type": "cta"
+  }
+ ],
+ "cta": "Đang tìm nhà? Nhắn khu vực + ngân sách, mình gửi căn phù hợp."
+}

@@ -1,0 +1,77 @@
+{
+ "prefix": "tranha",
+ "page_image": "fb-post-2026-12-08.png",
+ "kicker": "TRẢ NHÀ KHÔNG BỊ TRỪ CỌC",
+ "title": "5 việc làm ngay từ ngày vào ở",
+ "page_title": "Trả nhà không bị trừ cọc: 5 việc làm từ ngày đầu",
+ "subtitle": "Làm ngày đầu, tiết kiệm cả chục man ↓",
+ "icon": "home",
+ "items": [
+  {
+   "num": "01",
+   "title": "Chụp ảnh, quay video cả phòng ngày nhận nhà",
+   "note": "vết xước, ố có sẵn; gửi cho 管理会社, giữ lại bản",
+   "short": "Chụp, quay cả phòng ngày nhận nhà"
+  },
+  {
+   "num": "02",
+   "title": "Đọc mục 原状回復 và 特約",
+   "note": "ai trả phí dọn phòng, giấy dán tường, khoá",
+   "short": "Đọc 原状回復 · 特約 trong hợp đồng"
+  },
+  {
+   "num": "03",
+   "title": "Hao mòn tự nhiên không phải bạn trả",
+   "note": "vết nắng, dấu chân tủ, giường… theo hướng dẫn của 国土交通省",
+   "short": "Hao mòn tự nhiên: chủ nhà chịu"
+  },
+  {
+   "num": "04",
+   "title": "Tránh: thuốc lá, đinh, băng dính, nấm mốc",
+   "note": "dầu mỡ bếp lâu ngày cũng hay bị tính tiền",
+   "short": "Tránh thuốc lá, đinh, băng dính, mốc"
+  },
+  {
+   "num": "05",
+   "title": "Ngày trả nhà: có mặt khi kiểm tra 立ち会い",
+   "note": "xin bảng chi phí, chưa đồng ý thì chưa ký",
+   "short": "Có mặt khi kiểm tra, chưa đồng ý chưa ký"
+  }
+ ],
+ "frames": [
+  {
+   "type": "cover"
+  },
+  {
+   "type": "items",
+   "items": [
+    0
+   ]
+  },
+  {
+   "type": "items",
+   "items": [
+    1,
+    2
+   ]
+  },
+  {
+   "type": "items",
+   "items": [
+    3,
+    4
+   ]
+  },
+  {
+   "type": "tip",
+   "kicker": "CẦN NHỚ",
+   "title": "Ảnh ngày đầu là bằng chứng mạnh nhất",
+   "highlight": "Có ngày giờ, chụp rõ từng góc",
+   "note": "Lưu trong điện thoại + gửi email cho 管理会社"
+  },
+  {
+   "type": "cta"
+  }
+ ],
+ "cta": "Đang tìm nhà? Nhắn khu vực + ngân sách, mình gửi căn phù hợp."
+}

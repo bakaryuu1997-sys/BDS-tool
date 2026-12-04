@@ -1,0 +1,76 @@
+{
+ "prefix": "chuyen",
+ "page_image": "fb-post-2026-12-09.png",
+ "kicker": "CUỐI NĂM CHUYỂN NHÀ?",
+ "title": "Checklist chuyển nhà 30 ngày",
+ "page_title": "Chuyển nhà ở Nhật: checklist 30 ngày (lưu lại kẻo quên)",
+ "subtitle": "Lưu lại, làm theo thứ tự ↓",
+ "icon": "home",
+ "items": [
+  {
+   "num": "30",
+   "title": "Trước 1 tháng: báo 管理会社 trả nhà",
+   "note": "解約予告 thường 1 tháng, xem hợp đồng",
+   "short": "Trước 1 tháng: báo 管理会社 trả nhà"
+  },
+  {
+   "num": "14",
+   "title": "Trước 2 tuần: đặt xe chuyển nhà, đồ cỡ lớn",
+   "note": "粗大ごみ phải đặt lịch trước với 市役所",
+   "short": "Trước 2 tuần: xe chuyển nhà, 粗大ごみ"
+  },
+  {
+   "num": "7",
+   "title": "Trước 1 tuần: điện, gas, nước, internet",
+   "note": "đăng ký 転送届 ở bưu điện: thư cũ chuyển sang nhà mới 1 năm",
+   "short": "Trước 1 tuần: điện gas nước, 転送届"
+  },
+  {
+   "num": "14",
+   "title": "Sau khi chuyển: 14 ngày lên 市役所",
+   "note": "転入届 / 転居届, cập nhật địa chỉ sau 在留カード",
+   "short": "Trong 14 ngày: 転入届, địa chỉ 在留カード"
+  },
+  {
+   "num": "05",
+   "title": "Đổi địa chỉ: ngân hàng, công ty, trường, điện thoại",
+   "note": "bảo hiểm, thẻ マイナンバー",
+   "short": "Đổi địa chỉ ngân hàng, công ty, マイナ"
+  }
+ ],
+ "frames": [
+  {
+   "type": "cover"
+  },
+  {
+   "type": "items",
+   "items": [
+    0,
+    1
+   ]
+  },
+  {
+   "type": "items",
+   "items": [
+    2
+   ]
+  },
+  {
+   "type": "big",
+   "kicker": "Quan trọng nhất",
+   "big": "14 ngày",
+   "note": "đăng ký địa chỉ mới ở 市役所 sau khi chuyển"
+  },
+  {
+   "type": "items",
+   "items": [
+    3,
+    4
+   ]
+  },
+  {
+   "type": "cta"
+  }
+ ],
+ "cta": "Đang tìm nhà? Nhắn khu vực + ngân sách, mình gửi căn phù hợp."
+}
