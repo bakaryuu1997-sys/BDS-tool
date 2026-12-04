@@ -8,8 +8,8 @@ Bộ công cụ làm việc của **Nguyễn Thành Long** (môi giới nhà ở
 | **Website** | [baryuu.com](https://baryuu.com) · `website/` | Trang giới thiệu + mục Nhà mẫu (vi / en / ja), form liên hệ đổ thẳng vào BDS Tools |
 | **Tiện ích Cốc Cốc / Chrome "BDS Tìm khách"** | `extension/` | Tự đọc nhóm Facebook theo lịch, lọc người đang tìm nhà (không AI), báo ngay |
 | **MCP `bds-tools`** | `mcp/` | 32 công cụ để AI (Claude, Antigravity, Cursor…) đọc / ghi dữ liệu BDS Tools |
-| **8 skill** | `skills/` | Quy trình làm việc cho AI: tìm nhà cho khách, tìm khách Facebook, đăng nhóm… |
-| **Plugin Claude Code** | `.claude-plugin/` | Cài 1 lần: đủ 8 skill + MCP |
+| **9 skill** | `skills/` | Quy trình làm việc cho AI: tìm nhà cho khách, tìm khách Facebook, đăng nhóm… |
+| **Plugin Claude Code** | `.claude-plugin/` | Cài 1 lần: đủ 9 skill + MCP |
 
 ---
 
@@ -101,6 +101,7 @@ Chi tiết và ví dụ câu hỏi: [`mcp/README.md`](mcp/README.md). Build lạ
 | `tra-loi-khach-moi` | "check tin nhắn", "trả lời khách" | Đọc hộp thư Page / Messenger, soạn trả lời theo giọng Long (`van-cua-long.md`), lưu khách, gợi ý căn |
 | `xac-nhan-phong-trong` | "kiểm tra căn còn trống" | Căn quá 7 ngày, mở link nguồn, tin / kịch bản gọi 管理会社, đổi trạng thái |
 | `ho-so-tham-dinh` | "chuẩn bị hồ sơ cho khách …" | Giấy tờ 審査 theo visa, điểm yếu, 入居者紹介シート tiếng Nhật |
+| `noi-dung-page-tiktok` | "bài đăng hôm nay", "làm video TikTok" | Bài Page (ảnh 1080×1350 + chữ, hẹn giờ trong Meta Business Suite, Long bấm Lên lịch) + video TikTok/Reels giọng clone qua SnapDoc MCP; mẫu `marketing/mau_bai.py`, bảng màu sáng kem · lục bảo; mẹo viết lời đọc để đọc đúng ngay lần đầu |
 | `bao-cao-tuan` | "báo cáo tuần" | Khách theo nguồn, người tìm nhà theo nhóm, nhóm ra khách, căn, 3 việc ưu tiên |
 
 Ví dụ:

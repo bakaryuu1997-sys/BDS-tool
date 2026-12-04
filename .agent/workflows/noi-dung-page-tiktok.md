@@ -1,0 +1,54 @@
+---
+description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài Page Facebook (ảnh 1080×1350 + chữ, hẹn giờ trong Meta Business Suite) và video TikTok/Reels bằng giọng clone của Long qua SnapDoc (MCP dung_tu_kich_ban), theo bảng màu sáng "kem · lục bảo". Chọn đề tài khác các ngày trước, viết hút người đọc, tự kiểm tra phát âm, chỉ giữ lại bản sẽ đăng. Dùng khi Long nói "bài đăng hôm nay", "đặt lịch bài Page", "làm video TikTok", "tạo video giọng của mình".
+---
+
+# Nội dung Page + TikTok mỗi ngày
+
+## Quy tắc
+- **Long tự bấm Đăng / Lên lịch / Lưu.** Agent soạn, điền sẵn trong Meta Business Suite, dừng trước nút cuối và hỏi Long.
+- Không "giá rẻ / 格安 / 最高 / chắc chắn qua thẩm định". Không ghi AD.
+- **Lời kêu gọi không hứa việc tốn thời gian của Long** (KHÔNG "gửi link mình kiểm tra giúp miễn phí", "tư vấn miễn phí 24/7"…). Dùng: "Đang tìm nhà? Nhắn mình khu vực + ngân sách, mình gửi căn phù hợp kèm chi phí vào nhà từng khoản."
+- **Màu: sáng và sang, không dùng nền tối u ám.** Bảng màu mặc định `kem-ngoc` (nền kem `#F7F3EB`, chữ lục bảo `#10463A`, nhấn vàng `#AA8446`) trong `marketing/brand_theme.py`. Ảnh thẻ căn (`render_card`): dùng mẫu sáng `ivory`, `plan` hoặc `minimal`; không dùng `noir`.
+
+## 1. Chọn đề tài
+- Xem `marketing/bai-hom-nay-*.md` 7 ngày gần nhất → **không lặp đề tài**.
+- Ưu tiên: căn nổi bật mới (skill `tim-can-noi-bat`) → bài kiến thức theo mùa (`POST_IDEAS` trong `tools/templates-post.js`: chi phí ban đầu, giấy tờ 審査, căn 0円, lừa đảo, đọc sơ đồ, trả nhà không mất cọc, nhà có sẵn đồ, mua nhà khi chưa có vĩnh trú). Tháng 1–3 chi phí / giấy tờ; 4–6 trả nhà, sơ đồ; 7–9 nhà có sẵn đồ; 10–12 lừa đảo, mua nhà.
+
+## 2. Bài Page
+- Cấu trúc: câu mở đầu đánh vào nỗi lo / câu chuyện thật (1–2 dòng) → 3–5 ý đánh số (1️⃣…) → mẹo / cách làm → câu hỏi mời comment + mời chia sẻ → lời kêu gọi chuẩn → khối liên hệ (Messenger m.me/japanhomesupport.jp · Zalo +81 70-9079-3076 · `https://baryuu.com/?src=fb` · "Hỗ trợ toàn quốc 🗾") → 4–5 hashtag không dấu.
+- Lưu bài vào `marketing/bai-hom-nay-YYYY-MM-DD.md` (bản Page + caption TikTok).
+
+## 3. Ảnh + khung video (mẫu `mau_bai.py`)
+1. Viết `marketing/noi-dung/YYYY-MM-DD-<ten>.json` (xem đầu file `marketing/mau_bai.py`; ví dụ `noi-dung/2026-12-04-lua-dao.json`): `prefix`, `page_image`, `title`, `items`, `frames` (cover → items 1–2 ý/khung → tip / big → cta), `cta`.
+2. `cd marketing && python mau_bai.py noi-dung/<file>.json` → `tiktok/<prefix>-01.png …` (1080×1920, đã chừa vùng an toàn TikTok) + `fb-post-YYYY-MM-DD.png` (1080×1350).
+3. Mở ảnh xem lại (chữ không tràn, không đè nhau).
+
+## 4. Hẹn giờ bài Page (Meta Business Suite)
+- Mở `https://business.facebook.com/latest/composer?asset_id=1426034213932170` (Page "Japan Home Support - Thuê Nhà Nhật Bản").
+- Ảnh: nút "Thêm ảnh/video" mở hộp chọn file của Windows → KHÔNG bấm thẳng. Cách làm: tạo `<input type=file>` tạm, `file_upload` ảnh vào đó, rồi tạm thay `HTMLInputElement.prototype.click` để khi bấm "Thêm ảnh/video" input của Facebook nhận file đó (xoá input tạm sau).
+- Chữ: dán bằng sự kiện `paste` (DataTransfer text/plain) vào ô soạn. Sửa bài: bấm vào ô → Ctrl+A → dán lại cả bài (dán chèn từng đoạn dễ sai chỗ).
+- "Đặt ngày và giờ": gõ giờ và phút **riêng từng ô** (bấm ô giờ gõ "20", bấm ô phút gõ "00"). Giờ người Việt ở Nhật lướt nhiều: 12:00, 18:00–21:00.
+- Dừng trước nút **Lên lịch**, chụp màn hình xem trước, hỏi Long.
+- Sửa bài đã hẹn: Nội dung → Đã lên lịch → mở bài → "…" → **Chỉnh sửa bài viết** → sửa → Long bấm Lên lịch để lưu.
+
+## 5. Video TikTok bằng giọng clone (SnapDoc)
+**Kịch bản** `marketing/tiktok/<prefix>-01-loi-doc.txt`: dòng tiêu đề, `@kieu: nen-nga`, `@the-ket: khong` (khung cuối đã có liên hệ), `@caption:` (1–2 dòng), `@hashtag:`, rồi mỗi cảnh 1 dòng `số|lời đọc` (ảnh tự lấy `<prefix>-NN.png`).
+
+**Viết lời đọc để giọng clone đọc đúng ngay lần đầu** (rút từ video 04/12, 6 lần dựng):
+- Không mở câu bằng số + dấu hai chấm ("Một:", "Hai:", "Ba:" → bị đọc "Mót sứ", "Hay", "Bà"). Viết **"Thứ nhất, … Thứ hai, …"**.
+- Tránh câu bắt đầu bằng chữ ngắn như "Nhớ", "Nhắn", "Đồng thời" (bị đọc "Nố", "Ngắn", "ổng thời"). Gộp vào câu trước bằng dấu phẩy, hoặc đổi cách nói.
+- Tránh tên riêng khó đọc: "Zalo" bị đọc "gia lô / Lalo / download" → nói "thông tin liên hệ ở trên màn hình nhé" (số Zalo đã có trên khung cuối). "Bộ Đất đai" → "trang web của chính phủ Nhật Bản".
+- Không chữ Nhật trong lời đọc; thuật ngữ Nhật đã có trong bảng phát âm SnapDoc (`%APPDATA%\com.snapdoc.app\studio\phat-am.txt`: 敷金 → tiền cọc, 万円 → man…). Số tự đọc thành chữ.
+- Mỗi cảnh 1–2 câu, cả video 35–45 giây.
+
+**Dựng** (SnapDoc phải đang chạy; Cài đặt › AI Agent bật MCP server + Quyền ghi; cổng + token ở `%APPDATA%\com.snapdoc.app\mcp.json`):
+- MCP `dung_tu_kich_ban` `{scriptPath, style: "nen-nga", outputDir}` → trả `jobId` → `get_job` (waitSeconds 30) tới khi xong (~2–3 phút).
+- **Mỗi lần dựng thử ra thư mục riêng** `marketing/tiktok/_nhap/v1`, `v2`… (KHÔNG đổi tên file đã dựng: Thư viện SnapDoc nhớ đường dẫn, dọn Thùng rác SnapDoc sẽ xoá đúng file đó).
+- Đọc `scenes[].suspectWords` / `warnings`: cảnh nào Whisper nghe khác → sửa lời theo các mẹo trên → dựng lại. Đạt khi không còn cảnh báo (hoặc chỉ còn chỗ Long chấp nhận).
+- Lấy vài khung hình bằng ffmpeg xem phụ đề không đè chữ.
+- Bản đạt: chép 9x16 + 4x5 + caption + cover vào `marketing/tiktok/` tên `<prefix>-01-loi-doc-*`; đặt tên mục trong Thư viện bằng `rename_item` ("TikTok DD/MM · <đề tài> (bản đăng, 9x16)").
+- Dọn bản nháp: `delete_to_trash` các mục nháp trong Thư viện (SnapDoc hỏi Long Yes/No từng mục) + chuyển thư mục `_nhap` vào Thùng rác Windows. Không xoá vĩnh viễn.
+- Không có MCP: CLI `"%LOCALAPPDATA%\SnapDoc\snapdoc.exe" studio build <kịch-bản.txt> --out <thư mục> --log <file>`.
+
+## 6. Báo Long
+Đường dẫn ảnh + video, caption TikTok (copy được), giờ hẹn bài Page, cảnh nào còn cảnh báo phát âm. Commit `marketing/` (không commit `_nhap/`).

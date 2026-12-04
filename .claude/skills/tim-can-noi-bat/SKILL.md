@@ -47,7 +47,7 @@ description: Mỗi ngày tìm các căn "nổi bật" để đăng bài và đư
    - `highlights`: 2–3 điểm mạnh bằng tiếng Việt (VD "Có sẵn đồ, xách vali vào ở", "Free rent 1 tháng").
 4. Ảnh: `add_property_photo` cho 4–8 ảnh đẹp nhất (ngoại thất, phòng, bếp, nhà tắm, 間取り).
    Căn đạt hết tiêu chí → database **tự bật hiện trên web** khi lưu (không cần làm gì thêm).
-5. Poster: `render_card` với mẫu `noir` hoặc `ivory` (có logo Japan Home Support + ảnh căn) → file PNG để đăng nhóm.
+5. Poster: `render_card` với mẫu tông sáng `ivory` hoặc `plan` (có logo Japan Home Support + ảnh căn) → file PNG để đăng nhóm. Không dùng `noir`.
 6. Báo cáo cho Long (bảng): căn · vùng · giá · AD · 0円 · ảnh · đã lên web? · cần gọi xác nhận? · link gốc.
    Gợi ý 3 căn nên đăng nhóm hôm nay (đa dạng vùng: VD 1 Tokyo, 1 Kanagawa, 1 Osaka).
 

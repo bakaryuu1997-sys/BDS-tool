@@ -1,7 +1,7 @@
 {
   "name": "bds-tools",
   "version": "1.5.0",
-  "description": "Trợ lý môi giới nhà ở Nhật (Japan Home Support): 8 skill (tìm nhà cho khách theo AD → chi phí đầu vào → phù hợp, tìm căn nổi bật, tìm khách trên Facebook, đăng nhóm, trả lời khách, xác nhận phòng trống, hồ sơ thẩm định, báo cáo tuần) + MCP bds-tools (32 công cụ đọc/ghi BDS Tools app.baryuu.com).",
+  "description": "Trợ lý môi giới nhà ở Nhật (Japan Home Support): 9 skill (tìm nhà cho khách theo AD → chi phí đầu vào → phù hợp, tìm căn nổi bật, tìm khách trên Facebook, đăng nhóm, trả lời khách, xác nhận phòng trống, hồ sơ thẩm định, báo cáo tuần, bài Page + video TikTok giọng clone) + MCP bds-tools (32 công cụ đọc/ghi BDS Tools app.baryuu.com).",
   "author": { "name": "Nguyễn Thành Long", "url": "https://baryuu.com" },
   "homepage": "https://app.baryuu.com",
   "repository": "https://github.com/bakaryuu1997-sys/BDS-tool",

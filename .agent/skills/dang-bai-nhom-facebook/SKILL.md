@@ -33,12 +33,13 @@ description: Đăng bài vào các nhóm Facebook một cách an toàn. Tự ch�
   - 1 câu hỏi gợi bình luận: "Bạn nào đang tìm quanh … không ạ?";
   - 3–5 gạch đầu dòng, emoji vừa phải (🏠 💴 ✅ 📍);
   - cuối bài: "Inbox trực tiếp mình…" + "Hỗ trợ toàn quốc" (đã có sẵn trong mẫu).
+  - lời kêu gọi không hứa việc tốn thời gian của Long (KHÔNG "kiểm tra giúp miễn phí"); dùng "nhắn khu vực + ngân sách, mình gửi căn phù hợp".
 - Kiểu bài theo nhóm: nhóm nhà đông bài → `short`/`std`; nhóm cộng đồng → `hook`; nhóm du học sinh → `student`; nhóm cho tặng đồ / baito → `moving`; nhóm nước ngoài tự là tiếng Anh.
 - Không bịa thông tin, không phóng đại ("đẹp nhất", "rẻ nhất").
 
 ## 3. Ảnh poster
 
-`render_card` cho căn đó (mẫu `noir` cho căn sang, `ivory` cho căn sáng, `story` khi đăng Story). Poster có logo Japan Home Support, ảnh căn, giá, chi phí vào nhà, ga. Đăng kèm 2–4 ảnh phòng thật.
+`render_card` cho căn đó — **chỉ dùng mẫu tông sáng, sang**: `ivory` (mặc định), `plan` (căn có sơ đồ đẹp), `minimal` (Instagram), `story` khi đăng Story. Không dùng `noir` (nền tối). Bài kiến thức: làm ảnh bằng `marketing/mau_bai.py` (bảng màu kem · lục bảo, xem skill `noi-dung-page-tiktok`). Poster có logo Japan Home Support, ảnh căn, giá, chi phí vào nhà, ga. Đăng kèm 2–4 ảnh phòng thật.
 
 ## 4. Đăng
 

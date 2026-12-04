@@ -1,6 +1,6 @@
 # Skill cho AI agent làm việc BĐS
 
-8 skill dạng `SKILL.md` (chuẩn Agent Skills, dùng được cho Claude Code, Claude Desktop, Antigravity và các agent khác đọc được file Markdown).
+9 skill dạng `SKILL.md` (chuẩn Agent Skills, dùng được cho Claude Code, Claude Desktop, Antigravity và các agent khác đọc được file Markdown).
 
 | Skill | Dùng khi |
 |---|---|
@@ -11,6 +11,7 @@
 | `xac-nhan-phong-trong` | Dọn căn cũ, soạn tin hỏi 管理会社, đổi trạng thái |
 | `ho-so-tham-dinh` | Giấy tờ 審査 theo visa + tờ giới thiệu người thuê tiếng Nhật |
 | `tra-loi-khach-moi` | Mở hộp thư Page / Messenger, đọc tin chưa trả lời, trả lời theo giọng văn của Long (`van-cua-long.md`), lưu khách, gợi ý căn |
+| `noi-dung-page-tiktok` | Bài Page hằng ngày (ảnh + chữ, hẹn giờ Meta Business Suite) + video TikTok giọng clone qua SnapDoc, bảng màu sáng kem · lục bảo, tự kiểm tra phát âm |
 | `bao-cao-tuan` | Khách theo nguồn, nhóm ra khách, việc ưu tiên tuần tới |
 
 Tất cả skill dùng MCP `bds-tools` (đã cài, xem `mcp/README.md`) để đọc/ghi dữ liệu BDS Tools.
