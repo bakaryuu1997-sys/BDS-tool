@@ -134,6 +134,8 @@ Ghi file `BDS/ket-qua-tim-nha/YYYY-MM-DD-<tên-khach-viet-tat>.md` gồm, theo �
 Trả lời Long trong chat: đường dẫn file + bảng **Top 5 (AD · Đầu vào · Tổng/tháng · Căn · Ga · Link)** + dòng link danh sách lọc sẵn + câu hỏi "Lưu căn nào vào BDS Tools và tạo trang đề xuất cho khách?".
 
 **Luôn gửi link từng căn ngay trong chat** (Long muốn bấm vào xem luôn, không phải mở file): cột Link trong bảng ghi `[Tin](link chi tiết gốc) · [Bản đồ](link Google Maps)`; căn có trên nhiều trang thì ghi đủ (VD `[ATBB](…) · [ITANDI](…)`). Link ATBB dạng `https://atbb-r.athome.jp/bukken/<toà>/<phòng>/readonly`, ITANDI dạng `https://itandibb.com/rent_rooms/<id>` (cần Long đang đăng nhập mới mở được). Không rút gọn link, không để "xem trong file".
+**ATBB không cho mở thẳng link chi tiết** (thử 04/12: dán link → "ページ閲覧権限がございません", phải bấm từ danh sách kết quả). Vì vậy với căn ATBB, ghi thêm **từ khoá tìm đúng như ATBB viết**: `ATBB → 物件名「メゾン赤井」→ phòng ２０１` (tên trong ATBB hay là chữ toàn角, VD `ＯＰＥＮ　ＲＩＳＥ`; gõ phần tiếng Nhật ngắn như 「メゾン赤井」 hoặc chọn kiểu 所在地 rồi gõ tên phố 「芝中田」 là ra). Chép tên toà từ dòng `tên｜phòng` của thẻ kết quả, đừng tự đặt lại tên. Khi Long nhờ mở căn: vào ATBB qua members.athome.jp → 物件・会社検索 → 賃貸物件を検索する, tìm theo 物件名/所在地 rồi bấm tên căn (mở tab mới); tránh bấm nút 案内予約 / 入居申込 trên thẻ.
+Trước khi báo link, kiểm tra căn còn trên trang (tin ITANDI đã gỡ sẽ báo 404; ATBB tìm theo tên/địa chỉ không ra = đã gỡ) và ghi rõ "đã gỡ, có thể đã có người đặt".
 
 ## 6. Sau khi Long chọn (chỉ khi Long đồng ý)
 
