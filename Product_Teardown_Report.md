@@ -55,6 +55,7 @@ Cập nhật: 2026-12-01. Chỉ giữ những việc **chưa làm được** ho�
 | 13 | **Tin nhắn Messenger tự vào CRM + báo điện thoại** (n8n workflow 5 / Meta app): khi chạy quảng cáo nhắn tin, không sót khách | Cần Meta Developer App | 1–2 ngày |
 | 14 | **Báo ngay khi có căn mới AD cao** (Telegram / thông báo app) sau mỗi lần tìm căn | Cần chọn kênh nhận (Telegram bot hoặc LINE OA) | 0.5 ngày |
 | 15 | ✅ Đã sửa 03/12: nhà Leo không tính 仲介手数料 (tool + web) | — | — |
+| 16 | **Extension 1.6: thêm căn ITANDI / ATBB vào BDS Tools bằng 1 nút** (Long yêu cầu 04/12). (a) Nút "＋ BDS Tools" trên trang chi tiết itandibb.com/rent_rooms/* và atbb-r.athome.jp/bukken/*: đọc chữ trang (賃料, 管理費, 敷礼, 間取り, ㎡, 駅徒歩, ペット, 外国人, phí khác, AD → ghi chú nội bộ, tên toà đúng như ATBB) → lưu căn chưa xác nhận, không lên web → mở form trong app để Long duyệt. (b) Ô "Lấy thông tin" trong app: link ITANDI → nhờ extension (bridge.js) mở tab ẩn, đọc chữ, đóng tab, điền form (ATBB không mở thẳng link được nên chỉ dùng cách a). Ảnh chỉ lấy khi tin có 広告転載可. | App chạy trên máy chủ, không có phiên đăng nhập; không lưu mật khẩu | 1 ngày |
 
 ## C. Đã nâng cấp 03/12
 - Thẻ căn (tab Nhà): nhãn **AD 100% / 200% / 300%** (AD ? khi chưa biết), dòng **Đầu vào ≈ … man**, tên căn không còn xuống dòng từng chữ.
