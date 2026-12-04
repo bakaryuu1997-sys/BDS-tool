@@ -132,7 +132,8 @@ server.registerTool("save_property", {
   if (id) return ok(propSummary(await upd("properties", id, v)), "Đã cập nhật căn.");
   if (!v.title) throw new Error("Cần title khi thêm căn mới.");
   // Không tự điền confirmed_at: căn chưa xác nhận còn trống thì không được tự lên web (tránh おとり広告)
-  const row = { kind: "rent", available: true, foreigner_ok: true, kanri: 0, photos: [], ...v };
+  // Cột DB có mặc định confirmed_at = hôm nay, foreigner_ok = true → gửi null rõ ràng khi agent chưa xác nhận (04/12: 5 căn ATBB bị ghi "đã xác nhận" sai)
+  const row = { kind: "rent", available: true, confirmed_at: null, foreigner_ok: null, kanri: 0, photos: [], ...v };
   return ok(propSummary((await ins("properties", row))[0]), "Đã thêm căn.");
 });
 server.registerTool("publish_web", {

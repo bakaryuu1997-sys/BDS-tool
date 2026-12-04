@@ -34,9 +34,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// mcp/node_modules/uri-js/dist/es5/uri.all.js
+// node_modules/uri-js/dist/es5/uri.all.js
 var require_uri_all = __commonJS({
-  "mcp/node_modules/uri-js/dist/es5/uri.all.js"(exports, module) {
+  "node_modules/uri-js/dist/es5/uri.all.js"(exports, module) {
     (function(global, factory) {
       typeof exports === "object" && typeof module !== "undefined" ? factory(exports) : typeof define === "function" && define.amd ? define(["exports"], factory) : factory(global.URI = global.URI || {});
     })(exports, (function(exports2) {
@@ -1051,9 +1051,9 @@ var require_uri_all = __commonJS({
   }
 });
 
-// mcp/node_modules/fast-deep-equal/index.js
+// node_modules/fast-deep-equal/index.js
 var require_fast_deep_equal = __commonJS({
-  "mcp/node_modules/fast-deep-equal/index.js"(exports, module) {
+  "node_modules/fast-deep-equal/index.js"(exports, module) {
     "use strict";
     module.exports = function equal(a, b) {
       if (a === b) return true;
@@ -1086,9 +1086,9 @@ var require_fast_deep_equal = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/compile/ucs2length.js
+// node_modules/ajv/lib/compile/ucs2length.js
 var require_ucs2length = __commonJS({
-  "mcp/node_modules/ajv/lib/compile/ucs2length.js"(exports, module) {
+  "node_modules/ajv/lib/compile/ucs2length.js"(exports, module) {
     "use strict";
     module.exports = function ucs2length(str) {
       var length = 0, len = str.length, pos = 0, value;
@@ -1105,9 +1105,9 @@ var require_ucs2length = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/compile/util.js
+// node_modules/ajv/lib/compile/util.js
 var require_util = __commonJS({
-  "mcp/node_modules/ajv/lib/compile/util.js"(exports, module) {
+  "node_modules/ajv/lib/compile/util.js"(exports, module) {
     "use strict";
     module.exports = {
       copy,
@@ -1289,9 +1289,9 @@ var require_util = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/compile/schema_obj.js
+// node_modules/ajv/lib/compile/schema_obj.js
 var require_schema_obj = __commonJS({
-  "mcp/node_modules/ajv/lib/compile/schema_obj.js"(exports, module) {
+  "node_modules/ajv/lib/compile/schema_obj.js"(exports, module) {
     "use strict";
     var util2 = require_util();
     module.exports = SchemaObject;
@@ -1301,9 +1301,9 @@ var require_schema_obj = __commonJS({
   }
 });
 
-// mcp/node_modules/json-schema-traverse/index.js
+// node_modules/json-schema-traverse/index.js
 var require_json_schema_traverse = __commonJS({
-  "mcp/node_modules/json-schema-traverse/index.js"(exports, module) {
+  "node_modules/json-schema-traverse/index.js"(exports, module) {
     "use strict";
     var traverse = module.exports = function(schema, opts, cb) {
       if (typeof opts == "function") {
@@ -1385,9 +1385,9 @@ var require_json_schema_traverse = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/compile/resolve.js
+// node_modules/ajv/lib/compile/resolve.js
 var require_resolve = __commonJS({
-  "mcp/node_modules/ajv/lib/compile/resolve.js"(exports, module) {
+  "node_modules/ajv/lib/compile/resolve.js"(exports, module) {
     "use strict";
     var URI = require_uri_all();
     var equal = require_fast_deep_equal();
@@ -1606,9 +1606,9 @@ var require_resolve = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/compile/error_classes.js
+// node_modules/ajv/lib/compile/error_classes.js
 var require_error_classes = __commonJS({
-  "mcp/node_modules/ajv/lib/compile/error_classes.js"(exports, module) {
+  "node_modules/ajv/lib/compile/error_classes.js"(exports, module) {
     "use strict";
     var resolve2 = require_resolve();
     module.exports = {
@@ -1636,9 +1636,9 @@ var require_error_classes = __commonJS({
   }
 });
 
-// mcp/node_modules/fast-json-stable-stringify/index.js
+// node_modules/fast-json-stable-stringify/index.js
 var require_fast_json_stable_stringify = __commonJS({
-  "mcp/node_modules/fast-json-stable-stringify/index.js"(exports, module) {
+  "node_modules/fast-json-stable-stringify/index.js"(exports, module) {
     "use strict";
     module.exports = function(data, opts) {
       if (!opts) opts = {};
@@ -1692,9 +1692,9 @@ var require_fast_json_stable_stringify = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/validate.js
+// node_modules/ajv/lib/dotjs/validate.js
 var require_validate = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/validate.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/validate.js"(exports, module) {
     "use strict";
     module.exports = function generate_validate(it, $keyword, $ruleType) {
       var out = "";
@@ -2150,9 +2150,9 @@ var require_validate = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/compile/index.js
+// node_modules/ajv/lib/compile/index.js
 var require_compile = __commonJS({
-  "mcp/node_modules/ajv/lib/compile/index.js"(exports, module) {
+  "node_modules/ajv/lib/compile/index.js"(exports, module) {
     "use strict";
     var resolve2 = require_resolve();
     var util2 = require_util();
@@ -2432,9 +2432,9 @@ var require_compile = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/cache.js
+// node_modules/ajv/lib/cache.js
 var require_cache = __commonJS({
-  "mcp/node_modules/ajv/lib/cache.js"(exports, module) {
+  "node_modules/ajv/lib/cache.js"(exports, module) {
     "use strict";
     var Cache = module.exports = function Cache2() {
       this._cache = {};
@@ -2454,9 +2454,9 @@ var require_cache = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/compile/formats.js
+// node_modules/ajv/lib/compile/formats.js
 var require_formats = __commonJS({
-  "mcp/node_modules/ajv/lib/compile/formats.js"(exports, module) {
+  "node_modules/ajv/lib/compile/formats.js"(exports, module) {
     "use strict";
     var util2 = require_util();
     var DATE = /^(\d\d\d\d)-(\d\d)-(\d\d)$/;
@@ -2566,9 +2566,9 @@ var require_formats = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/ref.js
+// node_modules/ajv/lib/dotjs/ref.js
 var require_ref = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/ref.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/ref.js"(exports, module) {
     "use strict";
     module.exports = function generate_ref(it, $keyword, $ruleType) {
       var out = " ";
@@ -2694,9 +2694,9 @@ var require_ref = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/allOf.js
+// node_modules/ajv/lib/dotjs/allOf.js
 var require_allOf = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/allOf.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/allOf.js"(exports, module) {
     "use strict";
     module.exports = function generate_allOf(it, $keyword, $ruleType) {
       var out = " ";
@@ -2740,9 +2740,9 @@ var require_allOf = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/anyOf.js
+// node_modules/ajv/lib/dotjs/anyOf.js
 var require_anyOf = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/anyOf.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/anyOf.js"(exports, module) {
     "use strict";
     module.exports = function generate_anyOf(it, $keyword, $ruleType) {
       var out = " ";
@@ -2817,9 +2817,9 @@ var require_anyOf = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/comment.js
+// node_modules/ajv/lib/dotjs/comment.js
 var require_comment = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/comment.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/comment.js"(exports, module) {
     "use strict";
     module.exports = function generate_comment(it, $keyword, $ruleType) {
       var out = " ";
@@ -2837,9 +2837,9 @@ var require_comment = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/const.js
+// node_modules/ajv/lib/dotjs/const.js
 var require_const = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/const.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/const.js"(exports, module) {
     "use strict";
     module.exports = function generate_const(it, $keyword, $ruleType) {
       var out = " ";
@@ -2897,9 +2897,9 @@ var require_const = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/contains.js
+// node_modules/ajv/lib/dotjs/contains.js
 var require_contains = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/contains.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/contains.js"(exports, module) {
     "use strict";
     module.exports = function generate_contains(it, $keyword, $ruleType) {
       var out = " ";
@@ -2979,9 +2979,9 @@ var require_contains = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/dependencies.js
+// node_modules/ajv/lib/dotjs/dependencies.js
 var require_dependencies = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/dependencies.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/dependencies.js"(exports, module) {
     "use strict";
     module.exports = function generate_dependencies(it, $keyword, $ruleType) {
       var out = " ";
@@ -3144,9 +3144,9 @@ var require_dependencies = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/enum.js
+// node_modules/ajv/lib/dotjs/enum.js
 var require_enum = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/enum.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/enum.js"(exports, module) {
     "use strict";
     module.exports = function generate_enum(it, $keyword, $ruleType) {
       var out = " ";
@@ -3213,9 +3213,9 @@ var require_enum = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/format.js
+// node_modules/ajv/lib/dotjs/format.js
 var require_format = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/format.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/format.js"(exports, module) {
     "use strict";
     module.exports = function generate_format(it, $keyword, $ruleType) {
       var out = " ";
@@ -3364,9 +3364,9 @@ var require_format = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/if.js
+// node_modules/ajv/lib/dotjs/if.js
 var require_if = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/if.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/if.js"(exports, module) {
     "use strict";
     module.exports = function generate_if(it, $keyword, $ruleType) {
       var out = " ";
@@ -3468,9 +3468,9 @@ var require_if = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/items.js
+// node_modules/ajv/lib/dotjs/items.js
 var require_items = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/items.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/items.js"(exports, module) {
     "use strict";
     module.exports = function generate_items(it, $keyword, $ruleType) {
       var out = " ";
@@ -3609,9 +3609,9 @@ var require_items = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/_limit.js
+// node_modules/ajv/lib/dotjs/_limit.js
 var require_limit = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/_limit.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/_limit.js"(exports, module) {
     "use strict";
     module.exports = function generate__limit(it, $keyword, $ruleType) {
       var out = " ";
@@ -3763,9 +3763,9 @@ var require_limit = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/_limitItems.js
+// node_modules/ajv/lib/dotjs/_limitItems.js
 var require_limitItems = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/_limitItems.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/_limitItems.js"(exports, module) {
     "use strict";
     module.exports = function generate__limitItems(it, $keyword, $ruleType) {
       var out = " ";
@@ -3847,9 +3847,9 @@ var require_limitItems = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/_limitLength.js
+// node_modules/ajv/lib/dotjs/_limitLength.js
 var require_limitLength = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/_limitLength.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/_limitLength.js"(exports, module) {
     "use strict";
     module.exports = function generate__limitLength(it, $keyword, $ruleType) {
       var out = " ";
@@ -3936,9 +3936,9 @@ var require_limitLength = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/_limitProperties.js
+// node_modules/ajv/lib/dotjs/_limitProperties.js
 var require_limitProperties = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/_limitProperties.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/_limitProperties.js"(exports, module) {
     "use strict";
     module.exports = function generate__limitProperties(it, $keyword, $ruleType) {
       var out = " ";
@@ -4020,9 +4020,9 @@ var require_limitProperties = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/multipleOf.js
+// node_modules/ajv/lib/dotjs/multipleOf.js
 var require_multipleOf = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/multipleOf.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/multipleOf.js"(exports, module) {
     "use strict";
     module.exports = function generate_multipleOf(it, $keyword, $ruleType) {
       var out = " ";
@@ -4104,9 +4104,9 @@ var require_multipleOf = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/not.js
+// node_modules/ajv/lib/dotjs/not.js
 var require_not = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/not.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/not.js"(exports, module) {
     "use strict";
     module.exports = function generate_not(it, $keyword, $ruleType) {
       var out = " ";
@@ -4193,9 +4193,9 @@ var require_not = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/oneOf.js
+// node_modules/ajv/lib/dotjs/oneOf.js
 var require_oneOf = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/oneOf.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/oneOf.js"(exports, module) {
     "use strict";
     module.exports = function generate_oneOf(it, $keyword, $ruleType) {
       var out = " ";
@@ -4268,9 +4268,9 @@ var require_oneOf = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/pattern.js
+// node_modules/ajv/lib/dotjs/pattern.js
 var require_pattern = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/pattern.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/pattern.js"(exports, module) {
     "use strict";
     module.exports = function generate_pattern(it, $keyword, $ruleType) {
       var out = " ";
@@ -4357,9 +4357,9 @@ var require_pattern = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/properties.js
+// node_modules/ajv/lib/dotjs/properties.js
 var require_properties = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/properties.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/properties.js"(exports, module) {
     "use strict";
     module.exports = function generate_properties(it, $keyword, $ruleType) {
       var out = " ";
@@ -4673,9 +4673,9 @@ var require_properties = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/propertyNames.js
+// node_modules/ajv/lib/dotjs/propertyNames.js
 var require_propertyNames = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/propertyNames.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/propertyNames.js"(exports, module) {
     "use strict";
     module.exports = function generate_propertyNames(it, $keyword, $ruleType) {
       var out = " ";
@@ -4751,9 +4751,9 @@ var require_propertyNames = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/required.js
+// node_modules/ajv/lib/dotjs/required.js
 var require_required = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/required.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/required.js"(exports, module) {
     "use strict";
     module.exports = function generate_required(it, $keyword, $ruleType) {
       var out = " ";
@@ -5011,9 +5011,9 @@ var require_required = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/uniqueItems.js
+// node_modules/ajv/lib/dotjs/uniqueItems.js
 var require_uniqueItems = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/uniqueItems.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/uniqueItems.js"(exports, module) {
     "use strict";
     module.exports = function generate_uniqueItems(it, $keyword, $ruleType) {
       var out = " ";
@@ -5100,9 +5100,9 @@ var require_uniqueItems = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/index.js
+// node_modules/ajv/lib/dotjs/index.js
 var require_dotjs = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/index.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/index.js"(exports, module) {
     "use strict";
     module.exports = {
       "$ref": require_ref(),
@@ -5137,9 +5137,9 @@ var require_dotjs = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/compile/rules.js
+// node_modules/ajv/lib/compile/rules.js
 var require_rules = __commonJS({
-  "mcp/node_modules/ajv/lib/compile/rules.js"(exports, module) {
+  "node_modules/ajv/lib/compile/rules.js"(exports, module) {
     "use strict";
     var ruleModules = require_dotjs();
     var toHash = require_util().toHash;
@@ -5231,9 +5231,9 @@ var require_rules = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/data.js
+// node_modules/ajv/lib/data.js
 var require_data = __commonJS({
-  "mcp/node_modules/ajv/lib/data.js"(exports, module) {
+  "node_modules/ajv/lib/data.js"(exports, module) {
     "use strict";
     var KEYWORDS = [
       "multipleOf",
@@ -5282,9 +5282,9 @@ var require_data = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/compile/async.js
+// node_modules/ajv/lib/compile/async.js
 var require_async = __commonJS({
-  "mcp/node_modules/ajv/lib/compile/async.js"(exports, module) {
+  "node_modules/ajv/lib/compile/async.js"(exports, module) {
     "use strict";
     var MissingRefError = require_error_classes().MissingRef;
     module.exports = compileAsync;
@@ -5349,9 +5349,9 @@ var require_async = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/dotjs/custom.js
+// node_modules/ajv/lib/dotjs/custom.js
 var require_custom = __commonJS({
-  "mcp/node_modules/ajv/lib/dotjs/custom.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/custom.js"(exports, module) {
     "use strict";
     module.exports = function generate_custom(it, $keyword, $ruleType) {
       var out = " ";
@@ -5573,9 +5573,9 @@ var require_custom = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/refs/json-schema-draft-07.json
+// node_modules/ajv/lib/refs/json-schema-draft-07.json
 var require_json_schema_draft_07 = __commonJS({
-  "mcp/node_modules/ajv/lib/refs/json-schema-draft-07.json"(exports, module) {
+  "node_modules/ajv/lib/refs/json-schema-draft-07.json"(exports, module) {
     module.exports = {
       $schema: "http://json-schema.org/draft-07/schema#",
       $id: "http://json-schema.org/draft-07/schema#",
@@ -5747,9 +5747,9 @@ var require_json_schema_draft_07 = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/definition_schema.js
+// node_modules/ajv/lib/definition_schema.js
 var require_definition_schema = __commonJS({
-  "mcp/node_modules/ajv/lib/definition_schema.js"(exports, module) {
+  "node_modules/ajv/lib/definition_schema.js"(exports, module) {
     "use strict";
     var metaSchema = require_json_schema_draft_07();
     module.exports = {
@@ -5788,9 +5788,9 @@ var require_definition_schema = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/keyword.js
+// node_modules/ajv/lib/keyword.js
 var require_keyword = __commonJS({
-  "mcp/node_modules/ajv/lib/keyword.js"(exports, module) {
+  "node_modules/ajv/lib/keyword.js"(exports, module) {
     "use strict";
     var IDENTIFIER = /^[a-z_$][a-z0-9_$-]*$/i;
     var customRuleCode = require_custom();
@@ -5888,9 +5888,9 @@ var require_keyword = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/refs/data.json
+// node_modules/ajv/lib/refs/data.json
 var require_data2 = __commonJS({
-  "mcp/node_modules/ajv/lib/refs/data.json"(exports, module) {
+  "node_modules/ajv/lib/refs/data.json"(exports, module) {
     module.exports = {
       $schema: "http://json-schema.org/draft-07/schema#",
       $id: "https://raw.githubusercontent.com/ajv-validator/ajv/master/lib/refs/data.json#",
@@ -5911,9 +5911,9 @@ var require_data2 = __commonJS({
   }
 });
 
-// mcp/node_modules/ajv/lib/ajv.js
+// node_modules/ajv/lib/ajv.js
 var require_ajv = __commonJS({
-  "mcp/node_modules/ajv/lib/ajv.js"(exports, module) {
+  "node_modules/ajv/lib/ajv.js"(exports, module) {
     "use strict";
     var compileSchema = require_compile();
     var resolve2 = require_resolve();
@@ -6263,9 +6263,9 @@ var require_ajv = __commonJS({
   }
 });
 
-// mcp/node_modules/qrcode-generator/qrcode.js
+// node_modules/qrcode-generator/qrcode.js
 var require_qrcode = __commonJS({
-  "mcp/node_modules/qrcode-generator/qrcode.js"(exports, module) {
+  "node_modules/qrcode-generator/qrcode.js"(exports, module) {
     var qrcode2 = (function() {
       var qrcode3 = function(typeNumber, errorCorrectionLevel) {
         var PAD0 = 236;
@@ -7950,7 +7950,7 @@ var require_qrcode = __commonJS({
   }
 });
 
-// mcp/node_modules/zod/v3/external.js
+// node_modules/zod/v3/external.js
 var external_exports = {};
 __export(external_exports, {
   BRAND: () => BRAND,
@@ -8062,7 +8062,7 @@ __export(external_exports, {
   void: () => voidType
 });
 
-// mcp/node_modules/zod/v3/helpers/util.js
+// node_modules/zod/v3/helpers/util.js
 var util;
 (function(util2) {
   util2.assertEqual = (_) => {
@@ -8196,7 +8196,7 @@ var getParsedType = (data) => {
   }
 };
 
-// mcp/node_modules/zod/v3/ZodError.js
+// node_modules/zod/v3/ZodError.js
 var ZodIssueCode = util.arrayToEnum([
   "invalid_type",
   "invalid_literal",
@@ -8314,7 +8314,7 @@ ZodError.create = (issues) => {
   return error;
 };
 
-// mcp/node_modules/zod/v3/locales/en.js
+// node_modules/zod/v3/locales/en.js
 var errorMap = (issue, _ctx) => {
   let message;
   switch (issue.code) {
@@ -8417,7 +8417,7 @@ var errorMap = (issue, _ctx) => {
 };
 var en_default = errorMap;
 
-// mcp/node_modules/zod/v3/errors.js
+// node_modules/zod/v3/errors.js
 var overrideErrorMap = en_default;
 function setErrorMap(map) {
   overrideErrorMap = map;
@@ -8426,7 +8426,7 @@ function getErrorMap() {
   return overrideErrorMap;
 }
 
-// mcp/node_modules/zod/v3/helpers/parseUtil.js
+// node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
   const { data, path, errorMaps, issueData } = params;
   const fullPath = [...path, ...issueData.path || []];
@@ -8536,14 +8536,14 @@ var isDirty = (x) => x.status === "dirty";
 var isValid = (x) => x.status === "valid";
 var isAsync = (x) => typeof Promise !== "undefined" && x instanceof Promise;
 
-// mcp/node_modules/zod/v3/helpers/errorUtil.js
+// node_modules/zod/v3/helpers/errorUtil.js
 var errorUtil;
 (function(errorUtil2) {
   errorUtil2.errToObj = (message) => typeof message === "string" ? { message } : message || {};
   errorUtil2.toString = (message) => typeof message === "string" ? message : message?.message;
 })(errorUtil || (errorUtil = {}));
 
-// mcp/node_modules/zod/v3/types.js
+// node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
   constructor(parent, value, path, key) {
     this._cachedPath = [];
@@ -11991,7 +11991,7 @@ var coerce = {
 };
 var NEVER = INVALID;
 
-// mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/types.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/types.js
 var LATEST_PROTOCOL_VERSION = "2025-06-18";
 var SUPPORTED_PROTOCOL_VERSIONS = [
   LATEST_PROTOCOL_VERSION,
@@ -12941,7 +12941,7 @@ var McpError = class extends Error {
   }
 };
 
-// mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/shared/protocol.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/shared/protocol.js
 var DEFAULT_REQUEST_TIMEOUT_MSEC = 6e4;
 var Protocol = class {
   constructor(_options) {
@@ -13319,7 +13319,7 @@ function mergeCapabilities(base, additional) {
   }, { ...base });
 }
 
-// mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/index.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/server/index.js
 var import_ajv = __toESM(require_ajv(), 1);
 var Server = class extends Protocol {
   /**
@@ -13512,7 +13512,7 @@ var Server = class extends Protocol {
   }
 };
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/Options.js
+// node_modules/zod-to-json-schema/dist/esm/Options.js
 var ignoreOverride = /* @__PURE__ */ Symbol("Let zodToJsonSchema decide on which parser to use");
 var defaultOptions = {
   name: void 0,
@@ -13546,7 +13546,7 @@ var getDefaultOptions = (options) => typeof options === "string" ? {
   ...options
 };
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/Refs.js
+// node_modules/zod-to-json-schema/dist/esm/Refs.js
 var getRefs = (options) => {
   const _options = getDefaultOptions(options);
   const currentPath = _options.name !== void 0 ? [..._options.basePath, _options.definitionPath, _options.name] : _options.basePath;
@@ -13567,7 +13567,7 @@ var getRefs = (options) => {
   };
 };
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/errorMessages.js
+// node_modules/zod-to-json-schema/dist/esm/errorMessages.js
 function addErrorMessage(res, key, errorMessage, refs) {
   if (!refs?.errorMessages)
     return;
@@ -13583,7 +13583,7 @@ function setResponseValueAndErrors(res, key, value, errorMessage, refs) {
   addErrorMessage(res, key, errorMessage, refs);
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/getRelativePath.js
+// node_modules/zod-to-json-schema/dist/esm/getRelativePath.js
 var getRelativePath = (pathA, pathB) => {
   let i = 0;
   for (; i < pathA.length && i < pathB.length; i++) {
@@ -13593,7 +13593,7 @@ var getRelativePath = (pathA, pathB) => {
   return [(pathA.length - i).toString(), ...pathB.slice(i)].join("/");
 };
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/any.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/any.js
 function parseAnyDef(refs) {
   if (refs.target !== "openAi") {
     return {};
@@ -13609,7 +13609,7 @@ function parseAnyDef(refs) {
   };
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/array.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/array.js
 function parseArrayDef(def, refs) {
   const res = {
     type: "array"
@@ -13633,7 +13633,7 @@ function parseArrayDef(def, refs) {
   return res;
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/bigint.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/bigint.js
 function parseBigintDef(def, refs) {
   const res = {
     type: "integer",
@@ -13679,24 +13679,24 @@ function parseBigintDef(def, refs) {
   return res;
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/boolean.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/boolean.js
 function parseBooleanDef() {
   return {
     type: "boolean"
   };
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/branded.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/branded.js
 function parseBrandedDef(_def, refs) {
   return parseDef(_def.type._def, refs);
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/catch.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/catch.js
 var parseCatchDef = (def, refs) => {
   return parseDef(def.innerType._def, refs);
 };
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/date.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/date.js
 function parseDateDef(def, refs, overrideDateStrategy) {
   const strategy = overrideDateStrategy ?? refs.dateStrategy;
   if (Array.isArray(strategy)) {
@@ -13755,7 +13755,7 @@ var integerDateParser = (def, refs) => {
   return res;
 };
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/default.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/default.js
 function parseDefaultDef(_def, refs) {
   return {
     ...parseDef(_def.innerType._def, refs),
@@ -13763,12 +13763,12 @@ function parseDefaultDef(_def, refs) {
   };
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/effects.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/effects.js
 function parseEffectsDef(_def, refs) {
   return refs.effectStrategy === "input" ? parseDef(_def.schema._def, refs) : parseAnyDef(refs);
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/enum.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/enum.js
 function parseEnumDef(def) {
   return {
     type: "string",
@@ -13776,7 +13776,7 @@ function parseEnumDef(def) {
   };
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/intersection.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/intersection.js
 var isJsonSchema7AllOfType = (type) => {
   if ("type" in type && type.type === "string")
     return false;
@@ -13818,7 +13818,7 @@ function parseIntersectionDef(def, refs) {
   } : void 0;
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/literal.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/literal.js
 function parseLiteralDef(def, refs) {
   const parsedType = typeof def.value;
   if (parsedType !== "bigint" && parsedType !== "number" && parsedType !== "boolean" && parsedType !== "string") {
@@ -13838,7 +13838,7 @@ function parseLiteralDef(def, refs) {
   };
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/string.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/string.js
 var emojiRegex2 = void 0;
 var zodPatterns = {
   /**
@@ -14163,7 +14163,7 @@ function stringifyRegExpWithFlags(regex, refs) {
   return pattern;
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/record.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/record.js
 function parseRecordDef(def, refs) {
   if (refs.target === "openAi") {
     console.warn("Warning: OpenAI may not support records in schemas! Try an array of key-value pairs instead.");
@@ -14215,7 +14215,7 @@ function parseRecordDef(def, refs) {
   return schema;
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/map.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/map.js
 function parseMapDef(def, refs) {
   if (refs.mapStrategy === "record") {
     return parseRecordDef(def, refs);
@@ -14240,7 +14240,7 @@ function parseMapDef(def, refs) {
   };
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/nativeEnum.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/nativeEnum.js
 function parseNativeEnumDef(def) {
   const object = def.values;
   const actualKeys = Object.keys(def.values).filter((key) => {
@@ -14254,7 +14254,7 @@ function parseNativeEnumDef(def) {
   };
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/never.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/never.js
 function parseNeverDef(refs) {
   return refs.target === "openAi" ? void 0 : {
     not: parseAnyDef({
@@ -14264,7 +14264,7 @@ function parseNeverDef(refs) {
   };
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/null.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/null.js
 function parseNullDef(refs) {
   return refs.target === "openApi3" ? {
     enum: ["null"],
@@ -14274,7 +14274,7 @@ function parseNullDef(refs) {
   };
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/union.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/union.js
 var primitiveMappings = {
   ZodString: "string",
   ZodNumber: "number",
@@ -14342,7 +14342,7 @@ var asAnyOf = (def, refs) => {
   return anyOf.length ? { anyOf } : void 0;
 };
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/nullable.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/nullable.js
 function parseNullableDef(def, refs) {
   if (["ZodString", "ZodNumber", "ZodBigInt", "ZodBoolean", "ZodNull"].includes(def.innerType._def.typeName) && (!def.innerType._def.checks || !def.innerType._def.checks.length)) {
     if (refs.target === "openApi3") {
@@ -14374,7 +14374,7 @@ function parseNullableDef(def, refs) {
   return base && { anyOf: [base, { type: "null" }] };
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/number.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/number.js
 function parseNumberDef(def, refs) {
   const res = {
     type: "number"
@@ -14423,7 +14423,7 @@ function parseNumberDef(def, refs) {
   return res;
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/object.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/object.js
 function parseObjectDef(def, refs) {
   const forceOptionalIntoNullable = refs.target === "openAi";
   const result = {
@@ -14493,7 +14493,7 @@ function safeIsOptional(schema) {
   }
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/optional.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/optional.js
 var parseOptionalDef = (def, refs) => {
   if (refs.currentPath.toString() === refs.propertyPath?.toString()) {
     return parseDef(def.innerType._def, refs);
@@ -14512,7 +14512,7 @@ var parseOptionalDef = (def, refs) => {
   } : parseAnyDef(refs);
 };
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/pipeline.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/pipeline.js
 var parsePipelineDef = (def, refs) => {
   if (refs.pipeStrategy === "input") {
     return parseDef(def.in._def, refs);
@@ -14532,12 +14532,12 @@ var parsePipelineDef = (def, refs) => {
   };
 };
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/promise.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/promise.js
 function parsePromiseDef(def, refs) {
   return parseDef(def.type._def, refs);
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/set.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/set.js
 function parseSetDef(def, refs) {
   const items = parseDef(def.valueType._def, {
     ...refs,
@@ -14557,7 +14557,7 @@ function parseSetDef(def, refs) {
   return schema;
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/tuple.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/tuple.js
 function parseTupleDef(def, refs) {
   if (def.rest) {
     return {
@@ -14585,24 +14585,24 @@ function parseTupleDef(def, refs) {
   }
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/undefined.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/undefined.js
 function parseUndefinedDef(refs) {
   return {
     not: parseAnyDef(refs)
   };
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/unknown.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/unknown.js
 function parseUnknownDef(refs) {
   return parseAnyDef(refs);
 }
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parsers/readonly.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/readonly.js
 var parseReadonlyDef = (def, refs) => {
   return parseDef(def.innerType._def, refs);
 };
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/selectParser.js
+// node_modules/zod-to-json-schema/dist/esm/selectParser.js
 var selectParser = (def, typeName, refs) => {
   switch (typeName) {
     case ZodFirstPartyTypeKind.ZodString:
@@ -14678,7 +14678,7 @@ var selectParser = (def, typeName, refs) => {
   }
 };
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/parseDef.js
+// node_modules/zod-to-json-schema/dist/esm/parseDef.js
 function parseDef(def, refs, forceResolution = false) {
   const seenItem = refs.seen.get(def);
   if (refs.override) {
@@ -14734,7 +14734,7 @@ var addMeta = (def, refs, jsonSchema) => {
   return jsonSchema;
 };
 
-// mcp/node_modules/zod-to-json-schema/dist/esm/zodToJsonSchema.js
+// node_modules/zod-to-json-schema/dist/esm/zodToJsonSchema.js
 var zodToJsonSchema = (schema, options) => {
   const refs = getRefs(options);
   let definitions = typeof options === "object" && options.definitions ? Object.entries(options.definitions).reduce((acc, [name2, schema2]) => ({
@@ -14796,7 +14796,7 @@ var zodToJsonSchema = (schema, options) => {
   return combined;
 };
 
-// mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/completable.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/server/completable.js
 var McpZodTypeKind;
 (function(McpZodTypeKind2) {
   McpZodTypeKind2["Completable"] = "McpCompletable";
@@ -14848,7 +14848,7 @@ function processCreateParams2(params) {
   return { errorMap: customMap, description };
 }
 
-// mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/mcp.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/server/mcp.js
 var McpServer = class {
   constructor(serverInfo, options) {
     this._registeredResources = {};
@@ -15436,10 +15436,10 @@ var EMPTY_COMPLETION_RESULT = {
   }
 };
 
-// mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
 import process2 from "node:process";
 
-// mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/shared/stdio.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/shared/stdio.js
 var ReadBuffer = class {
   append(chunk) {
     this._buffer = this._buffer ? Buffer.concat([this._buffer, chunk]) : chunk;
@@ -15467,7 +15467,7 @@ function serializeMessage(message) {
   return JSON.stringify(message) + "\n";
 }
 
-// mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
 var StdioServerTransport = class {
   constructor(_stdin = process2.stdin, _stdout = process2.stdout) {
     this._stdin = _stdin;
@@ -15531,12 +15531,12 @@ var StdioServerTransport = class {
   }
 };
 
-// mcp/server.mjs
+// server.mjs
 import { readFileSync, existsSync as existsSync2 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
 import { join as join2, extname, resolve } from "node:path";
 
-// tools/content.js
+// ../tools/content.js
 var LEGAL = "\u53D6\u5F15\u614B\u69D8\uFF1A\u4EF2\u4ECB \uFF5C \u682A\u5F0F\u4F1A\u793EATST\uFF08\u30A8\u30A4\u30C6\u30A3\u30A8\u30B9\u30C6\u30A3\uFF09 \u6771\u4EAC\u90FD\u77E5\u4E8B(2)\u7B2C104698\u53F7 \uFF5C \u6771\u4EAC\u90FD\u5343\u4EE3\u7530\u533A\u5916\u795E\u75305-1-5 \u672B\u5E83JF\u30D3\u30EB8\u968E";
 var LEGAL_SHORT = "\u4EF2\u4ECB:ATST \u6771\u4EAC\u90FD\u77E5\u4E8B(2)104698";
 var SHOW_LEGAL = false;
@@ -15956,7 +15956,7 @@ var COUNTRIES = [
 var COUNTRY_NAME = Object.fromEntries(COUNTRIES);
 var isJoined = (c) => !c.member_status || c.member_status === "joined";
 
-// tools/templates-post.js
+// ../tools/templates-post.js
 var LS = SHOW_LEGAL ? LEGAL_SHORT : "";
 var cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 var tidy = (s) => s.replace(/\n{3,}/g, "\n\n").trim();
@@ -16271,7 +16271,7 @@ var ideaText = (id, lang) => {
   return x ? x[lang === "en" ? "en" : "vi"] : "";
 };
 
-// tools/cards.js
+// ../tools/cards.js
 var CARD_TEMPLATES = [
   { id: "noir", name: "\u0110en v\xE0ng", desc: "\u1EA2nh l\u1EDBn ph\xEDa tr\xEAn, n\u1EC1n than \u0111en, ch\u1EEF v\xE0ng champagne. Sang, n\u1ED5i tr\xEAn b\u1EA3ng tin.", w: 1080, h: 1350 },
   { id: "ivory", name: "Ng\xE0 c\u1ED5 \u0111i\u1EC3n", desc: "N\u1EC1n gi\u1EA5y ng\xE0, khung v\xE0ng m\u1EA3nh, \u1EA3nh v\xF2m. Ki\u1EC3u t\u1EA1p ch\xED nh\xE0 \u0111\u1EB9p.", w: 1080, h: 1350 },
@@ -16625,7 +16625,7 @@ var CARD_CSS = `
 .jc-story .jc-foot{padding:18px 60px 52px;border-top:1px solid #3a342c}
 `;
 
-// tools/fbleads.js
+// ../tools/fbleads.js
 var LEAD_KINDS = [
   ["rent", "Thu\xEA nh\xE0"],
   ["share", "Share house \xB7 \u1EDF gh\xE9p"],
@@ -16744,7 +16744,7 @@ function commentFor(l) {
   return l.lang === "en" ? "Hi, I've sent you a message with some options \u{1F64F} Please check your Message Requests." : "M\xECnh inbox b\u1EA1n m\u1EA5y c\u0103n h\u1EE3p \u0111i\u1EC1u ki\u1EC7n r\u1ED3i nha, b\u1EA1n xem tin nh\u1EAFn ch\u1EDD gi\xFAp m\xECnh \u{1F64F}";
 }
 
-// mcp/render.mjs
+// render.mjs
 var import_qrcode_generator = __toESM(require_qrcode(), 1);
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -16816,7 +16816,7 @@ function renderCardPng(p, template, outDir) {
   });
 }
 
-// mcp/server.mjs
+// server.mjs
 var CONFIG_DIR = join2(homedir2(), ".bds-tools");
 var cfg = (() => {
   try {
@@ -16971,7 +16971,7 @@ server.registerTool("save_property", {
   const v = clean(f);
   if (id) return ok(propSummary(await upd("properties", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt c\u0103n.");
   if (!v.title) throw new Error("C\u1EA7n title khi th\xEAm c\u0103n m\u1EDBi.");
-  const row = { kind: "rent", available: true, foreigner_ok: true, kanri: 0, photos: [], ...v };
+  const row = { kind: "rent", available: true, confirmed_at: null, foreigner_ok: null, kanri: 0, photos: [], ...v };
   return ok(propSummary((await ins("properties", row))[0]), "\u0110\xE3 th\xEAm c\u0103n.");
 });
 server.registerTool("publish_web", {
