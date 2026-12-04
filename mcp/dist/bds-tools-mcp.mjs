@@ -7,11 +7,7 @@ var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __commonJS = (cb, mod) => function __require() {
-  try {
-    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
-  } catch (e2) {
-    throw mod = 0, e2;
-  }
+  return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
 };
 var __export = (target, all) => {
   for (var name in all)
@@ -39,7 +35,7 @@ var require_uri_all = __commonJS({
   "node_modules/uri-js/dist/es5/uri.all.js"(exports, module) {
     (function(global, factory) {
       typeof exports === "object" && typeof module !== "undefined" ? factory(exports) : typeof define === "function" && define.amd ? define(["exports"], factory) : factory(global.URI = global.URI || {});
-    })(exports, (function(exports2) {
+    })(exports, function(exports2) {
       "use strict";
       function merge() {
         for (var _len = arguments.length, sets = Array(_len), _key = 0; _key < _len; _key++) {
@@ -99,7 +95,7 @@ var require_uri_all = __commonJS({
       }
       var URI_PROTOCOL = buildExps(false);
       var IRI_PROTOCOL = buildExps(true);
-      var slicedToArray = /* @__PURE__ */ (function() {
+      var slicedToArray = /* @__PURE__ */ function() {
         function sliceIterator(arr, i) {
           var _arr = [];
           var _n = true;
@@ -131,7 +127,7 @@ var require_uri_all = __commonJS({
             throw new TypeError("Invalid attempt to destructure non-iterable instance");
           }
         };
-      })();
+      }();
       var toConsumableArray = function(arr) {
         if (Array.isArray(arr)) {
           for (var i = 0, arr2 = Array(arr.length); i < arr.length; i++) arr2[i] = arr[i];
@@ -1047,7 +1043,7 @@ var require_uri_all = __commonJS({
       exports2.escapeComponent = escapeComponent;
       exports2.unescapeComponent = unescapeComponent;
       Object.defineProperty(exports2, "__esModule", { value: true });
-    }));
+    });
   }
 });
 
@@ -1644,7 +1640,7 @@ var require_fast_json_stable_stringify = __commonJS({
       if (!opts) opts = {};
       if (typeof opts === "function") opts = { cmp: opts };
       var cycles = typeof opts.cycles === "boolean" ? opts.cycles : false;
-      var cmp = opts.cmp && /* @__PURE__ */ (function(f) {
+      var cmp = opts.cmp && /* @__PURE__ */ function(f) {
         return function(node) {
           return function(a, b) {
             var aobj = { key: a, value: node[a] };
@@ -1652,9 +1648,9 @@ var require_fast_json_stable_stringify = __commonJS({
             return f(aobj, bobj);
           };
         };
-      })(opts.cmp);
+      }(opts.cmp);
       var seen = [];
-      return (function stringify(node) {
+      return function stringify(node) {
         if (node && node.toJSON && typeof node.toJSON === "function") {
           node = node.toJSON();
         }
@@ -1687,7 +1683,7 @@ var require_fast_json_stable_stringify = __commonJS({
         }
         seen.splice(seenIndex, 1);
         return "{" + out + "}";
-      })(data);
+      }(data);
     };
   }
 });
@@ -6266,7 +6262,7 @@ var require_ajv = __commonJS({
 // node_modules/qrcode-generator/qrcode.js
 var require_qrcode = __commonJS({
   "node_modules/qrcode-generator/qrcode.js"(exports, module) {
-    var qrcode2 = (function() {
+    var qrcode2 = function() {
       var qrcode3 = function(typeNumber, errorCorrectionLevel) {
         var PAD0 = 236;
         var PAD1 = 17;
@@ -6279,7 +6275,7 @@ var require_qrcode = __commonJS({
         var _this = {};
         var makeImpl = function(test, maskPattern) {
           _moduleCount = _typeNumber * 4 + 17;
-          _modules = (function(moduleCount) {
+          _modules = function(moduleCount) {
             var modules = new Array(moduleCount);
             for (var row = 0; row < moduleCount; row += 1) {
               modules[row] = new Array(moduleCount);
@@ -6288,7 +6284,7 @@ var require_qrcode = __commonJS({
               }
             }
             return modules;
-          })(_moduleCount);
+          }(_moduleCount);
           setupPositionProbePattern(0, 0);
           setupPositionProbePattern(_moduleCount - 7, 0);
           setupPositionProbePattern(0, _moduleCount - 7);
@@ -6807,7 +6803,7 @@ var require_qrcode = __commonJS({
       };
       qrcode3.stringToBytes = qrcode3.stringToBytesFuncs["default"];
       qrcode3.createStringToBytes = function(unicodeData, numChars) {
-        var unicodeMap = (function() {
+        var unicodeMap = function() {
           var bin = base64DecodeInputStream(unicodeData);
           var read = function() {
             var b = bin.read();
@@ -6831,7 +6827,7 @@ var require_qrcode = __commonJS({
             throw count + " != " + numChars;
           }
           return unicodeMap2;
-        })();
+        }();
         var unknownChar = "?".charCodeAt(0);
         return function(s) {
           var bytes = [];
@@ -6878,7 +6874,7 @@ var require_qrcode = __commonJS({
         PATTERN110: 6,
         PATTERN111: 7
       };
-      var QRUtil = (function() {
+      var QRUtil = function() {
         var PATTERN_POSITION_TABLE = [
           [],
           [6, 18],
@@ -7107,8 +7103,8 @@ var require_qrcode = __commonJS({
           return lostPoint;
         };
         return _this;
-      })();
-      var QRMath = (function() {
+      }();
+      var QRMath = function() {
         var EXP_TABLE = new Array(256);
         var LOG_TABLE = new Array(256);
         for (var i = 0; i < 8; i += 1) {
@@ -7137,12 +7133,12 @@ var require_qrcode = __commonJS({
           return EXP_TABLE[n];
         };
         return _this;
-      })();
+      }();
       function qrPolynomial(num, shift) {
         if (typeof num.length == "undefined") {
           throw num.length + "/" + shift;
         }
-        var _num = (function() {
+        var _num = function() {
           var offset = 0;
           while (offset < num.length && num[offset] == 0) {
             offset += 1;
@@ -7152,7 +7148,7 @@ var require_qrcode = __commonJS({
             _num2[i] = num[i + offset];
           }
           return _num2;
-        })();
+        }();
         var _this = {};
         _this.getAt = function(index) {
           return _num[index];
@@ -7186,7 +7182,7 @@ var require_qrcode = __commonJS({
         return _this;
       }
       ;
-      var QRRSBlock = (function() {
+      var QRRSBlock = function() {
         var RS_BLOCK_TABLE = [
           // L
           // M
@@ -7432,7 +7428,7 @@ var require_qrcode = __commonJS({
           return list;
         };
         return _this;
-      })();
+      }();
       var qrBitBuffer = function() {
         var _buffer = [];
         var _length = 0;
@@ -7585,12 +7581,12 @@ var require_qrcode = __commonJS({
         if (!stringToBytes) {
           throw "sjis not supported.";
         }
-        !(function(c, code) {
+        !function(c, code) {
           var test = stringToBytes(c);
           if (test.length != 2 || (test[0] << 8 | test[1]) != code) {
             throw "sjis not supported.";
           }
-        })("\u53CB", 38726);
+        }("\u53CB", 38726);
         var _bytes = stringToBytes(data);
         var _this = {};
         _this.getMode = function() {
@@ -7903,8 +7899,8 @@ var require_qrcode = __commonJS({
         return "data:image/gif;base64," + base64;
       };
       return qrcode3;
-    })();
-    !(function() {
+    }();
+    !function() {
       qrcode2.stringToBytesFuncs["UTF-8"] = function(s) {
         function toUTF8Array(str) {
           var utf8 = [];
@@ -7937,7 +7933,7 @@ var require_qrcode = __commonJS({
         }
         return toUTF8Array(s);
       };
-    })();
+    }();
     (function(factory) {
       if (typeof define === "function" && define.amd) {
         define([], factory);
@@ -11778,7 +11774,7 @@ ZodNaN.create = (params) => {
     ...processCreateParams(params)
   });
 };
-var BRAND = /* @__PURE__ */ Symbol("zod_brand");
+var BRAND = Symbol("zod_brand");
 var ZodBranded = class extends ZodType {
   _parse(input) {
     const { ctx } = this._processInputParams(input);
@@ -11980,14 +11976,14 @@ var ostring = () => stringType().optional();
 var onumber = () => numberType().optional();
 var oboolean = () => booleanType().optional();
 var coerce = {
-  string: ((arg) => ZodString.create({ ...arg, coerce: true })),
-  number: ((arg) => ZodNumber.create({ ...arg, coerce: true })),
-  boolean: ((arg) => ZodBoolean.create({
+  string: (arg) => ZodString.create({ ...arg, coerce: true }),
+  number: (arg) => ZodNumber.create({ ...arg, coerce: true }),
+  boolean: (arg) => ZodBoolean.create({
     ...arg,
     coerce: true
-  })),
-  bigint: ((arg) => ZodBigInt.create({ ...arg, coerce: true })),
-  date: ((arg) => ZodDate.create({ ...arg, coerce: true }))
+  }),
+  bigint: (arg) => ZodBigInt.create({ ...arg, coerce: true }),
+  date: (arg) => ZodDate.create({ ...arg, coerce: true })
 };
 var NEVER = INVALID;
 
@@ -13513,7 +13509,7 @@ var Server = class extends Protocol {
 };
 
 // node_modules/zod-to-json-schema/dist/esm/Options.js
-var ignoreOverride = /* @__PURE__ */ Symbol("Let zodToJsonSchema decide on which parser to use");
+var ignoreOverride = Symbol("Let zodToJsonSchema decide on which parser to use");
 var defaultOptions = {
   name: void 0,
   $refStrategy: "root",
@@ -16290,9 +16286,12 @@ function logoSvg({ fg = "#f4efe6", accent = "#c9a96e", bg = "none", size = 96 } 
     <path d="M31 57 L60 33 L89 57" fill="none" stroke="${accent}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
     <text x="60" y="86" text-anchor="middle" font-family="Cambria, Georgia, 'Noto Serif', serif" font-size="29" letter-spacing="1.5" fill="${fg}">JHS</text></svg>`;
 }
-var brand = (fg, accent, bg, size = 84) => `<div class="jc-brand">${logoSvg({ fg, accent, bg, size })}<div><b style="color:${fg}">JAPAN HOME SUPPORT</b><span style="color:${accent}">Thu\xEA nh\xE0 \xB7 Nh\xE0 c\xF3 s\u1EB5n \u0111\u1ED3 \xB7 Mua nh\xE0</span></div></div>`;
+var LANG = "vi";
+var T = (vi, en) => LANG === "en" ? en : vi;
+var brand = (fg, accent, bg, size = 84) => `<div class="jc-brand">${logoSvg({ fg, accent, bg, size })}<div><b style="color:${fg}">JAPAN HOME SUPPORT</b><span style="color:${accent}">${T("Thu\xEA nh\xE0 \xB7 Nh\xE0 c\xF3 s\u1EB5n \u0111\u1ED3 \xB7 Mua nh\xE0", "Rentals \xB7 Furnished homes \xB7 Buying")}</span></div></div>`;
 var MAX_BULLETS = 6;
-function cardFacts(p) {
+function cardFacts(p, lang = "vi") {
+  if (lang === "en") return cardFactsEn(p);
   const buy = p.kind === "buy";
   const zero = !!p.zero_initial;
   const st = (p.station || "").replace(/駅$/, "");
@@ -16326,10 +16325,43 @@ function cardFacts(p) {
   for (const k of Object.keys(def)) val[k] = typeof ov[k] === "string" ? ov[k] : def[k];
   return { def, val, buy, legal: `${SHOW_LEGAL ? LEGAL + " \uFF5C " : ""}\u60C5\u5831\u78BA\u8A8D\u65E5 ${fmtDate(p.confirmed_at || today())} \uFF5C Gi\xE1 tham kh\u1EA3o, c\u0103n c\xF3 th\u1EC3 \u0111\xE3 c\xF3 ng\u01B0\u1EDDi \u0111\u1EB7t.` };
 }
+var yenK = (n) => "\xA5" + yenN(n);
+function cardFactsEn(p) {
+  const buy = p.kind === "buy", zero = !!p.zero_initial;
+  const st = (p.station || "").replace(/駅$/, ""), roma = stationRoma(p);
+  const ic = initialCost(p);
+  const rei = zero ? 0 : p.rei ?? 0, shiki = zero ? 0 : p.shiki ?? 0;
+  const stEn = roma && roma !== st ? roma.charAt(0) + roma.slice(1).toLowerCase() : st;
+  const bullets = [
+    p.walk_min && st ? `${p.walk_min} min walk to ${stEn} Sta.` : "",
+    buy ? "" : rei === 0 && shiki === 0 ? "No deposit \xB7 no key money" : `Key money ${rei} \xB7 deposit ${shiki} month(s)`,
+    p.furnished ? "Fully furnished" : "",
+    p.foreigner_ok ? "Foreigners welcome" : "",
+    p.pet_ok ? "Pets OK" : "",
+    p.built_year ? `Built ${p.built_year}` : ""
+  ].filter(Boolean).slice(0, MAX_BULLETS);
+  const def = {
+    area: stationRoma(p) || (p.address || "").slice(0, 14) || "TOKYO",
+    stjp: st ? `${st}\u99C5${p.walk_min ? ` \u5F92\u6B69${p.walk_min}\u5206` : ""}` : p.address || "",
+    layout: p.layout || "",
+    size: p.size_m2 ? `${p.size_m2}\u33A1` : "",
+    price: buy ? `\xA5${Math.round((p.price || 0) / 1e4).toLocaleString("en-US")}\u4E07` : yenK(p.rent),
+    priceSub: buy ? "Sale price" : `/ month${+p.kanri ? ` + fee ${yenK(p.kanri)}` : ""}`,
+    rs: buy ? "" : `\u793C${rei}\u3000\u6577${shiki}`,
+    ic: buy ? "" : `Move-in cost (one-time) \u2248 ${yenK(Math.round(ic.total / 1e3) * 1e3)}`,
+    flag: zero ? "\xA50 move-in" : p.furnished ? "Furnished" : p.pet_ok ? "Pets OK" : "",
+    chip: "English support"
+  };
+  for (let i = 0; i < MAX_BULLETS; i++) def["b" + i] = bullets[i] || "";
+  const ov = p.card_text && typeof p.card_text._en === "object" && p.card_text._en ? p.card_text._en : {};
+  const val = {};
+  for (const k of Object.keys(def)) val[k] = typeof ov[k] === "string" ? ov[k] : def[k];
+  return { def, val, buy, legal: `${SHOW_LEGAL ? LEGAL + " \uFF5C " : ""}\u60C5\u5831\u78BA\u8A8D\u65E5 ${fmtDate(p.confirmed_at || today())} \uFF5C Prices for reference; the unit may already be taken.` };
+}
 var img = (url, cls = "") => url ? `<img class="${cls}" src="${e(url)}" alt="" crossorigin="anonymous">` : `<div class="jc-noimg ${cls}"></div>`;
 var contact = (qrSvg2, dark) => `<div class="jc-contact">
     ${qrSvg2 ? `<div class="jc-qr${dark ? " dark" : ""}">${qrSvg2}</div>` : ""}
-    <div><b>\u260E ${e(AGENT.phone)}</b><span>Messenger: ${e(AGENT.messenger)}</span><span>${e(AGENT.web)} \xB7 T\u01B0 v\u1EA5n ti\u1EBFng Vi\u1EC7t \xB7 \u65E5\u672C\u8A9E \xB7 English</span></div></div>`;
+    <div><b>\u260E ${e(AGENT.phone)}</b><span>Messenger: ${e(AGENT.messenger)}</span><span>${e(AGENT.web)} \xB7 ${T("T\u01B0 v\u1EA5n ti\u1EBFng Vi\u1EC7t \xB7 \u65E5\u672C\u8A9E \xB7 English", "English \xB7 \u65E5\u672C\u8A9E \xB7 Ti\u1EBFng Vi\u1EC7t")}</span></div></div>`;
 var strip = (list, plan = "") => list.length >= 2 ? `<div class="jc-strip" style="--n:${list.length}">${list.map((u) => `<div${u === plan ? ' class="is-plan"' : ""}>${img(u)}</div>`).join("")}</div>` : "";
 function makeT(F) {
   const { val: v, legal } = F;
@@ -16381,7 +16413,7 @@ function makeT(F) {
         <div class="jc-planbox">${x("b", "flag", "jc-flag")}${plan ? img(plan) : img(ph[0])}${plan ? "" : `<span>B\u1EA5m "L\xE0 s\u01A1 \u0111\u1ED3" tr\xEAn \u1EA3nh \u9593\u53D6\u308A \u0111\u1EC3 hi\u1EC7n \u1EDF \u0111\xE2y</span>`}</div>
         <div class="jc-lower${gal.length ? "" : " solo"}">
           <div>${bl("\u2713", 4)}
-            <div class="jc-chips"><b class="jc-price">${x("span", "price")}${F.buy ? "" : "<small>/th\xE1ng</small>"}</b></div>
+            <div class="jc-chips"><b class="jc-price">${x("span", "price")}${F.buy ? "" : `<small>${T("/th\xE1ng", "/mo")}</small>`}</b></div>
             ${x("p", "priceSub", "jc-psub")}
             ${x("p", "ic", "jc-ic")}
             ${x("b", "chip", "jc-chip")}
@@ -16429,9 +16461,16 @@ function makeT(F) {
     }
   };
 }
-function renderCard(p, { template = "noir", photos = [], plan = "", qrSvg: qrSvg2 = "" } = {}) {
+function renderCard(p, { template = "noir", photos = [], plan = "", qrSvg: qrSvg2 = "", lang = "vi" } = {}) {
   const t = CARD_TEMPLATES.some((x) => x.id === template) ? template : "noir";
-  const { h, c } = makeT(cardFacts(p))[t]([...photos], plan, qrSvg2);
+  LANG = lang === "en" ? "en" : "vi";
+  let out;
+  try {
+    out = makeT(cardFacts(p, LANG))[t]([...photos], plan, qrSvg2);
+  } finally {
+    LANG = "vi";
+  }
+  const { h, c } = out;
   return `<div class="jc jc-${t}${c ? " " + c : ""}" style="width:${cardSize(t).w}px;height:${cardSize(t).h}px">${h}</div>`;
 }
 var SERIF = `Cambria, Georgia, "Noto Serif", "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif`;
@@ -16778,22 +16817,22 @@ function qrSvg() {
   q.make();
   return qrCache = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
 }
-function cardHtmlPage(p, template) {
+function cardHtmlPage(p, template, lang = "vi") {
   const ct = p.card_text || {}, all = p.photos || [];
   const planPath = typeof ct._plan === "string" ? ct._plan : p.plan_photo || "";
   const sel2 = Array.isArray(ct._photos) ? ct._photos.filter((x) => all.includes(x)) : all;
   const photos = sel2.filter((x) => x !== planPath).map(photoUrl);
-  const body = renderCard(p, { template, photos, plan: planPath ? photoUrl(planPath) : "", qrSvg: qrSvg() });
+  const body = renderCard(p, { template, photos, plan: planPath ? photoUrl(planPath) : "", qrSvg: qrSvg(), lang });
   return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#fff}${CARD_CSS}</style></head><body>${body}</body></html>`;
 }
-function renderCardPng(p, template, outDir) {
+function renderCardPng(p, template, outDir, lang = "vi") {
   const browser = findBrowser();
   if (!browser) throw new Error("Kh\xF4ng t\xECm th\u1EA5y Chrome ho\u1EB7c Edge. \u0110\u1EB7t bi\u1EBFn m\xF4i tr\u01B0\u1EDDng BDS_CHROME = \u0111\u01B0\u1EDDng d\u1EABn chrome.exe.");
   const sz = cardSize(template);
   mkdirSync(outDir, { recursive: true });
-  const base = `${String(p.title || "can-nha").replace(/[^\p{L}\p{N}-]+/gu, "-").slice(0, 60)}-${sz.id}`;
+  const base = `${String(p.title || "can-nha").replace(/[^\p{L}\p{N}-]+/gu, "-").slice(0, 60)}-${sz.id}${lang === "en" ? "-en" : ""}`;
   const html = join(outDir, base + ".html"), png = join(outDir, base + ".png");
-  writeFileSync(html, cardHtmlPage(p, sz.id), "utf8");
+  writeFileSync(html, cardHtmlPage(p, sz.id, lang), "utf8");
   const profile = join(tmpdir(), "bds-mcp-chrome");
   const args = [
     "--headless=new",
@@ -16930,7 +16969,8 @@ var PROP_FIELDS = {
   hazard_url: external_exports.string().optional(),
   notes: external_exports.string().optional().describe("Ghi ch\xFA n\u1ED9i b\u1ED9 (kh\xF4ng hi\u1EC7n cho kh\xE1ch)"),
   highlights: external_exports.string().optional().describe("\u0110i\u1EC3m n\u1ED5i b\u1EADt, m\u1ED7i d\xF2ng 1 \xFD (hi\u1EC7n tr\xEAn \u1EA3nh th\u1EBB + b\xE0i \u0111\u0103ng)"),
-  card_text: external_exports.record(external_exports.string()).optional().describe("Ch\u1EEF s\u1EEDa ri\xEAng tr\xEAn \u1EA3nh th\u1EBB, kho\xE1: area, stjp, layout, size, price, priceSub, rs, ic, flag, chip, b0..b5. Chu\u1ED7i r\u1ED7ng = \u1EA9n d\xF2ng. G\u1EEDi {} \u0111\u1EC3 v\u1EC1 ch\u1EEF g\u1ED1c."),
+  card_text: external_exports.record(external_exports.string()).optional().describe("Ch\u1EEF s\u1EEDa ri\xEAng tr\xEAn \u1EA3nh th\u1EBB (b\u1EA3n Vi\u1EC7t), kho\xE1: area, stjp, layout, size, price, priceSub, rs, ic, flag, chip, b0..b5. Chu\u1ED7i r\u1ED7ng = \u1EA9n d\xF2ng. G\u1EEDi {} \u0111\u1EC3 v\u1EC1 ch\u1EEF g\u1ED1c (gi\u1EEF \u1EA3nh \u0111\xE3 ch\u1ECDn v\xE0 b\u1EA3n ti\u1EBFng Anh)."),
+  card_text_en: external_exports.record(external_exports.string()).optional().describe("Ch\u1EEF s\u1EEDa ri\xEAng tr\xEAn \u1EA3nh th\u1EBB b\u1EA3n ti\u1EBFng Anh (render_card lang: en), c\xF9ng kho\xE1 nh\u01B0 card_text. G\u1EEDi {} \u0111\u1EC3 v\u1EC1 ch\u1EEF g\u1ED1c."),
   source_text: external_exports.string().optional().describe("Text g\u1ED1c t\u1EEB REINS/ATBB"),
   source_url: external_exports.string().optional().describe("Link tin g\u1ED1c (Leopalace, SUUMO\u2026): tool t\u1EF1 m\u1EDF l\u1EA1i 2 l\u1EA7n/ng\xE0y \u0111\u1EC3 bi\u1EBFt c\u0103n \u0111\xE3 c\xF3 ng\u01B0\u1EDDi thu\xEA"),
   source_title: external_exports.string().optional().describe("Ti\xEAu \u0111\u1EC1 trang tin g\u1ED1c l\xFAc th\xEAm c\u0103n (d\xF9ng \u0111\u1EC3 nh\u1EADn ra tin \u0111\xE3 g\u1EE1)"),
@@ -16967,8 +17007,13 @@ server.registerTool("save_property", {
   title: "Th\xEAm / s\u1EEDa c\u0103n",
   description: "Kh\xF4ng c\xF3 id \u2192 th\xEAm c\u0103n m\u1EDBi (c\u1EA7n title; ch\u1EC9 g\u1EEDi confirmed_at = h\xF4m nay khi \u0111\xE3 ch\u1EAFc c\u0103n c\xF2n tr\u1ED1ng \u2014 \u0111\u1EC3 tr\u1ED1ng th\xEC c\u0103n kh\xF4ng t\u1EF1 l\xEAn web). C\xF3 id \u2192 ch\u1EC9 c\u1EADp nh\u1EADt c\xE1c tr\u01B0\u1EDDng \u0111\u01B0\u1EE3c g\u1EEDi.",
   inputSchema: { id: external_exports.string().optional(), ...PROP_FIELDS }
-}, async ({ id, ...f }) => {
+}, async ({ id, card_text_en, ...f }) => {
   const v = clean(f);
+  if (id && (v.card_text || card_text_en)) {
+    const old = (await one("properties", id)).card_text || {};
+    const keep = Object.fromEntries(Object.entries(old).filter(([k]) => k.startsWith("_")));
+    v.card_text = { ...v.card_text ? { ...keep, ...v.card_text } : old, ...card_text_en ? { _en: card_text_en } : {} };
+  } else if (card_text_en) v.card_text = { ...v.card_text || {}, _en: card_text_en };
   if (id) return ok(propSummary(await upd("properties", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt c\u0103n.");
   if (!v.title) throw new Error("C\u1EA7n title khi th\xEAm c\u0103n m\u1EDBi.");
   const row = { kind: "rent", available: true, confirmed_at: null, foreigner_ok: null, kanri: 0, photos: [], ...v };
@@ -17187,13 +17232,19 @@ server.registerTool(
 server.registerTool("render_card", {
   title: "Xu\u1EA5t \u1EA3nh th\u1EBB PNG",
   description: "T\u1EA1o \u1EA3nh th\u1EBB PNG cho m\u1ED9t c\u0103n (t\u1EF1 l\u1EA5y \u1EA3nh, s\u01A1 \u0111\u1ED3 \u9593\u53D6\u308A, gi\xE1, \u793C\u6577, \u0111i\u1EC3m n\u1ED5i b\u1EADt, QR Messenger). template: id m\u1EABu ho\u1EB7c 'all'. Tr\u1EA3 v\u1EC1 \u0111\u01B0\u1EDDng d\u1EABn file tr\xEAn m\xE1y. include_image=true \u0111\u1EC3 xem \u1EA3nh ngay.",
-  inputSchema: { property_id: external_exports.string(), template: external_exports.string().optional(), out_dir: external_exports.string().optional(), include_image: external_exports.boolean().optional() }
-}, async ({ property_id, template = "noir", out_dir, include_image }) => {
+  inputSchema: {
+    property_id: external_exports.string(),
+    template: external_exports.string().optional(),
+    out_dir: external_exports.string().optional(),
+    include_image: external_exports.boolean().optional(),
+    lang: external_exports.enum(["vi", "en"]).optional().describe("en = b\u1EA3n ti\u1EBFng Anh cho nh\xF3m ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (ch\u1EEF s\u1EEDa ri\xEAng l\u01B0u \u1EDF card_text._en, s\u1EEDa b\u1EB1ng save_property card_text: {_en: {...}})")
+  }
+}, async ({ property_id, template = "noir", out_dir, include_image, lang = "vi" }) => {
   const p = await one("properties", property_id);
   const ids = template === "all" ? CARD_TEMPLATES.map((t) => t.id) : [template];
   if (!ids.every((id) => CARD_TEMPLATES.some((t) => t.id === id))) throw new Error(`M\u1EABu kh\xF4ng c\xF3. Ch\u1ECDn: ${CARD_TEMPLATES.map((t) => t.id).join(", ")}, all`);
   const out = [];
-  for (const id of ids) out.push(await renderCardPng(p, id, out_dir || OUT_DIR));
+  for (const id of ids) out.push(await renderCardPng(p, id, out_dir || OUT_DIR, lang));
   const content = [{ type: "text", text: JSON.stringify({ files: out.map((o) => ({ png: o.png, size: `${o.width}\xD7${o.height}` })), warning: isStale(p) ? "C\u0103n c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i tr\u01B0\u1EDBc khi \u0111\u0103ng." : void 0 }, null, 2) }];
   if (include_image) for (const o of out.slice(0, 3)) content.push({ type: "image", data: readFileSync(o.png).toString("base64"), mimeType: "image/png" });
   return { content };

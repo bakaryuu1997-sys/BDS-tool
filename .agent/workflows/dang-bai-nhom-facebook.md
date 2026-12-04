@@ -39,6 +39,9 @@ description: Đăng bài vào các nhóm Facebook một cách an toàn. Tự ch�
 ## 3. Ảnh poster
 
 `render_card` cho căn đó — **chỉ dùng mẫu tông sáng, sang**: `ivory` (mặc định), `plan` (căn có sơ đồ đẹp), `minimal` (Instagram), `story` khi đăng Story. Không dùng `noir` (nền tối). Bài kiến thức: làm ảnh bằng `marketing/mau_bai.py` (bảng màu kem · lục bảo, xem skill `noi-dung-page-tiktok`). Poster có logo Japan Home Support, ảnh căn, giá, chi phí vào nhà, ga. Đăng kèm 2–4 ảnh phòng thật.
+- **Nhóm người nước ngoài:** làm thêm poster tiếng Anh `render_card` với `lang: "en"` (chữ riêng bằng `save_property` `card_text_en`, VD `area: "SHIN-TOKOROZAWA"`, bullets ngắn ≤ 34 ký tự để không xuống dòng). Ga không có tên romaji trong tool thì tự ghi `area` bằng romaji ở cả hai bản. Đăng thêm 1 bài Page tiếng Anh và chia sẻ bài đó vào nhóm nước ngoài (lời dẫn viết bằng tiếng nước đó); không chia sẻ bài tiếng Việt vào nhóm nước ngoài.
+- **Sơ đồ 間取り:** ảnh sơ đồ từ ITANDI/ATBB thường có nhiều lề trắng → cắt sát hình vẽ (giữ mũi tên hướng Bắc) rồi mới `add_property_photo as_plan`, nếu không sơ đồ trên poster rất nhỏ. Đăng kèm ảnh sơ đồ đã cắt làm ảnh thứ 2 để khách bấm xem to.
+- Chi phí vào nhà trên poster: căn có gói 初期費用 0円 của chủ nhà thì sửa `ic` cho đúng (tool chưa biết gói này, sẽ tính cao).
 
 ## 4. Đăng
 

@@ -99,7 +99,8 @@ const PROP_FIELDS = {
   available: z.boolean().optional().describe("Còn trống"), confirmed_at: z.string().optional().describe("Ngày xác nhận còn trống YYYY-MM-DD"),
   hazard_url: z.string().optional(), notes: z.string().optional().describe("Ghi chú nội bộ (không hiện cho khách)"),
   highlights: z.string().optional().describe("Điểm nổi bật, mỗi dòng 1 ý (hiện trên ảnh thẻ + bài đăng)"),
-  card_text: z.record(z.string()).optional().describe("Chữ sửa riêng trên ảnh thẻ, khoá: area, stjp, layout, size, price, priceSub, rs, ic, flag, chip, b0..b5. Chuỗi rỗng = ẩn dòng. Gửi {} để về chữ gốc."),
+  card_text: z.record(z.string()).optional().describe("Chữ sửa riêng trên ảnh thẻ (bản Việt), khoá: area, stjp, layout, size, price, priceSub, rs, ic, flag, chip, b0..b5. Chuỗi rỗng = ẩn dòng. Gửi {} để về chữ gốc (giữ ảnh đã chọn và bản tiếng Anh)."),
+  card_text_en: z.record(z.string()).optional().describe("Chữ sửa riêng trên ảnh thẻ bản tiếng Anh (render_card lang: en), cùng khoá như card_text. Gửi {} để về chữ gốc."),
   source_text: z.string().optional().describe("Text gốc từ REINS/ATBB"),
   source_url: z.string().optional().describe("Link tin gốc (Leopalace, SUUMO…): tool tự mở lại 2 lần/ngày để biết căn đã có người thuê"),
   source_title: z.string().optional().describe("Tiêu đề trang tin gốc lúc thêm căn (dùng để nhận ra tin đã gỡ)"),
@@ -127,8 +128,14 @@ server.registerTool("save_property", {
   title: "Thêm / sửa căn",
   description: "Không có id → thêm căn mới (cần title; chỉ gửi confirmed_at = hôm nay khi đã chắc căn còn trống — để trống thì căn không tự lên web). Có id → chỉ cập nhật các trường được gửi.",
   inputSchema: { id: z.string().optional(), ...PROP_FIELDS },
-}, async ({ id, ...f }) => {
+}, async ({ id, card_text_en, ...f }) => {
   const v = clean(f);
+  // card_text là jsonb chung với app: giữ các khoá "_" (ảnh đã chọn _photos/_plan, bản tiếng Anh _en) khi sửa chữ
+  if (id && (v.card_text || card_text_en)) {
+    const old = (await one("properties", id)).card_text || {};
+    const keep = Object.fromEntries(Object.entries(old).filter(([k]) => k.startsWith("_")));
+    v.card_text = { ...(v.card_text ? { ...keep, ...v.card_text } : old), ...(card_text_en ? { _en: card_text_en } : {}) };
+  } else if (card_text_en) v.card_text = { ...(v.card_text || {}), _en: card_text_en };
   if (id) return ok(propSummary(await upd("properties", id, v)), "Đã cập nhật căn.");
   if (!v.title) throw new Error("Cần title khi thêm căn mới.");
   // Không tự điền confirmed_at: căn chưa xác nhận còn trống thì không được tự lên web (tránh おとり広告)
@@ -281,13 +288,14 @@ server.registerTool("list_card_templates", { title: "Mẫu ảnh thẻ", descrip
 server.registerTool("render_card", {
   title: "Xuất ảnh thẻ PNG",
   description: "Tạo ảnh thẻ PNG cho một căn (tự lấy ảnh, sơ đồ 間取り, giá, 礼敷, điểm nổi bật, QR Messenger). template: id mẫu hoặc 'all'. Trả về đường dẫn file trên máy. include_image=true để xem ảnh ngay.",
-  inputSchema: { property_id: z.string(), template: z.string().optional(), out_dir: z.string().optional(), include_image: z.boolean().optional() },
-}, async ({ property_id, template = "noir", out_dir, include_image }) => {
+  inputSchema: { property_id: z.string(), template: z.string().optional(), out_dir: z.string().optional(), include_image: z.boolean().optional(),
+    lang: z.enum(["vi", "en"]).optional().describe("en = bản tiếng Anh cho nhóm người nước ngoài (chữ sửa riêng lưu ở card_text._en, sửa bằng save_property card_text: {_en: {...}})") },
+}, async ({ property_id, template = "noir", out_dir, include_image, lang = "vi" }) => {
   const p = await one("properties", property_id);
   const ids = template === "all" ? CARD_TEMPLATES.map((t) => t.id) : [template];
   if (!ids.every((id) => CARD_TEMPLATES.some((t) => t.id === id))) throw new Error(`Mẫu không có. Chọn: ${CARD_TEMPLATES.map((t) => t.id).join(", ")}, all`);
   const out = [];
-  for (const id of ids) out.push(await renderCardPng(p, id, out_dir || OUT_DIR));
+  for (const id of ids) out.push(await renderCardPng(p, id, out_dir || OUT_DIR, lang));
   const content = [{ type: "text", text: JSON.stringify({ files: out.map((o) => ({ png: o.png, size: `${o.width}×${o.height}` })), warning: isStale(p) ? "Căn cần xác nhận lại trước khi đăng." : undefined }, null, 2) }];
   if (include_image) for (const o of out.slice(0, 3)) content.push({ type: "image", data: readFileSync(o.png).toString("base64"), mimeType: "image/png" });
   return { content };

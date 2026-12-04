@@ -32,25 +32,25 @@ export function qrSvg() {
   return (qrCache = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }));
 }
 
-export function cardHtmlPage(p, template) {
+export function cardHtmlPage(p, template, lang = "vi") {
   // Ảnh đã chọn trong BDS Tools (card_text._photos / _plan), giống tools/props.js cardMedia()
   const ct = p.card_text || {}, all = p.photos || [];
   const planPath = typeof ct._plan === "string" ? ct._plan : (p.plan_photo || "");
   const sel = Array.isArray(ct._photos) ? ct._photos.filter((x) => all.includes(x)) : all;
   const photos = sel.filter((x) => x !== planPath).map(photoUrl);
-  const body = renderCard(p, { template, photos, plan: planPath ? photoUrl(planPath) : "", qrSvg: qrSvg() });
+  const body = renderCard(p, { template, photos, plan: planPath ? photoUrl(planPath) : "", qrSvg: qrSvg(), lang });
   return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#fff}${CARD_CSS}</style></head><body>${body}</body></html>`;
 }
 
 // → { png, html, width, height }
-export function renderCardPng(p, template, outDir) {
+export function renderCardPng(p, template, outDir, lang = "vi") {
   const browser = findBrowser();
   if (!browser) throw new Error("Không tìm thấy Chrome hoặc Edge. Đặt biến môi trường BDS_CHROME = đường dẫn chrome.exe.");
   const sz = cardSize(template);
   mkdirSync(outDir, { recursive: true });
-  const base = `${String(p.title || "can-nha").replace(/[^\p{L}\p{N}-]+/gu, "-").slice(0, 60)}-${sz.id}`;
+  const base = `${String(p.title || "can-nha").replace(/[^\p{L}\p{N}-]+/gu, "-").slice(0, 60)}-${sz.id}${lang === "en" ? "-en" : ""}`;
   const html = join(outDir, base + ".html"), png = join(outDir, base + ".png");
-  writeFileSync(html, cardHtmlPage(p, sz.id), "utf8");
+  writeFileSync(html, cardHtmlPage(p, sz.id, lang), "utf8");
   const profile = join(tmpdir(), "bds-mcp-chrome");
   const args = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${profile}`,
     "--force-device-scale-factor=1", `--window-size=${sz.w},${sz.h}`, "--virtual-time-budget=10000", `--screenshot=${png}`, pathToFileURL(html).href];

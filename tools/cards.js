@@ -24,15 +24,20 @@ export function logoSvg({ fg = "#f4efe6", accent = "#c9a96e", bg = "none", size 
     <path d="M31 57 L60 33 L89 57" fill="none" stroke="${accent}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
     <text x="60" y="86" text-anchor="middle" font-family="Cambria, Georgia, 'Noto Serif', serif" font-size="29" letter-spacing="1.5" fill="${fg}">JHS</text></svg>`;
 }
-const brand = (fg, accent, bg, size = 84) => `<div class="jc-brand">${logoSvg({ fg, accent, bg, size })}<div><b style="color:${fg}">JAPAN HOME SUPPORT</b><span style="color:${accent}">Thuê nhà · Nhà có sẵn đồ · Mua nhà</span></div></div>`;
+// Ngôn ngữ thẻ: "vi" (mặc định) hoặc "en" (đăng nhóm người nước ngoài). Đặt trong renderCard, đọc ở brand()/contact().
+let LANG = "vi";
+const T = (vi, en) => (LANG === "en" ? en : vi);
+const brand = (fg, accent, bg, size = 84) => `<div class="jc-brand">${logoSvg({ fg, accent, bg, size })}<div><b style="color:${fg}">JAPAN HOME SUPPORT</b><span style="color:${accent}">${T("Thuê nhà · Nhà có sẵn đồ · Mua nhà", "Rentals · Furnished homes · Buying")}</span></div></div>`;
 
 /* ─── Dữ liệu hiển thị chung ───
    Mỗi chữ trên thẻ có khoá (data-f) để sửa trực tiếp. p.card_text = { khoá: chữ đã sửa }; chuỗi rỗng = ẩn dòng đó.
-   Thông tin pháp lý và liên hệ không sửa được (bắt buộc khi quảng cáo). */
+   Thông tin pháp lý và liên hệ không sửa được (bắt buộc khi quảng cáo).
+   Bản tiếng Anh (lang "en"): chữ mặc định tiếng Anh, chữ sửa riêng lấy từ p.card_text._en (khoá giống bản Việt). */
 export const CARD_FIELDS = { area: "Khu vực (chữ to)", stjp: "Ga / địa chỉ", layout: "Loại phòng", size: "Diện tích", price: "Giá", priceSub: "Dòng dưới giá", rs: "礼敷", ic: "Chi phí vào nhà", flag: "Nhãn nổi bật", chip: "Nhãn phụ (mẫu Sơ đồ)" };
 export const MAX_BULLETS = 6;
 // → { def: chữ mặc định, val: chữ đang hiển thị (đã áp chữ sửa) }; bullets: b0..b5
-export function cardFacts(p) {
+export function cardFacts(p, lang = "vi") {
+  if (lang === "en") return cardFactsEn(p);
   const buy = p.kind === "buy";
   const zero = !!p.zero_initial;
   const st = (p.station || "").replace(/駅$/, "");
@@ -65,10 +70,43 @@ export function cardFacts(p) {
   for (const k of Object.keys(def)) val[k] = typeof ov[k] === "string" ? ov[k] : def[k];
   return { def, val, buy, legal: `${SHOW_LEGAL ? LEGAL + " ｜ " : ""}情報確認日 ${fmtDate(p.confirmed_at || today())} ｜ Giá tham khảo, căn có thể đã có người đặt.` };
 }
+const yenK = (n) => "¥" + yenN(n);
+function cardFactsEn(p) {
+  const buy = p.kind === "buy", zero = !!p.zero_initial;
+  const st = (p.station || "").replace(/駅$/, ""), roma = stationRoma(p);
+  const ic = initialCost(p);
+  const rei = zero ? 0 : (p.rei ?? 0), shiki = zero ? 0 : (p.shiki ?? 0);
+  const stEn = roma && roma !== st ? roma.charAt(0) + roma.slice(1).toLowerCase() : st;
+  const bullets = [
+    p.walk_min && st ? `${p.walk_min} min walk to ${stEn} Sta.` : "",
+    buy ? "" : (rei === 0 && shiki === 0 ? "No deposit · no key money" : `Key money ${rei} · deposit ${shiki} month(s)`),
+    p.furnished ? "Fully furnished" : "",
+    p.foreigner_ok ? "Foreigners welcome" : "",
+    p.pet_ok ? "Pets OK" : "",
+    p.built_year ? `Built ${p.built_year}` : "",
+  ].filter(Boolean).slice(0, MAX_BULLETS);
+  const def = {
+    area: stationRoma(p) || (p.address || "").slice(0, 14) || "TOKYO",
+    stjp: st ? `${st}駅${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : (p.address || ""),
+    layout: p.layout || "",
+    size: p.size_m2 ? `${p.size_m2}㎡` : "",
+    price: buy ? `¥${Math.round((p.price || 0) / 10000).toLocaleString("en-US")}万` : yenK(p.rent),
+    priceSub: buy ? "Sale price" : `/ month${+p.kanri ? ` + fee ${yenK(p.kanri)}` : ""}`,
+    rs: buy ? "" : `礼${rei}　敷${shiki}`,
+    ic: buy ? "" : `Move-in cost (one-time) ≈ ${yenK(Math.round(ic.total / 1000) * 1000)}`,
+    flag: zero ? "¥0 move-in" : p.furnished ? "Furnished" : p.pet_ok ? "Pets OK" : "",
+    chip: "English support",
+  };
+  for (let i = 0; i < MAX_BULLETS; i++) def["b" + i] = bullets[i] || "";
+  const ov = p.card_text && typeof p.card_text._en === "object" && p.card_text._en ? p.card_text._en : {};
+  const val = {};
+  for (const k of Object.keys(def)) val[k] = typeof ov[k] === "string" ? ov[k] : def[k];
+  return { def, val, buy, legal: `${SHOW_LEGAL ? LEGAL + " ｜ " : ""}情報確認日 ${fmtDate(p.confirmed_at || today())} ｜ Prices for reference; the unit may already be taken.` };
+}
 const img = (url, cls = "") => (url ? `<img class="${cls}" src="${e(url)}" alt="" crossorigin="anonymous">` : `<div class="jc-noimg ${cls}"></div>`);
 const contact = (qrSvg, dark) => `<div class="jc-contact">
     ${qrSvg ? `<div class="jc-qr${dark ? " dark" : ""}">${qrSvg}</div>` : ""}
-    <div><b>☎ ${e(AGENT.phone)}</b><span>Messenger: ${e(AGENT.messenger)}</span><span>${e(AGENT.web)} · Tư vấn tiếng Việt · 日本語 · English</span></div></div>`;
+    <div><b>☎ ${e(AGENT.phone)}</b><span>Messenger: ${e(AGENT.messenger)}</span><span>${e(AGENT.web)} · ${T("Tư vấn tiếng Việt · 日本語 · English", "English · 日本語 · Tiếng Việt")}</span></div></div>`;
 // Dải ảnh nhỏ (2–4 ảnh) khi căn có nhiều ảnh
 const strip = (list, plan = "") => (list.length >= 2 ? `<div class="jc-strip" style="--n:${list.length}">${list.map((u) => `<div${u === plan ? ' class="is-plan"' : ""}>${img(u)}</div>`).join("")}</div>` : "");
 
@@ -120,7 +158,7 @@ function makeT(F) {
         <div class="jc-planbox">${x("b", "flag", "jc-flag")}${plan ? img(plan) : img(ph[0])}${plan ? "" : `<span>Bấm "Là sơ đồ" trên ảnh 間取り để hiện ở đây</span>`}</div>
         <div class="jc-lower${gal.length ? "" : " solo"}">
           <div>${bl("✓", 4)}
-            <div class="jc-chips"><b class="jc-price">${x("span", "price")}${F.buy ? "" : "<small>/tháng</small>"}</b></div>
+            <div class="jc-chips"><b class="jc-price">${x("span", "price")}${F.buy ? "" : `<small>${T("/tháng", "/mo")}</small>`}</b></div>
             ${x("p", "priceSub", "jc-psub")}
             ${x("p", "ic", "jc-ic")}
             ${x("b", "chip", "jc-chip")}
@@ -170,9 +208,12 @@ function makeT(F) {
 }
 
 /* p: căn nhà (có thể có p.card_text); photos: URL ảnh (không gồm sơ đồ, theo thứ tự, ảnh đầu = ảnh bìa); plan: URL sơ đồ; qrSvg: SVG mã QR */
-export function renderCard(p, { template = "noir", photos = [], plan = "", qrSvg = "" } = {}) {
+export function renderCard(p, { template = "noir", photos = [], plan = "", qrSvg = "", lang = "vi" } = {}) {
   const t = CARD_TEMPLATES.some((x) => x.id === template) ? template : "noir";
-  const { h, c } = makeT(cardFacts(p))[t]([...photos], plan, qrSvg);
+  LANG = lang === "en" ? "en" : "vi";
+  let out;
+  try { out = makeT(cardFacts(p, LANG))[t]([...photos], plan, qrSvg); } finally { LANG = "vi"; }
+  const { h, c } = out;
   return `<div class="jc jc-${t}${c ? " " + c : ""}" style="width:${cardSize(t).w}px;height:${cardSize(t).h}px">${h}</div>`;
 }
 
