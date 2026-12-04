@@ -132,11 +132,14 @@ Ghi file `BDS/ket-qua-tim-nha/YYYY-MM-DD-<tên-khach-viet-tat>.md` gồm, theo �
 7. **Việc Long cần làm**: gọi 管理会社 xác nhận còn trống các căn Top; hỏi AD các căn "AD ?"; tin nhắn mẫu tiếng Nhật (`property_message` type `ja` nếu đã lưu căn).
 8. **Bản gửi khách** (ngôn ngữ của khách: Việt / English / 日本語): 3–5 căn tốt nhất, chỉ có thông tin khách cần (giá, **chi phí vào nhà từng khoản + tổng**, ga, sơ đồ, điểm hợp, link bản đồ), **không có AD, không có ghi chú nội bộ**, cuối bản ghi "Giá và tình trạng có thể thay đổi, mình sẽ xác nhận còn trống trước khi hẹn xem." (bản tiếng Anh: "Prices and availability may change; I'll confirm before we schedule a viewing.").
 
-Trả lời Long trong chat: đường dẫn file + bảng **Top 5 (AD · Đầu vào · Tổng/tháng · Căn · Ga)** + dòng link danh sách lọc sẵn + câu hỏi "Lưu căn nào vào BDS Tools và tạo trang đề xuất cho khách?".
+Trả lời Long trong chat: đường dẫn file + bảng **Top 5 (AD · Đầu vào · Tổng/tháng · Căn · Ga · Link)** + dòng link danh sách lọc sẵn + câu hỏi "Lưu căn nào vào BDS Tools và tạo trang đề xuất cho khách?".
+
+**Luôn gửi link từng căn ngay trong chat** (Long muốn bấm vào xem luôn, không phải mở file): cột Link trong bảng ghi `[Tin](link chi tiết gốc) · [Bản đồ](link Google Maps)`; căn có trên nhiều trang thì ghi đủ (VD `[ATBB](…) · [ITANDI](…)`). Link ATBB dạng `https://atbb-r.athome.jp/bukken/<toà>/<phòng>/readonly`, ITANDI dạng `https://itandibb.com/rent_rooms/<id>` (cần Long đang đăng nhập mới mở được). Không rút gọn link, không để "xem trong file".
 
 ## 6. Sau khi Long chọn (chỉ khi Long đồng ý)
 
 Với MCP `bds-tools`:
 - `save_property` cho từng căn được chọn: điền đủ giá, ga, sơ đồ, `source_url` (link gốc), `source_title` (tiêu đề trang tin), `notes` ghi AD + 管理会社 (nội bộ). **Không bật `web_published`** nếu Long chưa nói.
-- `create_proposal` cho khách với các căn đó → đưa link đề xuất cho Long gửi khách.
+- `create_proposal` cho khách với các căn đó → đưa link đề xuất cho Long gửi khách. `create_proposal` tự chuyển khách sang "Đã gửi nhà": nếu Long chưa gửi link thì `save_client` đưa stage về như cũ.
+- Báo lại trong chat: link trang đề xuất + **danh sách link gốc từng căn đã lưu** (`[Tin](source_url) · [Bản đồ](…)`), để Long mở kiểm tra trước khi gửi khách.
 - Ghi chú vào khách (`save_client`, trường notes): ngày tìm, số căn đã gửi.
