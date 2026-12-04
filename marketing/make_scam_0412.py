@@ -71,7 +71,7 @@ def t7():
     d.ellipse([cx - 150, cy - 150, cx + 150, cy + 150], outline=CHAMPAGNE, width=5)
     d.line([(cx - 70, cy - 30), (cx, cy - 90), (cx + 70, cy - 30)], fill=CHAMPAGNE, width=6)
     draw_mixed(d, cx, cy - 20, "JHS", F(SERIF, 84), F(JP_SERIF, 80), IVORY, center=True)
-    y = text_block(d, 860, "Thấy tin cho thuê đáng ngờ? Gửi link, mình kiểm tra giúp miễn phí.", 62, IVORY, font=SERIF, jp=JP_SERIF, gap=1.18)
+    y = text_block(d, 860, "Đang tìm nhà? Nhắn khu vực + ngân sách, mình gửi căn phù hợp.", 62, IVORY, font=SERIF, jp=JP_SERIF, gap=1.18)
     y = text_block(d, y + 40, "Inbox Japan Home Support", 48, CHAMPAGNE_LIGHT, font=SANS_B)
     y = text_block(d, y + 6, "Zalo 070-9079-3076 · baryuu.com", 44, MUTED, font=SANS)
     text_block(d, y + 6, "Tiếng Việt · 日本語 · English", 40, MUTED, font=SANS)
@@ -117,7 +117,7 @@ def page_image():
     y += 10
     d.line([(x0, y), (right, y)], fill=CHAMPAGNE + (90,), width=2)
     y += 30
-    for line in wrap(d, "Thấy tin cho thuê đáng ngờ? Gửi link cho mình, mình kiểm tra giúp miễn phí.", F(SANS, 38), None, right - x0):
+    for line in wrap(d, "Đang tìm nhà? Nhắn mình khu vực + ngân sách, mình gửi căn phù hợp kèm chi phí từng khoản.", F(SANS, 38), None, right - x0):
         draw_mixed(d, x0, y, line, F(SANS, 38), F(JP_SANS, 36), CHAMPAGNE_LIGHT); y += 50
     draw_mixed(d, x0, h - 110, "Zalo 070-9079-3076 · baryuu.com", F(SANS, 34), F(JP_SANS, 32), MUTED)
     return img

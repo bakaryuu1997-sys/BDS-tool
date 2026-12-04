@@ -1,6 +1,6 @@
 # Bài hôm nay · 04/12/2026 · "5 dấu hiệu lừa đảo thuê nhà dịp cuối năm"
 
-Khác bài hôm qua (chi phí ban đầu). Đề tài theo mùa (tháng 10–12: cảnh giác lừa đảo), dễ được chia sẻ, tạo lòng tin.
+Khác bài hôm qua (chi phí ban đầu). Đề tài theo mùa (tháng 10–12: cảnh giác lừa đảo), dễ được chia sẻ, tạo lòng tin. (Không nhận "kiểm tra tin giúp miễn phí" — Long không có thời gian; CTA là gửi căn theo khu vực + ngân sách.)
 Ảnh: `marketing/fb-post-2026-12-04.png` (1080×1350). Video TikTok: kịch bản `marketing/tiktok/scam-01-loi-doc.txt` + khung `scam-01.png … scam-07.png`.
 
 ## Page Japan Home Support — lên lịch 20:00 (giờ người Việt ở Nhật lướt nhiều)
@@ -25,7 +25,7 @@ Trước khi chuyển bất kỳ đồng nào, nhớ 5 dấu hiệu này:
 💬 Bạn từng gặp chiêu nào khác? Comment để mọi người cùng tránh nhé.
 🔁 Chia sẻ cho bạn bè đang tìm nhà, có khi giúp được một người không mất tiền oan 🙏
 
-🔎 Thấy tin cho thuê nào đáng ngờ? Gửi link cho mình, mình kiểm tra giúp miễn phí.
+🏠 Đang tìm nhà? Nhắn mình khu vực + ngân sách, mình gửi căn phù hợp kèm chi phí vào nhà từng khoản.
 📩 Inbox trực tiếp cho mình (tiếng Việt · 日本語 · English)
 💬 Messenger: m.me/japanhomesupport.jp · Zalo: +81 70-9079-3076
 🌐 https://baryuu.com/?src=fb
@@ -38,6 +38,6 @@ Trước khi chuyển bất kỳ đồng nào, nhớ 5 dấu hiệu này:
 
 ```
 ⚠️ Cuối năm là mùa chuyển nhà, cũng là mùa lừa đảo thuê nhà. Nhớ 5 dấu hiệu này trước khi chuyển bất kỳ đồng nào!
-Thấy tin cho thuê đáng ngờ? Gửi link cho Japan Home Support, mình kiểm tra giúp miễn phí 🙏
+Đang tìm nhà? Nhắn Japan Home Support khu vực + ngân sách, mình gửi căn phù hợp kèm chi phí vào nhà từng khoản 🏠
 #thuenhanhat #nguoivietonhat #luadaothuenha #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat
 ```
