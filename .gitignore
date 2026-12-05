@@ -22,3 +22,7 @@ __pycache__/
 
 # Ảnh cá nhân của Long (avatar) — không đưa lên GitHub
 marketing/avatar/
+
+# Nhạc nền tạo lại bằng gen_nhac_nen.py; khung PNG video chữ tạo lại bằng make_tiktok_kienthuc.py
+marketing/tiktok/nhac/
+marketing/tiktok/kt-*.png

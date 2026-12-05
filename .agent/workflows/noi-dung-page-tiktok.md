@@ -50,5 +50,15 @@ description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài 
 - Dọn bản nháp: `delete_to_trash` các mục nháp trong Thư viện (SnapDoc hỏi Long Yes/No từng mục) + chuyển thư mục `_nhap` vào Thùng rác Windows. Không xoá vĩnh viễn.
 - Không có MCP: CLI `"%LOCALAPPDATA%\SnapDoc\snapdoc.exe" studio build <kịch-bản.txt> --out <thư mục> --log <file>`.
 
+## 5b. Nhạc nền (luôn có — Long yêu cầu 05/12)
+- **Mọi video TikTok đều có nhạc nền**, mức **−18 đến −20 dB** (mặc định −19 dB: chuẩn hoá −14 LUFS rồi giảm 19 dB, đo ra ≈ −33 LUFS) để không lấn giọng / dễ nghe.
+- Nhạc tự soạn, không bản quyền: `python marketing/gen_nhac_nen.py` → `marketing/tiktok/nhac/nhac-1..3.wav`. Đổi bài giữa các video (`"music": 1|2|3`). Không tải nhạc trên mạng.
+- Video có giọng SnapDoc: trộn nhạc dưới giọng (amix, nhạc −19 dB). Video chữ không giọng: `python marketing/make_tiktok_kienthuc.py tiktok/<file>.json` (khung kem · lục bảo, 2–3 ý/khung, nhạc sẵn).
+
+## 5c. Đăng / hẹn giờ TikTok Studio (Long cho phép tự bấm 05/12)
+- Tải file qua ô `input[type=file]` (ref ẩn) → **bấm thật vào ô mô tả, Ctrl+A, Delete** rồi mới dán (dán bằng JS khi chưa bấm thật sẽ làm mất / lặp dòng đầu) → chọn 投稿予約する, ngày `button.DatePicker__day`, giờ `button.TimePicker__item` → bấm nút 投稿予約する. Script: scratchpad `tt-cap-sched.js`.
+- Hẹn tối đa ~10 ngày tới. Khung giờ: 12:00 và 20:00. Danh sách 投稿 cuộn ảo: cuộn hết mới đếm đủ.
+- Sửa mô tả bài đã đăng: chỉ 1 lần/ngày, trong 7 ngày đầu.
+
 ## 6. Báo Long
 Đường dẫn ảnh + video, caption TikTok (copy được), giờ hẹn bài Page, cảnh nào còn cảnh báo phát âm. Commit `marketing/` (không commit `_nhap/`).
