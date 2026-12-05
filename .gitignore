@@ -19,3 +19,6 @@ bao-cao/
 .DS_Store
 Thumbs.db
 __pycache__/
+
+# Ảnh cá nhân của Long (avatar) — không đưa lên GitHub
+marketing/avatar/
