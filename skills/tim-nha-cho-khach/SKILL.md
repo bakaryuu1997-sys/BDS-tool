@@ -56,6 +56,11 @@ Ngân sách so sánh = 賃料 + 管理費/共益費. Chấp nhận vượt tối
 Cách dùng mỗi trang: dùng **ô tìm kiếm và bộ lọc của chính trang đó** (đừng tự đoán tham số URL):
 khu vực / tuyến / ga → 賃料上限 (bật "管理費・共益費込み") → 間取り → 駅徒歩 → 専有面積 → **外国人可 / 外国籍可** → các mục ペット / 家具家電付き / 敷金礼金なし nếu khách cần → sắp xếp "新着順".
 
+**Luôn lọc căn có AD ngay từ đầu (Long yêu cầu 05/12):** ATBB tích **広告料付き物件のみ** (+ 募集中ステータスのみ), ITANDI tích **広告費あり**. Căn không AD không đưa vào Top; REINS không hiện AD → chỉ làm dự phòng. Trong các căn có AD, ưu tiên đầu vào thấp (敷0・礼0).
+
+**ATBB thao tác nhanh** (thử 05/12): 所在地 chỉ chọn được **3 khu / lượt** (選択1–3) → chia lượt; 沿線 thì chọn tuyến rồi chọn nhiều ga trong 1 lượt. Mục ペット相談 nằm ở tab **こだわり条件** của "すべての絞り込み条件を表示". Lọc 駅徒歩 sẽ giấu căn xa ga nhưng có AD tốt (VD メゾン赤井 鳩ヶ谷 24 phút) → nếu khách đi xe đạp được, chọn 指定なし. Bấm tên toà phải là **click thật** (JS click bị chặn mở tab).
+**Kiểm tra sơ đồ** khi khách quan tâm lối vào: ảnh 間取り là ảnh đầu tiên trên ITANDI; trên ATBB mở thẳng URL ảnh `img4.athome.jp/image_files/path/...` để xem to. Loại căn mở cửa vào thẳng bếp / LDK nếu khách không thích.
+
 **Bắt buộc lưu link:**
 - **Link trang kết quả đã lọc cho TỪNG khu vực khách chấp nhận, trên TỪNG trang** (khách chọn 3 vùng × 2 trang = 6 link): copy URL sau khi bấm tìm. Khu vực nhiều quận/thành phố cùng tỉnh thì chọn gộp trong 1 lần lọc nếu trang cho phép. Trang B2B nào URL không giữ bộ lọc thì ghi lại các bộ lọc đã chọn (VD: "ATBB · 東京都豊島区 · 〜7万 · 1K〜1DK · 徒歩10分 · 外国籍可").
 - **Link chi tiết từng căn.**
