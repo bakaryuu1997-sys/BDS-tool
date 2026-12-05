@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <!-- Avatar minh hoạ Japan Home Support: nhân vật vẽ phẳng, bảng màu kem · lục bảo · vàng -->
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="62%">
+      <stop offset="0" stop-color="#fcf9f2"/><stop offset="1" stop-color="#e8e0ce"/>
+    </radialGradient>
+    <linearGradient id="suit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b3548"/><stop offset="1" stop-color="#1f2737"/>
+    </linearGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2e2b33"/><stop offset="1" stop-color="#1b1a1f"/>
+    </linearGradient>
+    <clipPath id="circle"><circle cx="500" cy="500" r="485"/></clipPath>
+  </defs>
+  <rect width="1000" height="1000" fill="url(#bg)"/>
+  <g clip-path="url(#circle)">
+    <!-- nền tròn bạc hà + bóng ngôi nhà -->
+    <circle cx="500" cy="450" r="310" fill="#d7e5db"/>
+    <g fill="#c3d8ca" transform="translate(28 18) scale(.92)" transform-origin="740 350">
+      <path d="M640 330 L740 250 L840 330 Z"/>
+      <rect x="660" y="328" width="160" height="130"/>
+      <rect x="805" y="262" width="20" height="45"/>
+      <rect x="725" y="388" width="30" height="70" fill="#d7e5db"/>
+    </g>
+    <!-- vai + áo vest -->
+    <path d="M150 1000 C160 820 290 748 420 728 L580 728 C710 748 840 820 850 1000 Z" fill="url(#suit)"/>
+    <!-- cổ -->
+    <path d="M452 600 L548 600 L552 735 Q500 765 448 735 Z" fill="#ddb394"/>
+    <!-- sơ mi -->
+    <path d="M428 724 L572 724 L500 905 Z" fill="#fbfaf6"/>
+    <path d="M440 712 L500 760 L470 800 L418 740 Z" fill="#eeeee9"/>
+    <path d="M560 712 L500 760 L530 800 L582 740 Z" fill="#eeeee9"/>
+    <!-- cà vạt lục bảo, sọc vàng -->
+    <path d="M484 758 L516 758 L524 790 L476 790 Z" fill="#10463a"/>
+    <path d="M478 790 L522 790 L540 925 L500 960 L460 925 Z" fill="#1c6050"/>
+    <g stroke="#cfae72" stroke-width="5" stroke-linecap="round" opacity=".9">
+      <line x1="472" y1="830" x2="526" y2="808"/><line x1="466" y1="875" x2="532" y2="848"/><line x1="462" y1="918" x2="536" y2="890"/>
+    </g>
+    <!-- ve áo -->
+    <path d="M420 728 L500 905 L470 960 L338 780 Z" fill="#192030"/>
+    <path d="M580 728 L500 905 L530 960 L662 780 Z" fill="#192030"/>
+    <!-- huy hiệu nhà trên ngực -->
+    <circle cx="660" cy="850" r="30" fill="#b08a4c"/>
+    <path d="M644 852 L660 838 L676 852" fill="none" stroke="#fbf5e8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="649" y="851" width="22" height="14" fill="#fbf5e8"/>
+    <!-- tai -->
+    <ellipse cx="358" cy="488" rx="26" ry="40" fill="#e3bb9c"/>
+    <ellipse cx="642" cy="488" rx="26" ry="40" fill="#e3bb9c"/>
+    <!-- mặt -->
+    <path d="M362 430 C362 318 638 318 638 430 L638 505 C638 600 575 650 500 650 C425 650 362 600 362 505 Z" fill="#f1ceb2"/>
+    <!-- tóc ngắn rẽ ngôi lệch, vuốt sang phải -->
+    <path d="M352 482 C334 340 400 262 502 258 C612 254 670 326 650 480 C642 440 634 410 622 395 C590 402 540 398 492 382 C450 368 425 350 410 336 C398 372 378 420 352 482 Z" fill="url(#hair)"/>
+    <path d="M410 336 C440 300 500 292 560 312" fill="none" stroke="#4a4652" stroke-width="7" stroke-linecap="round" opacity=".7"/>
+    <!-- lông mày -->
+    <path d="M405 445 Q440 428 474 440" fill="none" stroke="#2a272e" stroke-width="12" stroke-linecap="round"/>
+    <path d="M526 440 Q560 428 595 445" fill="none" stroke="#2a272e" stroke-width="12" stroke-linecap="round"/>
+    <!-- mắt -->
+    <ellipse cx="440" cy="487" rx="15" ry="17" fill="#2b2629"/>
+    <ellipse cx="560" cy="487" rx="15" ry="17" fill="#2b2629"/>
+    <circle cx="445" cy="481" r="5" fill="#fff"/><circle cx="565" cy="481" r="5" fill="#fff"/>
+    <!-- má hồng -->
+    <ellipse cx="415" cy="545" rx="30" ry="14" fill="#f2a38c" opacity=".35"/>
+    <ellipse cx="585" cy="545" rx="30" ry="14" fill="#f2a38c" opacity=".35"/>
+    <!-- mũi + nụ cười -->
+    <path d="M500 500 Q490 538 506 548" fill="none" stroke="#d29f80" stroke-width="7" stroke-linecap="round"/>
+    <path d="M455 580 Q500 615 545 580" fill="none" stroke="#a65f52" stroke-width="9" stroke-linecap="round"/>
+  </g>
+  <!-- viền vàng đôi -->
+  <circle cx="500" cy="500" r="485" fill="none" stroke="#b08a4c" stroke-width="7"/>
+  <circle cx="500" cy="500" r="472" fill="none" stroke="#b08a4c" stroke-opacity=".5" stroke-width="2"/>
+</svg>
