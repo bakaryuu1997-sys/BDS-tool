@@ -207,6 +207,7 @@
           <label for="pf-prop">Chọn căn</label>
           <select id="pf-prop"></select>
           <p class="pf-stale" id="pf-stale" role="status" hidden></p>
+          <p class="pf-stale" id="pf-noad" role="status" hidden></p>
         </div>
         <div id="pf-free-box" hidden>
           <div class="idea-row">
@@ -222,6 +223,11 @@
         <div id="post-card-box" hidden>
           <p class="muted">Ảnh để đăng kèm (Facebook, Instagram, Threads, Zalo). Chọn mẫu:</p>
           <div class="chips tpl-chips" id="post-card-tpls" role="group" aria-label="Mẫu ảnh thẻ"></div>
+          <div class="chips content-lang" id="post-card-lang" role="group" aria-label="Ngôn ngữ ảnh thẻ">
+            <span class="muted">Ngôn ngữ thẻ:</span>
+            <button type="button" data-clang="vi" aria-pressed="true">Tiếng Việt</button>
+            <button type="button" data-clang="en" aria-pressed="false">English</button>
+          </div>
           <p class="muted card-hint">Bấm vào chữ trên ảnh để sửa (giá, khu vực, các dòng…). Ảnh tự chia bố cục theo số ảnh (tối đa 6); ảnh đầu là ảnh bìa, đổi thứ tự bằng nút ◀ ở danh sách ảnh.</p>
           <div class="card-frame"><div class="jc-box" id="post-card"></div></div>
           <details class="ct-panel cp-panel" id="post-card-photos"></details>
@@ -279,7 +285,13 @@
     <section class="view" data-view="cards" hidden>
       <div class="view-head">
         <div><h2>Ảnh thẻ</h2><p class="muted">6 mẫu có logo Japan Home Support. Chọn căn, chọn mẫu, bấm vào chữ trên ảnh để sửa, rồi lưu ảnh để đăng.</p></div>
-        <div class="cg-pick"><label for="cg-prop">Căn</label><select id="cg-prop"></select></div>
+        <div class="row-actions">
+          <div class="chips content-lang" id="cg-lang" role="group" aria-label="Ngôn ngữ ảnh thẻ">
+            <button type="button" data-clang="vi" aria-pressed="true">Tiếng Việt</button>
+            <button type="button" data-clang="en" aria-pressed="false">English</button>
+          </div>
+          <div class="cg-pick"><label for="cg-prop">Căn</label><select id="cg-prop"></select></div>
+        </div>
       </div>
       <p class="cg-note" id="cg-note">Đang xem bằng <b>căn mẫu</b>. Thêm căn ở tab Nhà (dán link hoặc text tin), ảnh thẻ sẽ tự lấy ảnh, sơ đồ và giá của căn đó.</p>
       <ul class="cg-grid" id="cg-grid"></ul>
@@ -508,19 +520,23 @@
       <div class="f"><label for="p-kind">Loại</label><select id="p-kind" name="kind"><option value="rent">Thuê</option><option value="leo">Nhà Leo (có đồ)</option><option value="buy">Bán</option><option value="stay">Homestay</option></select></div>
       <div class="f"><label for="p-layout">Sơ đồ 間取り</label><input id="p-layout" name="layout" placeholder="1K, 1LDK…"></div>
       <div class="f"><label for="p-station">Ga gần nhất</label><input id="p-station" name="station" placeholder="池袋駅"></div>
+      <div class="f"><label for="p-station-roma">Tên ga Latinh (ảnh thẻ)</label><input id="p-station-roma" name="station_roma" placeholder="VD: SHIN-TOKOROZAWA"></div>
       <div class="f"><label for="p-walk">Phút đi bộ</label><input id="p-walk" name="walk_min" type="number" min="0" max="120" inputmode="numeric"></div>
       <div class="f wide"><label for="p-address">Địa chỉ</label><input id="p-address" name="address"></div>
       <div class="f"><label for="p-rent">Tiền nhà (円/tháng)</label><input id="p-rent" name="rent" type="number" min="0" step="1000" inputmode="numeric"></div>
       <div class="f"><label for="p-kanri">Phí quản lý (円)</label><input id="p-kanri" name="kanri" type="number" min="0" step="500" inputmode="numeric"></div>
+      <div class="f"><label for="p-monthly-extra">Phí cố định/tháng (円, VD 24hサポート)</label><input id="p-monthly-extra" name="monthly_extra" type="number" min="0" step="100" inputmode="numeric" placeholder="0"></div>
       <div class="f"><label for="p-shiki">敷金 (tháng)</label><input id="p-shiki" name="shiki" type="number" min="0" max="6" step="0.5" inputmode="decimal"></div>
       <div class="f"><label for="p-rei">礼金 (tháng)</label><input id="p-rei" name="rei" type="number" min="0" max="6" step="0.5" inputmode="decimal"></div>
+      <div class="f"><label for="p-broker-rate">Phí môi giới (hệ số)</label><input id="p-broker-rate" name="broker_fee_rate" type="number" min="0" max="2" step="0.05" inputmode="decimal" placeholder="1.1 (0.55 = giảm 50%, 0 = miễn)"></div>
       <div class="f"><label for="p-size">Diện tích (㎡)</label><input id="p-size" name="size_m2" type="number" min="0" step="0.01" inputmode="decimal"></div>
       <div class="f"><label for="p-built">Năm xây</label><input id="p-built" name="built_year" type="number" min="1950" max="2100" inputmode="numeric"></div>
       <div class="f"><label for="p-floor">Tầng</label><input id="p-floor" name="floor" placeholder="3F/10F"></div>
       <div class="f"><label for="p-price">Giá bán (円, nếu là căn bán)</label><input id="p-price" name="price" type="number" min="0" step="10000" inputmode="numeric"></div>
       <div class="f wide checks">
         <label><input type="checkbox" name="foreigner_ok"> Nhận người nước ngoài</label>
-        <label><input type="checkbox" name="zero_initial"> 0 円 đầu vào</label>
+        <label><input type="checkbox" name="zero_initial"> 0 円 đầu vào (0 cọc, 0 lễ)</label>
+        <label title="Gói 初期費用定額0円 của chủ nhà (đã gồm tháng đầu, bảo lãnh đầu, đổi khoá…)"><input type="checkbox" name="landlord_zero_plan"> Gói 初期費用0円 của chủ nhà</label>
         <label><input type="checkbox" name="furnished"> Có sẵn đồ</label>
         <label><input type="checkbox" name="pet_ok"> Thú cưng OK</label>
         <label><input type="checkbox" name="available"> Còn trống</label>
@@ -575,6 +591,11 @@
         <div class="row-actions"><button class="btn btn-primary sm" type="button" id="content-copy">Copy</button></div>
         <p class="muted">Ảnh thẻ để đăng. Chọn mẫu (logo Japan Home Support, tự lấy ảnh + thông tin căn):</p>
         <div class="chips tpl-chips" id="card-tpls" role="group" aria-label="Mẫu ảnh thẻ"></div>
+        <div class="chips content-lang" id="card-lang" role="group" aria-label="Ngôn ngữ ảnh thẻ">
+          <span class="muted">Ngôn ngữ thẻ:</span>
+          <button type="button" data-clang="vi" aria-pressed="true">Tiếng Việt</button>
+          <button type="button" data-clang="en" aria-pressed="false">English</button>
+        </div>
         <p class="muted card-hint">Bấm vào chữ trên ảnh để sửa (giá, khu vực, các dòng…). Ảnh tự chia bố cục theo số ảnh (tối đa 6); ảnh đầu là ảnh bìa, đổi thứ tự bằng nút ◀ ở danh sách ảnh.</p>
         <div class="card-frame"><div class="jc-box" id="card"></div></div>
         <details class="ct-panel cp-panel" id="card-photos"></details>

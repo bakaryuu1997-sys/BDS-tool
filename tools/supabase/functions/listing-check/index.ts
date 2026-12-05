@@ -33,8 +33,9 @@ const buildingKey = (t: string) => t.replace(/【[^】]*】|\[[^\]]*\]/g, " ").t
 const OWNER_SITES = ["leopalace21.com"]; // trang do chính 管理会社 / chủ nhà đăng
 // Trang B2B phải đăng nhập (ATBB, ITANDI BB, REINS, いい生活スクエア): máy chủ mở không có phiên → trả trang đăng nhập / "ATBB賃貸",
 // tiêu đề không còn tên toà nhà nên trước đây bị đánh dấu nhầm "đã thuê" (04/12: 5 căn ATBB). Không tự kiểm tra các trang này.
-const LOGIN_SITES = ["itandibb.com", "athome.jp", "reins.jp", "es-square.net"];
-const loginSite = (url: string) => { try { const h = new URL(url).hostname.toLowerCase(); return LOGIN_SITES.some((x) => h === x || h.endsWith("." + x)); } catch { return false; } };
+const LOGIN_SITES = ["itandibb.com", "itandi.co.jp", "athome.jp", "reins.or.jp", "reins.jp", "es-square.net"];
+const hostMatch = (url: string, list: string[]) => { try { const h = new URL(url).hostname.toLowerCase(); return list.some((x) => h === x || h.endsWith("." + x)); } catch { return false; } };
+const loginSite = (url: string) => hostMatch(url, LOGIN_SITES);
 function safeUrl(raw: string): URL | null {
   try {
     const u = new URL(raw);
@@ -122,7 +123,7 @@ Deno.serve(async (req) => {
     if (r.gone) patch.available = false;
     // Trang của chính công ty quản lý (VD Leopalace) còn đăng = còn trống → gia hạn ngày xác nhận.
     // Trang môi giới khác (SUUMO…) còn đăng thì KHÔNG tính là xác nhận: vẫn phải hỏi 管理会社.
-    else if (OWNER_SITES.some((h) => new URL(p.source_url).hostname.endsWith(h))) patch.confirmed_at = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+    else if (hostMatch(p.source_url, OWNER_SITES)) patch.confirmed_at = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     await sb.from("properties").update(patch).eq("id", p.id);
     results.push({ id: p.id, title: p.title, gone: r.gone, note: r.note });
   }

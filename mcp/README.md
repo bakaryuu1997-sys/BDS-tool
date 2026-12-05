@@ -12,6 +12,7 @@ xem việc hôm nay, thêm và sửa căn hoặc khách, tạo bài đăng cho m
    npm install
    node install.mjs --key bds_xxxxxxxx
    ```
+   (Lưu ý: phải chạy `npm install` trước khi chạy `npm run build`, vì `esbuild` nằm trong `devDependencies`.)
 
    Lệnh trên lưu khoá vào `~/.bds-tools/config.json` và tự thêm server `bds-tools` vào các app sau (bỏ qua app chưa cài):
 

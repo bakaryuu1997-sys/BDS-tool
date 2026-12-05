@@ -421,7 +421,14 @@ function renderCost() {
 }
 // Từ form căn (tab Nhà) → đưa căn vào bảng so sánh chi phí. Căn mặc định chưa sửa thì thay thế, đủ 3 căn thì thay căn cuối.
 state.addToCost = (p) => {
-  const h = { ...COST_DEFAULT, name: p.title, rent: +p.rent || 0, kanri: +p.kanri || 0, shiki: +p.shiki || 0, rei: +p.rei || 0, chukai: p.zero_initial || isLeopalace(p) ? 0 : 1 };
+  const rate = isLeopalace(p) ? 0 : (p.broker_fee_rate == null || p.broker_fee_rate === "" ? 1.1 : Math.max(0, +p.broker_fee_rate));
+  const plan0 = !!p.landlord_zero_plan;
+  const h = {
+    ...COST_DEFAULT, name: p.title, rent: +p.rent || 0, kanri: (+p.kanri || 0) + (+p.monthly_extra || 0),
+    shiki: p.zero_initial || plan0 ? 0 : (+p.shiki || 0), rei: p.zero_initial || plan0 ? 0 : (+p.rei || 0),
+    chukai: Math.round((rate / 1.1) * 100) / 100,
+    ...(plan0 ? { hosho: 0, kasai: 0, kagi: 0 } : {}),
+  };
   const untouched = houses.length === 1 && houses[0].name === "Căn A" && houses[0].rent === COST_DEFAULT.rent;
   if (untouched) houses = [h];
   else if (houses.some((x) => x.name === h.name)) houses = houses.map((x) => (x.name === h.name ? h : x));
@@ -551,14 +558,23 @@ $("#theme-btn").addEventListener("click", () => {
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem("bds-theme", next); } catch {}
 });
-// Lối tắt từ biểu tượng app: ?go=add-url | ?go=cards
+// Lối tắt từ biểu tượng app: ?go=add-url | ?go=cards | ?go=prop&id=<uuid>
 function handleShortcut() {
-  const go = new URLSearchParams(location.search).get("go"); if (!go) return;
+  const qs = new URLSearchParams(location.search), go = qs.get("go"), pid = qs.get("id");
+  if (!go) return;
   history.replaceState(null, "", location.pathname);
   if (go === "cards") goTab("cards");
   if (go === "leads") goTab("leads");
   if (go === "groups") { goTab("posts"); setTimeout(() => $("#ch-verify-st")?.scrollIntoView({ block: "center" }), 600); }
   if (go === "add-url") { goTab("props"); $("#add-prop-url").click(); }
+  if (go === "prop" && pid) {
+    goTab("props");
+    const tryOpen = (tries = 0) => {
+      if (state.properties.some((p) => p.id === pid)) openProp(pid);
+      else if (tries < 20) setTimeout(() => tryOpen(tries + 1), 250);
+    };
+    tryOpen();
+  }
 }
 
 /* ═════════ Khởi động ═════════ */
@@ -620,8 +636,8 @@ if (location.hostname === "localhost" && location.search.includes("preview")) {
   const hAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
   setDemoLeads([
     { id: "l1", kind: "rent", status: "new", source: "post", name: "Nguyễn Văn Nam", profile_url: "https://www.facebook.com/groups/344464203335514/user/100012345678", post_url: "https://www.facebook.com/groups/344464203335514/posts/1111", group_name: "Thuê, Nhượng, Tìm nhà ở Ghép (Tokyo)", content: "Mình cần tìm phòng 1K khu Ikebukuro hoặc Itabashi, tầm 6 man đổ lại, vào đầu tháng 1. Visa kỹ sư. Ai có căn inbox mình với ạ.", area: "Ikebukuro / Itabashi", budget: "≤ 6 man", people: 1, move_in: "đầu tháng 1", need: "1K, kỹ sư, 1 người", posted_at: hAgo(3), found_at: hAgo(1) },
-    { id: "l2", kind: "share", status: "new", source: "comment", via: "own", name: "Trần Thị Hoa", profile_url: "https://www.facebook.com/profile.php?id=100099", post_url: "https://www.facebook.com/groups/354108433419823/posts/2222", comment_url: "https://www.facebook.com/groups/354108433419823/posts/2222?comment_id=3333", group_name: "Tokyo nhà ở ghép", content: "Em tìm chỗ ở ghép nữ khu Saitama, gần ga Warabi, khoảng 3 man ạ", area: "Warabi, Saitama", budget: "3 man", people: 1, posted_at: hAgo(20), found_at: hAgo(1) },
-    { id: "l3", kind: "stay", status: "messaged", source: "post", name: "Le Minh", profile_url: "https://www.facebook.com/le.minh.9", group_name: "Cộng Đồng Người Việt Tại Osaka", content: "Cần homestay 2 tuần ở Osaka từ 20/12, 2 người", area: "Osaka", people: 2, move_in: "20/12", posted_at: hAgo(50), found_at: hAgo(30) },
+    { id: "l2", kind: "rent", status: "new", source: "comment", via: "own", name: "Trần Thị Hoa", profile_url: "https://www.facebook.com/profile.php?id=100099", post_url: "https://www.facebook.com/groups/354108433419823/posts/2222", comment_url: "https://www.facebook.com/groups/354108433419823/posts/2222?comment_id=3333", group_name: "Nhà cho thuê Tokyo - Saitama", content: "Em tìm phòng 1K nhà Leo khu Saitama, gần ga Warabi, khoảng 5.5 man ạ", area: "Warabi, Saitama", budget: "5,5 man", people: 1, posted_at: hAgo(2), found_at: hAgo(1) },
+    { id: "l3", kind: "buy", status: "messaged", source: "post", name: "Le Minh", profile_url: "https://www.facebook.com/le.minh.9", group_name: "Cộng Đồng Người Việt Tại Osaka", content: "Mình có vĩnh trú rồi, cần mua nhà 3LDK khu Osaka tầm 3500 man", area: "Osaka", people: 2, move_in: "tháng 3", posted_at: hAgo(50), found_at: hAgo(30) },
   ].map((l) => ({ ...l, opener: openerFor(l) })));
   renderToday(); renderClients(); state.onClientsChanged?.();
   templates = DEFAULT_TEMPLATES.map(([lang, title, body], i) => ({ id: "p" + i, lang, title, body, sort: i })); renderTemplates();

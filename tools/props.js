@@ -1,6 +1,6 @@
 // Tab "Nhà": lưu căn, đọc text REINS/ATBB, tạo bài đăng (không dùng AI), ảnh thẻ,
 // ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
-import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, state, toast, copyText, downloadCsv } from "./core.js";
+import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv } from "./core.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias } from "./content.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 export { stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing };
@@ -28,7 +28,7 @@ export function matchScore(c, p) {
   if (!kindOk) return null;
   if (c.need === "leo") { if (p.furnished || p.kind === "leo") { score += 2; reasons.push("Có sẵn đồ"); } else { score -= 2; reasons.push("Không có đồ"); } }
   if (p.foreigner_ok === false) { score -= 5; reasons.push("Không nhận người nước ngoài"); }
-  const budget = budgetYen(c.budget), monthly = (+p.rent || 0) + (+p.kanri || 0);
+  const budget = budgetYen(c.budget), monthly = monthlyRent(p);
   if (c.need !== "buy" && budget && monthly) {
     if (monthly <= budget) { score += 3; reasons.push("Trong ngân sách"); }
     else if (monthly <= budget * 1.1) { score += 1; reasons.push("Hơi vượt ngân sách"); }
@@ -81,12 +81,12 @@ function renderSelBar() {
   $("#sel-pub").disabled = !toPub.length;
   $("#sel-hide").disabled = !ps.some((p) => p.web_published);
 }
-// Căn sẽ được đưa lên web: còn trống, chưa có trên web, không trùng (cùng link nguồn với căn đã có / đã chọn thì chỉ lấy 1)
+// Căn sẽ được đưa lên web: còn trống, có 広告転載可, chưa có trên web, không trùng (cùng link nguồn với căn đã có / đã chọn thì chỉ lấy 1)
 function webTargets(ps) {
   const onWeb = new Set(state.properties.filter((p) => p.web_published && p.source_url).map((p) => p.source_url));
   const out = [];
   for (const p of ps) {
-    if (!p.available || p.web_published) continue;
+    if (!p.available || !p.ad_allowed || p.web_published) continue;
     if (p.source_url && onWeb.has(p.source_url)) continue;
     if (p.source_url) onWeb.add(p.source_url);
     out.push(p);
@@ -96,22 +96,24 @@ function webTargets(ps) {
 async function bulkWeb(publish) {
   const ps = state.properties.filter((p) => selected.has(p.id));
   const targets = publish ? webTargets(ps) : ps.filter((p) => p.web_published);
-  if (!targets.length) return;
-  const noAd = targets.filter((p) => !p.ad_allowed).length;
-  if (publish && noAd && !confirm(`${noAd}/${targets.length} căn chưa tích 広告転載可 (管理会社 cho phép quảng cáo). Vẫn đưa tất cả lên web?`)) return;
+  const skippedNoAd = publish ? ps.filter((p) => p.available && !p.web_published && !p.ad_allowed).length : 0;
+  if (!targets.length) {
+    if (skippedNoAd) toast(`Không thể đưa lên web: ${skippedNoAd} căn chưa tích 広告転載可 (được phép quảng cáo).`);
+    return;
+  }
   const stale = publish ? targets.filter(isStale).length : 0;
   const patch = publish ? { web_published: true, web_optout: false } : { web_published: false, web_optout: true, web_auto: false };
   const { error } = await sb.from("properties").update(patch).in("id", targets.map((p) => p.id));
   if (error) { toast("Không lưu được: " + error.message); return; }
-  toast(publish ? `Đã đưa ${targets.length} căn lên baryuu.com.${stale ? ` ${stale} căn quá 7 ngày chưa xác nhận nên web chưa hiện, bấm "Vẫn còn trống" sau khi kiểm tra.` : ""}` : `Đã ẩn ${targets.length} căn khỏi web.`);
+  toast(publish ? `Đã đưa ${targets.length} căn lên baryuu.com.${skippedNoAd ? ` Bỏ qua ${skippedNoAd} căn chưa có 広告転載可.` : ""}${stale ? ` ${stale} căn quá 7 ngày chưa xác nhận nên web chưa hiện, bấm "Vẫn còn trống" sau khi kiểm tra.` : ""}` : `Đã ẩn ${targets.length} căn khỏi web.`);
   selected.clear(); selMode = false; await loadProps();
 }
 
-/* ─── Bộ lọc kiểu app tìm nhà: khu vực, giá, sơ đồ, đi bộ, tiện ích, sắp xếp ─── */
+const isB2bLoginUrl = (u) => /(itandibb\.com|itandi\.co\.jp|athome\.jp|reins\.or\.jp|reins\.jp|es-square\.net)/i.test(String(u || ""));
 const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", sort: "new", feats: new Set() };
 export const prefOf = (p) => (String(p.address || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/) || [])[1] || "";
 const cityOf = (p) => (String(p.address || "").match(/^(?:東京都|北海道|(?:大阪|京都)府|.{2,3}県)(.+?[市区町村])/) || [])[1] || "";
-export const monthlyOf = (p) => (p.kind === "buy" ? +p.price || 0 : (+p.rent || 0) + (+p.kanri || 0));
+export const monthlyOf = (p) => (p.kind === "buy" ? +p.price || 0 : monthlyRent(p));
 export const layOf = (p) => { const l = String(p.layout || "").toUpperCase(); return (parseInt(l, 10) || 1) >= 2 ? "2" : /LDK|DK/.test(l) ? "1dk" : "1k"; };
 export const PREF_VI = { "東京都": "Tokyo", "神奈川県": "Kanagawa", "埼玉県": "Saitama", "千葉県": "Chiba", "大阪府": "Osaka", "愛知県": "Aichi", "福岡県": "Fukuoka",
   "茨城県": "Ibaraki", "兵庫県": "Hyogo", "京都府": "Kyoto", "広島県": "Hiroshima", "群馬県": "Gunma", "栃木県": "Tochigi", "静岡県": "Shizuoka", "北海道": "Hokkaido", "宮城県": "Miyagi" };
@@ -157,10 +159,10 @@ function renderProps() {
     return `<li class="card pcard${selected.has(p.id) ? " sel" : ""}">${selMode ? `<label class="pcard-check" title="Chọn căn này"><input type="checkbox" data-sel="${p.id}"${selected.has(p.id) ? " checked" : ""} aria-label="Chọn ${esc(p.title)}"></label>` : ""}<button type="button" data-id="${p.id}">
       ${p.photos?.length ? `<img src="${esc(photoUrl(p.thumbs?.[p.photos[0]] || p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
       <span class="pcard-body">
-        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${adBadge}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}</span>
+        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${adBadge}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
         <span class="card-name">${esc(p.title)}</span>
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
-        <span class="card-meta">${esc([p.kind === "buy" ? man(p.price || 0) : p.rent && man(+p.rent + (+p.kanri || 0)) + "/tháng", p.size_m2 && p.size_m2 + "㎡", p.zero_initial && "0円 đầu vào"].filter(Boolean).join(" · "))}</span>
+        <span class="card-meta">${esc([p.kind === "buy" ? man(p.price || 0) : p.rent && man(monthlyOf(p)) + "/tháng", p.size_m2 && p.size_m2 + "㎡", p.zero_initial && "0円 đầu vào"].filter(Boolean).join(" · "))}</span>
         ${ic ? `<span class="card-cost" title="Ước tính: cọc + lễ + môi giới + tháng đầu + bảo lãnh 50% + bảo hiểm/khoá">Đầu vào ≈ <b>${esc(man(ic))}</b></span>` : ""}
         ${isStale(p) ? `<span class="card-next stale">⚠ Cần xác nhận lại · ${ageDays(p) >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${ageDays(p)} ngày trước`}</span>` : ""}
         <span class="card-next">${n ? `${n} khách phù hợp` : "Chưa có khách phù hợp"}</span>
@@ -175,15 +177,15 @@ function renderProps() {
 }
 
 /* ─── Form căn ─── */
-const PF = ["title", "kind", "station", "walk_min", "address", "rent", "kanri", "shiki", "rei", "layout", "size_m2", "built_year", "floor", "price", "hazard_url", "confirmed_at", "notes", "source_text", "source_url", "source_title", "highlights", "ad_months"];
-const PB = ["foreigner_ok", "zero_initial", "furnished", "pet_ok", "available", "ad_allowed"];
+const PF = ["title", "kind", "station", "station_roma", "walk_min", "address", "rent", "kanri", "monthly_extra", "shiki", "rei", "broker_fee_rate", "layout", "size_m2", "built_year", "floor", "price", "hazard_url", "confirmed_at", "notes", "source_text", "source_url", "source_title", "highlights", "ad_months"];
+const PB = ["foreigner_ok", "zero_initial", "landlord_zero_plan", "furnished", "pet_ok", "available", "ad_allowed"];
 let editing = null; // { id, isNew, photos: [] }
 export function openProp(id) {
   const p = state.properties.find((x) => x.id === id);
   contentLang = "vi";
   editing = p ? { id: p.id, isNew: false, photos: [...(p.photos || [])], orig: [...(p.photos || [])], plan: p.plan_photo || "", thumbs: { ...(p.thumbs || {}) } } : { id: crypto.randomUUID(), isNew: true, photos: [], orig: [], plan: "", thumbs: {} };
   const f = $("#prop-form");
-  const d = p || { kind: "rent", foreigner_ok: true, available: true, confirmed_at: today(), shiki: 1, rei: 1 };
+  const d = p || { kind: "rent", foreigner_ok: false, available: true, confirmed_at: "", shiki: 1, rei: 1, broker_fee_rate: 1.1, monthly_extra: 0 };
   PF.forEach((k) => { f.elements[k].value = d[k] ?? ""; });
   PB.forEach((k) => { f.elements[k].checked = !!d[k]; });
   $("#prop-dlg-title").textContent = p ? p.title : "Thêm căn";
@@ -231,16 +233,16 @@ function renderWebBar(p) {
   // Link trang nguồn của căn (Leopalace, SUUMO…): bấm để mở nhanh
   $("#web-src").hidden = !p.source_url;
   if (p.source_url) { const a = $("#web-src-link"); a.href = p.source_url; a.textContent = `${(p.source_title || new URL(p.source_url).hostname).replace(/^【[^】]*】/, "")} ↗`; a.title = p.source_url; }
-  $("#web-note").textContent = [p.source_url ? `Tự kiểm tra trang nguồn lúc 9:00 và 18:00 mỗi ngày` : "Không có link nguồn: tự đổi trạng thái khi có người thuê.",
+  $("#web-note").textContent = [p.source_url ? (isB2bLoginUrl(p.source_url) ? "Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tự kiểm tra bỏ qua, bấm link nguồn hoặc gọi 管理会社 để kiểm tra tay." : "Tự kiểm tra trang nguồn lúc 9:00, 13:00 và 18:00 mỗi ngày") : "Không có link nguồn: tự đổi trạng thái khi có người thuê.",
     p.check_note ? `Lần kiểm tra gần nhất${p.checked_at ? " " + fmtDate(p.checked_at) : ""}: ${p.check_note}` : ""].filter(Boolean).join("\n");
 }
 async function setWeb(p, patch, msg) {
   if (await quickStatus(p, patch, msg)) { renderWebBar(p); renderStaleBar(p); const f = $("#prop-form"); if ("available" in patch) f.elements.available.checked = patch.available; }
 }
 const webDeclined = new Set();
-// Sau khi lưu: căn còn trống mà chưa có trên web → hỏi có đăng lên baryuu.com không
+// Sau khi lưu: căn còn trống + có 広告転載可 mà chưa có trên web → hỏi có đăng lên baryuu.com không
 function askPublish(p) {
-  if (!p || p.web_published || !p.available || webDeclined.has(p.id)) return;
+  if (!p || p.web_published || !p.available || !p.ad_allowed || webDeclined.has(p.id)) return;
   const d = $("#web-dlg");
   $("#web-dlg-name").textContent = p.title + (p.address ? ` · ${p.address}` : "");
   d.returnValue = "";
@@ -282,12 +284,31 @@ function renderPhotos() {
   const p = state.properties.find((x) => x.id === editing.id);
   if (p && !$("#prop-extra").hidden) drawCard($("#card"), { ...p, photos: editing.photos, plan_photo: editing.plan });
 }
-async function shrink(file) {
+async function shrink(file, { cropWhite = false } = {}) {
   const img = await createImageBitmap(file);
   const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-  const cv = Object.assign(document.createElement("canvas"), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
-  cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-  return new Promise((r) => cv.toBlob(r, "image/webp", 0.82)); // vẽ lại → bỏ luôn thông tin GPS trong ảnh
+  let cv = Object.assign(document.createElement("canvas"), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
+  const g = cv.getContext("2d", cropWhite ? { willReadFrequently: true } : undefined);
+  if (cropWhite) { g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); }
+  g.drawImage(img, 0, 0, cv.width, cv.height);
+  if (cropWhite) {
+    const w = cv.width, h = cv.height, d = g.getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (d[i] < 215 || d[i + 1] < 215 || d[i + 2] < 215) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 >= 0 && (x1 - x0 + 1) * (y1 - y0 + 1) < w * h * 0.96) {
+      const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.03) + 4;
+      x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+      const sw = x1 - x0 + 1, sh = y1 - y0 + 1;
+      const out = Object.assign(document.createElement("canvas"), { width: sw, height: sh });
+      const og = out.getContext("2d"); og.fillStyle = "#fff"; og.fillRect(0, 0, sw, sh);
+      og.drawImage(cv, x0, y0, sw, sh, 0, 0, sw, sh);
+      cv = out;
+    }
+  }
+  return new Promise((r) => cv.toBlob(r, "image/webp", 0.85)); // vẽ lại → bỏ luôn thông tin GPS trong ảnh
 }
 // Ảnh nhỏ 480px (webp) cho web: { ảnh gốc: ảnh nhỏ }. Ảnh gốc ở kho Supabase → tải về, thu nhỏ bằng canvas, tải lên.
 export async function thumbsFor(photos, thumbs, propId, onProgress) {
@@ -320,7 +341,7 @@ async function uploadPhotos(files, { plan = false } = {}) {
   let done = 0;
   for (const file of files) {
     if (!file.type.startsWith("image/")) continue;
-    const blob = await shrink(file);
+    const blob = await shrink(file, { cropWhite: plan });
     const path = `${user.id}/${editing.id}/${Date.now()}-${done}.webp`;
     const { error } = await sb.storage.from("photos").upload(path, blob, { contentType: "image/webp", upsert: false });
     if (error) { $("#photo-status").textContent = "Lỗi tải ảnh: " + error.message; return; }
@@ -359,6 +380,8 @@ const ensureCss = () => { if (cssDone) return; cssDone = true; document.head.ins
 export let cardTpl = (() => { try { return localStorage.getItem("bds-card-tpl") || "noir"; } catch { return "noir"; } })();
 if (!CARD_TEMPLATES.some((t) => t.id === cardTpl)) cardTpl = "noir";
 export function setCardTpl(id) { cardTpl = id; try { localStorage.setItem("bds-card-tpl", id); } catch {} }
+export let cardLang = (() => { try { return localStorage.getItem("bds-card-lang") === "en" ? "en" : "vi"; } catch { return "vi"; } })();
+export function setCardLang(lang) { cardLang = lang === "en" ? "en" : "vi"; try { localStorage.setItem("bds-card-lang", cardLang); } catch {} }
 // Vẽ ảnh thẻ (kích thước thật) vào khung xem trước thu nhỏ 50%
 export const qrNow = () => qrSvg;
 
@@ -391,7 +414,7 @@ async function trimWhite(url) {
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = (y * w + x) * 4;
-    if (d[i] < 228 || d[i + 1] < 228 || d[i + 2] < 228) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (d[i] < 215 || d[i + 1] < 215 || d[i + 2] < 215) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   }
   if (x1 < 0) return "";
   const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.03) + 2;
@@ -406,18 +429,18 @@ async function trimWhite(url) {
 function cardHtml(box, p, tpl, redraw) {
   const m = cardMedia(p);
   const plan = m.plan ? trimmedPlan(photoUrl(m.plan), () => { if (box._cardP?.id === p.id && box.dataset.tpl === tpl) redraw(); }) : "";
-  return renderCard(p, { template: tpl, photos: m.photos.map(photoUrl), plan, qrSvg });
+  return renderCard(p, { template: tpl, photos: m.photos.map(photoUrl), plan, qrSvg, lang: box.dataset.lang || cardLang });
 }
 // Ảnh thẻ thu nhỏ, không sửa được (thư viện mẫu)
-export function thumbCard(box, p, tpl, scale = 0.24) {
+export function thumbCard(box, p, tpl, scale = 0.24, lang = cardLang) {
   ensureCss(); loadQr();
   const sz = cardSize(tpl);
   box.classList.add("jc-box"); box.style.setProperty("--s", scale);
   box.style.width = sz.w * scale + "px"; box.style.height = sz.h * scale + "px";
-  box._cardP = p; box.dataset.tpl = tpl;
-  box.innerHTML = cardHtml(box, p, tpl, () => thumbCard(box, box._cardP, tpl, scale));
+  box._cardP = p; box.dataset.tpl = tpl; box.dataset.lang = lang;
+  box.innerHTML = cardHtml(box, p, tpl, () => thumbCard(box, box._cardP, tpl, scale, box.dataset.lang));
 }
-export function drawCard(box, p, tpl = cardTpl, { skipPanel = false } = {}) {
+export function drawCard(box, p, tpl = cardTpl, { skipPanel = false, lang } = {}) {
   ensureCss(); loadQr();
   const rp = state.properties.find((x) => x.id === p.id);
   p = { ...p, card_text: (rp ? rp.card_text : p.card_text) || {} }; // chữ / ảnh đã chọn luôn lấy bản mới nhất
@@ -425,8 +448,8 @@ export function drawCard(box, p, tpl = cardTpl, { skipPanel = false } = {}) {
   const scale = +(box.dataset.scale || 0.5);
   box.classList.add("jc-box", "editable"); box.style.setProperty("--s", scale);
   box.style.width = sz.w * scale + "px"; box.style.height = sz.h * scale + "px";
-  box._cardP = p; box.dataset.tpl = tpl;
-  box.innerHTML = cardHtml(box, p, tpl, () => drawCard(box, box._cardP, tpl, { skipPanel: true }));
+  box._cardP = p; box.dataset.tpl = tpl; box.dataset.lang = lang || box.dataset.lang || cardLang;
+  box.innerHTML = cardHtml(box, p, tpl, () => drawCard(box, box._cardP, tpl, { skipPanel: true, lang: box.dataset.lang }));
   box.querySelectorAll("[data-f]").forEach((el) => { el.setAttribute("contenteditable", "plaintext-only"); if (el.contentEditable !== "plaintext-only") el.contentEditable = "true"; el.spellcheck = false; });
   initInlineEdit(box);
   if (box._panel && !skipPanel) renderCtPanel(box);
@@ -515,8 +538,15 @@ function setCardText(pid, ct) {
   }, 700);
 }
 function putText(box, key, value) {
-  const p = box._cardP, def = cardFacts(p).def, ct = { ...(p.card_text || {}) };
-  if (value === null || value === def[key]) delete ct[key]; else ct[key] = value;
+  const p = box._cardP, lang = box.dataset.lang || "vi";
+  const def = cardFacts(p, lang).def, ct = { ...(p.card_text || {}) };
+  if (lang === "en") {
+    const en = { ...(ct._en || {}) };
+    if (value === null || value === def[key]) delete en[key]; else en[key] = value;
+    if (Object.keys(en).length) ct._en = en; else delete ct._en;
+  } else {
+    if (value === null || value === def[key]) delete ct[key]; else ct[key] = value;
+  }
   p.card_text = ct; setCardText(p.id, ct);
 }
 function initInlineEdit(box) {
@@ -537,7 +567,11 @@ export function bindCardPanel(box, panel) {
   panel.addEventListener("toggle", () => { if (panel.open) renderCtPanel(box); });
   panel.querySelector("[data-ct-reset]").addEventListener("click", () => {
     if (!box._cardP) return;
-    const keep = Object.fromEntries(Object.entries(box._cardP.card_text || {}).filter(([k]) => k.startsWith("_"))); // giữ ảnh đã chọn
+    const lang = box.dataset.lang || "vi";
+    const old = box._cardP.card_text || {};
+    const keep = lang === "en"
+      ? (({ _en: _, ...rest }) => rest)(old)
+      : Object.fromEntries(Object.entries(old).filter(([k]) => k.startsWith("_"))); // giữ ảnh đã chọn và bản EN
     box._cardP.card_text = keep; setCardText(box._cardP.id, keep);
     drawCard(box, box._cardP, box.dataset.tpl); toast("Đã khôi phục chữ gốc.");
   });
@@ -554,7 +588,9 @@ export function bindCardPanel(box, panel) {
 }
 function renderCtPanel(box) {
   const panel = box._panel; if (!panel?.open || !box._cardP) return;
-  const { def, val } = cardFacts(box._cardP), ct = box._cardP.card_text || {};
+  const lang = box.dataset.lang || "vi";
+  const { def, val } = cardFacts(box._cardP, lang);
+  const ct = lang === "en" ? (box._cardP.card_text?._en || {}) : (box._cardP.card_text || {});
   const keys = Object.keys(CARD_FIELDS);
   let extra = false;
   for (let i = 0; i < MAX_BULLETS; i++) {
@@ -566,11 +602,18 @@ function renderCtPanel(box) {
     return `<label class="ct-row"><span>${esc(label)}</span><input data-k="${k}" value="${esc(val[k])}" placeholder="${esc(def[k] || "(trống = ẩn)")}">${k in ct ? `<button class="btn btn-ghost sm" type="button" data-undo="${k}" title="Về chữ gốc: ${esc(def[k])}">↺</button>` : "<i></i>"}</label>`;
   }).join("");
 }
-// Nút chọn mẫu
+// Nút chọn mẫu và ngôn ngữ thẻ
 export function tplChips(el, onPick) {
   const draw = () => { el.innerHTML = CARD_TEMPLATES.map((t) => `<button type="button" data-tpl="${t.id}" aria-pressed="${t.id === cardTpl}" title="${esc(t.desc)}">${esc(t.name)}</button>`).join(""); };
   draw();
   el.addEventListener("click", (e) => { const b = e.target.closest("[data-tpl]"); if (!b) return; setCardTpl(b.dataset.tpl); draw(); onPick(b.dataset.tpl); });
+  return draw;
+}
+export function langChips(el, onPick) {
+  if (!el) return () => {};
+  const draw = () => { el.querySelectorAll("[data-clang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.clang === cardLang))); };
+  draw();
+  el.addEventListener("click", (e) => { const b = e.target.closest("[data-clang]"); if (!b) return; setCardLang(b.dataset.clang); draw(); onPick(cardLang); });
   return draw;
 }
 async function cardRender(box, kind) {
@@ -584,7 +627,8 @@ async function cardRender(box, kind) {
 }
 export async function saveCardPngFrom(box, name) {
   const { out: url, sz } = await cardRender(box, "toPng");
-  Object.assign(document.createElement("a"), { href: url, download: `${String(name || "can-nha").replace(/[^\p{L}\p{N}-]+/gu, "-")}-${box.dataset.tpl}.png` }).click();
+  const suf = box.dataset.lang === "en" ? "-en" : "";
+  Object.assign(document.createElement("a"), { href: url, download: `${String(name || "can-nha").replace(/[^\p{L}\p{N}-]+/gu, "-")}-${box.dataset.tpl}${suf}.png` }).click();
   return sz;
 }
 // Copy ảnh thẻ vào khay nhớ → trong ô viết bài Facebook / Zalo / Messenger bấm Ctrl+V là ảnh vào bài, không cần tải file.
@@ -748,7 +792,6 @@ export function initProps() {
     const got = parseListing(text), f = $("#prop-form");
     Object.entries(got).forEach(([k, v]) => { if (PB.includes(k)) f.elements[k].checked = v; else if (f.elements[k]) f.elements[k].value = v; });
     f.elements.source_text.value = (extraNote ? extraNote + "\n\n" : "") + text.slice(0, 20000);
-    if (!f.elements.confirmed_at.value) f.elements.confirmed_at.value = today();
     return Object.keys(got).length;
   };
   $("#pp-apply").addEventListener("click", () => {
@@ -764,20 +807,51 @@ export function initProps() {
     if (!j.ok) throw new Error(j.error || `Lỗi ${r.status}`);
     return j;
   };
+  const fetchItandiViaExt = (url) => new Promise((resolve, reject) => {
+    const ver = state.extVer || "";
+    const [a, b] = ver.split(".").map(Number);
+    if (!ver || (a < 1 || (a === 1 && b < 6))) {
+      reject(new Error('Cần tiện ích "BDS Tìm khách" bản 1.6+ trên Cốc Cốc để đọc link ITANDI BB (coccoc://extensions → bấm ⟳ rồi tải lại trang).'));
+      return;
+    }
+    const reqId = "b2b-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+    const timer = setTimeout(() => { window.removeEventListener("message", onMsg); reject(new Error("Quá thời gian đọc ITANDI BB (35 giây).")); }, 35000);
+    const onMsg = (e) => {
+      if (e.source !== window || e.origin !== location.origin || e.data?.bdsExt !== "fetch-b2b-res" || e.data.reqId !== reqId) return;
+      clearTimeout(timer); window.removeEventListener("message", onMsg);
+      const d = e.data.data;
+      if (!d?.ok) reject(new Error(d?.error || "Không đọc được trang ITANDI"));
+      else resolve(d);
+    };
+    window.addEventListener("message", onMsg);
+    window.postMessage({ bdsApp: "fetch-b2b", reqId, url }, location.origin);
+  });
   $("#pp-fetch").addEventListener("click", async () => {
     const url = $("#pp-url").value.trim(); if (!url) { $("#pp-url").focus(); return; }
+    if (/atbb(?:-r)?\.athome\.jp/i.test(url)) {
+      $("#pp-status").textContent = "ATBB mỗi tài khoản chỉ 1 phiên và không mở thẳng link chi tiết được. Hãy mở căn từ kết quả tìm kiếm ATBB rồi bấm nút \"＋ BDS Tools\" ngay trên trang đó.";
+      return;
+    }
     const btn = $("#pp-fetch"); btn.disabled = true; $("#pp-status").textContent = "Đang đọc trang…"; $("#pp-imgs").hidden = true;
     try {
-      const j = await importApi({ url });
+      const isItandi = /itandibb\.com\/rent_rooms\/\d+/i.test(url);
+      const j = isItandi ? await fetchItandiViaExt(url) : await importApi({ url });
       const n = fillFrom(j.text, `Nguồn: ${j.url}`);
       const f = $("#prop-form");
+      if (j.prop) {
+        ["title", "notes"].forEach((k) => { if (j.prop[k] && f.elements[k]) f.elements[k].value = j.prop[k]; });
+        if ("ad_allowed" in j.prop) f.elements.ad_allowed.checked = !!j.prop.ad_allowed;
+        if (j.prop.ad_months != null && f.elements.ad_months) f.elements.ad_months.value = j.prop.ad_months;
+      }
       f.elements.source_url.value = j.url; f.elements.source_title.value = j.title || "";
       // Tiêu đề chỉ có "1K" → thêm tên toà nhà: "1K · レオパレスキャピタルⅠ"
       const bname = (j.title || "").replace(/【[^】]*】|\[[^\]]*\]/g, " ").trim().split(/[\s（(｜|:：/／,、]+/).find((x) => x.length >= 3) || "";
       if (bname && !f.elements.title.value.includes(bname) && !f.elements.station.value) f.elements.title.value = [f.elements.title.value, bname].filter(Boolean).join(" · ");
       $("#pp-status").textContent = n ? `Đã điền ${n} mục từ ${j.host}. Kiểm tra lại giá, 礼敷, ga trước khi lưu.` : `Đã đọc ${j.host} nhưng không nhận ra thông tin. Thử dán text bên dưới.`;
-      const meta = j.imageMeta || (j.images || []).map((url) => ({ url, label: "", plan: false }));
-      if (meta.length) await autoPhotos(meta, $("#pp-status"));
+      const meta = j.imageMeta || (j.images || []).map((u) => ({ url: u, label: "", plan: false }));
+      if (isItandi && !f.elements.ad_allowed.checked) {
+        $("#pp-status").textContent += " Chưa có 広告転載可 nên không tự tải ảnh.";
+      } else if (meta.length) await autoPhotos(meta, $("#pp-status"));
       else $("#pp-status").textContent += " Không thấy ảnh căn trên trang: copy ảnh rồi Ctrl+V vào form, hoặc chọn file ở mục Ảnh căn.";
     } catch (e) { $("#pp-status").textContent = e.message; }
     btn.disabled = false;
@@ -864,7 +938,7 @@ export function initProps() {
   drop.addEventListener("drop", (e) => { e.preventDefault(); const fs = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/")); if (fs.length) uploadPhotos(fs); });
   // Trên baryuu.com
   $("#web-toggle").addEventListener("click", () => { const p = curProp(); if (!p) return;
-    if (!p.web_published && !p.ad_allowed && !confirm("Căn này chưa tích 広告転載可 (管理会社 cho phép quảng cáo).\nĐăng căn chưa được phép lên web có thể vi phạm quy định quảng cáo. Vẫn đăng?")) return;
+    if (!p.web_published && !p.ad_allowed) { toast("Không thể đăng lên baryuu.com: căn chưa tích 広告転載可 (được phép quảng cáo)."); return; }
     if (!p.web_published && isStale(p) && !confirm("Căn này quá 7 ngày chưa xác nhận còn trống nên web sẽ chưa hiện. Bấm \"Vẫn còn trống\" sau khi gọi 管理会社. Vẫn bật đăng web?")) return;
     setWeb(p, p.web_published ? { web_published: false, web_optout: true, web_auto: false } : { web_published: true, web_optout: false }, p.web_published ? "Đã ẩn căn khỏi baryuu.com." : "Đã đăng lên baryuu.com (mục Nhà mẫu)."); });
   $$("#web-status button").forEach((b) => b.addEventListener("click", () => { const p = curProp(); if (!p) return;
@@ -887,14 +961,16 @@ export function initProps() {
     const f = e.target, row = { id: editing.id, photos: editing.photos, plan_photo: editing.plan || null };
     PF.forEach((k) => { const v = f.elements[k].value.trim(); row[k] = v === "" ? null : v; });
     PB.forEach((k) => { row[k] = f.elements[k].checked; });
-    ["walk_min", "rent", "kanri", "built_year", "price"].forEach((k) => { if (row[k] !== null) row[k] = parseInt(row[k], 10); });
-    ["shiki", "rei", "size_m2", "ad_months"].forEach((k) => { if (row[k] !== null) row[k] = parseFloat(row[k]); });
+    ["walk_min", "rent", "kanri", "monthly_extra", "built_year", "price"].forEach((k) => { if (row[k] !== null) row[k] = parseInt(row[k], 10); });
+    ["shiki", "rei", "broker_fee_rate", "size_m2", "ad_months"].forEach((k) => { if (row[k] !== null) row[k] = parseFloat(row[k]); });
     if (!row.title) { $("#prop-err").textContent = "Cần tiêu đề (VD: 1K · 池袋駅 徒歩8分)."; f.elements.title.focus(); return; }
     // Chặn số âm / số sai đơn vị (hay gõ 6.4 thay cho 64000 円) trước khi lưu
-    const bad = ["walk_min", "rent", "kanri", "price", "shiki", "rei", "size_m2", "ad_months"].find((k) => row[k] !== null && (Number.isNaN(row[k]) || row[k] < 0));
+    const bad = ["walk_min", "rent", "kanri", "monthly_extra", "price", "shiki", "rei", "broker_fee_rate", "size_m2", "ad_months"].find((k) => row[k] !== null && (Number.isNaN(row[k]) || row[k] < 0));
     if (bad) { $("#prop-err").textContent = "Số không hợp lệ (không được âm)."; f.elements[bad].focus(); return; }
     if (row.rent !== null && row.rent > 0 && row.rent < 1000) { $("#prop-err").textContent = `Tiền nhà tính bằng 円: gõ ${Math.round(parseFloat(f.elements.rent.value) * 10000).toLocaleString("ja-JP")} chứ không phải ${f.elements.rent.value} (man).`; f.elements.rent.focus(); return; }
     if (row.kanri === null) row.kanri = 0;
+    if (row.monthly_extra === null) row.monthly_extra = 0;
+    if (row.broker_fee_rate === null) row.broker_fee_rate = 1.1;
     const saveBtn = f.querySelector('button[type="submit"]');
     if (saveBtn.disabled) return; // bấm Lưu 2 lần liền
     saveBtn.disabled = true;
@@ -906,6 +982,7 @@ export function initProps() {
     $("#prop-err").textContent = "";
     row.thumbs = await thumbsFor(editing.photos, oldThumbs, editing.id, (n) => { $("#photo-status").textContent = `Đang tạo ảnh nhỏ cho web (${n})…`; });
     const wasOnWeb = !!state.properties.find((x) => x.id === editing.id)?.web_published;
+    if (!row.ad_allowed) { row.web_published = false; row.web_auto = false; } // không được phép quảng cáo → không bao giờ giữ đăng trên web
     const { error } = editing.isNew ? await sb.from("properties").insert(row) : await sb.from("properties").update(row).eq("id", editing.id);
     if (error) { $("#prop-err").textContent = "Lưu không được: " + error.message; return; }
     editing.thumbs = row.thumbs; $("#photo-status").textContent = "";
@@ -943,6 +1020,7 @@ export function initProps() {
   bindCardPanel($("#card"), $("#card-ct"));
   bindPhotoPanel($("#card"), $("#card-photos"), { canAdd: false }); // ở form Nhà: thêm ảnh bằng khung Ảnh phía trên
   tplChips($("#card-tpls"), () => { const p = state.properties.find((x) => x.id === editing?.id); if (p) drawCard($("#card"), { ...p, photos: editing.photos, plan_photo: editing.plan }); });
+  langChips($("#card-lang"), (lang) => { const p = state.properties.find((x) => x.id === editing?.id); if (p) drawCard($("#card"), { ...p, photos: editing.photos, plan_photo: editing.plan }, undefined, { lang }); });
   $("#proposal-form").addEventListener("submit", saveProposal);
   $("#pz-copy").addEventListener("click", async () => toast((await copyText($("#pz-link").textContent)) ? "Đã copy link." : "Không copy được."));
   $("#cp-new").addEventListener("click", () => { const id = $("#client-dlg").dataset.id; if (id) { $("#client-dlg").close(); openProposal(id); } });

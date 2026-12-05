@@ -7,6 +7,7 @@ description: Đăng bài vào các nhóm Facebook một cách an toàn. Tự ch�
 ## Quy tắc (Facebook dễ khoá tài khoản nếu thấy giống máy)
 
 - **Tối đa 15 nhóm/ngày** (`list_channels` → `posted_today`). Chia 2 đợt: sáng 7–9h, tối 19–22h (giờ người đọc lướt nhiều). Mỗi nhóm cách nhau 2–5 phút, không dán y hệt một bài vào nhiều nhóm liên tiếp (tool đã đổi câu mở đầu theo từng nhóm).
+- **Nhóm chặn chia sẻ (`share_blocked: true`):** khi chia sẻ bài từ Facebook Page vào các nhóm, bỏ qua các nhóm có `share_blocked: true` (VD một số nhóm Saitama không cho chia sẻ từ Page — chỉ đăng bài trực tiếp nếu cần).
 - **Long duyệt rồi mới đăng.** Agent mở nhóm, dán bài, gắn ảnh, rồi hỏi "Đăng nhóm này chứ?". Long trả lời "đăng" (hoặc "đăng hết đợt này") thì mới bấm.
 - Không kết bạn, không nhắn tin thành viên, không bình luận dạo, không tham gia nhóm hàng loạt.
 - Không nhập mật khẩu; Facebook hỏi xác minh → dừng, báo Long.
@@ -47,7 +48,7 @@ description: Đăng bài vào các nhóm Facebook một cách an toàn. Tự ch�
 
 1. `list_channels` (`filter: todo`, thêm `country` nếu cần) → chọn nhóm theo vùng và điểm.
 2. Với từng nhóm: mở link nhóm → ô viết bài → dán → gắn ảnh poster + ảnh phòng → **hỏi Long**.
-3. Long đồng ý → bấm Đăng → `mark_posted` (`fb_group`, `channel_id`, `property_id`).
+3. Long đồng ý → bấm Đăng → `mark_posted` (`fb_group`, `channel_id`, `property_id`, kèm `post_url` và `lang: "vi" | "en"` nếu có).
 4. Bài bị chờ duyệt / bị từ chối → ghi lại, báo Long.
 
 ## 5. Báo cáo cuối đợt

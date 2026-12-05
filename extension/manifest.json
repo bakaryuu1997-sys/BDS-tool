@@ -1,14 +1,23 @@
 {
   "manifest_version": 3,
   "name": "BDS Tìm khách (Facebook)",
-  "version": "1.5.0",
-  "description": "Tự đọc các nhóm Facebook theo lịch (và khi bạn lướt), lọc bài / comment của người đang tìm nhà, đưa vào BDS Tools và báo ngay. Kiểm tra đã vào nhóm thật chưa. Chỉ đọc, không nhắn tin, không bấm gì.",
+  "version": "1.6.0",
+  "description": "Tự đọc các nhóm Facebook theo lịch (và khi bạn lướt), lọc người tìm thuê nhà đưa vào BDS Tools. Hỗ trợ thêm căn ITANDI / ATBB bằng 1 nút (＋ BDS Tools). Chỉ đọc, không nhắn tin.",
   "permissions": ["storage", "alarms", "notifications", "scripting", "tabs"],
-  "host_permissions": ["https://www.facebook.com/*", "https://web.facebook.com/*", "https://tuonjcaakedziblemgas.supabase.co/*", "https://app.baryuu.com/*"],
+  "host_permissions": [
+    "https://www.facebook.com/*",
+    "https://web.facebook.com/*",
+    "https://itandibb.com/*",
+    "https://atbb-r.athome.jp/*",
+    "https://atbb.athome.jp/*",
+    "https://tuonjcaakedziblemgas.supabase.co/*",
+    "https://app.baryuu.com/*"
+  ],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     { "matches": ["https://www.facebook.com/*", "https://web.facebook.com/*"], "js": ["content.js"], "run_at": "document_idle" },
-    { "matches": ["https://app.baryuu.com/*"], "js": ["bridge.js"], "run_at": "document_idle" }
+    { "matches": ["https://itandibb.com/*", "https://atbb-r.athome.jp/*", "https://atbb.athome.jp/*"], "js": ["b2b.js"], "run_at": "document_idle" },
+    { "matches": ["https://app.baryuu.com/*", "http://localhost:5531/*"], "js": ["bridge.js"], "run_at": "document_idle" }
   ],
   "action": { "default_popup": "popup.html", "default_title": "BDS Tìm khách", "default_icon": { "128": "icon.png" } },
   "icons": { "128": "icon.png" }

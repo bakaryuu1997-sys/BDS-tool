@@ -2,7 +2,7 @@
 // danh sách nhóm Facebook/Zalo hay đăng, và nhật ký đã đăng (tránh đăng trùng).
 // Không dùng API đăng tự động: các nền tảng chặn đăng tự động vào nhóm/trang cá nhân; mở trang đăng + dán là an toàn.
 import { sb, $, $$, esc, today, fmtDate, state, toast, copyText, initialCost } from "./core.js";
-import { drawCard, tplChips, bindCardPanel, bindPhotoPanel, saveCardPngFrom, copyCardPng, photoUrl, isStale, ageDays, prefOf, monthlyOf, PREF_VI, isLeo } from "./props.js";
+import { drawCard, tplChips, langChips, bindCardPanel, bindPhotoPanel, saveCardPngFrom, copyCardPng, photoUrl, isStale, ageDays, prefOf, monthlyOf, PREF_VI, isLeo } from "./props.js";
 import { placeAlias, PAGE_URL, postableProps, propOptionLabel, PLATFORMS, propText, propTitle, freeText, PL_SRC, SRC_NAME, chSrc, withSrc, chCat, CAT_NAME, groupKey, perDay, chScore, easyPost, rankChannels, DAILY_GROUP_LIMIT, COUNTRIES, COUNTRY_NAME, isJoined } from "./content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "./templates-post.js";
 export { withSrc };
@@ -125,7 +125,7 @@ function onCheckEvent(d) {
 function initVerify() {
   window.addEventListener("message", (e) => {
     if (e.source !== window || e.origin !== location.origin || !e.data?.bdsExt) return;
-    if (e.data.bdsExt === "ready") extVer = String(e.data.version || "");
+    if (e.data.bdsExt === "ready") { extVer = String(e.data.version || ""); state.extVer = extVer; }
     if (e.data.bdsExt === "groups-check") onCheckEvent(e.data.data || {});
   });
   window.postMessage({ bdsApp: "ping" }, location.origin);
@@ -183,6 +183,11 @@ export function renderPosts() {
   const sp = mode === "prop" && avail.find((p) => p.id === propId);
   $("#pf-stale").hidden = !(sp && isStale(sp));
   if (sp && isStale(sp)) $("#pf-stale").textContent = `⚠ Căn này ${ageDays(sp) >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${ageDays(sp)} ngày trước`}. Gọi 管理会社 kiểm tra còn trống rồi bấm "Vẫn còn trống" ở tab Nhà trước khi đăng, tránh đăng căn đã có người thuê (おとり広告).`;
+  const noAdEl = $("#pf-noad");
+  if (noAdEl) {
+    noAdEl.hidden = !(sp && !sp.ad_allowed);
+    if (!noAdEl.hidden) noAdEl.textContent = "⛔ Căn này chưa tích 広告転載可 (được phép quảng cáo). Không đăng lên web hay mạng xã hội khi chưa được 管理会社 cho phép.";
+  }
   $$("#pf-mode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
   $("#pf-prop-box").hidden = mode !== "prop"; $("#pf-free-box").hidden = mode !== "free";
 
@@ -335,6 +340,7 @@ export function initPosts() {
   bindCardPanel($("#post-card"), $("#post-card-ct"));
   bindPhotoPanel($("#post-card"), $("#post-card-photos"));
   tplChips($("#post-card-tpls"), () => { const p = currentProp(); if (p && mode === "prop") drawCard($("#post-card"), p); });
+  langChips($("#post-card-lang"), (lang) => { const p = currentProp(); if (p && mode === "prop") drawCard($("#post-card"), p, undefined, { lang }); });
   $("#ch-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const url = $("#ch-url").value.trim();

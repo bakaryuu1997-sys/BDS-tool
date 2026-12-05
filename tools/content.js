@@ -30,17 +30,20 @@ export const man = (n) => (Math.round(n / 1000) / 10).toLocaleString("vi-VN") + 
 
 /* ─── Chi phí ban đầu ước tính của một căn (thuê) ─── */
 export const isLeopalace = (p) => /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
+export const monthlyRent = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
 export function initialCost(p) {
-  const r = +p.rent || 0, k = +p.kanri || 0, m = r + k;
+  const r = +p.rent || 0, m = monthlyRent(p);
   const zero = !!p.zero_initial;
+  const plan0 = !!p.landlord_zero_plan; // gói 初期費用定額 0円 của chủ nhà (đã gồm tháng đầu, bảo lãnh đầu, đổi khoá…)
   const leo = isLeopalace(p); // chỉ Leopalace (theo link nguồn / tên toà nhà): 仲介手数料 不要. Nhà có đồ của công ty khác vẫn tính phí môi giới
+  const rate = leo ? 0 : (p.broker_fee_rate == null || p.broker_fee_rate === "" ? 1.1 : Math.max(0, +p.broker_fee_rate));
   const items = [
-    ["Tiền cọc 敷金", zero ? 0 : r * (+p.shiki || 0)],
-    ["Tiền lễ 礼金", zero ? 0 : r * (+p.rei || 0)],
-    ["Phí môi giới 仲介手数料", zero || leo ? 0 : r * 1.1],
-    ["Tiền nhà tháng đầu 前家賃", m],
-    ["Bảo lãnh 保証会社 (~50%)", m * 0.5],
-    ["Bảo hiểm + thay khoá", 40000],
+    ["Tiền cọc 敷金", zero || plan0 ? 0 : r * (+p.shiki || 0)],
+    ["Tiền lễ 礼金", zero || plan0 ? 0 : r * (+p.rei || 0)],
+    ["Phí môi giới 仲介手数料", r * rate],
+    ["Tiền nhà tháng đầu 前家賃", plan0 ? 0 : m],
+    ["Bảo lãnh 保証会社 (~50%)", plan0 ? 0 : m * 0.5],
+    ["Bảo hiểm + thay khoá", plan0 ? 0 : 40000],
   ].filter((i) => i[1] > 0);
   return { items, total: items.reduce((a, i) => a + i[1], 0) };
 }
@@ -56,20 +59,24 @@ export const postableProps = (list) => (list || []).filter((p) => p.available)
   .sort((a, b) => (isStale(a) - isStale(b)) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
 export const propOptionLabel = (p) => {
   const ad = +p.ad_months > 0 ? ` · AD ${Math.round(+p.ad_months * 100)}%` : "";
-  const price = p.kind === "buy" ? "" : +p.rent ? ` · ${(Math.round((+p.rent + (+p.kanri || 0)) / 1000) / 10).toLocaleString("vi-VN")} man` : "";
+  const price = p.kind === "buy" ? "" : +p.rent ? ` · ${(Math.round(monthlyRent(p) / 1000) / 10).toLocaleString("vi-VN")} man` : "";
   return `${isStale(p) ? "⚠ " : isNewProp(p) ? "🆕 " : ""}${p.title}${price}${ad}`;
 };
 
 /* ─── Ga: chữ La-tinh ↔ chữ Nhật ─── */
-export const STATIONS = { ikebukuro: "池袋", shinjuku: "新宿", shibuya: "渋谷", ueno: "上野", akihabara: "秋葉原", takadanobaba: "高田馬場", shinokubo: "新大久保", okubo: "大久保", nakano: "中野", kichijoji: "吉祥寺", ogikubo: "荻窪", koenji: "高円寺", oji: "王子", akabane: "赤羽", itabashi: "板橋", nerima: "練馬", kitasenju: "北千住", kinshicho: "錦糸町", kameido: "亀戸", kasai: "葛西", nishikasai: "西葛西", funabashi: "船橋", nishifunabashi: "西船橋", ichikawa: "市川", matsudo: "松戸", kawaguchi: "川口", warabi: "蕨", omiya: "大宮", urawa: "浦和", kawagoe: "川越", tokorozawa: "所沢", kawasaki: "川崎", yokohama: "横浜", shinagawa: "品川", gotanda: "五反田", meguro: "目黒", ebisu: "恵比寿", tamachi: "田町", tokyo: "東京", kanda: "神田", asakusa: "浅草", ryogoku: "両国", oshiage: "押上", machida: "町田", hachioji: "八王子", tachikawa: "立川", kokubunji: "国分寺", mitaka: "三鷹", chiba: "千葉", gyotoku: "行徳", urayasu: "浦安", toda: "戸田", sugamo: "巣鴨", komagome: "駒込", nippori: "日暮里", otsuka: "大塚", mejiro: "目白", ichigaya: "市ヶ谷", iidabashi: "飯田橋", kamata: "蒲田", omori: "大森", oimachi: "大井町", kitaakabane: "北赤羽", jujo: "十条", tabata: "田端", minamisenju: "南千住", kitasando: "北参道", nishinippori: "西日暮里", higashijujo: "東十条", saitama: "埼玉", kanagawa: "神奈川", osaka: "大阪", nagoya: "名古屋" };
+export const STATIONS = { ikebukuro: "池袋", shinjuku: "新宿", shibuya: "渋谷", ueno: "上野", akihabara: "秋葉原", takadanobaba: "高田馬場", shinokubo: "新大久保", okubo: "大久保", nakano: "中野", kichijoji: "吉祥寺", ogikubo: "荻窪", koenji: "高円寺", oji: "王子", akabane: "赤羽", itabashi: "板橋", nerima: "練馬", kitasenju: "北千住", kinshicho: "錦糸町", kameido: "亀戸", kasai: "葛西", nishikasai: "西葛西", funabashi: "船橋", nishifunabashi: "西船橋", ichikawa: "市川", matsudo: "松戸", kawaguchi: "川口", warabi: "蕨", omiya: "大宮", urawa: "浦和", kawagoe: "川越", tokorozawa: "所沢", shintokorozawa: "新所沢", higashikurume: "東久留米", hibarigaoka: "ひばりヶ丘", kiyose: "清瀬", akitsu: "秋津", tanashi: "田無", shakujikoen: "石神井公園", oizumigakuen: "大泉学園", kawasaki: "川崎", yokohama: "横浜", shinagawa: "品川", gotanda: "五反田", meguro: "目黒", ebisu: "恵比寿", tamachi: "田町", tokyo: "東京", kanda: "神田", asakusa: "浅草", ryogoku: "両国", oshiage: "押上", machida: "町田", hachioji: "八王子", tachikawa: "立川", kokubunji: "国分寺", mitaka: "三鷹", chiba: "千葉", gyotoku: "行徳", urayasu: "浦安", toda: "戸田", todakoen: "戸田公園", sugamo: "巣鴨", komagome: "駒込", nippori: "日暮里", otsuka: "大塚", mejiro: "目白", ichigaya: "市ヶ谷", iidabashi: "飯田橋", kamata: "蒲田", omori: "大森", oimachi: "大井町", kitaakabane: "北赤羽", jujo: "十条", tabata: "田端", minamisenju: "南千住", kitasando: "北参道", nishinippori: "西日暮里", higashijujo: "東十条", saitama: "埼玉", kanagawa: "神奈川", osaka: "大阪", nagoya: "名古屋" };
 const STATION_ROMA = Object.fromEntries(Object.entries(STATIONS).map(([r, k]) => [k, r]));
-// "池袋" → "Ikebukuro (池袋)" để người Việt đọc được; ga chưa có trong danh sách thì giữ nguyên
+// "池袋" → "Ikebukuro (池袋)" để người Việt đọc được; ga chưa có trong danh sách thì dùng station_roma hoặc giữ nguyên
 export const stationVi = (p) => {
-  const k = (p.station || "").replace(/駅$/, ""), r = STATION_ROMA[k];
-  return r ? `${r[0].toUpperCase()}${r.slice(1)} (${k})` : k;
+  const k = (p.station || "").replace(/駅$/, ""), r = (p.station_roma || "").trim() || STATION_ROMA[k];
+  return r ? `${r[0].toUpperCase()}${r.slice(1).toLowerCase()} (${k})` : k;
 };
-// "池袋" → "IKEBUKURO" (ảnh thẻ); không có thì trả chữ Nhật
-export const stationRoma = (p) => { const k = (p.station || "").replace(/駅$/, ""), r = STATION_ROMA[k]; return r ? r.toUpperCase() : k; };
+// "池袋" → "IKEBUKURO" (ảnh thẻ); không có thì dùng station_roma hoặc trả chữ Nhật
+export const stationRoma = (p) => {
+  if (p.station_roma && p.station_roma.trim()) return p.station_roma.trim().toUpperCase();
+  const k = (p.station || "").replace(/駅$/, ""), r = STATION_ROMA[k];
+  return r ? r.toUpperCase() : k;
+};
 
 /* ═════════ Đọc text REINS / ATBB / SUUMO ═════════ */
 const num = (s) => parseFloat(String(s).replace(/,/g, ""));
@@ -121,8 +128,9 @@ export function parseListing(t) {
   const ad = text.match(/(?:広告料|広告費|AD)[\s:：]*([\d.]+)\s*(%|％|ヶ月|か月|ヵ月|カ月|ケ月)/i);
   if (ad) out.ad_months = /%|％/.test(ad[2]) ? num(ad[1]) / 100 : num(ad[1]);
   // 広告転載 可/不可 → được phép đăng quảng cáo (cần cho mục Nhà mẫu trên web)
-  const tensai = text.match(/広告(?:転載|掲載)[\s:：]*(可|不可|否)/);
+  const tensai = text.match(/広告(?:転載|掲載)(?:可否)?[\s:：\n]*(可|不可|否|入力なし|なし)/);
   if (tensai) out.ad_allowed = tensai[1] === "可";
+  else if (/広告(?:転載|掲載)可/.test(text) && !/広告(?:転載|掲載)不可|転載不可/.test(text)) out.ad_allowed = true;
   // Tiện ích (chữ Nhật) → điểm nổi bật tiếng Việt cho ảnh thẻ, tối đa 4 dòng
   const FEAT = [[/バス・?トイレ別/, "Toilet và phòng tắm riêng"], [/独立洗面|洗面所独立/, "Bồn rửa mặt riêng"], [/オートロック/, "Cổng khoá tự động"], [/宅配ボックス/, "Có hộp nhận hàng"],
     [/角住戸|角部屋/, "Căn góc, thoáng"], [/(?:インターネット|ネット)(?:使用料)?(?:無料|不要)/, "Internet miễn phí"], [/室内洗濯/, "Chỗ máy giặt trong nhà"], [/浴室乾燥/, "Máy sấy phòng tắm"],
@@ -170,7 +178,8 @@ const stEnOf = (p) => (stationVi(p) || "").split(" (")[0];
 const stEnFull = (p) => { const s = stationVi(p) || ""; return /\(/.test(s) ? s.replace(/^(\S.*?) \((.+)\)$/, "$1 Station ($2)") : s ? s + " Station" : ""; };
 function contentEn(p, type, clientName) {
   const ic = initialCost(p), buy = p.kind === "buy", st = stEnOf(p);
-  const price = buy ? `Price ${yenEn(p.price)}` : `Rent ${yenEn(p.rent)}${+p.kanri ? ` + ${yenEn(p.kanri)} management fee` : ""} / month`;
+  const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
+  const price = buy ? `Price ${yenEn(p.price)}` : `Rent ${yenEn(p.rent)}${feeSum ? ` + ${yenEn(feeSum)} fee` : ""} / month`;
   const perks = [p.zero_initial && "No deposit, no key money", p.furnished && "Fully furnished (bed, fridge, washing machine)", p.foreigner_ok && "Foreigners welcome", p.pet_ok && "Pets negotiable"].filter(Boolean);
   const confirmed = `Information confirmed on ${new Date(String(p.confirmed_at || today()).slice(0, 10) + "T00:00:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}. The room may already be taken, message me to check.`;
   if (type === "zalo") {
@@ -196,7 +205,8 @@ function contentEn(p, type, clientName) {
 function contentJaPost(p, type, clientName) {
   const ic = initialCost(p), buy = p.kind === "buy";
   const eki = p.station ? `${String(p.station).replace(/駅$/, "")}駅${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : "";
-  const price = buy ? `価格 ${yenJa(p.price)}` : `賃料 ${yenJa(p.rent)}${+p.kanri ? ` ＋ 管理費 ${yenJa(p.kanri)}` : ""}`;
+  const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
+  const price = buy ? `価格 ${yenJa(p.price)}` : `賃料 ${yenJa(p.rent)}${feeSum ? ` ＋ 管理費等 ${yenJa(feeSum)}` : ""}`;
   const perks = [p.zero_initial && "敷金・礼金 0円", p.furnished && "家具家電付き（ベッド・冷蔵庫・洗濯機）", p.foreigner_ok && "外国籍の方 相談可", p.pet_ok && "ペット相談可"].filter(Boolean);
   const confirmed = `情報確認日：${String(p.confirmed_at || today()).slice(0, 10).replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日")}。成約済みの場合もございますので、お気軽にお問い合わせください。`;
   if (type === "zalo") {
@@ -223,7 +233,8 @@ export function contentFor(p, type, clientName = "bạn", lang = "vi") {
   if (type !== "ja" && lang === "en") return contentEn(p, type, clientName);
   if (type !== "ja" && lang === "ja") return contentJaPost(p, type, clientName);
   const ic = initialCost(p);
-  const rent = p.kind === "buy" ? `Giá ${man(p.price || 0)}` : `Tiền nhà ${man(+p.rent || 0)}${+p.kanri ? ` + phí quản lý ${(+p.kanri).toLocaleString("ja-JP")}円` : ""}/tháng`;
+  const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
+  const rent = p.kind === "buy" ? `Giá ${man(p.price || 0)}` : `Tiền nhà ${man(+p.rent || 0)}${feeSum ? ` + phí QL/khác ${feeSum.toLocaleString("ja-JP")}円` : ""}/tháng`;
   const where = p.station ? `gần ga ${stationVi(p)}${p.walk_min ? ` (${p.walk_min} phút đi bộ)` : ""}` : (p.address || "");
   const feats = [p.furnished && "Có sẵn đồ nội thất, xách vali vào ở", p.zero_initial && "Căn 0 円 chi phí đầu vào (không cọc, không lễ)", p.foreigner_ok && "Nhận người nước ngoài", p.pet_ok && "Nuôi thú cưng được", p.built_year && `Xây năm ${p.built_year}`].filter(Boolean);
   const hl = highlights(p);
@@ -300,7 +311,8 @@ export function propText(p, key, variant = 0) {
         `Gửi các bạn đang tìm nhà quanh ${st || "Tokyo"}: căn ${p.layout || ""} ${price}, mình vừa kiểm tra còn trống 🏠`,
         `Căn mới cập nhật hôm nay 🏠 ${p.layout || ""} · ${shortWhere}`,
       ];
-      return [opens[variant % opens.length], `- ${p.kind === "buy" ? "Giá" : "Tiền nhà"}: ${price}${+p.kanri ? ` + phí QL ${(+p.kanri).toLocaleString("ja-JP")}円` : ""}`,
+      const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
+      return [opens[variant % opens.length], `- ${p.kind === "buy" ? "Giá" : "Tiền nhà"}: ${price}${feeSum ? ` + phí QL ${feeSum.toLocaleString("ja-JP")}円` : ""}`,
         p.kind !== "buy" ? `- Chi phí vào nhà khoảng ${man(ic.total)}` : "", perks.length ? `- ${perks.join(", ")}` : "", ...highlights(p).slice(0, 3).map((h) => "- " + h),
         `📩 Inbox trực tiếp cho mình: ${AGENT.messenger} · Zalo ${AGENT.zalo}`, `🌐 ${WEB}`, MORE_VI, legalShort()].filter(Boolean).join("\n");
     }
@@ -314,8 +326,9 @@ export function propText(p, key, variant = 0) {
         `New listing today 🏠 ${p.layout || ""} · ${stEn ? stEn + " Station" : "Tokyo"} · ${priceEn}`,
       ];
       const perksEn = [p.zero_initial && "No deposit / no key money", p.furnished && "Fully furnished", p.foreigner_ok && "Foreigners OK", p.pet_ok && "Pets negotiable"].filter(Boolean);
+      const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
       return [opens[variant % opens.length],
-        `- ${p.kind === "buy" ? "Price" : "Rent"}: ${priceEn}${p.kind !== "buy" && +p.kanri ? ` + ${yenEn(p.kanri)} management fee` : ""}`,
+        `- ${p.kind === "buy" ? "Price" : "Rent"}: ${priceEn}${p.kind !== "buy" && feeSum ? ` + ${yenEn(feeSum)} fee` : ""}`,
         p.kind !== "buy" ? `- Move-in cost: about ${yenEn(ic.total)}` : "",
         [p.size_m2 && `${p.size_m2} m²`, p.built_year && `built ${p.built_year}`].filter(Boolean).length ? `- ${[p.size_m2 && `${p.size_m2} m²`, p.built_year && `built ${p.built_year}`].filter(Boolean).join(", ")}` : "",
         perksEn.length ? `- ${perksEn.join(", ")}` : "",

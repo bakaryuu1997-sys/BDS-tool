@@ -29,9 +29,10 @@ const yen = (n) => Math.round(n).toLocaleString("ja-JP") + "円";
 const man = (n, L) => (L === T.ja ? (Math.round(n / 1000) / 10) + "万円" : (Math.round(n / 1000) / 10).toLocaleString(L.locale) + " man");
 const fmtDate = (s, L) => (s ? new Date(String(s).slice(0, 10) + "T00:00:00").toLocaleDateString(L.locale, { year: "numeric", month: "2-digit", day: "2-digit" }) : "");
 function cost(p) {
-  const r = +p.rent || 0, m = r + (+p.kanri || 0), z = !!p.zero_initial;
+  const r = +p.rent || 0, m = r + (+p.kanri || 0) + (+p.monthly_extra || 0), z = !!p.zero_initial, plan0 = !!p.landlord_zero_plan;
   const leo = p.leo_direct || /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || ""); // Leopalace: 仲介手数料 不要 (giống content.js)
-  const v = [z ? 0 : r * (+p.shiki || 0), z ? 0 : r * (+p.rei || 0), z || leo ? 0 : r * 1.1, m, m * 0.5, 40000];
+  const rate = leo ? 0 : (p.broker_fee_rate == null || p.broker_fee_rate === "" ? 1.1 : Math.max(0, +p.broker_fee_rate));
+  const v = [z || plan0 ? 0 : r * (+p.shiki || 0), z || plan0 ? 0 : r * (+p.rei || 0), r * rate, plan0 ? 0 : m, plan0 ? 0 : m * 0.5, plan0 ? 0 : 40000];
   return { v, total: v.reduce((a, b) => a + b, 0) };
 }
 
@@ -70,7 +71,7 @@ async function main() {
         <p class="where">${where}${p.layout ? ` · ${esc(p.layout)}` : ""}${p.size_m2 ? ` · ${p.size_m2}㎡` : ""}</p>
         ${p.kind === "buy"
           ? `<p class="price">${L.price} ${man(p.price || 0, L)}</p>`
-          : `<p class="price">${man(+p.rent || 0, L)} <small>+ ${L.kanri} ${yen(+p.kanri || 0)} ${L.month}</small></p>
+          : `<p class="price">${man(+p.rent || 0, L)} <small>+ ${L.kanri} ${yen((+p.kanri || 0) + (+p.monthly_extra || 0))} ${L.month}</small></p>
              <p class="where">${L.initial} <b>${man(c.total, L)}</b></p>`}
         ${tags.length ? `<ul class="tags">${tags.map((t) => `<li>${t}</li>`).join("")}</ul>` : ""}
         ${p.note ? `<p class="note">${esc(p.note)}</p>` : ""}

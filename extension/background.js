@@ -5,8 +5,9 @@
 //     sắp "bài mới nhất", cuộn chậm 3 lần, đọc xong tự đóng tab. Chỉ đọc: không nhắn, không bấm, không comment.
 // Khoá: app.baryuu.com → Kết nối AI → khoá "Tiện ích Facebook", dán vào ô của tiện ích.
 const API = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/fb-ingest";
+const AI_API = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/ai-api";
 const APP_LEADS = "https://app.baryuu.com/?go=leads";
-const KIND = { rent: "Thuê nhà", share: "Ở ghép", stay: "Ngắn ngày", ktx: "KTX", buy: "Mua nhà", other: "Khác" };
+const KIND = { rent: "Thuê nhà", buy: "Mua nhà", other: "Khác" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const jstHour = () => new Date(Date.now() + 9 * 3600e3).getUTCHours();
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -24,8 +25,17 @@ async function call(body) {
   return j;
 }
 
+async function aiCall(body) {
+  const { key } = await chrome.storage.local.get("key");
+  if (!key) throw new Error("Chưa dán khoá. Mở tiện ích, dán khoá từ BDS Tools → Kết nối AI.");
+  const r = await fetch(AI_API, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status);
+  return j;
+}
+
 const WHO_NAME = { me: "trang cá nhân", page: "Trang Japan Home Support" };
-/* ─── 1. Gửi bài/comment đi lọc ─── */
+/* ─── 1. Gửi bài/comment đi lọc + B2B ITANDI/ATBB ─── */
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "items" && Array.isArray(m.items)) { buf.push(...m.items.map((x) => ({ ...x, _tab: sender.tab?.id }))); keepBuf(); clearTimeout(t); t = setTimeout(flush, 1500); }
   if (m?.type === "am-i-tour") { reply({ tour: tourTabs.has(sender.tab?.id) }); return true; }
@@ -33,6 +43,8 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "tour-done" && sender.tab?.id) tourDone.get(sender.tab.id)?.(m);
   if (m?.type === "tour-now") { runTour(true); reply({ ok: true }); }
   if (m?.type === "check-groups") { checkGroups(); reply({ ok: true }); }
+  if (m?.type === "b2b-save") { saveB2bProperty(m.prop, m.uploads || []).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
+  if (m?.type === "fetch-b2b") { fetchItandiTab(m.url).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "who" && (m.who === "me" || m.who === "page")) chrome.storage.local.set({ fbWho: m.who, fbWhoAt: Date.now() });
   if (m?.type === "seen") { chrome.storage.local.get(["statDay", "seenToday"]).then((s) => chrome.storage.local.set({ statDay: s.statDay === today() ? s.statDay : today(), seenToday: (s.statDay === today() ? s.seenToday || 0 : 0) + (m.n || 0) })); }
 });
@@ -226,10 +238,63 @@ chrome.alarms.create("tour", { periodInMinutes: 20 });
 chrome.alarms.create("flush", { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "tour") runTour(); if (a.name === "flush") flush(); });
 
-// Mới cài / cập nhật: chạy ngay trên các tab Facebook đang mở (không cần tải lại trang)
+// Mới cài / cập nhật: chạy ngay trên các tab Facebook / B2B đang mở (không cần tải lại trang)
 chrome.runtime.onInstalled.addListener(async () => {
   for (const tab of await chrome.tabs.query({ url: ["https://www.facebook.com/*", "https://web.facebook.com/*"] }))
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }).catch(() => {});
-  for (const tab of await chrome.tabs.query({ url: "https://app.baryuu.com/*" }))
+  for (const tab of await chrome.tabs.query({ url: ["https://itandibb.com/*", "https://atbb-r.athome.jp/*", "https://atbb.athome.jp/*"] }))
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["b2b.js"] }).catch(() => {});
+  for (const tab of await chrome.tabs.query({ url: ["https://app.baryuu.com/*", "http://localhost:5531/*"] }))
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["bridge.js"] }).catch(() => {});
 });
+
+/* ─── 5. Extension 1.6: Lưu căn ITANDI / ATBB & đọc tab ẩn ITANDI ─── */
+async function saveB2bProperty(prop, uploads) {
+  const row = { ...prop, confirmed_at: null, web_published: false, web_optout: true, photos: [] };
+  const ins = await aiCall({ op: "insert", table: "properties", values: row });
+  const saved = ins.rows?.[0];
+  if (!saved?.id) throw new Error("Không tạo được căn trong DB");
+  const photos = [];
+  let planPhoto = null;
+  if (prop.ad_allowed && uploads.length) {
+    for (const u of uploads.slice(0, 12)) {
+      try {
+        const up = await aiCall({ op: "upload", property_id: saved.id, base64: u.base64, content_type: u.content_type });
+        if (up.path) { photos.push(up.path); if (u.plan && !planPhoto) planPhoto = up.path; }
+      } catch {}
+    }
+    if (photos.length) await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: saved.id }], values: { photos, ...(planPhoto ? { plan_photo: planPhoto } : {}) } });
+  }
+  const url = `https://app.baryuu.com/?go=prop&id=${saved.id}`;
+  const [tab] = await chrome.tabs.query({ url: "https://app.baryuu.com/*" });
+  if (tab) { await chrome.tabs.update(tab.id, { active: true, url }); chrome.windows.update(tab.windowId, { focused: true }); }
+  else chrome.tabs.create({ url });
+  return { ok: true, id: saved.id, photos: photos.length };
+}
+
+async function fetchItandiTab(url) {
+  if (!/^https:\/\/(?:[\w-]+\.)?itandibb\.com\/rent_rooms\/\d+/i.test(String(url || ""))) {
+    throw new Error("Chỉ đọc tự động link chi tiết ITANDI BB (itandibb.com/rent_rooms/…). ATBB cần bấm nút '＋ BDS Tools' ngay trên trang ATBB.");
+  }
+  const tab = await chrome.tabs.create({ url, active: false });
+  try {
+    await waitLoad(tab.id, 25000);
+    for (let i = 0; i < 12; i++) {
+      await sleep(1000);
+      const [check] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => ({
+          login: /login|ログイン|sign_in/i.test(location.pathname) || !!document.querySelector('input[type="password"]'),
+          ready: /(賃料|家賃|管理費|間取り)/.test(document.body?.innerText || ""),
+        }),
+      });
+      if (check?.result?.login) throw new Error("ITANDI BB chưa đăng nhập trên Cốc Cốc. Hãy đăng nhập ITANDI BB trước.");
+      if (check?.result?.ready) break;
+    }
+    const res = await chrome.tabs.sendMessage(tab.id, { type: "b2b-extract" });
+    if (!res?.ok) throw new Error(res?.error || "Không đọc được nội dung ITANDI");
+    return { ...res, url, host: "itandibb.com" };
+  } finally {
+    chrome.tabs.remove(tab.id).catch(() => {});
+  }
+}

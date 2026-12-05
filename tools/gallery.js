@@ -1,7 +1,7 @@
 // Tab "Ảnh thẻ": xem đủ 6 mẫu (logo Japan Home Support) với một căn thật hoặc căn mẫu, chọn mẫu, sửa chữ, lưu ảnh.
 import { $, esc, state, toast } from "./core.js";
 import { postableProps, propOptionLabel } from "./content.js";
-import { drawCard, thumbCard, bindCardPanel, bindPhotoPanel, saveCardPngFrom, cardTpl, setCardTpl } from "./props.js";
+import { drawCard, thumbCard, bindCardPanel, bindPhotoPanel, saveCardPngFrom, cardTpl, setCardTpl, cardLang, langChips } from "./props.js";
 import { CARD_TEMPLATES } from "./cards.js";
 
 // Sơ đồ 1K mẫu + ảnh mẫu (căn Shinjuku trên baryuu.com) để xem thử khi chưa có căn nào
@@ -32,9 +32,9 @@ export function renderGallery() {
     const b = el.parentElement, cs = getComputedStyle(b);
     const avail = b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const w = (CARD_TEMPLATES.find((t) => t.id === el.dataset.thumb) || CARD_TEMPLATES[0]).w;
-    thumbCard(el, p, el.dataset.thumb, Math.min(0.2, avail > 0 ? avail / w : 0.2));
+    thumbCard(el, p, el.dataset.thumb, Math.min(0.2, avail > 0 ? avail / w : 0.2), cardLang);
   });
-  drawCard($("#cg-card"), p, cardTpl);
+  drawCard($("#cg-card"), p, cardTpl, { lang: cardLang });
   $("#cg-title").textContent = CARD_TEMPLATES.find((t) => t.id === cardTpl)?.name || "";
 }
 
@@ -42,6 +42,7 @@ export function initGallery() {
   $("#cg-card").dataset.scale = window.innerWidth < 720 ? "0.32" : "0.5";
   bindCardPanel($("#cg-card"), $("#cg-ct"));
   bindPhotoPanel($("#cg-card"), $("#cg-photos"));
+  langChips($("#cg-lang"), () => renderGallery());
   $("#cg-prop").addEventListener("change", (e) => { pid = e.target.value; renderGallery(); });
   $("#cg-grid").addEventListener("click", (e) => {
     const b = e.target.closest("[data-t]"); if (!b) return;

@@ -15,7 +15,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const TIME = /^(vừa xong|\d+\s*(phút|giờ|ngày|tuần|năm)( trước)?|khoảng \d+ (phút|giờ|ngày) trước|hôm qua.*|(thứ|chủ nhật).+ lúc \d{1,2}:\d{2}|\d{1,2} tháng \d{1,2}.*|\d+\s*(m|h|d|w|min|hr|hrs|mins)|yesterday.*|just now)$/i;
   // Lọc thô (rộng) để không gửi bài bán hàng; lọc kỹ + từ khoá của Long ở máy chủ
-  const ROUGH = /\b(tim|kiem|can|thue|o ghep|share|ktx|ky tuc xa|homestay|mua nha|looking|need|search|room|apartment|accommodation|ib|inbox|in4|info|con|gia|bao nhieu|quan tam|interested|available|how much|xin|check|dm|pm)\b|部屋|探し/;
+  const ROUGH = /\b(tim|kiem|can|thue|mua nha|looking|need|search|room|apartment|accommodation|ib|inbox|in4|info|con|gia|bao nhieu|quan tam|interested|available|how much|xin|check|dm|pm)\b|部屋|探し/;
   // Cấu trúc trang: máy chủ gửi bản mới khi Facebook đổi giao diện → không phải cài lại tiện ích
   let SEL = {
     boxes: ['[role="feed"] > *', '[role="main"] [aria-posinset]', "[aria-posinset]"],

@@ -1,5 +1,5 @@
 ---
-description: Tìm người ĐANG TÌM NHÀ trên Facebook cho Long — đọc trang Thông báo (comment dưới bài của Long, bài mới trong nhóm) rồi đọc chậm các nhóm trong BDS Tools (bài đăng tìm nhà + comment hỏi nhà dưới bài người khác), lấy tên, link profile/bài/comment, nội dung gốc, khu vực, ngân sách, số người, ngày vào, loại nhu cầu (thuê nhà, share house/ở ghép, homestay/ngắn ngày, KTX, mua nhà), thời điểm đăng; bỏ trùng rồi lưu vào tab "Tìm khách" của BDS Tools kèm tin nhắn mở đầu soạn sẵn. CHỈ ĐỌC — không nhắn tin, không kết bạn, không comment. Dùng khi Long nói "tìm khách trên Facebook", "quét nhóm tìm người cần nhà", "có ai đang tìm nhà không".
+description: Tìm người ĐANG TÌM THUÊ NHÀ trên Facebook cho Long (chỉ nhà thường và nhà Leopalace; bỏ share house, ở ghép, KTX, homestay/ngắn ngày) — đọc trang Thông báo (comment dưới bài của Long, bài mới trong nhóm) rồi đọc chậm các nhóm trong BDS Tools (bài đăng tìm nhà + comment hỏi nhà dưới bài người khác), lấy tên, link profile/bài/comment, nội dung gốc, khu vực, ngân sách, số người, ngày vào, loại nhu cầu (thuê nhà, mua nhà), thời điểm đăng; bỏ trùng rồi lưu vào tab "Tìm khách" của BDS Tools kèm tin nhắn mở đầu soạn sẵn. CHỈ ĐỌC — không nhắn tin, không kết bạn, không comment. Dùng khi Long nói "tìm khách trên Facebook", "quét nhóm tìm người cần nhà", "có ai đang tìm nhà không".
 ---
 
 # Tìm khách trên Facebook
@@ -22,16 +22,17 @@ Mục tiêu: mỗi lượt tìm ra người **đang cần chỗ ở** trong các
 ## Ai là "khách" (lưu) — ai KHÔNG phải (bỏ)
 
 Lưu:
-- Người **tự đăng bài tìm chỗ ở**: "cần tìm phòng…", "tìm nhà khu…", "ai có phòng cho mình…", "cần thuê…", "tìm KTX…", "cần homestay 2 tuần…", "muốn mua nhà…", "looking for a room…".
-- Người **comment hỏi nhà** dưới bài người khác: dưới bài cho thuê / nhượng phòng mà hỏi "còn không ạ", "ib em", "giá sao ạ", "mình quan tâm"; dưới bài hỏi nhà thì "mình cũng đang tìm…". Ghi `source: "comment"`.
+- Người **tự đăng bài tìm thuê nhà / căn hộ / nhà Leo (có sẵn đồ)**: "cần tìm phòng…", "tìm nhà khu…", "ai có phòng cho mình…", "cần thuê 1K/1LDK…", "tìm nhà Leo…", "muốn mua nhà…", "looking for an apartment…".
+- Người **comment hỏi nhà** dưới bài cho thuê nhà / nhượng căn: "còn không ạ", "ib em", "giá sao ạ", "mình quan tâm"; dưới bài tìm thuê nhà thì "mình cũng đang tìm…". Ghi `source: "comment"`.
 
 Bỏ:
+- **Share house / ở ghép / tìm bạn ở cùng / KTX / ký túc xá / homestay / ở ngắn ngày / ở vài tuần / monthly / airbnb** (Long chỉ làm nhà thuê bình thường và nhà Leo có sẵn đồ).
 - Người **cho thuê / nhượng phòng / tìm người ở ghép vào phòng của mình** (họ có nhà, không cần nhà). VD "tìm 1 bạn nữ ở ghép, nhà mình ở Shin-Okubo 3m7" → bỏ.
 - Môi giới, công ty, Page đăng căn; bài bán hàng, việc làm, sim/wifi, vay tiền.
 - Bài cũ hơn 14 ngày. Comment trả lời của chính chủ bài / môi giới ("mình có ktx…", "ib mình").
 - Chính Long / Japan Home Support.
 
-Loại nhu cầu (`kind`): `rent` thuê nhà (1K, 1LDK…) · `share` share house / ở ghép (người cần CHỖ ở ghép) · `stay` homestay / ở ngắn ngày / vài tuần · `ktx` KTX, ký túc xá, chỗ ở cho nhóm thực tập sinh · `buy` mua nhà · `other` còn lại.
+Loại nhu cầu (`kind`): `rent` thuê nhà (nhà thường, nhà Leo 1R/1K/1DK/1LDK…) · `buy` mua nhà · `other` còn lại. (Không lưu `share`, `stay`, `ktx`.)
 
 ## Các bước
 
@@ -62,7 +63,7 @@ Loại nhu cầu (`kind`): `rent` thuê nhà (1K, 1LDK…) · `share` share hous
 6. **Lưu:** `save_fb_leads` (tối đa 60 người / lần gọi). Tool tự bỏ người đã có (theo link bài / comment, và cùng người trong 14 ngày — 1 người hay đăng 1 bài ở nhiều nhóm) và tự soạn tin nhắn mở đầu theo loại + nội dung (giọng Long, xem `skills/tra-loi-khach-moi/van-cua-long.md`). Đọc xong mỗi nhóm gọi `mark_group_scanned` (channel_id) dù có lưu ai hay không.
 7. **Báo cáo** (tiếng Việt, ngắn):
    - Số khách từ comment bài của Long (🔥, nhắn trước), từ thông báo, từ bảng tin nhóm.
-   - Đã đọc nhóm nào, bao nhiêu bài; số người mới theo loại (Thuê nhà · Share/ở ghép · Homestay · KTX · Mua nhà · Khác).
+   - Đã đọc nhóm nào, bao nhiêu bài; số người mới theo loại (Thuê nhà · Mua nhà · Khác).
    - 3–5 người đáng nhắn nhất (mới đăng, rõ khu + ngân sách hợp căn đang có): tên · khu · ngân sách · đăng lúc nào.
    - "Mở app.baryuu.com → tab **Tìm khách** để xem nội dung gốc, sửa tin nhắn, bấm Copy & mở Messenger rồi **tự gửi**."
    - Nếu dừng giữa chừng: nói rõ vì sao (đăng nhập, CAPTCHA, extension…).

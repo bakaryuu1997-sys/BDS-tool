@@ -9,6 +9,13 @@
     if (e.source !== window || e.origin !== location.origin || !e.data?.bdsApp) return;
     if (e.data.bdsApp === "ping") hello();
     if (e.data.bdsApp === "check-groups") chrome.runtime.sendMessage({ type: "check-groups" }).catch(() => {});
+    if (e.data.bdsApp === "fetch-b2b" && e.data.url) {
+      chrome.runtime.sendMessage({ type: "fetch-b2b", url: e.data.url }).then((res) => {
+        window.postMessage({ bdsExt: "fetch-b2b-res", reqId: e.data.reqId, data: res }, location.origin);
+      }).catch((err) => {
+        window.postMessage({ bdsExt: "fetch-b2b-res", reqId: e.data.reqId, data: { ok: false, error: String(err) } }, location.origin);
+      });
+    }
   });
   chrome.runtime.onMessage.addListener((m) => {
     if (m?.type === "groups-check") window.postMessage({ bdsExt: "groups-check", data: m }, location.origin);

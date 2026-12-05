@@ -3,19 +3,19 @@ import { isSeeker, kindOf, extract, fbTime } from "./leadrules.js";
 
 const cases = [
   // [nguồn, nội dung, bài gốc (nếu comment), mong đợi giữ?, loại mong đợi]
-  ["post", "Mình tìm ký túc xá đi tàu đến ga takaido càng gần càng tốt", "", true, "ktx"],
+  ["post", "Mình tìm ký túc xá đi tàu đến ga takaido càng gần càng tốt", "", false],
   ["post", "Mình cần tìm phòng 1 người ở Kawasaki, Kanagawa. Mình dự định vào ở khoảng 15.12. - Phòng ở gần ga Kawasaki", "", true, "rent"],
   ["post", "Hello!! I'm looking for accommodation IN TOKYO room or apartment from Mid January 2027 to mid March 2027 near Hosei University", "", true, "rent"],
   ["post", "Hello! We are looking for an apartment for two adults and our cat, and we are expecting a baby.", "", true, "rent"],
-  ["post", "Cần homestay 2 tuần ở Osaka từ 20/12, 2 người", "", true, "stay"],
-  ["post", "can tim phong o ghep khu saitama gan ga warabi tam 3 man", "", true, "share"],
+  ["post", "Cần homestay 2 tuần ở Osaka từ 20/12, 2 người", "", false],
+  ["post", "can tim phong o ghep khu saitama gan ga warabi tam 3 man", "", false],
   ["post", "Ai có phòng ở Ikebukuro cho em thuê với ạ, em ở 1 mình, ngân sách dưới 6 man", "", true, "rent"],
   ["post", "Mình muốn mua nhà khu Saitama, có vĩnh trú rồi", "", true, "buy"],
-  ["post", "cần tìm kts hoặc nhà nhượng ở shinokubo\ncó thể chuyển trong tháng nay ạ", "", true, "ktx"],
+  ["post", "cần tìm kts hoặc nhà nhượng ở shinokubo\ncó thể chuyển trong tháng nay ạ", "", false],
   ["post", "Hello everyone! I am looking for a furnished room in Kyoto City, preferably in the Karasuma or Kawaramachi area. My estimated monthly budget is around ¥70,000", "", true, "rent"],
   ["post", "Mình cần tìm nhà nhượng tàu thẳng tới shinokubo không đầu vào", "", true, "rent"],
   ["post", "tìm nhà 1dk 2k\nkhu vực hana. tengachaya\ntiền nhà 7.5man đổ lại", "", true, "rent"],
-  ["post", "Nữ muốn tìm nhà ở ghép phòng riêng quanh các ga này", "", true, "share"],
+  ["post", "Nữ muốn tìm nhà ở ghép phòng riêng quanh các ga này", "", false],
   ["post", "Mình cần tìm 1 bạn nam ở ghép ga 目白駅 có thể vào nhà luôn ạ", "", false],
   ["post", "E cân tìm một bn nữ ở cùng ga shin ookubo cách ga bốn phút r nhà 3m7s chưa kể điện nước", "", false],
   ["post", "Xin phép Admin gt cho mọi người căn nhà Free đầu vào", "", false],
@@ -35,7 +35,20 @@ const cases = [
   ["comment", "ib", "Mình tìm ký túc xá đi tàu đến ga takaido", false],
   ["comment", "Ib em hỗ trợ tìm nhà ạ", "minh cần tim nha ga kobuchi ai biết căn nào gt mình với", false],
   ["comment", "Ngân sách thuê của e tầm bao nhiêu vậy, ib a hỗ trợ tìm nha", "Tôi cần tìm nhà cho con gái tại ga Osaka, tuần sau cháu nó sang", false],
-  ["comment", "mình cũng đang tìm phòng khu này ạ", "Mình tìm ký túc xá đi tàu đến ga takaido", true, "ktx"],
+  ["comment", "mình cũng đang tìm phòng khu này ạ", "Mình tìm ký túc xá đi tàu đến ga takaido", false],
+  // Bổ sung 04/12 (T1): bỏ share house/ở ghép, KTX, homestay/ngắn ngày; giữ thuê nhà / nhà Leo / 1R–2LDK / looking for an apartment
+  ["post", "Mình cần tìm người ở ghép khu Ikebukuro, chia đôi tiền nhà 3.5 man", "", false],
+  ["post", "Tìm bạn ở cùng phòng khu Omiya đầu tháng 1 vào", "", false],
+  ["post", "Looking for a share house near Shinjuku, budget 45,000 yen", "", false],
+  ["post", "Em cần tìm KTX gần ga Akabane cho 2 bạn thực tập sinh", "", false],
+  ["post", "Ai biết ký túc xá nào gần trường tiếng ở Takadanobaba chỉ em với", "", false],
+  ["post", "Cần tìm homestay ở Tokyo vài tuần dịp cuối năm", "", false],
+  ["post", "Need a monthly apartment / airbnb in Yokohama for 3 weeks", "", false],
+  ["post", "Mình cần tìm nhà Leo khu Kawaguchi dưới 6 man", "", true, "rent"],
+  ["post", "Em muốn thuê nhà có sẵn đồ gần ga Warabi, ở 1 mình", "", true, "rent"],
+  ["post", "Cần tìm căn 1LDK hoặc 2LDK khu Toda cho 2 vợ chồng", "", true, "rent"],
+  ["post", "Tìm phòng 1R hoặc 1K gần ga Omiya tầm 5 man đổ lại, không ở ghép", "", true, "rent"],
+  ["post", "Hi, looking for an apartment in Saitama near Tokorozawa station, budget 90,000 yen", "", true, "rent"],
 ];
 let bad = 0;
 for (const [source, text, parent, want, kind] of cases) {

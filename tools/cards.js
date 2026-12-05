@@ -52,13 +52,14 @@ export function cardFacts(p, lang = "vi") {
     p.pet_ok ? "Nuôi thú cưng được" : "",
     p.built_year ? `Xây năm ${p.built_year}` : "",
   ].filter(Boolean).filter((b, i, a) => a.indexOf(b) === i).slice(0, MAX_BULLETS);
+  const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
   const def = {
     area: stationRoma(p) || (p.address || "").slice(0, 14) || "TOKYO",
     stjp: st ? `${st}駅${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : (p.address || ""),
     layout: p.layout || "",
     size: p.size_m2 ? `${p.size_m2}㎡` : "",
     price: buy ? `${Math.round((p.price || 0) / 10000).toLocaleString("ja-JP")}万円` : `${yenN(p.rent)}円`,
-    priceSub: buy ? "Giá bán" : `/ tháng${+p.kanri ? ` + 管理費 ${yenN(p.kanri)}円` : ""}`,
+    priceSub: buy ? "Giá bán" : `/ tháng${feeSum ? ` + 管理費等 ${yenN(feeSum)}円` : ""}`,
     rs: buy ? "" : `礼${rei}　敷${shiki}`,
     ic: buy ? "" : `Phí vào nhà (trả 1 lần) ≈ ${man(ic.total)}`, // ghi rõ "1 lần" để khách không tưởng là tiền mỗi tháng
     flag: zero ? "0円 đầu vào" : p.furnished ? "Có sẵn đồ" : p.pet_ok ? "Thú cưng OK" : "",
@@ -85,13 +86,14 @@ function cardFactsEn(p) {
     p.pet_ok ? "Pets OK" : "",
     p.built_year ? `Built ${p.built_year}` : "",
   ].filter(Boolean).slice(0, MAX_BULLETS);
+  const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
   const def = {
     area: stationRoma(p) || (p.address || "").slice(0, 14) || "TOKYO",
     stjp: st ? `${st}駅${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : (p.address || ""),
     layout: p.layout || "",
     size: p.size_m2 ? `${p.size_m2}㎡` : "",
     price: buy ? `¥${Math.round((p.price || 0) / 10000).toLocaleString("en-US")}万` : yenK(p.rent),
-    priceSub: buy ? "Sale price" : `/ month${+p.kanri ? ` + fee ${yenK(p.kanri)}` : ""}`,
+    priceSub: buy ? "Sale price" : `/ month${feeSum ? ` + fee ${yenK(feeSum)}` : ""}`,
     rs: buy ? "" : `礼${rei}　敷${shiki}`,
     ic: buy ? "" : `Move-in cost (one-time) ≈ ${yenK(Math.round(ic.total / 1000) * 1000)}`,
     flag: zero ? "¥0 move-in" : p.furnished ? "Furnished" : p.pet_ok ? "Pets OK" : "",
@@ -113,12 +115,14 @@ const strip = (list, plan = "") => (list.length >= 2 ? `<div class="jc-strip" st
 /* ─── Các mẫu: (f, ph = ảnh không gồm sơ đồ, plan, qr) → { h: HTML, c: class thêm } ─── */
 function makeT(F) {
   const { val: v, legal } = F;
-  // Một dòng chữ sửa được; rỗng thì ẩn
-  const x = (tag, key, cls = "") => `<${tag}${cls ? ` class="${cls}"` : ""} data-f="${key}"${v[key] === "" ? " hidden" : ""}>${e(v[key])}</${tag}>`;
+  // Tự co chữ tên khu dài (VD SHIN-TOKOROZAWA) để không tràn khung
+  const fitArea = (basePx, maxChars) => (String(v.area || "").length > maxChars ? `font-size:${Math.max(28, Math.round(basePx * maxChars / String(v.area).length))}px;` : "");
+  const x = (tag, key, cls = "", st = "") => `<${tag}${cls ? ` class="${cls}"` : ""}${st ? ` style="${st}"` : ""} data-f="${key}"${v[key] === "" ? " hidden" : ""}>${e(v[key])}</${tag}>`;
   const bl = (mark = "◆", n = MAX_BULLETS) => {
     const items = [];
     for (let i = 0; i < MAX_BULLETS && items.length < n; i++) if (F.def["b" + i] !== "" || v["b" + i] !== "") items.push(i);
-    return `<ul class="jc-list">${items.map((i) => `<li${v["b" + i] === "" ? " hidden" : ""}><i>${mark}</i>${x("span", "b" + i)}</li>`).join("")}</ul>`;
+    const tight = items.some((i) => String(v["b" + i] || "").length > 26) || items.length > 4;
+    return `<ul class="jc-list${tight ? " is-tight" : ""}">${items.map((i) => `<li${v["b" + i] === "" ? " hidden" : ""}><i>${mark}</i>${x("span", "b" + i)}</li>`).join("")}</ul>`;
   };
   const tags = () => { const out = []; for (let i = 0; i < MAX_BULLETS; i++) if (F.def["b" + i] !== "" || v["b" + i] !== "") out.push(x("span", "b" + i)); return out.join(""); };
   const lay = (cls = "jc-lay") => `<p class="${cls}">${x("span", "layout")} ${x("small", "size")}</p>`;
@@ -154,11 +158,11 @@ function makeT(F) {
     plan(ph, plan, qr) {
       const gal = (plan ? ph : ph.slice(1)).slice(0, 4);
       return { c: "", h: `<header>${brand("#221f1c", "#b08d57", "#fff", 72)}</header>
-        <div class="jc-ribbon">${x("h1", "area")}${lay()}${x("p", "rs", "jc-rs")}${x("p", "stjp", "jc-st")}</div>
+        <div class="jc-ribbon">${x("h1", "area", "", fitArea(60, 10))}${lay()}${x("p", "rs", "jc-rs")}${x("p", "stjp", "jc-st")}</div>
         <div class="jc-planbox">${x("b", "flag", "jc-flag")}${plan ? img(plan) : img(ph[0])}${plan ? "" : `<span>Bấm "Là sơ đồ" trên ảnh 間取り để hiện ở đây</span>`}</div>
         <div class="jc-lower${gal.length ? "" : " solo"}">
           <div>${bl("✓", 4)}
-            <div class="jc-chips"><b class="jc-price">${x("span", "price")}${F.buy ? "" : `<small>${T("/tháng", "/mo")}</small>`}</b></div>
+            <div class="jc-chips"><b class="jc-price">${x("span", "price")}</b></div>
             ${x("p", "priceSub", "jc-psub")}
             ${x("p", "ic", "jc-ic")}
             ${x("b", "chip", "jc-chip")}
@@ -296,14 +300,15 @@ export const CARD_CSS = `
 .jc-ivory .jc-rs{font-size:28px;letter-spacing:.08em;margin-top:14px;border-top:1px solid #d6c7a8;border-bottom:1px solid #d6c7a8;padding:8px 0;display:inline-block}
 .jc-ivory .jc-ic{font-size:28px;color:#3d3832;margin-top:10px;font-weight:600}
 .jc-ivory .jc-planimg{height:258px;margin-top:16px;background:#fff;border:1px solid #d6c7a8;border-radius:10px;padding:8px}.jc-ivory .jc-planimg img{object-fit:contain}
-.jc-ivory .jc-col .jc-list{margin-top:20px}
-.jc-ivory>.jc-list{grid-template-columns:1fr 1fr;margin-top:18px;gap:8px 30px}.jc-ivory>.jc-list li{font-size:27px}
+.jc-ivory .jc-col .jc-list{margin-top:16px}
+.jc-ivory>.jc-list{grid-template-columns:1fr 1fr;margin-top:14px;gap:8px 26px;flex:1 1 auto;min-height:0;overflow:hidden;align-content:start}.jc-ivory>.jc-list li{font-size:25px;line-height:1.2}
+.jc-ivory>.jc-list.is-tight{gap:6px 22px}.jc-ivory>.jc-list.is-tight li{font-size:21px;line-height:1.18}
 .jc-ivory .jc-list i{color:#b08d57}
-.jc-ivory .jc-foot{margin-top:auto;padding-top:18px;border-top:1px solid #d6c7a8}
-.jc-ivory.has-strip .jc-title h1{font-size:80px}
-.jc-ivory.has-strip .jc-arch{height:470px}
-.jc-ivory.has-strip .jc-planimg{height:164px}
-.jc-ivory .jc-strip{height:140px;margin-top:18px}
+.jc-ivory .jc-foot{margin-top:auto;padding-top:14px;border-top:1px solid #d6c7a8;flex:0 0 auto}
+.jc-ivory.has-strip .jc-title h1{font-size:78px}
+.jc-ivory.has-strip .jc-arch{height:440px}
+.jc-ivory.has-strip .jc-planimg{height:160px}
+.jc-ivory .jc-strip{height:136px;margin-top:14px;flex:0 0 auto}
 .jc-ivory .jc-strip>div{border:1px solid #d6c7a8;padding:6px;background:#fff}
 .jc-ivory .jc-strip img{border-radius:6px}
 

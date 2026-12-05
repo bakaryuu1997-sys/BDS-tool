@@ -14,7 +14,7 @@ window.__docNhom = async (maxText = 1200) => {
   const TIME = /^(vừa xong|\d+\s*(phút|giờ|ngày|tuần|năm)( trước)?|khoảng \d+ (phút|giờ|ngày) trước|hôm qua.*|thứ .+ lúc \d{1,2}:\d{2}|\d{1,2} tháng \d{1,2}.*|\d+\s*(m|h|d|w|min|hr|hrs|mins)|yesterday.*|just now|\d+\s*(分|時間|日)前?)$/i;
   const clean = (s) => String(s || "").replace(/​|͏/g, "").replace(/[ \t]+\n/g, "\n").trim();
   // Lọc sơ bộ: chỉ giữ bài / comment có dấu hiệu đang TÌM chỗ ở (skill vẫn tự đọc lại và loại người cho thuê, môi giới, bán hàng)
-  const SEEK = /(t[iì]m|cần|can|kiếm|xin|hỏi|ai có|có ai|muốn|looking|need|want|探して)[^\n]{0,40}(nhà|phòng|căn|chỗ ở|ch[oỗ] ở|ktx|k[ýí] t[úu]c|share|ở gh[eé]p|homestay|apartment|room|house|place|部屋|家)|thu[eê] nh[aà]|cần thuê|ở gh[eé]p|share ?house|homestay|ktx|k[ýí] t[úu]c x[áa]|mua nh[aà]|room ?mate|(^|\s)(ib|inbox|in4|info)(\s|$)|còn (phòng|không|ko)|giá (sao|bao nhiêu)|bao nhiêu/i;
+  const SEEK = /(t[iì]m|cần|can|kiếm|xin|hỏi|ai có|có ai|muốn|looking|need|want|探して)[^\n]{0,40}(nhà|phòng|căn|chỗ ở|ch[oỗ] ở|nhà leo|apartment|room|house|place|部屋|家)|thu[eê] nh[aà]|cần thuê|mua nh[aà]|(^|\s)(ib|inbox|in4|info)(\s|$)|còn (phòng|không|ko)|giá (sao|bao nhiêu)|bao nhiêu/i;
   const ADS = /(chuyển khoản|ship|đặt hàng|order|sale|giảm giá|tri ân|freeship|việc làm|tuyển|lương|đơn hàng|vay|sim|wifi|pocket|visa (giá|dịch vụ))/i;
   const hover = (els, on) => { for (const a of els) for (const t of on ? ["pointerover", "mouseover", "mouseenter", "focusin"] : ["pointerout", "mouseout", "mouseleave", "focusout"]) a.dispatchEvent(new (/^focus/.test(t) ? FocusEvent : MouseEvent)(t, { bubbles: true })); };
   const out = [];

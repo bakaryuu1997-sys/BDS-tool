@@ -6,15 +6,14 @@ const lc = (s) => String(s || "").toLowerCase().normalize("NFC");
 // Bỏ dấu tiếng Việt để bắt cả người gõ không dấu ("can tim phong", "thue nha")
 const flat = (s) => lc(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
 
-// Có ý TÌM chỗ ở (so trên chữ đã bỏ dấu)
+// Có ý TÌM chỗ ở (so trên chữ đã bỏ dấu) — chỉ tìm thuê nhà / nhà Leo / mua nhà
 const SEEK = [
-  /\b(can|dang|minh|em|e|anh|chi|toi|to|ban)?\s*(can|muon|dang)?\s*(tim|kiem|thue)\s+(gap\s+)?(nha|phong|can ho|cho o|ch[oô] o|ktx|kts|ky tuc xa|homestay|share ?house|o ghep|nha leo|1k|1r|1ldk|2dk|2ldk)/,
-  /\bcan\s+(thue|o|nha|phong|cho o|ktx|kts|homestay)\b/,
-  /\b(ai|co ai|bac nao|ban nao|ac nao|anh chi nao)\b.{0,25}\b(co|con)\s+(phong|nha|cho|ktx|can)\b.{0,40}\b(cho (em|minh|toi)|khong|ko|k|ib|inbox|nhan)\b/,
-  /\b(xin|cho (em|minh) xin)\s+(info|thong tin|in4)\b.{0,30}\b(nha|phong|ktx|homestay)\b/,
-  /\bo ghep\b.{0,30}\b(voi|cung)\s+(em|minh)\b|\bxin o ghep\b|\btim (cho|noi) o ghep\b/,
+  /\b(can|dang|minh|em|e|anh|chi|toi|to|ban)?\s*(can|muon|dang)?\s*(tim|kiem|thue)\s+(gap\s+)?(nha|phong|can ho|can|cho o|ch[oô] o|nha leo|1r|1k|1dk|1ldk|2r|2k|2dk|2ldk|3k|3dk|3ldk)/,
+  /\bcan\s+(thue|o|nha|phong|cho o)\b/,
+  /\b(ai|co ai|bac nao|ban nao|ac nao|anh chi nao)\b.{0,25}\b(co|con)\s+(phong|nha|cho|can)\b.{0,40}\b(cho (em|minh|toi)|khong|ko|k|ib|inbox|nhan)\b/,
+  /\b(xin|cho (em|minh) xin)\s+(info|thong tin|in4)\b.{0,30}\b(nha|phong|can)\b/,
   /\b(muon|can|dinh)\s+mua\s+(nha|can ho|chung cu|dat)\b/,
-  /\b(looking for|searching for|in search of|need|want to rent)\b.{0,40}\b(room|apartment|apt|flat|house|place|accommodation|share ?house|housing|sharehouse|studio)\b/,
+  /\b(looking for|searching for|in search of|need|want to rent)\b.{0,40}\b(room|apartment|apt|flat|house|place|accommodation|housing|studio)\b/,
   /(部屋|物件|家)を?(探して|さがして)|部屋探し/,
 ];
 // Người CHO THUÊ / môi giới / nhượng phòng / tìm người vào ở ghép phòng của họ
@@ -38,14 +37,17 @@ const ASK_C = [
 // Comment của người cho thuê / môi giới dưới bài tìm nhà
 const OFFER_C = [/\b(minh co|em co|ben (minh|em) co|check ib|da ib|ib (minh|em) (nhe|nha|a)|inbox (minh|em) nhe|lien he|zalo|0\d{9,10})\b/, /\b(we have|i have a room|check (my|our)|contact)\b/];
 
+// Loại không làm: share house / ở ghép, KTX, homestay / ngắn ngày → lọc bỏ ngay từ đầu
+const stripNeg = (s) => s.replace(/\b(khong|ko|k|khong phai|not|no)\s+(o ghep|o chung|o cung|share ?house|sharehouse|share|ktx|kts|ky tuc xa|homestay)\b/g, "");
+export const UNWANTED_KINDS = new Set(["share", "ktx", "stay"]);
 export const KIND_RULES = [
   ["buy", /\b(mua (nha|can ho|chung cu|dat)|vay mua nha)\b|購入|buy (a )?(house|home|apartment)/],
   ["ktx", /\b(ktx|kts|ky tuc xa|ki tuc xa)\b|寮|dorm/],
-  ["stay", /\b(homestay|ngan ngay|o tam|vai (ngay|tuan)|\d+\s*(ngay|tuan|dem)\b|1 thang|2 thang|short[- ]term|monthly (apartment|mansion|contract|stay)|weekly (apartment|mansion)|airbnb|few weeks|\d+\s*weeks?)\b|マンスリー|ウィークリー/],
-  ["share", /\b(share ?house|sharehouse|o ghep|ghep phong|o chung|o cung|roommate|room ?share|share room)\b|シェアハウス/],
+  ["stay", /\b(homestay|ngan ngay|o tam|vai (ngay|tuan)|\d+\s*(ngay|tuan|dem)\b|(?:o|thue|can|tim)\s*(?:1|2)\s*thang\b|short[- ]term|monthly (apartment|mansion|contract|stay)|weekly (apartment|mansion)|airbnb|few weeks|\d+\s*weeks?)\b|マンスリー|ウィークリー/],
+  ["share", /\b(share ?house|sharehouse|o ghep|ghep phong|o chung|o cung|tim (ban|nguoi) (?:vao )?o|roommate|room ?mate|room ?share|share room)\b|シェアハウス/],
   ["rent", /./],
 ];
-export const kindOf = (text) => KIND_RULES.find(([, re]) => re.test(flat(text)))[0];
+export const kindOf = (text) => KIND_RULES.find(([, re]) => re.test(stripNeg(flat(text))))[0];
 
 const anyOf = (list, s) => list.some((re) => re.test(s));
 // Từ khoá Long tự thêm (mỗi dòng 1 từ, có dấu hay không dấu đều được) → so trên chữ không dấu, nguyên từ
@@ -63,6 +65,8 @@ export function isSeeker(x, kw = {}) {
   const t = flat(x.text), raw = String(x.text || "");
   if (!t.trim()) return { keep: false, reason: "rỗng" };
   if (hasKw(kw.offer, t)) return { keep: false, reason: "có từ khoá loại của bạn" };
+  const k = kindOf(x.source === "comment" && x.parent ? x.parent + " " + raw : raw);
+  if (UNWANTED_KINDS.has(k)) return { keep: false, reason: `loại không làm (${k})` };
   if (x.source === "comment") {
     if (x.byPostAuthor) return { keep: false, reason: "comment của chính chủ bài" };
     if (t.length > 400) return { keep: false, reason: "comment quá dài (thường là quảng cáo)" };
@@ -85,8 +89,8 @@ export function isSeeker(x, kw = {}) {
   const seek = anyOf(SEEK, t), offer = anyOf(OFFER, t);
   if (seek && !offer) return { keep: true, reason: "bài tìm nhà" };
   if (seek && offer) {
-    // "cần tìm người ở ghép" (họ có phòng) bị OFFER bắt; "mình cần tìm phòng, ai có phòng trống cho em" vẫn là tìm nhà
-    const strong = /\b(can|minh|em|toi)\s+(dang\s+)?(can\s+)?tim\s+(phong|nha|cho o|ktx)\b|\blooking for\b|\bneed (a|an)\b/.test(t) && !/\b(tim|can)\s+(them\s+)?(\d+\s+)?(nguoi|ban|bn)\b/.test(t) && !/\b(cho thue|sang nhuong|nhuong (lai|phong|nha|can|cho))\b/.test(t); // "cần tìm nhà nhượng" là người tìm nhà
+    // "cần tìm người ở ghép" bị loại ở trên; "mình cần tìm phòng, ai có phòng trống cho em" vẫn là tìm nhà
+    const strong = /\b(can|minh|em|toi)\s+(dang\s+)?(can\s+)?tim\s+(phong|nha|cho o)\b|\blooking for\b|\bneed (a|an)\b/.test(t) && !/\b(tim|can)\s+(them\s+)?(\d+\s+)?(nguoi|ban|bn)\b/.test(t) && !/\b(cho thue|sang nhuong|nhuong (lai|phong|nha|can|cho))\b/.test(t); // "cần tìm nhà nhượng" là người tìm nhà
     return strong ? { keep: true, reason: "bài tìm nhà (có nhắc phòng trống)" } : { keep: false, reason: "giống tin cho thuê / tìm người ở ghép" };
   }
   return { keep: false, reason: offer ? "tin cho thuê / quảng cáo" : "không thấy ý tìm nhà" };

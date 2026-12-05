@@ -6,7 +6,7 @@
 // Mở bài: https://www.facebook.com/groups/<nhóm>/posts/<id bài>/ (bài trên Page: link trong cột "u" nếu có) rồi chạy doc-bai.js.
 await (async () => {
   const clean = (s) => String(s || "").replace(/​|͏/g, "").replace(/\s+/g, " ").trim();
-  const SEEK = /(t[iì]m|cần|kiếm|xin|hỏi|ai có|có ai|muốn|looking|need|search|want|探して)[^.!?]{0,50}(nhà|phòng|căn|chỗ ở|ktx|k[ýí] t[úu]c|share|ở gh[eé]p|homestay|apartment|accommodation|room|house|place|housing|部屋|家)|thu[eê] nh[aà]|ở gh[eé]p|share ?house|homestay|ktx|mua nh[aà]|room ?mate|(^|\s)(ib|inbox|info)(\s|$)|còn (phòng|không|ko)|giá (sao|bao nhiêu)|bao nhiêu|how much|still available|interested/i;
+  const SEEK = /(t[iì]m|cần|kiếm|xin|hỏi|ai có|có ai|muốn|looking|need|search|want|探して)[^.!?]{0,50}(nhà|phòng|căn|chỗ ở|nhà leo|apartment|accommodation|room|house|place|housing|部屋|家)|thu[eê] nh[aà]|mua nh[aà]|(^|\s)(ib|inbox|info)(\s|$)|còn (phòng|không|ko)|giá (sao|bao nhiêu)|bao nhiêu|how much|still available|interested/i;
   const CMT = /(bình luận|trả lời|nhắc đến|commented|replied|mentioned)/i;
   const seen = new Set(); const out = [];
   for (const a of document.querySelectorAll('a[href]')) {

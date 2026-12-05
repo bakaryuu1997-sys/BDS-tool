@@ -667,8 +667,9 @@
   // Ước tính giống BDS Tools: cọc + lễ + môi giới 1.1 tháng (nhà Leo: 仲介手数料 不要) + tháng đầu + bảo lãnh 50% + bảo hiểm/khoá 40.000
   const noAgentFee = (p) => p.leo_direct || /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
   const cost = (p) => {
-    const r = +p.rent || 0, m = r + (+p.kanri || 0);
-    return (p.zero_initial ? 0 : r * (+p.shiki || 0) + r * (+p.rei || 0) + (noAgentFee(p) ? 0 : r * 1.1)) + m + m * 0.5 + 40000;
+    const r = +p.rent || 0, m = r + (+p.kanri || 0) + (+p.monthly_extra || 0), z = !!p.zero_initial, plan0 = !!p.landlord_zero_plan;
+    const rate = noAgentFee(p) ? 0 : (p.broker_fee_rate == null || p.broker_fee_rate === "" ? 1.1 : Math.max(0, +p.broker_fee_rate));
+    return (z || plan0 ? 0 : r * (+p.shiki || 0) + r * (+p.rei || 0)) + r * rate + (plan0 ? 0 : m + m * 0.5 + 40000);
   };
   const dlg = document.getElementById("lst-dlg"), body = document.getElementById("lst-dlg-body"), ttl = document.getElementById("lst-dlg-title");
   const open = (title, html) => { if (!dlg || typeof dlg.showModal !== "function") return; ttl.textContent = title; body.innerHTML = html; dlg.showModal(); };
@@ -729,7 +730,7 @@
   const isLeo = (p) => p.kind === "leo" || (p.kind === "rent" && p.furnished);
   const prefOf = (p) => (String(p.area || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/) || [])[1] || "";
   const cityOf = (p) => (String(p.area || "").match(/^(?:東京都|北海道|(?:大阪|京都)府|.{2,3}県)(.+?[市区町村])/) || [])[1] || "";
-  const monthly = (p) => (p.kind === "buy" ? +p.price || 0 : (+p.rent || 0) + (+p.kanri || 0));
+  const monthly = (p) => (p.kind === "buy" ? +p.price || 0 : (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0));
   const layGroup = (p) => { const l = String(p.layout || "").toUpperCase(); const n = parseInt(l, 10) || 1; return n >= 2 ? "2" : /LDK|DK/.test(l) ? "1dk" : "1k"; };
   const PREF = LANG === "ja" ? {} : { "東京都": "Tokyo", "神奈川県": "Kanagawa", "埼玉県": "Saitama", "千葉県": "Chiba", "大阪府": "Osaka", "愛知県": "Aichi", "福岡県": "Fukuoka", "兵庫県": "Hyogo", "京都府": "Kyoto" };
   const FL = {
@@ -833,7 +834,7 @@
           <div class="lst-title"><h3><a href="${esc(detailUrl(p))}">${esc(nameOf(p))}</a></h3>
             <button type="button" class="lst-fav" data-fav="${esc(p.id)}" aria-pressed="${favs.has(p.id)}" aria-label="${esc(XL.save)}" title="${esc(XL.save)}">${favs.has(p.id) ? "♥" : "♡"}</button></div>
           <p class="lst-price">${price}</p>
-          ${p.kind !== "buy" && +p.kanri ? `<p class="lst-sub">${esc(L.fee(+p.kanri))}</p>` : ""}
+          ${p.kind !== "buy" && (+p.kanri || +p.monthly_extra) ? `<p class="lst-sub">${esc(L.fee((+p.kanri || 0) + (+p.monthly_extra || 0)))}</p>` : ""}
           ${p.kind !== "buy" && p.rent ? `<p class="lst-sub">${esc(L.movein(cost(p)))}</p>` : ""}
           <p class="lst-where">${[st && `🚉 ${esc(st)}`, p.area && `📍 ${esc(p.area)}`].filter(Boolean).join("<br>")}</p>
           ${tags.length ? `<ul class="lst-tags">${tags.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
@@ -865,7 +866,7 @@
       const set = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.value = v; };
       set("c-need", { rent: "rent", leo: "leo", buy: "buy", stay: "stay" }[p.kind] || "rent");
       set("c-area", p.station ? `${p.station.replace(/駅$/, "")}駅` : p.area);
-      if (p.kind === "buy" ? p.price : p.rent) set("c-budget", p.kind === "buy" ? L.money(+p.price) : `${L.money(+p.rent + (+p.kanri || 0))}${L.per}`);
+      if (p.kind === "buy" ? p.price : p.rent) set("c-budget", p.kind === "buy" ? L.money(+p.price) : `${L.money(monthly(p))}${L.per}`);
       set("c-note", (p.available ? L.askMsg : L.similarMsg)(`${nameOf(p)}${p.area ? `, ${p.area}` : ""}${p.kind === "buy" ? (p.price ? `, ${L.money(+p.price)}` : "") : p.rent ? `, ${L.money(+p.rent)}${L.per}` : ""}`) + `\n${location.origin}${detailUrl(p)}`); // link căn → Long biết khách hỏi căn nào (lưu trong ghi chú khách)
       f?.dispatchEvent(new Event("input"));
       setTimeout(() => document.getElementById("c-contact")?.focus({ preventScroll: true }), 600);
@@ -881,7 +882,7 @@
       if (!r.ok) throw new Error(r.status);
       const rows = await r.json();
       lastLoad = Date.now();
-      all = Array.isArray(rows) ? rows : [];
+      all = (Array.isArray(rows) ? rows : []).filter((p) => p.ad_allowed !== false);
       if (!all.length) return; // chưa có căn nào → giữ ẩn cả mục
       const keep = shown; apply(); if (!firstLoad) { shown = Math.max(shown, keep); render(); }
       const sec = document.getElementById("nha-mau");

@@ -21,7 +21,7 @@ const json = (b: unknown, s: number, o: string | null) =>
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const slugOk = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{10}$/.test(s);
 
-const PUBLIC_FIELDS = "id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,furnished,pet_ok,photos,hazard_url,confirmed_at,available,source_url"; // source_url chỉ dùng để tính leo_direct, không trả ra ngoài
+const PUBLIC_FIELDS = "id,title,address,station,walk_min,rent,kanri,monthly_extra,shiki,rei,broker_fee_rate,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,landlord_zero_plan,furnished,pet_ok,photos,hazard_url,confirmed_at,available,source_url"; // source_url chỉ dùng để tính leo_direct, không trả ra ngoài
 
 Deno.serve(async (req) => {
   const o = req.headers.get("origin");
@@ -73,6 +73,12 @@ Deno.serve(async (req) => {
   if ((count ?? 0) > 0) return json({ ok: true, dup: true }, 200, o);
 
   await sb.from("proposal_events").insert({ user_id: p.user_id, proposal_id: p.id, property_id: propId, action: b.action });
+
+  // T5: Khi khách mở trang đề xuất lần đầu → chuyển từ "Mới" sang "Đã gửi nhà"
+  if (b.action === "view") {
+    const { data: cl } = await sb.from("clients").select("id,stage").eq("id", p.client_id).maybeSingle();
+    if (cl && cl.stage === "new") await sb.from("clients").update({ stage: "proposed" }).eq("id", cl.id);
+  }
 
   if (b.action === "want_view" && propId) {
     const [{ data: prop }, { data: client }] = await Promise.all([

@@ -1,6 +1,6 @@
 // Chụp ảnh thẻ (cards.js) thành PNG bằng Chrome/Edge headless có sẵn trên máy. Không cần cài thêm trình duyệt.
-import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -60,4 +60,37 @@ export function renderCardPng(p, template, outDir, lang = "vi") {
       resolve({ png, html, width: sz.w, height: sz.h });
     });
   });
+}
+
+// Tự cắt lề trắng cho ảnh sơ đồ 間取り (PIL bbox trên ảnh xám đảo màu, ngưỡng 40, giữ mũi tên hướng Bắc).
+// Nếu máy chưa cài Python Pillow thì trả nguyên buffer gốc.
+export function cropPlanBuffer(buf, contentType) {
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const ext = /png/i.test(contentType) ? ".png" : /webp/i.test(contentType) ? ".webp" : ".jpg";
+  const inPath = join(tmpdir(), `bds-plan-in-${stamp}${ext}`);
+  const outPath = join(tmpdir(), `bds-plan-out-${stamp}.webp`);
+  const py = [
+    "import sys",
+    "from PIL import Image, ImageOps",
+    "im = Image.open(sys.argv[1]).convert('RGB')",
+    "gray = ImageOps.invert(im.convert('L')).point(lambda p: 255 if p > 40 else 0)",
+    "bbox = gray.getbbox()",
+    "if bbox:",
+    "    x0, y0, x1, y1 = bbox",
+    "    w, h = im.size",
+    "    if (x1 - x0) * (y1 - y0) < w * h * 0.96:",
+    "        pad = round(max(x1 - x0, y1 - y0) * 0.03) + 4",
+    "        im = im.crop((max(0, x0 - pad), max(0, y0 - pad), min(w, x1 + pad), min(h, y1 + pad)))",
+    "im.save(sys.argv[2], 'WEBP', quality=90)",
+  ].join("\n");
+  try {
+    writeFileSync(inPath, buf);
+    execFileSync("python", ["-c", py, inPath, outPath], { timeout: 15000, windowsHide: true });
+    if (existsSync(outPath)) return { buf: readFileSync(outPath), contentType: "image/webp" };
+  } catch { /* không có Pillow hoặc lỗi nhỏ: giữ nguyên ảnh gốc */ }
+  finally {
+    try { unlinkSync(inPath); } catch {}
+    try { unlinkSync(outPath); } catch {}
+  }
+  return { buf, contentType };
 }

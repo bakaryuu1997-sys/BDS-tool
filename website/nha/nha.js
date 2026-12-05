@@ -39,7 +39,11 @@
   $("#d-home").href = HOME; $("#d-back").href = HOME + "#nha-mau"; $("#d-back").textContent = T.back; $("#d-tagline").textContent = T.tag;
   // nhà Leo: 仲介手数料 不要
   const noAgentFee = (p) => p.leo_direct || /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
-  const cost = (p) => { const r = +p.rent || 0, m = r + (+p.kanri || 0); return (p.zero_initial ? 0 : r * (+p.shiki || 0) + r * (+p.rei || 0) + (noAgentFee(p) ? 0 : r * 1.1)) + m + m * 0.5 + 40000; };
+  const cost = (p) => {
+    const r = +p.rent || 0, m = r + (+p.kanri || 0) + (+p.monthly_extra || 0), z = !!p.zero_initial, plan0 = !!p.landlord_zero_plan;
+    const rate = noAgentFee(p) ? 0 : (p.broker_fee_rate == null || p.broker_fee_rate === "" ? 1.1 : Math.max(0, +p.broker_fee_rate));
+    return (z || plan0 ? 0 : r * (+p.shiki || 0) + r * (+p.rei || 0)) + r * rate + (plan0 ? 0 : m + m * 0.5 + 40000);
+  };
   const box = $("#detail");
 
   function render(p) {
@@ -55,7 +59,7 @@
     const hl = LANG === "vi" ? String(p.highlights || "").split(/\n+/).map((s) => s.replace(/^[-•・*\s]+/, "").trim()).filter(Boolean) : [];
     const rows = [
       p.kind === "buy" ? [T.buy, money(+p.price || 0)] : [T.rent, `${money(+p.rent || 0)}${T.per}`],
-      p.kind !== "buy" && +p.kanri ? [T.kanri, yen(+p.kanri)] : null,
+      p.kind !== "buy" && (+p.kanri || +p.monthly_extra) ? [T.kanri, yen((+p.kanri || 0) + (+p.monthly_extra || 0))] : null,
       p.kind !== "buy" ? [T.shiki, T.months(p.shiki)] : null, p.kind !== "buy" ? [T.rei, T.months(p.rei)] : null,
       p.kind !== "buy" && p.rent ? [T.movein, money(cost(p))] : null,
       p.layout ? [T.layout, p.layout] : null, p.size_m2 ? [T.size, `${p.size_m2}㎡`] : null, p.built_year ? [T.built, String(p.built_year)] : null,
@@ -119,7 +123,7 @@
   fetch(`${SB}/rest/v1/rpc/web_listings`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: "{}" })
     .then((r) => (r.ok ? r.json() : []))
     .then((rows) => {
-      const p = (Array.isArray(rows) ? rows : []).find((x) => x.id === id);
+      const p = (Array.isArray(rows) ? rows : []).find((x) => x.id === id && x.ad_allowed !== false);
       if (p) render(p);
       else box.innerHTML = `<div class="d-empty"><p>${esc(T.notFound)}</p><a class="btn btn-gold" href="${HOME}#nha-mau">${esc(T.seeOthers)} →</a></div>`;
     })

@@ -1,4 +1,6 @@
-# BDS Tìm khách (tiện ích Cốc Cốc / Chrome) — v1.5
+# BDS Tìm khách (tiện ích Cốc Cốc / Chrome) — v1.6
+
+**Thêm căn ITANDI / ATBB bằng 1 nút (1.6):** nút **"＋ BDS Tools"** ở góc dưới phải trên `itandibb.com/rent_rooms/*` và `atbb-r.athome.jp/bukken/*/readonly` đọc thông tin căn, AD nội bộ, 広告掲載可否, ảnh (chỉ tải ảnh khi 広告転載可, tự cắt lề trắng sơ đồ 間取り), lưu căn chưa xác nhận và mở ngay form trong BDS Tools. Dán link ITANDI vào ô "Lấy thông tin" trong app cũng tự mở tab nền đọc rồi đóng. (ATBB chỉ 1 phiên/tài khoản nên chỉ dùng nút trên trang.)
 
 **Tự đọc nhóm (không cần lướt):** mỗi 3 giờ (8:00–23:00), đọc trang chủ Facebook (cuộn 6 lần) rồi 4 nhóm lâu chưa đọc nhất (nhóm nhà trước) từ BDS Tools, mở từng nhóm trong tab nền (sắp "bài mới nhất"), cuộn chậm 3 lần, đọc xong tự đóng tab, nghỉ 8–16 giây rồi sang nhóm sau. Đổi giờ / số nhóm / tắt trong ô của tiện ích; nút "Đọc ngay".
 **Báo ngay:** có người mới → thông báo trên máy (bấm để mở tab Tìm khách), số đỏ trên biểu tượng, ô nhỏ góc dưới trang Facebook; app BDS Tools đang mở cũng hiện "🔔 X người tìm nhà mới".

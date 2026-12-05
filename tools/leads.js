@@ -1,6 +1,6 @@
 // Tab "Tìm khách": người đang tìm nhà trên Facebook (bài đăng / comment trong nhóm) do skill tim-khach-facebook tìm được.
 // Tool chỉ soạn sẵn tin nhắn — Long tự mở Facebook và tự gửi. Không tự nhắn, không kết bạn, không comment.
-import { sb, $, $$, esc, state, toast, copyText, today, fmtDate, initialCost } from "./core.js";
+import { sb, $, $$, esc, state, toast, copyText, today, fmtDate, initialCost, monthlyRent } from "./core.js";
 import { LEAD_KINDS, LEAD_KIND, LEAD_STATUSES, LEAD_STATUS, LEAD_TO_NEED, LEAD_VIA, openerFor, commentFor, messengerUrl, guessKind } from "./fbleads.js";
 import { matchScore, isStale, openProp } from "./props.js";
 import { stationVi } from "./content.js";
@@ -15,7 +15,7 @@ export function suggestFor(l) {
     .sort((a, b) => b.m.score - a.m.score || (+a.p.rent || 0) - (+b.p.rent || 0)).slice(0, 3);
 }
 const propLine = (p, lang = "vi") => {
-  const monthly = (+p.rent || 0) + (+p.kanri || 0), ic = p.kind !== "buy" && +p.rent ? initialCost(p).total : 0;
+  const monthly = monthlyRent(p), ic = p.kind !== "buy" && +p.rent ? initialCost(p).total : 0;
   if (lang === "en") { // khách viết tiếng Anh → dòng căn cũng tiếng Anh
     const yen = (n) => `¥${Math.round(n).toLocaleString("en-US")}`;
     const st = (stationVi(p) || "").replace(/^(\S.*?) \((.+)\)$/, "$1 Station ($2)");
@@ -97,7 +97,7 @@ export function renderLeads() {
 }
 
 function suggestHtml(l) {
-  if (!["rent", "share", "stay", "ktx", "other"].includes(l.kind) || ["unfit", "converted"].includes(l.status)) return "";
+  if (!["rent", "other"].includes(l.kind) || ["unfit", "converted"].includes(l.status)) return "";
   const sug = suggestFor(l);
   if (!sug.length) return "";
   return `<div class="lc-sug"><div class="lc-sug-head"><b>🏠 ${sug.length} căn hợp</b><button class="btn btn-ghost sm" type="button" data-act="add-props">Chèn vào tin nhắn</button></div>
