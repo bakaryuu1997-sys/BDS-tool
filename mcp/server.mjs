@@ -5,9 +5,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, writeFileSync, mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, extname, resolve } from "node:path";
+import { join, extname, resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
 import {
   SUPABASE_URL, APP_URL, PAGE_URL, GROUP_URL, PLATFORMS, PL_SRC, SRC_NAME, propText, propTitle, freeText, withSrc, chSrc, chCat, chScore, perDay, easyPost,
   rankChannels, groupKey, CAT_NAME, today, daysUntil, isStale, ageDays, initialCost, man, photoUrl, contentFor, DAILY_GROUP_LIMIT,
@@ -18,6 +20,7 @@ import { CARD_TEMPLATES } from "../tools/cards.js";
 import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, LEAD_VIA, guessKind, leadKey, normFbUrl, openerFor, commentFor, messengerUrl, fbUid } from "../tools/fbleads.js";
 import { kindOf, UNWANTED_KINDS } from "../tools/leadrules.js";
 import { renderCardPng, findBrowser, cropPlanBuffer } from "./render.mjs";
+import { listBatchFiles, loadBatch, scoreAndRankBatch, toBrief, buildReport } from "./b2b-match.mjs";
 
 /* ─── Cấu hình ─── */
 const CONFIG_DIR = join(homedir(), ".bds-tools");
@@ -25,6 +28,12 @@ const cfg = (() => { try { return JSON.parse(readFileSync(join(CONFIG_DIR, "conf
 const API_KEY = process.env.BDS_API_KEY || cfg.api_key || "";
 const API_URL = process.env.BDS_API_URL || cfg.api_url || `${SUPABASE_URL}/functions/v1/ai-api`;
 const OUT_DIR = process.env.BDS_OUT_DIR || cfg.out_dir || join(homedir(), "Pictures", "BDS-anh-the");
+// Thư mục báo cáo tìm nhà: BDS/ket-qua-tim-nha (tìm ngược từ chỗ đặt server, chạy được cả bản dist)
+const REPORT_DIR = process.env.BDS_REPORT_DIR || cfg.report_dir || (() => {
+  let d = dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 5; i++) { if (existsSync(join(d, "ket-qua-tim-nha"))) return join(d, "ket-qua-tim-nha"); d = dirname(d); }
+  return join(homedir(), "Documents", "ket-qua-tim-nha");
+})();
 
 async function api(body) {
   if (!API_KEY) throw new Error(`Chưa có khoá AI. Tạo khoá trong app.baryuu.com → Kết nối AI, rồi chạy: node install.mjs (hoặc đặt biến BDS_API_KEY).`);
@@ -39,8 +48,25 @@ const ins = async (table, values) => (await api({ op: "insert", table, values })
 const upd = async (table, id, values) => (await api({ op: "update", table, values, filters: [{ col: "id", op: "eq", value: id }] })).rows[0];
 const del = async (table, id) => (await api({ op: "delete", table, filters: [{ col: "id", op: "eq", value: id }] })).deleted;
 
-const ok = (data, note) => ({ content: [{ type: "text", text: (note ? note + "\n\n" : "") + (typeof data === "string" ? data : JSON.stringify(data, null, 2)) }] });
+// JSON gọn (không thụt lề) + bỏ trường rỗng: giảm ~25–35% token mỗi lần AI đọc kết quả tool
+const slim = (v) => {
+  if (Array.isArray(v)) return v.map(slim);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && x !== undefined && x !== "" && !(Array.isArray(x) && !x.length)).map(([k, x]) => [k, slim(x)]));
+  return v;
+};
+const ok = (data, note) => ({ content: [{ type: "text", text: (note ? note + "\n" : "") + (typeof data === "string" ? data : JSON.stringify(slim(data))) }] });
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+// Trường dài không cần cho AI khi đọc danh sách (lấy riêng khi thật sự cần)
+const LONG_FIELDS = { properties: ["source_text", "card_text", "thumbs"] };
+const dropLong = (table, row) => {
+  if (!row || typeof row !== "object") return row;
+  const { user_id, ...r } = row; // user_id luôn là Long: bỏ
+  for (const k of LONG_FIELDS[table] || []) delete r[k];
+  if (table === "properties" && Array.isArray(r.photos)) { r.photos_count = r.photos.length; delete r.photos; }
+  if (table === "fb_leads" && typeof r.content === "string" && r.content.length > 300) r.content = r.content.slice(0, 300) + "…";
+  return r;
+};
+const pickFields = (o, fields) => (fields?.length ? Object.fromEntries(fields.filter((k) => k in o).map((k) => [k, o[k]])) : o);
 const STAGES = { new: "Mới", proposed: "Đã gửi nhà", viewing: "Đi xem (内見)", applied: "Nộp hồ sơ (申込)", screening: "Thẩm định (審査)", contract: "Ký hợp đồng", moved_in: "Đã nhận nhà", lost: "Dừng" };
 const ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
 const propSummary = (p) => ({
@@ -117,19 +143,22 @@ const PROP_FIELDS = {
 };
 server.registerTool("list_properties", {
   title: "Danh sách căn nhà",
-  description: "Liệt kê căn nhà. status: available (còn trống, mặc định), stale (cần xác nhận lại), rented (đã hết), all.",
-  inputSchema: { status: z.enum(["available", "stale", "rented", "all"]).optional(), query: z.string().optional().describe("Tìm theo tiêu đề/ga/địa chỉ"), limit: z.number().int().optional() },
+  description: "Liệt kê căn nhà (gọn: ~12 trường/căn, mặc định 20 căn). status: available (còn trống, mặc định), stale (cần xác nhận lại), rented (đã hết), all. full=true: đủ ~30 trường. fields: chọn trường muốn lấy.",
+  inputSchema: { status: z.enum(["available", "stale", "rented", "all"]).optional(), query: z.string().optional().describe("Tìm theo tiêu đề/ga/địa chỉ"), limit: z.number().int().optional().describe("Mặc định 20"),
+    fields: z.array(z.string()).optional().describe("Chỉ lấy các trường này, VD ['id','title','rent','stale']"), full: z.boolean().optional().describe("true = đủ trường (tốn token hơn)") },
   annotations: { readOnlyHint: true },
-}, async ({ status = "available", query, limit = 100 }) => {
-  let rows = await sel("properties", { order: { col: "updated_at", asc: false }, limit: 1000 });
+}, async ({ status = "available", query, limit = 20, fields, full }) => {
+  let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,photos,plan_photo,notes,source_url,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1000 });
   if (status === "available") rows = rows.filter((p) => p.available);
   if (status === "stale") rows = rows.filter(isStale);
   if (status === "rented") rows = rows.filter((p) => !p.available);
   if (query) { const q = query.toLowerCase(); rows = rows.filter((p) => [p.title, p.station, p.address, p.notes].join(" ").toLowerCase().includes(q)); }
-  return ok(rows.slice(0, limit).map(propSummary), `${rows.length} căn`);
+  const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "foreigner_ok", "ad_allowed", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est"];
+  const more = rows.length > limit ? ` (hiện ${limit}, thêm limit/query để xem tiếp)` : "";
+  return ok(rows.slice(0, limit).map(propSummary).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} căn${more}`);
 });
-server.registerTool("get_property", { title: "Chi tiết căn", description: "Toàn bộ thông tin một căn, gồm link ảnh.", inputSchema: { id: z.string() }, annotations: { readOnlyHint: true } },
-  async ({ id }) => { const p = await one("properties", id); return ok({ ...p, photo_urls: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : null, stale: isStale(p) }); });
+server.registerTool("get_property", { title: "Chi tiết căn", description: "Toàn bộ thông tin một căn, gồm link ảnh. source_text (text gốc dài) chỉ trả khi include_source_text=true.", inputSchema: { id: z.string(), include_source_text: z.boolean().optional() }, annotations: { readOnlyHint: true } },
+  async ({ id, include_source_text }) => { const { source_text, thumbs, user_id, ...p } = await one("properties", id); return ok({ ...p, ...(include_source_text ? { source_text } : { source_text_chars: (source_text || "").length || undefined }), photo_urls: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : null, stale: isStale(p) }); });
 server.registerTool("save_property", {
   title: "Thêm / sửa căn",
   description: "Không có id → thêm căn mới (cần title; chỉ gửi confirmed_at = hôm nay khi đã chắc căn còn trống — để trống thì căn không tự lên web). Có id → chỉ cập nhật các trường được gửi.",
@@ -215,8 +244,8 @@ const CLIENT_FIELDS = {
 };
 server.registerTool("list_clients", {
   title: "Danh sách khách", description: "stage: active (đang xử lý, mặc định), all, hoặc một bước cụ thể.",
-  inputSchema: { stage: z.string().optional(), query: z.string().optional(), limit: z.number().int().optional() }, annotations: { readOnlyHint: true },
-}, async ({ stage = "active", query, limit = 100 }) => {
+  inputSchema: { stage: z.string().optional(), query: z.string().optional(), limit: z.number().int().optional().describe("Mặc định 20") }, annotations: { readOnlyHint: true },
+}, async ({ stage = "active", query, limit = 20 }) => {
   let rows = await sel("clients", { order: { col: "updated_at", asc: false }, limit: 1000 });
   if (stage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage)); else if (stage !== "all") rows = rows.filter((c) => c.stage === stage);
   if (query) { const q = query.toLowerCase(); rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q)); }
@@ -229,9 +258,10 @@ server.registerTool("save_client", {
   inputSchema: { id: z.string().optional(), ...CLIENT_FIELDS },
 }, async ({ id, ...f }) => {
   const v = clean(f);
-  if (id) return ok(await upd("clients", id, v), "Đã cập nhật khách.");
+  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at });
+  if (id) return ok(brief(await upd("clients", id, v)), "Đã cập nhật khách.");
   if (!v.name) throw new Error("Cần name.");
-  return ok((await ins("clients", { need: "rent", stage: "new", next_action_at: today(), ...v }))[0], "Đã thêm khách.");
+  return ok(brief((await ins("clients", { need: "rent", stage: "new", next_action_at: today(), ...v }))[0]), "Đã thêm khách.");
 });
 server.registerTool("delete_client", { title: "Xoá khách", description: "Xoá hẳn khách. Không khôi phục được. Hỏi Long trước.", inputSchema: { id: z.string() }, annotations: { destructiveHint: true } },
   async ({ id }) => { const c = await one("clients", id); await del("clients", id); return ok(`Đã xoá khách "${c.name}".`); });
@@ -242,8 +272,8 @@ const joinedAs = (c) => (c.joined_as && c.joined_as.length ? c.joined_as : isJoi
 server.registerTool("list_channels", {
   title: "Nhóm Facebook/Zalo để đăng",
   description: `Danh sách nhóm đã xếp hạng (ưu tiên → điểm cao). filter: todo (đã vào nhóm và chưa đăng hôm nay, mặc định), rent (nhóm nhà), community (cộng đồng Việt), intl (người nước ngoài, đăng tiếng Anh), notjoined (chưa được duyệt / cần trả lời câu hỏi), all. category: lọc thêm theo loại nhóm (rent/community/intl). country: ${COUNTRIES.map(([k, n]) => `${k}=${n}`).join(", ")}. Có số khách mỗi nhóm mang lại (qua link ?src=).`,
-  inputSchema: { filter: z.enum(["todo", "rent", "community", "intl", "notjoined", "all"]).optional(), category: z.enum(["rent", "community", "intl"]).optional(), country: z.string().optional().describe("Mã quốc gia, VD np, mm, ph, vn, intl"), query: z.string().optional(), limit: z.number().int().optional(), as: z.enum(["me", "page"]).optional().describe("Chỉ nhóm danh tính này đã vào (me = trang cá nhân, page = Trang Japan Home Support)") }, annotations: { readOnlyHint: true },
-}, async ({ filter = "todo", category, country, query, limit = 30, as }) => {
+  inputSchema: { filter: z.enum(["todo", "rent", "community", "intl", "notjoined", "all"]).optional(), category: z.enum(["rent", "community", "intl"]).optional(), country: z.string().optional().describe("Mã quốc gia, VD np, mm, ph, vn, intl"), query: z.string().optional(), limit: z.number().int().optional().describe("Mặc định 15"), as: z.enum(["me", "page"]).optional().describe("Chỉ nhóm danh tính này đã vào (me = trang cá nhân, page = Trang Japan Home Support)"), full: z.boolean().optional().describe("true = thêm kind, posts_per_day, members, easy_post, pinned, src_code") }, annotations: { readOnlyHint: true },
+}, async ({ filter = "todo", category, country, query, limit = 15, as, full }) => {
   const [ch, logs, clients] = await Promise.all([sel("channels", { limit: 1000 }), sel("post_log", { filters: [{ col: "created_at", op: "gte", value: today() + "T00:00:00+09:00" }] }), sel("clients", { select: "id,src", limit: 1000 })]);
   const posted = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
   let rows = rankChannels(ch);
@@ -252,16 +282,18 @@ server.registerTool("list_channels", {
   if (filter === "todo") rows = rows.filter((c) => isJoined(c) && !posted.has(c.id)); else if (filter === "notjoined") rows = rows.filter((c) => !isJoined(c)); else if (filter === "intl") rows = rows.filter((c) => chCat(c) === "intl" || c.lang === "en"); else if (filter !== "all") rows = rows.filter((c) => chCat(c) === filter);
   if (query) { const q = query.toLowerCase(); rows = rows.filter((c) => (c.name + " " + (c.note || "")).toLowerCase().includes(q)); }
   if (as) rows = rows.filter((c) => joinedAs(c).includes(as));
-  return ok({ posted_today: posted.size, daily_limit: DAILY_GROUP_LIMIT, channels: rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, url: c.url, kind: c.kind, category: CAT_NAME[chCat(c)], country: COUNTRY_NAME[c.country || "vn"] || c.country, member_status: c.member_status || "joined", joined_as: joinedAs(c), post_lang: c.lang || "vi", score: chScore(c), posts_per_day: Math.round(perDay(c)), members: c.members, easy_post: easyPost(c), limits_ads: !!c.rules_limit_ads, share_blocked: !!c.share_blocked, pinned: !!c.pinned, posted_today: posted.has(c.id), leads: clients.filter((x) => x.src === chSrc(c)).length, src_code: chSrc(c) })) });
+  return ok({ posted_today: posted.size, daily_limit: DAILY_GROUP_LIMIT, total: rows.length, channels: rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, url: c.url, category: CAT_NAME[chCat(c)], country: COUNTRY_NAME[c.country || "vn"] || c.country, member_status: c.member_status || "joined", joined_as: joinedAs(c), post_lang: c.lang || "vi", score: chScore(c), limits_ads: !!c.rules_limit_ads || undefined, share_blocked: !!c.share_blocked || undefined, posted_today: posted.has(c.id), leads: clients.filter((x) => x.src === chSrc(c)).length || undefined,
+    ...(full ? { kind: c.kind, posts_per_day: Math.round(perDay(c)), members: c.members, easy_post: easyPost(c), pinned: !!c.pinned, src_code: chSrc(c) } : {}) })) });
 });
 server.registerTool("save_channel", {
   title: "Thêm / sửa nhóm", description: "Không có id → thêm nhóm (cần url hoặc name). Có id → cập nhật.",
   inputSchema: { id: z.string().optional(), name: z.string().optional(), url: z.string().optional(), kind: z.enum(["fb_group", "zalo_group", "other"]).optional(), category: z.enum(["rent", "community", "intl"]).optional(), lang: z.enum(["vi", "en"]).optional().describe("Ngôn ngữ bài đăng cho nhóm"), country: z.string().optional().describe("Mã quốc gia: " + COUNTRIES.map(([k]) => k).join("/")), member_status: z.enum(["joined", "pending", "questions", "none"]).optional(), joined_as: z.array(z.enum(["me", "page"])).optional().describe("Danh tính Facebook đã vào nhóm: me = trang cá nhân, page = Trang Japan Home Support"), note: z.string().optional(), pinned: z.boolean().optional(), members: z.number().int().optional(), posts_month: z.number().int().optional(), rules_limit_ads: z.boolean().optional(), share_blocked: z.boolean().optional().describe("true = nhóm chặn chia sẻ bài từ Page") },
 }, async ({ id, ...f }) => {
   const v = clean(f);
-  if (id) return ok(await upd("channels", id, v), "Đã cập nhật nhóm.");
+  const brief = (c) => ({ id: c.id, name: c.name, url: c.url, category: c.category, member_status: c.member_status, joined_as: c.joined_as, lang: c.lang, country: c.country });
+  if (id) return ok(brief(await upd("channels", id, v)), "Đã cập nhật nhóm.");
   if (!v.name) { const slug = (v.url || "").match(/groups\/([^/?#]+)/)?.[1]; if (!slug) throw new Error("Cần name hoặc url nhóm."); v.name = `Nhóm ${slug}`; }
-  return ok((await ins("channels", { kind: "fb_group", category: "rent", pinned: true, ...v }))[0], "Đã thêm nhóm.");
+  return ok(brief((await ins("channels", { kind: "fb_group", category: "rent", pinned: true, ...v }))[0]), "Đã thêm nhóm.");
 });
 server.registerTool("delete_channel", { title: "Xoá nhóm", description: "Bỏ nhóm khỏi danh sách.", inputSchema: { id: z.string() }, annotations: { destructiveHint: true } },
   async ({ id }) => { await del("channels", id); return ok("Đã xoá nhóm."); });
@@ -416,36 +448,318 @@ server.registerTool("save_fb_leads", {
 });
 server.registerTool("list_fb_leads", {
   title: "Người tìm nhà trên Facebook", description: "status: new (mặc định), messaged, replied, unfit, converted, all. kind: rent/buy/other.",
-  inputSchema: { status: z.string().optional(), kind: z.string().optional(), days: z.number().int().optional().describe("Chỉ người tìm thấy trong N ngày gần đây"), limit: z.number().int().optional() }, annotations: { readOnlyHint: true },
-}, async ({ status = "new", kind, days, limit = 50 }) => {
+  inputSchema: { status: z.string().optional(), kind: z.string().optional(), days: z.number().int().optional().describe("Chỉ người tìm thấy trong N ngày gần đây"), limit: z.number().int().optional().describe("Mặc định 20"), full: z.boolean().optional().describe("true = nội dung gốc đầy đủ (mặc định cắt 300 chữ)") }, annotations: { readOnlyHint: true },
+}, async ({ status = "new", kind, days, limit = 20, full }) => {
   const filters = [];
   if (status !== "all") filters.push({ col: "status", op: "eq", value: status });
   if (kind) filters.push({ col: "kind", op: "eq", value: kind });
   if (days) filters.push({ col: "found_at", op: "gte", value: new Date(Date.now() - days * 864e5).toISOString() });
   const rows = await sel("fb_leads", { filters, order: { col: "found_at", asc: false }, limit });
-  return ok(rows.map((l) => ({ id: l.id, name: l.name, kind: LEAD_KIND[l.kind], status: LEAD_STATUS[l.status], via: LEAD_VIA[l.via], group: l.group_name, area: l.area, budget: l.budget, people: l.people, move_in: l.move_in, posted_at: l.posted_at, found_at: l.found_at, profile_url: l.profile_url, post_url: l.comment_url || l.post_url, messenger: messengerUrl(l.profile_url), opener: l.opener, comment: commentFor(l), content: l.content })), `${rows.length} người`);
+  return ok(rows.map((l) => ({ id: l.id, name: l.name, kind: LEAD_KIND[l.kind], status: LEAD_STATUS[l.status], via: LEAD_VIA[l.via], group: l.group_name, area: l.area, budget: l.budget, people: l.people, move_in: l.move_in, posted_at: l.posted_at, found_at: l.found_at, profile_url: l.profile_url, post_url: l.comment_url || l.post_url, messenger: messengerUrl(l.profile_url), opener: l.opener, comment: commentFor(l), content: full || String(l.content || "").length <= 300 ? l.content : String(l.content).slice(0, 300) + "…" })), `${rows.length} người`);
 });
 server.registerTool("update_fb_lead", {
   title: "Cập nhật người tìm nhà", description: "Đổi trạng thái (new/messaged/replied/unfit/converted), loại, ghi chú, tin nhắn mở đầu.",
   inputSchema: { id: z.string(), status: z.enum(["new", "messaged", "replied", "unfit", "converted"]).optional(), kind: z.enum(LEAD_KINDS.map(([k]) => k)).optional(), notes: z.string().optional(), opener: z.string().optional(), client_id: z.string().optional() },
-}, async ({ id, ...f }) => { const v = clean(f); if (v.status) v.status_at = new Date().toISOString(); return ok(await upd("fb_leads", id, v), "Đã cập nhật."); });
+}, async ({ id, ...f }) => { const v = clean(f); if (v.status) v.status_at = new Date().toISOString(); const r = await upd("fb_leads", id, v); return ok({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id }, "Đã cập nhật."); });
+
+/* ═════════ Tìm nhà nhanh từ batch Extension (ATBB / ITANDI BB) ═════════ */
+function parseBudgetYen(b) {
+  if (b == null || b === "") return null;
+  if (typeof b === "number") return b > 0 && b < 1000 ? Math.round(b * 10000) : Math.round(b);
+  const s = String(b).replace(/,/g, "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+  if (!nums.length) return null;
+  const v = Math.max(...nums);
+  return /man|万|vạn|van/i.test(s) || v < 1000 ? Math.round(v * 10000) : Math.round(v);
+}
+
+const MATCH_CRITERIA_SCHEMA = {
+  max_rent_total: z.number().optional().describe("Trần tiền tháng tối đa gồm quản lý (đơn vị yên, VD 100000; nếu nhập <1000 tự hiểu là man)"),
+  min_size_m2: z.number().optional().describe("Diện tích tối thiểu (㎡), VD 50"),
+  preferred_stations: z.array(z.string()).optional().describe("Danh sách tên ga ưu tiên (bỏ chữ 駅 hoặc giữ đều được)"),
+  work_station: z.string().optional().describe("Ga nơi làm việc / trường học của khách (VD 新宿, 池袋, 東京) để tính tổng phút đi bộ + tàu"),
+  max_commute_min: z.number().optional().describe("Tổng thời gian đi làm mục tiêu (phút, mặc định 45 nếu có work_station)"),
+  max_walk_min: z.number().optional().describe("Số phút đi bộ tối đa để đạt điểm vị trí tối đa"),
+  pet_cat_required: z.boolean().optional().describe("Bắt buộc nuôi được mèo (loại căn chỉ chó nhỏ)"),
+  pet_required: z.boolean().optional().describe("Bắt buộc nuôi được thú cưng"),
+  occupants: z.number().int().optional().describe("Số người ở (≥2 sẽ loại căn 単身者限定)"),
+  ad_only: z.boolean().optional().describe("Chỉ giữ căn có AD (mặc định true)"),
+  exclude_foreigner_ng: z.boolean().optional().describe("Loại căn ghi 外国人不可 (mặc định true)"),
+  exclude_occupied: z.boolean().optional().describe("Loại căn 現況: 居住中 (mặc định false — để dự phòng/cảnh báo)"),
+  client_lang: z.enum(["vi", "en", "ja"]).optional(),
+  top_n: z.number().int().min(1).max(20).optional(),
+};
+
+async function resolveMatchCriteria(client_id, f) {
+  let clientInfo = null;
+  const criteria = { ...f };
+  if (client_id) {
+    clientInfo = await one("clients", client_id);
+    if (criteria.max_rent_total == null && clientInfo.budget) criteria.max_rent_total = parseBudgetYen(clientInfo.budget);
+    if (!criteria.preferred_stations?.length && clientInfo.area) criteria.preferred_stations = String(clientInfo.area).split(/[,、/・\s]+/).filter(Boolean);
+    if (!criteria.client_lang && /^(vi|en|ja)$/.test(clientInfo.lang || "")) criteria.client_lang = clientInfo.lang;
+    const blob = `${clientInfo.notes || ""} ${clientInfo.needs || ""}`;
+    if (!criteria.work_station) {
+      const wsM = blob.match(/(?:nơi làm|trường|làm ở|đi làm tới|học ở|work_station)\s*[:：]?\s*([^\s,、\n]+)/i);
+      if (wsM) criteria.work_station = wsM[1];
+    }
+    if (criteria.pet_cat_required == null && /(mèo|cat|猫)/i.test(blob)) criteria.pet_cat_required = true;
+    if (criteria.occupants == null) {
+      if (clientInfo.people >= 2 || /(2 người|hai người|cặp|vợ chồng|couple|mẹ con|2名|二人)/i.test(blob)) criteria.occupants = Math.max(2, +clientInfo.people || 2);
+    }
+  }
+  if (criteria.max_rent_total != null && criteria.max_rent_total > 0 && criteria.max_rent_total < 1000) {
+    criteria.max_rent_total = Math.round(criteria.max_rent_total * 10000);
+  }
+  return { clientInfo, criteria };
+}
+
+server.registerTool("list_b2b_batches", {
+  title: "Danh sách batch đã quét B2B",
+  description: "Liệt kê các file JSON bds-batch-*.json do tiện ích quét hàng loạt lưu ở Downloads/bds-scans (tiết kiệm token, dùng cho cả Claude & Antigravity).",
+  inputSchema: { limit: z.number().int().min(1).max(50).optional().describe("Mặc định 5"), wait_sec: z.number().int().min(0).max(300).optional().describe("Chờ tối đa N giây cho tới khi có batch MỚI (lưu sau lúc gọi). Dùng ngay sau khi bấm ⚡ Quét") },
+  annotations: { readOnlyHint: true },
+}, async ({ limit = 5, wait_sec = 0 }) => {
+  if (wait_sec > 0) {
+    const t0 = Date.now(), newest = () => { const f = listBatchFiles(undefined, 1)[0]; try { return f && statSync(f.file).mtimeMs > t0 - 2000 ? f : null; } catch { return null; } };
+    let f = newest();
+    while (!f && Date.now() - t0 < wait_sec * 1000) { await new Promise((r) => setTimeout(r, 2000)); f = newest(); }
+    if (!f) return ok(`Chưa thấy batch mới sau ${wait_sec} giây. Kiểm tra dòng trạng thái trên thanh ⚡ (lỗi / chưa đăng nhập / đang đọc chi tiết).`);
+    return ok([f], "Có batch mới. Gọi score_b2b_batch (bỏ trống batch_file).");
+  }
+  const files = listBatchFiles(undefined, limit);
+  return ok(files, files.length ? `Tìm thấy ${files.length} batch. Dùng score_b2b_batch để lọc & chấm điểm ngay.` : "Chưa có batch nào. Mở ATBB hoặc ITANDI BB trên Chrome và bấm '⚡ Quét danh sách'.");
+});
+
+// Kết quả chấm điểm giữ trong bộ nhớ 3 giờ: save_batch_to_proposal({ run_id, indices }) lưu đúng căn đã xem, không phải gửi lại điều kiện
+const RUNS = new Map();
+const keepRun = (run) => { const now = Date.now(); for (const [k, v] of RUNS) if (now - v.at > 3 * 3600e3) RUNS.delete(k); while (RUNS.size >= 30) RUNS.delete(RUNS.keys().next().value); const id = randomUUID().slice(0, 8); RUNS.set(id, { ...run, at: now }); return id; };
+const slugLabel = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+
+server.registerTool("score_b2b_batch", {
+  title: "Lọc & chấm điểm batch tìm nhà",
+  description: "Đọc batch mới nhất (hoặc batch_file chỉ định), lọc điều kiện khách (ngân sách gồm quản lý, m², ga chỗ làm work_station, mèo/thú cưng, 外国人可, chỉ lấy AD), tính đầu vào + phút đi làm, chấm 0-100, xếp AD cao → đầu vào thấp. Trả bản GỌN (Top ~12 trường/căn, dự phòng 1 dòng, loại chỉ đếm) + run_id. save_report=true: tự ghi file báo cáo đủ 8 mục vào ket-qua-tim-nha/ (bảng Top, đầu vào từng khoản, sơ đồ, dự phòng, tin hỏi 管理会社, bản gửi khách) — AI KHÔNG cần viết lại báo cáo. detail='full' chỉ khi thật cần.",
+  inputSchema: {
+    batch_file: z.string().optional().describe("Đường dẫn file JSON (bỏ trống sẽ tự lấy file mới nhất trong Downloads/bds-scans)"),
+    items: z.array(z.any()).optional().describe("Hoặc truyền trực tiếp mảng căn (tốn token — chỉ dùng khi không có file)"),
+    client_id: z.string().optional().describe("ID khách trong BDS Tools để tự lấy ngân sách, ngôn ngữ, ghi chú"),
+    save_report: z.boolean().optional().describe("true = ghi file ket-qua-tim-nha/YYYY-MM-DD-<khách>.md"),
+    report_label: z.string().optional().describe("Tên ngắn cho file báo cáo, VD 'clement-saitama' (mặc định theo tên khách)"),
+    detail: z.enum(["brief", "full"]).optional().describe("brief (mặc định) | full = trả mọi trường (tốn ~4 lần token)"),
+    ...MATCH_CRITERIA_SCHEMA,
+  },
+}, async ({ batch_file, items, client_id, save_report, report_label, detail = "brief", ...f }) => {
+  const { clientInfo, criteria } = await resolveMatchCriteria(client_id, f);
+  const loaded = items ? { file: "(inline items)", data: items } : loadBatch(batch_file);
+  const res = scoreAndRankBatch(loaded.data, criteria);
+  const run_id = keepRun({ pool: res._scored_all, criteria, client_id: clientInfo?.id || null, file: loaded.file });
+  let report_file;
+  if (save_report) {
+    const label = slugLabel(report_label || clientInfo?.name) || "khach";
+    const date = today();
+    mkdirSync(REPORT_DIR, { recursive: true });
+    report_file = join(REPORT_DIR, `${date}-${label}.md`);
+    for (let i = 2; existsSync(report_file); i++) report_file = join(REPORT_DIR, `${date}-${label}-${i}.md`);
+    writeFileSync(report_file, buildReport(res, { label: report_label || clientInfo?.name || "khách", criteria, batch: Array.isArray(loaded.data) ? {} : loaded.data, batchFile: loaded.file, date }), "utf8");
+  }
+  const head = { run_id, report_file, batch_file: String(loaded.file).split(/[\\/]/).pop(), site: loaded.data?.site, scanned_at: loaded.data?.scanned_at, client: clientInfo ? { id: clientInfo.id, name: clientInfo.name, lang: clientInfo.lang } : undefined };
+  if (detail === "full") { const { _scored_all, _excluded_all, ...full } = res; return ok({ ...head, criteria, ...full }); }
+  return ok({ ...head, ...toBrief(res), ...(save_report ? {} : { client_message: res.client_message }) },
+    save_report ? "Báo cáo đủ đã ghi vào report_file. Chỉ cần trả Long: đường dẫn file + bảng Top (rank, AD, đầu vào, tổng/tháng, căn, ga, link). Lưu căn: save_batch_to_proposal({ run_id, indices: [rank…] })." : "Lưu căn: save_batch_to_proposal({ run_id, indices: [rank…] }).");
+});
+
+server.registerTool("save_batch_to_proposal", {
+  title: "Lưu cụm căn từ batch vào khách & trang đề xuất",
+  description: "Chỉ bằng 1 lệnh: lưu/cập nhật khách (nếu gửi client_info) + lưu các căn Top đã chọn (chống trùng theo source_url, giữ confirmed_at=null, không tự bật web, giữ AD/SĐT quản lý nội bộ) + tạo hoặc cập nhật trang đề xuất /p/… kèm đủ điểm phù hợp, chi phí đầu vào từng khoản, thời gian đi làm và link bản đồ để xem ngay trong tab Khách của BDS Tools.",
+  inputSchema: {
+    client_id: z.string().optional().describe("ID khách đã có (bỏ trống nếu tạo mới qua client_info)"),
+    client_info: z.object(CLIENT_FIELDS).optional().describe("Tạo khách mới hoặc cập nhật thông tin/điều kiện khách rõ ràng trước khi lưu căn"),
+    run_id: z.string().optional().describe("run_id từ score_b2b_batch (khuyên dùng): lưu đúng các căn đã chấm, không cần gửi lại điều kiện / batch_file"),
+    batch_file: z.string().optional().describe("Đường dẫn file JSON (mặc định file mới nhất trong Downloads/bds-scans). Bỏ qua khi có run_id"),
+    items: z.array(z.any()).optional().describe("Hoặc truyền trực tiếp mảng căn"),
+    indices: z.array(z.number().int().min(1)).optional().describe("Số rank các căn muốn lưu (đúng số rank score_b2b_batch trả, VD [1, 2, 3]). Bỏ trống → lấy top_n (mặc định 5)"),
+    proposal_id: z.string().optional().describe("ID trang đề xuất muốn cập nhật thêm/thay căn (bỏ trống → tạo trang đề xuất mới)"),
+    title: z.string().optional(),
+    message: z.string().optional(),
+    notes_by_index: z.record(z.string()).optional().describe("Ghi chú công khai theo số thứ tự (VD {'1': 'Gần ga 6p, mới sửa 2024'})"),
+    mark_sent: z.boolean().optional().describe("Mặc định false (chưa tự đổi bước sang Đã gửi nhà để Long xác nhận trống trước)"),
+    ...MATCH_CRITERIA_SCHEMA,
+  },
+}, async ({ run_id, client_id, client_info, batch_file, items, indices, proposal_id, title, message, notes_by_index = {}, mark_sent = false, ...f }) => {
+  const run = run_id ? RUNS.get(run_id) : null;
+  if (run_id && !run) throw new Error("run_id đã hết hạn (giữ 3 giờ) hoặc MCP vừa khởi động lại. Gọi lại score_b2b_batch rồi dùng run_id mới.");
+  if (run && !client_id && !client_info?.name) client_id = run.client_id || undefined;
+  let cid = client_id;
+  let clientObj = null;
+  if (cid) {
+    clientObj = client_info && Object.keys(clean(client_info)).length
+      ? await upd("clients", cid, clean(client_info))
+      : await one("clients", cid);
+  } else if (client_info?.name) {
+    clientObj = (await ins("clients", { need: "rent", stage: "new", next_action_at: today(), ...clean(client_info) }))[0];
+    cid = clientObj.id;
+  } else {
+    throw new Error("Cần client_id hoặc client_info.name.");
+  }
+
+  let criteria, pool;
+  if (run) ({ criteria, pool } = run);
+  else {
+    ({ criteria } = await resolveMatchCriteria(cid, f));
+    const loaded = items ? { file: "(inline items)", data: items } : loadBatch(batch_file);
+    pool = scoreAndRankBatch(loaded.data, criteria)._scored_all || [];
+  }
+  if (!pool.length) throw new Error("Không có căn nào đạt điều kiện trong batch để lưu.");
+
+  const chosen = indices?.length
+    ? indices.map((n) => pool[n - 1]).filter(Boolean)
+    : pool.slice(0, criteria.top_n || 5);
+  if (!chosen.length) throw new Error("Các số thứ tự indices chọn không hợp lệ.");
+
+  const existing = await sel("properties", { select: "id,source_url,photos,plan_photo,confirmed_at,ad_allowed", limit: 1000 });
+  const byUrl = new Map(existing.filter((p) => p.source_url).map((p) => [p.source_url.split("#")[0], p]));
+
+  const savedProps = [];
+  const propItems = [];
+  for (let i = 0; i < chosen.length; i++) {
+    const c = chosen[i];
+    const rankNum = c.rank ?? (indices?.length ? indices[i] : i + 1);
+    const raw = c._raw_prop || {};
+    const urlKey = (c.source_url || "").split("#")[0];
+    const match = urlKey ? byUrl.get(urlKey) : null;
+    const internalNotes = [
+      c.atbb_keyword || "",
+      c.ad_months ? `AD ${Math.round(c.ad_months * 100)}% (${c.ad_yen?.toLocaleString("en-US") || ""}円)` : "AD ?",
+      `広告掲載: ${c.ad_allowed ? "可" : "不可/chưa rõ"}`,
+      c.mgmt_company ? `Quản lý: ${c.mgmt_company}${c.mgmt_tel ? " " + c.mgmt_tel : ""}` : "",
+      raw.notes || "",
+    ].filter(Boolean).join(" · ").slice(0, 1000);
+
+    const row = clean({
+      title: c.title,
+      kind: raw.kind || "rent",
+      station: c.station || undefined,
+      walk_min: c.walk_min ?? undefined,
+      address: c.address || undefined,
+      rent: c.rent || undefined,
+      kanri: c.kanri ?? 0,
+      monthly_extra: c.monthly_extra ?? 0,
+      shiki: raw.shiki ?? 0,
+      rei: raw.rei ?? 0,
+      layout: c.layout || undefined,
+      size_m2: c.size_m2 ?? undefined,
+      built_year: c.built_year ?? undefined,
+      floor: c.floor || undefined,
+      foreigner_ok: c.foreigner_ok,
+      pet_ok: c.pet_ok,
+      ad_months: c.ad_months || undefined,
+      ad_allowed: !!c.ad_allowed,
+      source_url: urlKey || undefined,
+      source_title: raw.source_title || c.title,
+      notes: internalNotes,
+      web_published: false,
+      web_optout: true,
+    });
+
+    let saved;
+    if (match) {
+      saved = await upd("properties", match.id, row);
+    } else {
+      saved = (await ins("properties", { ...row, available: true, confirmed_at: null, photos: [] }))[0];
+      if (urlKey) byUrl.set(urlKey, saved);
+    }
+
+    // Chỉ tải sơ đồ khi có 広告転載可 và căn chưa có ảnh sơ đồ
+    if (c.ad_allowed && c.plan_url && !saved.plan_photo && /^https?:\/\//i.test(c.plan_url)) {
+      try {
+        const r = await fetch(c.plan_url);
+        if (r.ok) {
+          let buf = Buffer.from(await r.arrayBuffer());
+          let ct = (r.headers.get("content-type") || "image/jpeg").split(";")[0];
+          if (!/svg/.test(ct)) ({ buf, contentType: ct } = cropPlanBuffer(buf, ct));
+          const up = await api({ op: "upload", property_id: saved.id, base64: buf.toString("base64"), content_type: ct });
+          if (up?.path) {
+            await upd("properties", saved.id, { photos: [...(saved.photos || []), up.path], plan_photo: up.path });
+          }
+        }
+      } catch {}
+    }
+
+    savedProps.push({ rank: c.rank, property_id: saved.id, title: saved.title, link: urlKey || undefined, map: c.google_maps_url || undefined, matched_existing: !!match || undefined });
+    propItems.push({
+      property_id: saved.id,
+      note: notes_by_index[String(rankNum)] || "",
+      rank: rankNum,
+      score: c.score,
+      monthly_total: c.monthly_total,
+      initial_cost_est: c.initial_cost_est,
+      initial_items: c.initial_items,
+      walk_min: c.walk_min,
+      transit_min: c.transit_min,
+      commute_min: c.commute_min,
+      commute_label: c.commute_label,
+      warnings: c._warnings || c.floorplan_flags || [],
+      google_maps_url: c.google_maps_url,
+      source_url: urlKey,
+      atbb_keyword: c.atbb_keyword,
+      plan_url: c.plan_url,
+      ad_months: c.ad_months,
+      ad_allowed: c.ad_allowed,
+      mgmt_company: c.mgmt_company,
+      mgmt_tel: c.mgmt_tel,
+    });
+  }
+
+  const L = criteria.client_lang || clientObj.lang || "vi";
+  let pz;
+  if (proposal_id) {
+    pz = await upd("proposals", proposal_id, clean({
+      items: propItems,
+      ...(title ? { title } : {}),
+      ...(message ? { message } : {}),
+    }));
+  } else {
+    [pz] = await ins("proposals", {
+      client_id: cid,
+      lang: L,
+      items: propItems,
+      title: title || (L === "ja" ? `${clientObj.name}様へのご提案` : L === "en" ? `Homes for ${clientObj.name}` : `Nhà đề xuất cho ${clientObj.name}`),
+      message: message || (L === "en" ? `Hi ${clientObj.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${clientObj.name}様、ご希望に合う物件をまとめました。` : `Chào ${clientObj.name}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem" nhé.`),
+    });
+  }
+
+  const clientPatch = { next_action: `Gọi xác nhận trống ${savedProps.length} căn cho ${clientObj.name}`, next_action_at: today() };
+  if (mark_sent && clientObj.stage === "new") clientPatch.stage = "proposed";
+  await upd("clients", cid, clientPatch);
+
+  return ok({
+    client_id: cid,
+    client_name: clientObj.name,
+    proposal_id: pz.id,
+    slug: pz.slug,
+    link: `${APP_URL}/p/${pz.slug}`,
+    saved_count: savedProps.length,
+    saved_properties: savedProps,
+  }, `Đã lưu ${savedProps.length} căn và gắn vào khách "${clientObj.name}" (${APP_URL}/p/${pz.slug}). Nhắc Long gọi 管理会社 xác nhận còn trống trước khi gửi link.`);
+});
 
 /* ═════════ Truy cập dữ liệu trực tiếp ═════════ */
 const FILTER = z.object({ col: z.string(), op: z.enum(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]), value: z.any() });
 const TABLE = z.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads"]);
 server.registerTool("query_table", {
   title: "Đọc bảng (nâng cao)", description: "Đọc trực tiếp một bảng với bộ lọc, khi các công cụ trên chưa đủ. Chỉ dữ liệu của Long.",
-  inputSchema: { table: TABLE, select: z.string().optional(), filters: z.array(FILTER).optional(), order_by: z.string().optional(), ascending: z.boolean().optional(), limit: z.number().int().optional() },
+  inputSchema: { table: TABLE, select: z.string().optional().describe("Nên chọn cột, VD 'id,title,rent'. Bỏ trống = mọi cột trừ cột dài (source_text, card_text; fb_leads.content cắt 300 chữ)"), filters: z.array(FILTER).optional(), order_by: z.string().optional(), ascending: z.boolean().optional(), limit: z.number().int().optional().describe("Mặc định 20, tối đa 1000") },
   annotations: { readOnlyHint: true },
-}, async ({ table, select, filters, order_by, ascending, limit }) => {
+}, async ({ table, select, filters, order_by, ascending, limit = 20 }) => {
   const j = await api({ op: "select", table, select, filters, order: order_by ? { col: order_by, asc: !!ascending } : undefined, limit });
-  return ok({ count: j.count, rows: j.rows });
+  const all = !select || select.trim() === "*";
+  return ok({ count: j.count, rows: all ? (j.rows || []).map((r) => dropLong(table, r)) : j.rows }, j.count > (j.rows || []).length ? `${(j.rows || []).length}/${j.count} dòng (tăng limit để xem thêm)` : undefined);
 });
 server.registerTool("mutate_table", {
   title: "Ghi bảng (nâng cao)", description: "insert / update / delete trực tiếp. update và delete bắt buộc có filters. Hỏi Long trước khi xoá.",
   inputSchema: { op: z.enum(["insert", "update", "delete"]), table: TABLE, values: z.any().optional(), filters: z.array(FILTER).optional() },
   annotations: { destructiveHint: true },
-}, async ({ op, table, values, filters }) => ok(await api({ op, table, values, filters })));
+}, async ({ op, table, values, filters }) => { const j = await api({ op, table, values, filters }); return ok(op === "delete" ? { deleted: j.deleted } : { count: (j.rows || []).length, rows: (j.rows || []).map((r) => dropLong(table, r)) }); });
 
 /* ═════════ Chạy ═════════ */
 server.registerTool("check_connection", { title: "Kiểm tra kết nối", description: "Kiểm tra khoá AI, kết nối tool và trình duyệt dùng để xuất ảnh thẻ.", inputSchema: {}, annotations: { readOnlyHint: true } },

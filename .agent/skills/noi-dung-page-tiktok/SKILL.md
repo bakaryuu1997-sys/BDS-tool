@@ -16,7 +16,8 @@ description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài 
 - Ưu tiên: căn nổi bật mới (skill `tim-can-noi-bat`) → bài kiến thức theo mùa (`POST_IDEAS` trong `tools/templates-post.js`: chi phí ban đầu, giấy tờ 審査, căn 0円, lừa đảo, đọc sơ đồ, trả nhà không mất cọc, nhà có sẵn đồ, mua nhà khi chưa có vĩnh trú). Tháng 1–3 chi phí / giấy tờ; 4–6 trả nhà, sơ đồ; 7–9 nhà có sẵn đồ; 10–12 lừa đảo, mua nhà.
 
 ## 2. Bài Page
-- Cấu trúc: câu mở đầu đánh vào nỗi lo / câu chuyện thật (1–2 dòng) → 3–5 ý đánh số (1️⃣…) → mẹo / cách làm → câu hỏi mời comment + mời chia sẻ → lời kêu gọi chuẩn → khối liên hệ (Messenger m.me/japanhomesupport.jp · Zalo +81 70-9079-3076 · `https://baryuu.com/?src=fb` · "Hỗ trợ toàn quốc 🗾") → 4–5 hashtag không dấu.
+- Cấu trúc: câu mở đầu đánh vào nỗi lo / câu chuyện thật (1–2 dòng) → 3–5 ý đánh số (1️⃣…) → mẹo / cách làm → câu hỏi mời comment + mời chia sẻ → lời kêu gọi chuẩn → một dòng kêu gọi ngắn ("Inbox Page khu vực + ngân sách…") → 4–5 hashtag không dấu.
+- **Không chèn link baryuu.com hay link ngoài nào** (Long dặn 09/12): link web đã có trong phần thông tin Page, và link ngoài làm Facebook giảm tiếp cận.
 - Lưu bài vào `marketing/bai-hom-nay-YYYY-MM-DD.md` (bản Page + caption TikTok).
 
 ## 3. Ảnh + khung video (mẫu `mau_bai.py`)
@@ -31,6 +32,20 @@ description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài 
 - "Đặt ngày và giờ": gõ giờ và phút **riêng từng ô** (bấm ô giờ gõ "20", bấm ô phút gõ "00"). Giờ người Việt ở Nhật lướt nhiều: 12:00, 18:00–21:00.
 - Dừng trước nút **Lên lịch**, chụp màn hình xem trước, hỏi Long.
 - Sửa bài đã hẹn: Nội dung → Đã lên lịch → mở bài → "…" → **Chỉnh sửa bài viết** → sửa → Long bấm Lên lịch để lưu.
+
+## 4b. Page để tăng người xem / người theo dõi (số liệu 09/12)
+- Bài ảnh chỉ tới người đã theo dõi: 7 ngày qua mỗi bài 4–43 lượt xem. **Reels mới là thứ Facebook đẩy tới người chưa theo dõi.** Vì vậy mỗi ngày đăng:
+  - **12:00 1 Reel**: video kiến thức có giọng Long (dùng lại video TikTok, không đăng căn). Ví dụ `noi-dung/fb-reels-10-22.json`.
+  - **20:00 1 bài ảnh tương tác**: `python marketing/make_fb_tuongtac.py noi-dung/<file>.json` có các kiểu `ab` (chọn A hay B), `list`, `question`, `quiz`, `myth`; ảnh ra `fb-tt/<id>.png` + bài viết `fb-tt/<id>.txt`. Ví dụ `noi-dung/fb-tuongtac-12-25.json`.
+- Chữ bài ngắn (≤ 600 ký tự), câu hỏi mời comment ngay đầu hoặc cuối, **không chèn link ngoài** (giảm tiếp cận), CTA "Inbox Page khu vực + ngân sách…", 4 hashtag.
+- Long dặn 09/12: **chưa đăng căn trên Facebook**, chỉ làm nội dung kéo người xem.
+- Hẹn giờ trong MBS (Long cho tự bấm Lên lịch 09/12):
+  - Bài ảnh: mở `latest/composer?asset_id=…` rồi hook `HTMLInputElement.prototype.click`, bấm "Thêm ảnh/video", `file_upload` vào input ẩn.
+  - Dán chữ bằng paste event. Bấm switch `[aria-label="Đặt ngày và giờ"]`.
+  - Giờ/phút: focus `[role=spinbutton][aria-label="giờ"/"phút"]` bằng JS rồi gõ phím thật.
+  - Ngày: **bấm ba lần thật vào ô `dd/mm/yyyy`** → Ctrl+A → gõ `dd/mm/yyyy` → Enter → Tab (gõ khi chỉ focus bằng JS thì không nhận).
+  - Kiểm tra giá trị rồi bấm "Lên lịch" → "Để sau" (không quảng cáo).
+- Reels: `latest/reels_composer?asset_id=…` → "Thêm video" (hook như trên) → dán mô tả → chờ nút "Tiếp" hết disabled (video đang xử lý) → Tiếp → Tiếp → tab "Lên lịch" → giờ/ngày như trên → nút "Lên lịch" cuối → "Xong".
 
 ## 5. Video TikTok bằng giọng clone (SnapDoc)
 **Kịch bản** `marketing/tiktok/<prefix>-01-loi-doc.txt`: dòng tiêu đề, `@kieu: nen-nga`, `@the-ket: khong` (khung cuối đã có liên hệ), `@caption:` (1–2 dòng), `@hashtag:`, rồi mỗi cảnh 1 dòng `số|lời đọc` (ảnh tự lấy `<prefix>-NN.png`).
@@ -58,7 +73,20 @@ description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài 
 
 ## 5c. Đăng / hẹn giờ TikTok Studio (Long cho phép tự bấm 05/12)
 - Tải file qua ô `input[type=file]` (ref ẩn) → **bấm thật vào ô mô tả, Ctrl+A, Delete** rồi mới dán (dán bằng JS khi chưa bấm thật sẽ làm mất / lặp dòng đầu) → chọn 投稿予約する, ngày `button.DatePicker__day`, giờ `button.TimePicker__item` → bấm nút 投稿予約する. Script: scratchpad `tt-cap-sched.js`.
-- Hẹn tối đa ~10 ngày tới. Khung giờ: 12:00 và 20:00. Danh sách 投稿 cuộn ảo: cuộn hết mới đếm đủ.
+- Hẹn tối đa ~10 ngày tới. Khung giờ: 12:00 (kiến thức), 20:00, **21:00 (định dạng động / căn thật)**. Danh sách 投稿 cuộn ảo: cuộn hết mới đếm đủ.
+- Bấm thật vào ô mô tả bằng `ref` của combobox (tìm "caption combobox editor"), không bấm theo toạ độ — bấm sai chỗ thì tên file còn dính vào đầu caption. Script kiểm tra ô trống trước khi dán.
+
+## 5d. Đổi định dạng, không lặp một mẫu (số liệu kênh 09/12)
+- Số liệu 03–09/12: slide chữ kiến thức lúc đầu 400–800 view rồi giảm dần còn ~100 khi đăng 2 bài/ngày cùng một mẫu. Video ảnh tờ rơi đăng căn chỉ 120–140 view, gần như không có comment. 98% lượt xem đến từ Đề xuất. Từ khoá tìm kiếm nhiều nhất là "chiêu lừa đảo thuê nhà".
+- Mỗi ngày **tối đa 1 video slide chữ mẫu cũ** (`make_tiktok_kienthuc.py`). Các video còn lại dùng `python marketing/make_tiktok_dong.py tiktok/<file>.json`:
+  - `type: phong` (ảnh phòng thật chuyển động + hook to). Có thể dùng dạng **đoán giá**: hook → ảnh → sơ đồ → đếm ngược 3-2-1 → lật giá → CTA. Hoặc dạng **room tour**. Chỉ dùng ảnh thật; ảnh minh hoạ của chủ nhà thì không dùng.
+  - `type: chat` (hỏi–đáp dạng tin nhắn, bong bóng hiện lần lượt, 1 bong bóng số to). Đề tài xoay quanh tiền bạc và rào cản: lương bao nhiêu thuê được, mới chuyển việc, phí trong báo giá, lừa đảo.
+  - Ví dụ: `tiktok/dong-10-16.json`.
+- **Luôn có giọng clone của Long** (Long yêu cầu 09/12). Mỗi cảnh hoặc tin nhắn thêm `"voice": "<lời đọc>"`, bản chat thêm `"cta_voice"`. Script gọi SnapDoc `tao_giong` qua `marketing/snapdoc_mcp.mjs` (SnapDoc phải đang chạy, quyền ghi bật), khoảng 15–60 giây mỗi câu. Thời lượng cảnh tự giãn theo giọng; nhạc vẫn thấp hơn giọng khoảng 18 dB. Cache ở `tiktok/_nhap/giong/<id>/NN.wav` + `.txt`: đổi lời thì câu đó được đọc lại. Script in `! phát âm` cho câu Whisper nghe khác: sửa lời theo mẹo ở mục 5 rồi dựng lại.
+- Lời đọc viết bằng chữ, không ký hiệu: "tám mươi tư nghìn yên", "bốn man chín", "1LDK" → "một phòng khách, một phòng ngủ". Tên ga tiếng Nhật dễ đọc sai: chữ trên màn hình vẫn giữ tên ga, lời đọc thì nói "cách ga chín phút". Không mở câu bằng "Đoán…" (bị nghe thành "Món"), viết "Bạn thử đoán…".
+- CTA để kéo comment: "Comment LIST + tên ga" hoặc một câu hỏi mở (lương tay + khu, đoán giá, từng gặp chiêu nào). Không hứa việc tốn nhiều thời gian (VD "gửi báo giá mình đọc giúp").
+- Chữ trong ảnh/video không dùng emoji (font không có, sẽ hiện ô vuông). Emoji chỉ để trong caption.
+- Video quay thật (Long tự quay khi đi xem nhà): kịch bản ở `marketing/noi-dung/tiktok-ke-hoach-kenh-2026-12-09.md`.
 - Sửa mô tả bài đã đăng: chỉ 1 lần/ngày, trong 7 ngày đầu.
 
 ## 6. Báo Long

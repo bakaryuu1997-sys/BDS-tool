@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "BDS Tìm khách (Facebook)",
-  "version": "1.6.0",
-  "description": "Tự đọc các nhóm Facebook theo lịch (và khi bạn lướt), lọc người tìm thuê nhà đưa vào BDS Tools. Hỗ trợ thêm căn ITANDI / ATBB bằng 1 nút (＋ BDS Tools). Chỉ đọc, không nhắn tin.",
-  "permissions": ["storage", "alarms", "notifications", "scripting", "tabs"],
+  "version": "1.7.1",
+  "description": "Tự đọc nhóm Facebook theo lịch; quét hàng loạt hoặc thêm từng căn ITANDI / ATBB vào BDS Tools + chấm điểm MCP. Chỉ đọc, không nhắn tin.",
+  "permissions": ["storage", "alarms", "notifications", "scripting", "tabs", "downloads"],
   "host_permissions": [
     "https://www.facebook.com/*",
     "https://web.facebook.com/*",

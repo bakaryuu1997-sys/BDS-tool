@@ -187,10 +187,12 @@ function renderClients() {
   $("#client-empty").hidden = list.length > 0;
   $("#client-list").innerHTML = list.map((c) => {
     const due = c.next_action_at && c.next_action_at <= t && ACTIVE.includes(c.stage);
-    const meta = [NEED[c.need], c.area, c.budget, c.move_in && "vào " + fmtDate(c.move_in)].filter(Boolean).join(" · ");
+    const meta = [NEED[c.need], c.area && "📍 " + c.area, c.budget && "💰 " + c.budget, c.move_in && "📅 " + fmtDate(c.move_in), c.people && c.people + " người", c.visa].filter(Boolean).join(" · ");
+    const firstNote = String(c.notes || "").split("\n").map((s) => s.trim()).find(Boolean) || "";
     return `<li class="card"><button type="button" data-id="${c.id}">
       <span class="card-top"><span class="card-name">${esc(c.name)}</span><span class="badges">${ORIGIN[c.origin] ? `<span class="badge o-${c.origin}">${ORIGIN[c.origin]}</span>` : ""}${c.referred_by ? `<span class="badge o-ref">Giới thiệu</span>` : ""}${c.src ? `<span class="badge o-src" title="Khách bấm link trong bài đăng ở đây">Từ: ${esc(srcLabel(c.src))}</span>` : ""}<span class="badge s-${c.stage}">${STAGE[c.stage]}</span></span></span>
       <span class="card-meta">${esc(meta)}</span>
+      ${firstNote ? `<span class="card-meta">${esc(firstNote.slice(0, 100))}${firstNote.length > 100 ? "…" : ""}</span>` : ""}
       ${c.next_action || c.next_action_at ? `<span class="card-next${due ? " due" : ""}">→ ${esc(c.next_action || "Liên hệ")}${c.next_action_at ? " · " + fmtDate(c.next_action_at) : ""}</span>` : ""}
     </button></li>`;
   }).join("");
@@ -219,12 +221,31 @@ function contactLink(c) {
   if ((c.channel === "phone" || !c.channel) && digits.length >= 9) return "tel:" + digits;
   return "";
 }
+function renderClientSummary(c) {
+  const box = $("#client-cond-summary");
+  if (!box) return;
+  if (!c?.id) { box.hidden = true; box.innerHTML = ""; return; }
+  const chips = [
+    ["Nhu cầu", NEED[c.need]],
+    ["Khu vực / ga", c.area],
+    ["Ngân sách", c.budget],
+    ["Vào ở", c.move_in ? fmtDate(c.move_in) : ""],
+    ["Số người", c.people ? `${c.people} người` : ""],
+    ["Visa", c.visa],
+  ].filter(([, v]) => v);
+  box.innerHTML = `<div class="sheet-head"><b>Điều kiện tìm nhà của khách</b><span class="badge s-${c.stage}">${STAGE[c.stage]}</span></div>`
+    + (chips.length ? `<div class="cond-grid">${chips.map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`).join("")}</div>` : "")
+    + (c.notes ? `<div class="cond-note">${esc(c.notes)}</div>` : "");
+  box.hidden = false;
+}
 function openClient(id) {
   editingId = id || null;
   const c = clients.find((x) => x.id === id) || { need: "rent", stage: "new", source: "", next_action_at: today() };
   FIELDS.forEach((f) => { form.elements[f].value = c[f] ?? ""; });
   $("#client-dlg-title").textContent = id ? c.name : "Thêm khách";
   dlg.dataset.id = id || "";
+  renderClientSummary(id ? c : null);
+  $("#client-edit-details").open = !id;
   renderClientProposals(id);
   $("#client-del").hidden = !id;
   const link = id ? contactLink(c) : "";
@@ -244,7 +265,7 @@ function openClient(id) {
   $("#paste-box").open = !id; $("#paste-text").value = "";
   $("#client-err").textContent = ""; form.elements.name.removeAttribute("aria-invalid");
   dlg.showModal();
-  (id ? form.elements.next_action : $("#paste-text")).focus();
+  if (!id) $("#paste-text").focus();
 }
 $("#add-client").addEventListener("click", () => openClient(null));
 $("#ref-copy").addEventListener("click", async () => { toast((await copyText($("#ref-link").textContent)) ? "Đã copy link giới thiệu." : "Không copy được."); });
@@ -256,7 +277,7 @@ form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const row = {};
   FIELDS.forEach((f) => { const v = form.elements[f].value.trim(); row[f] = v === "" ? null : v; });
-  if (!row.name) { $("#client-err").textContent = "Cần nhập tên khách."; form.elements.name.setAttribute("aria-invalid", "true"); form.elements.name.focus(); return; }
+  if (!row.name) { $("#client-edit-details").open = true; $("#client-err").textContent = "Cần nhập tên khách."; form.elements.name.setAttribute("aria-invalid", "true"); form.elements.name.focus(); return; }
   row.people = row.people ? parseInt(row.people, 10) : null;
   if (row.people !== null && !(row.people >= 1 && row.people <= 20)) { $("#client-err").textContent = "Số người từ 1 đến 20."; form.elements.people.focus(); return; }
   const btn = $("#client-save"); btn.disabled = true;

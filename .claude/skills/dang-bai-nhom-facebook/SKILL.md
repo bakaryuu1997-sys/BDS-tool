@@ -7,7 +7,10 @@ description: Đăng bài vào các nhóm Facebook một cách an toàn. Tự ch�
 
 ## Quy tắc (Facebook dễ khoá tài khoản nếu thấy giống máy)
 
-- **Tối đa 15 nhóm/ngày** (`list_channels` → `posted_today`). Chia 2 đợt: sáng 7–9h, tối 19–22h (giờ người đọc lướt nhiều). Mỗi nhóm cách nhau 2–5 phút, không dán y hệt một bài vào nhiều nhóm liên tiếp (tool đã đổi câu mở đầu theo từng nhóm).
+- **Trình duyệt thao tác:** Mở và thao tác trên Google Chrome qua **Playwright MCP (`playwright`)** theo `.agent/rules/chrome-va-facebook.md`; **không** mở bằng trình duyệt webview phụ của Antigravity để tránh phiên lạ gây checkpoint.
+- **Tối đa 15 nhóm/ngày** (`list_channels` → `posted_today`), chia đợt nhỏ **3–5 nhóm/đợt** (sáng 7–9h, tối 19–22h). Mỗi nhóm cách nhau 2–5 phút, đổi câu mở đầu; nếu Page mới (<100 follow) hoặc tài khoản vừa qua checkpoint thì chỉ đăng **3–5 nhóm/ngày** hoặc nghỉ tự động **24–48 giờ**.
+- **Hạn mức link Meta One (2 link/tháng):** Nếu bài báo lỗi Meta One, bỏ toàn bộ URL ngoài (`baryuu.com`, `m.me/...`) khỏi chữ (QR + SĐT đã có trên ảnh thẻ) và **reload mở khung soạn thảo mới** để xoá cache đếm link.
+- **Dừng khẩn cấp:** Thấy cảnh báo `"Tài khoản của bạn hiện bị hạn chế..."`, CAPTCHA, hoặc checkpoint bảo mật → **DỪNG NGAY LẬP TỨC**, không chuyển nick hoặc thử bấm lại.
 - **Nhóm chặn chia sẻ (`share_blocked: true`):** khi chia sẻ bài từ Facebook Page vào các nhóm, bỏ qua các nhóm có `share_blocked: true` (VD một số nhóm Saitama không cho chia sẻ từ Page — chỉ đăng bài trực tiếp nếu cần).
 - **Long duyệt rồi mới đăng.** Agent mở nhóm, dán bài, gắn ảnh, rồi hỏi "Đăng nhóm này chứ?". Long trả lời "đăng" (hoặc "đăng hết đợt này") thì mới bấm.
 - Không kết bạn, không nhắn tin thành viên, không bình luận dạo, không tham gia nhóm hàng loạt.

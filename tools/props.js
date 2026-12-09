@@ -162,6 +162,7 @@ function renderProps() {
         <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${adBadge}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
         <span class="card-name">${esc(p.title)}</span>
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
+        ${p.available && /^⚠/.test(p.check_note || "") ? `<span class="card-next stale">${esc(p.check_note)}</span>` : ""}
         <span class="card-meta">${esc([p.kind === "buy" ? man(p.price || 0) : p.rent && man(monthlyOf(p)) + "/tháng", p.size_m2 && p.size_m2 + "㎡", p.zero_initial && "0円 đầu vào"].filter(Boolean).join(" · "))}</span>
         ${ic ? `<span class="card-cost" title="Ước tính: cọc + lễ + môi giới + tháng đầu + bảo lãnh 50% + bảo hiểm/khoá">Đầu vào ≈ <b>${esc(man(ic))}</b></span>` : ""}
         ${isStale(p) ? `<span class="card-next stale">⚠ Cần xác nhận lại · ${ageDays(p) >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${ageDays(p)} ngày trước`}</span>` : ""}
@@ -699,11 +700,156 @@ async function saveProposal(e) {
   await copyText(link); toast("Đã tạo trang và copy link. Gửi cho khách qua Zalo/Messenger.");
   renderClientProposals(clientId);
 }
+const safeHttp = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : "");
+
+function renderClientMatchedList(clientId, proposals) {
+  const box = $("#client-matched-box"), listEl = $("#cm-list"), countEl = $("#cm-count");
+  if (!box || !listEl) return;
+  const c = state.clients.find((x) => x.id === clientId);
+  if (!clientId || !c) { box.hidden = true; return; }
+
+  const byPid = new Map();
+  // 1) Các căn đã gắn trong đề xuất (từ save_batch_to_proposal hoặc tạo tay)
+  for (const pz of proposals || []) {
+    for (const it of pz.items || []) {
+      if (!it?.property_id || byPid.has(it.property_id)) continue;
+      const p = state.properties.find((x) => x.id === it.property_id);
+      const ic = it.initial_items?.length
+        ? { items: it.initial_items, total: it.initial_cost_est }
+        : (p && p.kind !== "buy" && +p.rent ? initialCost(p) : { items: [], total: 0 });
+      const addrQ = p?.address || (p?.station ? `${p.station}` : p?.title || "");
+      const mapUrl = safeHttp(it.google_maps_url) || (addrQ ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addrQ)}` : "");
+      byPid.set(it.property_id, {
+        pid: it.property_id,
+        prop: p,
+        title: p?.title || it.atbb_keyword || "Căn đã lưu",
+        station: p?.station || "",
+        walk_min: it.walk_min ?? p?.walk_min ?? null,
+        commute_label: it.commute_label || "",
+        layout: p?.layout || "",
+        size_m2: p?.size_m2 ?? null,
+        monthly: it.monthly_total || (p ? monthlyRent(p) : 0),
+        icTotal: it.initial_cost_est || Math.round((ic.total || 0) / 1000) * 1000,
+        icItems: ic.items || [],
+        adMonths: p?.ad_months ?? it.ad_months ?? null,
+        score: it.score ?? null,
+        rank: it.rank ?? null,
+        sourceUrl: safeHttp(p?.source_url || it.source_url),
+        mapUrl,
+        atbbKeyword: it.atbb_keyword || "",
+        mgmt: [it.mgmt_company, it.mgmt_tel].filter(Boolean).join(" "),
+        warnings: it.warnings || [],
+        reasons: it.reasons || [],
+        fromProposal: true,
+      });
+    }
+  }
+
+  // 2) Bổ sung thêm các căn đang còn trống trong kho BDS Tools khớp điều kiện khách
+  for (const p of state.properties) {
+    if (!p.available || byPid.has(p.id)) continue;
+    const m = matchScore(c, p);
+    if (!m || m.score < 2) continue;
+    const ic = p.kind !== "buy" && +p.rent ? initialCost(p) : { items: [], total: 0 };
+    const addrQ = p.address || (p.station ? `${p.station}` : p.title || "");
+    byPid.set(p.id, {
+      pid: p.id,
+      prop: p,
+      title: p.title,
+      station: p.station || "",
+      walk_min: p.walk_min ?? null,
+      commute_label: "",
+      layout: p.layout || "",
+      size_m2: p.size_m2 ?? null,
+      monthly: monthlyRent(p),
+      icTotal: Math.round((ic.total || 0) / 1000) * 1000,
+      icItems: ic.items || [],
+      adMonths: p.ad_months ?? null,
+      score: m.score * 10 + 40, // quy đổi tương đối xếp sau căn đã chấm chi tiết từ batch cùng độ phù hợp
+      rank: null,
+      sourceUrl: safeHttp(p.source_url),
+      mapUrl: addrQ ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addrQ)}` : "",
+      atbbKeyword: "",
+      mgmt: "",
+      warnings: isStale(p) ? ["Cần gọi xác nhận trống lại"] : [],
+      reasons: m.reasons || [],
+      fromProposal: false,
+    });
+  }
+
+  const rows = [...byPid.values()].sort((a, b) =>
+    (b.fromProposal - a.fromProposal)
+    || ((b.score || 0) - (a.score || 0))
+    || ((b.adMonths || 0) - (a.adMonths || 0))
+    || ((a.icTotal || 9e9) - (b.icTotal || 9e9))
+  );
+
+  box.hidden = false;
+  countEl.textContent = rows.length ? `${rows.length} căn (xếp phù hợp nhất lên đầu)` : "Chưa có căn khớp";
+  listEl.innerHTML = rows.length ? rows.map((r) => {
+    const p = r.prop;
+    const adBadge = +r.adMonths > 0 ? `<span class="badge ad ad-lo">AD ${Math.round(+r.adMonths * 100)}%</span>` : "";
+    const statusBadge = !p ? "" : !p.available
+      ? `<span class="badge s-lost">Đã thuê</span>`
+      : /^⚠/.test(p.check_note || "")
+        ? `<span class="badge warn" title="${esc(p.check_note)}">⚠ ITANDI báo hết</span>`
+        : isStale(p)
+          ? `<span class="badge stale">⚠ Chưa gọi check</span>`
+          : `<span class="badge ok">✓ Còn trống (${fmtDate(p.confirmed_at)})</span>`;
+    const scoreBadge = `<span class="badge ${r.fromProposal ? "pin" : ""}">${r.rank ? `#${r.rank} · ` : ""}${r.score != null ? `Hợp ${r.score}đ` : "Đề xuất"}</span>`;
+    const meta = [
+      r.station && `${r.station}${r.walk_min != null ? ` ${r.walk_min}分` : ""}`,
+      r.commute_label,
+      r.layout,
+      r.size_m2 && `${r.size_m2}㎡`,
+    ].filter(Boolean).join(" · ");
+    const subInfo = [
+      r.reasons.length ? r.reasons.join(", ") : "",
+      r.atbbKeyword,
+      r.mgmt ? `Quản lý: ${r.mgmt}` : "",
+    ].filter(Boolean).join(" · ");
+
+    return `<li class="cm-card">
+      <div class="cm-head">
+        <span class="cm-title">${esc(r.title)}</span>
+        <span class="badges">${scoreBadge}${adBadge}${statusBadge}</span>
+      </div>
+      ${meta ? `<div class="muted">${esc(meta)}</div>` : ""}
+      <div class="cm-money">
+        ${r.monthly ? `<span>Tiền tháng: <b>${yen(r.monthly)}</b></span>` : ""}
+        ${r.icTotal ? `<span>Đầu vào ≈ <b>${yen(r.icTotal)}</b> (${esc(man(r.icTotal))})</span>` : ""}
+      </div>
+      ${r.icItems.length ? `<details class="cm-ic"><summary>Chi tiết tiền đầu vào</summary><table><tbody>${r.icItems.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${yen(v)}</td></tr>`).join("")}</tbody></table></details>` : ""}
+      ${subInfo ? `<div class="muted">${esc(subInfo)}</div>` : ""}
+      ${r.warnings.length ? `<div class="cm-warn">⚠ ${esc(r.warnings.join(" · "))}</div>` : ""}
+      <div class="cm-acts">
+        ${r.sourceUrl ? `<a class="btn btn-ghost sm" href="${esc(r.sourceUrl)}" target="_blank" rel="noopener noreferrer">Mở tin gốc ↗</a>` : ""}
+        ${r.mapUrl ? `<a class="btn btn-ghost sm" href="${esc(r.mapUrl)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>` : ""}
+        ${p ? `<button type="button" class="btn btn-ghost sm" data-cm-open="${p.id}">Sửa căn</button>` : ""}
+        ${p && p.available && (isStale(p) || /^⚠/.test(p.check_note || "")) ? `<button type="button" class="btn btn-primary sm" data-cm-ok="${p.id}">✓ Đã gọi còn trống</button>` : ""}
+      </div>
+    </li>`;
+  }).join("") : `<li class="muted">Nhờ Claude/Antigravity chạy tìm căn + <code>save_batch_to_proposal</code> hoặc thêm căn phù hợp vào kho Nhà để hiện tại đây.</li>`;
+
+  $$("[data-cm-open]", listEl).forEach((b) => b.addEventListener("click", () => {
+    $("#client-dlg")?.close();
+    openProp(b.dataset.cmOpen);
+  }));
+  $$("[data-cm-ok]", listEl).forEach((b) => b.addEventListener("click", async () => {
+    const p = state.properties.find((x) => x.id === b.dataset.cmOk);
+    if (!p) return;
+    b.disabled = true;
+    await quickStatus(p, { available: true, confirmed_at: today(), check_note: null }, "Đã xác nhận còn trống hôm nay.");
+    renderClientMatchedList(clientId, proposals);
+  }));
+}
+
 export async function renderClientProposals(clientId) {
   const box = $("#client-proposals"); if (!box) return;
-  if (!clientId) { box.hidden = true; return; }
+  if (!clientId) { box.hidden = true; renderClientMatchedList(null, []); return; }
   box.hidden = false;
   const { data: list } = await sb.from("proposals").select("id,slug,title,created_at,items,active").eq("client_id", clientId).order("created_at", { ascending: false });
+  renderClientMatchedList(clientId, list || []);
   const ids = (list || []).map((x) => x.id);
   const { data: ev } = ids.length ? await sb.from("proposal_events").select("proposal_id,property_id,action,created_at").in("proposal_id", ids).order("created_at", { ascending: false }) : { data: [] };
   const title = (pid) => state.properties.find((p) => p.id === pid)?.title || "căn đã xoá";

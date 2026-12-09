@@ -1,9 +1,12 @@
 const $ = (s) => document.querySelector(s);
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 async function render() {
-  const s = await chrome.storage.local.get(["enabled", "key", "statDay", "newToday", "sentToday", "seenToday", "recent", "lastError", "tour", "tourEvery", "tourGroups", "tourStatus", "lastTour", "checkStatus", "fbWho"]);
+  const s = await chrome.storage.local.get(["enabled", "fbNotify", "itandiWatch", "itandiWatchStatus", "key", "statDay", "newToday", "sentToday", "seenToday", "recent", "lastError", "tour", "tourEvery", "tourGroups", "tourStatus", "lastTour", "checkStatus", "fbWho"]);
   const same = s.statDay === today();
   $("#on").checked = s.enabled !== false;
+  $("#notify").checked = s.fbNotify === true;
+  $("#itandi-watch").checked = s.itandiWatch !== false;
+  if (s.itandiWatchStatus) $("#itandi-status").textContent = s.itandiWatchStatus;
   $("#tour").checked = s.tour !== false;
   $("#every").value = String(s.tourEvery || 3);
   $("#groups").value = String(s.tourGroups || 4);
@@ -23,6 +26,9 @@ async function render() {
   $("#key").placeholder = s.key ? "Đã lưu khoá …" + s.key.slice(-4) : "bds_…";
 }
 $("#on").addEventListener("change", async (e) => { await chrome.storage.local.set({ enabled: e.target.checked }); render(); });
+$("#notify").addEventListener("change", async (e) => { await chrome.storage.local.set({ fbNotify: e.target.checked }); render(); });
+$("#itandi-watch").addEventListener("change", async (e) => { await chrome.storage.local.set({ itandiWatch: e.target.checked }); render(); });
+$("#itandi-now").addEventListener("click", async () => { $("#itandi-status").textContent = "Đang kiểm tra các căn ITANDI…"; const r = await chrome.runtime.sendMessage({ type: "itandi-watch-now" }).catch(() => null); if (r?.msg) $("#itandi-status").textContent = r.msg; else if (r?.error) $("#itandi-status").textContent = r.error; });
 $("#tour").addEventListener("change", async (e) => { await chrome.storage.local.set({ tour: e.target.checked }); render(); });
 $("#every").addEventListener("change", async (e) => { await chrome.storage.local.set({ tourEvery: +e.target.value }); render(); });
 $("#groups").addEventListener("change", async (e) => { await chrome.storage.local.set({ tourGroups: +e.target.value }); render(); });

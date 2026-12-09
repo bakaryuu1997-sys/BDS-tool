@@ -30,8 +30,8 @@
   let saveT; const saveSent = () => { clearTimeout(saveT); saveT = setTimeout(() => { const now = Date.now(); for (const [k, t] of sent) if (now - t > 864e5) sent.delete(k); chrome.storage.local.set({ sentKeys: Object.fromEntries([...sent].slice(-3000)) }).catch(() => {}); }, 3000); };
   let queue = [], tour = false;
 
-  // Rê chuột giả lên link thời gian: Facebook mới gắn link bài thật (/posts/<id>) và hiện ngày giờ đầy đủ
-  const hover = (els, on) => { for (const a of els) for (const t of on ? ["pointerover", "mouseover", "mouseenter", "focusin"] : ["pointerout", "mouseout", "mouseleave", "focusout"]) a.dispatchEvent(new (/^focus/.test(t) ? FocusEvent : MouseEvent)(t, { bubbles: true })); };
+  // Rê chuột giả lên link thời gian: CHỈ chạy trong tab nền (tour) và chỉ khi chưa có sẵn link bài, KHÔNG dùng trên tab bạn đang mở (tránh hiện popup che màn hình)
+  const hover = (els, on) => { for (const a of els) for (const t of on ? ["pointerover", "mouseover", "mouseenter"] : ["pointerout", "mouseout", "mouseleave"]) a.dispatchEvent(new MouseEvent(t, { bubbles: true })); };
   const outside = (el) => !el.closest('[role="article"]');
 
   function readComments(box, parentText, authorUid, group, post) {
@@ -51,13 +51,18 @@
   }
 
   async function readPost(box, fallbackGroup) {
-    // Mốc giờ là 1 trong các link /groups/<nhóm>/ (chữ bị Facebook làm rối nên không phân biệt được với tên nhóm) → rê chuột vào cả
-    // (trước khi rê chuột, link mốc giờ có khi còn là "#" → rê vào mọi link ở phần đầu bài, trừ link ra ngoài Facebook / ảnh)
-    const stamps = [...box.querySelectorAll("a")].filter((a) => outside(a) && !/\/(l\.php|photo|photos|reel|watch|stories)\b/.test(a.getAttribute("href") || "") && !uidOf(a.getAttribute("href"))).slice(0, 6);
-    if (stamps.length) { hover(stamps, true); await sleep(650); }
-    const links = [...box.querySelectorAll("a[href]")].filter(outside);
+    let links = [...box.querySelectorAll("a[href]")].filter(outside);
+    let postLink = links.find((a) => pidOf(a.href));
+    // Chỉ giả lập hover để lấy link bài ở tab nền tự đọc (tour) khi DOM chưa gắn link bài sẵn — tuyệt đối không hover trên tab người dùng đang xem
+    const stamps = (tour && !postLink)
+      ? [...box.querySelectorAll("a")].filter((a) => outside(a) && !/\/(l\.php|photo|photos|reel|watch|stories)\b/.test(a.getAttribute("href") || "") && !uidOf(a.getAttribute("href"))).slice(0, 4)
+      : [];
+    if (stamps.length) {
+      hover(stamps, true); await sleep(500);
+      links = [...box.querySelectorAll("a[href]")].filter(outside);
+      postLink = links.find((a) => pidOf(a.href));
+    }
     const author = links.find((a) => uidOf(a.getAttribute("href")) && one(a.innerText));
-    const postLink = links.find((a) => pidOf(a.href));
     const post = pidOf(postLink?.href) || pidOf(location.href);
     const post_href = hrefOf(postLink?.href || (pidOf(location.href) ? location.href : ""));
     const group = links.map((a) => groupOf(a.getAttribute("href"))).find(Boolean) || fallbackGroup;
@@ -110,7 +115,9 @@
     d.title = "Bấm để mở tab Tìm khách"; d.onclick = () => window.open("https://app.baryuu.com/?go=leads", "_blank");
     document.body.append(d); setTimeout(() => d.remove(), 7000);
   }
-  chrome.runtime.onMessage.addListener((m) => { if (m?.type === "toast") toast(m.text); });
+  chrome.runtime.onMessage.addListener((m) => {
+    if (m?.type === "toast") chrome.storage.local.get("fbNotify").then(({ fbNotify = false }) => { if (fbNotify) toast(m.text); }).catch(() => {});
+  });
 
   // Tab "tự đọc nhóm" do tiện ích mở trong nền: đọc → cuộn chậm 3 lần (mỗi lần đọc lại) → báo xong (tiện ích tự đóng tab)
   async function runTour() {

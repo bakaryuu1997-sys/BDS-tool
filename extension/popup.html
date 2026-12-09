@@ -35,7 +35,13 @@
     <div class="row"><b>Đã vào nhóm thật chưa?</b><button class="ghost" id="check" type="button">Kiểm tra nhóm</button></div>
     <p class="muted" id="check-status">So danh sách nhóm trong BDS Tools với trang "Nhóm của bạn" trên Facebook, tự sửa trạng thái. Chỉ xem, không bấm tham gia.</p>
   </div>
-  <div class="row"><label><input type="checkbox" id="on"> Đọc cả khi bạn tự lướt Facebook</label></div>
+  <div class="box">
+    <div class="row"><b>Kiểm tra căn ITANDI còn trống</b><button class="ghost" id="itandi-now" type="button">Check ngay</button></div>
+    <div class="row"><label><input type="checkbox" id="itandi-watch"> Tự kiểm tra mỗi ngày (9:00–20:00)</label></div>
+    <p class="muted" id="itandi-status">Tự rà các căn ITANDI trong BDS Tools để cảnh báo nếu bị gỡ / 申込あり.</p>
+  </div>
+  <div class="row"><label><input type="checkbox" id="on"> Đọc ngầm khi bạn tự lướt Facebook (không popup)</label></div>
+  <div class="row"><label><input type="checkbox" id="notify"> Hiện popup thông báo khi có khách mới</label></div>
   <p class="err" id="err"></p>
   <span class="lbl">Khoá (app.baryuu.com → Kết nối AI → khoá "Tiện ích Facebook")</span>
   <input type="password" id="key" placeholder="bds_…" autocomplete="off">

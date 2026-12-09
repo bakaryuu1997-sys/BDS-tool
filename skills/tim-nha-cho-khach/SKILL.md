@@ -38,7 +38,22 @@ Chuẩn hoá thành bảng này (hỏi Long nếu thiếu mục ★):
 
 Ngân sách so sánh = 賃料 + 管理費/共益費. Chấp nhận vượt tối đa 5% và ghi chú.
 
-## 2. Các trang tìm (chỉ những trang này, theo thứ tự)
+## 2. Các trang tìm (ưu tiên đọc batch từ Extension trước nếu Long đã quét)
+
+### 2a. ATBB / ITANDI BB: BẮT BUỘC đi đường batch (tiết kiệm quota, Long chốt 10/12)
+
+**Cấm đọc trang danh sách / chi tiết ATBB, ITANDI bằng `browser_snapshot`, `get_page_text`, chụp màn hình** (mỗi lần 10–30k token). Thứ tự:
+
+1. `list_b2b_batches` → có batch đúng khu vực, quét < 2 giờ → sang bước 4.
+2. Chưa có → **nhờ Long** lọc trên ATBB / ITANDI (tích 広告料付き / 広告費あり) rồi bấm **`⚡ Quét đủ chi tiết`** (hoặc `Nhanh (thẻ)`) trên thanh BDS ở góc phải dưới. Long bấm tay = 0 token.
+3. Hoặc Claude tự làm bằng Playwright (`playwright` = Chrome riêng đã cài tiện ích BDS; `playwright-chrome` = Chrome thật của Long qua `--extension`). Cả hai chạy `--snapshot-mode none`: click/gõ **không** trả cả trang; chỉ gọi `browser_snapshot` khi thật cần ref để bấm bộ lọc. Lọc xong, bấm nút quét bằng `browser_evaluate`: `() => { const b = document.querySelector('#bds-scan-detail'); if (!b) return 'NO_EXT'; b.click(); return 'OK'; }` (nhanh: `#bds-scan-quick`). Trả `NO_EXT` = Chrome đó chưa có tiện ích BDS → nhờ Long bấm tay. ATBB đọc chi tiết bằng click thật nên có thể lỗi khi bấm bằng script → dùng `#bds-scan-quick` hoặc nhờ Long.
+4. `list_b2b_batches({ wait_sec: 180 })` chờ file mới → `score_b2b_batch({ client_id, save_report: true, report_label, …điều kiện })`. Tool trả bản gọn (Top có `rank`, `why`, `link`, `map`) + `run_id` + `report_file` (đã ghi đủ 8 mục ở mục 5). **Không viết lại báo cáo, không gọi `detail: "full"` trừ khi Long hỏi chi tiết.**
+5. Soi sơ đồ bằng ảnh **chỉ khi khách quan tâm lối vào / 3点ユニット / máy giặt**; mặc định dựa vào `floorplan_flags` (chữ). Mỗi ảnh ~1,5k token.
+6. Căn trong batch vừa quét (< 2 giờ) coi như còn trên trang, không mở lại để kiểm tra.
+
+### 2b. Trang khác (REINS, いい生活スクエア, at home, Leopalace) hoặc khi batch lỗi
+
+Vẫn dùng Playwright `--snapshot-mode none`. Đọc kết quả bằng `browser_evaluate` trả JSON gọn (≤ 40 căn, mỗi căn: tên, ga, phút, giá, 管理費, 敷/礼, 間取り, ㎡, 外国人, link), **không** snapshot cả trang. Tìm các trang theo thứ tự:
 
 | # | Trang | Đăng nhập | Vì sao dùng |
 |---|---|---|---|
@@ -51,7 +66,7 @@ Ngân sách so sánh = 賃料 + 管理費/共益費. Chấp nhận vượt tối
 
 **at home không có bộ lọc 外国人可** (thử thật 04/12): lọc các điều kiện khác, ghi cột 外国人 = "cần hỏi" trừ khi tin ghi rõ (国籍不問 / 外国籍可 / 国籍障害人数制限無 → "có"). Có ATBB / ITANDI thì tra lại toà nhà ở đó để xem 外国籍可 + AD.
 
-**Chỉ lấy căn người nước ngoài thuê được:** có ghi 外国人可 / 外国籍可 / 外国人入居可, hoặc 外国人相談可 (ghi "cần hỏi"). Không ghi gì, hoặc ghi 外国人不可 / 日本人限定 → **bỏ**, không đưa vào bảng. Riêng Leopalace mặc định nhận người nước ngoài.
+**Chỉ lấy căn người nước ngoài thuê được:** có ghi 外国人可 / 外国籍可 / 外国人入居可, hoặc 外国人相談可 (ghi "cần hỏi"). **Không ghi gì → giữ lại, ghi "cần hỏi"** (Long chốt 10/12; `score_b2b_batch` đã làm vậy và cảnh báo "cần gọi hỏi"). Ghi 外国人不可 / 日本人限定 → **bỏ**, không đưa vào bảng. Riêng Leopalace mặc định nhận người nước ngoài.
 
 Cách dùng mỗi trang: dùng **ô tìm kiếm và bộ lọc của chính trang đó** (đừng tự đoán tham số URL):
 khu vực / tuyến / ga → 賃料上限 (bật "管理費・共益費込み") → 間取り → 駅徒歩 → 専有面積 → **外国人可 / 外国籍可** → các mục ペット / 家具家電付き / 敷金礼金なし nếu khách cần → sắp xếp "新着順".
@@ -66,7 +81,7 @@ khu vực / tuyến / ga → 賃料上限 (bật "管理費・共益費込み") 
 - **Link chi tiết từng căn.**
 - **Link bản đồ từng căn:** `https://www.google.com/maps/search/?api=1&query=` + địa chỉ (đã mã hoá URL). Chỉ có tên ga thì dùng `tên ga + 駅`.
 
-Đọc nội dung bằng công cụ lấy text / accessibility của trình duyệt (nhanh, ít lỗi hơn chụp màn hình).
+Đọc nội dung bằng `browser_evaluate` trả JSON gọn (rẻ nhất); chỉ dùng `browser_snapshot` để lấy ref bấm nút; không chụp màn hình.
 
 ## 3. Thu thập từng căn
 
@@ -122,7 +137,9 @@ Tổng = cộng các khoản trên, **làm tròn tới 1,000円**, ghi cả "≈
 
 ## 5. Xuất kết quả
 
-Ghi file `BDS/ket-qua-tim-nha/YYYY-MM-DD-<tên-khach-viet-tat>.md` gồm, theo đúng thứ tự:
+**Đường batch:** `score_b2b_batch({ save_report: true })` đã tự ghi file đủ 8 mục dưới đây vào `ket-qua-tim-nha/` (tin hỏi 管理会社 không ghi tên công ty / tên người). **Không viết lại file.** Trong chat chỉ trả: đường dẫn `report_file` + bảng Top gọn (`rank` · AD · Đầu vào · Tổng/tháng · Căn · Ga · `[Tin](link) · [Bản đồ](map)` · từ khoá ATBB nếu có) + câu hỏi "Lưu căn nào (số rank) vào BDS Tools?". Có thêm trang ngoài batch (mục 2b) thì chỉ bổ sung phần đó vào cuối file.
+
+**Đường trình duyệt (2b):** tự ghi file `BDS/ket-qua-tim-nha/YYYY-MM-DD-<tên-khach-viet-tat>.md` gồm, theo đúng thứ tự:
 
 1. **Tóm tắt** (≤ 6 dòng): điều kiện khách, trang đã tìm / chưa đăng nhập được, số tin đã xem, số căn đạt, **3 căn nên gọi 管理会社 trước** (AD cao + đầu vào thấp + hợp khách).
 2. **Link danh sách lọc sẵn — toàn bộ khu vực khách chấp nhận**: bảng `Trang · Khu vực · Bộ lọc · Số căn · [Mở danh sách](link)`.
@@ -146,7 +163,6 @@ Trước khi báo link, kiểm tra căn còn trên trang (tin ITANDI đã gỡ s
 ## 6. Sau khi Long chọn (chỉ khi Long đồng ý)
 
 Với MCP `bds-tools`:
-- `save_property` cho từng căn được chọn: điền đủ giá, ga, sơ đồ, `source_url` (link gốc), `source_title` (tiêu đề trang tin), `notes` ghi AD + 管理会社 (nội bộ). **Không bật `web_published`** nếu Long chưa nói.
-- `create_proposal` cho khách với các căn đó → đưa link đề xuất cho Long gửi khách. `create_proposal` tự chuyển khách sang "Đã gửi nhà": nếu Long chưa gửi link thì `save_client` đưa stage về như cũ.
-- Báo lại trong chat: link trang đề xuất + **danh sách link gốc từng căn đã lưu** (`[Tin](source_url) · [Bản đồ](…)`), để Long mở kiểm tra trước khi gửi khách.
-- Ghi chú vào khách (`save_client`, trường notes): ngày tìm, số căn đã gửi.
+- **Cách nhanh nhất (1 lệnh cho cả cụm căn từ batch):** Gọi **`save_batch_to_proposal({ run_id, indices: [số rank Long chọn], mark_sent: false })`** — `run_id` lấy từ `score_b2b_batch` (giữ 3 giờ), không cần gửi lại điều kiện hay `batch_file`, và lưu đúng căn Long đã thấy. `run_id` hết hạn → chấm lại rồi lưu. Cần sửa thông tin khách thì thêm `client_info`. Tool sẽ tự chống trùng `source_url`, giữ `confirmed_at = null`, không bật `web_published`, gắn đủ điểm phù hợp, tiền tháng, đầu vào từng khoản, thời gian đi làm và link bản đồ để Long bấm vào thẻ khách trong BDS Tools là thấy hết ngay!
+- Hoặc lưu lẻ từng căn bằng `save_property` (giữ `confirmed_at` trống, không bật `web_published`) rồi `create_proposal` (`mark_sent: false`).
+- Báo lại trong chat: link trang đề xuất (`/p/…`) + **danh sách link gốc từng căn đã lưu** (`[Tin](source_url) · [Bản đồ](…)`), nhắc Long gọi 管理会社 xác nhận còn trống trước khi gửi cho khách.

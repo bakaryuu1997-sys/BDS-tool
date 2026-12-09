@@ -15528,9 +15528,11 @@ var StdioServerTransport = class {
 };
 
 // server.mjs
-import { readFileSync as readFileSync2, existsSync as existsSync2 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { join as join2, extname, resolve } from "node:path";
+import { readFileSync as readFileSync3, existsSync as existsSync3, writeFileSync as writeFileSync2, mkdirSync as mkdirSync2, statSync as statSync2 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { join as join3, extname, resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
 
 // ../tools/content.js
 var LEGAL = "\u53D6\u5F15\u614B\u69D8\uFF1A\u4EF2\u4ECB \uFF5C \u682A\u5F0F\u4F1A\u793EATST\uFF08\u30A8\u30A4\u30C6\u30A3\u30A8\u30B9\u30C6\u30A3\uFF09 \u6771\u4EAC\u90FD\u77E5\u4E8B(2)\u7B2C104698\u53F7 \uFF5C \u6771\u4EAC\u90FD\u5343\u4EE3\u7530\u533A\u5916\u795E\u75305-1-5 \u672B\u5E83JF\u30D3\u30EB8\u968E";
@@ -16915,18 +16917,536 @@ function cropPlanBuffer(buf, contentType) {
   return { buf, contentType };
 }
 
+// b2b-match.mjs
+import { readdirSync, readFileSync as readFileSync2, statSync, existsSync as existsSync2 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { join as join2, basename } from "node:path";
+var defaultScanDirs = () => [
+  join2(homedir2(), "Downloads", "bds-scans"),
+  join2(homedir2(), "Downloads")
+];
+function listBatchFiles(dirs = defaultScanDirs(), limit = 15) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const dir of dirs) {
+    if (!dir || !existsSync2(dir)) continue;
+    let names = [];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!/^bds-batch-.*\.json$/i.test(name)) continue;
+      const full = join2(dir, name);
+      if (seen.has(full)) continue;
+      seen.add(full);
+      try {
+        const st = statSync(full);
+        const raw = JSON.parse(readFileSync2(full, "utf8"));
+        out.push({
+          file: full,
+          name: basename(full),
+          site: raw.site || "unknown",
+          scanned_at: raw.scanned_at || st.mtime.toISOString(),
+          scan_mode: raw.scan_mode || "unknown",
+          total_cards_on_page: raw.total_cards_on_page ?? raw.items?.length ?? 0,
+          count: raw.count ?? raw.items?.length ?? 0,
+          ad_count: (raw.items || []).filter((it) => (+it?.prop?.ad_months || 0) > 0 || (+it?.meta?.ad_yen || 0) > 0).length,
+          page_url: raw.page_url || "",
+          mtimeMs: st.mtimeMs
+        });
+      } catch {
+      }
+    }
+  }
+  return out.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, limit).map(({ mtimeMs, ...rest }) => rest);
+}
+function loadBatch(batchFile, dirs = defaultScanDirs()) {
+  if (batchFile) {
+    if (!existsSync2(batchFile)) throw new Error(`Kh\xF4ng th\u1EA5y file batch: ${batchFile}`);
+    return { file: batchFile, data: JSON.parse(readFileSync2(batchFile, "utf8")) };
+  }
+  const list = listBatchFiles(dirs, 1);
+  if (!list.length) {
+    throw new Error("Ch\u01B0a th\u1EA5y file bds-batch-*.json n\xE0o trong Downloads/bds-scans. H\xE3y m\u1EDF ATBB ho\u1EB7c ITANDI BB tr\xEAn Chrome r\u1ED3i b\u1EA5m n\xFAt '\u26A1 Qu\xE9t danh s\xE1ch'.");
+  }
+  return { file: list[0].file, data: JSON.parse(readFileSync2(list[0].file, "utf8")) };
+}
+function estimateB2bInitialCost(entry, { petRequired = false } = {}) {
+  const p = entry.prop || entry;
+  const m = entry.meta || {};
+  const r = +p.rent || 0;
+  const petExtra = petRequired ? +m.pet_monthly_extra || 0 : 0;
+  const monthly = monthlyRent(p) + petExtra;
+  const zero = !!p.zero_initial && !m.pet_deposit_months && !m.pet_rei_months;
+  const plan0 = !!p.landlord_zero_plan;
+  const leo = isLeopalace(p);
+  const rate = leo ? 0 : p.broker_fee_rate == null || p.broker_fee_rate === "" ? 1.1 : Math.max(0, +p.broker_fee_rate);
+  const shikiBase = zero || plan0 ? 0 : r * (+p.shiki || 0);
+  const shikiPet = petRequired && !plan0 ? r * (+m.pet_deposit_months || 0) : 0;
+  const reiBase = zero || plan0 ? 0 : r * (+p.rei || 0);
+  const reiPet = petRequired && !plan0 ? r * (+m.pet_rei_months || 0) : 0;
+  const chukai = r * rate;
+  const guarRate = m.guarantor_rate != null ? +m.guarantor_rate : 0.5;
+  const guar = plan0 ? 0 : Math.round(monthly * guarRate);
+  const ins2 = m.insurance_yen != null ? +m.insurance_yen : 2e4;
+  const key = m.key_exchange_yen != null ? +m.key_exchange_yen : 2e4;
+  const insKey = plan0 ? 0 : ins2 + key;
+  const other = plan0 ? 0 : +m.other_initial_yen || 0;
+  const items = [
+    ["Ti\u1EC1n c\u1ECDc \u6577\u91D1", shikiBase],
+    ["C\u1ECDc th\xFA c\u01B0ng", shikiPet],
+    ["Ti\u1EC1n l\u1EC5 \u793C\u91D1", reiBase],
+    ["L\u1EC5 th\xFA c\u01B0ng", reiPet],
+    ["Ph\xED m\xF4i gi\u1EDBi \u4EF2\u4ECB", chukai],
+    ["Ti\u1EC1n nh\xE0 th\xE1ng \u0111\u1EA7u \u524D\u5BB6\u8CC3", plan0 ? 0 : monthly],
+    [`B\u1EA3o l\xE3nh \u4FDD\u8A3C (${Math.round(guarRate * 100)}%)`, guar],
+    ["B\u1EA3o hi\u1EC3m + thay kho\xE1", insKey],
+    ["Ph\xED kh\xE1c (d\u1ECDn/kh\u1EED khu\u1EA9n/h\u1ED7 tr\u1EE3)", other]
+  ].filter((x) => x[1] > 0);
+  const total = items.reduce((s, x) => s + x[1], 0);
+  const rounded_total = Math.round(total / 1e3) * 1e3;
+  return { items, monthly_total: monthly, total, rounded_total };
+}
+function normalizeStation(s) {
+  const cleaned = String(s || "").replace(/[「」『』()（）\s]+/g, "").replace(/駅$/, "").trim();
+  const roma = cleaned.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return STATIONS[roma] || cleaned;
+}
+var TRANSIT_LINES = {
+  saikyo: [["\u5927\u5BAE", 0], ["\u5317\u4E0E\u91CE", 3], ["\u4E0E\u91CE\u672C\u753A", 2], ["\u5357\u4E0E\u91CE", 2], ["\u4E2D\u6D66\u548C", 2], ["\u6B66\u8535\u6D66\u548C", 3], ["\u5317\u6238\u7530", 3], ["\u6238\u7530", 2], ["\u6238\u7530\u516C\u5712", 2], ["\u6D6E\u9593\u821F\u6E21", 3], ["\u5317\u8D64\u7FBD", 2], ["\u8D64\u7FBD", 3], ["\u5341\u6761", 3], ["\u677F\u6A4B", 3], ["\u6C60\u888B", 4], ["\u65B0\u5BBF", 6], ["\u6E0B\u8C37", 6], ["\u6075\u6BD4\u5BFF", 3], ["\u5927\u5D0E", 6]],
+  saitama_namboku: [["\u6D66\u548C\u7F8E\u5712", 0], ["\u6771\u5DDD\u53E3", 4], ["\u6238\u585A\u5B89\u884C", 3], ["\u65B0\u4E95\u5BBF", 3], ["\u9CE9\u30F6\u8C37", 2], ["\u5357\u9CE9\u30F6\u8C37", 3], ["\u5DDD\u53E3\u5143\u90F7", 3], ["\u8D64\u7FBD\u5CA9\u6DF5", 4], ["\u5FD7\u8302", 2], ["\u738B\u5B50\u795E\u8C37", 2], ["\u738B\u5B50", 3], ["\u99D2\u8FBC", 5], ["\u6771\u5927\u524D", 4], ["\u5F8C\u697D\u5712", 3], ["\u98EF\u7530\u6A4B", 3], ["\u5E02\u30F6\u8C37", 2], ["\u56DB\u30C4\u8C37", 3], ["\u6E9C\u6C60\u5C71\u738B", 4], ["\u516D\u672C\u6728\u4E00\u4E01\u76EE", 3], ["\u9EBB\u5E03\u5341\u756A", 3], ["\u76EE\u9ED2", 6]],
+  keihin: [["\u5927\u5BAE", 0], ["\u4E0E\u91CE", 4], ["\u5317\u6D66\u548C", 2], ["\u6D66\u548C", 3], ["\u5357\u6D66\u548C", 3], ["\u8568", 4], ["\u897F\u5DDD\u53E3", 3], ["\u5DDD\u53E3", 3], ["\u8D64\u7FBD", 4], ["\u6771\u5341\u6761", 3], ["\u738B\u5B50", 2], ["\u7530\u7AEF", 4], ["\u897F\u65E5\u66AE\u91CC", 2], ["\u65E5\u66AE\u91CC", 2], ["\u4E0A\u91CE", 4], ["\u5FA1\u5F92\u753A", 2], ["\u79CB\u8449\u539F", 2], ["\u795E\u7530", 2], ["\u6771\u4EAC", 2], ["\u65B0\u6A4B", 3], ["\u54C1\u5DDD", 7], ["\u5DDD\u5D0E", 10], ["\u6A2A\u6D5C", 10]],
+  yamanote: [["\u6C60\u888B", 0], ["\u9AD8\u7530\u99AC\u5834", 4], ["\u65B0\u5927\u4E45\u4FDD", 2], ["\u65B0\u5BBF", 2], ["\u6E0B\u8C37", 7], ["\u6075\u6BD4\u5BFF", 2], ["\u76EE\u9ED2", 3], ["\u54C1\u5DDD", 7], ["\u65B0\u6A4B", 6], ["\u6771\u4EAC", 4], ["\u795E\u7530", 2], ["\u79CB\u8449\u539F", 2], ["\u4E0A\u91CE", 4], ["\u65E5\u66AE\u91CC", 4], ["\u7530\u7AEF", 2], ["\u99D2\u8FBC", 3], ["\u5DE3\u9D28", 2], ["\u5927\u585A", 2], ["\u6C60\u888B", 3]],
+  marunouchi: [["\u6C60\u888B", 0], ["\u8317\u8377\u8C37", 4], ["\u5F8C\u697D\u5712", 3], ["\u672C\u90F7\u4E09\u4E01\u76EE", 2], ["\u5FA1\u8336\u30CE\u6C34", 2], ["\u5927\u624B\u753A", 4], ["\u6771\u4EAC", 2], ["\u9280\u5EA7", 3], ["\u8D64\u5742\u898B\u9644", 5], ["\u56DB\u30C4\u8C37", 3], ["\u65B0\u5BBF", 7]],
+  chuo: [["\u6771\u4EAC", 0], ["\u795E\u7530", 2], ["\u5FA1\u8336\u30CE\u6C34", 3], ["\u56DB\u30C4\u8C37", 5], ["\u65B0\u5BBF", 5], ["\u4E2D\u91CE", 5], ["\u9AD8\u5186\u5BFA", 3], ["\u837B\u7AAA", 4], ["\u5409\u7965\u5BFA", 4], ["\u4E09\u9DF9", 3], ["\u56FD\u5206\u5BFA", 7], ["\u7ACB\u5DDD", 7], ["\u516B\u738B\u5B50", 10]],
+  seibu_ikebukuro: [["\u6C60\u888B", 0], ["\u7DF4\u99AC", 8], ["\u77F3\u795E\u4E95\u516C\u5712", 5], ["\u5927\u6CC9\u5B66\u5712", 3], ["\u3072\u3070\u308A\u30F6\u4E18", 4], ["\u6E05\u702C", 4], ["\u79CB\u6D25", 3], ["\u6240\u6CA2", 4]],
+  seibu_shinjuku: [["\u897F\u6B66\u65B0\u5BBF", 0], ["\u9AD8\u7530\u99AC\u5834", 3], ["\u9DFA\u30CE\u5BAE", 7], ["\u7530\u7121", 8], ["\u6771\u6751\u5C71", 6], ["\u6240\u6CA2", 4], ["\u65B0\u6240\u6CA2", 3]],
+  tojo: [["\u6C60\u888B", 0], ["\u6210\u5897", 11], ["\u548C\u5149\u5E02", 3], ["\u671D\u971E", 3], ["\u5FD7\u6728", 4], ["\u3075\u3058\u307F\u91CE", 6], ["\u5DDD\u8D8A", 7]],
+  kyoto_karasuma: [["\u56FD\u969B\u4F1A\u9928", 0], ["\u677E\u30F6\u5D0E", 3], ["\u5317\u5C71", 2], ["\u5317\u5927\u8DEF", 2], ["\u978D\u99AC\u53E3", 2], ["\u4ECA\u51FA\u5DDD", 2], ["\u4E38\u592A\u753A", 3], ["\u70CF\u4E38\u5FA1\u6C60", 2], ["\u56DB\u6761", 2], ["\u4E94\u6761", 2], ["\u4EAC\u90FD", 2], ["\u4E5D\u6761", 2], ["\u5341\u6761", 2], ["\u7AF9\u7530", 5]],
+  kyoto_tozai: [["\u592A\u79E6\u5929\u795E\u5DDD", 0], ["\u897F\u5927\u8DEF\u5FA1\u6C60", 2], ["\u4E8C\u6761", 2], ["\u4E8C\u6761\u57CE\u524D", 2], ["\u70CF\u4E38\u5FA1\u6C60", 2], ["\u4EAC\u90FD\u5E02\u5F79\u6240\u524D", 2], ["\u4E09\u6761\u4EAC\u962A", 2], ["\u6771\u5C71", 2], ["\u8E74\u4E0A", 2], ["\u5C71\u79D1", 6]],
+  hankyu_kyoto: [["\u4EAC\u90FD\u6CB3\u539F\u753A", 0], ["\u70CF\u4E38", 2], ["\u5927\u5BAE", 2], ["\u897F\u9662", 2], ["\u897F\u4EAC\u6975", 3], ["\u6842", 3]]
+};
+var STATION_ALIASES = { "\u70CF\u4E38": "\u56DB\u6761", "\u6CB3\u539F\u753A": "\u4EAC\u90FD\u6CB3\u539F\u753A", "\u897F\u6B66\u65B0\u5BBF": "\u65B0\u5BBF", "\u8D64\u7FBD\u5CA9\u6DF5": "\u8D64\u7FBD\u5CA9\u6DF5" };
+var TRANSIT_ADJ = (() => {
+  const adj = /* @__PURE__ */ new Map();
+  const add = (a, b, w, line) => {
+    if (!adj.has(a)) adj.set(a, []);
+    adj.get(a).push({ to: b, w, line });
+  };
+  for (const [line, stops] of Object.entries(TRANSIT_LINES)) {
+    for (let i = 1; i < stops.length; i++) {
+      const [u] = stops[i - 1], [v, w] = stops[i];
+      add(u, v, w, line);
+      add(v, u, w, line);
+    }
+  }
+  add("\u8D64\u7FBD", "\u8D64\u7FBD\u5CA9\u6DF5", 8, "walk");
+  add("\u8D64\u7FBD\u5CA9\u6DF5", "\u8D64\u7FBD", 8, "walk");
+  add("\u70CF\u4E38", "\u56DB\u6761", 1, "walk");
+  add("\u56DB\u6761", "\u70CF\u4E38", 1, "walk");
+  return adj;
+})();
+function estimateCommute(fromStation, workStation, walkMin = null) {
+  const from = normalizeStation(fromStation);
+  const targetRaw = normalizeStation(workStation);
+  const to = STATION_ALIASES[targetRaw] && !TRANSIT_ADJ.has(targetRaw) ? STATION_ALIASES[targetRaw] : targetRaw;
+  if (!from || !to) return { transit_min: null, commute_min: walkMin ?? null, label: null };
+  if (from === to) return { transit_min: 0, commute_min: walkMin ?? 0, label: `T\u1EA1i ga ${to}` };
+  if (!TRANSIT_ADJ.has(from) || !TRANSIT_ADJ.has(to)) return { transit_min: null, commute_min: null, label: null };
+  const dist = /* @__PURE__ */ new Map([[`${from}|`, 0]]);
+  const pq = [{ node: from, line: "", cost: 0 }];
+  let best = Infinity;
+  while (pq.length) {
+    pq.sort((a, b) => a.cost - b.cost);
+    const cur = pq.shift();
+    if (cur.cost > best) break;
+    if (cur.node === to) {
+      best = Math.min(best, cur.cost);
+      continue;
+    }
+    for (const e2 of TRANSIT_ADJ.get(cur.node) || []) {
+      const xfer = cur.line && cur.line !== e2.line && e2.line !== "walk" && cur.line !== "walk" ? 5 : 0;
+      const nc = cur.cost + e2.w + xfer;
+      const key = `${e2.to}|${e2.line}`;
+      if (nc < (dist.get(key) ?? Infinity)) {
+        dist.set(key, nc);
+        pq.push({ node: e2.to, line: e2.line, cost: nc });
+      }
+    }
+  }
+  if (!Number.isFinite(best)) return { transit_min: null, commute_min: null, label: null };
+  const transit_min = Math.round(best);
+  const commute_min = walkMin != null ? Math.round(+walkMin + transit_min) : transit_min;
+  const label = walkMin != null ? `~${commute_min} ph\xFAt t\u1EDBi ${targetRaw} (b\u1ED9 ${walkMin}p + t\xE0u ${transit_min}p)` : `T\xE0u ~${transit_min} ph\xFAt t\u1EDBi ${targetRaw}`;
+  return { transit_min, commute_min, label };
+}
+function detectFloorplanFlags(entry) {
+  const p = entry.prop || entry;
+  const m = entry.meta || {};
+  const txt = `${p.source_text || ""} ${(m.extras || []).join(" ")} ${p.notes || ""}`;
+  const flags = [];
+  if (/3点ユニット|３点ユニット|バス・トイレ同室/.test(txt)) flags.push("\u26A0 Nghi 3\u70B9\u30E6\u30CB\u30C3\u30C8 (t\u1EAFm/WC chung)");
+  if (/洗濯機置場[^\n]{0,12}(?:外|ベランダ|バルコニー)|室外洗濯機/.test(txt)) flags.push("\u26A0 M\xE1y gi\u1EB7t ngo\xE0i ban c\xF4ng");
+  if (/^1F/.test(p.floor || "")) flags.push("T\u1EA7ng 1");
+  if (m.fixed_term) flags.push("\u5B9A\u671F\u501F\u5BB6");
+  if (/プロパンガス/.test(txt)) flags.push("Gas b\xECnh (\u30D7\u30ED\u30D1\u30F3)");
+  return flags;
+}
+function freshnessPoints(ageStr) {
+  const s = String(ageStr || "");
+  if (!s) return 2;
+  if (/分前|時間前/.test(s)) return 5;
+  const d = s.match(/(\d+)\s*日前/);
+  if (d) {
+    const n = +d[1];
+    if (n <= 3) return 5;
+    if (n <= 7) return 3;
+  }
+  return 1;
+}
+function scoreAndRankBatch(rawBatch, criteria = {}) {
+  const items = Array.isArray(rawBatch) ? rawBatch : rawBatch?.items || [];
+  const {
+    max_rent_total = null,
+    min_size_m2 = 0,
+    preferred_stations = [],
+    work_station = null,
+    max_commute_min = null,
+    max_walk_min = null,
+    pet_cat_required = false,
+    pet_required = pet_cat_required,
+    occupants = 1,
+    ad_only = true,
+    exclude_foreigner_ng = true,
+    exclude_occupied = false,
+    client_lang = "vi",
+    top_n = 5
+  } = criteria;
+  const prefSet = preferred_stations.map(normalizeStation).filter(Boolean);
+  const scored = [];
+  const excluded = [];
+  for (const entry of items) {
+    const p = entry.prop || entry;
+    const m = entry.meta || {};
+    const ic = estimateB2bInitialCost(entry, { petRequired: pet_required || pet_cat_required });
+    const adMonths = p.ad_months != null ? +p.ad_months : m.ad_yen && p.rent ? Math.round(+m.ad_yen / +p.rent * 100) / 100 : 0;
+    const adYen = m.ad_yen != null ? +m.ad_yen : p.rent ? Math.round(+p.rent * adMonths) : 0;
+    const reasons = [];
+    if (!(+p.rent > 0)) reasons.push("Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c gi\xE1 (l\u1ED7i qu\xE9t)");
+    if (ad_only && !(adMonths > 0 || adYen > 0)) reasons.push("Kh\xF4ng c\xF3 AD");
+    if (exclude_foreigner_ng && p.foreigner_ok === false) reasons.push("\u5916\u56FD\u4EBA\u4E0D\u53EF");
+    if (pet_cat_required && m.dog_only) reasons.push("Ch\u1EC9 cho ch\xF3 nh\u1ECF (kh\xF4ng nh\u1EADn m\xE8o)");
+    else if (pet_required && p.pet_ok === false) reasons.push("Kh\xF4ng nh\u1EADn th\xFA c\u01B0ng");
+    if (occupants >= 2 && m.single_only) reasons.push("\u5358\u8EAB\u8005\u9650\u5B9A (ch\u1EC9 1 ng\u01B0\u1EDDi)");
+    if (min_size_m2 > 0 && p.size_m2 != null && +p.size_m2 < min_size_m2) reasons.push(`Nh\u1ECF h\u01A1n ${min_size_m2}\u33A1 (${p.size_m2}\u33A1)`);
+    if (max_rent_total && ic.monthly_total > max_rent_total * 1.05) reasons.push(`V\u01B0\u1EE3t tr\u1EA7n >5% (${ic.monthly_total.toLocaleString("en-US")}\u5186)`);
+    if (exclude_occupied && m.current_status === "\u5C45\u4F4F\u4E2D") reasons.push("\u0110ang c\xF3 ng\u01B0\u1EDDi \u1EDF (\u5C45\u4F4F\u4E2D)");
+    const stNorm = normalizeStation(p.station);
+    const stMatch = !prefSet.length || prefSet.some((q) => stNorm === q || stNorm.includes(q));
+    const walkOk = max_walk_min == null || p.walk_min == null || +p.walk_min <= max_walk_min;
+    const commute = work_station ? estimateCommute(p.station, work_station, p.walk_min ?? null) : { transit_min: null, commute_min: null, label: null };
+    const floorplan_flags = detectFloorplanFlags(entry);
+    const cleanRow = {
+      title: p.title || m.building || "(kh\xF4ng r\xF5 t\xEAn)",
+      building: m.building || "",
+      room: m.room || "",
+      atbb_keyword: m.atbb_keyword || "",
+      source_url: p.source_url || "",
+      google_maps_url: m.google_maps_url || "",
+      plan_url: m.plan_url || (entry.images || []).find((x) => x.plan)?.url || "",
+      station: p.station || "",
+      walk_min: p.walk_min ?? null,
+      transit_min: commute.transit_min,
+      commute_min: commute.commute_min,
+      commute_label: commute.label,
+      address: p.address || "",
+      layout: p.layout || "",
+      size_m2: p.size_m2 ?? null,
+      built_year: p.built_year ?? null,
+      floor: p.floor || "",
+      rent: +p.rent || 0,
+      kanri: +p.kanri || 0,
+      monthly_extra: (+p.monthly_extra || 0) + (pet_required ? +m.pet_monthly_extra || 0 : 0),
+      monthly_total: ic.monthly_total,
+      initial_cost_est: ic.rounded_total,
+      initial_items: ic.items,
+      ad_months: adMonths,
+      ad_yen: adYen,
+      ad_allowed: !!p.ad_allowed,
+      foreigner_ok: p.foreigner_ok,
+      pet_ok: p.pet_ok,
+      cat_ok: !!m.cat_ok,
+      two_ok: !!m.two_ok,
+      current_status: m.current_status || null,
+      move_in: m.move_in || null,
+      fixed_term: !!m.fixed_term,
+      short_penalty: m.short_penalty || null,
+      mgmt_company: m.mgmt_company || "",
+      mgmt_tel: m.mgmt_tel || "",
+      floorplan_flags,
+      station_match: !!prefSet.length && stMatch,
+      detail_error: m.detail_error || null,
+      _images: entry.images || [],
+      _raw_prop: p
+    };
+    if (reasons.length) {
+      excluded.push({ ...cleanRow, exclude_reasons: reasons });
+      continue;
+    }
+    let ptsPrice = 20;
+    if (max_rent_total) {
+      if (ic.monthly_total <= max_rent_total * 0.9) ptsPrice = 25;
+      else if (ic.monthly_total <= max_rent_total) ptsPrice = 20;
+      else ptsPrice = 8;
+    }
+    let ptsLoc = stMatch && walkOk ? 25 : stMatch ? 18 : 5;
+    if (work_station && commute.commute_min != null) {
+      const cap2 = max_commute_min || 45;
+      if (commute.commute_min <= cap2) ptsLoc = stMatch ? 25 : 22;
+      else if (commute.commute_min <= cap2 + 15) ptsLoc = stMatch ? 18 : 14;
+      else ptsLoc = 8;
+    }
+    const ptsSize = p.size_m2 != null && +p.size_m2 >= min_size_m2 ? 15 : 7;
+    const ptsForeigner = p.foreigner_ok === true ? 10 : 6;
+    const ptsExtra = Math.min(5, (p.zero_initial ? 2 : 0) + ((p.built_year || 0) >= 1995 ? 2 : 0) + (m.cat_ok ? 1 : 0));
+    const ptsFresh = freshnessPoints(m.updated_age);
+    scored.push({
+      ...cleanRow,
+      _baseScore: ptsPrice + ptsLoc + ptsSize + ptsForeigner + ptsExtra + ptsFresh,
+      _warnings: [
+        max_rent_total && ic.monthly_total > max_rent_total ? `V\u01B0\u1EE3t tr\u1EA7n ${ic.monthly_total - max_rent_total}\u5186 (+${Math.round((ic.monthly_total / max_rent_total - 1) * 100)}%)` : null,
+        m.current_status === "\u5C45\u4F4F\u4E2D" ? "\u0110ang c\xF3 ng\u01B0\u1EDDi \u1EDF (\u5C45\u4F4F\u4E2D \u2014 c\u1EA7n h\u1ECFi ng\xE0y tr\u1ED1ng)" : null,
+        pet_cat_required && !m.cat_ok ? "Ch\u1EC9 ghi \u30DA\u30C3\u30C8\u76F8\u8AC7 \u2014 c\u1EA7n g\u1ECDi x\xE1c nh\u1EADn r\xF5 \u732B\u53EF" : null,
+        p.foreigner_ok == null ? "\u5916\u56FD\u4EBA ch\u01B0a ghi r\xF5 \u2014 c\u1EA7n g\u1ECDi h\u1ECFi" : null,
+        ...floorplan_flags
+      ].filter(Boolean)
+    });
+  }
+  const costs = scored.map((x) => x.initial_cost_est);
+  const minCost = costs.length ? Math.min(...costs) : 0;
+  const maxCost = costs.length ? Math.max(...costs) : 0;
+  for (const s of scored) {
+    const ptsInit = maxCost > minCost ? Math.round(15 - (s.initial_cost_est - minCost) / (maxCost - minCost) * 13) : 15;
+    s.score = Math.min(100, s._baseScore + ptsInit);
+    delete s._baseScore;
+  }
+  const sortFn = (a, b) => {
+    const qa = a.score >= 65 ? 0 : 1, qb = b.score >= 65 ? 0 : 1;
+    if (qa !== qb) return qa - qb;
+    if (Math.abs((b.ad_months || 0) - (a.ad_months || 0)) > 0.01) return (b.ad_months || 0) - (a.ad_months || 0);
+    if (Math.abs(a.initial_cost_est - b.initial_cost_est) >= 1e4) return a.initial_cost_est - b.initial_cost_est;
+    return b.score - a.score;
+  };
+  scored.sort(sortFn);
+  scored.forEach((s, i) => {
+    s.rank = i + 1;
+    s.why = whyLine(s, work_station);
+  });
+  const qualified = scored.filter((x) => x.score >= 65);
+  const backup = scored.filter((x) => x.score < 65);
+  const top = (qualified.length ? qualified : scored).slice(0, top_n);
+  const floorplan_check_queue = top.map((c, i) => ({
+    rank: i + 1,
+    title: c.title,
+    plan_url: c.plan_url,
+    floorplan_flags: c.floorplan_flags,
+    check_prompt: "Soi \u1EA3nh plan_url: c\u1EEDa \u7384\u95A2 c\xF3 m\u1EDF th\u1EB3ng v\xE0o b\u1EBFp/LDK kh\xF4ng? B/T c\xF3 t\xE1ch r\u1EDDi kh\xF4ng?"
+  }));
+  const mdRows = top.map((c, i) => {
+    const adTxt2 = c.ad_months ? `${Math.round(c.ad_months * 100)}%` : `${c.ad_yen}\u5186`;
+    const linkPart = c.atbb_keyword ? `[ATBB](${c.source_url}) (\`${c.atbb_keyword}\`)` : `[Tin](${c.source_url})`;
+    const mapPart = c.google_maps_url ? `[B\u1EA3n \u0111\u1ED3](${c.google_maps_url})` : "";
+    const gaCol = c.commute_label ? `${c.station} ${c.walk_min ?? "?"}\u5206 (${c.commute_label})` : `${c.station} ${c.walk_min ?? "?"}\u5206`;
+    return `| ${i + 1} | ${adTxt2} | ~${c.initial_cost_est.toLocaleString("en-US")}\u5186 | ${c.monthly_total.toLocaleString("en-US")}\u5186 | ${c.score} | ${c.title} | ${gaCol} | ${c.size_m2 ?? "?"}\u33A1 | ${linkPart}${mapPart ? " \xB7 " + mapPart : ""} |`;
+  });
+  const stripInternal = ({ _images, _raw_prop, ...pub }) => pub;
+  const report_markdown = [
+    "| # | AD (n\u1ED9i b\u1ED9) | \u0110\u1EA7u v\xE0o | T\u1ED5ng/th\xE1ng | \u0110i\u1EC3m | C\u0103n | Ga / Th\u1EDDi gian \u0111i l\xE0m | \u33A1 | Link & B\u1EA3n \u0111\u1ED3 |",
+    "|---:|---|---:|---:|---:|---|---|---:|---|",
+    ...mdRows
+  ].join("\n");
+  const first = top[0];
+  const inquiry_ja = first ? inquiryJa(first) : "";
+  const clientLines = top.map((c, i) => {
+    const fee = c.kanri + c.monthly_extra;
+    const costTxt = c.initial_cost_est.toLocaleString("en-US");
+    const rentTxt = c.monthly_total.toLocaleString("en-US");
+    const commEn = c.commute_min != null ? ` (~${c.commute_min} min door-to-door)` : "";
+    const commVi = c.commute_label ? ` \xB7 ${c.commute_label}` : "";
+    if (client_lang === "en") {
+      return `${i + 1}. ${c.layout || ""} (${c.size_m2 || "?"}\u33A1) \xB7 ${c.station} ${c.walk_min ?? "?"} min walk${commEn}
+- Monthly: \xA5${rentTxt}/mo${fee ? ` (incl. \xA5${fee.toLocaleString("en-US")} fee)` : ""}
+- Est. move-in cost: ~\xA5${costTxt}${c.google_maps_url ? `
+- Map: ${c.google_maps_url}` : ""}`;
+    }
+    return `${i + 1}. ${c.layout || ""} (${c.size_m2 || "?"}\u33A1) \xB7 ${c.station} \u0111i b\u1ED9 ${c.walk_min ?? "?"} ph\xFAt${commVi}
+- H\xE0ng th\xE1ng: ${rentTxt}\u5186${fee ? ` (g\u1ED3m ${fee.toLocaleString("en-US")}\u5186 qu\u1EA3n l\xFD/ph\xED)` : ""}
+- \u0110\u1EA7u v\xE0o d\u1EF1 ki\u1EBFn: ~${costTxt}\u5186${c.google_maps_url ? `
+- B\u1EA3n \u0111\u1ED3: ${c.google_maps_url}` : ""}`;
+  });
+  const disclaimer = client_lang === "en" ? "Prices and availability may change; I'll confirm with the management company before we schedule a viewing." : "Gi\xE1 v\xE0 t\xECnh tr\u1EA1ng c\xF3 th\u1EC3 thay \u0111\u1ED5i, m\xECnh s\u1EBD g\u1ECDi x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi h\u1EB9n \u0111i xem.";
+  const client_message = [...clientLines, "", disclaimer].join("\n");
+  return {
+    summary: {
+      total_input: items.length,
+      qualified_count: qualified.length,
+      backup_count: backup.length,
+      excluded_count: excluded.length,
+      work_station: work_station || null,
+      note: "M\u1EDF c\xE1c \u1EA3nh trong floorplan_check_queue (3-5 c\u0103n Top) \u0111\u1EC3 ki\u1EC3m tra l\u1ED1i v\xE0o \u7384\u95A2 tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch."
+    },
+    top: top.map(stripInternal),
+    backup: backup.slice(0, 10).map(stripInternal),
+    excluded: excluded.slice(0, 15).map((x) => ({ title: x.title, source_url: x.source_url, exclude_reasons: x.exclude_reasons })),
+    excluded_by_reason: countReasons(excluded),
+    floorplan_check_queue,
+    report_markdown,
+    inquiry_ja,
+    client_message,
+    _scored_all: scored,
+    _excluded_all: excluded.map((x) => ({ title: x.title, source_url: x.source_url, exclude_reasons: x.exclude_reasons }))
+  };
+}
+var yen = (n) => n == null ? "?" : Math.round(n).toLocaleString("en-US") + "\u5186";
+var manTxt = (n) => n == null ? "?" : `${Math.round(n / 1e3) / 10} man`;
+var adTxt = (c) => c.ad_months ? `${Math.round(c.ad_months * 100)}%` : c.ad_yen ? `${c.ad_yen.toLocaleString("en-US")}\u5186` : "?";
+function inquiryJa(c) {
+  return `\u304A\u4E16\u8A71\u306B\u306A\u3063\u3066\u304A\u308A\u307E\u3059\u3002
+\u4E0B\u8A18\u7269\u4EF6\u306E\u7A7A\u5BA4\u78BA\u8A8D\u3068\u5165\u5C45\u6761\u4EF6\u306B\u3064\u3044\u3066\u304A\u4F3A\u3044\u3057\u305F\u304F\u3054\u9023\u7D61\u3044\u305F\u3057\u307E\u3057\u305F\u3002
+
+\u25A0 \u7269\u4EF6\u540D\uFF1A${c.building || c.title}${c.room ? " " + c.room : ""}
+1. \u73FE\u5728\u304A\u7533\u3057\u8FBC\u307F\u53EF\u80FD\uFF08\u52DF\u96C6\u4E2D\uFF09\u3067\u3057\u3087\u3046\u304B\u3002
+2. \u5916\u56FD\u7C4D\uFF08\u307E\u305F\u306F\u6C38\u4F4F\u6A29\u4FDD\u6301\u8005\uFF09\u306E\u7533\u8FBC\u53EF\u5426\u3002
+3. \u6700\u65B0\u306E\u5E83\u544A\u6599\uFF08AD\uFF09\u3068\u521D\u671F\u8CBB\u7528\u30FB\u8AF8\u6761\u4EF6\u3002
+
+\u3088\u308D\u3057\u304F\u304A\u9858\u3044\u3044\u305F\u3057\u307E\u3059\u3002`;
+}
+function whyLine(c, workStation) {
+  return [
+    `AD ${adTxt(c)}`,
+    `\u0111\u1EA7u v\xE0o ${manTxt(c.initial_cost_est)}`,
+    c.station_match ? "\u0111\xFAng ga" : null,
+    workStation && c.commute_min != null ? `\u0111i l\xE0m ~${c.commute_min}p` : null,
+    c.foreigner_ok == null ? "\u5916\u56FD\u4EBA c\u1EA7n h\u1ECFi" : null
+  ].filter(Boolean).join(", ");
+}
+function countReasons(excluded) {
+  const out = {};
+  for (const x of excluded) for (const r of x.exclude_reasons || []) {
+    const k = r.replace(/\s*\(.*\)$/, "");
+    out[k] = (out[k] || 0) + 1;
+  }
+  return out;
+}
+function toBrief(res) {
+  const row = (c) => ({
+    rank: c.rank,
+    title: c.title,
+    ad: adTxt(c),
+    ad_allowed: c.ad_allowed,
+    score: c.score,
+    monthly_total: c.monthly_total,
+    initial_cost_est: c.initial_cost_est,
+    station: c.station,
+    walk_min: c.walk_min,
+    commute_min: c.commute_min,
+    layout: c.layout,
+    size_m2: c.size_m2,
+    foreigner: c.foreigner_ok === true ? "\u53EF" : c.foreigner_ok == null ? "c\u1EA7n h\u1ECFi" : "\u4E0D\u53EF",
+    warnings: c._warnings?.length ? c._warnings : void 0,
+    why: c.why,
+    link: c.source_url,
+    atbb_keyword: c.atbb_keyword || void 0,
+    map: c.google_maps_url || void 0
+  });
+  return {
+    summary: { total_input: res.summary.total_input, qualified: res.summary.qualified_count, backup: res.summary.backup_count, excluded: res.summary.excluded_count },
+    top: res.top.map(row),
+    backup: res.backup.map((c) => `#${c.rank} ${c.title} \xB7 ${yen(c.monthly_total)}/th \xB7 \u0111\u1EA7u v\xE0o ~${manTxt(c.initial_cost_est)} \xB7 \u0111i\u1EC3m ${c.score} \xB7 AD ${adTxt(c)}`),
+    excluded_by_reason: res.excluded_by_reason,
+    floorplan_flags: res.top.filter((c) => c.floorplan_flags?.length).map((c) => `#${c.rank}: ${c.floorplan_flags.join(", ")}`)
+  };
+}
+var CRIT_TXT = (cr) => [
+  cr.max_rent_total ? `ng\xE2n s\xE1ch \u2264 ${yen(cr.max_rent_total)} (g\u1ED3m \u7BA1\u7406\u8CBB, cho v\u01B0\u1EE3t 5%)` : null,
+  cr.preferred_stations?.length ? `ga \u01B0u ti\xEAn: ${cr.preferred_stations.join("\u30FB")}` : null,
+  cr.work_station ? `\u0111i l\xE0m t\u1EDBi ${cr.work_station} \u2264 ${cr.max_commute_min || 45} ph\xFAt` : null,
+  cr.max_walk_min ? `\u0111i b\u1ED9 \u2264 ${cr.max_walk_min} ph\xFAt` : null,
+  cr.min_size_m2 ? `\u2265 ${cr.min_size_m2}\u33A1` : null,
+  cr.occupants >= 2 ? `${cr.occupants} ng\u01B0\u1EDDi` : null,
+  cr.pet_cat_required ? "nu\xF4i m\xE8o" : cr.pet_required ? "th\xFA c\u01B0ng" : null,
+  cr.ad_only === false ? "g\u1ED3m c\u1EA3 c\u0103n kh\xF4ng AD" : "ch\u1EC9 c\u0103n c\xF3 AD"
+].filter(Boolean).join(" \xB7 ");
+function buildReport(res, { label = "kh\xE1ch", criteria = {}, batch = {}, batchFile = "", date = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10) } = {}) {
+  const top = res.top, siteName = { atbb: "ATBB", itandibb: "ITANDI BB" }[batch.site] || batch.site || "?";
+  const L = [];
+  L.push(`# T\xECm nh\xE0 cho ${label} \xB7 ${date}`, "", "> \u26A0 File N\u1ED8I B\u1ED8: c\xF3 AD v\xE0 S\u0110T qu\u1EA3n l\xFD. Ch\u1EC9 g\u1EEDi kh\xE1ch m\u1EE5c 8.", "");
+  L.push("## 1. T\xF3m t\u1EAFt", "");
+  L.push(`- \u0110i\u1EC1u ki\u1EC7n: ${CRIT_TXT(criteria) || "(ch\u01B0a ghi)"}`);
+  L.push(`- Ngu\u1ED3n: ${siteName} \xB7 qu\xE9t ${batch.scanned_at ? batch.scanned_at.slice(0, 16).replace("T", " ") : "?"} (${batch.scan_mode === "detail" ? "\u0111\u1EE7 chi ti\u1EBFt" : "nhanh theo th\u1EBB"}) \xB7 ${batch.total_cards_on_page ?? "?"} th\u1EBB tr\xEAn trang \u2192 ${res.summary.total_input} c\u0103n \u0111\u01B0a v\xE0o ch\u1EA5m \xB7 file \`${batchFile.split(/[\\/]/).pop()}\``);
+  L.push(`- K\u1EBFt qu\u1EA3: ${res.summary.qualified_count} c\u0103n \u0111\u1EA1t (\u226565 \u0111i\u1EC3m) \xB7 ${res.summary.backup_count} d\u1EF1 ph\xF2ng \xB7 ${res.summary.excluded_count} b\u1ECB lo\u1EA1i`);
+  if (top.length) L.push(`- N\xEAn g\u1ECDi \u7BA1\u7406\u4F1A\u793E tr\u01B0\u1EDBc: ${top.slice(0, 3).map((c) => `#${c.rank} ${c.title}`).join(" \xB7 ")}`);
+  L.push("", "## 2. Link danh s\xE1ch \u0111\xE3 l\u1ECDc", "", "| Trang | Link | Ghi ch\xFA |", "|---|---|---|");
+  L.push(`| ${siteName} | ${batch.page_url ? `[M\u1EDF danh s\xE1ch](${batch.page_url})` : "?"} | ${batch.site === "atbb" ? "ATBB kh\xF4ng gi\u1EEF b\u1ED9 l\u1ECDc trong link: m\u1EDF r\u1ED3i ch\u1ECDn l\u1EA1i b\u1ED9 l\u1ECDc" : "Link gi\u1EEF b\u1ED9 l\u1ECDc"}${batch.filters_ui?.ad_only ? " \xB7 \u0111\xE3 l\u1ECDc ch\u1EC9 c\u0103n c\xF3 AD" : ""} |`);
+  L.push("", "## 3. Top \u01B0u ti\xEAn (AD \u2192 \u0111\u1EA7u v\xE0o \u2192 ph\xF9 h\u1EE3p)", "");
+  L.push("| # | AD | \u0110\u1EA7u v\xE0o | T\u1ED5ng/th\xE1ng | \u0110i\u1EC3m | C\u0103n | Ga / \u0111i l\xE0m | \u33A1 | \u5916\u56FD\u4EBA | V\xEC sao | Link |", "|---:|---|---:|---:|---:|---|---|---:|---|---|---|");
+  for (const c of top) {
+    const ga = `${c.station || "?"} ${c.walk_min ?? "?"}\u5206${c.commute_min != null ? ` \xB7 ~${c.commute_min}p` : ""}`;
+    const link = [c.source_url ? `[Tin](${c.source_url})` : "", c.google_maps_url ? `[B\u1EA3n \u0111\u1ED3](${c.google_maps_url})` : "", c.atbb_keyword ? `\`${c.atbb_keyword}\`` : ""].filter(Boolean).join(" \xB7 ");
+    L.push(`| ${c.rank} | ${adTxt(c)} | ~${manTxt(c.initial_cost_est)} | ${yen(c.monthly_total)} | ${c.score} | ${c.title} | ${ga} | ${c.size_m2 ?? "?"} | ${c.foreigner_ok === true ? "\u53EF" : c.foreigner_ok == null ? "c\u1EA7n h\u1ECFi" : "\u4E0D\u53EF"} | ${c.why} | ${link} |`);
+  }
+  L.push("", "## 4. Chi ph\xED \u0111\u1EA7u v\xE0o t\u1EEBng c\u0103n", "");
+  for (const c of top) {
+    L.push(`**#${c.rank} ${c.title}** \u2014 t\u1ED5ng \u2248 ${yen(c.initial_cost_est)} (${manTxt(c.initial_cost_est)})`);
+    for (const [k, v] of c.initial_items || []) L.push(`- ${k}: ${yen(v)}`);
+    if (c._warnings?.length) L.push(`- \u26A0 ${c._warnings.join(" \xB7 ")}`);
+    if (c.mgmt_company) L.push(`- Qu\u1EA3n l\xFD (n\u1ED9i b\u1ED9): ${c.mgmt_company}${c.mgmt_tel ? " " + c.mgmt_tel : ""}`);
+    L.push("");
+  }
+  L.push("## 5. Ki\u1EC3m tra s\u01A1 \u0111\u1ED3 (khi kh\xE1ch quan t\xE2m l\u1ED1i v\xE0o / 3\u70B9\u30E6\u30CB\u30C3\u30C8)", "");
+  for (const q of res.floorplan_check_queue) L.push(`- #${top[q.rank - 1]?.rank ?? q.rank} ${q.title}: ${q.plan_url ? `[s\u01A1 \u0111\u1ED3](${q.plan_url})` : "ch\u01B0a c\xF3 \u1EA3nh"}${q.floorplan_flags?.length ? " \xB7 " + q.floorplan_flags.join(", ") : ""}`);
+  L.push("", "## 6. D\u1EF1 ph\xF2ng / \u0110\xE3 lo\u1EA1i", "");
+  if (res.backup.length) {
+    L.push("D\u1EF1 ph\xF2ng (< 65 \u0111i\u1EC3m):");
+    for (const c of res.backup) L.push(`- #${c.rank} ${c.title} \xB7 ${yen(c.monthly_total)}/th \xB7 \u0111\u1EA7u v\xE0o ~${manTxt(c.initial_cost_est)} \xB7 \u0111i\u1EC3m ${c.score} \xB7 AD ${adTxt(c)}${c.source_url ? ` \xB7 [Tin](${c.source_url})` : ""}`);
+    L.push("");
+  }
+  const exAll = res._excluded_all || res.excluded;
+  if (exAll.length) {
+    L.push(`\u0110\xE3 lo\u1EA1i ${exAll.length} c\u0103n: ${Object.entries(res.excluded_by_reason || {}).map(([k, n]) => `${k} ${n}`).join(" \xB7 ")}`);
+    for (const x of exAll.slice(0, 30)) L.push(`- ${x.title} \u2014 ${x.exclude_reasons.join(", ")}${x.source_url ? ` \xB7 [Tin](${x.source_url})` : ""}`);
+  }
+  L.push("", "## 7. Vi\u1EC7c Long c\u1EA7n l\xE0m", "");
+  L.push("- G\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng c\xE1c c\u0103n Top tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch (tr\xE1nh \u304A\u3068\u308A\u5E83\u544A).");
+  if (top.some((c) => c.foreigner_ok == null)) L.push(`- H\u1ECFi \u5916\u56FD\u4EBA\u53EF? cho: ${top.filter((c) => c.foreigner_ok == null).map((c) => "#" + c.rank).join(", ")}.`);
+  if (top.some((c) => !c.ad_allowed)) L.push(`- Ch\u01B0a c\xF3 \u5E83\u544A\u8EE2\u8F09\u53EF (kh\xF4ng \u0111\u0103ng c\xF4ng khai): ${top.filter((c) => !c.ad_allowed).map((c) => "#" + c.rank).join(", ")}.`);
+  for (const c of top.slice(0, 3)) L.push("", `Tin h\u1ECFi \u7BA1\u7406\u4F1A\u793E (#${c.rank}):`, "", "```", inquiryJa(c), "```");
+  L.push("", "## 8. B\u1EA3n g\u1EEDi kh\xE1ch (kh\xF4ng c\xF3 AD)", "", res.client_message, "");
+  return L.join("\n");
+}
+
 // server.mjs
-var CONFIG_DIR = join2(homedir2(), ".bds-tools");
+var CONFIG_DIR = join3(homedir3(), ".bds-tools");
 var cfg = (() => {
   try {
-    return JSON.parse(readFileSync2(join2(CONFIG_DIR, "config.json"), "utf8"));
+    return JSON.parse(readFileSync3(join3(CONFIG_DIR, "config.json"), "utf8"));
   } catch {
     return {};
   }
 })();
 var API_KEY = process.env.BDS_API_KEY || cfg.api_key || "";
 var API_URL = process.env.BDS_API_URL || cfg.api_url || `${SUPABASE_URL}/functions/v1/ai-api`;
-var OUT_DIR = process.env.BDS_OUT_DIR || cfg.out_dir || join2(homedir2(), "Pictures", "BDS-anh-the");
+var OUT_DIR = process.env.BDS_OUT_DIR || cfg.out_dir || join3(homedir3(), "Pictures", "BDS-anh-the");
+var REPORT_DIR = process.env.BDS_REPORT_DIR || cfg.report_dir || (() => {
+  let d = dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 5; i++) {
+    if (existsSync3(join3(d, "ket-qua-tim-nha"))) return join3(d, "ket-qua-tim-nha");
+    d = dirname(d);
+  }
+  return join3(homedir3(), "Documents", "ket-qua-tim-nha");
+})();
 async function api(body) {
   if (!API_KEY) throw new Error(`Ch\u01B0a c\xF3 kho\xE1 AI. T\u1EA1o kho\xE1 trong app.baryuu.com \u2192 K\u1EBFt n\u1ED1i AI, r\u1ED3i ch\u1EA1y: node install.mjs (ho\u1EB7c \u0111\u1EB7t bi\u1EBFn BDS_API_KEY).`);
   const r = await fetch(API_URL, { method: "POST", headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -16943,8 +17463,26 @@ var one = async (table, id) => {
 var ins = async (table, values) => (await api({ op: "insert", table, values })).rows;
 var upd = async (table, id, values) => (await api({ op: "update", table, values, filters: [{ col: "id", op: "eq", value: id }] })).rows[0];
 var del = async (table, id) => (await api({ op: "delete", table, filters: [{ col: "id", op: "eq", value: id }] })).deleted;
-var ok = (data, note) => ({ content: [{ type: "text", text: (note ? note + "\n\n" : "") + (typeof data === "string" ? data : JSON.stringify(data, null, 2)) }] });
+var slim = (v) => {
+  if (Array.isArray(v)) return v.map(slim);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && x !== void 0 && x !== "" && !(Array.isArray(x) && !x.length)).map(([k, x]) => [k, slim(x)]));
+  return v;
+};
+var ok = (data, note) => ({ content: [{ type: "text", text: (note ? note + "\n" : "") + (typeof data === "string" ? data : JSON.stringify(slim(data))) }] });
 var clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== void 0));
+var LONG_FIELDS = { properties: ["source_text", "card_text", "thumbs"] };
+var dropLong = (table, row) => {
+  if (!row || typeof row !== "object") return row;
+  const { user_id, ...r } = row;
+  for (const k of LONG_FIELDS[table] || []) delete r[k];
+  if (table === "properties" && Array.isArray(r.photos)) {
+    r.photos_count = r.photos.length;
+    delete r.photos;
+  }
+  if (table === "fb_leads" && typeof r.content === "string" && r.content.length > 300) r.content = r.content.slice(0, 300) + "\u2026";
+  return r;
+};
+var pickFields = (o, fields) => fields?.length ? Object.fromEntries(fields.filter((k) => k in o).map((k) => [k, o[k]])) : o;
 var STAGES = { new: "M\u1EDBi", proposed: "\u0110\xE3 g\u1EEDi nh\xE0", viewing: "\u0110i xem (\u5185\u898B)", applied: "N\u1ED9p h\u1ED3 s\u01A1 (\u7533\u8FBC)", screening: "Th\u1EA9m \u0111\u1ECBnh (\u5BE9\u67FB)", contract: "K\xFD h\u1EE3p \u0111\u1ED3ng", moved_in: "\u0110\xE3 nh\u1EADn nh\xE0", lost: "D\u1EEBng" };
 var ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
 var propSummary = (p) => ({
@@ -17051,11 +17589,17 @@ var PROP_FIELDS = {
 };
 server.registerTool("list_properties", {
   title: "Danh s\xE1ch c\u0103n nh\xE0",
-  description: "Li\u1EC7t k\xEA c\u0103n nh\xE0. status: available (c\xF2n tr\u1ED1ng, m\u1EB7c \u0111\u1ECBnh), stale (c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i), rented (\u0111\xE3 h\u1EBFt), all.",
-  inputSchema: { status: external_exports.enum(["available", "stale", "rented", "all"]).optional(), query: external_exports.string().optional().describe("T\xECm theo ti\xEAu \u0111\u1EC1/ga/\u0111\u1ECBa ch\u1EC9"), limit: external_exports.number().int().optional() },
+  description: "Li\u1EC7t k\xEA c\u0103n nh\xE0 (g\u1ECDn: ~12 tr\u01B0\u1EDDng/c\u0103n, m\u1EB7c \u0111\u1ECBnh 20 c\u0103n). status: available (c\xF2n tr\u1ED1ng, m\u1EB7c \u0111\u1ECBnh), stale (c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i), rented (\u0111\xE3 h\u1EBFt), all. full=true: \u0111\u1EE7 ~30 tr\u01B0\u1EDDng. fields: ch\u1ECDn tr\u01B0\u1EDDng mu\u1ED1n l\u1EA5y.",
+  inputSchema: {
+    status: external_exports.enum(["available", "stale", "rented", "all"]).optional(),
+    query: external_exports.string().optional().describe("T\xECm theo ti\xEAu \u0111\u1EC1/ga/\u0111\u1ECBa ch\u1EC9"),
+    limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20"),
+    fields: external_exports.array(external_exports.string()).optional().describe("Ch\u1EC9 l\u1EA5y c\xE1c tr\u01B0\u1EDDng n\xE0y, VD ['id','title','rent','stale']"),
+    full: external_exports.boolean().optional().describe("true = \u0111\u1EE7 tr\u01B0\u1EDDng (t\u1ED1n token h\u01A1n)")
+  },
   annotations: { readOnlyHint: true }
-}, async ({ status = "available", query, limit = 100 }) => {
-  let rows = await sel("properties", { order: { col: "updated_at", asc: false }, limit: 1e3 });
+}, async ({ status = "available", query, limit = 20, fields, full }) => {
+  let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,photos,plan_photo,notes,source_url,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1e3 });
   if (status === "available") rows = rows.filter((p) => p.available);
   if (status === "stale") rows = rows.filter(isStale);
   if (status === "rented") rows = rows.filter((p) => !p.available);
@@ -17063,14 +17607,16 @@ server.registerTool("list_properties", {
     const q = query.toLowerCase();
     rows = rows.filter((p) => [p.title, p.station, p.address, p.notes].join(" ").toLowerCase().includes(q));
   }
-  return ok(rows.slice(0, limit).map(propSummary), `${rows.length} c\u0103n`);
+  const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "foreigner_ok", "ad_allowed", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est"];
+  const more = rows.length > limit ? ` (hi\u1EC7n ${limit}, th\xEAm limit/query \u0111\u1EC3 xem ti\u1EBFp)` : "";
+  return ok(rows.slice(0, limit).map(propSummary).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} c\u0103n${more}`);
 });
 server.registerTool(
   "get_property",
-  { title: "Chi ti\u1EBFt c\u0103n", description: "To\xE0n b\u1ED9 th\xF4ng tin m\u1ED9t c\u0103n, g\u1ED3m link \u1EA3nh.", inputSchema: { id: external_exports.string() }, annotations: { readOnlyHint: true } },
-  async ({ id }) => {
-    const p = await one("properties", id);
-    return ok({ ...p, photo_urls: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : null, stale: isStale(p) });
+  { title: "Chi ti\u1EBFt c\u0103n", description: "To\xE0n b\u1ED9 th\xF4ng tin m\u1ED9t c\u0103n, g\u1ED3m link \u1EA3nh. source_text (text g\u1ED1c d\xE0i) ch\u1EC9 tr\u1EA3 khi include_source_text=true.", inputSchema: { id: external_exports.string(), include_source_text: external_exports.boolean().optional() }, annotations: { readOnlyHint: true } },
+  async ({ id, include_source_text }) => {
+    const { source_text, thumbs, user_id, ...p } = await one("properties", id);
+    return ok({ ...p, ...include_source_text ? { source_text } : { source_text_chars: (source_text || "").length || void 0 }, photo_urls: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : null, stale: isStale(p) });
   }
 );
 server.registerTool("save_property", {
@@ -17148,7 +17694,7 @@ server.registerTool("add_property_photo", {
   let buf, ct;
   if (file_path) {
     const fp = resolve(file_path);
-    buf = readFileSync2(fp);
+    buf = readFileSync3(fp);
     ct = MIME[extname(fp).toLowerCase()];
     if (!ct) throw new Error("Ch\u1EC9 nh\u1EADn \u1EA3nh jpg/png/webp/gif/avif/svg");
   } else if (url) {
@@ -17186,9 +17732,9 @@ var CLIENT_FIELDS = {
 server.registerTool("list_clients", {
   title: "Danh s\xE1ch kh\xE1ch",
   description: "stage: active (\u0111ang x\u1EED l\xFD, m\u1EB7c \u0111\u1ECBnh), all, ho\u1EB7c m\u1ED9t b\u01B0\u1EDBc c\u1EE5 th\u1EC3.",
-  inputSchema: { stage: external_exports.string().optional(), query: external_exports.string().optional(), limit: external_exports.number().int().optional() },
+  inputSchema: { stage: external_exports.string().optional(), query: external_exports.string().optional(), limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20") },
   annotations: { readOnlyHint: true }
-}, async ({ stage = "active", query, limit = 100 }) => {
+}, async ({ stage = "active", query, limit = 20 }) => {
   let rows = await sel("clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
   if (stage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage));
   else if (stage !== "all") rows = rows.filter((c) => c.stage === stage);
@@ -17213,9 +17759,10 @@ server.registerTool("save_client", {
   inputSchema: { id: external_exports.string().optional(), ...CLIENT_FIELDS }
 }, async ({ id, ...f }) => {
   const v = clean(f);
-  if (id) return ok(await upd("clients", id, v), "\u0110\xE3 c\u1EADp nh\u1EADt kh\xE1ch.");
+  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at });
+  if (id) return ok(brief(await upd("clients", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt kh\xE1ch.");
   if (!v.name) throw new Error("C\u1EA7n name.");
-  return ok((await ins("clients", { need: "rent", stage: "new", next_action_at: today(), ...v }))[0], "\u0110\xE3 th\xEAm kh\xE1ch.");
+  return ok(brief((await ins("clients", { need: "rent", stage: "new", next_action_at: today(), ...v }))[0]), "\u0110\xE3 th\xEAm kh\xE1ch.");
 });
 server.registerTool(
   "delete_client",
@@ -17230,9 +17777,9 @@ var joinedAs = (c) => c.joined_as && c.joined_as.length ? c.joined_as : isJoined
 server.registerTool("list_channels", {
   title: "Nh\xF3m Facebook/Zalo \u0111\u1EC3 \u0111\u0103ng",
   description: `Danh s\xE1ch nh\xF3m \u0111\xE3 x\u1EBFp h\u1EA1ng (\u01B0u ti\xEAn \u2192 \u0111i\u1EC3m cao). filter: todo (\u0111\xE3 v\xE0o nh\xF3m v\xE0 ch\u01B0a \u0111\u0103ng h\xF4m nay, m\u1EB7c \u0111\u1ECBnh), rent (nh\xF3m nh\xE0), community (c\u1ED9ng \u0111\u1ED3ng Vi\u1EC7t), intl (ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, \u0111\u0103ng ti\u1EBFng Anh), notjoined (ch\u01B0a \u0111\u01B0\u1EE3c duy\u1EC7t / c\u1EA7n tr\u1EA3 l\u1EDDi c\xE2u h\u1ECFi), all. category: l\u1ECDc th\xEAm theo lo\u1EA1i nh\xF3m (rent/community/intl). country: ${COUNTRIES.map(([k, n]) => `${k}=${n}`).join(", ")}. C\xF3 s\u1ED1 kh\xE1ch m\u1ED7i nh\xF3m mang l\u1EA1i (qua link ?src=).`,
-  inputSchema: { filter: external_exports.enum(["todo", "rent", "community", "intl", "notjoined", "all"]).optional(), category: external_exports.enum(["rent", "community", "intl"]).optional(), country: external_exports.string().optional().describe("M\xE3 qu\u1ED1c gia, VD np, mm, ph, vn, intl"), query: external_exports.string().optional(), limit: external_exports.number().int().optional(), as: external_exports.enum(["me", "page"]).optional().describe("Ch\u1EC9 nh\xF3m danh t\xEDnh n\xE0y \u0111\xE3 v\xE0o (me = trang c\xE1 nh\xE2n, page = Trang Japan Home Support)") },
+  inputSchema: { filter: external_exports.enum(["todo", "rent", "community", "intl", "notjoined", "all"]).optional(), category: external_exports.enum(["rent", "community", "intl"]).optional(), country: external_exports.string().optional().describe("M\xE3 qu\u1ED1c gia, VD np, mm, ph, vn, intl"), query: external_exports.string().optional(), limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 15"), as: external_exports.enum(["me", "page"]).optional().describe("Ch\u1EC9 nh\xF3m danh t\xEDnh n\xE0y \u0111\xE3 v\xE0o (me = trang c\xE1 nh\xE2n, page = Trang Japan Home Support)"), full: external_exports.boolean().optional().describe("true = th\xEAm kind, posts_per_day, members, easy_post, pinned, src_code") },
   annotations: { readOnlyHint: true }
-}, async ({ filter = "todo", category, country, query, limit = 30, as }) => {
+}, async ({ filter = "todo", category, country, query, limit = 15, as, full }) => {
   const [ch, logs, clients] = await Promise.all([sel("channels", { limit: 1e3 }), sel("post_log", { filters: [{ col: "created_at", op: "gte", value: today() + "T00:00:00+09:00" }] }), sel("clients", { select: "id,src", limit: 1e3 })]);
   const posted = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
   let rows = rankChannels(ch);
@@ -17247,7 +17794,22 @@ server.registerTool("list_channels", {
     rows = rows.filter((c) => (c.name + " " + (c.note || "")).toLowerCase().includes(q));
   }
   if (as) rows = rows.filter((c) => joinedAs(c).includes(as));
-  return ok({ posted_today: posted.size, daily_limit: DAILY_GROUP_LIMIT, channels: rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, url: c.url, kind: c.kind, category: CAT_NAME[chCat(c)], country: COUNTRY_NAME[c.country || "vn"] || c.country, member_status: c.member_status || "joined", joined_as: joinedAs(c), post_lang: c.lang || "vi", score: chScore(c), posts_per_day: Math.round(perDay(c)), members: c.members, easy_post: easyPost(c), limits_ads: !!c.rules_limit_ads, share_blocked: !!c.share_blocked, pinned: !!c.pinned, posted_today: posted.has(c.id), leads: clients.filter((x) => x.src === chSrc(c)).length, src_code: chSrc(c) })) });
+  return ok({ posted_today: posted.size, daily_limit: DAILY_GROUP_LIMIT, total: rows.length, channels: rows.slice(0, limit).map((c) => ({
+    id: c.id,
+    name: c.name,
+    url: c.url,
+    category: CAT_NAME[chCat(c)],
+    country: COUNTRY_NAME[c.country || "vn"] || c.country,
+    member_status: c.member_status || "joined",
+    joined_as: joinedAs(c),
+    post_lang: c.lang || "vi",
+    score: chScore(c),
+    limits_ads: !!c.rules_limit_ads || void 0,
+    share_blocked: !!c.share_blocked || void 0,
+    posted_today: posted.has(c.id),
+    leads: clients.filter((x) => x.src === chSrc(c)).length || void 0,
+    ...full ? { kind: c.kind, posts_per_day: Math.round(perDay(c)), members: c.members, easy_post: easyPost(c), pinned: !!c.pinned, src_code: chSrc(c) } : {}
+  })) });
 });
 server.registerTool("save_channel", {
   title: "Th\xEAm / s\u1EEDa nh\xF3m",
@@ -17255,13 +17817,14 @@ server.registerTool("save_channel", {
   inputSchema: { id: external_exports.string().optional(), name: external_exports.string().optional(), url: external_exports.string().optional(), kind: external_exports.enum(["fb_group", "zalo_group", "other"]).optional(), category: external_exports.enum(["rent", "community", "intl"]).optional(), lang: external_exports.enum(["vi", "en"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i \u0111\u0103ng cho nh\xF3m"), country: external_exports.string().optional().describe("M\xE3 qu\u1ED1c gia: " + COUNTRIES.map(([k]) => k).join("/")), member_status: external_exports.enum(["joined", "pending", "questions", "none"]).optional(), joined_as: external_exports.array(external_exports.enum(["me", "page"])).optional().describe("Danh t\xEDnh Facebook \u0111\xE3 v\xE0o nh\xF3m: me = trang c\xE1 nh\xE2n, page = Trang Japan Home Support"), note: external_exports.string().optional(), pinned: external_exports.boolean().optional(), members: external_exports.number().int().optional(), posts_month: external_exports.number().int().optional(), rules_limit_ads: external_exports.boolean().optional(), share_blocked: external_exports.boolean().optional().describe("true = nh\xF3m ch\u1EB7n chia s\u1EBB b\xE0i t\u1EEB Page") }
 }, async ({ id, ...f }) => {
   const v = clean(f);
-  if (id) return ok(await upd("channels", id, v), "\u0110\xE3 c\u1EADp nh\u1EADt nh\xF3m.");
+  const brief = (c) => ({ id: c.id, name: c.name, url: c.url, category: c.category, member_status: c.member_status, joined_as: c.joined_as, lang: c.lang, country: c.country });
+  if (id) return ok(brief(await upd("channels", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt nh\xF3m.");
   if (!v.name) {
     const slug = (v.url || "").match(/groups\/([^/?#]+)/)?.[1];
     if (!slug) throw new Error("C\u1EA7n name ho\u1EB7c url nh\xF3m.");
     v.name = `Nh\xF3m ${slug}`;
   }
-  return ok((await ins("channels", { kind: "fb_group", category: "rent", pinned: true, ...v }))[0], "\u0110\xE3 th\xEAm nh\xF3m.");
+  return ok(brief((await ins("channels", { kind: "fb_group", category: "rent", pinned: true, ...v }))[0]), "\u0110\xE3 th\xEAm nh\xF3m.");
 });
 server.registerTool(
   "delete_channel",
@@ -17333,7 +17896,7 @@ server.registerTool("render_card", {
   const out = [];
   for (const id of ids) out.push(await renderCardPng(p, id, out_dir || OUT_DIR, lang));
   const content = [{ type: "text", text: JSON.stringify({ files: out.map((o) => ({ png: o.png, size: `${o.width}\xD7${o.height}` })), warning: isStale(p) ? "C\u0103n c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i tr\u01B0\u1EDBc khi \u0111\u0103ng." : void 0 }, null, 2) }];
-  if (include_image) for (const o of out.slice(0, 3)) content.push({ type: "image", data: readFileSync2(o.png).toString("base64"), mimeType: "image/png" });
+  if (include_image) for (const o of out.slice(0, 3)) content.push({ type: "image", data: readFileSync3(o.png).toString("base64"), mimeType: "image/png" });
   return { content };
 });
 server.registerTool("create_proposal", {
@@ -17459,15 +18022,15 @@ server.registerTool("save_fb_leads", {
 server.registerTool("list_fb_leads", {
   title: "Ng\u01B0\u1EDDi t\xECm nh\xE0 tr\xEAn Facebook",
   description: "status: new (m\u1EB7c \u0111\u1ECBnh), messaged, replied, unfit, converted, all. kind: rent/buy/other.",
-  inputSchema: { status: external_exports.string().optional(), kind: external_exports.string().optional(), days: external_exports.number().int().optional().describe("Ch\u1EC9 ng\u01B0\u1EDDi t\xECm th\u1EA5y trong N ng\xE0y g\u1EA7n \u0111\xE2y"), limit: external_exports.number().int().optional() },
+  inputSchema: { status: external_exports.string().optional(), kind: external_exports.string().optional(), days: external_exports.number().int().optional().describe("Ch\u1EC9 ng\u01B0\u1EDDi t\xECm th\u1EA5y trong N ng\xE0y g\u1EA7n \u0111\xE2y"), limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20"), full: external_exports.boolean().optional().describe("true = n\u1ED9i dung g\u1ED1c \u0111\u1EA7y \u0111\u1EE7 (m\u1EB7c \u0111\u1ECBnh c\u1EAFt 300 ch\u1EEF)") },
   annotations: { readOnlyHint: true }
-}, async ({ status = "new", kind, days, limit = 50 }) => {
+}, async ({ status = "new", kind, days, limit = 20, full }) => {
   const filters = [];
   if (status !== "all") filters.push({ col: "status", op: "eq", value: status });
   if (kind) filters.push({ col: "kind", op: "eq", value: kind });
   if (days) filters.push({ col: "found_at", op: "gte", value: new Date(Date.now() - days * 864e5).toISOString() });
   const rows = await sel("fb_leads", { filters, order: { col: "found_at", asc: false }, limit });
-  return ok(rows.map((l) => ({ id: l.id, name: l.name, kind: LEAD_KIND[l.kind], status: LEAD_STATUS[l.status], via: LEAD_VIA[l.via], group: l.group_name, area: l.area, budget: l.budget, people: l.people, move_in: l.move_in, posted_at: l.posted_at, found_at: l.found_at, profile_url: l.profile_url, post_url: l.comment_url || l.post_url, messenger: messengerUrl(l.profile_url), opener: l.opener, comment: commentFor(l), content: l.content })), `${rows.length} ng\u01B0\u1EDDi`);
+  return ok(rows.map((l) => ({ id: l.id, name: l.name, kind: LEAD_KIND[l.kind], status: LEAD_STATUS[l.status], via: LEAD_VIA[l.via], group: l.group_name, area: l.area, budget: l.budget, people: l.people, move_in: l.move_in, posted_at: l.posted_at, found_at: l.found_at, profile_url: l.profile_url, post_url: l.comment_url || l.post_url, messenger: messengerUrl(l.profile_url), opener: l.opener, comment: commentFor(l), content: full || String(l.content || "").length <= 300 ? l.content : String(l.content).slice(0, 300) + "\u2026" })), `${rows.length} ng\u01B0\u1EDDi`);
 });
 server.registerTool("update_fb_lead", {
   title: "C\u1EADp nh\u1EADt ng\u01B0\u1EDDi t\xECm nh\xE0",
@@ -17476,25 +18039,309 @@ server.registerTool("update_fb_lead", {
 }, async ({ id, ...f }) => {
   const v = clean(f);
   if (v.status) v.status_at = (/* @__PURE__ */ new Date()).toISOString();
-  return ok(await upd("fb_leads", id, v), "\u0110\xE3 c\u1EADp nh\u1EADt.");
+  const r = await upd("fb_leads", id, v);
+  return ok({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id }, "\u0110\xE3 c\u1EADp nh\u1EADt.");
+});
+function parseBudgetYen(b) {
+  if (b == null || b === "") return null;
+  if (typeof b === "number") return b > 0 && b < 1e3 ? Math.round(b * 1e4) : Math.round(b);
+  const s = String(b).replace(/,/g, "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248));
+  const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+  if (!nums.length) return null;
+  const v = Math.max(...nums);
+  return /man|万|vạn|van/i.test(s) || v < 1e3 ? Math.round(v * 1e4) : Math.round(v);
+}
+var MATCH_CRITERIA_SCHEMA = {
+  max_rent_total: external_exports.number().optional().describe("Tr\u1EA7n ti\u1EC1n th\xE1ng t\u1ED1i \u0111a g\u1ED3m qu\u1EA3n l\xFD (\u0111\u01A1n v\u1ECB y\xEAn, VD 100000; n\u1EBFu nh\u1EADp <1000 t\u1EF1 hi\u1EC3u l\xE0 man)"),
+  min_size_m2: external_exports.number().optional().describe("Di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u (\u33A1), VD 50"),
+  preferred_stations: external_exports.array(external_exports.string()).optional().describe("Danh s\xE1ch t\xEAn ga \u01B0u ti\xEAn (b\u1ECF ch\u1EEF \u99C5 ho\u1EB7c gi\u1EEF \u0111\u1EC1u \u0111\u01B0\u1EE3c)"),
+  work_station: external_exports.string().optional().describe("Ga n\u01A1i l\xE0m vi\u1EC7c / tr\u01B0\u1EDDng h\u1ECDc c\u1EE7a kh\xE1ch (VD \u65B0\u5BBF, \u6C60\u888B, \u6771\u4EAC) \u0111\u1EC3 t\xEDnh t\u1ED5ng ph\xFAt \u0111i b\u1ED9 + t\xE0u"),
+  max_commute_min: external_exports.number().optional().describe("T\u1ED5ng th\u1EDDi gian \u0111i l\xE0m m\u1EE5c ti\xEAu (ph\xFAt, m\u1EB7c \u0111\u1ECBnh 45 n\u1EBFu c\xF3 work_station)"),
+  max_walk_min: external_exports.number().optional().describe("S\u1ED1 ph\xFAt \u0111i b\u1ED9 t\u1ED1i \u0111a \u0111\u1EC3 \u0111\u1EA1t \u0111i\u1EC3m v\u1ECB tr\xED t\u1ED1i \u0111a"),
+  pet_cat_required: external_exports.boolean().optional().describe("B\u1EAFt bu\u1ED9c nu\xF4i \u0111\u01B0\u1EE3c m\xE8o (lo\u1EA1i c\u0103n ch\u1EC9 ch\xF3 nh\u1ECF)"),
+  pet_required: external_exports.boolean().optional().describe("B\u1EAFt bu\u1ED9c nu\xF4i \u0111\u01B0\u1EE3c th\xFA c\u01B0ng"),
+  occupants: external_exports.number().int().optional().describe("S\u1ED1 ng\u01B0\u1EDDi \u1EDF (\u22652 s\u1EBD lo\u1EA1i c\u0103n \u5358\u8EAB\u8005\u9650\u5B9A)"),
+  ad_only: external_exports.boolean().optional().describe("Ch\u1EC9 gi\u1EEF c\u0103n c\xF3 AD (m\u1EB7c \u0111\u1ECBnh true)"),
+  exclude_foreigner_ng: external_exports.boolean().optional().describe("Lo\u1EA1i c\u0103n ghi \u5916\u56FD\u4EBA\u4E0D\u53EF (m\u1EB7c \u0111\u1ECBnh true)"),
+  exclude_occupied: external_exports.boolean().optional().describe("Lo\u1EA1i c\u0103n \u73FE\u6CC1: \u5C45\u4F4F\u4E2D (m\u1EB7c \u0111\u1ECBnh false \u2014 \u0111\u1EC3 d\u1EF1 ph\xF2ng/c\u1EA3nh b\xE1o)"),
+  client_lang: external_exports.enum(["vi", "en", "ja"]).optional(),
+  top_n: external_exports.number().int().min(1).max(20).optional()
+};
+async function resolveMatchCriteria(client_id, f) {
+  let clientInfo = null;
+  const criteria = { ...f };
+  if (client_id) {
+    clientInfo = await one("clients", client_id);
+    if (criteria.max_rent_total == null && clientInfo.budget) criteria.max_rent_total = parseBudgetYen(clientInfo.budget);
+    if (!criteria.preferred_stations?.length && clientInfo.area) criteria.preferred_stations = String(clientInfo.area).split(/[,、/・\s]+/).filter(Boolean);
+    if (!criteria.client_lang && /^(vi|en|ja)$/.test(clientInfo.lang || "")) criteria.client_lang = clientInfo.lang;
+    const blob = `${clientInfo.notes || ""} ${clientInfo.needs || ""}`;
+    if (!criteria.work_station) {
+      const wsM = blob.match(/(?:nơi làm|trường|làm ở|đi làm tới|học ở|work_station)\s*[:：]?\s*([^\s,、\n]+)/i);
+      if (wsM) criteria.work_station = wsM[1];
+    }
+    if (criteria.pet_cat_required == null && /(mèo|cat|猫)/i.test(blob)) criteria.pet_cat_required = true;
+    if (criteria.occupants == null) {
+      if (clientInfo.people >= 2 || /(2 người|hai người|cặp|vợ chồng|couple|mẹ con|2名|二人)/i.test(blob)) criteria.occupants = Math.max(2, +clientInfo.people || 2);
+    }
+  }
+  if (criteria.max_rent_total != null && criteria.max_rent_total > 0 && criteria.max_rent_total < 1e3) {
+    criteria.max_rent_total = Math.round(criteria.max_rent_total * 1e4);
+  }
+  return { clientInfo, criteria };
+}
+server.registerTool("list_b2b_batches", {
+  title: "Danh s\xE1ch batch \u0111\xE3 qu\xE9t B2B",
+  description: "Li\u1EC7t k\xEA c\xE1c file JSON bds-batch-*.json do ti\u1EC7n \xEDch qu\xE9t h\xE0ng lo\u1EA1t l\u01B0u \u1EDF Downloads/bds-scans (ti\u1EBFt ki\u1EC7m token, d\xF9ng cho c\u1EA3 Claude & Antigravity).",
+  inputSchema: { limit: external_exports.number().int().min(1).max(50).optional().describe("M\u1EB7c \u0111\u1ECBnh 5"), wait_sec: external_exports.number().int().min(0).max(300).optional().describe("Ch\u1EDD t\u1ED1i \u0111a N gi\xE2y cho t\u1EDBi khi c\xF3 batch M\u1EDAI (l\u01B0u sau l\xFAc g\u1ECDi). D\xF9ng ngay sau khi b\u1EA5m \u26A1 Qu\xE9t") },
+  annotations: { readOnlyHint: true }
+}, async ({ limit = 5, wait_sec = 0 }) => {
+  if (wait_sec > 0) {
+    const t0 = Date.now(), newest = () => {
+      const f2 = listBatchFiles(void 0, 1)[0];
+      try {
+        return f2 && statSync2(f2.file).mtimeMs > t0 - 2e3 ? f2 : null;
+      } catch {
+        return null;
+      }
+    };
+    let f = newest();
+    while (!f && Date.now() - t0 < wait_sec * 1e3) {
+      await new Promise((r) => setTimeout(r, 2e3));
+      f = newest();
+    }
+    if (!f) return ok(`Ch\u01B0a th\u1EA5y batch m\u1EDBi sau ${wait_sec} gi\xE2y. Ki\u1EC3m tra d\xF2ng tr\u1EA1ng th\xE1i tr\xEAn thanh \u26A1 (l\u1ED7i / ch\u01B0a \u0111\u0103ng nh\u1EADp / \u0111ang \u0111\u1ECDc chi ti\u1EBFt).`);
+    return ok([f], "C\xF3 batch m\u1EDBi. G\u1ECDi score_b2b_batch (b\u1ECF tr\u1ED1ng batch_file).");
+  }
+  const files = listBatchFiles(void 0, limit);
+  return ok(files, files.length ? `T\xECm th\u1EA5y ${files.length} batch. D\xF9ng score_b2b_batch \u0111\u1EC3 l\u1ECDc & ch\u1EA5m \u0111i\u1EC3m ngay.` : "Ch\u01B0a c\xF3 batch n\xE0o. M\u1EDF ATBB ho\u1EB7c ITANDI BB tr\xEAn Chrome v\xE0 b\u1EA5m '\u26A1 Qu\xE9t danh s\xE1ch'.");
+});
+var RUNS = /* @__PURE__ */ new Map();
+var keepRun = (run) => {
+  const now = Date.now();
+  for (const [k, v] of RUNS) if (now - v.at > 3 * 36e5) RUNS.delete(k);
+  while (RUNS.size >= 30) RUNS.delete(RUNS.keys().next().value);
+  const id = randomUUID().slice(0, 8);
+  RUNS.set(id, { ...run, at: now });
+  return id;
+};
+var slugLabel = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+server.registerTool("score_b2b_batch", {
+  title: "L\u1ECDc & ch\u1EA5m \u0111i\u1EC3m batch t\xECm nh\xE0",
+  description: "\u0110\u1ECDc batch m\u1EDBi nh\u1EA5t (ho\u1EB7c batch_file ch\u1EC9 \u0111\u1ECBnh), l\u1ECDc \u0111i\u1EC1u ki\u1EC7n kh\xE1ch (ng\xE2n s\xE1ch g\u1ED3m qu\u1EA3n l\xFD, m\xB2, ga ch\u1ED7 l\xE0m work_station, m\xE8o/th\xFA c\u01B0ng, \u5916\u56FD\u4EBA\u53EF, ch\u1EC9 l\u1EA5y AD), t\xEDnh \u0111\u1EA7u v\xE0o + ph\xFAt \u0111i l\xE0m, ch\u1EA5m 0-100, x\u1EBFp AD cao \u2192 \u0111\u1EA7u v\xE0o th\u1EA5p. Tr\u1EA3 b\u1EA3n G\u1ECCN (Top ~12 tr\u01B0\u1EDDng/c\u0103n, d\u1EF1 ph\xF2ng 1 d\xF2ng, lo\u1EA1i ch\u1EC9 \u0111\u1EBFm) + run_id. save_report=true: t\u1EF1 ghi file b\xE1o c\xE1o \u0111\u1EE7 8 m\u1EE5c v\xE0o ket-qua-tim-nha/ (b\u1EA3ng Top, \u0111\u1EA7u v\xE0o t\u1EEBng kho\u1EA3n, s\u01A1 \u0111\u1ED3, d\u1EF1 ph\xF2ng, tin h\u1ECFi \u7BA1\u7406\u4F1A\u793E, b\u1EA3n g\u1EEDi kh\xE1ch) \u2014 AI KH\xD4NG c\u1EA7n vi\u1EBFt l\u1EA1i b\xE1o c\xE1o. detail='full' ch\u1EC9 khi th\u1EADt c\u1EA7n.",
+  inputSchema: {
+    batch_file: external_exports.string().optional().describe("\u0110\u01B0\u1EDDng d\u1EABn file JSON (b\u1ECF tr\u1ED1ng s\u1EBD t\u1EF1 l\u1EA5y file m\u1EDBi nh\u1EA5t trong Downloads/bds-scans)"),
+    items: external_exports.array(external_exports.any()).optional().describe("Ho\u1EB7c truy\u1EC1n tr\u1EF1c ti\u1EBFp m\u1EA3ng c\u0103n (t\u1ED1n token \u2014 ch\u1EC9 d\xF9ng khi kh\xF4ng c\xF3 file)"),
+    client_id: external_exports.string().optional().describe("ID kh\xE1ch trong BDS Tools \u0111\u1EC3 t\u1EF1 l\u1EA5y ng\xE2n s\xE1ch, ng\xF4n ng\u1EEF, ghi ch\xFA"),
+    save_report: external_exports.boolean().optional().describe("true = ghi file ket-qua-tim-nha/YYYY-MM-DD-<kh\xE1ch>.md"),
+    report_label: external_exports.string().optional().describe("T\xEAn ng\u1EAFn cho file b\xE1o c\xE1o, VD 'clement-saitama' (m\u1EB7c \u0111\u1ECBnh theo t\xEAn kh\xE1ch)"),
+    detail: external_exports.enum(["brief", "full"]).optional().describe("brief (m\u1EB7c \u0111\u1ECBnh) | full = tr\u1EA3 m\u1ECDi tr\u01B0\u1EDDng (t\u1ED1n ~4 l\u1EA7n token)"),
+    ...MATCH_CRITERIA_SCHEMA
+  }
+}, async ({ batch_file, items, client_id, save_report, report_label, detail = "brief", ...f }) => {
+  const { clientInfo, criteria } = await resolveMatchCriteria(client_id, f);
+  const loaded = items ? { file: "(inline items)", data: items } : loadBatch(batch_file);
+  const res = scoreAndRankBatch(loaded.data, criteria);
+  const run_id = keepRun({ pool: res._scored_all, criteria, client_id: clientInfo?.id || null, file: loaded.file });
+  let report_file;
+  if (save_report) {
+    const label = slugLabel(report_label || clientInfo?.name) || "khach";
+    const date = today();
+    mkdirSync2(REPORT_DIR, { recursive: true });
+    report_file = join3(REPORT_DIR, `${date}-${label}.md`);
+    for (let i = 2; existsSync3(report_file); i++) report_file = join3(REPORT_DIR, `${date}-${label}-${i}.md`);
+    writeFileSync2(report_file, buildReport(res, { label: report_label || clientInfo?.name || "kh\xE1ch", criteria, batch: Array.isArray(loaded.data) ? {} : loaded.data, batchFile: loaded.file, date }), "utf8");
+  }
+  const head = { run_id, report_file, batch_file: String(loaded.file).split(/[\\/]/).pop(), site: loaded.data?.site, scanned_at: loaded.data?.scanned_at, client: clientInfo ? { id: clientInfo.id, name: clientInfo.name, lang: clientInfo.lang } : void 0 };
+  if (detail === "full") {
+    const { _scored_all, _excluded_all, ...full } = res;
+    return ok({ ...head, criteria, ...full });
+  }
+  return ok(
+    { ...head, ...toBrief(res), ...save_report ? {} : { client_message: res.client_message } },
+    save_report ? "B\xE1o c\xE1o \u0111\u1EE7 \u0111\xE3 ghi v\xE0o report_file. Ch\u1EC9 c\u1EA7n tr\u1EA3 Long: \u0111\u01B0\u1EDDng d\u1EABn file + b\u1EA3ng Top (rank, AD, \u0111\u1EA7u v\xE0o, t\u1ED5ng/th\xE1ng, c\u0103n, ga, link). L\u01B0u c\u0103n: save_batch_to_proposal({ run_id, indices: [rank\u2026] })." : "L\u01B0u c\u0103n: save_batch_to_proposal({ run_id, indices: [rank\u2026] })."
+  );
+});
+server.registerTool("save_batch_to_proposal", {
+  title: "L\u01B0u c\u1EE5m c\u0103n t\u1EEB batch v\xE0o kh\xE1ch & trang \u0111\u1EC1 xu\u1EA5t",
+  description: "Ch\u1EC9 b\u1EB1ng 1 l\u1EC7nh: l\u01B0u/c\u1EADp nh\u1EADt kh\xE1ch (n\u1EBFu g\u1EEDi client_info) + l\u01B0u c\xE1c c\u0103n Top \u0111\xE3 ch\u1ECDn (ch\u1ED1ng tr\xF9ng theo source_url, gi\u1EEF confirmed_at=null, kh\xF4ng t\u1EF1 b\u1EADt web, gi\u1EEF AD/S\u0110T qu\u1EA3n l\xFD n\u1ED9i b\u1ED9) + t\u1EA1o ho\u1EB7c c\u1EADp nh\u1EADt trang \u0111\u1EC1 xu\u1EA5t /p/\u2026 k\xE8m \u0111\u1EE7 \u0111i\u1EC3m ph\xF9 h\u1EE3p, chi ph\xED \u0111\u1EA7u v\xE0o t\u1EEBng kho\u1EA3n, th\u1EDDi gian \u0111i l\xE0m v\xE0 link b\u1EA3n \u0111\u1ED3 \u0111\u1EC3 xem ngay trong tab Kh\xE1ch c\u1EE7a BDS Tools.",
+  inputSchema: {
+    client_id: external_exports.string().optional().describe("ID kh\xE1ch \u0111\xE3 c\xF3 (b\u1ECF tr\u1ED1ng n\u1EBFu t\u1EA1o m\u1EDBi qua client_info)"),
+    client_info: external_exports.object(CLIENT_FIELDS).optional().describe("T\u1EA1o kh\xE1ch m\u1EDBi ho\u1EB7c c\u1EADp nh\u1EADt th\xF4ng tin/\u0111i\u1EC1u ki\u1EC7n kh\xE1ch r\xF5 r\xE0ng tr\u01B0\u1EDBc khi l\u01B0u c\u0103n"),
+    run_id: external_exports.string().optional().describe("run_id t\u1EEB score_b2b_batch (khuy\xEAn d\xF9ng): l\u01B0u \u0111\xFAng c\xE1c c\u0103n \u0111\xE3 ch\u1EA5m, kh\xF4ng c\u1EA7n g\u1EEDi l\u1EA1i \u0111i\u1EC1u ki\u1EC7n / batch_file"),
+    batch_file: external_exports.string().optional().describe("\u0110\u01B0\u1EDDng d\u1EABn file JSON (m\u1EB7c \u0111\u1ECBnh file m\u1EDBi nh\u1EA5t trong Downloads/bds-scans). B\u1ECF qua khi c\xF3 run_id"),
+    items: external_exports.array(external_exports.any()).optional().describe("Ho\u1EB7c truy\u1EC1n tr\u1EF1c ti\u1EBFp m\u1EA3ng c\u0103n"),
+    indices: external_exports.array(external_exports.number().int().min(1)).optional().describe("S\u1ED1 rank c\xE1c c\u0103n mu\u1ED1n l\u01B0u (\u0111\xFAng s\u1ED1 rank score_b2b_batch tr\u1EA3, VD [1, 2, 3]). B\u1ECF tr\u1ED1ng \u2192 l\u1EA5y top_n (m\u1EB7c \u0111\u1ECBnh 5)"),
+    proposal_id: external_exports.string().optional().describe("ID trang \u0111\u1EC1 xu\u1EA5t mu\u1ED1n c\u1EADp nh\u1EADt th\xEAm/thay c\u0103n (b\u1ECF tr\u1ED1ng \u2192 t\u1EA1o trang \u0111\u1EC1 xu\u1EA5t m\u1EDBi)"),
+    title: external_exports.string().optional(),
+    message: external_exports.string().optional(),
+    notes_by_index: external_exports.record(external_exports.string()).optional().describe("Ghi ch\xFA c\xF4ng khai theo s\u1ED1 th\u1EE9 t\u1EF1 (VD {'1': 'G\u1EA7n ga 6p, m\u1EDBi s\u1EEDa 2024'})"),
+    mark_sent: external_exports.boolean().optional().describe("M\u1EB7c \u0111\u1ECBnh false (ch\u01B0a t\u1EF1 \u0111\u1ED5i b\u01B0\u1EDBc sang \u0110\xE3 g\u1EEDi nh\xE0 \u0111\u1EC3 Long x\xE1c nh\u1EADn tr\u1ED1ng tr\u01B0\u1EDBc)"),
+    ...MATCH_CRITERIA_SCHEMA
+  }
+}, async ({ run_id, client_id, client_info, batch_file, items, indices, proposal_id, title, message, notes_by_index = {}, mark_sent = false, ...f }) => {
+  const run = run_id ? RUNS.get(run_id) : null;
+  if (run_id && !run) throw new Error("run_id \u0111\xE3 h\u1EBFt h\u1EA1n (gi\u1EEF 3 gi\u1EDD) ho\u1EB7c MCP v\u1EEBa kh\u1EDFi \u0111\u1ED9ng l\u1EA1i. G\u1ECDi l\u1EA1i score_b2b_batch r\u1ED3i d\xF9ng run_id m\u1EDBi.");
+  if (run && !client_id && !client_info?.name) client_id = run.client_id || void 0;
+  let cid = client_id;
+  let clientObj = null;
+  if (cid) {
+    clientObj = client_info && Object.keys(clean(client_info)).length ? await upd("clients", cid, clean(client_info)) : await one("clients", cid);
+  } else if (client_info?.name) {
+    clientObj = (await ins("clients", { need: "rent", stage: "new", next_action_at: today(), ...clean(client_info) }))[0];
+    cid = clientObj.id;
+  } else {
+    throw new Error("C\u1EA7n client_id ho\u1EB7c client_info.name.");
+  }
+  let criteria, pool;
+  if (run) ({ criteria, pool } = run);
+  else {
+    ({ criteria } = await resolveMatchCriteria(cid, f));
+    const loaded = items ? { file: "(inline items)", data: items } : loadBatch(batch_file);
+    pool = scoreAndRankBatch(loaded.data, criteria)._scored_all || [];
+  }
+  if (!pool.length) throw new Error("Kh\xF4ng c\xF3 c\u0103n n\xE0o \u0111\u1EA1t \u0111i\u1EC1u ki\u1EC7n trong batch \u0111\u1EC3 l\u01B0u.");
+  const chosen = indices?.length ? indices.map((n) => pool[n - 1]).filter(Boolean) : pool.slice(0, criteria.top_n || 5);
+  if (!chosen.length) throw new Error("C\xE1c s\u1ED1 th\u1EE9 t\u1EF1 indices ch\u1ECDn kh\xF4ng h\u1EE3p l\u1EC7.");
+  const existing = await sel("properties", { select: "id,source_url,photos,plan_photo,confirmed_at,ad_allowed", limit: 1e3 });
+  const byUrl = new Map(existing.filter((p) => p.source_url).map((p) => [p.source_url.split("#")[0], p]));
+  const savedProps = [];
+  const propItems = [];
+  for (let i = 0; i < chosen.length; i++) {
+    const c = chosen[i];
+    const rankNum = c.rank ?? (indices?.length ? indices[i] : i + 1);
+    const raw = c._raw_prop || {};
+    const urlKey = (c.source_url || "").split("#")[0];
+    const match = urlKey ? byUrl.get(urlKey) : null;
+    const internalNotes = [
+      c.atbb_keyword || "",
+      c.ad_months ? `AD ${Math.round(c.ad_months * 100)}% (${c.ad_yen?.toLocaleString("en-US") || ""}\u5186)` : "AD ?",
+      `\u5E83\u544A\u63B2\u8F09: ${c.ad_allowed ? "\u53EF" : "\u4E0D\u53EF/ch\u01B0a r\xF5"}`,
+      c.mgmt_company ? `Qu\u1EA3n l\xFD: ${c.mgmt_company}${c.mgmt_tel ? " " + c.mgmt_tel : ""}` : "",
+      raw.notes || ""
+    ].filter(Boolean).join(" \xB7 ").slice(0, 1e3);
+    const row = clean({
+      title: c.title,
+      kind: raw.kind || "rent",
+      station: c.station || void 0,
+      walk_min: c.walk_min ?? void 0,
+      address: c.address || void 0,
+      rent: c.rent || void 0,
+      kanri: c.kanri ?? 0,
+      monthly_extra: c.monthly_extra ?? 0,
+      shiki: raw.shiki ?? 0,
+      rei: raw.rei ?? 0,
+      layout: c.layout || void 0,
+      size_m2: c.size_m2 ?? void 0,
+      built_year: c.built_year ?? void 0,
+      floor: c.floor || void 0,
+      foreigner_ok: c.foreigner_ok,
+      pet_ok: c.pet_ok,
+      ad_months: c.ad_months || void 0,
+      ad_allowed: !!c.ad_allowed,
+      source_url: urlKey || void 0,
+      source_title: raw.source_title || c.title,
+      notes: internalNotes,
+      web_published: false,
+      web_optout: true
+    });
+    let saved;
+    if (match) {
+      saved = await upd("properties", match.id, row);
+    } else {
+      saved = (await ins("properties", { ...row, available: true, confirmed_at: null, photos: [] }))[0];
+      if (urlKey) byUrl.set(urlKey, saved);
+    }
+    if (c.ad_allowed && c.plan_url && !saved.plan_photo && /^https?:\/\//i.test(c.plan_url)) {
+      try {
+        const r = await fetch(c.plan_url);
+        if (r.ok) {
+          let buf = Buffer.from(await r.arrayBuffer());
+          let ct = (r.headers.get("content-type") || "image/jpeg").split(";")[0];
+          if (!/svg/.test(ct)) ({ buf, contentType: ct } = cropPlanBuffer(buf, ct));
+          const up = await api({ op: "upload", property_id: saved.id, base64: buf.toString("base64"), content_type: ct });
+          if (up?.path) {
+            await upd("properties", saved.id, { photos: [...saved.photos || [], up.path], plan_photo: up.path });
+          }
+        }
+      } catch {
+      }
+    }
+    savedProps.push({ rank: c.rank, property_id: saved.id, title: saved.title, link: urlKey || void 0, map: c.google_maps_url || void 0, matched_existing: !!match || void 0 });
+    propItems.push({
+      property_id: saved.id,
+      note: notes_by_index[String(rankNum)] || "",
+      rank: rankNum,
+      score: c.score,
+      monthly_total: c.monthly_total,
+      initial_cost_est: c.initial_cost_est,
+      initial_items: c.initial_items,
+      walk_min: c.walk_min,
+      transit_min: c.transit_min,
+      commute_min: c.commute_min,
+      commute_label: c.commute_label,
+      warnings: c._warnings || c.floorplan_flags || [],
+      google_maps_url: c.google_maps_url,
+      source_url: urlKey,
+      atbb_keyword: c.atbb_keyword,
+      plan_url: c.plan_url,
+      ad_months: c.ad_months,
+      ad_allowed: c.ad_allowed,
+      mgmt_company: c.mgmt_company,
+      mgmt_tel: c.mgmt_tel
+    });
+  }
+  const L = criteria.client_lang || clientObj.lang || "vi";
+  let pz;
+  if (proposal_id) {
+    pz = await upd("proposals", proposal_id, clean({
+      items: propItems,
+      ...title ? { title } : {},
+      ...message ? { message } : {}
+    }));
+  } else {
+    [pz] = await ins("proposals", {
+      client_id: cid,
+      lang: L,
+      items: propItems,
+      title: title || (L === "ja" ? `${clientObj.name}\u69D8\u3078\u306E\u3054\u63D0\u6848` : L === "en" ? `Homes for ${clientObj.name}` : `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${clientObj.name}`),
+      message: message || (L === "en" ? `Hi ${clientObj.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${clientObj.name}\u69D8\u3001\u3054\u5E0C\u671B\u306B\u5408\u3046\u7269\u4EF6\u3092\u307E\u3068\u3081\u307E\u3057\u305F\u3002` : `Ch\xE0o ${clientObj.name}, \u0111\xE2y l\xE0 c\xE1c c\u0103n m\xECnh ch\u1ECDn theo \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n th\xEDch th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`)
+    });
+  }
+  const clientPatch = { next_action: `G\u1ECDi x\xE1c nh\u1EADn tr\u1ED1ng ${savedProps.length} c\u0103n cho ${clientObj.name}`, next_action_at: today() };
+  if (mark_sent && clientObj.stage === "new") clientPatch.stage = "proposed";
+  await upd("clients", cid, clientPatch);
+  return ok({
+    client_id: cid,
+    client_name: clientObj.name,
+    proposal_id: pz.id,
+    slug: pz.slug,
+    link: `${APP_URL}/p/${pz.slug}`,
+    saved_count: savedProps.length,
+    saved_properties: savedProps
+  }, `\u0110\xE3 l\u01B0u ${savedProps.length} c\u0103n v\xE0 g\u1EAFn v\xE0o kh\xE1ch "${clientObj.name}" (${APP_URL}/p/${pz.slug}). Nh\u1EAFc Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi g\u1EEDi link.`);
 });
 var FILTER = external_exports.object({ col: external_exports.string(), op: external_exports.enum(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]), value: external_exports.any() });
 var TABLE = external_exports.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads"]);
 server.registerTool("query_table", {
   title: "\u0110\u1ECDc b\u1EA3ng (n\xE2ng cao)",
   description: "\u0110\u1ECDc tr\u1EF1c ti\u1EBFp m\u1ED9t b\u1EA3ng v\u1EDBi b\u1ED9 l\u1ECDc, khi c\xE1c c\xF4ng c\u1EE5 tr\xEAn ch\u01B0a \u0111\u1EE7. Ch\u1EC9 d\u1EEF li\u1EC7u c\u1EE7a Long.",
-  inputSchema: { table: TABLE, select: external_exports.string().optional(), filters: external_exports.array(FILTER).optional(), order_by: external_exports.string().optional(), ascending: external_exports.boolean().optional(), limit: external_exports.number().int().optional() },
+  inputSchema: { table: TABLE, select: external_exports.string().optional().describe("N\xEAn ch\u1ECDn c\u1ED9t, VD 'id,title,rent'. B\u1ECF tr\u1ED1ng = m\u1ECDi c\u1ED9t tr\u1EEB c\u1ED9t d\xE0i (source_text, card_text; fb_leads.content c\u1EAFt 300 ch\u1EEF)"), filters: external_exports.array(FILTER).optional(), order_by: external_exports.string().optional(), ascending: external_exports.boolean().optional(), limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20, t\u1ED1i \u0111a 1000") },
   annotations: { readOnlyHint: true }
-}, async ({ table, select, filters, order_by, ascending, limit }) => {
+}, async ({ table, select, filters, order_by, ascending, limit = 20 }) => {
   const j = await api({ op: "select", table, select, filters, order: order_by ? { col: order_by, asc: !!ascending } : void 0, limit });
-  return ok({ count: j.count, rows: j.rows });
+  const all = !select || select.trim() === "*";
+  return ok({ count: j.count, rows: all ? (j.rows || []).map((r) => dropLong(table, r)) : j.rows }, j.count > (j.rows || []).length ? `${(j.rows || []).length}/${j.count} d\xF2ng (t\u0103ng limit \u0111\u1EC3 xem th\xEAm)` : void 0);
 });
 server.registerTool("mutate_table", {
   title: "Ghi b\u1EA3ng (n\xE2ng cao)",
   description: "insert / update / delete tr\u1EF1c ti\u1EBFp. update v\xE0 delete b\u1EAFt bu\u1ED9c c\xF3 filters. H\u1ECFi Long tr\u01B0\u1EDBc khi xo\xE1.",
   inputSchema: { op: external_exports.enum(["insert", "update", "delete"]), table: TABLE, values: external_exports.any().optional(), filters: external_exports.array(FILTER).optional() },
   annotations: { destructiveHint: true }
-}, async ({ op, table, values, filters }) => ok(await api({ op, table, values, filters })));
+}, async ({ op, table, values, filters }) => {
+  const j = await api({ op, table, values, filters });
+  return ok(op === "delete" ? { deleted: j.deleted } : { count: (j.rows || []).length, rows: (j.rows || []).map((r) => dropLong(table, r)) });
+});
 server.registerTool(
   "check_connection",
   { title: "Ki\u1EC3m tra k\u1EBFt n\u1ED1i", description: "Ki\u1EC3m tra kho\xE1 AI, k\u1EBFt n\u1ED1i tool v\xE0 tr\xECnh duy\u1EC7t d\xF9ng \u0111\u1EC3 xu\u1EA5t \u1EA3nh th\u1EBB.", inputSchema: {}, annotations: { readOnlyHint: true } },

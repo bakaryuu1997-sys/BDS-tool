@@ -45,6 +45,11 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "check-groups") { checkGroups(); reply({ ok: true }); }
   if (m?.type === "b2b-save") { saveB2bProperty(m.prop, m.uploads || []).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "fetch-b2b") { fetchItandiTab(m.url).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
+  if (m?.type === "atbb-watch-detail") { watchAtbbDetail(sender.tab?.id).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
+  if (m?.type === "b2b-batch-itandi") { batchItandiScan(m.items || [], sender.tab?.id).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
+  if (m?.type === "b2b-batch-stop") { batchStopRequested = true; reply({ ok: true }); }
+  if (m?.type === "b2b-batch-save") { saveB2bBatch(m.batch).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
+  if (m?.type === "itandi-watch-now") { runItandiWatch(true).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "who" && (m.who === "me" || m.who === "page")) chrome.storage.local.set({ fbWho: m.who, fbWhoAt: Date.now() });
   if (m?.type === "seen") { chrome.storage.local.get(["statDay", "seenToday"]).then((s) => chrome.storage.local.set({ statDay: s.statDay === today() ? s.statDay : today(), seenToday: (s.statDay === today() ? s.seenToday || 0 : 0) + (m.n || 0) })); }
 });
@@ -79,8 +84,10 @@ async function getConfig() {
   return j.config || null;
 }
 
-/* ─── 2. Báo người mới ─── */
-function notify(leads, tabs) {
+/* ─── 2. Báo người mới (mặc định chạy ngầm im lặng theo yêu cầu 07/12; chỉ hiện popup/toast khi Long bật fbNotify) ─── */
+async function notify(leads, tabs) {
+  const { fbNotify = false } = await chrome.storage.local.get("fbNotify");
+  if (!fbNotify) return;
   const line = (l) => [l.name || "(không rõ tên)", KIND[l.kind], l.area, l.budget].filter(Boolean).join(" · ");
   chrome.notifications.create("leads-" + Date.now(), {
     type: "basic", iconUrl: "icon.png", priority: 2,
@@ -92,7 +99,8 @@ function notify(leads, tabs) {
 }
 chrome.notifications.onClicked.addListener(async (id) => {
   chrome.notifications.clear(id);
-  const url = id.startsWith("groups-") ? "https://app.baryuu.com/?go=groups" : APP_LEADS;
+  if (id.startsWith("bds-batch-")) return;
+  const url = id.startsWith("bds-watch-") ? "https://app.baryuu.com/?go=props" : id.startsWith("groups-") ? "https://app.baryuu.com/?go=groups" : APP_LEADS;
   const [tab] = await chrome.tabs.query({ url: "https://app.baryuu.com/*" });
   if (tab) { await chrome.tabs.update(tab.id, { active: true, url }); chrome.windows.update(tab.windowId, { focused: true }); }
   else chrome.tabs.create({ url });
@@ -236,7 +244,12 @@ async function checkGroups() {
 
 chrome.alarms.create("tour", { periodInMinutes: 20 });
 chrome.alarms.create("flush", { periodInMinutes: 1 });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "tour") runTour(); if (a.name === "flush") flush(); });
+chrome.alarms.create("itandi-watch", { periodInMinutes: 60 });
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === "tour") runTour();
+  if (a.name === "flush") flush();
+  if (a.name === "itandi-watch") runItandiWatch(false);
+});
 
 // Mới cài / cập nhật: chạy ngay trên các tab Facebook / B2B đang mở (không cần tải lại trang)
 chrome.runtime.onInstalled.addListener(async () => {
@@ -272,29 +285,195 @@ async function saveB2bProperty(prop, uploads) {
   return { ok: true, id: saved.id, photos: photos.length };
 }
 
+async function extractB2bTab(tabId, loginMsg) {
+  await waitLoad(tabId, 25000);
+  for (let i = 0; i < 14; i++) {
+    await sleep(900);
+    const [check] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => ({
+        login: /login|ログイン|sign_in|forced-logout/i.test(location.pathname) || !!document.querySelector('input[type="password"]'),
+        noPerm: /ページ閲覧権限がございません/.test(document.body?.innerText || ""),
+        ready: /(賃料|家賃|管理費|間取り)/.test(document.body?.innerText || ""),
+      }),
+    }).catch(() => []);
+    if (check?.result?.login) throw new Error(loginMsg || "Chưa đăng nhập phiên B2B.");
+    if (check?.result?.noPerm) throw new Error("ATBB báo ページ閲覧権限がございません");
+    if (check?.result?.ready) break;
+  }
+  const res = await chrome.tabs.sendMessage(tabId, { type: "b2b-extract" });
+  if (!res?.ok) throw new Error(res?.error || "Không đọc được nội dung chi tiết");
+  return res;
+}
+
 async function fetchItandiTab(url) {
   if (!/^https:\/\/(?:[\w-]+\.)?itandibb\.com\/rent_rooms\/\d+/i.test(String(url || ""))) {
     throw new Error("Chỉ đọc tự động link chi tiết ITANDI BB (itandibb.com/rent_rooms/…). ATBB cần bấm nút '＋ BDS Tools' ngay trên trang ATBB.");
   }
   const tab = await chrome.tabs.create({ url, active: false });
   try {
-    await waitLoad(tab.id, 25000);
-    for (let i = 0; i < 12; i++) {
-      await sleep(1000);
-      const [check] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: () => ({
-          login: /login|ログイン|sign_in/i.test(location.pathname) || !!document.querySelector('input[type="password"]'),
-          ready: /(賃料|家賃|管理費|間取り)/.test(document.body?.innerText || ""),
-        }),
-      });
-      if (check?.result?.login) throw new Error("ITANDI BB chưa đăng nhập trên Cốc Cốc. Hãy đăng nhập ITANDI BB trước.");
-      if (check?.result?.ready) break;
-    }
-    const res = await chrome.tabs.sendMessage(tab.id, { type: "b2b-extract" });
-    if (!res?.ok) throw new Error(res?.error || "Không đọc được nội dung ITANDI");
+    const res = await extractB2bTab(tab.id, "ITANDI BB chưa đăng nhập trên Chrome/Cốc Cốc. Hãy đăng nhập ITANDI BB trước.");
     return { ...res, url, host: "itandibb.com" };
   } finally {
     chrome.tabs.remove(tab.id).catch(() => {});
+  }
+}
+
+let batchStopRequested = false;
+
+async function watchAtbbDetail(listTabId) {
+  if (!listTabId) throw new Error("Không rõ tab ATBB nguồn");
+  const childTab = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { chrome.tabs.onCreated.removeListener(onCreated); reject(new Error("ATBB không mở tab chi tiết")); }, 8000);
+    const onCreated = (t) => {
+      if (t.openerTabId === listTabId || /atbb/i.test(t.pendingUrl || t.url || "")) {
+        clearTimeout(timer); chrome.tabs.onCreated.removeListener(onCreated); resolve(t);
+      }
+    };
+    chrome.tabs.onCreated.addListener(onCreated);
+  });
+  try {
+    chrome.tabs.update(listTabId, { active: true }).catch(() => {});
+    const res = await extractB2bTab(childTab.id, "ATBB mất phiên hoặc yêu cầu đăng nhập lại.");
+    return { ok: true, item: { prop: res.prop, meta: res.meta, images: res.imageMeta || [] } };
+  } finally {
+    chrome.tabs.remove(childTab.id).catch(() => {});
+    chrome.tabs.update(listTabId, { active: true }).catch(() => {});
+  }
+}
+
+async function batchItandiScan(entries, listTabId) {
+  batchStopRequested = false;
+  const out = [];
+  for (let i = 0; i < entries.length; i++) {
+    if (batchStopRequested) break;
+    const entry = entries[i];
+    if (listTabId) chrome.tabs.sendMessage(listTabId, { type: "b2b-batch-progress", i: i + 1, n: entries.length, name: entry.fallback?.meta?.building || "" }).catch(() => {});
+    try {
+      const res = await fetchItandiTab(entry.url);
+      out.push({ prop: res.prop, meta: res.meta, images: res.imageMeta || [] });
+    } catch (e) {
+      out.push({ prop: entry.fallback?.prop || { source_url: entry.url }, meta: { ...(entry.fallback?.meta || {}), detail_error: e.message || "lỗi" }, images: entry.fallback?.images || [] });
+    }
+    if (i < entries.length - 1 && !batchStopRequested) await sleep(550);
+  }
+  return { ok: true, items: out };
+}
+
+async function saveB2bBatch(batch) {
+  if (!batch || !Array.isArray(batch.items)) throw new Error("Batch không hợp lệ");
+  const stamp = new Date(Date.now() + 9 * 3600e3).toISOString().replace(/[:T]/g, "-").slice(0, 16);
+  const filename = `bds-scans/bds-batch-${batch.site || "b2b"}-${stamp}.json`;
+  const url = "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(batch, null, 2));
+  await new Promise((resolve, reject) => {
+    chrome.downloads.download({ url, filename, conflictAction: "uniquify", saveAs: false }, (id) => {
+      if (chrome.runtime.lastError || !id) reject(new Error(chrome.runtime.lastError?.message || "Lỗi tải file JSON"));
+      else resolve(id);
+    });
+  });
+  await chrome.storage.local.set({ lastB2bBatch: { filename, site: batch.site, count: batch.count, scanned_at: batch.scanned_at } });
+  chrome.notifications.create("bds-batch-" + Date.now(), {
+    type: "basic", iconUrl: "icon.png", priority: 1,
+    title: `⚡ Đã gom ${batch.count} căn (${String(batch.site || "").toUpperCase()})`,
+    message: `Lưu vào Downloads/${filename}. Mở Claude hoặc Antigravity và gõ: "chấm điểm batch mới nhất cho khách ..."`,
+  });
+  return { ok: true, filename };
+}
+
+/* ─── 6. ITANDI Watcher: tự kiểm tra căn nguồn itandibb.com còn trống hay đã gỡ/申込あり bằng phiên của Long ─── */
+const ITANDI_ENDED_RE = /(募集終了|募集を終了|掲載終了|掲載を終了|成約済|成約しました|申込あり|申込済|非公開|公開を停止|ページが見つかりません|お探しの物件(?:情報)?は見つかりません|404\s*Not\s*Found)/i;
+
+async function checkSingleItandiRoom(url) {
+  const tab = await chrome.tabs.create({ url, active: false });
+  quietTabs.add(tab.id);
+  try {
+    await waitLoad(tab.id, 20000);
+    for (let i = 0; i < 8; i++) {
+      await sleep(750);
+      const [r] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => {
+          const txt = document.body?.innerText || "";
+          const login = /itandi-accounts\.com/i.test(location.hostname) || /login|ログイン|sign_in/i.test(location.pathname) || !!document.querySelector('input[type="password"]');
+          const onRoom = /\/rent_rooms\/\d+/.test(location.pathname);
+          const ready = login || !onRoom || /(賃料|家賃|管理費|募集終了|掲載終了|申込|ページが見つかりません|404)/i.test(txt);
+          return { login, onRoom, ready, txt: txt.slice(0, 6000) };
+        },
+      }).catch(() => []);
+      if (!r?.result) continue;
+      if (r.result.login) return { state: "login" };
+      if (!r.result.onRoom) return { state: "gone", note: "Trang nguồn chuyển hướng (tin không còn)" };
+      const m = r.result.txt.match(ITANDI_ENDED_RE);
+      if (m) return { state: "gone", note: `ITANDI ghi "${m[1]}"` };
+      if (r.result.ready && /(賃料|家賃)/.test(r.result.txt)) return { state: "open" };
+    }
+    return { state: "unknown" };
+  } finally {
+    quietTabs.delete(tab.id);
+    chrome.tabs.remove(tab.id).catch(() => {});
+  }
+}
+
+async function runItandiWatch(force = false) {
+  const s = await chrome.storage.local.get(["key", "itandiWatch", "lastItandiWatch", "itandiWatching"]);
+  if (!s.key) {
+    if (force) await chrome.storage.local.set({ itandiWatchStatus: "Chưa dán khoá AI trong tiện ích." });
+    return { ok: false, error: "Chưa có khoá" };
+  }
+  if (!force && (s.itandiWatch === false || jstHour() < 9 || jstHour() >= 20 || Date.now() - (s.lastItandiWatch || 0) < 12 * 3600e3)) {
+    return { ok: true, skipped: true };
+  }
+  if (s.itandiWatching && Date.now() - s.itandiWatching < 10 * 60e3) return { ok: false, error: "Đang kiểm tra ở lượt khác" };
+  await chrome.storage.local.set({ itandiWatching: Date.now(), itandiWatchStatus: "Đang rà các căn ITANDI còn trống…" });
+  let checked = 0, warned = 0;
+  try {
+    const j = await aiCall({ op: "select", table: "properties", select: "id,title,source_url,check_note", filters: [{ col: "available", op: "eq", value: true }], limit: 300 });
+    const list = (j.rows || []).filter((p) => /^https:\/\/(?:[\w-]+\.)?itandibb\.com\/rent_rooms\/\d+/i.test(p.source_url || "")).slice(0, 20);
+    if (!list.length) {
+      const msg = "Không có căn ITANDI nào đang bật 'Còn trống' để kiểm tra.";
+      await chrome.storage.local.set({ lastItandiWatch: Date.now(), itandiWatchStatus: msg });
+      return { ok: true, checked: 0, warned: 0, msg };
+    }
+    for (const p of list) {
+      const res = await checkSingleItandiRoom(p.source_url);
+      if (res.state === "login") {
+        const msg = "ITANDI BB chưa đăng nhập trên Chrome/Cốc Cốc — dừng kiểm tra.";
+        await chrome.storage.local.set({ itandiWatchStatus: msg });
+        return { ok: false, error: msg, checked, warned };
+      }
+      checked++;
+      const nowIso = new Date().toISOString();
+      if (res.state === "gone") {
+        warned++;
+        await aiCall({
+          op: "update", table: "properties",
+          filters: [{ col: "id", op: "eq", value: p.id }],
+          values: { checked_at: nowIso, check_note: `⚠ Có thể đã hết (${res.note}) — gọi Quản lý check lại` },
+        }).catch(() => {});
+      } else if (res.state === "open") {
+        const patch = { checked_at: nowIso };
+        if (/^⚠/.test(p.check_note || "") || !p.check_note || /cần đăng nhập/i.test(p.check_note)) {
+          patch.check_note = `ITANDI đang mở (${today()})`;
+        }
+        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: p.id }], values: patch }).catch(() => {});
+      }
+      await sleep(1800);
+    }
+    const msg = `Kiểm tra ${checked} căn ITANDI lúc ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: ${warned ? `⚠ ${warned} căn có thể đã hết` : "đều đang mở"}.`;
+    await chrome.storage.local.set({ lastItandiWatch: Date.now(), itandiWatchStatus: msg });
+    if (warned > 0) {
+      chrome.notifications.create("bds-watch-" + Date.now(), {
+        type: "basic", iconUrl: "icon.png", priority: 2,
+        title: `⚠ ${warned} căn ITANDI có thể đã hết`,
+        message: "Mở tab Nhà trên BDS Tools để kiểm tra & tránh おとり広告.",
+      });
+    }
+    return { ok: true, checked, warned, msg };
+  } catch (e) {
+    const msg = "Lỗi kiểm tra ITANDI: " + (e.message || e);
+    await chrome.storage.local.set({ itandiWatchStatus: msg });
+    return { ok: false, error: msg };
+  } finally {
+    await chrome.storage.local.set({ itandiWatching: 0 });
   }
 }

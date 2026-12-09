@@ -357,39 +357,49 @@
       <button class="btn btn-ghost sm" type="button" data-close>Đóng</button>
     </div>
 
+    <div class="refbox" id="client-cond-summary" hidden></div>
+
+    <div class="refbox" id="client-matched-box" hidden>
+      <div class="sheet-head"><b>Căn đã tìm &amp; phù hợp nhất</b><span class="muted" id="cm-count"></span></div>
+      <ul class="cm-list" id="cm-list"></ul>
+    </div>
+
     <details class="paste" id="paste-box">
       <summary>Dán tin nhắn khách gửi từ web để tự điền</summary>
       <textarea id="paste-text" rows="5" placeholder="Dán nguyên tin nhắn (Xin chào, mình cần tư vấn… • Khu vực / ga mong muốn: …)"></textarea>
       <button class="btn btn-ghost sm" type="button" id="paste-apply">Tự điền từ tin nhắn</button>
     </details>
 
-    <div class="grid">
-      <div class="f wide"><label for="f-name">Tên *</label><input id="f-name" name="name" required></div>
-      <div class="f"><label for="f-channel">Kênh liên hệ</label>
-        <select id="f-channel" name="channel">
-          <option value="">—</option><option value="facebook">Facebook</option><option value="zalo">Zalo</option><option value="line">LINE</option><option value="phone">Điện thoại</option><option value="email">Email</option><option value="web">Chat web</option><option value="other">Khác</option>
-        </select></div>
-      <div class="f"><label for="f-contact">Liên hệ (SĐT, link, email…)</label><input id="f-contact" name="contact"></div>
-      <div class="f"><label for="f-need">Nhu cầu</label>
-        <select id="f-need" name="need"><option value="rent">Thuê nhà</option><option value="leo">Nhà Leo (có đồ)</option><option value="buy">Mua nhà</option><option value="stay">Homestay</option></select></div>
-      <div class="f"><label for="f-stage">Bước hiện tại</label><select id="f-stage" name="stage"></select></div>
-      <div class="f"><label for="f-area">Khu vực / ga</label><input id="f-area" name="area"></div>
-      <div class="f"><label for="f-budget">Ngân sách</label><input id="f-budget" name="budget"></div>
-      <div class="f"><label for="f-move">Ngày vào ở</label><input id="f-move" name="move_in" type="date"></div>
-      <div class="f"><label for="f-people">Số người</label><input id="f-people" name="people" type="number" min="1" max="20" inputmode="numeric"></div>
-      <div class="f"><label for="f-visa">Tư cách lưu trú</label><input id="f-visa" name="visa" list="visa-list">
-        <datalist id="visa-list"><option value="Du học"><option value="Kỹ sư / nhân viên"><option value="Kỹ năng đặc định"><option value="Thực tập sinh"><option value="Vĩnh trú / định cư"><option value="Visa gia đình"><option value="Chưa sang Nhật"></datalist></div>
-      <div class="f"><label for="f-visa-exp">Hạn visa</label><input id="f-visa-exp" name="visa_expiry" type="date"></div>
-      <div class="f"><label for="f-source">Nguồn khách</label>
-        <select id="f-source" name="source"><option value="">—</option><option value="web">Web baryuu.com</option><option value="facebook">Facebook</option><option value="zalo">Zalo</option><option value="line">LINE</option><option value="referral">Người quen giới thiệu</option><option value="company">Công ty chia</option><option value="other">Khác</option></select></div>
-      <div class="f"><label for="f-contract-end">Hết hạn hợp đồng (更新)</label><input id="f-contract-end" name="contract_end" type="date"></div>
-      <div class="f wide"><label for="f-next">Việc cần làm tiếp</label><input id="f-next" name="next_action" placeholder="VD: Gửi 3 căn ở Ikebukuro"></div>
-      <div class="f"><label for="f-next-at">Ngày làm</label><input id="f-next-at" name="next_action_at" type="date">
-        <div class="quick" role="group" aria-label="Chọn nhanh ngày">
-          <button type="button" data-days="0">Hôm nay</button><button type="button" data-days="1">Mai</button><button type="button" data-days="3">+3</button><button type="button" data-days="7">+7</button>
-        </div></div>
-      <div class="f wide"><label for="f-notes">Ghi chú</label><textarea id="f-notes" name="notes" rows="4"></textarea></div>
-    </div>
+    <details id="client-edit-details" open>
+      <summary class="edit-toggle">Thông tin &amp; điều kiện chi tiết của khách</summary>
+      <div class="grid">
+        <div class="f wide"><label for="f-name">Tên *</label><input id="f-name" name="name" required></div>
+        <div class="f"><label for="f-channel">Kênh liên hệ</label>
+          <select id="f-channel" name="channel">
+            <option value="">—</option><option value="facebook">Facebook</option><option value="zalo">Zalo</option><option value="line">LINE</option><option value="phone">Điện thoại</option><option value="email">Email</option><option value="web">Chat web</option><option value="other">Khác</option>
+          </select></div>
+        <div class="f"><label for="f-contact">Liên hệ (SĐT, link, email…)</label><input id="f-contact" name="contact"></div>
+        <div class="f"><label for="f-need">Nhu cầu</label>
+          <select id="f-need" name="need"><option value="rent">Thuê nhà</option><option value="leo">Nhà Leo (có đồ)</option><option value="buy">Mua nhà</option><option value="stay">Homestay</option></select></div>
+        <div class="f"><label for="f-stage">Bước hiện tại</label><select id="f-stage" name="stage"></select></div>
+        <div class="f"><label for="f-area">Khu vực / ga</label><input id="f-area" name="area"></div>
+        <div class="f"><label for="f-budget">Ngân sách</label><input id="f-budget" name="budget"></div>
+        <div class="f"><label for="f-move">Ngày vào ở</label><input id="f-move" name="move_in" type="date"></div>
+        <div class="f"><label for="f-people">Số người</label><input id="f-people" name="people" type="number" min="1" max="20" inputmode="numeric"></div>
+        <div class="f"><label for="f-visa">Tư cách lưu trú</label><input id="f-visa" name="visa" list="visa-list">
+          <datalist id="visa-list"><option value="Du học"><option value="Kỹ sư / nhân viên"><option value="Kỹ năng đặc định"><option value="Thực tập sinh"><option value="Vĩnh trú / định cư"><option value="Visa gia đình"><option value="Chưa sang Nhật"></datalist></div>
+        <div class="f"><label for="f-visa-exp">Hạn visa</label><input id="f-visa-exp" name="visa_expiry" type="date"></div>
+        <div class="f"><label for="f-source">Nguồn khách</label>
+          <select id="f-source" name="source"><option value="">—</option><option value="web">Web baryuu.com</option><option value="facebook">Facebook</option><option value="zalo">Zalo</option><option value="line">LINE</option><option value="referral">Người quen giới thiệu</option><option value="company">Công ty chia</option><option value="other">Khác</option></select></div>
+        <div class="f"><label for="f-contract-end">Hết hạn hợp đồng (更新)</label><input id="f-contract-end" name="contract_end" type="date"></div>
+        <div class="f wide"><label for="f-next">Việc cần làm tiếp</label><input id="f-next" name="next_action" placeholder="VD: Gửi 3 căn ở Ikebukuro"></div>
+        <div class="f"><label for="f-next-at">Ngày làm</label><input id="f-next-at" name="next_action_at" type="date">
+          <div class="quick" role="group" aria-label="Chọn nhanh ngày">
+            <button type="button" data-days="0">Hôm nay</button><button type="button" data-days="1">Mai</button><button type="button" data-days="3">+3</button><button type="button" data-days="7">+7</button>
+          </div></div>
+        <div class="f wide"><label for="f-notes">Ghi chú &amp; điều kiện tìm nhà</label><textarea id="f-notes" name="notes" rows="4"></textarea></div>
+      </div>
+    </details>
 
     <div class="refbox" id="client-proposals" hidden>
       <div class="sheet-head"><b>Trang đề xuất nhà</b><button class="btn btn-primary sm" type="button" id="cp-new">＋ Tạo trang đề xuất</button></div>
