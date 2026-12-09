@@ -108,3 +108,39 @@ Biến môi trường `BDS_TOOLSET=timnha` → chỉ đăng ký ~8 tool tìm nh�
 - Trang `/p/…` công khai chỉ đọc `note` từ `proposals.items`; AD, SĐT quản lý trong `items` **không lộ ra ngoài** (đã kiểm tra `proposal/index.ts`). Tốt.
 - Web app tải `properties` bằng `select("*")`, kéo cả `source_text` (~300 KB với 107 căn) → mở app chậm hơn chút. Có thể bỏ cột này khi tải danh sách, chỉ lấy khi mở form sửa.
 - `score_b2b_batch` trả sẵn `inquiry_ja` có tên công ty 「株式会社エイティエスティ」 viết cứng. Long kiểm tra lại có đúng tên không.
+
+---
+
+## 6. Đã làm 10/12: A + B + C + D
+
+Long chốt: căn không ghi 外国人 → **giữ** (ghi "cần hỏi"); nút ⚡ → làm **cả 2 cách**; tin hỏi 管理会社 → **không ghi tên công ty**.
+
+**Đo lại trên dữ liệu thật (ký tự trả về cho AI):**
+
+| Tool | Trước | Sau | Giảm |
+|---|---:|---:|---:|
+| `list_properties` (mặc định) | 66.924 | 6.584 | −90% |
+| `query_table` properties, 20 dòng | 110.690 | 27.742 | −75% |
+| `list_fb_leads` (mặc định) | 72.037 | 27.043 | −62% |
+| `list_channels` (mặc định) | 19.184 | 4.638 | −76% |
+| `overview` | 5.732 | 4.365 | −24% |
+| `score_b2b_batch` (batch ITANDI 16 căn) | ~6.700 | 1.376 (gọn) | −80% |
+| Báo cáo 8 mục | AI tự viết (5–8k token đầu ra) | tool tự ghi file | −100% đầu ra |
+
+**Đã sửa:**
+- `mcp/server.mjs`: JSON gọn + bỏ trường rỗng cho mọi tool; `list_properties` (mặc định 20 căn, ~17 trường, có `fields` / `full`); `get_property` bỏ `source_text`, `thumbs` (trừ khi `include_source_text`); `query_table` mặc định 20 dòng, bỏ `source_text` / `card_text` / `thumbs` / `user_id`, ảnh chỉ đếm, `fb_leads.content` cắt 300 chữ; `list_clients` 20; `list_channels` 15 + `full`; `list_fb_leads` 20 + `full`; `save_client` / `save_channel` / `update_fb_lead` / `mutate_table` trả bản tóm tắt.
+- `score_b2b_batch`: mặc định bản gọn (Top có `rank`, `why`, `link`, `map`; dự phòng 1 dòng; loại chỉ đếm theo lý do) + `run_id`; `save_report: true` tự ghi `ket-qua-tim-nha/YYYY-MM-DD-<khách>.md` đủ 8 mục; `detail: "full"` khi cần.
+- `save_batch_to_proposal({ run_id, indices })`: lưu đúng căn đã chấm, không phải gửi lại điều kiện (hết chuyện lưu nhầm căn).
+- `list_b2b_batches({ wait_sec })`: chờ file batch mới sau khi bấm ⚡.
+- `mcp/b2b-match.mjs`: `rank` cố định, `why` (vì sao xếp), `toBrief`, `buildReport`, `inquiryJa` (không tên công ty / tên người); **loại căn đọc lỗi giá 0円** (trước đây lọt vào Top với điểm 70).
+- Test mới trong `b2b-match.test.mjs`: rank, bản gọn, đủ 8 mục, mục 8 không có AD, không có tên công ty, loại căn giá 0.
+- Skill `tim-nha-cho-khach`: ATBB / ITANDI bắt buộc đi đường batch, cấm snapshot trang danh sách, bấm ⚡ bằng `browser_evaluate`, báo cáo do tool ghi, soi ảnh sơ đồ chỉ khi cần, lưu bằng `run_id`, giữ căn chưa ghi 外国人.
+- Playwright (cấu hình Claude Code, `~/.claude.json`): `playwright` thêm `--snapshot-mode none`; thêm `playwright-chrome` = `--extension --snapshot-mode none` (điều khiển Chrome thật của Long).
+
+**Long cần làm một lần:**
+1. Khởi động lại Claude Code / Antigravity để nạp MCP mới.
+2. Chrome thật: cài **"Playwright MCP Bridge"** (Chrome Web Store) để `playwright-chrome` nối được.
+3. Chrome riêng của Playwright: khi cửa sổ Playwright mở, vào `chrome://extensions` → bật Developer mode → **Load unpacked** → chọn thư mục `BDS\extension`. Profile này giữ lại nên chỉ làm 1 lần (sửa extension thì bấm ⟳ ở đó nữa).
+4. Antigravity chưa có Playwright trong `mcp_config.json`, nên phần A chỉ áp dụng cho Claude Code.
+
+**Chưa kiểm thử:** lưu thật bằng `save_batch_to_proposal({ run_id })` (sẽ ghi vào dữ liệu thật). Mới thử lỗi `run_id` hết hạn; phần lưu dùng chung code cũ.
