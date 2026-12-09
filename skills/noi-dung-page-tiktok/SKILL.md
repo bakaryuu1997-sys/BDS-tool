@@ -67,6 +67,8 @@ description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài 
   - `type: phong` (ảnh phòng thật chuyển động + hook to). Có thể dùng dạng **đoán giá**: hook → ảnh → sơ đồ → đếm ngược 3-2-1 → lật giá → CTA. Hoặc dạng **room tour**. Chỉ dùng ảnh thật; ảnh minh hoạ của chủ nhà thì không dùng.
   - `type: chat` (hỏi–đáp dạng tin nhắn, bong bóng hiện lần lượt, 1 bong bóng số to). Đề tài xoay quanh tiền bạc và rào cản: lương bao nhiêu thuê được, mới chuyển việc, phí trong báo giá, lừa đảo.
   - Ví dụ: `tiktok/dong-10-16.json`.
+- **Luôn có giọng clone của Long** (Long yêu cầu 09/12). Mỗi cảnh hoặc tin nhắn thêm `"voice": "<lời đọc>"`, bản chat thêm `"cta_voice"`. Script gọi SnapDoc `tao_giong` qua `marketing/snapdoc_mcp.mjs` (SnapDoc phải đang chạy, quyền ghi bật), khoảng 15–60 giây mỗi câu. Thời lượng cảnh tự giãn theo giọng; nhạc vẫn thấp hơn giọng khoảng 18 dB. Cache ở `tiktok/_nhap/giong/<id>/NN.wav` + `.txt`: đổi lời thì câu đó được đọc lại. Script in `! phát âm` cho câu Whisper nghe khác: sửa lời theo mẹo ở mục 5 rồi dựng lại.
+- Lời đọc viết bằng chữ, không ký hiệu: "tám mươi tư nghìn yên", "bốn man chín", "1LDK" → "một phòng khách, một phòng ngủ". Tên ga tiếng Nhật dễ đọc sai: chữ trên màn hình vẫn giữ tên ga, lời đọc thì nói "cách ga chín phút". Không mở câu bằng "Đoán…" (bị nghe thành "Món"), viết "Bạn thử đoán…".
 - CTA để kéo comment: "Comment LIST + tên ga" hoặc một câu hỏi mở (lương tay + khu, đoán giá, từng gặp chiêu nào). Không hứa việc tốn nhiều thời gian (VD "gửi báo giá mình đọc giúp").
 - Chữ trong ảnh/video không dùng emoji (font không có, sẽ hiện ô vuông). Emoji chỉ để trong caption.
 - Video quay thật (Long tự quay khi đi xem nhà): kịch bản ở `marketing/noi-dung/tiktok-ke-hoach-kenh-2026-12-09.md`.

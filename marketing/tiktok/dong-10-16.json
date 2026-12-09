@@ -10,7 +10,8 @@
     "tag": "ĐOÁN GIÁ · SAITAMA",
     "top": "Căn mới xây này bao nhiêu tiền 1 tháng?",
     "label": "Đoán trong comment trước khi xem đáp án",
-    "dur": 3.4
+    "dur": 3.4,
+    "voice": "Ngôi nhà mới xây này ở Saitama, theo bạn bao nhiêu tiền một tháng? Bạn thử đoán trong phần bình luận nhé."
    },
    {
     "photo": "tiktok/_nhap/phong/tokorozawa-2.jpg",
@@ -19,7 +20,8 @@
     "label": "Phòng khách liền bếp, cửa kéo sang phòng ngủ",
     "dur": 3.0,
     "pan0": 0.6,
-    "pan1": 0.4
+    "pan1": 0.4,
+    "voice": "Phòng khách liền bếp, rộng ba mươi mét vuông, mới tinh, chưa ai ở."
    },
    {
     "photo": "tiktok/_nhap/phong/tokorozawa-3.jpg",
@@ -27,7 +29,8 @@
     "top": "Tuyến Seibu Shinjuku, đi thẳng Takadanobaba",
     "top_size": 64,
     "label": "Tầng 1 · ở được 2 người",
-    "dur": 3.0
+    "dur": 3.0,
+    "voice": "Cách nhà ga chín phút đi bộ, tàu chạy thẳng vào trung tâm Tokyo."
    },
    {
     "photo": "tiktok/_nhap/phong/tokorozawa103.png",
@@ -35,7 +38,8 @@
     "tag": "SƠ ĐỒ",
     "top": "Phòng ngủ riêng, bếp riêng",
     "label": "Toà nhà xây xong năm 2026",
-    "dur": 2.8
+    "dur": 2.8,
+    "voice": "Có phòng ngủ riêng, bếp riêng, toà nhà vừa xây xong năm nay."
    },
    {
     "countdown": "Đáp án sau…",
@@ -51,7 +55,8 @@
       "Nhận người nước ngoài"
      ]
     },
-    "dur": 4.6
+    "dur": 4.6,
+    "voice": "Tám mươi tư nghìn yên một tháng, cộng năm nghìn bảy trăm yên phí chung. Không cọc, không lễ, tiền vào nhà chỉ khoảng bốn man chín."
    },
    {
     "cta": {
@@ -61,7 +66,8 @@
       "mình gửi căn tương tự"
      ]
     },
-    "dur": 3.8
+    "dur": 3.8,
+    "voice": "Bạn đoán có đúng không? Bình luận tên ga bạn muốn ở, mình gửi danh sách căn tương tự nhé."
    }
   ],
   "caption": "Đoán thử: căn 1LDK mới xây này ở Saitama bao nhiêu tiền 1 tháng? Comment số bạn đoán trước khi xem đáp án 👇\n\nĐáp án ở cuối video. Muốn căn tương tự gần ga bạn: comment LIST + tên ga.\nGiá và tình trạng có thể thay đổi, mình xác nhận lại trước khi hẹn xem.\n#doangia #thuenhanhat #nguoivietonhat #saitama #nhamoixay #0coc0le #JapanHomeSupport"
@@ -77,42 +83,50 @@
    {
     "who": "q",
     "text": "Lương tay 18 man thì thuê nhà bao nhiêu tiền là qua thẩm định ạ?",
-    "t": 0.3
+    "t": 0.3,
+    "voice": "Mức lương tay mười tám man thì thuê nhà bao nhiêu tiền là qua thẩm định ạ?"
    },
    {
     "who": "a",
     "text": "Thẩm định thường xem: tiền nhà (gồm phí) không quá khoảng 1/3 lương TRƯỚC thuế.",
-    "t": 2.6
+    "t": 2.6,
+    "voice": "Thẩm định thường xem tiền nhà, gồm cả phí, không quá khoảng một phần ba lương trước thuế."
    },
    {
     "who": "a",
     "text": "Lương tay 18 man ≈ trước thuế 22–23 man",
-    "t": 5.4
+    "t": 5.4,
+    "voice": "Lương tay mười tám man thì trước thuế khoảng hai mươi hai, hai mươi ba man."
    },
    {
     "who": "a",
     "big": true,
     "text": "Trần ≈ 7 man / tháng",
-    "t": 7.6
+    "t": 7.6,
+    "voice": "Vậy mức tối đa khoảng bảy man một tháng."
    },
    {
     "who": "a",
     "text": "Nhưng để còn tiền ăn, gửi về nhà: nên giữ khoảng 6 man (1/3 lương tay).",
-    "t": 10.0
+    "t": 10.0,
+    "voice": "Nhưng để còn tiền ăn và gửi về nhà, bạn nên giữ khoảng sáu man thôi."
    },
    {
     "who": "q",
     "text": "Còn tiền vào nhà thì sao?",
-    "t": 13.0
+    "t": 13.0,
+    "voice": "Còn tiền vào nhà thì sao ạ?"
    },
    {
     "who": "a",
     "text": "Căn 6 man thường 25–35 man. Căn 0 cọc 0 lễ thì nhẹ hơn nhiều. Mỗi công ty bảo lãnh xét một kiểu.",
-    "t": 14.6
+    "t": 14.6,
+    "voice": "Căn sáu man thường mất hai mươi lăm đến ba mươi lăm man. Căn không cọc không lễ thì nhẹ hơn nhiều."
    }
   ],
   "cta": "Comment lương tay + khu bạn muốn ở",
-  "caption": "Lương tay 18 man thuê nhà bao nhiêu là vừa? Tiền nhà gồm phí thường không quá khoảng 1/3 lương trước thuế, nhưng để sống thoải mái nên giữ khoảng 1/3 lương tay.\n\nBạn đang lương tay bao nhiêu, muốn ở khu nào? Comment để mình gợi ý mức tiền nhà hợp lý 👇\n#thuenhanhat #nguoivietonhat #luongnhat #thuctapsinhnhat #kysunhat #JapanHomeSupport"
+  "caption": "Lương tay 18 man thuê nhà bao nhiêu là vừa? Tiền nhà gồm phí thường không quá khoảng 1/3 lương trước thuế, nhưng để sống thoải mái nên giữ khoảng 1/3 lương tay.\n\nBạn đang lương tay bao nhiêu, muốn ở khu nào? Comment để mình gợi ý mức tiền nhà hợp lý 👇\n#thuenhanhat #nguoivietonhat #luongnhat #thuctapsinhnhat #kysunhat #JapanHomeSupport",
+  "cta_voice": "Thu nhập của bạn bao nhiêu, muốn ở khu nào? Bình luận cho mình biết nhé."
  },
  {
   "id": "tour-yono",
@@ -125,7 +139,8 @@
     "tag": "TUYẾN SAIKYO · SAITAMA",
     "top": "Vào nhà chưa tới 6 man — xem bên trong nhé",
     "label": "1LDK mới xây · ga Yono-Hommachi 9 phút",
-    "dur": 3.4
+    "dur": 3.4,
+    "voice": "Cùng xem bên trong căn hộ mới xây ở Saitama, tiền vào nhà chưa tới sáu man nhé."
    },
    {
     "photo": "tiktok/_nhap/phong/yono-2.jpg",
@@ -134,7 +149,8 @@
     "label": "Bếp đảo nhỏ, có máy lạnh sẵn",
     "dur": 3.0,
     "pan0": 0.3,
-    "pan1": 0.6
+    "pan1": 0.6,
+    "voice": "Phòng khách sàn sáng, đèn âm trần, có sẵn máy lạnh."
    },
    {
     "photo": "tiktok/_nhap/phong/yono-3.jpg",
@@ -143,7 +159,8 @@
     "label": "Tầng 2 · 28,9m²",
     "dur": 3.0,
     "pan0": 0.7,
-    "pan1": 0.4
+    "pan1": 0.4,
+    "voice": "Phòng ngủ có cửa kéo, mở ra là thành một phòng rộng."
    },
    {
     "photo": "tiktok/_nhap/phong/yono205.png",
@@ -151,7 +168,8 @@
     "tag": "SƠ ĐỒ",
     "top": "Đi thẳng Ikebukuro, Shinjuku",
     "label": "Không cần đổi tàu",
-    "dur": 2.8
+    "dur": 2.8,
+    "voice": "Từ ga này đi tàu thẳng tới Ikebukuro và Shinjuku, không cần đổi tàu."
    },
    {
     "reveal": {
@@ -164,7 +182,8 @@
       "Miễn tối đa 1 tháng tiền nhà"
      ]
     },
-    "dur": 4.8
+    "dur": 4.8,
+    "voice": "Tiền nhà một trăm lẻ một nghìn yên, cộng năm nghìn bảy trăm yên phí chung. Không cọc, không lễ, vào nhà khoảng năm man tám."
    },
    {
     "cta": {
@@ -174,7 +193,8 @@
       "mình gửi căn tuyến đó"
      ]
     },
-    "dur": 3.8
+    "dur": 3.8,
+    "voice": "Bạn đi làm ở ga nào? Bình luận tên ga, mình gửi các căn trên tuyến đó nhé."
    }
   ],
   "caption": "Xem bên trong căn 1LDK mới xây trên tuyến Saikyo: vào nhà khoảng 5,8 man, 0 cọc 0 lễ, đi thẳng Ikebukuro – Shinjuku 🚃\n\nBạn đi làm ga nào? Comment LIST + tên ga, mình gửi các căn trên tuyến đó.\nGiá chưa gồm 5.700 yên/tháng phí chung + gói hỗ trợ. Trả nhà dưới 1 năm phạt 2 tháng, dưới 2 năm phạt 1 tháng.\nGiá và tình trạng có thể thay đổi, mình xác nhận lại trước khi hẹn xem.\n#roomtour #thuenhanhat #nguoivietonhat #saitama #saikyoline #nhamoixay #JapanHomeSupport"
@@ -190,21 +210,24 @@
     "tag": "ĐOÁN GIÁ · TOKYO · MỚI XÂY",
     "top": "Tiền vào nhà căn này bao nhiêu?",
     "label": "Comment số bạn đoán",
-    "dur": 3.4
+    "dur": 3.4,
+    "voice": "Căn nhà mới xây ở Tokyo này, theo bạn tiền vào nhà hết bao nhiêu?"
    },
    {
     "photo": "tiktok/_nhap/phong/kunitachi-2.jpg",
     "tag": "1LDK · 29m²",
     "top": "Sàn gỗ tối, kệ âm tường",
     "label": "Tầng 1 · chưa ai ở",
-    "dur": 3.0
+    "dur": 3.0,
+    "voice": "Một phòng khách, một phòng ngủ, sàn gỗ tối màu, chưa ai ở."
    },
    {
     "photo": "tiktok/_nhap/phong/kunitachi-3.jpg",
     "tag": "GA NISHI-KUNITACHI 10 PHÚT",
     "top": "JR Nambu, 1 ga tới Tachikawa",
     "label": "Khu yên tĩnh, gần trung tâm Tachikawa",
-    "dur": 3.0
+    "dur": 3.0,
+    "voice": "Cách ga mười phút đi bộ, đi một ga là tới Tachikawa."
    },
    {
     "photo": "tiktok/_nhap/phong/kunitachi103.png",
@@ -212,7 +235,8 @@
     "tag": "SƠ ĐỒ",
     "top": "Phòng ngủ tách riêng",
     "label": "Xây năm 2026",
-    "dur": 2.6
+    "dur": 2.6,
+    "voice": "Có phòng ngủ tách riêng với phòng khách."
    },
    {
     "countdown": "Tiền vào nhà là…",
@@ -229,7 +253,8 @@
       "Nhận người nước ngoài"
      ]
     },
-    "dur": 4.8
+    "dur": 4.8,
+    "voice": "Chỉ khoảng sáu mươi mốt nghìn yên. Không tiền cọc, không tiền lễ, tiền nhà một trăm lẻ sáu nghìn yên một tháng."
    },
    {
     "cta": {
@@ -239,7 +264,8 @@
       "mình gửi căn tương tự"
      ]
     },
-    "dur": 3.6
+    "dur": 3.6,
+    "voice": "Bạn đoán có gần đúng không? Bình luận tên ga, mình gửi căn tương tự nhé."
    }
   ],
   "caption": "Nhà mới xây ở Tokyo (Kunitachi), đoán xem tiền vào nhà bao nhiêu? Đáp án cuối video 👀\n\nThuê nhà ở Nhật thường mất 4–6 tháng tiền nhà để vào ở. Căn này 0 cọc 0 lễ nên nhẹ hơn nhiều.\nGiá chưa gồm 5.700 yên/tháng phí chung + gói hỗ trợ. Trả nhà dưới 1 năm phạt 2 tháng, dưới 2 năm phạt 1 tháng.\nComment LIST + tên ga để nhận căn tương tự. Giá và tình trạng có thể thay đổi, mình xác nhận lại trước khi hẹn xem.\n#doangia #thuenhanhat #nguoivietonhat #tokyo #tachikawa #0coc0le #JapanHomeSupport"
@@ -255,42 +281,50 @@
    {
     "who": "q",
     "text": "Bên kia bảo chuyển 5 man giữ phòng trước rồi mới cho xem nhà. Có sao không ạ?",
-    "t": 0.3
+    "t": 0.3,
+    "voice": "Bên kia bảo chuyển trước năm mươi nghìn yên giữ phòng rồi mới cho xem nhà, có sao không ạ?"
    },
    {
     "who": "a",
     "big": true,
     "text": "DỪNG LẠI",
-    "t": 3.0
+    "t": 3.0,
+    "voice": "Bạn dừng lại ngay!"
    },
    {
     "who": "a",
     "text": "Dấu hiệu 1: đòi chuyển tiền vào tài khoản CÁ NHÂN trước khi xem hoặc ký.",
-    "t": 4.6
+    "t": 4.6,
+    "voice": "Thứ nhất, họ đòi chuyển tiền vào tài khoản cá nhân trước khi xem hoặc ký."
    },
    {
     "who": "a",
     "text": "Dấu hiệu 2: không có tên công ty, không có số giấy phép 宅建業 (免許番号).",
-    "t": 7.6
+    "t": 7.6,
+    "voice": "Thứ hai, không có tên công ty, không có số giấy phép kinh doanh bất động sản."
    },
    {
     "who": "a",
     "text": "Dấu hiệu 3: giá thấp bất thường so với khu, giục \"quyết ngay hôm nay\".",
-    "t": 10.6
+    "t": 10.6,
+    "voice": "Thứ ba, giá thấp bất thường so với khu đó, và hối bạn quyết ngay trong hôm nay."
    },
    {
     "who": "q",
     "text": "Vậy kiểm tra thế nào ạ?",
-    "t": 13.6
+    "t": 13.6,
+    "voice": "Vậy kiểm tra thế nào ạ?"
    },
    {
     "who": "a",
     "text": "Hỏi số 免許番号 rồi tra trên trang của 国交省. Tiền chỉ chuyển cho công ty, có hoá đơn.",
-    "t": 15.0
+    "t": 15.0,
+    "voice": "Bạn hỏi số giấy phép, sau đó tra trên trang web của chính phủ. Tiền chỉ gửi cho công ty, có hoá đơn."
    }
   ],
   "cta": "Comment chiêu bạn từng gặp",
-  "caption": "3 dấu hiệu lừa đảo khi thuê nhà ở Nhật: đòi chuyển tiền vào tài khoản cá nhân trước khi xem, không có số giấy phép 宅建業, giá thấp bất thường và giục quyết ngay.\n\nBạn từng gặp chiêu nào? Comment để mọi người cùng tránh 👇 Lưu lại và gửi cho bạn bè sắp chuyển nhà.\n#luadaothuenha #thuenhanhat #nguoivietonhat #canhgiac #duhocsinhnhat #JapanHomeSupport"
+  "caption": "3 dấu hiệu lừa đảo khi thuê nhà ở Nhật: đòi chuyển tiền vào tài khoản cá nhân trước khi xem, không có số giấy phép 宅建業, giá thấp bất thường và giục quyết ngay.\n\nBạn từng gặp chiêu nào? Comment để mọi người cùng tránh 👇 Lưu lại và gửi cho bạn bè sắp chuyển nhà.\n#luadaothuenha #thuenhanhat #nguoivietonhat #canhgiac #duhocsinhnhat #JapanHomeSupport",
+  "cta_voice": "Bạn từng gặp chiêu nào? Bình luận để mọi người cùng tránh nhé."
  },
  {
   "id": "moi-chuyen-viec",
@@ -303,42 +337,50 @@
    {
     "who": "q",
     "text": "Em mới chuyển việc được 1 tháng, chưa có 源泉徴収票 công ty mới. Thuê nhà được không ạ?",
-    "t": 0.3
+    "t": 0.3,
+    "voice": "Em mới chuyển việc được một tháng, chưa có giấy chứng nhận thu nhập của công ty mới. Thuê nhà được không ạ?"
    },
    {
     "who": "a",
     "big": true,
     "text": "Vẫn thuê được",
-    "t": 3.2
+    "t": 3.2,
+    "voice": "Vẫn thuê được bạn nhé."
    },
    {
     "who": "a",
     "text": "Chuẩn bị: hợp đồng lao động hoặc thư nhận việc (雇用契約書・内定通知書) có ghi lương.",
-    "t": 4.8
+    "t": 4.8,
+    "voice": "Bạn chuẩn bị hợp đồng lao động hoặc thư mời nhận việc, có ghi rõ mức lương."
    },
    {
     "who": "a",
     "text": "Thêm: sao kê hoặc số dư tài khoản ngân hàng, 在留カード còn hạn.",
-    "t": 8.0
+    "t": 8.0,
+    "voice": "Thêm sao kê hoặc số dư tài khoản ngân hàng, và thẻ ngoại kiều còn hạn."
    },
    {
     "who": "a",
     "text": "Chọn căn có công ty bảo lãnh quen xét người nước ngoài sẽ dễ hơn.",
-    "t": 10.8
+    "t": 10.8,
+    "voice": "Chọn căn có công ty bảo lãnh quen xét người nước ngoài thì sẽ dễ hơn."
    },
    {
     "who": "q",
     "text": "Visa sắp hết hạn thì sao ạ?",
-    "t": 13.6
+    "t": 13.6,
+    "voice": "Nếu visa sắp hết hạn thì sao ạ?"
    },
    {
     "who": "a",
     "text": "Còn dưới 3 tháng thì nên nộp gia hạn trước, có giấy biên nhận rồi hãy nộp hồ sơ thuê.",
-    "t": 15.0
+    "t": 15.0,
+    "voice": "Còn dưới ba tháng thì bạn nên nộp gia hạn trước, có giấy biên nhận rồi hãy nộp hồ sơ thuê."
    }
   ],
   "cta": "Bạn đang vướng chỗ nào? Comment",
-  "caption": "Mới chuyển việc, chưa có 源泉徴収票 công ty mới vẫn có thể thuê nhà ở Nhật: chuẩn bị hợp đồng lao động hoặc thư nhận việc có ghi lương, số dư tài khoản, 在留カード còn hạn.\n\nBạn đang vướng chỗ nào khi thuê nhà? Comment, mình chọn câu hỏi để làm video tiếp theo 👇\n#thuenhanhat #nguoivietonhat #chuyenviec #kysunhat #tokuteiginou #JapanHomeSupport"
+  "caption": "Mới chuyển việc, chưa có 源泉徴収票 công ty mới vẫn có thể thuê nhà ở Nhật: chuẩn bị hợp đồng lao động hoặc thư nhận việc có ghi lương, số dư tài khoản, 在留カード còn hạn.\n\nBạn đang vướng chỗ nào khi thuê nhà? Comment, mình chọn câu hỏi để làm video tiếp theo 👇\n#thuenhanhat #nguoivietonhat #chuyenviec #kysunhat #tokuteiginou #JapanHomeSupport",
+  "cta_voice": "Bạn đang vướng chỗ nào khi thuê nhà? Bình luận cho mình biết nhé."
  },
  {
   "id": "phi-cong-them",
@@ -351,41 +393,49 @@
    {
     "who": "q",
     "text": "Báo giá vào nhà có mấy khoản lạ: 消毒, 24hサポート, 書類作成費… có bắt buộc không ạ?",
-    "t": 0.3
+    "t": 0.3,
+    "voice": "Trong báo giá vào nhà có mấy khoản như phí khử trùng, phí hỗ trợ hai mươi bốn giờ và phí làm giấy tờ. Những khoản này có bắt buộc không ạ?"
    },
    {
     "who": "a",
     "big": true,
     "text": "Hỏi trước khi ký",
-    "t": 3.2
+    "t": 3.2,
+    "voice": "Bạn hỏi kỹ trước khi ký nhé."
    },
    {
     "who": "a",
     "text": "消毒・抗菌 (khử trùng): thường 1–2,5 man, nhiều nơi là tuỳ chọn (任意).",
-    "t": 4.8
+    "t": 4.8,
+    "voice": "Khoản khử trùng thường từ một đến hai man rưỡi, nhiều nơi là không bắt buộc."
    },
    {
     "who": "a",
     "text": "24hサポート / 安心入居サポート: 1,5–2 man, có nơi bắt buộc, có nơi bỏ được.",
-    "t": 7.8
+    "t": 7.8,
+    "voice": "Phí hỗ trợ hai mươi bốn giờ khoảng một man rưỡi đến hai man, có nơi bắt buộc, có nơi bỏ được."
    },
    {
     "who": "a",
     "text": "書類作成費 / 事務手数料: hỏi rõ là phí gì, ai thu.",
-    "t": 10.8
+    "t": 10.8,
+    "voice": "Phí làm giấy tờ thì bạn hỏi rõ là phí gì, ai thu."
    },
    {
     "who": "q",
-    "text": "Hỏi thế nào cho lịch sự ạ?",
-    "t": 13.4
+    "text": "Hỏi thế nào cho khéo ạ?",
+    "t": 13.4,
+    "voice": "Hỏi thế nào cho khéo ạ?"
    },
    {
     "who": "a",
     "text": "「この費用は任意ですか？外すことはできますか？」— tuỳ chọn thì bỏ được.",
-    "t": 14.8
+    "t": 14.8,
+    "voice": "Bạn đọc câu trên màn hình để hỏi: khoản này có bắt buộc không, có bỏ được không."
    }
   ],
   "cta": "Bạn từng gặp khoản nào? Comment",
-  "caption": "Báo giá vào nhà có 消毒, 24hサポート, 書類作成費… không phải khoản nào cũng bắt buộc. Hỏi câu này trước khi ký: 「この費用は任意ですか？外すことはできますか？」\n\nBạn từng gặp khoản phí nào lạ? Comment để mọi người cùng biết 👇\n#thuenhanhat #nguoivietonhat #chiphithuenha #tiengnhat #JapanHomeSupport"
+  "caption": "Báo giá vào nhà có 消毒, 24hサポート, 書類作成費… không phải khoản nào cũng bắt buộc. Hỏi câu này trước khi ký: 「この費用は任意ですか？外すことはできますか？」\n\nBạn từng gặp khoản phí nào lạ? Comment để mọi người cùng biết 👇\n#thuenhanhat #nguoivietonhat #chiphithuenha #tiengnhat #JapanHomeSupport",
+  "cta_voice": "Bạn từng gặp khoản phí nào lạ? Bình luận cho mọi người cùng biết nhé."
  }
 ]

@@ -208,8 +208,9 @@ def render_chat(v, t, layouts):
     d.text((L + 124, 150), v.get("head", "Hỏi nhanh · thuê nhà ở Nhật"), font=F(SANS_B, 42), fill=GREEN)
     d.text((L + 124, 204), "Japan Home Support trả lời", font=F(SANS, 30), fill=T["muted"])
     # gợi ý comment ở đáy khi gần hết
-    if v.get("cta") and t > v["dur"] - 4.5:
-        k = ease((t - (v["dur"] - 4.5)) / 0.4)
+    ct = v.get("cta_t", v["dur"] - 4.5)
+    if v.get("cta") and t > ct:
+        k = ease((t - ct) / 0.4)
         rows = wrap(d, v["cta"], F(BLACK, 50), F(JP_SANS, 46), TXT_R - L - 30)
         bh = 50 + 62 * len(rows); y0 = SAFE_BOTTOM - bh - 10 + (1 - k) * 60
         d.rounded_rectangle([L, y0, TXT_R + 40, y0 + bh], 30, fill=GOLD + (int(250 * k),))
@@ -217,8 +218,69 @@ def render_chat(v, t, layouts):
     return img
 
 
+def giong(text, wav):
+    """Giọng clone của Long qua SnapDoc (tao_giong). Lưu cache: cùng lời thì không đọc lại."""
+    wav = Path(wav); note = wav.with_suffix(".txt")
+    if wav.exists() and note.exists() and note.read_text(encoding="utf-8").split("\n")[0] == text:
+        return wav, json.loads(note.read_text(encoding="utf-8").split("\n", 1)[1])
+    wav.parent.mkdir(parents=True, exist_ok=True)
+    if wav.exists(): wav.unlink()
+    def call(tool, args):
+        r = subprocess.run(["node", str(ROOT / "snapdoc_mcp.mjs"), tool, json.dumps(args, ensure_ascii=False)],
+                           capture_output=True, text=True, encoding="utf-8")
+        if r.returncode: raise RuntimeError(r.stdout + r.stderr)
+        return json.loads(r.stdout)
+    j = call("tao_giong", {"text": text, "outputPath": str(wav).replace("\\", "/")})
+    while j.get("status") == "running":
+        j = call("get_job", {"jobId": j["jobId"], "waitSeconds": 45})
+    res = j.get("result", j)
+    info = {"heard": res.get("heard"), "suspect": res.get("suspectWords", []), "ok": res.get("pronunciationOk")}
+    note.write_text(text + "\n" + json.dumps(info, ensure_ascii=False), encoding="utf-8")
+    return wav, info
+
+
+def wav_len(p):
+    import wave
+    with wave.open(str(p)) as w: return w.getnframes() / w.getframerate()
+
+
+def prep_voice(v):
+    """Đọc lời từng cảnh / tin nhắn, rồi giãn thời lượng theo giọng. Trả [(wav, giây bắt đầu)]."""
+    gd = ROOT / "tiktok" / "_nhap" / "giong" / v["id"]
+    clips, warn = [], []
+    def say(text, k):
+        w, info = giong(text, gd / f"{k:02d}.wav")
+        if info.get("suspect"): warn.append(f"{k:02d}: {info['suspect']} | nghe: {info['heard']}")
+        return w, wav_len(w)
+    if v["type"] == "phong":
+        for k, sc in enumerate(v["scenes"]):
+            if not sc.get("voice"): continue
+            w, ln = say(sc["voice"], k)
+            sc["dur"] = max(sc["dur"], ln + 0.75)
+            sc["_w"] = w
+        t = 0.0
+        for sc in v["scenes"]:
+            if sc.get("_w"): clips.append((sc.pop("_w"), t + 0.25))
+            t += sc["dur"]
+    else:
+        t = 0.3
+        for k, m in enumerate(v["msgs"]):
+            m["t"] = t
+            if m.get("voice"):
+                w, ln = say(m["voice"], k); clips.append((w, t + 0.15)); t += ln + 0.5
+            else:
+                t += 2.0
+        if v.get("cta_voice"):
+            w, ln = say(v["cta_voice"], 99); v["cta_t"] = t; clips.append((w, t + 0.4)); t += ln + 0.9
+        else:
+            v["cta_t"] = t; t += 3.5
+        v["dur"] = max(t, v["cta_t"] + 4.0)
+    for x in warn: print("  ! phát âm", v["id"], x)
+    return clips
+
+
 def build(v, out):
-    scenes, frames_fn = [], None
+    clips = prep_voice(v) if any(s.get("voice") for s in v.get("scenes", v.get("msgs", []))) else []
     if v["type"] == "phong":
         cache = {}
         durs = [s["dur"] for s in v["scenes"]]
@@ -241,10 +303,22 @@ def build(v, out):
             return render_chat(v, t, layouts)
     n = int(total * FPS)
     music = ROOT / "tiktok" / "nhac" / f"nhac-{v.get('music', 1)}.wav"
+    # nhạc: chuẩn hoá -14 LUFS rồi giảm 19 dB; giọng SnapDoc đã ở -15 LUFS → nhạc thấp hơn giọng ~18 dB
     af = (f"[1:a]atrim=0:{total:.2f},asetpts=N/SR/TB,loudnorm=I=-14:TP=-1.5:LRA=11,volume={MUSIC_DB}dB,"
-          f"afade=t=in:st=0:d=0.5,afade=t=out:st={total - 1.5:.2f}:d=1.5,aresample=44100[a]")
+          f"afade=t=in:st=0:d=0.5,afade=t=out:st={total - 1.5:.2f}:d=1.5,aresample=44100[m]")
+    vin = []
+    for i, (w, st) in enumerate(clips):
+        ms = int(st * 1000)
+        af += f";[{i + 2}:a]aresample=44100,aformat=channel_layouts=stereo,adelay={ms}|{ms}[g{i}]"
+        vin.append(f"[g{i}]")
+    if vin:
+        af += f";{''.join(vin)}[m]amix=inputs={len(vin) + 1}:normalize=0:duration=longest,alimiter=limit=0.95,atrim=0:{total:.2f}[a]"
+    else:
+        af = af.replace("[m]", "[a]")
     cmd = [FF, "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
-           "-r", str(FPS), "-i", "-", "-stream_loop", "-1", "-i", str(music), "-filter_complex", af,
+           "-r", str(FPS), "-i", "-", "-stream_loop", "-1", "-i", str(music)]
+    for w, _ in clips: cmd += ["-i", str(w)]
+    cmd += ["-filter_complex", af,
            "-map", "0:v", "-map", "[a]", "-t", f"{total:.2f}", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
