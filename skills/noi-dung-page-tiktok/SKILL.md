@@ -58,7 +58,18 @@ description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài 
 
 ## 5c. Đăng / hẹn giờ TikTok Studio (Long cho phép tự bấm 05/12)
 - Tải file qua ô `input[type=file]` (ref ẩn) → **bấm thật vào ô mô tả, Ctrl+A, Delete** rồi mới dán (dán bằng JS khi chưa bấm thật sẽ làm mất / lặp dòng đầu) → chọn 投稿予約する, ngày `button.DatePicker__day`, giờ `button.TimePicker__item` → bấm nút 投稿予約する. Script: scratchpad `tt-cap-sched.js`.
-- Hẹn tối đa ~10 ngày tới. Khung giờ: 12:00 và 20:00. Danh sách 投稿 cuộn ảo: cuộn hết mới đếm đủ.
+- Hẹn tối đa ~10 ngày tới. Khung giờ: 12:00 (kiến thức), 20:00, **21:00 (định dạng động / căn thật)**. Danh sách 投稿 cuộn ảo: cuộn hết mới đếm đủ.
+- Bấm thật vào ô mô tả bằng `ref` của combobox (tìm "caption combobox editor"), không bấm theo toạ độ — bấm sai chỗ thì tên file còn dính vào đầu caption. Script kiểm tra ô trống trước khi dán.
+
+## 5d. Đổi định dạng, không lặp một mẫu (số liệu kênh 09/12)
+- Số liệu 03–09/12: slide chữ kiến thức lúc đầu 400–800 view rồi giảm dần còn ~100 khi đăng 2 bài/ngày cùng một mẫu. Video ảnh tờ rơi đăng căn chỉ 120–140 view, gần như không có comment. 98% lượt xem đến từ Đề xuất. Từ khoá tìm kiếm nhiều nhất là "chiêu lừa đảo thuê nhà".
+- Mỗi ngày **tối đa 1 video slide chữ mẫu cũ** (`make_tiktok_kienthuc.py`). Các video còn lại dùng `python marketing/make_tiktok_dong.py tiktok/<file>.json`:
+  - `type: phong` (ảnh phòng thật chuyển động + hook to). Có thể dùng dạng **đoán giá**: hook → ảnh → sơ đồ → đếm ngược 3-2-1 → lật giá → CTA. Hoặc dạng **room tour**. Chỉ dùng ảnh thật; ảnh minh hoạ của chủ nhà thì không dùng.
+  - `type: chat` (hỏi–đáp dạng tin nhắn, bong bóng hiện lần lượt, 1 bong bóng số to). Đề tài xoay quanh tiền bạc và rào cản: lương bao nhiêu thuê được, mới chuyển việc, phí trong báo giá, lừa đảo.
+  - Ví dụ: `tiktok/dong-10-16.json`.
+- CTA để kéo comment: "Comment LIST + tên ga" hoặc một câu hỏi mở (lương tay + khu, đoán giá, từng gặp chiêu nào). Không hứa việc tốn nhiều thời gian (VD "gửi báo giá mình đọc giúp").
+- Chữ trong ảnh/video không dùng emoji (font không có, sẽ hiện ô vuông). Emoji chỉ để trong caption.
+- Video quay thật (Long tự quay khi đi xem nhà): kịch bản ở `marketing/noi-dung/tiktok-ke-hoach-kenh-2026-12-09.md`.
 - Sửa mô tả bài đã đăng: chỉ 1 lần/ngày, trong 7 ngày đầu.
 
 ## 6. Báo Long
