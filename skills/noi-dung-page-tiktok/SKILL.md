@@ -16,7 +16,8 @@ description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài 
 - Ưu tiên: căn nổi bật mới (skill `tim-can-noi-bat`) → bài kiến thức theo mùa (`POST_IDEAS` trong `tools/templates-post.js`: chi phí ban đầu, giấy tờ 審査, căn 0円, lừa đảo, đọc sơ đồ, trả nhà không mất cọc, nhà có sẵn đồ, mua nhà khi chưa có vĩnh trú). Tháng 1–3 chi phí / giấy tờ; 4–6 trả nhà, sơ đồ; 7–9 nhà có sẵn đồ; 10–12 lừa đảo, mua nhà.
 
 ## 2. Bài Page
-- Cấu trúc: câu mở đầu đánh vào nỗi lo / câu chuyện thật (1–2 dòng) → 3–5 ý đánh số (1️⃣…) → mẹo / cách làm → câu hỏi mời comment + mời chia sẻ → lời kêu gọi chuẩn → khối liên hệ (Messenger m.me/japanhomesupport.jp · Zalo +81 70-9079-3076 · `https://baryuu.com/?src=fb` · "Hỗ trợ toàn quốc 🗾") → 4–5 hashtag không dấu.
+- Cấu trúc: câu mở đầu đánh vào nỗi lo / câu chuyện thật (1–2 dòng) → 3–5 ý đánh số (1️⃣…) → mẹo / cách làm → câu hỏi mời comment + mời chia sẻ → lời kêu gọi chuẩn → một dòng kêu gọi ngắn ("Inbox Page khu vực + ngân sách…") → 4–5 hashtag không dấu.
+- **Không chèn link baryuu.com hay link ngoài nào** (Long dặn 09/12): link web đã có trong phần thông tin Page, và link ngoài làm Facebook giảm tiếp cận.
 - Lưu bài vào `marketing/bai-hom-nay-YYYY-MM-DD.md` (bản Page + caption TikTok).
 
 ## 3. Ảnh + khung video (mẫu `mau_bai.py`)
