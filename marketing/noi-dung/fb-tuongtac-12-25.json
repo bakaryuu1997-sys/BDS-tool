@@ -1,0 +1,391 @@
+[
+ {
+  "id": "1212-gan-ga-hay-nha-moi",
+  "when": "2026-12-12 20:00",
+  "type": "ab",
+  "kicker": "BẠN CHỌN CĂN NÀO?",
+  "title": "Cùng 7 man/tháng, bạn chọn căn nào?",
+  "options": [
+   {
+    "title": "Gần ga, nhà cũ",
+    "points": [
+     "Ga 3 phút đi bộ",
+     "Xây 30 năm",
+     "1K 20m²",
+     "Mưa gió vẫn đi làm nhẹ nhàng"
+    ]
+   },
+   {
+    "title": "Nhà mới, xa ga",
+    "points": [
+     "Ga 20 phút đi bộ",
+     "Mới xây, chưa ai ở",
+     "1LDK 30m²",
+     "Rộng, sạch, cách âm tốt"
+    ]
+   }
+  ],
+  "caption": "Cùng 7 man/tháng, bạn chọn căn nào? 🤔\n\n🅰️ Gần ga 3 phút, nhà cũ 30 năm, 1K 20m²\n🅱️ Nhà mới xây, rộng 30m², nhưng đi bộ 20 phút ra ga\n\nComment A hoặc B và lý do nhé. Mình thấy người đi làm sớm hay chọn A, còn 2 người ở thì hay chọn B 😄\n\n💬 Đang tìm nhà? Inbox Page khu vực + ngân sách, mình gửi căn phù hợp kèm chi phí vào nhà từng khoản.\n#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport"
+ },
+ {
+  "id": "1213-10-tu-tieng-nhat",
+  "when": "2026-12-13 20:00",
+  "type": "list",
+  "kicker": "LƯU LẠI",
+  "title": "10 chữ Nhật phải biết khi đọc tin thuê nhà",
+  "title_size": 58,
+  "items": [
+   {
+    "jp": "賃料",
+    "vn": "Tiền nhà",
+    "note": "tiền thuê mỗi tháng, chưa gồm phí quản lý"
+   },
+   {
+    "jp": "管理費",
+    "vn": "Phí quản lý",
+    "note": "cộng thêm vào tiền nhà hằng tháng"
+   },
+   {
+    "jp": "敷金",
+    "vn": "Tiền cọc",
+    "note": "có thể được trả lại một phần khi trả nhà"
+   },
+   {
+    "jp": "礼金",
+    "vn": "Tiền lễ",
+    "note": "tiền cảm ơn chủ nhà, không trả lại"
+   },
+   {
+    "jp": "仲介手数料",
+    "vn": "Phí môi giới",
+    "note": "thường tối đa 1 tháng tiền nhà + thuế"
+   },
+   {
+    "jp": "保証会社",
+    "vn": "Công ty bảo lãnh",
+    "note": "thay người bảo lãnh, phí lần đầu ~50–100%"
+   },
+   {
+    "jp": "更新料",
+    "vn": "Phí gia hạn",
+    "note": "thường khi gia hạn hợp đồng sau 2 năm"
+   },
+   {
+    "jp": "間取り",
+    "vn": "Sơ đồ phòng",
+    "note": "1K, 1DK, 1LDK…"
+   },
+   {
+    "jp": "駅徒歩",
+    "vn": "Đi bộ tới ga",
+    "note": "tính 80m = 1 phút"
+   },
+   {
+    "jp": "築年数",
+    "vn": "Số năm đã xây",
+    "note": "築浅 = mới xây vài năm"
+   }
+  ],
+  "caption": "🔖 10 chữ Nhật phải biết khi đọc tin thuê nhà. Lưu lại, lần sau đọc tin là hiểu ngay!\n\n賃料 · 管理費 · 敷金 · 礼金 · 仲介手数料 · 保証会社 · 更新料 · 間取り · 駅徒歩 · 築年数\n\n💬 Còn chữ nào bạn hay gặp mà chưa hiểu? Comment, mình giải thích.\n🔁 Chia sẻ cho bạn sắp chuyển nhà nhé.\n\n💬 Đang tìm nhà? Inbox Page khu vực + ngân sách, mình gửi căn phù hợp kèm chi phí vào nhà từng khoản.\n#thuenhanhat #tiengnhat #nguoivietonhat #JapanHomeSupport"
+ },
+ {
+  "id": "1214-tien-nha-cua-ban",
+  "when": "2026-12-14 20:00",
+  "type": "question",
+  "title": "Tiền nhà tháng này của bạn bao nhiêu?",
+  "blanks": [
+   "Tiền nhà: ____ man",
+   "Khu / ga: ____",
+   "Loại phòng: ____"
+  ],
+  "sub": "Cùng xem người Việt mình đang ở đâu, trả bao nhiêu",
+  "ask": "Comment theo mẫu nhé",
+  "caption": "Cùng làm một khảo sát nhỏ nhé 👇\n\nComment theo mẫu:\n🏠 Tiền nhà: ___ man\n📍 Khu / ga: ___\n🛏 Loại phòng: 1K / 1DK / 1LDK…\n\nMọi người cùng tham khảo xem khu nào hợp túi tiền. Mình sẽ tổng hợp lại thành một bài để ai sắp chuyển nhà xem được 🙏\n\n#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport"
+ },
+ {
+  "id": "1215-dung-hay-sai",
+  "when": "2026-12-15 20:00",
+  "type": "myth",
+  "kicker": "ĐÚNG HAY SAI?",
+  "title": "5 điều nhiều người tin khi thuê nhà ở Nhật",
+  "title_size": 56,
+  "items": [
+   {
+    "claim": "Người nước ngoài gần như không thuê được nhà",
+    "fact": "Nhiều căn ghi rõ nhận người nước ngoài (外国人可)."
+   },
+   {
+    "claim": "Phải có người Nhật đứng ra bảo lãnh",
+    "fact": "Phần lớn căn dùng công ty bảo lãnh (保証会社)."
+   },
+   {
+    "claim": "Trả nhà là mất hết tiền cọc",
+    "fact": "Hao mòn tự nhiên thường do chủ nhà chịu."
+   },
+   {
+    "claim": "Căn 0円 là không tốn đồng nào",
+    "fact": "Vẫn có tiền tháng đầu, phí môi giới, bảo hiểm…"
+   },
+   {
+    "claim": "Đọc kỹ hợp đồng trước khi ký là cần thiết",
+    "fact": "Nhất là mục phạt trả sớm và phí dọn phòng.",
+    "ok": true
+   }
+  ],
+  "caption": "Đúng hay sai? 5 điều nhiều người tin khi thuê nhà ở Nhật 👀\n\n❌ Người nước ngoài gần như không thuê được nhà\n❌ Phải có người Nhật bảo lãnh\n❌ Trả nhà là mất hết tiền cọc\n❌ Căn 0円 là không tốn đồng nào\n✅ Phải đọc kỹ hợp đồng trước khi ký\n\n💬 Trước khi sang Nhật bạn từng tin điều nào? Comment số 1–5 nhé.\n\n💬 Đang tìm nhà? Inbox Page khu vực + ngân sách, mình gửi căn phù hợp kèm chi phí vào nhà từng khoản.\n#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport"
+ },
+ {
+  "id": "1216-lich-nghi-cuoi-nam",
+  "when": "2026-12-16 20:00",
+  "type": "list",
+  "kicker": "年末年始 · CUỐI NĂM",
+  "title": "Làm thủ tục trước kỳ nghỉ cuối năm",
+  "title_size": 58,
+  "items": [
+   {
+    "jp": "市役所",
+    "vn": "Uỷ ban thành phố",
+    "note": "thường nghỉ khoảng 29/12 – 3/1"
+   },
+   {
+    "jp": "銀行",
+    "vn": "Ngân hàng",
+    "note": "quầy thường nghỉ 31/12 – 3/1"
+   },
+   {
+    "jp": "管理会社",
+    "vn": "Công ty quản lý nhà",
+    "note": "nhiều nơi nghỉ cuối tháng 12 đến đầu tháng 1"
+   },
+   {
+    "jp": "不動産屋",
+    "vn": "Văn phòng bất động sản",
+    "note": "nghỉ Tết nên hồ sơ, thẩm định chậm hơn"
+   },
+   {
+    "vn": "Mẹo",
+    "note": "nên làm xong trước 26–27/12"
+   }
+  ],
+  "foot": "Ngày nghỉ khác nhau từng nơi · xem thông báo nơi bạn ở",
+  "caption": "🗓 Sắp nghỉ cuối năm (年末年始) rồi! Nhiều nơi đóng cửa nên làm thủ tục sớm nhé:\n\n🏛 市役所: thường nghỉ khoảng 29/12 – 3/1\n🏦 Ngân hàng: quầy thường nghỉ 31/12 – 3/1\n🏢 Công ty quản lý nhà, văn phòng bất động sản: nhiều nơi nghỉ cuối tháng 12 đến đầu tháng 1. Hỏng hóc trong kỳ nghỉ thì gọi số khẩn cấp ghi trong hợp đồng.\n\n✅ Chuyển nhà, nộp giấy tờ, báo sửa chữa: nên xong trước 26–27/12.\nNgày nghỉ mỗi nơi một khác, bạn xem thông báo của nơi mình ở nhé.\n\n🔁 Chia sẻ cho bạn bè kẻo quên!\n#songonhat #nguoivietonhat #nhatban #JapanHomeSupport"
+ },
+ {
+  "id": "1217-do-vui-1-chieu",
+  "when": "2026-12-17 20:00",
+  "type": "quiz",
+  "kicker": "ĐỐ VUI",
+  "title": "1 chiếu (1帖) trong tin thuê nhà rộng khoảng bao nhiêu?",
+  "options": [
+   "1,0 m²",
+   "1,62 m²",
+   "2,5 m²"
+  ],
+  "caption": "🧠 Đố vui: 1 chiếu (1帖) trong tin thuê nhà rộng khoảng bao nhiêu m²?\n\nA. 1,0 m²\nB. 1,62 m²\nC. 2,5 m²\n\nComment đáp án trước khi xem bên dưới nhé 👇\n.\n.\n.\n.\n✅ Đáp án: B. Tin thuê nhà tính 1帖 ≈ 1,62 m². Phòng 6 chiếu ≈ 10 m², 8 chiếu ≈ 13 m².\n\n#thuenhanhat #nguoivietonhat #tiengnhat #JapanHomeSupport"
+ },
+ {
+  "id": "1218-chi-phi-song",
+  "when": "2026-12-18 20:00",
+  "type": "list",
+  "kicker": "VÍ DỤ THAM KHẢO",
+  "title": "1 tháng sống một mình ở Saitama hết bao nhiêu?",
+  "title_size": 56,
+  "items": [
+   {
+    "vn": "Tiền nhà 1K + phí",
+    "note": "khoảng 5–6,5 man"
+   },
+   {
+    "vn": "Điện, gas, nước",
+    "note": "khoảng 1–1,5 man (mùa đông cao hơn)"
+   },
+   {
+    "vn": "Internet + điện thoại",
+    "note": "khoảng 0,5–0,8 man"
+   },
+   {
+    "vn": "Ăn uống tự nấu",
+    "note": "khoảng 3–4 man"
+   },
+   {
+    "vn": "Đồ dùng, đi lại cá nhân",
+    "note": "khoảng 1–2 man"
+   },
+   {
+    "vn": "Tổng",
+    "note": "khoảng 10,5–15 man / tháng"
+   }
+  ],
+  "foot": "Chỉ là ví dụ · mỗi người một khác",
+  "caption": "💴 Sống một mình ở Saitama, 1 tháng hết khoảng bao nhiêu? (ví dụ tham khảo)\n\n🏠 Tiền nhà 1K + phí: 5–6,5 man\n💡 Điện, gas, nước: 1–1,5 man (mùa đông cao hơn)\n📶 Internet + điện thoại: 0,5–0,8 man\n🍚 Ăn uống tự nấu: 3–4 man\n🧴 Đồ dùng, đi lại: 1–2 man\n➡️ Khoảng 10,5–15 man / tháng\n\n💬 Bạn ở đâu, một tháng tiêu khoảng bao nhiêu? Comment để mọi người so sánh nhé!\n#cuocsongnhatban #nguoivietonhat #saitama #JapanHomeSupport"
+ },
+ {
+  "id": "1219-goi-dien-hoi-nha",
+  "when": "2026-12-19 20:00",
+  "type": "list",
+  "kicker": "MẪU CÂU",
+  "title": "Gọi điện hỏi nhà bằng tiếng Nhật: 5 câu là đủ",
+  "title_size": 56,
+  "items": [
+   {
+    "jp": "まだ空いていますか？",
+    "vn": "",
+    "note": "Căn này còn trống không?"
+   },
+   {
+    "jp": "外国人でも大丈夫ですか？",
+    "vn": "",
+    "note": "Người nước ngoài thuê được không?"
+   },
+   {
+    "jp": "初期費用はいくらですか？",
+    "vn": "",
+    "note": "Tiền vào nhà tổng bao nhiêu?"
+   },
+   {
+    "jp": "内見できますか？",
+    "vn": "",
+    "note": "Có xem nhà được không?"
+   },
+   {
+    "jp": "いつから入居できますか？",
+    "vn": "",
+    "note": "Từ khi nào vào ở được?"
+   }
+  ],
+  "caption": "📞 Gọi điện hỏi nhà bằng tiếng Nhật, 5 câu này là đủ dùng:\n\n1️⃣ まだ空いていますか？ Còn trống không?\n2️⃣ 外国人でも大丈夫ですか？ Người nước ngoài thuê được không?\n3️⃣ 初期費用はいくらですか？ Tiền vào nhà tổng bao nhiêu?\n4️⃣ 内見できますか？ Xem nhà được không?\n5️⃣ いつから入居できますか？ Khi nào vào ở được?\n\n🔖 Lưu lại, hôm gọi điện mở ra đọc theo là được.\n💬 Ngại nói tiếng Nhật thì inbox Page, mình hỏi giúp những căn bên mình giới thiệu.\n#tiengnhat #thuenhanhat #nguoivietonhat #JapanHomeSupport"
+ },
+ {
+  "id": "1220-0-coc-hay-khong-phat",
+  "when": "2026-12-20 20:00",
+  "type": "ab",
+  "kicker": "BẠN CHỌN CĂN NÀO?",
+  "title": "Định ở khoảng 1 năm, bạn chọn căn nào?",
+  "options": [
+   {
+    "title": "0 cọc 0 lễ",
+    "points": [
+     "Vào nhà rẻ",
+     "Trả nhà trước 1 năm: phạt 2 tháng",
+     "Phí dọn phòng khi đi"
+    ]
+   },
+   {
+    "title": "Cọc 1 · lễ 1",
+    "points": [
+     "Vào nhà tốn hơn",
+     "Không phạt trả sớm",
+     "Cọc được trả lại một phần"
+    ]
+   }
+  ],
+  "caption": "Định ở khoảng 1 năm rồi chuyển đi, bạn chọn căn nào? 🤔\n\n🅰️ 0 cọc 0 lễ: vào nhà nhẹ, nhưng trả nhà trước 1 năm phạt 2 tháng tiền nhà\n🅱️ Cọc 1 tháng, lễ 1 tháng: vào nhà tốn hơn, nhưng không phạt trả sớm, cọc được trả lại một phần\n\nComment A hay B nhé! Mẹo: cộng hết tiền từ lúc vào tới lúc trả nhà rồi mới so sánh.\n\n💬 Đang tìm nhà? Inbox Page khu vực + ngân sách, mình gửi căn phù hợp kèm chi phí vào nhà từng khoản.\n#thuenhanhat #0coc0le #nguoivietonhat #JapanHomeSupport"
+ },
+ {
+  "id": "1221-mua-cao-diem",
+  "when": "2026-12-21 20:00",
+  "type": "list",
+  "kicker": "THÁNG 1–3 = MÙA CAO ĐIỂM",
+  "title": "Định chuyển nhà đầu năm? 4 việc làm từ bây giờ",
+  "title_size": 56,
+  "items": [
+   {
+    "vn": "Chốt khu và ngân sách",
+    "note": "gồm cả tiền vào nhà, không chỉ tiền tháng"
+   },
+   {
+    "vn": "Chuẩn bị sẵn giấy tờ",
+    "note": "thẻ cư trú, giấy thu nhập, người liên hệ khẩn cấp"
+   },
+   {
+    "vn": "Tìm căn từ sớm",
+    "note": "tháng 2–3 căn đẹp hết nhanh, ít thời gian suy nghĩ"
+   },
+   {
+    "vn": "Đặt xe chuyển nhà sớm",
+    "note": "cuối tháng 3 giá cao, khó đặt lịch"
+   }
+  ],
+  "caption": "📅 Tháng 1–3 là mùa chuyển nhà đông nhất ở Nhật. Định chuyển đầu năm thì làm 4 việc này từ bây giờ:\n\n1️⃣ Chốt khu và ngân sách (tính cả tiền vào nhà)\n2️⃣ Chuẩn bị sẵn giấy tờ: thẻ cư trú, giấy thu nhập, người liên hệ khẩn cấp\n3️⃣ Tìm căn sớm: tháng 2–3 căn đẹp hết rất nhanh\n4️⃣ Đặt xe chuyển nhà sớm: cuối tháng 3 giá cao, khó đặt\n\n💬 Bạn định chuyển nhà tháng mấy? Comment nhé.\n💬 Đang tìm nhà? Inbox Page khu vực + ngân sách, mình gửi căn phù hợp kèm chi phí vào nhà từng khoản.\n#thuenhanhat #chuyennha #nguoivietonhat #JapanHomeSupport"
+ },
+ {
+  "id": "1222-hang-xom-phan-nan",
+  "when": "2026-12-22 20:00",
+  "type": "list",
+  "kicker": "SỐNG CHUNG CƯ",
+  "title": "5 chuyện hay bị hàng xóm Nhật phàn nàn",
+  "title_size": 56,
+  "items": [
+   {
+    "vn": "Nói chuyện, gọi video to sau 22 giờ",
+    "note": "Tường nhà gỗ, nhà thép nhẹ rất dễ lọt tiếng."
+   },
+   {
+    "vn": "Đổ rác sai ngày, sai loại",
+    "note": "Rác bị dán giấy nhắc và để lại."
+   },
+   {
+    "vn": "Để xe đạp, giày dép ngoài hành lang",
+    "note": "Hành lang là lối thoát hiểm chung."
+   },
+   {
+    "vn": "Hút thuốc ngoài ban công",
+    "note": "Khói bay sang nhà bên, nhiều toà cấm."
+   },
+   {
+    "vn": "Máy giặt, máy hút bụi ban đêm",
+    "note": "Nên dùng trước khoảng 21–22 giờ."
+   }
+  ],
+  "caption": "🏢 5 chuyện hay bị hàng xóm Nhật phàn nàn nhất:\n\n1️⃣ Nói chuyện, gọi video to sau 22 giờ\n2️⃣ Đổ rác sai ngày, sai loại\n3️⃣ Để xe đạp, giày dép ngoài hành lang\n4️⃣ Hút thuốc ngoài ban công\n5️⃣ Chạy máy giặt, máy hút bụi ban đêm\n\nBị phàn nàn nhiều lần, công ty quản lý có thể gửi thư nhắc, nặng thì ảnh hưởng hợp đồng.\n💬 Bạn từng bị (hoặc từng phải chịu) chuyện nào chưa? Kể nghe với 😅\n#songonhat #nguoivietonhat #nhatban #JapanHomeSupport"
+ },
+ {
+  "id": "1223-uoc-gi-biet-som",
+  "when": "2026-12-23 20:00",
+  "type": "question",
+  "title": "Điều bạn ước mình biết sớm hơn khi thuê nhà ở Nhật là gì?",
+  "sub": "Một câu thôi cũng được. Người sau đọc sẽ đỡ mất tiền",
+  "ask": "Chia sẻ ở comment nhé",
+  "caption": "Nếu được quay lại lần đầu thuê nhà ở Nhật, bạn ước mình biết sớm hơn điều gì? 🤔\n\nVí dụ: \"Ước gì biết chụp ảnh phòng hôm nhận nhà\", \"Ước gì đọc kỹ mục phạt trả sớm\"…\n\nComment một câu thôi cũng được. Bạn mới sang Nhật đọc được sẽ đỡ mất tiền lắm 🙏\n🔁 Chia sẻ để nhiều người cùng góp kinh nghiệm nhé!\n#thuenhanhat #nguoivietonhat #kinhnghiem #JapanHomeSupport"
+ },
+ {
+  "id": "1224-bao-hiem-hoa-hoan",
+  "when": "2026-12-24 20:00",
+  "type": "list",
+  "kicker": "火災保険",
+  "title": "Bảo hiểm hoả hoạn khi thuê nhà: cần biết gì?",
+  "title_size": 56,
+  "items": [
+   {
+    "vn": "Hầu như căn nào cũng yêu cầu",
+    "note": "ghi trong điều kiện hợp đồng thuê"
+   },
+   {
+    "vn": "Thường khoảng 1,5–2 man / 2 năm",
+    "note": "cho 1 người ở phòng nhỏ, tuỳ công ty"
+   },
+   {
+    "vn": "Bảo vệ cả bạn lẫn hàng xóm",
+    "note": "ví dụ nước tràn xuống nhà dưới"
+   },
+   {
+    "vn": "Nhớ gia hạn khi gia hạn hợp đồng",
+    "note": "và huỷ khi trả nhà để được hoàn phí còn lại"
+   }
+  ],
+  "caption": "🔥 Bảo hiểm hoả hoạn (火災保険) khi thuê nhà ở Nhật:\n\n1️⃣ Hầu như căn nào cũng yêu cầu mua\n2️⃣ Thường khoảng 1,5–2 man cho 2 năm (1 người, phòng nhỏ)\n3️⃣ Không chỉ cháy: nước tràn xuống nhà dưới, đồ đạc hỏng… cũng có thể được chi trả, tuỳ gói\n4️⃣ Gia hạn hợp đồng thì gia hạn bảo hiểm; trả nhà thì báo huỷ để được hoàn phần còn lại\n\n💬 Bạn từng phải dùng bảo hiểm này chưa? Comment nhé.\n#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport"
+ },
+ {
+  "id": "1225-do-vui-coc-le",
+  "when": "2026-12-25 20:00",
+  "type": "quiz",
+  "kicker": "ĐỐ VUI",
+  "title": "Khi trả nhà, khoản nào có thể được trả lại cho bạn?",
+  "options": [
+   "敷金 (tiền cọc)",
+   "礼金 (tiền lễ)",
+   "仲介手数料 (phí môi giới)"
+  ],
+  "caption": "🧠 Đố vui: khi trả nhà, khoản nào có thể được trả lại cho bạn?\n\nA. 敷金 (tiền cọc)\nB. 礼金 (tiền lễ)\nC. 仲介手数料 (phí môi giới)\n\nComment đáp án nhé 👇\n.\n.\n.\n.\n✅ Đáp án: A. 敷金 dùng để trừ phí sửa chữa hư hỏng do người ở, phần còn lại được trả lại. 礼金 và phí môi giới thì không.\n\n🎄 Giáng sinh vui vẻ!\n#thuenhanhat #nguoivietonhat #tiengnhat #JapanHomeSupport"
+ }
+]

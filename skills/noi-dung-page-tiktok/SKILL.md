@@ -32,6 +32,20 @@ description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài 
 - Dừng trước nút **Lên lịch**, chụp màn hình xem trước, hỏi Long.
 - Sửa bài đã hẹn: Nội dung → Đã lên lịch → mở bài → "…" → **Chỉnh sửa bài viết** → sửa → Long bấm Lên lịch để lưu.
 
+## 4b. Page để tăng người xem / người theo dõi (số liệu 09/12)
+- Bài ảnh chỉ tới người đã theo dõi: 7 ngày qua mỗi bài 4–43 lượt xem. **Reels mới là thứ Facebook đẩy tới người chưa theo dõi.** Vì vậy mỗi ngày đăng:
+  - **12:00 1 Reel**: video kiến thức có giọng Long (dùng lại video TikTok, không đăng căn). Ví dụ `noi-dung/fb-reels-10-22.json`.
+  - **20:00 1 bài ảnh tương tác**: `python marketing/make_fb_tuongtac.py noi-dung/<file>.json` có các kiểu `ab` (chọn A hay B), `list`, `question`, `quiz`, `myth`; ảnh ra `fb-tt/<id>.png` + bài viết `fb-tt/<id>.txt`. Ví dụ `noi-dung/fb-tuongtac-12-25.json`.
+- Chữ bài ngắn (≤ 600 ký tự), câu hỏi mời comment ngay đầu hoặc cuối, **không chèn link ngoài** (giảm tiếp cận), CTA "Inbox Page khu vực + ngân sách…", 4 hashtag.
+- Long dặn 09/12: **chưa đăng căn trên Facebook**, chỉ làm nội dung kéo người xem.
+- Hẹn giờ trong MBS (Long cho tự bấm Lên lịch 09/12):
+  - Bài ảnh: mở `latest/composer?asset_id=…` rồi hook `HTMLInputElement.prototype.click`, bấm "Thêm ảnh/video", `file_upload` vào input ẩn.
+  - Dán chữ bằng paste event. Bấm switch `[aria-label="Đặt ngày và giờ"]`.
+  - Giờ/phút: focus `[role=spinbutton][aria-label="giờ"/"phút"]` bằng JS rồi gõ phím thật.
+  - Ngày: **bấm ba lần thật vào ô `dd/mm/yyyy`** → Ctrl+A → gõ `dd/mm/yyyy` → Enter → Tab (gõ khi chỉ focus bằng JS thì không nhận).
+  - Kiểm tra giá trị rồi bấm "Lên lịch" → "Để sau" (không quảng cáo).
+- Reels: `latest/reels_composer?asset_id=…` → "Thêm video" (hook như trên) → dán mô tả → chờ nút "Tiếp" hết disabled (video đang xử lý) → Tiếp → Tiếp → tab "Lên lịch" → giờ/ngày như trên → nút "Lên lịch" cuối → "Xong".
+
 ## 5. Video TikTok bằng giọng clone (SnapDoc)
 **Kịch bản** `marketing/tiktok/<prefix>-01-loi-doc.txt`: dòng tiêu đề, `@kieu: nen-nga`, `@the-ket: khong` (khung cuối đã có liên hệ), `@caption:` (1–2 dòng), `@hashtag:`, rồi mỗi cảnh 1 dòng `số|lời đọc` (ảnh tự lấy `<prefix>-NN.png`).
 
