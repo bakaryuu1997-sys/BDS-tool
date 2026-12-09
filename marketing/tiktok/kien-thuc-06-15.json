@@ -1,191 +1,616 @@
 [
-  {
-    "id": "noi-xem-nha", "when": "2026-12-06 20:00", "music": 1,
-    "tag": "ĐI XEM NHÀ (内見)", "title": "5 câu tiếng Nhật nên nói khi đi xem nhà", "sub": "Lưu lại, hôm đi xem đọc theo là được ↓",
-    "items": [
-      ["1", "この部屋、まだ空いていますか？", "Phòng này còn trống không?"],
-      ["2", "初期費用は全部でいくらですか？", "Chi phí vào nhà tổng cộng bao nhiêu?"],
-      ["3", "外国籍でも大丈夫ですか？", "Người nước ngoài thuê được không?"],
-      ["4", "写真を撮ってもいいですか？", "Mình chụp ảnh phòng được không?"],
-      ["5", "いつから入居できますか？", "Khi nào thì vào ở được?"]
-    ],
-    "stat": ["Mẹo nhỏ", "Hỏi câu 2 trước", "để biết đúng số tiền cần chuẩn bị, tránh bất ngờ khi ký"],
-    "caption": "🗣️ 5 câu tiếng Nhật nên nói khi đi xem nhà (内見). Lưu lại, hôm đi xem đọc theo là được!",
-    "tags": "#thuenhanhat #tiengnhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat"
-  },
-  {
-    "id": "doc-tin-nha", "when": "2026-12-07 12:00", "music": 2,
-    "tag": "ĐỌC TIN THUÊ NHÀ", "title": "6 chữ Nhật phải hiểu trước khi gọi hỏi nhà", "sub": "Hiểu đúng để không bị bất ngờ chi phí ↓",
-    "items": [
-      ["賃料", "Tiền nhà mỗi tháng", "Chưa gồm phí chung, nhớ cộng thêm 管理費"],
-      ["管理費", "Phí quản lý / phí chung", "Trả hằng tháng cùng tiền nhà (共益費 cũng vậy)"],
-      ["敷金", "Tiền cọc", "Trả lại khi ra, sau khi trừ tiền sửa chữa, dọn dẹp"],
-      ["礼金", "Tiền lễ cho chủ nhà", "Không được trả lại"],
-      ["仲介手数料", "Phí môi giới", "Thường tối đa 1 tháng tiền nhà + thuế"],
-      ["更新料", "Phí gia hạn hợp đồng", "Thường khi gia hạn sau 2 năm, tuỳ căn"]
-    ],
-    "stat": ["Ví dụ", "敷1・礼1", "nghĩa là cọc 1 tháng, lễ 1 tháng tiền nhà"],
-    "caption": "📄 6 chữ Nhật phải hiểu trước khi gọi hỏi nhà: 賃料, 管理費, 敷金, 礼金, 仲介手数料, 更新料.",
-    "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #tiengnhat"
-  },
-  {
-    "id": "checklist-xem-nha", "when": "2026-12-08 12:00", "music": 3,
-    "tag": "CHECKLIST ĐI XEM NHÀ", "title": "7 thứ phải kiểm tra trước khi quyết định thuê", "sub": "Ảnh trên mạng không cho bạn biết những điều này ↓",
-    "items": [
-      ["1", "Sóng điện thoại trong phòng", "Đứng ở mọi góc, thử gọi 1 cuộc"],
-      ["2", "Nước và mùi cống", "Mở vòi bếp, bồn rửa, xả toilet"],
-      ["3", "Vết mốc", "Góc tường, khung cửa sổ, tủ âm tường"],
-      ["4", "Chỗ đặt máy giặt, tủ lạnh", "Mang thước dây đo kích thước"],
-      ["5", "Ổ cắm và điều hoà", "Đủ ổ cắm chưa, điều hoà có chạy không"],
-      ["6", "Tiếng ồn", "Đường lớn, đường tàu, quán xá gần nhà"],
-      ["7", "Đường từ ga về nhà", "Đi thử buổi tối: có sáng, an toàn không"]
-    ],
-    "stat": ["Nhớ mang", "Thước dây + điện thoại", "chụp lại mọi chỗ trầy xước trước khi vào ở"],
-    "caption": "🔍 7 thứ phải kiểm tra khi đi xem nhà ở Nhật. Ảnh trên mạng không nói cho bạn những điều này!",
-    "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #dixemnha"
-  },
-  {
-    "id": "bao-lanh", "when": "2026-12-09 12:00", "music": 1,
-    "tag": "保証会社 LÀ GÌ?", "title": "Không có người bảo lãnh Nhật vẫn thuê nhà được", "sub": "Nhờ công ty bảo lãnh. Đây là cách nó hoạt động ↓",
-    "items": [
-      ["①", "Thay cho người bảo lãnh", "Công ty đứng ra bảo đảm tiền nhà với chủ nhà"],
-      ["②", "Phí lần đầu", "Thường khoảng 50–100% tiền nhà + phí chung (tuỳ công ty)"],
-      ["③", "Phí duy trì", "Hằng năm khoảng 1 vạn, hoặc 1–2% mỗi tháng"],
-      ["④", "Họ xét gì?", "Visa còn hạn, công việc, thu nhập, lịch sử trả tiền"]
-    ],
-    "stat": ["Để qua thẩm định", "Khai đúng, đủ giấy tờ", "在留カード, giấy tờ thu nhập, số điện thoại liên lạc được"],
-    "caption": "🛡️ Không có người bảo lãnh Nhật vẫn thuê nhà được, nhờ 保証会社. Phí bao nhiêu, họ xét những gì?",
-    "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #thamdinh"
-  },
-  {
-    "id": "hop-dong", "when": "2026-12-10 12:00", "music": 2,
-    "tag": "TRƯỚC KHI KÝ HỢP ĐỒNG", "title": "4 điều khoản phải đọc kỹ trong hợp đồng thuê nhà", "sub": "Nhiều bạn chỉ biết khi đã mất tiền ↓",
-    "items": [
-      ["契約期間", "Thời hạn hợp đồng", "Thường 2 năm (普通借家)"],
-      ["更新料", "Phí gia hạn", "Nhiều nơi thu khoảng 1 tháng tiền nhà khi gia hạn"],
-      ["短期解約", "Phạt trả nhà sớm", "Có căn phạt 1–2 tháng nếu ở dưới 1–2 năm"],
-      ["解約予告", "Báo trước khi chuyển đi", "Thường 1 tháng, có căn 2 tháng"]
-    ],
-    "stat": ["Hỏi trước khi ký", "Có phạt trả sớm không?", "Căn 0円 đầu vào hay có điều khoản này"],
-    "caption": "📝 4 điều khoản phải đọc kỹ trong hợp đồng thuê nhà ở Nhật: thời hạn, phí gia hạn, phạt trả sớm, báo trước.",
-    "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #hopdong"
-  },
-  {
-    "id": "phan-loai-rac", "when": "2026-12-11 12:00", "music": 3,
-    "tag": "SỐNG Ở NHẬT", "title": "Phân loại rác đúng để hàng xóm không phàn nàn", "sub": "Lỗi hay gặp nhất của người mới sang ↓",
-    "items": [
-      ["燃えるゴミ", "Rác cháy được", "Rác bếp, giấy bẩn, đồ nhựa nhỏ (tuỳ khu)"],
-      ["燃えないゴミ", "Rác không cháy", "Đồ gốm, kim loại nhỏ, pin để riêng"],
-      ["資源ゴミ", "Rác tái chế", "Chai PET, lon, chai thuỷ tinh, giấy báo"],
-      ["粗大ゴミ", "Đồ lớn", "Phải đăng ký và mua phiếu dán, không bỏ tuỳ tiện"]
-    ],
-    "stat": ["Quan trọng", "Đúng ngày, đúng giờ", "thường trước 8 giờ sáng. Xem lịch rác của 市役所 khu bạn ở"],
-    "caption": "🗑️ Phân loại rác ở Nhật đúng cách để hàng xóm không phàn nàn. Mỗi khu một lịch, nhớ xem lịch của 市役所!",
-    "tags": "#songonhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #phanloairac"
-  },
-  {
-    "id": "song-chung", "when": "2026-12-12 12:00", "music": 1,
-    "tag": "SỐNG CHUNG CƯ NHẬT", "title": "5 quy tắc giữ hoà khí với hàng xóm", "sub": "Bị phàn nàn nhiều lần có thể ảnh hưởng hợp đồng ↓",
-    "items": [
-      ["1", "Nhỏ tiếng sau 22 giờ", "Nói chuyện, nhạc, máy giặt, bước chân"],
-      ["2", "Không để đồ ở khu chung", "Hành lang, cầu thang, trước cửa"],
-      ["3", "Xe đạp đúng chỗ", "Nhiều toà cần dán tem đăng ký xe"],
-      ["4", "Ban công", "Hỏi trước có được hút thuốc, phơi chăn không"],
-      ["5", "Hỏng hóc báo 管理会社", "Đừng tự sửa lớn, đừng tự gọi thợ"]
-    ],
-    "stat": ["Một câu dễ ghi điểm", "よろしく お願いします", "chào hàng xóm khi mới chuyển đến"],
-    "caption": "🏢 5 quy tắc sống chung cư ở Nhật để không bị hàng xóm phàn nàn.",
-    "tags": "#songonhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #thuenhanhat"
-  },
-  {
-    "id": "dien-gas-nuoc", "when": "2026-12-12 20:00", "music": 2,
-    "tag": "NHÀ MỚI", "title": "Điện, gas, nước: đăng ký thế nào khi vào nhà mới?", "sub": "Làm trước 1 tuần để ngày đầu có đủ điện nước ↓",
-    "items": [
-      ["電気", "Điện", "Đăng ký online trước ngày vào, nhiều căn bật cầu dao là dùng"],
-      ["水道", "Nước", "Báo cục nước của thành phố, thường gọi điện hoặc online"],
-      ["ガス", "Gas", "Nhân viên phải đến mở van, bạn cần có mặt ở nhà"],
-      ["ネット", "Internet", "Hỏi trước toà nhà có mạng miễn phí không"]
-    ],
-    "stat": ["Đặt lịch sớm", "Gas tháng 3–4 rất kín lịch", "không có gas là không có nước nóng"],
-    "caption": "💡 Vào nhà mới ở Nhật: đăng ký điện, gas, nước, internet thế nào? Gas phải đặt lịch sớm!",
-    "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #nhamoi"
-  },
-  {
-    "id": "internet", "when": "2026-12-13 12:00", "music": 3,
-    "tag": "INTERNET Ở NHÀ", "title": "Cáp quang, home router hay pocket wifi?", "sub": "Chọn đúng loại theo cách bạn dùng ↓",
-    "items": [
-      ["光回線", "Cáp quang", "Nhanh, ổn định. Cần lắp đặt, có khi chờ vài tuần"],
-      ["ホームルーター", "Home router", "Cắm điện là dùng, không cần lắp đặt"],
-      ["ポケットWi-Fi", "Pocket wifi", "Mang theo người, có gói giới hạn dung lượng"],
-      ["ネット無料", "Toà có mạng miễn phí", "Tiết kiệm nhất. Hỏi tốc độ trước khi thuê"]
-    ],
-    "stat": ["Nên hỏi", "Hợp đồng mấy năm?", "huỷ sớm có thể mất phí, đọc kỹ trước khi ký"],
-    "caption": "📶 Internet nhà ở Nhật: cáp quang, home router hay pocket wifi? Chọn đúng loại theo cách bạn dùng.",
-    "tags": "#songonhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #internet"
-  },
-  {
-    "id": "doi-dia-chi", "when": "2026-12-13 20:00", "music": 1,
-    "tag": "CHUYỂN NHÀ XONG", "title": "Việc phải làm trong 14 ngày sau khi chuyển", "sub": "Trễ hạn có thể bị phạt, đừng để quên ↓",
-    "items": [
-      ["転出届", "Báo chuyển đi", "Ở 市役所 cũ, nếu chuyển sang thành phố khác"],
-      ["転入届", "Báo chuyển đến", "Ở 市役所 mới, trong 14 ngày"],
-      ["在留カード", "Ghi địa chỉ mới", "Làm cùng lúc khi nộp 転入届"],
-      ["転送届", "Chuyển tiếp thư", "Đăng ký ở bưu điện, thư cũ chuyển sang 1 năm"]
-    ],
-    "stat": ["Đừng quên", "Báo ngân hàng, công ty", "và nơi đóng bảo hiểm, thuế"],
-    "caption": "📮 Chuyển nhà xong: 4 việc phải làm trong 14 ngày, nhất là ghi địa chỉ mới lên 在留カード.",
-    "tags": "#songonhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #chuyennha"
-  },
-  {
-    "id": "ngoai-thanh", "when": "2026-12-14 12:00", "music": 2,
-    "tag": "MẸO TIẾT KIỆM", "title": "Ở ngoại thành, đi tàu thẳng: rẻ hơn mà không xa", "sub": "Cách chọn khu để tiền nhà nhẹ hơn ↓",
-    "items": [
-      ["1", "Chọn ga có tàu thẳng", "Tới chỗ làm / trường không cần đổi tàu"],
-      ["2", "So sánh cùng loại phòng", "Cùng 1K, Saitama / Chiba thường rẻ hơn Tokyo 23 khu"],
-      ["3", "Tính cả tiền tàu", "Nhiều công ty trả 定期 (vé tháng) cho bạn"],
-      ["4", "Thử đi giờ cao điểm", "Xem tàu có quá đông, quá lâu không"]
-    ],
-    "stat": ["Thường thấy", "Rẻ hơn 1–3 man/tháng", "tuỳ khu và tuyến tàu, nên so sánh trước khi chọn"],
-    "caption": "🚃 Ở ngoại thành, đi tàu thẳng: tiền nhà nhẹ hơn mà không xa. 4 mẹo chọn khu khi thuê nhà ở Nhật.",
-    "tags": "#thuenhanhat #nguoivietonhat #saitama #chiba #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat"
-  },
-  {
-    "id": "ket-cau", "when": "2026-12-14 20:00", "music": 3,
-    "tag": "構造 LÀ GÌ?", "title": "Nhà gỗ, thép hay bê tông: khác nhau thế nào?", "sub": "Ảnh hưởng tiếng ồn, độ ấm và giá thuê ↓",
-    "items": [
-      ["木造", "Nhà gỗ", "Giá dễ chịu, cách âm kém hơn, mùa đông lạnh hơn"],
-      ["鉄骨造", "Khung thép", "Ở giữa. 軽量鉄骨 cách âm vẫn hạn chế"],
-      ["RC造", "Bê tông cốt thép", "Cách âm, giữ ấm tốt, giá thường cao hơn"],
-      ["SRC造", "Bê tông + thép", "Hay gặp ở toà cao tầng, chắc chắn"]
-    ],
-    "stat": ["Mẹo", "Xem mục 構造 trong tin", "nếu sợ ồn, ưu tiên RC hoặc phòng góc"],
-    "caption": "🏗️ Nhà gỗ, khung thép hay bê tông (木造・鉄骨・RC)? Khác nhau về tiếng ồn, độ ấm và giá thuê.",
-    "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #kienthucnha"
-  },
-  {
-    "id": "huong-tang", "when": "2026-12-15 12:00", "music": 1,
-    "tag": "CHỌN PHÒNG", "title": "Hướng nhà và tầng: chọn sao cho đáng tiền?", "sub": "Cùng toà nhà, mỗi phòng sống khác nhau ↓",
-    "items": [
-      ["南向き", "Hướng nam", "Nhiều nắng, mùa đông ấm, đồ phơi nhanh khô"],
-      ["北向き", "Hướng bắc", "Ít nắng, dễ ẩm mốc, giá thường mềm hơn"],
-      ["1階", "Tầng 1", "Thường rẻ hơn, nhưng ẩm hơn, kém riêng tư"],
-      ["角部屋", "Phòng góc", "Ít chung tường với hàng xóm, yên tĩnh hơn"]
-    ],
-    "stat": ["Nếu có thể", "Tầng 2 trở lên, hướng nam", "đổi lại tiền nhà có thể cao hơn một chút"],
-    "caption": "☀️ Hướng nhà và tầng ở Nhật: 南向き, 北向き, tầng 1 hay phòng góc? Chọn sao cho đáng tiền.",
-    "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #kienthucnha"
-  },
-  {
-    "id": "thoi-diem", "when": "2026-12-15 20:00", "music": 2,
-    "tag": "THỜI ĐIỂM THUÊ NHÀ", "title": "Tháng nào thuê nhà dễ thương lượng nhất?", "sub": "Biết mùa cao điểm để không bị hớ ↓",
-    "items": [
-      ["1–3月", "Mùa cao điểm", "Nhiều nhà nhưng hết rất nhanh, khó xin giảm"],
-      ["6–8月", "Mùa thấp điểm", "Dễ xin bớt 礼金 hoặc フリーレント hơn"],
-      ["12月", "Cuối năm", "Nhiều căn trống chờ mùa xuân, có thể thương lượng"],
-      ["Mẹo", "Chuẩn bị giấy tờ sẵn", "Gặp căn ưng là nộp hồ sơ được ngay"]
-    ],
-    "stat": ["Đang tìm nhà?", "Bắt đầu sớm 1–2 tháng", "trước ngày muốn vào ở để có nhiều lựa chọn"],
-    "caption": "📅 Tháng nào thuê nhà ở Nhật dễ thương lượng nhất? Biết mùa cao điểm để không bị hớ.",
-    "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #meothuenha"
+ {
+  "id": "noi-xem-nha",
+  "when": "2026-12-06 20:00",
+  "music": 1,
+  "tag": "ĐI XEM NHÀ (内見)",
+  "title": "5 câu tiếng Nhật nên nói khi đi xem nhà",
+  "sub": "Lưu lại, hôm đi xem đọc theo là được ↓",
+  "items": [
+   [
+    "1",
+    "この部屋、まだ空いていますか？",
+    "Phòng này còn trống không?"
+   ],
+   [
+    "2",
+    "初期費用は全部でいくらですか？",
+    "Chi phí vào nhà tổng cộng bao nhiêu?"
+   ],
+   [
+    "3",
+    "外国籍でも大丈夫ですか？",
+    "Người nước ngoài thuê được không?"
+   ],
+   [
+    "4",
+    "写真を撮ってもいいですか？",
+    "Mình chụp ảnh phòng được không?"
+   ],
+   [
+    "5",
+    "いつから入居できますか？",
+    "Khi nào thì vào ở được?"
+   ]
+  ],
+  "stat": [
+   "Mẹo nhỏ",
+   "Hỏi câu 2 trước",
+   "để biết đúng số tiền cần chuẩn bị, tránh bất ngờ khi ký"
+  ],
+  "caption": "🗣️ 5 câu tiếng Nhật nên nói khi đi xem nhà (内見). Lưu lại, hôm đi xem đọc theo là được!",
+  "tags": "#thuenhanhat #tiengnhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat"
+ },
+ {
+  "id": "doc-tin-nha",
+  "when": "2026-12-07 12:00",
+  "music": 2,
+  "tag": "ĐỌC TIN THUÊ NHÀ",
+  "title": "6 chữ Nhật phải hiểu trước khi gọi hỏi nhà",
+  "sub": "Hiểu đúng để không bị bất ngờ chi phí ↓",
+  "items": [
+   [
+    "賃料",
+    "Tiền nhà mỗi tháng",
+    "Chưa gồm phí chung, nhớ cộng thêm 管理費"
+   ],
+   [
+    "管理費",
+    "Phí quản lý / phí chung",
+    "Trả hằng tháng cùng tiền nhà (共益費 cũng vậy)"
+   ],
+   [
+    "敷金",
+    "Tiền cọc",
+    "Trả lại khi ra, sau khi trừ tiền sửa chữa, dọn dẹp"
+   ],
+   [
+    "礼金",
+    "Tiền lễ cho chủ nhà",
+    "Không được trả lại"
+   ],
+   [
+    "仲介手数料",
+    "Phí môi giới",
+    "Thường tối đa 1 tháng tiền nhà + thuế"
+   ],
+   [
+    "更新料",
+    "Phí gia hạn hợp đồng",
+    "Thường khi gia hạn sau 2 năm, tuỳ căn"
+   ]
+  ],
+  "stat": [
+   "Ví dụ",
+   "敷1・礼1",
+   "nghĩa là cọc 1 tháng, lễ 1 tháng tiền nhà"
+  ],
+  "caption": "📄 6 chữ Nhật phải hiểu trước khi gọi hỏi nhà: 賃料, 管理費, 敷金, 礼金, 仲介手数料, 更新料.",
+  "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #tiengnhat"
+ },
+ {
+  "id": "checklist-xem-nha",
+  "when": "2026-12-08 12:00",
+  "music": 3,
+  "tag": "CHECKLIST ĐI XEM NHÀ",
+  "title": "7 thứ phải kiểm tra trước khi quyết định thuê",
+  "sub": "Ảnh trên mạng không cho bạn biết những điều này ↓",
+  "items": [
+   [
+    "1",
+    "Sóng điện thoại trong phòng",
+    "Đứng ở mọi góc, thử gọi 1 cuộc"
+   ],
+   [
+    "2",
+    "Nước và mùi cống",
+    "Mở vòi bếp, bồn rửa, xả toilet"
+   ],
+   [
+    "3",
+    "Vết mốc",
+    "Góc tường, khung cửa sổ, tủ âm tường"
+   ],
+   [
+    "4",
+    "Chỗ đặt máy giặt, tủ lạnh",
+    "Mang thước dây đo kích thước"
+   ],
+   [
+    "5",
+    "Ổ cắm và điều hoà",
+    "Đủ ổ cắm chưa, điều hoà có chạy không"
+   ],
+   [
+    "6",
+    "Tiếng ồn",
+    "Đường lớn, đường tàu, quán xá gần nhà"
+   ],
+   [
+    "7",
+    "Đường từ ga về nhà",
+    "Đi thử buổi tối: có sáng, an toàn không"
+   ]
+  ],
+  "stat": [
+   "Nhớ mang",
+   "Thước dây + điện thoại",
+   "chụp lại mọi chỗ trầy xước trước khi vào ở"
+  ],
+  "caption": "🔍 7 thứ phải kiểm tra khi đi xem nhà ở Nhật. Ảnh trên mạng không nói cho bạn những điều này!",
+  "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #dixemnha"
+ },
+ {
+  "id": "bao-lanh",
+  "when": "2026-12-09 12:00",
+  "music": 1,
+  "tag": "保証会社 LÀ GÌ?",
+  "title": "Không có người bảo lãnh Nhật vẫn thuê nhà được",
+  "sub": "Nhờ công ty bảo lãnh. Đây là cách nó hoạt động ↓",
+  "items": [
+   [
+    "①",
+    "Thay cho người bảo lãnh",
+    "Công ty đứng ra bảo đảm tiền nhà với chủ nhà"
+   ],
+   [
+    "②",
+    "Phí lần đầu",
+    "Thường khoảng 50–100% tiền nhà + phí chung (tuỳ công ty)"
+   ],
+   [
+    "③",
+    "Phí duy trì",
+    "Hằng năm khoảng 1 vạn, hoặc 1–2% mỗi tháng"
+   ],
+   [
+    "④",
+    "Họ xét gì?",
+    "Visa còn hạn, công việc, thu nhập, lịch sử trả tiền"
+   ]
+  ],
+  "stat": [
+   "Để qua thẩm định",
+   "Khai đúng, đủ giấy tờ",
+   "在留カード, giấy tờ thu nhập, số điện thoại liên lạc được"
+  ],
+  "caption": "🛡️ Không có người bảo lãnh Nhật vẫn thuê nhà được, nhờ 保証会社. Phí bao nhiêu, họ xét những gì?",
+  "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #thamdinh"
+ },
+ {
+  "id": "hop-dong",
+  "when": "2026-12-10 12:00",
+  "music": 2,
+  "tag": "TRƯỚC KHI KÝ HỢP ĐỒNG",
+  "title": "4 điều khoản phải đọc kỹ trong hợp đồng thuê nhà",
+  "sub": "Nhiều bạn chỉ biết khi đã mất tiền ↓",
+  "items": [
+   [
+    "契約期間",
+    "Thời hạn hợp đồng",
+    "Thường 2 năm (普通借家)"
+   ],
+   [
+    "更新料",
+    "Phí gia hạn",
+    "Nhiều nơi thu khoảng 1 tháng tiền nhà khi gia hạn"
+   ],
+   [
+    "短期解約",
+    "Phạt trả nhà sớm",
+    "Có căn phạt 1–2 tháng nếu ở dưới 1–2 năm"
+   ],
+   [
+    "解約予告",
+    "Báo trước khi chuyển đi",
+    "Thường 1 tháng, có căn 2 tháng"
+   ]
+  ],
+  "stat": [
+   "Hỏi trước khi ký",
+   "Có phạt trả sớm không?",
+   "Căn 0円 đầu vào hay có điều khoản này"
+  ],
+  "caption": "📝 4 điều khoản phải đọc kỹ trong hợp đồng thuê nhà ở Nhật: thời hạn, phí gia hạn, phạt trả sớm, báo trước.",
+  "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #hopdong",
+  "voice": {
+   "hook": "Bốn điều khoản phải đọc kỹ trong hợp đồng thuê nhà ở Nhật. Nhiều bạn chỉ biết khi đã mất tiền.",
+   "items": [
+    "Thứ nhất, thời hạn hợp đồng, thường là hai năm.",
+    "Thứ hai, phí gia hạn, nhiều nơi thu khoảng một tháng tiền nhà.",
+    "Thứ ba, phạt trả nhà sớm, có căn phạt một đến hai tháng nếu ở chưa đủ một hai năm.",
+    "Thứ tư, báo trước khi chuyển đi, thường là một tháng, có căn là hai tháng."
+   ],
+   "stat": "Trước khi ký, bạn hỏi rõ có phạt trả nhà sớm không. Những căn không tốn tiền đầu vào hay có điều khoản này."
   }
+ },
+ {
+  "id": "phan-loai-rac",
+  "when": "2026-12-11 12:00",
+  "music": 3,
+  "tag": "SỐNG Ở NHẬT",
+  "title": "Phân loại rác đúng để hàng xóm không phàn nàn",
+  "sub": "Lỗi hay gặp nhất của người mới sang ↓",
+  "items": [
+   [
+    "燃えるゴミ",
+    "Rác cháy được",
+    "Rác bếp, giấy bẩn, đồ nhựa nhỏ (tuỳ khu)"
+   ],
+   [
+    "燃えないゴミ",
+    "Rác không cháy",
+    "Đồ gốm, kim loại nhỏ, pin để riêng"
+   ],
+   [
+    "資源ゴミ",
+    "Rác tái chế",
+    "Chai PET, lon, chai thuỷ tinh, giấy báo"
+   ],
+   [
+    "粗大ゴミ",
+    "Đồ lớn",
+    "Phải đăng ký và mua phiếu dán, không bỏ tuỳ tiện"
+   ]
+  ],
+  "stat": [
+   "Quan trọng",
+   "Đúng ngày, đúng giờ",
+   "thường trước 8 giờ sáng. Xem lịch rác của 市役所 khu bạn ở"
+  ],
+  "caption": "🗑️ Phân loại rác ở Nhật đúng cách để hàng xóm không phàn nàn. Mỗi khu một lịch, nhớ xem lịch của 市役所!",
+  "tags": "#songonhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #phanloairac",
+  "voice": {
+   "hook": "Ở Nhật, đổ rác sao cho đúng để hàng xóm không phàn nàn?",
+   "items": [
+    "Loại cháy được gồm đồ ăn thừa, giấy bẩn và đồ nhựa nhỏ, còn phụ thuộc từng khu.",
+    "Loại không cháy gồm đồ gốm, kim loại nhỏ. Pin thì để riêng.",
+    "Loại tái chế gồm chai nhựa, lon, chai thuỷ tinh và giấy báo.",
+    "Còn đồ lớn thì phải đăng ký và mua tem dán, không được tự ý vứt."
+   ],
+   "stat": "Quan trọng nhất là đúng ngày, đúng giờ, thường trước tám giờ sáng. Bạn xem lịch thu gom của nơi mình ở."
+  }
+ },
+ {
+  "id": "song-chung",
+  "when": "2026-12-12 12:00",
+  "music": 1,
+  "tag": "SỐNG CHUNG CƯ NHẬT",
+  "title": "5 quy tắc giữ hoà khí với hàng xóm",
+  "sub": "Bị phàn nàn nhiều lần có thể ảnh hưởng hợp đồng ↓",
+  "items": [
+   [
+    "1",
+    "Nhỏ tiếng sau 22 giờ",
+    "Nói chuyện, nhạc, máy giặt, bước chân"
+   ],
+   [
+    "2",
+    "Không để đồ ở khu chung",
+    "Hành lang, cầu thang, trước cửa"
+   ],
+   [
+    "3",
+    "Xe đạp đúng chỗ",
+    "Nhiều toà cần dán tem đăng ký xe"
+   ],
+   [
+    "4",
+    "Ban công",
+    "Hỏi trước có được hút thuốc, phơi chăn không"
+   ],
+   [
+    "5",
+    "Hỏng hóc báo 管理会社",
+    "Đừng tự sửa lớn, đừng tự gọi thợ"
+   ]
+  ],
+  "stat": [
+   "Một câu dễ ghi điểm",
+   "よろしく お願いします",
+   "chào hàng xóm khi mới chuyển đến"
+  ],
+  "caption": "🏢 5 quy tắc sống chung cư ở Nhật để không bị hàng xóm phàn nàn.",
+  "tags": "#songonhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #thuenhanhat",
+  "voice": {
+   "hook": "Năm quy tắc sống chung cư ở Nhật để giữ hoà khí với hàng xóm.",
+   "items": [
+    "Thứ nhất, giữ yên lặng sau mười giờ tối.",
+    "Thứ hai, không để đồ đạc ngoài hành lang hay cầu thang.",
+    "Thứ ba, để xe đạp đúng chỗ, nhiều toà cần dán tem đăng ký.",
+    "Thứ tư, hỏi trước xem ban công có được hút thuốc, phơi chăn không.",
+    "Thứ năm, có hỏng hóc thì báo công ty quản lý, đừng tự sửa lớn."
+   ],
+   "stat": "Khi mới chuyển đến, bạn chào hàng xóm bằng câu trên màn hình là dễ ghi điểm lắm."
+  }
+ },
+ {
+  "id": "dien-gas-nuoc",
+  "when": "2026-12-12 20:00",
+  "music": 2,
+  "tag": "NHÀ MỚI",
+  "title": "Điện, gas, nước: đăng ký thế nào khi vào nhà mới?",
+  "sub": "Làm trước 1 tuần để ngày đầu có đủ điện nước ↓",
+  "items": [
+   [
+    "電気",
+    "Điện",
+    "Đăng ký online trước ngày vào, nhiều căn bật cầu dao là dùng"
+   ],
+   [
+    "水道",
+    "Nước",
+    "Báo cục nước của thành phố, thường gọi điện hoặc online"
+   ],
+   [
+    "ガス",
+    "Gas",
+    "Nhân viên phải đến mở van, bạn cần có mặt ở nhà"
+   ],
+   [
+    "ネット",
+    "Internet",
+    "Hỏi trước toà nhà có mạng miễn phí không"
+   ]
+  ],
+  "stat": [
+   "Đặt lịch sớm",
+   "Gas tháng 3–4 rất kín lịch",
+   "không có gas là không có nước nóng"
+  ],
+  "caption": "💡 Vào nhà mới ở Nhật: đăng ký điện, gas, nước, internet thế nào? Gas phải đặt lịch sớm!",
+  "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #nhamoi"
+ },
+ {
+  "id": "internet",
+  "when": "2026-12-13 12:00",
+  "music": 3,
+  "tag": "INTERNET Ở NHÀ",
+  "title": "Cáp quang, home router hay pocket wifi?",
+  "sub": "Chọn đúng loại theo cách bạn dùng ↓",
+  "items": [
+   [
+    "光回線",
+    "Cáp quang",
+    "Nhanh, ổn định. Cần lắp đặt, có khi chờ vài tuần"
+   ],
+   [
+    "ホームルーター",
+    "Home router",
+    "Cắm điện là dùng, không cần lắp đặt"
+   ],
+   [
+    "ポケットWi-Fi",
+    "Pocket wifi",
+    "Mang theo người, có gói giới hạn dung lượng"
+   ],
+   [
+    "ネット無料",
+    "Toà có mạng miễn phí",
+    "Tiết kiệm nhất. Hỏi tốc độ trước khi thuê"
+   ]
+  ],
+  "stat": [
+   "Nên hỏi",
+   "Hợp đồng mấy năm?",
+   "huỷ sớm có thể mất phí, đọc kỹ trước khi ký"
+  ],
+  "caption": "📶 Internet nhà ở Nhật: cáp quang, home router hay pocket wifi? Chọn đúng loại theo cách bạn dùng.",
+  "tags": "#songonhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #internet",
+  "voice": {
+   "hook": "Internet ở nhà tại Nhật, nên dùng mạng cáp quang, home router hay pocket wifi?",
+   "items": [
+    "Cáp quang nhanh và ổn định, nhưng cần lắp đặt, có khi chờ vài tuần.",
+    "Home router cắm điện là dùng được, không cần lắp đặt.",
+    "Pocket wifi mang theo người được, có gói giới hạn dung lượng.",
+    "Có toà nhà có mạng miễn phí, tiết kiệm nhất, nhưng bạn nên hỏi tốc độ trước khi thuê."
+   ],
+   "stat": "Bạn nên hỏi hợp đồng internet mấy năm, vì huỷ sớm có thể mất phí."
+  }
+ },
+ {
+  "id": "doi-dia-chi",
+  "when": "2026-12-13 20:00",
+  "music": 1,
+  "tag": "CHUYỂN NHÀ XONG",
+  "title": "Việc phải làm trong 14 ngày sau khi chuyển",
+  "sub": "Trễ hạn có thể bị phạt, đừng để quên ↓",
+  "items": [
+   [
+    "転出届",
+    "Báo chuyển đi",
+    "Ở 市役所 cũ, nếu chuyển sang thành phố khác"
+   ],
+   [
+    "転入届",
+    "Báo chuyển đến",
+    "Ở 市役所 mới, trong 14 ngày"
+   ],
+   [
+    "在留カード",
+    "Ghi địa chỉ mới",
+    "Làm cùng lúc khi nộp 転入届"
+   ],
+   [
+    "転送届",
+    "Chuyển tiếp thư",
+    "Đăng ký ở bưu điện, thư cũ chuyển sang 1 năm"
+   ]
+  ],
+  "stat": [
+   "Đừng quên",
+   "Báo ngân hàng, công ty",
+   "và nơi đóng bảo hiểm, thuế"
+  ],
+  "caption": "📮 Chuyển nhà xong: 4 việc phải làm trong 14 ngày, nhất là ghi địa chỉ mới lên 在留カード.",
+  "tags": "#songonhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #chuyennha"
+ },
+ {
+  "id": "ngoai-thanh",
+  "when": "2026-12-14 12:00",
+  "music": 2,
+  "tag": "MẸO TIẾT KIỆM",
+  "title": "Ở ngoại thành, đi tàu thẳng: rẻ hơn mà không xa",
+  "sub": "Cách chọn khu để tiền nhà nhẹ hơn ↓",
+  "items": [
+   [
+    "1",
+    "Chọn ga có tàu thẳng",
+    "Tới chỗ làm / trường không cần đổi tàu"
+   ],
+   [
+    "2",
+    "So sánh cùng loại phòng",
+    "Cùng 1K, Saitama / Chiba thường rẻ hơn Tokyo 23 khu"
+   ],
+   [
+    "3",
+    "Tính cả tiền tàu",
+    "Nhiều công ty trả 定期 (vé tháng) cho bạn"
+   ],
+   [
+    "4",
+    "Thử đi giờ cao điểm",
+    "Xem tàu có quá đông, quá lâu không"
+   ]
+  ],
+  "stat": [
+   "Thường thấy",
+   "Rẻ hơn 1–3 man/tháng",
+   "tuỳ khu và tuyến tàu, nên so sánh trước khi chọn"
+  ],
+  "caption": "🚃 Ở ngoại thành, đi tàu thẳng: tiền nhà nhẹ hơn mà không xa. 4 mẹo chọn khu khi thuê nhà ở Nhật.",
+  "tags": "#thuenhanhat #nguoivietonhat #saitama #chiba #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat",
+  "voice": {
+   "hook": "Sống ở ngoại thành, đi tàu thẳng, tiền nhà nhẹ hơn mà không xa.",
+   "items": [
+    "Thứ nhất, chọn ga có tàu chạy thẳng tới chỗ làm hoặc trường học.",
+    "Thứ hai, so sánh cùng loại phòng. Saitama và Chiba thường rẻ hơn trung tâm Tokyo.",
+    "Thứ ba, tính cả tiền tàu. Nhiều công ty trả tiền đi tàu cho bạn.",
+    "Thứ tư, thử đi giờ cao điểm xem tàu có quá đông không."
+   ],
+   "stat": "Thường tiền nhà nhẹ hơn một đến ba man mỗi tháng, còn phụ thuộc khu và tuyến tàu."
+  }
+ },
+ {
+  "id": "ket-cau",
+  "when": "2026-12-14 20:00",
+  "music": 3,
+  "tag": "構造 LÀ GÌ?",
+  "title": "Nhà gỗ, thép hay bê tông: khác nhau thế nào?",
+  "sub": "Ảnh hưởng tiếng ồn, độ ấm và giá thuê ↓",
+  "items": [
+   [
+    "木造",
+    "Nhà gỗ",
+    "Giá dễ chịu, cách âm kém hơn, mùa đông lạnh hơn"
+   ],
+   [
+    "鉄骨造",
+    "Khung thép",
+    "Ở giữa. 軽量鉄骨 cách âm vẫn hạn chế"
+   ],
+   [
+    "RC造",
+    "Bê tông cốt thép",
+    "Cách âm, giữ ấm tốt, giá thường cao hơn"
+   ],
+   [
+    "SRC造",
+    "Bê tông + thép",
+    "Hay gặp ở toà cao tầng, chắc chắn"
+   ]
+  ],
+  "stat": [
+   "Mẹo",
+   "Xem mục 構造 trong tin",
+   "nếu sợ ồn, ưu tiên RC hoặc phòng góc"
+  ],
+  "caption": "🏗️ Nhà gỗ, khung thép hay bê tông (木造・鉄骨・RC)? Khác nhau về tiếng ồn, độ ấm và giá thuê.",
+  "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #kienthucnha"
+ },
+ {
+  "id": "huong-tang",
+  "when": "2026-12-15 12:00",
+  "music": 1,
+  "tag": "CHỌN PHÒNG",
+  "title": "Hướng nhà và tầng: chọn sao cho đáng tiền?",
+  "sub": "Cùng toà nhà, mỗi phòng sống khác nhau ↓",
+  "items": [
+   [
+    "南向き",
+    "Hướng nam",
+    "Nhiều nắng, mùa đông ấm, đồ phơi nhanh khô"
+   ],
+   [
+    "北向き",
+    "Hướng bắc",
+    "Ít nắng, dễ ẩm mốc, giá thường mềm hơn"
+   ],
+   [
+    "1階",
+    "Tầng 1",
+    "Thường rẻ hơn, nhưng ẩm hơn, kém riêng tư"
+   ],
+   [
+    "角部屋",
+    "Phòng góc",
+    "Ít chung tường với hàng xóm, yên tĩnh hơn"
+   ]
+  ],
+  "stat": [
+   "Nếu có thể",
+   "Tầng 2 trở lên, hướng nam",
+   "đổi lại tiền nhà có thể cao hơn một chút"
+  ],
+  "caption": "☀️ Hướng nhà và tầng ở Nhật: 南向き, 北向き, tầng 1 hay phòng góc? Chọn sao cho đáng tiền.",
+  "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #kienthucnha",
+  "voice": {
+   "hook": "Hướng nhà và tầng, chọn sao cho đáng tiền?",
+   "items": [
+    "Hướng nam nhiều nắng, mùa đông ấm, quần áo phơi nhanh khô.",
+    "Hướng bắc ít nắng, dễ ẩm mốc, nhưng giá thường mềm hơn.",
+    "Tầng một thường rẻ hơn, nhưng ẩm hơn và kém riêng tư.",
+    "Còn phòng ở góc thì ít sát vách với hàng xóm, nên yên tĩnh hơn."
+   ],
+   "stat": "Nếu có thể, bạn chọn tầng hai trở lên, hướng nam. Có điều tiền nhà có thể cao hơn một chút."
+  }
+ },
+ {
+  "id": "thoi-diem",
+  "when": "2026-12-15 20:00",
+  "music": 2,
+  "tag": "THỜI ĐIỂM THUÊ NHÀ",
+  "title": "Tháng nào thuê nhà dễ thương lượng nhất?",
+  "sub": "Biết mùa cao điểm để không bị hớ ↓",
+  "items": [
+   [
+    "1–3月",
+    "Mùa cao điểm",
+    "Nhiều nhà nhưng hết rất nhanh, khó xin giảm"
+   ],
+   [
+    "6–8月",
+    "Mùa thấp điểm",
+    "Dễ xin bớt 礼金 hoặc フリーレント hơn"
+   ],
+   [
+    "12月",
+    "Cuối năm",
+    "Nhiều căn trống chờ mùa xuân, có thể thương lượng"
+   ],
+   [
+    "Mẹo",
+    "Chuẩn bị giấy tờ sẵn",
+    "Gặp căn ưng là nộp hồ sơ được ngay"
+   ]
+  ],
+  "stat": [
+   "Đang tìm nhà?",
+   "Bắt đầu sớm 1–2 tháng",
+   "trước ngày muốn vào ở để có nhiều lựa chọn"
+  ],
+  "caption": "📅 Tháng nào thuê nhà ở Nhật dễ thương lượng nhất? Biết mùa cao điểm để không bị hớ.",
+  "tags": "#thuenhanhat #nguoivietonhat #nhatban #JapanHomeSupport #duhocsinhnhat #thuctapsinhnhat #meothuenha"
+ }
 ]

@@ -1,5 +1,6 @@
 """Video TikTok kiến thức dạng chữ + nhạc nền (không giọng đọc), bảng màu kem · lục bảo.
 Đọc nội dung từ tiktok/kien-thuc-*.json, mỗi video: mở đầu → các ý (2–3 ý/khung) → con số / mẹo → kêu gọi nhắn tin.
+Có "voice" {hook, items[], stat, cta?} → giọng clone của Long qua SnapDoc (xem make_tiktok_dong.giong).
 Nhạc: tiktok/nhac/nhac-N.wav (gen_nhac_nen.py), chuẩn hoá -14 LUFS rồi giảm 19 dB (Long muốn nhạc -18 đến -20 dB).
 Chạy: python make_tiktok_kienthuc.py tiktok/kien-thuc-06-15.json [id ...]
 → tiktok/kt-<id>-NN.png, tiktok/kt-<id>-9x16.mp4, tiktok/kt-<id>-caption.txt
@@ -119,12 +120,33 @@ def slides(v):
     return out
 
 
+CTA_VOICE = "Bạn đang tìm nhà ở Nhật? Bình luận khu vực và ngân sách, mình gửi căn phù hợp cho bạn nhé."
+
+
+def voice_frames(v, sl):
+    """Giọng clone của Long (SnapDoc) cho từng khung: hook, nhóm ý, con số, kêu gọi. Giãn khung theo giọng."""
+    from make_tiktok_dong import giong, wav_len
+    vo = v.get("voice")
+    if not vo: return [d for _, d in sl], []
+    n = len(v["items"]); g = -(-n // 3); sizes = [n // g + (1 if i < n % g else 0) for i in range(g)]
+    texts, i = [vo["hook"]], 0
+    for k in sizes: texts.append(" ".join(vo["items"][i:i + k])); i += k
+    texts += [vo["stat"], vo.get("cta", CTA_VOICE)]
+    durs, clips, t = [], [], 0.0
+    for k, ((_, d0), text) in enumerate(zip(sl, texts)):
+        w, info = giong(text, DIR / "_nhap" / "giong" / f"kt-{v['id']}" / f"{k:02d}.wav")
+        if info.get("suspect"): print("  ! phát âm", v["id"], k, info["suspect"], "| nghe:", info["heard"])
+        ln = wav_len(w); d = max(d0, ln + 0.9)
+        clips.append((w, t + 0.35)); durs.append(d); t += d
+    return durs, clips
+
+
 def build(v):
     sl = slides(v)
     paths = []
     for i, (img, _) in enumerate(sl, 1):
         p = DIR / f"kt-{v['id']}-{i:02d}.png"; img.save(p); paths.append(p)
-    durs = [d for _, d in sl]
+    durs, clips = voice_frames(v, sl)
     total = sum(durs) + FADE
     music = DIR / "nhac" / f"nhac-{v.get('music', 1)}.wav"
     cmd = [FFMPEG, "-hide_banner", "-loglevel", "error", "-y"]
@@ -138,7 +160,13 @@ def build(v):
         ch.append(f"{last}[v{i}]xfade=transition=fade:duration={FADE}:offset={off:.2f}[x{i}]"); last = f"[x{i}]"
     a = len(paths)
     ch.append(f"[{a}:a]atrim=0:{total:.2f},asetpts=N/SR/TB,loudnorm=I=-14:TP=-1.5:LRA=11,volume={MUSIC_DB}dB,"
-              f"afade=t=in:st=0:d=0.6,afade=t=out:st={total - 1.6:.2f}:d=1.6,aresample=44100[a]")
+              f"afade=t=in:st=0:d=0.6,afade=t=out:st={total - 1.6:.2f}:d=1.6,aresample=44100[{'m' if clips else 'a'}]")
+    for j, (w, st) in enumerate(clips):
+        cmd += ["-i", str(w)]; ms = int(st * 1000)
+        ch.append(f"[{a + 1 + j}:a]aresample=44100,aformat=channel_layouts=stereo,adelay={ms}|{ms}[g{j}]")
+    if clips:
+        ch.append("".join(f"[g{j}]" for j in range(len(clips))) + f"[m]amix=inputs={len(clips) + 1}:normalize=0:duration=longest,"
+                  f"alimiter=limit=0.95,atrim=0:{total:.2f}[a]")
     out = DIR / f"kt-{v['id']}-9x16.mp4"
     cmd += ["-filter_complex", ";".join(ch), "-map", last, "-map", "[a]", "-t", f"{total:.2f}",
             "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
