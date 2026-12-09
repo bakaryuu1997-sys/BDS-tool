@@ -1,0 +1,110 @@
+# Đề xuất giảm quota AI khi tìm nhà cho khách (10/12/2026)
+
+Rà soát: `extension/` (v1.7.1, chưa commit), `tools/` (BDS Tools), `mcp/server.mjs` + `mcp/b2b-match.mjs`, skill `tim-nha-cho-khach`.
+Đơn vị ước lượng: **1 token ≈ 3 ký tự** (JSON lẫn tiếng Nhật/Việt). Số "đo thật" là gọi MCP chỉ đọc trên dữ liệu thật hôm nay và đếm độ dài, không in nội dung.
+
+---
+
+## 1. Kết luận nhanh
+
+- **Extension, web app và Edge Function không gọi AI.** Quota chỉ tốn ở phía Claude/Antigravity: (a) đọc trang ATBB/ITANDI bằng trình duyệt, (b) kết quả MCP quá to, (c) skill dài + model tự viết báo cáo dài.
+- Đường **batch** (`⚡ Quét danh sách` → `score_b2b_batch` → `save_batch_to_proposal`) đã có và rẻ hơn **khoảng 10–30 lần** so với đọc trang bằng trình duyệt. Vấn đề là nó **chưa bắt buộc**, và Playwright đang chạy chế độ tốn nhất.
+- 3 việc rẻ mà lợi nhiều nhất: **(A)** ép dùng batch + Playwright `--snapshot-mode none`, **(B)** cho MCP trả JSON gọn, **(C)** để MCP tự ghi file báo cáo.
+- Việc lớn nhất, tiết kiệm 100% cho ca thường: **(E)** chấm điểm và lưu đề xuất ngay trong BDS Tools, không cần gọi Claude.
+
+## 2. Chỗ tốn quota (có số đo)
+
+| # | Chỗ tốn | Số đo / ước lượng | Ở đâu |
+|---|---|---|---|
+| 1 | **Đọc ATBB/ITANDI bằng Playwright.** Cấu hình hiện tại `@playwright/mcp@latest` không có tuỳ chọn nào, nên **mỗi lần click/gõ/chuyển trang đều trả lại toàn bộ cây trang** (`--snapshot-mode` mặc định là `full`). Trang kết quả ATBB 40 thẻ rất nặng. | Ước lượng **200k–800k token / lượt tìm** (20–40 thao tác × 10–30k token). Chưa đo được vì cần Long đăng nhập. | `~/.claude.json` → `mcpServers.playwright`; skill mục 2 (đường dự phòng) |
+| 2 | `list_properties` mặc định trả 100 căn × ~30 trường | **67.000 ký tự ≈ 22k token** mỗi lần gọi | `server.mjs:119` |
+| 3 | `query_table` mặc định `select *` → kéo cả `source_text` (96/107 căn có, trung bình 2.900 ký tự) | **20 căn = 110.000 ký tự ≈ 37k token**; để mặc định 100 dòng thì ~180k token | `server.mjs:691` |
+| 4 | `list_fb_leads` mặc định 50 người, mỗi người có nội dung gốc tới 3.000 chữ + tin mở đầu + comment | **72.000 ký tự ≈ 24k token** | `server.mjs:418` |
+| 5 | `list_channels` mặc định 30 nhóm × 20 trường | **19.000 ký tự ≈ 6k token** | `server.mjs:243` |
+| 6 | **Mọi tool** trả JSON dạng thụt lề (`JSON.stringify(data, null, 2)`) | Thừa **~25%** (đo: 67k→51k, 19k→14k, 5,7k→4,5k) | `server.mjs:43` (`ok()`) |
+| 7 | `score_b2b_batch` trả: Top 5 đầy đủ ~45 trường/căn + **dự phòng 10 căn đầy đủ** + 15 căn bị loại + bảng markdown (lặp lại Top) + tin gửi khách (lặp lại Top) + tiếng Nhật + `criteria` | Batch 40 thẻ ước lượng **~19.000 ký tự ≈ 6k token**; ~60% là lặp hoặc không cần | `b2b-match.mjs:385-415` |
+| 8 | Model **tự viết** file báo cáo 8 mục (`ket-qua-tim-nha/…md`) và chép lại Top trong chat | **5–8k token đầu ra** / lượt. Token đầu ra đắt nhất (giá gấp ~5 lần token đầu vào). | skill mục 5 |
+| 9 | Soi sơ đồ: skill bảo mở ảnh `plan_url` của 3–5 căn Top | ~1,5k token/ảnh → **5–8k token** / lượt | skill mục 2, `floorplan_check_queue` |
+| 10 | Skill `tim-nha-cho-khach` dài 17,7 KB, nạp nguyên mỗi lần dùng; phần lớn là đường trình duyệt dự phòng | **~6–7k token** / lượt | `.claude/skills/tim-nha-cho-khach/SKILL.md` |
+| 11 | Schema 35 tool của `bds-tools` | **29.450 ký tự ≈ 10k token mỗi lượt hỏi** trên Antigravity / app không hoãn tool. Claude Code đã hoãn tool nên ảnh hưởng ít. | `server.mjs` toàn bộ |
+| 12 | `get_property` trả cả `source_text` + `card_text` | ~1–7k token / căn | `server.mjs:132` |
+
+**Tổng một lượt tìm cho 1 khách (ước lượng):**
+
+| Cách làm | Token |
+|---|---|
+| Đọc trang bằng Playwright như hiện tại | **200k–800k+** |
+| Đường batch như hiện tại (skill 7k + score 6k + ảnh sơ đồ 7k + viết báo cáo 6k đầu ra + tool phụ) | **~25–35k** |
+| Batch sau khi làm A + B + C + D + H | **~8–12k** |
+| Chấm điểm trong BDS Tools (E) | **0** cho ca thường |
+
+## 3. Đề xuất, xếp theo mức tiết kiệm
+
+| Ưu tiên | Mục | Tiết kiệm | Công sức | File |
+|---|---|---|---|---|
+| **1** | **A. Ép dùng batch + Playwright gọn** | **90–97% / lượt** (khi Claude đang đọc trang) | Nhỏ | skill, cấu hình MCP |
+| **2** | **B. MCP trả JSON gọn** | 25% mọi tool; 70–90% ở `list_*`, `query_table` | Nhỏ | `server.mjs`, `b2b-match.mjs` |
+| **3** | **C. MCP tự ghi file báo cáo** | 5–8k token **đầu ra** / lượt | Nhỏ | `b2b-match.mjs`, `server.mjs`, skill |
+| 4 | D. `run_id`: lưu không cần gửi lại điều kiện | ít token; **chống lưu nhầm căn** | Nhỏ | `server.mjs` |
+| **5** | **E. Chấm điểm + lưu đề xuất ngay trong BDS Tools** | **100% cho ca thường** | Lớn (bảng mới + giao diện) | `tools/`, `extension/`, Supabase |
+| 6 | F. Tự tìm theo lịch cho khách đang xử lý | 100% + đỡ thao tác | Lớn | `extension/`, `tools/` |
+| 7 | G. Extension: cache theo URL, cắt `source_text` | Nhanh hơn; file batch nhỏ hơn | Nhỏ | `extension/b2b.js`, `background.js` |
+| 8 | H. Skill gọn + soi sơ đồ khi cần | ~10–13k token / lượt | Nhỏ | skill |
+| 9 | I. Bộ tool rút gọn cho Antigravity | ~7k token mỗi lượt hỏi | Nhỏ | `server.mjs` |
+
+### A. Ép dùng batch + Playwright gọn (làm trước)
+1. Thêm `--snapshot-mode none` vào lệnh Playwright MCP (đã kiểm tra: bản 0.0.86 có tuỳ chọn này). Click/gõ không trả cả cây trang nữa; khi cần xem thì gọi `browser_snapshot` 1 lần.
+2. Skill: trên ATBB/ITANDI **cấm đọc danh sách bằng snapshot/get_page_text**. Thứ tự: (1) có batch < 2 giờ → `score_b2b_batch`; (2) chưa có → Claude chỉ lọc trên trang rồi bấm nút `⚡ Quét danh sách` bằng `browser_evaluate` (trả về vài chữ), đợi file, rồi `score_b2b_batch`; (3) chỉ REINS / いい生活 / at home / Leopalace mới đọc trang, và dùng `browser_evaluate` trả JSON gọn (≤ 40 căn × ~150 ký tự) thay vì snapshot.
+3. ⚠ Nút ⚡ chỉ có trong Chrome **đã cài extension BDS**. Chrome riêng của Playwright hiện chưa chắc có. Hai cách: cài extension vào profile của Playwright, hoặc chạy Playwright với `--extension` để điều khiển Chrome thật của Long (cần cài "Playwright Extension"). **Long chọn cách nào?**
+
+### B. MCP trả JSON gọn
+- `ok()` bỏ thụt lề → −25% mọi tool.
+- `list_properties`: mặc định `limit` 20, thêm `fields` (mặc định ~12 trường: id, title, station, walk_min, layout, size_m2, rent, kanri, available, stale, ad_allowed, foreigner_ok).
+- `query_table`: mặc định `limit` 20; `select *` trên `properties` thì tự bỏ `source_text`, `card_text` (trừ khi xin rõ).
+- `get_property`: thêm `include_source_text` (mặc định false).
+- `list_fb_leads`: `content` cắt 300 chữ, thêm `full: true` khi cần; mặc định `limit` 20.
+- `list_channels`: mặc định `limit` 15, bỏ các trường ít dùng (`members`, `posts_per_day`, `pinned`, `share_blocked`…) trừ khi `full: true`.
+- `score_b2b_batch` thêm `detail: "brief" | "full"` (mặc định brief): Top 5 mỗi căn ~12 trường + `initial_cost` (tổng), dự phòng chỉ 1 dòng/căn, bị loại chỉ **đếm theo lý do**, bỏ `report_markdown` và `criteria` lặp lại. Từ ~19k → **~5k ký tự**.
+- `save_client`, `save_channel`, `update_fb_lead`, `mutate_table`: trả `{id, đã đổi trường nào}` thay vì cả dòng.
+
+### C. MCP tự ghi file báo cáo
+`score_b2b_batch` thêm `save_report: true` (+ `client_label`): tool tự ghi `ket-qua-tim-nha/YYYY-MM-DD-<khách>.md` gồm Top (AD nội bộ), chi phí đầu vào từng khoản, dự phòng/đã loại, tin tiếng Nhật hỏi 管理会社, bản gửi khách (không AD). Dữ liệu này **đã tính sẵn** trong `scoreAndRankBatch`. Model chỉ trả đường dẫn file + bảng Top 5 gọn + link từng căn (vẫn đúng quy tắc "luôn gửi link trong chat").
+
+### D. `run_id` cho `save_batch_to_proposal`
+Hiện `save_batch_to_proposal` chấm điểm lại từ đầu. Nếu lần lưu gửi điều kiện khác lần chấm, thứ tự đổi → **`indices` [1,2,3] có thể trỏ nhầm căn**. Đề xuất: `score_b2b_batch` trả `run_id` (giữ trong bộ nhớ MCP 2 giờ), lưu chỉ cần `{run_id, indices}`.
+
+### E. Chấm điểm + lưu đề xuất ngay trong BDS Tools (0 token)
+- Phần chấm điểm trong `b2b-match.mjs` là JS thuần (chỉ phần đọc file dùng `node:fs`) và đã import `tools/content.js` → tách sang `tools/b2b-match.js` dùng chung cho MCP và web app.
+- Extension sau khi quét **đẩy batch lên Supabase** (bảng mới `b2b_batches`, cần migration; batch chỉ có dữ liệu căn, không có thông tin cá nhân khách), vẫn giữ file Downloads làm dự phòng.
+- Tab Khách: nút **"Chấm điểm batch mới nhất"** → hiện Top (AD nội bộ, đầu vào từng khoản, đi làm, cảnh báo) → tick căn → **"Lưu vào đề xuất"** (cùng logic `save_batch_to_proposal`: chống trùng `source_url`, `confirmed_at = null`, không bật web).
+- Claude chỉ cần cho ca khó (soi sơ đồ, khách nhiều điều kiện chữ, so nhiều trang).
+
+### F. Tự tìm theo lịch
+- Mỗi khách đang xử lý lưu 1–3 **link tìm ITANDI đã lọc** (ITANDI giữ bộ lọc trong URL). Extension mở tab nền buổi sáng (nhịp chậm, đúng quy tắc), quét với 広告費あり, đẩy batch lên; app chấm và báo "Khách X: 3 căn mới hợp".
+- ATBB không giữ bộ lọc trong link → vẫn để Long lọc rồi bấm ⚡.
+- Gặp trang đăng nhập / CAPTCHA → dừng, ghi trạng thái, không thử lại.
+
+### G. Extension: nhanh hơn
+- Cache chi tiết ITANDI theo URL 12 giờ (`chrome.storage.local`) → quét lại không mở lại tab đã đọc.
+- `parseB2bPage` giữ `source_text` tới 20.000 ký tự/căn trong batch → cắt còn ~3.000 (các dòng extras đã đủ cho cảnh báo sơ đồ).
+- Lọc 外国人不可 ngay lúc quét danh sách (đỡ mở tab chi tiết vô ích).
+- Nên thử: đọc API JSON nội bộ của ITANDI thay vì mở tab (cần kiểm tra trên phiên của Long).
+
+### H. Skill gọn
+- Tách `SKILL.md` còn ~2–3k token (luồng batch + quy tắc), phần đọc trình duyệt từng site chuyển sang `browser-fallback.md`, chỉ đọc khi cần.
+- Soi sơ đồ bằng ảnh **chỉ khi khách quan tâm lối vào / 3点ユニット**; mặc định dùng cờ chữ `floorplan_flags`.
+
+### I. Bộ tool rút gọn cho Antigravity
+Biến môi trường `BDS_TOOLSET=timnha` → chỉ đăng ký ~8 tool tìm nhà (`get_client`, `list_clients`, `save_client`, `list_b2b_batches`, `score_b2b_batch`, `save_batch_to_proposal`, `get_property`, `property_message`). 29k → ~8k ký tự schema.
+
+## 4. Cần Long quyết
+
+1. **Căn không ghi 外国人可/不可** (`foreigner_ok = null`): skill ghi "không ghi gì → bỏ", nhưng `score_b2b_batch` đang **giữ lại** (điểm 6/10 + cảnh báo "cần gọi hỏi"). Giữ (nhiều căn hơn, phải gọi hỏi) hay bỏ (đúng skill)?
+2. Nút ⚡ khi Claude điều khiển: cài extension BDS vào Chrome của Playwright, hay chuyển Playwright sang `--extension` (Chrome thật)?
+3. Làm mục nào trước. Đề xuất: **A + B + C + D** một lượt (nhỏ, ít rủi ro), sau đó **E**.
+
+## 5. Ghi chú phụ (không tốn quota)
+
+- Trang `/p/…` công khai chỉ đọc `note` từ `proposals.items`; AD, SĐT quản lý trong `items` **không lộ ra ngoài** (đã kiểm tra `proposal/index.ts`). Tốt.
+- Web app tải `properties` bằng `select("*")`, kéo cả `source_text` (~300 KB với 107 căn) → mở app chậm hơn chút. Có thể bỏ cột này khi tải danh sách, chỉ lấy khi mở form sửa.
+- `score_b2b_batch` trả sẵn `inquiry_ja` có tên công ty 「株式会社エイティエスティ」 viết cứng. Long kiểm tra lại có đúng tên không.
