@@ -44,10 +44,14 @@ Deno.serve(async (req) => {
   if (b.op === "plan") {
     const enabled = rules ? rules.tour_enabled : true, n = Math.min(Math.max(Number(b.n) || rules?.tour_groups || 4, 1), 10);
     if (!enabled) return json({ ok: true, enabled: false, groups: [] });
-    const { data: ch } = await sb.from("channels").select("id,name,url,category,member_status,joined_as,fb_scanned_at,pinned").eq("user_id", uid).eq("kind", "fb_group").not("url", "is", null);
-    const rentFirst = (g: { category?: string }) => (g.category === "rent" ? 0 : 1); // nhóm nhà (rent) đọc trước
+    const { data: ch } = await sb.from("channels").select("id,name,url,category,country,lang,member_status,joined_as,fb_scanned_at,pinned").eq("user_id", uid).eq("kind", "fb_group").not("url", "is", null);
+    // Thứ tự đọc (10/12: tập trung khách nước ngoài): lâu chưa đọc nhất trước, nhưng nhóm nước ngoài được "cộng" 12 giờ và nhóm nhà 6 giờ
+    // → nhóm nước ngoài / nhóm nhà đến lượt sớm hơn, nhóm Việt vẫn được đọc xoay vòng.
+    const foreign = (g: { category?: string; country?: string | null; lang?: string | null }) => (g.country && g.country !== "vn") || g.category === "intl" || g.lang === "en";
+    const due = (g: { category?: string; country?: string | null; lang?: string | null; fb_scanned_at?: string | null }) =>
+      (g.fb_scanned_at ? Date.parse(g.fb_scanned_at) : 0) - (foreign(g) ? 12 * 3600e3 : 0) - (g.category === "rent" ? 6 * 3600e3 : 0);
     const list = (ch || []).filter(joinedBy)
-      .sort((g1, g2) => rentFirst(g1) - rentFirst(g2) || String(g1.fb_scanned_at || "").localeCompare(String(g2.fb_scanned_at || "")) || Number(!!g2.pinned) - Number(!!g1.pinned))
+      .sort((g1, g2) => due(g1) - due(g2) || Number(!!g2.pinned) - Number(!!g1.pinned))
       .slice(0, n);
     if (list.length) await sb.from("channels").update({ fb_scanned_at: new Date().toISOString() }).in("id", list.map((c) => c.id));
     return json({ ok: true, enabled: true, groups: list.map((c) => ({ id: c.id, name: c.name, url: c.url })) });

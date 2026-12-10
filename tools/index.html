@@ -255,14 +255,8 @@
         <button class="btn btn-primary" type="submit">＋ Thêm nhóm</button>
       </form>
       <div class="ch-bar">
-        <div class="chips" id="ch-filter" role="group" aria-label="Lọc nhóm">
-          <button type="button" data-f="todo" aria-pressed="true">Chưa đăng hôm nay</button>
-          <button type="button" data-f="rent" aria-pressed="false">Nhóm nhà</button>
-          <button type="button" data-f="community" aria-pressed="false">Cộng đồng Việt</button>
-          <button type="button" data-f="intl" aria-pressed="false">Người nước ngoài</button>
-          <button type="button" data-f="notjoined" aria-pressed="false">Chưa vào được</button>
-          <button type="button" data-f="all" aria-pressed="false">Tất cả</button>
-        </div>
+        <div class="chips" id="ch-filter" role="group" aria-label="Lọc theo trạng thái đăng hôm nay"></div>
+        <div class="chips" id="ch-type" role="group" aria-label="Lọc theo loại nhóm"></div>
         <input id="ch-search" type="search" placeholder="Tìm nhóm: Osaka, Saitama…" aria-label="Tìm nhóm">
         <button class="btn btn-primary" type="button" id="ch-next">Đăng nhóm tiếp theo →</button>
         <button class="btn btn-ghost" type="button" id="ch-copy-img" title="Copy ảnh thẻ của căn đang chọn để dán vào bài nhóm">📋 Copy ảnh</button>
@@ -359,6 +353,16 @@
     </div>
 
     <div class="refbox" id="client-cond-summary" hidden></div>
+
+    <div class="refbox" id="client-batch" hidden>
+      <div class="sheet-head"><b>⚡ Chấm batch ATBB / ITANDI cho khách này</b></div>
+      <p class="muted">Trên ATBB / ITANDI: lọc (広告料付き / 広告費あり) → bấm ⚡ Quét. Rồi bấm nút dưới, tool tự chấm theo điều kiện khách (không tốn AI).</p>
+      <div class="row-actions">
+        <button class="btn btn-primary sm" type="button" id="cb-ext">Lấy batch mới nhất từ tiện ích</button>
+        <label class="btn btn-ghost sm">Chọn file batch…<input type="file" id="cb-file" accept=".json,application/json" hidden></label>
+      </div>
+      <div id="cb-out"></div>
+    </div>
 
     <div class="refbox" id="client-matched-box" hidden>
       <div class="sheet-head"><b>Căn đã tìm &amp; phù hợp nhất</b><span class="muted" id="cm-count"></span></div>

@@ -4,6 +4,10 @@
     {
       "source": "/p/:slug",
       "destination": "/p.html"
+    },
+    {
+      "source": "/f",
+      "destination": "/f.html"
     }
   ],
   "headers": [

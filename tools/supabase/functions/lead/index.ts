@@ -1,4 +1,4 @@
-// Edge function "lead": nhận khách từ baryuu.com (form liên hệ, quiz 審査) → thẻ khách trong BDS Tools + email báo.
+// Edge function "lead": nhận khách từ baryuu.com (form liên hệ, quiz 審査) và form điều kiện app.baryuu.com/f (kind "intake") → thẻ khách trong BDS Tools + email báo.
 // Public (không cần đăng nhập) nên tự kiểm tra: origin, đồng ý lưu thông tin, honeypot, giới hạn 5 lần/giờ/IP.
 // Email gửi qua Resend nếu đã đặt secret RESEND_API_KEY trong Supabase → Edge Functions → Secrets.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -9,7 +9,7 @@ const OWNER_ID = "ace7caa6-bd20-47d0-883d-07b92504404a"; // longhomejp124@gmail.
 const OWNER_EMAIL = Deno.env.get("NOTIFY_EMAIL") || "longhomejp124@gmail.com";
 const FROM = Deno.env.get("NOTIFY_FROM") || "BDS Tools <thongbao@baryuu.com>"; // baryuu.com đã xác minh trong Resend (DNS trên Cloudflare)
 const APP_URL = "https://app.baryuu.com";
-const ALLOWED = ["https://baryuu.com", "https://www.baryuu.com", "http://localhost:5500"];
+const ALLOWED = ["https://baryuu.com", "https://www.baryuu.com", "https://app.baryuu.com", "http://localhost:5500", "http://localhost:5531"];
 const MAX_PER_HOUR = 5;
 
 const NEED: Record<string, string> = { rent: "rent", leo: "leo", buy: "buy", stay: "stay", owner: "rent", invest: "buy", sell: "buy" };
@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
   if (str(b.hp)) return json({ ok: true }, 200, origin); // bot điền ô ẩn → giả vờ thành công
   if (b.consent !== true) return json({ ok: false, error: "consent" }, 400, origin);
 
-  const kind = b.kind === "quiz" ? "quiz" : "web_form";
+  const kind = b.kind === "quiz" ? "quiz" : b.kind === "intake" ? "intake" : "web_form";
   const name = str(b.name, 80);
   const contact = str(b.contact, 160);
   if (!contact) return json({ ok: false, error: "contact" }, 400, origin);
@@ -68,8 +68,27 @@ Deno.serve(async (req) => {
   const channelGuess = /zalo/i.test(contact) ? "zalo" : /@/.test(contact) ? "email" : /^[+\d\s()-]{8,}$/.test(contact) ? "phone" : /facebook|m\.me|fb\.com/i.test(contact) ? "facebook" : "other";
   const quiz = b.quiz && typeof b.quiz === "object" ? b.quiz as Record<string, unknown> : null;
   const message = str(b.message, 2000);
+  // Form điều kiện (/f): ghi rõ từng mục vào ghi chú (MCP / skill tìm nhà đọc "Nơi làm: <ga>" từ ghi chú)
+  const ik = b.intake && typeof b.intake === "object" ? b.intake as Record<string, unknown> : null;
+  const yes = (v: unknown) => (v === true ? "có" : "không");
+  const intakeNote = kind === "intake" && ik ? [
+    "📝 Khách tự điền form điều kiện",
+    str(ik.nationality, 60) && `Quốc tịch: ${str(ik.nationality, 60)}`,
+    str(ik.years_in_japan, 40) && `Ở Nhật: ${str(ik.years_in_japan, 40)}`,
+    str(ik.job, 60) && `Công việc: ${str(ik.job, 60)}${str(ik.income_man, 10) ? ` · thu nhập ~${str(ik.income_man, 10)} man/tháng` : ""}`,
+    str(ik.japanese, 40) && `Tiếng Nhật: ${str(ik.japanese, 40)}`,
+    str(ik.work_station, 60) && `Nơi làm: ${str(ik.work_station, 60)}${str(ik.max_commute_min, 5) ? ` (đi làm ≤ ${str(ik.max_commute_min, 5)} phút)` : ""}`,
+    (str(ik.max_walk, 30) || ik.bike_ok === true) && `Đi bộ tới ga: ${str(ik.max_walk, 30) || "?"}${ik.bike_ok === true ? " · đi xe đạp được" : ""}`,
+    str(ik.initial_max_man, 10) && `Tiền vào nhà tối đa: ${str(ik.initial_max_man, 10)} man`,
+    str(ik.stay, 30) && `Ở bao lâu: ${str(ik.stay, 30)}`,
+    str(ik.relation, 40) && `Ở cùng: ${str(ik.relation, 40)}`,
+    str(ik.layout, 30) && `Sơ đồ: ${str(ik.layout, 30)}`,
+    [ik.bath_toilet === true && "bồn tắm–WC riêng", ik.floor2 === true && "tầng 2+", ik.pet === true && "CÓ THÚ CƯNG", ik.smoke === true && "hút thuốc", ik.instrument === true && "nhạc cụ"].filter(Boolean).join(", ") && `Yêu cầu: ${[ik.bath_toilet === true && "bồn tắm–WC riêng", ik.floor2 === true && "tầng 2+", ik.pet === true && "CÓ THÚ CƯNG", ik.smoke === true && "hút thuốc", ik.instrument === true && "nhạc cụ"].filter(Boolean).join(", ")}`,
+    `SĐT Nhật: ${yes(ik.jp_phone)} · Ngân hàng/thẻ: ${yes(ik.bank_card)} · Liên lạc khẩn cấp: ${yes(ik.emergency_contact)}`,
+  ].filter(Boolean).join("\n") : "";
 
   const notesParts = [
+    intakeNote,
     kind === "quiz" && quiz ? `Quiz 審査: ${str(quiz.level, 20)} (${str(quiz.score, 5)} điểm). Trả lời: ${str(quiz.summary, 600)}` : "",
     str(b.notes, 800),
     message ? `Tin nhắn:\n${message}` : "",
@@ -93,7 +112,7 @@ Deno.serve(async (req) => {
     consent_at: new Date().toISOString(),
     referred_by: ref,
     src,
-    next_action: kind === "quiz" ? "Gửi kết quả quiz + căn phù hợp" : "Trả lời khách từ web",
+    next_action: kind === "quiz" ? "Gửi kết quả quiz + căn phù hợp" : kind === "intake" ? "Khách đã điền đủ điều kiện → gửi căn hợp (xem 'Căn phù hợp' trong thẻ khách)" : "Trả lời khách từ web",
     next_action_at: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), // ngày theo giờ Nhật
     notes: notesParts.join("\n\n") || null,
     payload: { ...b, hp: undefined, ip: undefined },
@@ -106,7 +125,7 @@ Deno.serve(async (req) => {
   const key = Deno.env.get("RESEND_API_KEY");
   if (key) {
     const lines: [string, string | null][] = [
-      ["Nguồn", kind === "quiz" ? "Quiz 審査 trên web" : "Form liên hệ trên web"],
+      ["Nguồn", kind === "quiz" ? "Quiz 審査 trên web" : kind === "intake" ? "Form điều kiện (app.baryuu.com/f)" : "Form liên hệ trên web"],
       ["Tên", row.name], ["Liên hệ", contact], ["Nhu cầu", NEED_VI[need]], ["Khu vực", row.area], ["Ngân sách", row.budget],
       ["Ngày vào ở", moveIn], ["Số người", row.people ? String(row.people) : null], ["Visa", row.visa],
       ["Ngôn ngữ", lang.toUpperCase()], ["Giới thiệu bởi", ref], ["Mã nguồn link", src],

@@ -294,8 +294,6 @@ export const PLATFORMS = [
   { key: "threads", name: "Threads", limit: 500, open: (t) => `https://www.threads.net/intent/post?text=${encodeURIComponent(t)}` },
   { key: "x", name: "X (Twitter)", limit: 280, open: (t) => `https://x.com/intent/post?text=${encodeURIComponent(t)}` },
   { key: "tiktok", name: "TikTok", limit: 2200, open: () => "https://www.tiktok.com/tiktokstudio/upload", hint: "TikTok cần video hoặc ảnh (chế độ ảnh). Quay 15–30 giây đi một vòng căn nhà là tốt nhất." },
-  { key: "zalo", name: "Zalo (nhật ký)", limit: 5000, open: () => "https://chat.zalo.me/", hint: "Dán vào Nhật ký Zalo hoặc gửi khách cũ." },
-  { key: "line", name: "LINE", limit: 1000, open: (t) => `https://line.me/R/share?text=${encodeURIComponent(t)}` },
   { key: "reddit", name: "Reddit (English)", limit: 40000, open: (t, x) => `https://www.reddit.com/submit?type=TEXT&title=${encodeURIComponent(x.title || "")}&text=${encodeURIComponent(t)}`, hint: "⚠ Hầu hết subreddit (r/japanlife, r/movingtojapan) CẤM quảng cáo. Chỉ đăng ở nơi cho phép, hoặc dùng để trả lời câu hỏi." },
 ];
 const truncate = (s, n) => (s.length <= n ? s : s.slice(0, n - 1).trimEnd() + "…");
@@ -403,14 +401,16 @@ export function withSrc(t, code) {
 export const chCat = (c) => (c.category === "community" ? "community" : c.category === "intl" ? "intl" : "rent");
 export const CAT_NAME = { rent: "Nhóm nhà", community: "Cộng đồng Việt", intl: "Người nước ngoài" };
 export const perDay = (c) => (c.posts_month ? c.posts_month / 30 : 0);
+// Nhóm người nước ngoài (Long tập trung khách nước ngoài từ 10/12): quốc gia khác VN, loại "Người nước ngoài" hoặc đăng tiếng Anh
+export const isForeignCh = (c) => (!!c.country && c.country !== "vn") || chCat(c) === "intl" || c.lang === "en";
 export function chScore(c) {
-  if (!c.members && !c.posts_month) return 0;
+  if (!c.members && !c.posts_month) return isForeignCh(c) ? 20 : 0;
   const act = Math.min(perDay(c), 120) / 120;
   const size = c.members ? Math.max(0, Math.min(Math.log10(c.members) - 3, 2.7)) / 2.7 : 0;
-  return Math.round(100 * (0.5 * act + 0.5 * size) * ({ rent: 1, intl: 0.85, community: 0.75 }[chCat(c)]) * (c.rules_limit_ads ? 0.6 : 1));
+  return Math.min(100, Math.round(100 * (0.5 * act + 0.5 * size) * ({ rent: 1, intl: 0.85, community: 0.75 }[chCat(c)]) * (c.rules_limit_ads ? 0.6 : 1) * (isForeignCh(c) ? 1.25 : 1)));
 }
 export const easyPost = (c) => chCat(c) === "rent" && perDay(c) >= 15 && !c.rules_limit_ads;
-export const rankChannels = (list) => list.slice().sort((a, b) => (b.pinned === true) - (a.pinned === true) || chScore(b) - chScore(a) || (a.sort || 0) - (b.sort || 0));
+export const rankChannels = (list) => list.slice().sort((a, b) => (b.pinned === true) - (a.pinned === true) || Math.min(100, chScore(b)) - Math.min(100, chScore(a)) || isForeignCh(b) - isForeignCh(a) || (a.sort || 0) - (b.sort || 0));
 export const DAILY_GROUP_LIMIT = 15; // quá nhiều nhóm/ngày dễ bị Facebook tạm khoá đăng bài
 
 /* ═════════ Quốc gia của nhóm ═════════ */

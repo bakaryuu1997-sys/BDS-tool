@@ -48,6 +48,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "atbb-watch-detail") { watchAtbbDetail(sender.tab?.id).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "b2b-batch-itandi") { batchItandiScan(m.items || [], sender.tab?.id).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "b2b-batch-stop") { batchStopRequested = true; reply({ ok: true }); }
+  if (m?.type === "get-last-batch") { chrome.storage.local.get("lastB2bBatchData").then((s) => reply(s.lastB2bBatchData || null)).catch(() => reply(null)); return true; }
   if (m?.type === "b2b-batch-save") { saveB2bBatch(m.batch).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "itandi-watch-now") { runItandiWatch(true).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "who" && (m.who === "me" || m.who === "page")) chrome.storage.local.set({ fbWho: m.who, fbWhoAt: Date.now() });
@@ -371,7 +372,9 @@ async function saveB2bBatch(batch) {
       else resolve(id);
     });
   });
-  await chrome.storage.local.set({ lastB2bBatch: { filename, site: batch.site, count: batch.count, scanned_at: batch.scanned_at } });
+  // Giữ bản batch mới nhất để BDS Tools (thẻ khách → ⚡ Chấm batch) lấy thẳng, không phải chọn file. Cắt text gốc còn 3.000 chữ cho nhẹ.
+  const slim = { ...batch, items: batch.items.map((it) => ({ ...it, prop: { ...it.prop, source_text: String(it.prop?.source_text || "").slice(0, 3000) || undefined } })) };
+  await chrome.storage.local.set({ lastB2bBatch: { filename, site: batch.site, count: batch.count, scanned_at: batch.scanned_at }, lastB2bBatchData: slim });
   chrome.notifications.create("bds-batch-" + Date.now(), {
     type: "basic", iconUrl: "icon.png", priority: 1,
     title: `⚡ Đã gom ${batch.count} căn (${String(batch.site || "").toUpperCase()})`,

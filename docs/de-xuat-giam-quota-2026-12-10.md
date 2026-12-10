@@ -181,3 +181,15 @@ Long chốt: căn không ghi 外国人 → **giữ** (ghi "cần hỏi"); nút �
 | 4 | **Ưu tiên nhóm nước ngoài** trong danh sách nhóm "nên đăng hôm nay" (điểm cộng cho `intl` / tiếng Anh) | Khớp hướng tập trung khách nước ngoài | Nhỏ |
 | 5 | **Hàng đợi gọi 管理会社 buổi sáng**: gom căn tốt sắp quá 7 ngày + căn của khách đang xử lý, kèm SĐT + câu hỏi tiếng Nhật | Căn tốt luôn "đăng được" | Vừa |
 | 6 | Tiện ích tự đọc **nhóm nước ngoài** trước (theo `country ≠ vn`) trong lượt tự đọc nhóm | Thêm khách nước ngoài không tốn token | Nhỏ |
+
+---
+
+## 9. Đã làm 10/12 (lượt 3) — đã deploy
+
+- **Tab Đăng gọn:** bỏ LINE, Zalo; ô chữ thấp (bấm vào mới mở rộng), gợi ý thành ⓘ; khung mỗi nền tảng 285 → 181px; danh sách nhóm sát hơn.
+- **Lọc nhóm 2 hàng, có số đếm:** Trạng thái hôm nay (Chưa đăng · ✓ Đã đăng · Chưa vào nhóm · Tất cả) × Loại (Mọi loại · 🌏 Nước ngoài · Nhóm nhà Việt · Cộng đồng Việt). Hàng quốc gia chỉ hiện khi chọn "Nước ngoài".
+- **Ưu tiên nhóm nước ngoài:** điểm nhóm ×1,25 cho nhóm nước ngoài; tiện ích tự đọc nhóm nước ngoài sớm hơn 12 giờ, nhóm nhà sớm hơn 6 giờ (nhóm Việt vẫn xoay vòng). `fb-ingest` bản 11.
+- **"Nên đăng hôm nay" → nút "Đăng ngay":** mở tab Đăng với căn đó, hiện sẵn nhóm nước ngoài (bài tiếng Anh tự tạo).
+- **Form điều kiện cho khách:** `app.baryuu.com/f?lang=vi|en|ja` — 7 nhóm câu hỏi (quốc tịch, visa, công việc, tiếng Nhật, ga làm, đi bộ 20–30 phút / xe đạp, ngân sách, tiền vào nhà, ngày vào, ở bao lâu, số người, sơ đồ, thú cưng, SĐT / ngân hàng / liên lạc khẩn cấp). Gửi → tạo thẻ khách "Mới" trong BDS Tools + email báo (hàm `lead` bản 12, giới hạn 5 lần/giờ, chống bot, phải tick đồng ý). Link đã thêm vào 3 tin chào khách.
+- **Chấm batch ngay trong thẻ khách:** "⚡ Chấm batch ATBB / ITANDI" → lấy batch mới nhất từ tiện ích (bản 1.7.2) hoặc chọn file → chấm theo điều kiện khách → tick căn → "Lưu vào trang đề xuất". 0 token AI. Phần chấm điểm dùng chung với MCP (`tools/b2b-score.js`).
+- **Nhóm Facebook:** đọc 186/188 nhóm đã vào. Thêm lại 21 nhóm nhà / người nước ngoài đã vào (27 nhóm "Quốc tế" đã bị xoá khỏi tool trước đó); tìm thêm 32 nhóm mới (25 nhóm nước ngoài chưa vào + 6 nhóm cộng đồng nước, 1 nhóm nhà Nagoya). Tổng 203 nhóm, 78 nhóm nước ngoài (47 đã vào, 31 chờ xin vào). 26 nhóm không liên quan nhà (baito, IT, đồ gaming, gạo…) không thêm.

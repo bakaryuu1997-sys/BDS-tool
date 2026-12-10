@@ -9,6 +9,10 @@
     if (e.source !== window || e.origin !== location.origin || !e.data?.bdsApp) return;
     if (e.data.bdsApp === "ping") hello();
     if (e.data.bdsApp === "check-groups") chrome.runtime.sendMessage({ type: "check-groups" }).catch(() => {});
+    if (e.data.bdsApp === "last-batch") {
+      chrome.runtime.sendMessage({ type: "get-last-batch" }).then((data) => window.postMessage({ bdsExt: "last-batch-res", reqId: e.data.reqId, data }, location.origin))
+        .catch(() => window.postMessage({ bdsExt: "last-batch-res", reqId: e.data.reqId, data: null }, location.origin));
+    }
     if (e.data.bdsApp === "fetch-b2b" && e.data.url) {
       chrome.runtime.sendMessage({ type: "fetch-b2b", url: e.data.url }).then((res) => {
         window.postMessage({ bdsExt: "fetch-b2b-res", reqId: e.data.reqId, data: res }, location.origin);

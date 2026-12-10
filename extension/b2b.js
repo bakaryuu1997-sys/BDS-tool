@@ -513,7 +513,7 @@
       setDockStatus(`Đang lưu ${finalItems.length} căn vào Downloads/bds-scans…`);
       const saveRes = await chrome.runtime.sendMessage({ type: "b2b-batch-save", batch });
       if (!saveRes?.ok) throw new Error(saveRes?.error || "Không lưu được file");
-      setDockStatus(`✓ Xong ${finalItems.length} căn → ${saveRes.filename}. Báo Claude/Antigravity chấm điểm!`);
+      setDockStatus(`✓ Xong ${finalItems.length} căn → ${saveRes.filename}. Mở BDS Tools → thẻ khách → ⚡ Chấm batch (hoặc báo Claude chấm).`);
     } catch (e) {
       setDockStatus("✕ " + (e.message || e));
     } finally {

@@ -188,10 +188,11 @@ function renderPicks() {
   const needCheck = state.properties.filter((p) => p.available && p.ad_allowed && isStale(p) && dealScore(p).tier).length;
   box.hidden = !top.length && !needCheck;
   box.innerHTML = `<h3>Nên đăng hôm nay <span class="muted">(AD cao · đầu vào thấp · đăng được)</span></h3>
-    <ol>${top.map(({ p, d }) => `<li><button type="button" class="link-btn" data-pick="${p.id}">${d.tier === "hot" ? "🔥 " : d.tier === "good" ? "⭐ " : ""}${esc(p.title)}</button>
+    <ol>${top.map(({ p, d }) => `<li><button type="button" class="btn btn-primary sm" data-postnow="${p.id}" title="Mở tab Đăng với căn này, có sẵn bài tiếng Việt + tiếng Anh cho nhóm nước ngoài">Đăng ngay</button> <button type="button" class="link-btn" data-pick="${p.id}">${d.tier === "hot" ? "🔥 " : d.tier === "good" ? "⭐ " : ""}${esc(p.title)}</button>
       <span class="muted">AD ${Math.round((+p.ad_months || 0) * 100)}% · đầu vào ≈ ${esc(man(d.initial))}${p.zero_initial ? " (0円)" : ""}</span></li>`).join("")}</ol>
     ${needCheck ? `<p class="muted">${needCheck} căn tốt khác cần gọi 管理会社 xác nhận còn trống rồi mới đăng (bấm lọc "⚠ Cần xác nhận lại").</p>` : ""}`;
   box.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => openProp(b.dataset.pick)));
+  box.querySelectorAll("[data-postnow]").forEach((b) => b.addEventListener("click", () => { state.goTab?.("posts"); state.postProp?.(b.dataset.postnow); }));
 }
 
 /* ─── Form căn ─── */

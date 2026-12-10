@@ -15772,8 +15772,6 @@ var PLATFORMS = [
   { key: "threads", name: "Threads", limit: 500, open: (t) => `https://www.threads.net/intent/post?text=${encodeURIComponent(t)}` },
   { key: "x", name: "X (Twitter)", limit: 280, open: (t) => `https://x.com/intent/post?text=${encodeURIComponent(t)}` },
   { key: "tiktok", name: "TikTok", limit: 2200, open: () => "https://www.tiktok.com/tiktokstudio/upload", hint: "TikTok c\u1EA7n video ho\u1EB7c \u1EA3nh (ch\u1EBF \u0111\u1ED9 \u1EA3nh). Quay 15\u201330 gi\xE2y \u0111i m\u1ED9t v\xF2ng c\u0103n nh\xE0 l\xE0 t\u1ED1t nh\u1EA5t." },
-  { key: "zalo", name: "Zalo (nh\u1EADt k\xFD)", limit: 5e3, open: () => "https://chat.zalo.me/", hint: "D\xE1n v\xE0o Nh\u1EADt k\xFD Zalo ho\u1EB7c g\u1EEDi kh\xE1ch c\u0169." },
-  { key: "line", name: "LINE", limit: 1e3, open: (t) => `https://line.me/R/share?text=${encodeURIComponent(t)}` },
   { key: "reddit", name: "Reddit (English)", limit: 4e4, open: (t, x) => `https://www.reddit.com/submit?type=TEXT&title=${encodeURIComponent(x.title || "")}&text=${encodeURIComponent(t)}`, hint: "\u26A0 H\u1EA7u h\u1EBFt subreddit (r/japanlife, r/movingtojapan) C\u1EA4M qu\u1EA3ng c\xE1o. Ch\u1EC9 \u0111\u0103ng \u1EDF n\u01A1i cho ph\xE9p, ho\u1EB7c d\xF9ng \u0111\u1EC3 tr\u1EA3 l\u1EDDi c\xE2u h\u1ECFi." }
 ];
 var truncate = (s, n) => s.length <= n ? s : s.slice(0, n - 1).trimEnd() + "\u2026";
@@ -15958,14 +15956,15 @@ function withSrc(t, code) {
 var chCat = (c) => c.category === "community" ? "community" : c.category === "intl" ? "intl" : "rent";
 var CAT_NAME = { rent: "Nh\xF3m nh\xE0", community: "C\u1ED9ng \u0111\u1ED3ng Vi\u1EC7t", intl: "Ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i" };
 var perDay = (c) => c.posts_month ? c.posts_month / 30 : 0;
+var isForeignCh = (c) => !!c.country && c.country !== "vn" || chCat(c) === "intl" || c.lang === "en";
 function chScore(c) {
-  if (!c.members && !c.posts_month) return 0;
+  if (!c.members && !c.posts_month) return isForeignCh(c) ? 20 : 0;
   const act = Math.min(perDay(c), 120) / 120;
   const size = c.members ? Math.max(0, Math.min(Math.log10(c.members) - 3, 2.7)) / 2.7 : 0;
-  return Math.round(100 * (0.5 * act + 0.5 * size) * { rent: 1, intl: 0.85, community: 0.75 }[chCat(c)] * (c.rules_limit_ads ? 0.6 : 1));
+  return Math.min(100, Math.round(100 * (0.5 * act + 0.5 * size) * { rent: 1, intl: 0.85, community: 0.75 }[chCat(c)] * (c.rules_limit_ads ? 0.6 : 1) * (isForeignCh(c) ? 1.25 : 1)));
 }
 var easyPost = (c) => chCat(c) === "rent" && perDay(c) >= 15 && !c.rules_limit_ads;
-var rankChannels = (list) => list.slice().sort((a, b) => (b.pinned === true) - (a.pinned === true) || chScore(b) - chScore(a) || (a.sort || 0) - (b.sort || 0));
+var rankChannels = (list) => list.slice().sort((a, b) => (b.pinned === true) - (a.pinned === true) || Math.min(100, chScore(b)) - Math.min(100, chScore(a)) || isForeignCh(b) - isForeignCh(a) || (a.sort || 0) - (b.sort || 0));
 var DAILY_GROUP_LIMIT = 15;
 var COUNTRIES = [
   ["vn", "Vi\u1EC7t Nam"],
@@ -16984,58 +16983,8 @@ function cropPlanBuffer(buf, contentType) {
 import { readdirSync, readFileSync as readFileSync2, statSync, existsSync as existsSync2 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
 import { join as join2, basename } from "node:path";
-var defaultScanDirs = () => [
-  join2(homedir2(), "Downloads", "bds-scans"),
-  join2(homedir2(), "Downloads")
-];
-function listBatchFiles(dirs = defaultScanDirs(), limit = 15) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const dir of dirs) {
-    if (!dir || !existsSync2(dir)) continue;
-    let names = [];
-    try {
-      names = readdirSync(dir);
-    } catch {
-      continue;
-    }
-    for (const name of names) {
-      if (!/^bds-batch-.*\.json$/i.test(name)) continue;
-      const full = join2(dir, name);
-      if (seen.has(full)) continue;
-      seen.add(full);
-      try {
-        const st = statSync(full);
-        const raw = JSON.parse(readFileSync2(full, "utf8"));
-        out.push({
-          file: full,
-          name: basename(full),
-          site: raw.site || "unknown",
-          scanned_at: raw.scanned_at || st.mtime.toISOString(),
-          scan_mode: raw.scan_mode || "unknown",
-          total_cards_on_page: raw.total_cards_on_page ?? raw.items?.length ?? 0,
-          count: raw.count ?? raw.items?.length ?? 0,
-          ad_count: (raw.items || []).filter((it) => (+it?.prop?.ad_months || 0) > 0 || (+it?.meta?.ad_yen || 0) > 0).length,
-          page_url: raw.page_url || "",
-          mtimeMs: st.mtimeMs
-        });
-      } catch {
-      }
-    }
-  }
-  return out.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, limit).map(({ mtimeMs, ...rest }) => rest);
-}
-function loadBatch(batchFile, dirs = defaultScanDirs()) {
-  if (batchFile) {
-    if (!existsSync2(batchFile)) throw new Error(`Kh\xF4ng th\u1EA5y file batch: ${batchFile}`);
-    return { file: batchFile, data: JSON.parse(readFileSync2(batchFile, "utf8")) };
-  }
-  const list = listBatchFiles(dirs, 1);
-  if (!list.length) {
-    throw new Error("Ch\u01B0a th\u1EA5y file bds-batch-*.json n\xE0o trong Downloads/bds-scans. H\xE3y m\u1EDF ATBB ho\u1EB7c ITANDI BB tr\xEAn Chrome r\u1ED3i b\u1EA5m n\xFAt '\u26A1 Qu\xE9t danh s\xE1ch'.");
-  }
-  return { file: list[0].file, data: JSON.parse(readFileSync2(list[0].file, "utf8")) };
-}
+
+// ../tools/b2b-score.js
 function estimateB2bInitialCost(entry, { petRequired = false } = {}) {
   const p = entry.prop || entry;
   const m = entry.meta || {};
@@ -17488,6 +17437,60 @@ function buildReport(res, { label = "kh\xE1ch", criteria = {}, batch = {}, batch
   for (const c of top.slice(0, 3)) L.push("", `Tin h\u1ECFi \u7BA1\u7406\u4F1A\u793E (#${c.rank}):`, "", "```", inquiryJa(c), "```");
   L.push("", "## 8. B\u1EA3n g\u1EEDi kh\xE1ch (kh\xF4ng c\xF3 AD)", "", res.client_message, "");
   return L.join("\n");
+}
+
+// b2b-match.mjs
+var defaultScanDirs = () => [
+  join2(homedir2(), "Downloads", "bds-scans"),
+  join2(homedir2(), "Downloads")
+];
+function listBatchFiles(dirs = defaultScanDirs(), limit = 15) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const dir of dirs) {
+    if (!dir || !existsSync2(dir)) continue;
+    let names = [];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!/^bds-batch-.*\.json$/i.test(name)) continue;
+      const full = join2(dir, name);
+      if (seen.has(full)) continue;
+      seen.add(full);
+      try {
+        const st = statSync(full);
+        const raw = JSON.parse(readFileSync2(full, "utf8"));
+        out.push({
+          file: full,
+          name: basename(full),
+          site: raw.site || "unknown",
+          scanned_at: raw.scanned_at || st.mtime.toISOString(),
+          scan_mode: raw.scan_mode || "unknown",
+          total_cards_on_page: raw.total_cards_on_page ?? raw.items?.length ?? 0,
+          count: raw.count ?? raw.items?.length ?? 0,
+          ad_count: (raw.items || []).filter((it) => (+it?.prop?.ad_months || 0) > 0 || (+it?.meta?.ad_yen || 0) > 0).length,
+          page_url: raw.page_url || "",
+          mtimeMs: st.mtimeMs
+        });
+      } catch {
+      }
+    }
+  }
+  return out.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, limit).map(({ mtimeMs, ...rest }) => rest);
+}
+function loadBatch(batchFile, dirs = defaultScanDirs()) {
+  if (batchFile) {
+    if (!existsSync2(batchFile)) throw new Error(`Kh\xF4ng th\u1EA5y file batch: ${batchFile}`);
+    return { file: batchFile, data: JSON.parse(readFileSync2(batchFile, "utf8")) };
+  }
+  const list = listBatchFiles(dirs, 1);
+  if (!list.length) {
+    throw new Error("Ch\u01B0a th\u1EA5y file bds-batch-*.json n\xE0o trong Downloads/bds-scans. H\xE3y m\u1EDF ATBB ho\u1EB7c ITANDI BB tr\xEAn Chrome r\u1ED3i b\u1EA5m n\xFAt '\u26A1 Qu\xE9t danh s\xE1ch'.");
+  }
+  return { file: list[0].file, data: JSON.parse(readFileSync2(list[0].file, "utf8")) };
 }
 
 // server.mjs

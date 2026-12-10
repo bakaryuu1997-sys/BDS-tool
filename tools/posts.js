@@ -3,7 +3,7 @@
 // Không dùng API đăng tự động: các nền tảng chặn đăng tự động vào nhóm/trang cá nhân; mở trang đăng + dán là an toàn.
 import { sb, $, $$, esc, today, fmtDate, state, toast, copyText, initialCost } from "./core.js";
 import { drawCard, tplChips, langChips, bindCardPanel, bindPhotoPanel, saveCardPngFrom, copyCardPng, photoUrl, isStale, ageDays, prefOf, monthlyOf, PREF_VI, isLeo } from "./props.js";
-import { placeAlias, PAGE_URL, postableProps, propOptionLabel, PLATFORMS, propText, propTitle, freeText, PL_SRC, SRC_NAME, chSrc, withSrc, chCat, CAT_NAME, groupKey, perDay, chScore, easyPost, rankChannels, DAILY_GROUP_LIMIT, COUNTRIES, COUNTRY_NAME, isJoined } from "./content.js";
+import { isForeignCh, placeAlias, PAGE_URL, postableProps, propOptionLabel, PLATFORMS, propText, propTitle, freeText, PL_SRC, SRC_NAME, chSrc, withSrc, chCat, CAT_NAME, groupKey, perDay, chScore, easyPost, rankChannels, DAILY_GROUP_LIMIT, COUNTRIES, COUNTRY_NAME, isJoined } from "./content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "./templates-post.js";
 export { withSrc };
 
@@ -14,7 +14,7 @@ export function srcLabel(code) {
 }
 const leadsFrom = (code) => (state.clients || []).filter((c) => c.src === code).length;
 /* ═════════ Trạng thái ═════════ */
-let mode = "prop", propId = "", channels = [], logs = [], chFilter = "todo", chQuery = "", chCountry = "all", ideaId = "";
+let mode = "prop", propId = "", channels = [], logs = [], chFilter = "todo", chType = "all", chQuery = "", chCountry = "all", ideaId = "";
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* chế độ riêng tư */ } } };
 let gStyle = ls.get("bds-gstyle") || "std";
 const MEMBER = { pending: "Chờ duyệt vào nhóm", questions: "Cần trả lời câu hỏi để vào nhóm", none: "Chưa tham gia" };
@@ -105,7 +105,7 @@ function renderVerify() {
     ${uk.length ? `<p class="muted">? Không xem được (nhóm bị xoá / đổi link): ${list(uk)}</p>` : ""}
     ${ex.length ? `<p>Nhóm nhà đã vào nhưng chưa có trong danh sách: ${ex.slice(0, 12).map((g, i) => `<button type="button" class="chip-add" data-vadd="${base + i}" title="Thêm vào danh sách nhóm">＋ ${esc(g.name)}</button>`).join(" ")}</p>` : ""}</div>`;
   }).join("");
-  box.querySelectorAll("[data-vshow]").forEach((b) => b.addEventListener("click", () => $('#ch-filter [data-f="notjoined"]')?.click()));
+  box.querySelectorAll("[data-vshow]").forEach((b) => b.addEventListener("click", () => { chFilter = "notjoined"; renderPosts(); }));
   box.querySelectorAll("[data-vadd]").forEach((b) => b.addEventListener("click", async () => {
     const g = extras[+b.dataset.vadd], en = looksEn(g.name);
     b.disabled = true;
@@ -165,7 +165,7 @@ function renderCountries() {
   const n = {}; channels.forEach((c) => { const k = countryOf(c); n[k] = (n[k] || 0) + 1; });
   if (chCountry !== "all" && !n[chCountry]) chCountry = "all";
   $("#ch-country").innerHTML = `<button type="button" data-cc="all" aria-pressed="${chCountry === "all"}">🌏 Mọi quốc gia<span class="n">${channels.length}</span></button>` +
-    COUNTRIES.filter(([k]) => n[k]).map(([k, name]) => `<button type="button" data-cc="${k}" aria-pressed="${chCountry === k}">${esc(name)}<span class="n">${n[k]}</span></button>`).join("");
+    COUNTRIES.filter(([k]) => n[k] && k !== "vn").map(([k, name]) => `<button type="button" data-cc="${k}" aria-pressed="${chCountry === k}">${esc(name)}<span class="n">${n[k]}</span></button>`).join("");
   $$("#ch-country [data-cc]").forEach((b) => b.addEventListener("click", () => { chCountry = b.dataset.cc; renderPosts(); }));
 }
 
@@ -201,13 +201,12 @@ export function renderPosts() {
   $("#platforms").innerHTML = PLATFORMS.map((pl) => {
     const t = withSrc(textFor(pl.key), PL_SRC[pl.key]), done = posted(pl.key);
     return `<li class="pl${done ? " done" : ""}" data-key="${pl.key}">
-      <div class="pl-head"><b>${pl.name}</b><span class="pl-count${t.length > pl.limit ? " over" : ""}">${t.length}/${pl.limit}</span></div>
-      ${pl.hint ? `<p class="pl-hint">${esc(pl.hint)}</p>` : ""}
-      <textarea rows="6" aria-label="Nội dung ${pl.name}">${esc(t)}</textarea>
+      <div class="pl-head"><b>${pl.name}</b>${pl.hint ? `<span class="pl-info" tabindex="0" title="${esc(pl.hint)}" aria-label="${esc(pl.hint)}">ⓘ</span>` : ""}<span class="pl-count${t.length > pl.limit ? " over" : ""}">${t.length}/${pl.limit}</span></div>
+      <textarea rows="3" aria-label="Nội dung ${pl.name}">${esc(t)}</textarea>
       <div class="row-actions">
-        <button class="btn btn-primary sm" type="button" data-go="${pl.key}">Copy &amp; mở ${pl.name.split(" (")[0]}</button>
+        <button class="btn btn-primary sm" type="button" data-go="${pl.key}">Copy &amp; mở</button>
         <button class="btn btn-ghost sm" type="button" data-copy="${pl.key}">Copy</button>
-        <button class="btn btn-ghost sm" type="button" data-done="${pl.key}">${done ? "✓ Đã đăng hôm nay" : "Đánh dấu đã đăng"}</button>
+        <button class="btn btn-ghost sm" type="button" data-done="${pl.key}" title="Đánh dấu đã đăng hôm nay">${done ? "✓ Đã đăng" : "Đã đăng"}</button>
       </div></li>`;
   }).join("");
   $$("#platforms textarea").forEach((ta) => ta.addEventListener("input", () => {
@@ -226,11 +225,22 @@ export function renderPosts() {
   $$("#platforms [data-done]").forEach((b) => b.addEventListener("click", () => markPosted(b.dataset.done)));
 
   // nhóm Facebook / Zalo
-  $$("#ch-filter button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.f === chFilter)));
+  // Lọc nhóm 2 hàng (10/12): Trạng thái hôm nay × Loại nhóm; quốc gia chỉ hiện khi xem nhóm nước ngoài
+  const isDone = (c) => posted(c.kind, c.id);
+  const ST = { todo: ["Chưa đăng hôm nay", (c) => isJoined(c) && !isDone(c)], done: ["✓ Đã đăng hôm nay", isDone], notjoined: ["Chưa vào nhóm", (c) => !isJoined(c)], all: ["Tất cả", () => true] };
+  const TY = { all: ["Mọi loại", () => true], foreign: ["🌏 Nước ngoài", isForeignCh], rent: ["Nhóm nhà Việt", (c) => !isForeignCh(c) && chCat(c) === "rent"], community: ["Cộng đồng Việt", (c) => !isForeignCh(c) && chCat(c) === "community"] };
+  if (!ST[chFilter]) chFilter = "todo";
+  if (!TY[chType]) chType = "all";
+  const inType = channels.filter(TY[chType][1]), inSt = channels.filter(ST[chFilter][1]);
+  $("#ch-filter").innerHTML = Object.entries(ST).map(([k, [t, fn]]) => `<button type="button" data-f="${k}" aria-pressed="${k === chFilter}">${t}<span class="n">${inType.filter(fn).length}</span></button>`).join("");
+  $("#ch-type").innerHTML = Object.entries(TY).map(([k, [t, fn]]) => `<button type="button" data-t="${k}" aria-pressed="${k === chType}">${t}<span class="n">${inSt.filter(fn).length}</span></button>`).join("");
+  $$("#ch-filter [data-f]").forEach((b) => b.addEventListener("click", () => { chFilter = b.dataset.f; renderPosts(); }));
+  $$("#ch-type [data-t]").forEach((b) => b.addEventListener("click", () => { chType = b.dataset.t; if (chType !== "foreign") chCountry = "all"; renderPosts(); }));
+  $("#ch-country").hidden = chType !== "foreign";
   const groupsToday = new Set(logs.filter((l) => l.channel_id && l.created_at.slice(0, 10) === todayKey()).map((l) => l.channel_id)).size;
   renderCountries(); renderGroupStyle();
   const shown = channels.map((c, i) => [c, i]).filter(([c]) =>
-    (chFilter === "all" || (chFilter === "todo" ? isJoined(c) && !posted(c.kind, c.id) : chFilter === "notjoined" ? !isJoined(c) : chFilter === "intl" ? (chCat(c) === "intl" || c.lang === "en") : chCat(c) === chFilter)) &&
+    ST[chFilter][1](c) && TY[chType][1](c) &&
     (chCountry === "all" || countryOf(c) === chCountry) && (!chQuery || norm(c.name + " " + (c.note || "")).includes(norm(chQuery))));
   const cnt = $("#ch-count");
   cnt.textContent = `Hiện ${shown.length}/${channels.length} nhóm · Hôm nay đã đăng ${groupsToday} nhóm` + (groupsToday >= DAILY_GROUP_LIMIT ? ` — đã đủ ${DAILY_GROUP_LIMIT} nhóm, nên nghỉ để tránh bị Facebook chặn đăng bài.` : "");
@@ -300,7 +310,15 @@ async function markPosted(platform, channelId = null) {
 // Chỉ dùng cho chế độ xem thử trên máy (?preview)
 export function setDemoChannels(list) { channels = rankChannels(list); logs = []; renderPosts(); }
 
+// Mở tab Đăng với căn đã chọn (từ hộp "Nên đăng hôm nay" ở tab Nhà): bỏ bộ lọc căn, hiện nhóm người nước ngoài (bài tiếng Anh tự tạo)
+export function postProp(id) {
+  Object.assign(PF, { q: "", pref: "", price: "", init: "", kind: "", ad: "", adok: false, fresh: false, zero: false });
+  mode = "prop"; propId = id; chFilter = "todo"; chType = "foreign"; chCountry = "all";
+  renderPosts();
+  setTimeout(() => $("#pf-prop-box")?.scrollIntoView({ block: "start" }), 50);
+}
 export function initPosts() {
+  state.postProp = postProp;
   initVerify();
   $$("#pf-mode button").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; renderPosts(); }));
   $("#pf-prop").addEventListener("change", (e) => { propId = e.target.value; renderPosts(); });
@@ -354,7 +372,7 @@ export function initPosts() {
     e.target.reset(); toast(`Đã thêm "${name}" và đưa lên đầu danh sách.`); loadPosts();
   });
   $("#open-page").href = PAGE_URL;
-  $$("#ch-filter button").forEach((b) => b.addEventListener("click", () => { chFilter = b.dataset.f; renderPosts(); }));
+
   let st; $("#ch-search").addEventListener("input", (e) => { clearTimeout(st); st = setTimeout(() => { chQuery = e.target.value.trim(); renderPosts(); }, 200); });
   // Mở nhóm kế tiếp chưa đăng hôm nay theo thứ hạng (ưu tiên → điểm cao) + copy sẵn bài
   $("#ch-next").addEventListener("click", async () => {
