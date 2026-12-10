@@ -58,7 +58,7 @@ function openerEn(l) {
   const kind = l.kind || guessKind(l.content);
   const want = [{ rent: "an apartment to rent", buy: "a home to buy", other: "a place" }[kind] || "an apartment to rent",
     l.area && `in ${l.area}`, l.budget && `around ${l.budget}`, l.move_in && `from ${l.move_in}`].filter(Boolean).join(" ");
-  const ask = [!l.area && "preferred area / station", !l.budget && "monthly budget", !l.move_in && "move-in date", !l.people && "number of people", "visa type"].filter(Boolean);
+  const ask = [!l.area && "preferred area / station", !l.budget && "monthly budget", !l.move_in && "move-in date", !l.people && "number of people", "nationality", "visa type", "how long you plan to stay (I handle leases of 1 year or longer)"].filter(Boolean);
   if (l.via === "own") return ["Hi 😊 I'm Long from Japan Home Support. Thanks for your interest in my post!", "Here are the details and the full move-in cost. If it's not the right fit, I can send you a few other options.", `Could you tell me your ${ask.join(", ")}?`, "Feel free to message me anytime 🙏"].join("\n");
   return [
     "Hi 😊 I'm Long from Japan Home Support. I help foreigners find apartments in Japan.",

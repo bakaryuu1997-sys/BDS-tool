@@ -21,7 +21,7 @@ description: Đăng bài vào các nhóm Facebook một cách an toàn. Tự ch�
 ## 1. Chọn nội dung hôm nay
 
 Ưu tiên theo thứ tự:
-1. **Căn nổi bật** từ skill `tim-can-noi-bat` (hoặc `list_properties` available, chọn căn 0円 + nhận người nước ngoài + AD cao + có ảnh). Mỗi ngày 1–3 căn, khác vùng nhau (Tokyo / Kanagawa-Yokohama / Saitama / Chiba / Osaka / Nagoya). Đăng căn vào nhóm cùng vùng (nhóm Osaka → căn Osaka).
+1. **Căn nổi bật** từ skill `tim-can-noi-bat` (hoặc `list_properties({ sort: "best", postable: true, limit: 5 })` — đã xếp AD cao → đầu vào thấp / 0円 → nhận người nước ngoài, chỉ căn đăng được; tab Nhà cũng có hộp "Nên đăng hôm nay"). Mỗi ngày 1–3 căn, khác vùng nhau (Tokyo / Kanagawa-Yokohama / Saitama / Chiba / Osaka / Nagoya). Đăng căn vào nhóm cùng vùng (nhóm Osaka → căn Osaka).
 2. **Bài kiến thức** (`post_texts` với `idea`): chọn theo mùa:
    - tháng 1–3: chi phí ban đầu, căn 0円, giấy tờ 審査 (mùa chuyển nhà, du học sinh mới);
    - tháng 4–6: trả nhà không mất cọc, đọc sơ đồ;

@@ -1,7 +1,7 @@
 // Tab "Nhà": lưu căn, đọc text REINS/ATBB, tạo bài đăng (không dùng AI), ảnh thẻ,
 // ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
 import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv } from "./core.js";
-import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias } from "./content.js";
+import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost } from "./content.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 export { stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing };
 const KIND = { rent: "Thuê", leo: "Nhà Leo (có đồ)", buy: "Bán", stay: "Homestay" };
@@ -110,16 +110,16 @@ async function bulkWeb(publish) {
 }
 
 const isB2bLoginUrl = (u) => /(itandibb\.com|itandi\.co\.jp|athome\.jp|reins\.or\.jp|reins\.jp|es-square\.net)/i.test(String(u || ""));
-const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", sort: "new", feats: new Set() };
+const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", sort: "best", feats: new Set() };
 export const prefOf = (p) => (String(p.address || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/) || [])[1] || "";
 const cityOf = (p) => (String(p.address || "").match(/^(?:東京都|北海道|(?:大阪|京都)府|.{2,3}県)(.+?[市区町村])/) || [])[1] || "";
 export const monthlyOf = (p) => (p.kind === "buy" ? +p.price || 0 : monthlyRent(p));
 export const layOf = (p) => { const l = String(p.layout || "").toUpperCase(); return (parseInt(l, 10) || 1) >= 2 ? "2" : /LDK|DK/.test(l) ? "1dk" : "1k"; };
 export const PREF_VI = { "東京都": "Tokyo", "神奈川県": "Kanagawa", "埼玉県": "Saitama", "千葉県": "Chiba", "大阪府": "Osaka", "愛知県": "Aichi", "福岡県": "Fukuoka",
   "茨城県": "Ibaraki", "兵庫県": "Hyogo", "京都府": "Kyoto", "広島県": "Hiroshima", "群馬県": "Gunma", "栃木県": "Tochigi", "静岡県": "Shizuoka", "北海道": "Hokkaido", "宮城県": "Miyagi" };
-const FEATS = { zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["Nhận người nước ngoài", (p) => p.foreigner_ok],
+const FEATS = { hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], post: ["Đăng được hôm nay", canPost], noad: ["⛔ Cấm đăng", (p) => !p.ad_allowed], zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["Nhận người nước ngoài", (p) => p.foreigner_ok],
   adok: ["広告転載可", (p) => p.ad_allowed], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
-const SORTS = { new: ["Mới cập nhật", (a, b) => String(b.updated_at).localeCompare(String(a.updated_at))], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
+const SORTS = { best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", dealCmp], new: ["Mới cập nhật", (a, b) => String(b.updated_at).localeCompare(String(a.updated_at))], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
   dear: ["Giá cao → thấp", (a, b) => monthlyOf(b) - monthlyOf(a)], near: ["Gần ga nhất", (a, b) => (a.walk_min || 99) - (b.walk_min || 99)],
   ad: ["AD cao nhất", (a, b) => (+b.ad_months || 0) - (+a.ad_months || 0)], big: ["Rộng nhất", (a, b) => (+b.size_m2 || 0) - (+a.size_m2 || 0)] };
 const pass2 = (p) => (!PF2.pref || prefOf(p) === PF2.pref) && (!PF2.city || cityOf(p) === PF2.city)
@@ -150,16 +150,20 @@ function renderProps() {
   const list = state.properties.filter((p) => (propFilter === "all" || p.available) && kindOk(p) && pass2(p) && (!q || hit(p)))
     .sort((SORTS[PF2.sort] || SORTS.new)[1]);
   renderFilters2(list.length);
+  renderPicks();
   $("#prop-empty").hidden = list.length > 0;
   $("#prop-list").innerHTML = list.map((p) => {
     const n = matchesFor(p).length;
     const ad = +p.ad_months || 0; // AD nội bộ: chỉ hiện trong tool, không bao giờ lên web / bài đăng
     const adBadge = p.kind === "buy" ? "" : ad > 0 ? `<span class="badge ad ad-${ad >= 3 ? "hi" : ad >= 2 ? "mid" : "lo"}" title="AD ${ad} tháng (広告料)">AD ${Math.round(ad * 100)}%</span>` : '<span class="badge ad ad-none" title="Chưa biết AD: hỏi 管理会社 / xem trên ATBB, ITANDI">AD ?</span>';
     const ic = p.kind !== "buy" && +p.rent ? initialCost(p).total : 0;
+    const tier = dealScore(p).tier;
+    const tierBadge = tier === "hot" ? '<span class="badge deal-hot" title="AD ≥ 3 tháng + đầu vào thấp / 0円">🔥 Cực tốt</span>' : tier === "good" ? '<span class="badge deal-good" title="AD ≥ 2 tháng hoặc 0円 đầu vào">⭐ Tốt</span>' : "";
+    const noAd = p.kind !== "buy" && !p.ad_allowed ? '<span class="badge no-ad" title="Chưa có 広告転載可: chỉ hiện trong tool, giới thiệu riêng cho khách. Không đăng nhóm / Page / web baryuu.com">⛔ Cấm đăng</span>' : "";
     return `<li class="card pcard${selected.has(p.id) ? " sel" : ""}">${selMode ? `<label class="pcard-check" title="Chọn căn này"><input type="checkbox" data-sel="${p.id}"${selected.has(p.id) ? " checked" : ""} aria-label="Chọn ${esc(p.title)}"></label>` : ""}<button type="button" data-id="${p.id}">
       ${p.photos?.length ? `<img src="${esc(photoUrl(p.thumbs?.[p.photos[0]] || p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
       <span class="pcard-body">
-        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${adBadge}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
+        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${tierBadge}${adBadge}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
         <span class="card-name">${esc(p.title)}</span>
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
         ${p.available && /^⚠/.test(p.check_note || "") ? `<span class="card-next stale">${esc(p.check_note)}</span>` : ""}
@@ -175,6 +179,19 @@ function renderProps() {
   renderSelBar();
   $$("#prop-chips button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === propFilter)));
   $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === propKind)));
+}
+
+// "Nên đăng hôm nay": 5 căn tốt nhất ĐĂNG ĐƯỢC (広告転載可, còn trống, xác nhận ≤ 7 ngày). Căn cấm đăng vẫn ở danh sách bên dưới (chỉ dùng trong tool).
+function renderPicks() {
+  const box = $("#prop-picks"); if (!box) return;
+  const top = state.properties.filter(canPost).sort(dealCmp).slice(0, 5).map((p) => ({ p, d: dealScore(p) }));
+  const needCheck = state.properties.filter((p) => p.available && p.ad_allowed && isStale(p) && dealScore(p).tier).length;
+  box.hidden = !top.length && !needCheck;
+  box.innerHTML = `<h3>Nên đăng hôm nay <span class="muted">(AD cao · đầu vào thấp · đăng được)</span></h3>
+    <ol>${top.map(({ p, d }) => `<li><button type="button" class="link-btn" data-pick="${p.id}">${d.tier === "hot" ? "🔥 " : d.tier === "good" ? "⭐ " : ""}${esc(p.title)}</button>
+      <span class="muted">AD ${Math.round((+p.ad_months || 0) * 100)}% · đầu vào ≈ ${esc(man(d.initial))}${p.zero_initial ? " (0円)" : ""}</span></li>`).join("")}</ol>
+    ${needCheck ? `<p class="muted">${needCheck} căn tốt khác cần gọi 管理会社 xác nhận còn trống rồi mới đăng (bấm lọc "⚠ Cần xác nhận lại").</p>` : ""}`;
+  box.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => openProp(b.dataset.pick)));
 }
 
 /* ─── Form căn ─── */

@@ -144,3 +144,40 @@ Long chốt: căn không ghi 外国人 → **giữ** (ghi "cần hỏi"); nút �
 4. Antigravity chưa có Playwright trong `mcp_config.json`, nên phần A chỉ áp dụng cho Claude Code.
 
 **Chưa kiểm thử:** lưu thật bằng `save_batch_to_proposal({ run_id })` (sẽ ghi vào dữ liệu thật). Mới thử lỗi `run_id` hết hạn; phần lưu dùng chung code cũ.
+
+---
+
+## 7. Đã làm 10/12 (lượt 2): khách ngắn hạn, căn tốt nhất, tin mẫu, nhóm nước ngoài
+
+**Bỏ khách thuê ngắn hạn (< 1 năm)** — `tools/leadrules.js` (`isShortTerm`):
+- Bắt thêm: "ngắn hạn", "ở / thuê 3–11 tháng", "vài tháng chuyển công trình", "tạm thời", "short stay", "#3months", "for / at least 2 months", "from mid January to mid March" (< 12 tháng), "từ tháng 1 đến tháng 3", "one semester", 短期, 1年未満, "◯ヶ月だけ".
+- Không bỏ nhầm: "2 tháng nữa vào ở", "đến Tokyo trong vài tháng", "move in from January to March, 2 year contract", "vay tạm thời" (mua nhà).
+- 67/67 ca test đúng (14 ca mới lấy từ khách thật đã lọt). Chạy trên 147 khách đã lưu: 7 khách ngắn hạn, 2 khách đang "Mới" đã chuyển sang "Không hợp" (ghi chú lý do).
+- MCP `save_fb_leads` dùng luật mới ngay. **Tiện ích (fb-ingest trên Supabase) cần deploy** mới có hiệu lực — lần deploy bị chặn quyền, chờ Long cho phép.
+
+**Tab Nhà: căn tốt nhất lên đầu** — `tools/content.js` (`dealScore`, `dealCmp`, `canPost`), `tools/props.js`:
+- Sắp xếp mặc định "⭐ Tốt nhất": AD (tối đa 5 tháng × 12 điểm) + đầu vào (0円 = 30, ≤ 2 tháng tiền nhà = 22…) + nhận người nước ngoài + có ảnh + mới xác nhận; bằng điểm → AD cao → đầu vào thấp.
+- Nhãn: 🔥 Cực tốt (AD ≥ 3 tháng + 0円 / đầu vào ≤ 3 tháng), ⭐ Tốt, **⛔ Cấm đăng** (chưa có 広告転載可: chỉ hiện trong tool, không đăng nhóm / Page / web).
+- Hộp **"Nên đăng hôm nay"**: 5 căn tốt nhất đăng được + số căn tốt cần gọi xác nhận.
+- Nút lọc mới: 🔥 Cực tốt · Đăng được hôm nay · ⛔ Cấm đăng.
+- MCP `list_properties({ sort: "best", postable: true })` cho skill đăng bài; skill `tim-can-noi-bat` lưu cả căn rất tốt nhưng 広告不可 (`ad_allowed: false`).
+
+**Tin mẫu** (đã cập nhật trong BDS Tools + mặc định trong `tools/app.js`):
+- "Chào khách mới (hỏi đủ điều kiện)" (Việt), "Welcome — full conditions" (Anh), 「ご希望条件のヒアリング（外国籍のお客様）」 (Nhật): quốc tịch, visa + hạn, công việc / thu nhập, trình độ tiếng Nhật, ga làm & thời gian đi, **đi bộ 20–30 phút / xe đạp có được không**, ngân sách + tiền vào nhà, ngày vào & ở bao lâu, số người, sơ đồ, thú cưng / hút thuốc, SĐT Nhật / tài khoản / thẻ / liên lạc khẩn cấp.
+- "Khách cần thuê ngắn hạn (< 1 năm)" (Việt / Anh): từ chối lịch sự, gợi ý マンスリー.
+- Tin mở đầu tiếng Anh cho khách Facebook hỏi thêm quốc tịch + thời gian ở.
+
+**Nhóm Facebook người nước ngoài:**
+- Hiện có 49 nhóm nước ngoài (6 nhóm chưa vào). Thêm mã quốc gia: Trung Quốc, Đài Loan, Hàn Quốc, Mông Cổ, Uzbekistan, Pakistan, Campuchia, Brazil.
+- **Chưa thêm được nhóm mới**: tìm web không ra link nhóm; Chrome của Playwright chưa đăng nhập Facebook; Chrome thật chưa cài "Playwright Extension". Cài xong, lượt sau tìm theo từ khoá: `apartment Japan foreigners`, `Tokyo housing expats`, `Saitama / Yokohama / Chiba / Osaka / Nagoya / Fukuoka apartment rent`, `Nepali / Myanmar / Indonesian / Sri Lankan / Bangladeshi / Filipino / Mongolian / Uzbek in Japan`, `外国人 賃貸 グループ` → lưu `member_status: none`, Long tự xin vào 3–5 nhóm/ngày.
+
+## 8. Đề xuất tiếp (giảm thao tác)
+
+| # | Đề xuất | Lợi | Công sức |
+|---|---|---|---|
+| 1 | **Form điều kiện cho khách** (link `app.baryuu.com/f/…` gửi kèm tin chào): khách tự điền 12 mục → tự tạo khách trong BDS Tools → tự chấm căn hợp | Bỏ 3–5 lượt nhắn qua lại mỗi khách; dữ liệu khách nằm trong tool | Vừa |
+| 2 | **Chấm điểm + lưu đề xuất ngay trong BDS Tools** (mục E ở trên) | Tìm nhà ca thường không cần Claude | Lớn |
+| 3 | Hộp "Nên đăng hôm nay" → **1 chạm sang tab Đăng** (chọn sẵn căn, bản tiếng Anh cho nhóm nước ngoài, ảnh thẻ ivory) | Đăng bài hằng ngày còn 2–3 thao tác | Nhỏ |
+| 4 | **Ưu tiên nhóm nước ngoài** trong danh sách nhóm "nên đăng hôm nay" (điểm cộng cho `intl` / tiếng Anh) | Khớp hướng tập trung khách nước ngoài | Nhỏ |
+| 5 | **Hàng đợi gọi 管理会社 buổi sáng**: gom căn tốt sắp quá 7 ngày + căn của khách đang xử lý, kèm SĐT + câu hỏi tiếng Nhật | Căn tốt luôn "đăng được" | Vừa |
+| 6 | Tiện ích tự đọc **nhóm nước ngoài** trước (theo `country ≠ vn`) trong lượt tự đọc nhóm | Thêm khách nước ngoài không tốn token | Nhỏ |

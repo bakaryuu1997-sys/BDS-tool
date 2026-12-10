@@ -5,7 +5,7 @@ const cases = [
   // [nguồn, nội dung, bài gốc (nếu comment), mong đợi giữ?, loại mong đợi]
   ["post", "Mình tìm ký túc xá đi tàu đến ga takaido càng gần càng tốt", "", false],
   ["post", "Mình cần tìm phòng 1 người ở Kawasaki, Kanagawa. Mình dự định vào ở khoảng 15.12. - Phòng ở gần ga Kawasaki", "", true, "rent"],
-  ["post", "Hello!! I'm looking for accommodation IN TOKYO room or apartment from Mid January 2027 to mid March 2027 near Hosei University", "", true, "rent"],
+  ["post", "Hello!! I'm looking for accommodation IN TOKYO room or apartment from Mid January 2027 to mid March 2027 near Hosei University", "", false], // 10/12: 2 tháng = ngắn hạn
   ["post", "Hello! We are looking for an apartment for two adults and our cat, and we are expecting a baby.", "", true, "rent"],
   ["post", "Cần homestay 2 tuần ở Osaka từ 20/12, 2 người", "", false],
   ["post", "can tim phong o ghep khu saitama gan ga warabi tam 3 man", "", false],
@@ -49,6 +49,22 @@ const cases = [
   ["post", "Cần tìm căn 1LDK hoặc 2LDK khu Toda cho 2 vợ chồng", "", true, "rent"],
   ["post", "Tìm phòng 1R hoặc 1K gần ga Omiya tầm 5 man đổ lại, không ở ghép", "", true, "rent"],
   ["post", "Hi, looking for an apartment in Saitama near Tokorozawa station, budget 90,000 yen", "", true, "rent"],
+  // Bổ sung 10/12: Long chỉ làm hợp đồng từ 1 năm → bỏ khách ngắn hạn (các câu thật đã lọt trước đây)
+  ["post", "#shortstay #3months #12/28/2026 #2bedroom hi, we are looking for an apartment in Tokyo", "", false],
+  ["post", "I'm looking for an apartment to rent from December 30th (flexible to move in until January 6th) until January 29th", "", false],
+  ["post", "Looking for a sharehouse or apartment from the 24th December for at least 2 months", "", false],
+  ["post", "Mình là nam, muốn tìm nhà ở Tokyo. Vì đi công trình nên vài tháng chuyển công trình 1 lần nên cần nhà ngắn hạn", "", false],
+  ["post", "Cần tìm phòng ở tạm thời 3 tháng khu Shinjuku", "", false],
+  ["post", "Em cần thuê nhà 6 tháng ở Saitama ạ", "", false],
+  ["post", "Need a room in Osaka for 4 months, exchange student, one semester", "", false],
+  ["post", "短期で1ヶ月だけ住める部屋を探しています", "", false],
+  // Không được bỏ nhầm: nói tháng vào ở / tiền nhà / hợp đồng dài
+  ["post", "Mình cần tìm nhà khu Kawaguchi, 2 tháng nữa vào ở, ngân sách 6 man", "", true, "rent"],
+  ["post", "Xin chào mọi người! Tôi đang lên kế hoạch đến Tokyo trong vài tháng vào tháng 2/3 năm 2027 và đang tìm căn hộ 1LDK", "", true, "rent"],
+  ["post", "Looking for an apartment in Tokyo, move in from January to March, 2 year contract", "", true, "rent"],
+  ["post", "Cần tìm phòng 1K gần ga Warabi vào ở từ tháng 1, ở lâu dài", "", true, "rent"],
+  ["post", "Looking for an apartment in Yokohama for 2 years, budget 80,000 yen", "", true, "rent"],
+  ["post", "Vợ chồng em muốn mua nhà, seller đưa ra phương án vay tạm thời và đổi ngân hàng sau khi có vĩnh trú, có ai kinh nghiệm không", "", true, "buy"],
 ];
 let bad = 0;
 for (const [source, text, parent, want, kind] of cases) {

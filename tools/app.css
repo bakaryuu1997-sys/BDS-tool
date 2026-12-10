@@ -710,3 +710,12 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .cm-ic td { text-align: right; font-variant-numeric: tabular-nums; padding: 2px 0; }
 .cm-warn { font-size: var(--t-xs); color: oklch(45% 0.13 45); }
 .cm-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+
+/* Tab Nhà: căn tốt nhất (10/12) */
+.badge.deal-hot { background: var(--c-gold); color: var(--c-gold-ink); font-weight: 700; }
+.badge.deal-good { background: color-mix(in oklch, var(--c-gold) 30%, transparent); color: inherit; }
+.badge.no-ad { background: transparent; color: var(--c-ink-3); border: 1px solid currentColor; }
+.prop-picks { margin: 8px 0 12px; }
+.prop-picks h3 { margin: 0 0 6px; font-size: 1rem; }
+.prop-picks ol { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; }
+.prop-picks li .muted { margin-left: 6px; font-size: .85em; }

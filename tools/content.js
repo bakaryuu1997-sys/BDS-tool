@@ -48,6 +48,27 @@ export function initialCost(p) {
   return { items, total: items.reduce((a, i) => a + i[1], 0) };
 }
 
+/* ─── Căn "tốt nhất" (10/12): AD cao + đầu vào thấp / 0円 + nhận người nước ngoài → xếp lên đầu tab Nhà để chọn đăng mỗi ngày ─── */
+// AD chỉ dùng nội bộ để xếp hạng, không bao giờ in ra bài đăng / web.
+export function dealScore(p) {
+  if (!p || p.kind === "buy" || !+p.rent) return { score: -999, tier: "", initial: 0 };
+  const ad = Math.min(+p.ad_months || 0, 5);
+  const m = monthlyRent(p) || 1, ic = initialCost(p).total, icMonths = ic / m;
+  const zero = !!p.zero_initial || !!p.landlord_zero_plan;
+  let s = ad * 12;                                                     // AD 300% = 36 điểm
+  s += zero ? 30 : icMonths <= 2 ? 22 : icMonths <= 3 ? 15 : icMonths <= 4 ? 8 : 0; // đầu vào
+  s += p.foreigner_ok === true ? 10 : p.foreigner_ok === false ? -30 : 3;
+  s += (p.photos || []).length ? 4 : 0;
+  s += isStale(p) ? -8 : p.confirmed_at ? 6 : 0;
+  if (!p.available) s -= 100;
+  const tier = !p.available ? "" : ad >= 3 && (zero || icMonths <= 3) ? "hot" : ad >= 2 || zero ? "good" : "";
+  return { score: Math.round(s), tier, initial: Math.round(ic) };
+}
+// So sánh để xếp: điểm cao trước; bằng điểm → AD cao hơn → đầu vào thấp hơn
+export const dealCmp = (a, b) => { const x = dealScore(a), y = dealScore(b); return y.score - x.score || (+b.ad_months || 0) - (+a.ad_months || 0) || x.initial - y.initial; };
+// Đăng được công khai (nhóm FB / Page / TikTok): có 広告転載可, còn trống, đã xác nhận trong 7 ngày
+export const canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && p.kind !== "buy";
+
 /* ─── Tin cũ (おとり広告): căn "còn trống" quá 7 ngày chưa xác nhận lại ─── */
 export const STALE_DAYS = 7;
 export const ageDays = (p) => (p.confirmed_at ? Math.floor((Date.now() - new Date(String(p.confirmed_at).slice(0, 10) + "T00:00:00")) / 864e5) : 999);
@@ -396,6 +417,7 @@ export const DAILY_GROUP_LIMIT = 15; // quá nhiều nhóm/ngày dễ bị Faceb
 export const COUNTRIES = [
   ["vn", "Việt Nam"], ["intl", "Quốc tế (tiếng Anh)"], ["np", "Nepal"], ["mm", "Myanmar"], ["ph", "Philippines"],
   ["id", "Indonesia"], ["lk", "Sri Lanka"], ["bd", "Bangladesh"], ["in", "Ấn Độ"], ["th", "Thái Lan"],
+  ["cn", "Trung Quốc"], ["tw", "Đài Loan"], ["kr", "Hàn Quốc"], ["mn", "Mông Cổ"], ["uz", "Uzbekistan"], ["pk", "Pakistan"], ["kh", "Campuchia"], ["br", "Brazil"],
 ];
 export const COUNTRY_NAME = Object.fromEntries(COUNTRIES);
 export const isJoined = (c) => !c.member_status || c.member_status === "joined";

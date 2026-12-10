@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import {
   SUPABASE_URL, APP_URL, PAGE_URL, GROUP_URL, PLATFORMS, PL_SRC, SRC_NAME, propText, propTitle, freeText, withSrc, chSrc, chCat, chScore, perDay, easyPost,
   rankChannels, groupKey, CAT_NAME, today, daysUntil, isStale, ageDays, initialCost, man, photoUrl, contentFor, DAILY_GROUP_LIMIT,
-  COUNTRIES, COUNTRY_NAME, isJoined,
+  COUNTRIES, COUNTRY_NAME, isJoined, dealScore, dealCmp, canPost,
 } from "../tools/content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "../tools/templates-post.js";
 import { CARD_TEMPLATES } from "../tools/cards.js";
@@ -75,6 +75,7 @@ const propSummary = (p) => ({
   furnished: p.furnished, foreigner_ok: p.foreigner_ok, ad_allowed: p.ad_allowed, web_published: p.web_published,
   confirmed_at: p.confirmed_at, stale: isStale(p), days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p),
   photos: (p.photos || []).length, has_plan: !!p.plan_photo, initial_cost_est: p.kind === "buy" ? null : Math.round(initialCost(p).total),
+  ad_months: p.ad_months, deal: dealScore(p).tier || undefined, deal_score: dealScore(p).score, can_post: canPost(p),
 });
 
 const server = new McpServer({ name: "bds-tools", version: "1.0.0" }, {
@@ -143,17 +144,20 @@ const PROP_FIELDS = {
 };
 server.registerTool("list_properties", {
   title: "Danh sách căn nhà",
-  description: "Liệt kê căn nhà (gọn: ~12 trường/căn, mặc định 20 căn). status: available (còn trống, mặc định), stale (cần xác nhận lại), rented (đã hết), all. full=true: đủ ~30 trường. fields: chọn trường muốn lấy.",
+  description: "Liệt kê căn nhà (gọn, mặc định 20 căn). status: available (còn trống, mặc định), stale (cần xác nhận lại), rented (đã hết), all. sort=best: căn tốt nhất trước (AD cao, đầu vào thấp / 0円, nhận người nước ngoài) — dùng để chọn căn đăng bài. postable=true: chỉ căn đăng được (広告転載可 + còn trống + xác nhận ≤ 7 ngày). Căn can_post=false (cấm đăng) chỉ dùng trong tool / giới thiệu riêng. AD (ad_months) là nội bộ, không đưa vào bài. full=true: đủ trường. fields: chọn trường.",
   inputSchema: { status: z.enum(["available", "stale", "rented", "all"]).optional(), query: z.string().optional().describe("Tìm theo tiêu đề/ga/địa chỉ"), limit: z.number().int().optional().describe("Mặc định 20"),
-    fields: z.array(z.string()).optional().describe("Chỉ lấy các trường này, VD ['id','title','rent','stale']"), full: z.boolean().optional().describe("true = đủ trường (tốn token hơn)") },
+    fields: z.array(z.string()).optional().describe("Chỉ lấy các trường này, VD ['id','title','rent','stale']"), full: z.boolean().optional().describe("true = đủ trường (tốn token hơn)"),
+    sort: z.enum(["new", "best"]).optional().describe("new = mới cập nhật (mặc định), best = tốt nhất để đăng"), postable: z.boolean().optional().describe("true = chỉ căn đăng được công khai") },
   annotations: { readOnlyHint: true },
-}, async ({ status = "available", query, limit = 20, fields, full }) => {
-  let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,photos,plan_photo,notes,source_url,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1000 });
+}, async ({ status = "available", query, limit = 20, fields, full, sort = "new", postable }) => {
+  let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1000 });
   if (status === "available") rows = rows.filter((p) => p.available);
   if (status === "stale") rows = rows.filter(isStale);
   if (status === "rented") rows = rows.filter((p) => !p.available);
   if (query) { const q = query.toLowerCase(); rows = rows.filter((p) => [p.title, p.station, p.address, p.notes].join(" ").toLowerCase().includes(q)); }
-  const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "foreigner_ok", "ad_allowed", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est"];
+  if (postable) rows = rows.filter(canPost);
+  if (sort === "best") rows = [...rows].sort(dealCmp);
+  const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...(sort === "best" ? ["ad_months", "deal", "deal_score"] : [])];
   const more = rows.length > limit ? ` (hiện ${limit}, thêm limit/query để xem tiếp)` : "";
   return ok(rows.slice(0, limit).map(propSummary).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} căn${more}`);
 });

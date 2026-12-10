@@ -18,7 +18,7 @@ description: Mỗi ngày tìm các căn "nổi bật" để đăng bài và đư
   | REINS | system.reins.jp | kiểm tra chéo; không có 広告転載 thì không đưa lên web |
   | Trang B2B khác Long đã đăng nhập (VD 不動産BB, 各社業者専用ページ) | — | đọc giống trên nếu có ghi AD + 広告可 |
 - Đọc chậm, mỗi phiên tối đa khoảng 60 tin, không tải hàng loạt.
-- **Chỉ lấy căn ghi rõ 広告転載可 / 広告可.** Căn 広告不可 hoặc không ghi: không đưa lên web, không đăng nhóm (chỉ dùng để giới thiệu riêng cho khách).
+- **Căn đăng bài / lên web: chỉ căn ghi rõ 広告転載可 / 広告可.** Căn 広告不可 hoặc không ghi nhưng **rất tốt** (AD cao, 0円 / đầu vào thấp, nhận người nước ngoài) **vẫn lưu vào BDS Tools** với `ad_allowed: false` (Long chốt 10/12): tab Nhà hiện nhãn "⛔ Cấm đăng", chỉ dùng trong tool / giới thiệu riêng cho khách, không đăng nhóm / Page / TikTok, không lên baryuu.com. Không tải ảnh của căn 広告不可.
 - AD là thông tin nội bộ: chỉ ghi vào trường `ad_months` và `notes`, không viết vào bài đăng, ảnh, trang web.
 - Ảnh: chỉ dùng ảnh trong tin (ảnh của 元付), không lấy ảnh từ trang khác. Có ảnh 間取り thì đặt làm sơ đồ.
 - Không trùng: trước khi lưu, `list_properties` (status `all`, query tên toà nhà) xem đã có chưa.

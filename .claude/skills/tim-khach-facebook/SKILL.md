@@ -1,6 +1,6 @@
 ---
 name: tim-khach-facebook
-description: Tìm người ĐANG TÌM THUÊ NHÀ trên Facebook cho Long (chỉ nhà thường và nhà Leopalace; bỏ share house, ở ghép, KTX, homestay/ngắn ngày) — đọc trang Thông báo (comment dưới bài của Long, bài mới trong nhóm) rồi đọc chậm các nhóm trong BDS Tools (bài đăng tìm nhà + comment hỏi nhà dưới bài người khác), lấy tên, link profile/bài/comment, nội dung gốc, khu vực, ngân sách, số người, ngày vào, loại nhu cầu (thuê nhà, mua nhà), thời điểm đăng; bỏ trùng rồi lưu vào tab "Tìm khách" của BDS Tools kèm tin nhắn mở đầu soạn sẵn. CHỈ ĐỌC — không nhắn tin, không kết bạn, không comment. Dùng khi Long nói "tìm khách trên Facebook", "quét nhóm tìm người cần nhà", "có ai đang tìm nhà không".
+description: Tìm người ĐANG TÌM THUÊ NHÀ trên Facebook cho Long (chỉ nhà thường và nhà Leopalace; bỏ share house, ở ghép, KTX, homestay và mọi nhu cầu thuê NGẮN HẠN dưới 1 năm) — đọc trang Thông báo (comment dưới bài của Long, bài mới trong nhóm) rồi đọc chậm các nhóm trong BDS Tools (bài đăng tìm nhà + comment hỏi nhà dưới bài người khác), lấy tên, link profile/bài/comment, nội dung gốc, khu vực, ngân sách, số người, ngày vào, loại nhu cầu (thuê nhà, mua nhà), thời điểm đăng; bỏ trùng rồi lưu vào tab "Tìm khách" của BDS Tools kèm tin nhắn mở đầu soạn sẵn. CHỈ ĐỌC — không nhắn tin, không kết bạn, không comment. Dùng khi Long nói "tìm khách trên Facebook", "quét nhóm tìm người cần nhà", "có ai đang tìm nhà không".
 ---
 
 # Tìm khách trên Facebook
@@ -27,6 +27,7 @@ Lưu:
 - Người **comment hỏi nhà** dưới bài cho thuê nhà / nhượng căn: "còn không ạ", "ib em", "giá sao ạ", "mình quan tâm"; dưới bài tìm thuê nhà thì "mình cũng đang tìm…". Ghi `source: "comment"`.
 
 Bỏ:
+- **Thuê ngắn hạn dưới 1 năm** (Long chỉ làm chintai hợp đồng từ 1 năm, chốt 10/12): "ngắn hạn", "ở 3 tháng", "vài tháng chuyển công trình", "short stay", "for 2 months", "from January to March", "1-month internship", "one semester", 短期 / 1年未満 → bỏ. `save_fb_leads` cũng tự loại.
 - **Share house / ở ghép / tìm bạn ở cùng / KTX / ký túc xá / homestay / ở ngắn ngày / ở vài tuần / monthly / airbnb** (Long chỉ làm nhà thuê bình thường và nhà Leo có sẵn đồ).
 - Người **cho thuê / nhượng phòng / tìm người ở ghép vào phòng của mình** (họ có nhà, không cần nhà). VD "tìm 1 bạn nữ ở ghép, nhà mình ở Shin-Okubo 3m7" → bỏ.
 - Môi giới, công ty, Page đăng căn; bài bán hàng, việc làm, sim/wifi, vay tiền.

@@ -15572,6 +15572,25 @@ function initialCost(p) {
   ].filter((i) => i[1] > 0);
   return { items, total: items.reduce((a, i) => a + i[1], 0) };
 }
+function dealScore(p) {
+  if (!p || p.kind === "buy" || !+p.rent) return { score: -999, tier: "", initial: 0 };
+  const ad = Math.min(+p.ad_months || 0, 5);
+  const m = monthlyRent(p) || 1, ic = initialCost(p).total, icMonths = ic / m;
+  const zero = !!p.zero_initial || !!p.landlord_zero_plan;
+  let s = ad * 12;
+  s += zero ? 30 : icMonths <= 2 ? 22 : icMonths <= 3 ? 15 : icMonths <= 4 ? 8 : 0;
+  s += p.foreigner_ok === true ? 10 : p.foreigner_ok === false ? -30 : 3;
+  s += (p.photos || []).length ? 4 : 0;
+  s += isStale(p) ? -8 : p.confirmed_at ? 6 : 0;
+  if (!p.available) s -= 100;
+  const tier = !p.available ? "" : ad >= 3 && (zero || icMonths <= 3) ? "hot" : ad >= 2 || zero ? "good" : "";
+  return { score: Math.round(s), tier, initial: Math.round(ic) };
+}
+var dealCmp = (a, b) => {
+  const x = dealScore(a), y = dealScore(b);
+  return y.score - x.score || (+b.ad_months || 0) - (+a.ad_months || 0) || x.initial - y.initial;
+};
+var canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && p.kind !== "buy";
 var STALE_DAYS = 7;
 var ageDays = (p) => p.confirmed_at ? Math.floor((Date.now() - /* @__PURE__ */ new Date(String(p.confirmed_at).slice(0, 10) + "T00:00:00")) / 864e5) : 999;
 var isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
@@ -15958,7 +15977,15 @@ var COUNTRIES = [
   ["lk", "Sri Lanka"],
   ["bd", "Bangladesh"],
   ["in", "\u1EA4n \u0110\u1ED9"],
-  ["th", "Th\xE1i Lan"]
+  ["th", "Th\xE1i Lan"],
+  ["cn", "Trung Qu\u1ED1c"],
+  ["tw", "\u0110\xE0i Loan"],
+  ["kr", "H\xE0n Qu\u1ED1c"],
+  ["mn", "M\xF4ng C\u1ED5"],
+  ["uz", "Uzbekistan"],
+  ["pk", "Pakistan"],
+  ["kh", "Campuchia"],
+  ["br", "Brazil"]
 ];
 var COUNTRY_NAME = Object.fromEntries(COUNTRIES);
 var isJoined = (c) => !c.member_status || c.member_status === "joined";
@@ -16781,7 +16808,7 @@ function openerEn(l) {
     l.budget && `around ${l.budget}`,
     l.move_in && `from ${l.move_in}`
   ].filter(Boolean).join(" ");
-  const ask = [!l.area && "preferred area / station", !l.budget && "monthly budget", !l.move_in && "move-in date", !l.people && "number of people", "visa type"].filter(Boolean);
+  const ask = [!l.area && "preferred area / station", !l.budget && "monthly budget", !l.move_in && "move-in date", !l.people && "number of people", "nationality", "visa type", "how long you plan to stay (I handle leases of 1 year or longer)"].filter(Boolean);
   if (l.via === "own") return ["Hi \u{1F60A} I'm Long from Japan Home Support. Thanks for your interest in my post!", "Here are the details and the full move-in cost. If it's not the right fit, I can send you a few other options.", `Could you tell me your ${ask.join(", ")}?`, "Feel free to message me anytime \u{1F64F}"].join("\n");
   return [
     "Hi \u{1F60A} I'm Long from Japan Home Support. I help foreigners find apartments in Japan.",
@@ -16800,10 +16827,46 @@ var lc = (s) => String(s || "").toLowerCase().normalize("NFC");
 var flat = (s) => lc(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
 var stripNeg = (s) => s.replace(/\b(khong|ko|k|khong phai|not|no)\s+(o ghep|o chung|o cung|share ?house|sharehouse|share|ktx|kts|ky tuc xa|homestay)\b/g, "");
 var UNWANTED_KINDS = /* @__PURE__ */ new Set(["share", "ktx", "stay"]);
+var NUM_WORD = { mot: 1, hai: 2, ba: 3, bon: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, vai: 3, may: 3, few: 3, "a few": 3, "couple of": 2, "a couple of": 2 };
+var numOf = (s) => {
+  s = String(s || "").trim();
+  return /^\d+$/.test(s) ? +s : NUM_WORD[s] ?? null;
+};
+var MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+var MON_RE = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+var EDGE = "(?:the\\s+)?(?:early|mid|late|end of|beginning of|start of)?\\s*";
+var DAY = "(?:\\s+\\d{1,2}(?:st|nd|rd|th)?)?(?:,?\\s*(20\\d\\d))?";
+var EN_RANGE = new RegExp(`\\bfrom\\s+${EDGE}${MON_RE}${DAY}.{0,40}?\\b(?:to|until|till|through)\\s+${EDGE}${MON_RE}${DAY}`);
+var VI_RANGE = /\btu\s+(?:(?:ngay\s+)?\d{1,2}\s*\/\s*)?(?:thang\s*)?(\d{1,2})(?:\s*(?:\/|nam)\s*(20\d\d))?.{0,25}?\bden\s+(?:het\s+)?(?:(?:ngay\s+)?\d{1,2}\s*\/\s*)?(?:thang\s*)?(\d{1,2})(?:\s*(?:\/|nam)\s*(20\d\d))?\b/;
+var span = (m1, y1, m2, y2) => y1 && y2 ? (+y2 - +y1) * 12 + (m2 - m1) : (m2 - m1 + 12) % 12;
+var SHORT_FIXED = /\b(homestay|ngan ngay|ngan han|o tam|thue tam|(o|thue|cho o|nha|phong|can ho) tam thoi|tam thoi (o|thue)|vai (ngay|tuan)|\d+\s*(ngay|tuan|dem)\b|short[- ]?stay|short[- ]term|temporary (stay|housing|accommodation|apartment|room|place)|less than (a|one|1) year|under (a|one|1) year|month[- ]to[- ]month|monthly (apartment|mansion|contract|stay)|weekly (apartment|mansion)|airbnb|few weeks|couple of weeks|\d+\s*weeks?|(one|1|a) semester|duoi (1|mot) nam|chua (den|toi|du) (1|mot) nam|khong (o|thue) (du|duoc|lau) (1|mot) nam|(chuyen|theo|di) cong trinh)\b|短期|マンスリー|ウィークリー|[1一]年未満/;
+function isShortTerm(t) {
+  if (SHORT_FIXED.test(t)) return true;
+  for (const m of t.matchAll(/(?:\b(?:for|only|about|around|approx(?:imately)?|at least|minimum|min|stay(?:ing)?|rent(?:ing)?|lease|contract|period of)\s+(?:of\s+)?|#)(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|a few|few|a couple of|couple of)\s*-?\s*(?:months?|mos|mths?)\b/g)) {
+    const n = numOf(m[1]);
+    if (n != null && n < 12) return true;
+  }
+  for (const m of t.matchAll(/\b(?:o|thue|can|tim|chi o)(?:\s+(?:nha|phong|can ho))?\s+(?:khoang|trong|tam|chi|duoc|it nhat)?\s*(\d{1,2}|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|vai|may)\s*thang\b(?!\s*(?:tien|luong|nua|toi|sau|truoc|coc|le))/g)) {
+    const n = numOf(m[1]);
+    if (n != null && n < 12) return true;
+  }
+  for (const m of t.matchAll(/(\d{1,2})\s*[ヶかカケ]月(?:だけ|のみ|間|程度|ほど)/g)) if (+m[1] < 12) return true;
+  const en = t.match(EN_RANGE);
+  if (en && !/(move[- ]?in|moving|start(ing)?)\s*$/.test(t.slice(Math.max(0, en.index - 25), en.index))) {
+    const n = span(MON[en[1].slice(0, 3)], en[2], MON[en[3].slice(0, 3)], en[4]);
+    if (n >= 0 && n < 12) return true;
+  }
+  const vi = t.match(VI_RANGE);
+  if (vi && +vi[1] >= 1 && +vi[1] <= 12 && +vi[3] >= 1 && +vi[3] <= 12 && !/(vao|chuyen vao|nhan nha)\s*$/.test(t.slice(Math.max(0, vi.index - 20), vi.index))) {
+    const n = span(+vi[1], vi[2], +vi[3], vi[4]);
+    if (n >= 0 && n < 12) return true;
+  }
+  return false;
+}
 var KIND_RULES = [
   ["buy", /\b(mua (nha|can ho|chung cu|dat)|vay mua nha)\b|購入|buy (a )?(house|home|apartment)/],
   ["ktx", /\b(ktx|kts|ky tuc xa|ki tuc xa)\b|寮|dorm/],
-  ["stay", /\b(homestay|ngan ngay|o tam|vai (ngay|tuan)|\d+\s*(ngay|tuan|dem)\b|(?:o|thue|can|tim)\s*(?:1|2)\s*thang\b|short[- ]term|monthly (apartment|mansion|contract|stay)|weekly (apartment|mansion)|airbnb|few weeks|\d+\s*weeks?)\b|マンスリー|ウィークリー/],
+  ["stay", { test: isShortTerm }],
   ["share", /\b(share ?house|sharehouse|o ghep|ghep phong|o chung|o cung|tim (ban|nguoi) (?:vao )?o|roommate|room ?mate|room ?share|share room)\b|シェアハウス/],
   ["rent", /./]
 ];
@@ -17511,7 +17574,11 @@ var propSummary = (p) => ({
   days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p),
   photos: (p.photos || []).length,
   has_plan: !!p.plan_photo,
-  initial_cost_est: p.kind === "buy" ? null : Math.round(initialCost(p).total)
+  initial_cost_est: p.kind === "buy" ? null : Math.round(initialCost(p).total),
+  ad_months: p.ad_months,
+  deal: dealScore(p).tier || void 0,
+  deal_score: dealScore(p).score,
+  can_post: canPost(p)
 });
 var server = new McpServer({ name: "bds-tools", version: "1.0.0" }, {
   instructions: `BDS Tools c\u1EE7a Nguy\u1EC5n Th\xE0nh Long (Japan Home Support, m\xF4i gi\u1EDBi nh\xE0 \u1EDF Tokyo cho ng\u01B0\u1EDDi Vi\u1EC7t v\xE0 ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i).
@@ -17589,17 +17656,19 @@ var PROP_FIELDS = {
 };
 server.registerTool("list_properties", {
   title: "Danh s\xE1ch c\u0103n nh\xE0",
-  description: "Li\u1EC7t k\xEA c\u0103n nh\xE0 (g\u1ECDn: ~12 tr\u01B0\u1EDDng/c\u0103n, m\u1EB7c \u0111\u1ECBnh 20 c\u0103n). status: available (c\xF2n tr\u1ED1ng, m\u1EB7c \u0111\u1ECBnh), stale (c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i), rented (\u0111\xE3 h\u1EBFt), all. full=true: \u0111\u1EE7 ~30 tr\u01B0\u1EDDng. fields: ch\u1ECDn tr\u01B0\u1EDDng mu\u1ED1n l\u1EA5y.",
+  description: "Li\u1EC7t k\xEA c\u0103n nh\xE0 (g\u1ECDn, m\u1EB7c \u0111\u1ECBnh 20 c\u0103n). status: available (c\xF2n tr\u1ED1ng, m\u1EB7c \u0111\u1ECBnh), stale (c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i), rented (\u0111\xE3 h\u1EBFt), all. sort=best: c\u0103n t\u1ED1t nh\u1EA5t tr\u01B0\u1EDBc (AD cao, \u0111\u1EA7u v\xE0o th\u1EA5p / 0\u5186, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i) \u2014 d\xF9ng \u0111\u1EC3 ch\u1ECDn c\u0103n \u0111\u0103ng b\xE0i. postable=true: ch\u1EC9 c\u0103n \u0111\u0103ng \u0111\u01B0\u1EE3c (\u5E83\u544A\u8EE2\u8F09\u53EF + c\xF2n tr\u1ED1ng + x\xE1c nh\u1EADn \u2264 7 ng\xE0y). C\u0103n can_post=false (c\u1EA5m \u0111\u0103ng) ch\u1EC9 d\xF9ng trong tool / gi\u1EDBi thi\u1EC7u ri\xEAng. AD (ad_months) l\xE0 n\u1ED9i b\u1ED9, kh\xF4ng \u0111\u01B0a v\xE0o b\xE0i. full=true: \u0111\u1EE7 tr\u01B0\u1EDDng. fields: ch\u1ECDn tr\u01B0\u1EDDng.",
   inputSchema: {
     status: external_exports.enum(["available", "stale", "rented", "all"]).optional(),
     query: external_exports.string().optional().describe("T\xECm theo ti\xEAu \u0111\u1EC1/ga/\u0111\u1ECBa ch\u1EC9"),
     limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20"),
     fields: external_exports.array(external_exports.string()).optional().describe("Ch\u1EC9 l\u1EA5y c\xE1c tr\u01B0\u1EDDng n\xE0y, VD ['id','title','rent','stale']"),
-    full: external_exports.boolean().optional().describe("true = \u0111\u1EE7 tr\u01B0\u1EDDng (t\u1ED1n token h\u01A1n)")
+    full: external_exports.boolean().optional().describe("true = \u0111\u1EE7 tr\u01B0\u1EDDng (t\u1ED1n token h\u01A1n)"),
+    sort: external_exports.enum(["new", "best"]).optional().describe("new = m\u1EDBi c\u1EADp nh\u1EADt (m\u1EB7c \u0111\u1ECBnh), best = t\u1ED1t nh\u1EA5t \u0111\u1EC3 \u0111\u0103ng"),
+    postable: external_exports.boolean().optional().describe("true = ch\u1EC9 c\u0103n \u0111\u0103ng \u0111\u01B0\u1EE3c c\xF4ng khai")
   },
   annotations: { readOnlyHint: true }
-}, async ({ status = "available", query, limit = 20, fields, full }) => {
-  let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,photos,plan_photo,notes,source_url,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1e3 });
+}, async ({ status = "available", query, limit = 20, fields, full, sort = "new", postable }) => {
+  let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1e3 });
   if (status === "available") rows = rows.filter((p) => p.available);
   if (status === "stale") rows = rows.filter(isStale);
   if (status === "rented") rows = rows.filter((p) => !p.available);
@@ -17607,7 +17676,9 @@ server.registerTool("list_properties", {
     const q = query.toLowerCase();
     rows = rows.filter((p) => [p.title, p.station, p.address, p.notes].join(" ").toLowerCase().includes(q));
   }
-  const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "foreigner_ok", "ad_allowed", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est"];
+  if (postable) rows = rows.filter(canPost);
+  if (sort === "best") rows = [...rows].sort(dealCmp);
+  const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...sort === "best" ? ["ad_months", "deal", "deal_score"] : []];
   const more = rows.length > limit ? ` (hi\u1EC7n ${limit}, th\xEAm limit/query \u0111\u1EC3 xem ti\u1EBFp)` : "";
   return ok(rows.slice(0, limit).map(propSummary).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} c\u0103n${more}`);
 });

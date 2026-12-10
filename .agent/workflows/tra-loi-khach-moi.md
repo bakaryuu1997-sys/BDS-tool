@@ -18,7 +18,8 @@ description: Mở hộp thư Facebook (Page Japan Home Support qua Meta Business
    - cá nhân: `https://www.facebook.com/messages`.
    Lọc "Chưa đọc" / "Chưa trả lời". Đọc tối đa 20 cuộc trò chuyện mỗi lần, mới nhất trước. Tin tự động của Page không tính là đã trả lời.
 2. **Đọc cả cuộc trò chuyện** (không chỉ tin cuối) và tin cũ của khách nếu có. Xác định:
-   - khách cần gì (thuê / mua / homestay / hỏi thủ tục / khác);
+   - khách cần gì (thuê / mua / homestay / hỏi thủ tục / khác); **thuê dưới 1 năm → từ chối lịch sự bằng mẫu "Khách cần thuê ngắn hạn (< 1 năm)" / "Short-term request (< 1 year)"** (Long chỉ làm hợp đồng từ 1 năm), không lưu làm khách;
+   - khách mới chưa nói gì nhiều → dùng mẫu "Chào khách mới (hỏi đủ điều kiện)" / "Welcome — full conditions (English)" / 「ご希望条件のヒアリング」 (hỏi quốc tịch, visa, công việc–thu nhập, trình độ tiếng Nhật, ga làm, đi bộ tới ga 20–30 phút có được không, ngân sách, ngày vào, số người…);
    - điều kiện đã có: khu vực, ngân sách, ngày vào, số người, visa, sơ đồ, yêu cầu khác;
    - còn thiếu gì quan trọng (tối đa 2–3 câu hỏi một lần, không hỏi dồn).
    Khách viết tiếng nào trả lời tiếng đó (Việt / English / 日本語).

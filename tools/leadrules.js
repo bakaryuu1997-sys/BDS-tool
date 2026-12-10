@@ -40,10 +40,44 @@ const OFFER_C = [/\b(minh co|em co|ben (minh|em) co|check ib|da ib|ib (minh|em) 
 // Loại không làm: share house / ở ghép, KTX, homestay / ngắn ngày → lọc bỏ ngay từ đầu
 const stripNeg = (s) => s.replace(/\b(khong|ko|k|khong phai|not|no)\s+(o ghep|o chung|o cung|share ?house|sharehouse|share|ktx|kts|ky tuc xa|homestay)\b/g, "");
 export const UNWANTED_KINDS = new Set(["share", "ktx", "stay"]);
+
+/* ─── Thuê ngắn hạn (< 1 năm): Long chỉ làm chintai hợp đồng từ 1 năm (10/12) ─── */
+const NUM_WORD = { mot: 1, hai: 2, ba: 3, bon: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, vai: 3, may: 3, few: 3, "a few": 3, "couple of": 2, "a couple of": 2 };
+const numOf = (s) => { s = String(s || "").trim(); return /^\d+$/.test(s) ? +s : NUM_WORD[s] ?? null; };
+const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const MON_RE = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+const EDGE = "(?:the\\s+)?(?:early|mid|late|end of|beginning of|start of)?\\s*";
+const DAY = "(?:\\s+\\d{1,2}(?:st|nd|rd|th)?)?(?:,?\\s*(20\\d\\d))?";
+const EN_RANGE = new RegExp(`\\bfrom\\s+${EDGE}${MON_RE}${DAY}.{0,40}?\\b(?:to|until|till|through)\\s+${EDGE}${MON_RE}${DAY}`);
+const VI_RANGE = /\btu\s+(?:(?:ngay\s+)?\d{1,2}\s*\/\s*)?(?:thang\s*)?(\d{1,2})(?:\s*(?:\/|nam)\s*(20\d\d))?.{0,25}?\bden\s+(?:het\s+)?(?:(?:ngay\s+)?\d{1,2}\s*\/\s*)?(?:thang\s*)?(\d{1,2})(?:\s*(?:\/|nam)\s*(20\d\d))?\b/;
+const span = (m1, y1, m2, y2) => (y1 && y2 ? (+y2 - +y1) * 12 + (m2 - m1) : (m2 - m1 + 12) % 12);
+const SHORT_FIXED = /\b(homestay|ngan ngay|ngan han|o tam|thue tam|(o|thue|cho o|nha|phong|can ho) tam thoi|tam thoi (o|thue)|vai (ngay|tuan)|\d+\s*(ngay|tuan|dem)\b|short[- ]?stay|short[- ]term|temporary (stay|housing|accommodation|apartment|room|place)|less than (a|one|1) year|under (a|one|1) year|month[- ]to[- ]month|monthly (apartment|mansion|contract|stay)|weekly (apartment|mansion)|airbnb|few weeks|couple of weeks|\d+\s*weeks?|(one|1|a) semester|duoi (1|mot) nam|chua (den|toi|du) (1|mot) nam|khong (o|thue) (du|duoc|lau) (1|mot) nam|(chuyen|theo|di) cong trinh)\b|短期|マンスリー|ウィークリー|[1一]年未満/;
+/** Bài / tin nhắn cần thuê ngắn hơn 1 năm? (chữ đã bỏ dấu, chữ thường) */
+export function isShortTerm(t) {
+  if (SHORT_FIXED.test(t)) return true;
+  // "for 3 months", "at least 2 months", "#3months", "stay 6 months"
+  for (const m of t.matchAll(/(?:\b(?:for|only|about|around|approx(?:imately)?|at least|minimum|min|stay(?:ing)?|rent(?:ing)?|lease|contract|period of)\s+(?:of\s+)?|#)(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|a few|few|a couple of|couple of)\s*-?\s*(?:months?|mos|mths?)\b/g)) { const n = numOf(m[1]); if (n != null && n < 12) return true; }
+  // "ở 3 tháng", "thuê khoảng 6 tháng", "chỉ ở vài tháng" (bỏ "2 tháng nữa", "3 tháng tiền nhà")
+  for (const m of t.matchAll(/\b(?:o|thue|can|tim|chi o)(?:\s+(?:nha|phong|can ho))?\s+(?:khoang|trong|tam|chi|duoc|it nhat)?\s*(\d{1,2}|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|vai|may)\s*thang\b(?!\s*(?:tien|luong|nua|toi|sau|truoc|coc|le))/g)) { const n = numOf(m[1]); if (n != null && n < 12) return true; }
+  for (const m of t.matchAll(/(\d{1,2})\s*[ヶかカケ]月(?:だけ|のみ|間|程度|ほど)/g)) if (+m[1] < 12) return true;
+  // Khoảng thời gian "from mid January 2027 to mid March 2027" / "từ tháng 1 đến tháng 3" (không tính "move in from … to …" = khoảng ngày vào)
+  const en = t.match(EN_RANGE);
+  if (en && !/(move[- ]?in|moving|start(ing)?)\s*$/.test(t.slice(Math.max(0, en.index - 25), en.index))) {
+    const n = span(MON[en[1].slice(0, 3)], en[2], MON[en[3].slice(0, 3)], en[4]);
+    if (n >= 0 && n < 12) return true;
+  }
+  const vi = t.match(VI_RANGE);
+  if (vi && +vi[1] >= 1 && +vi[1] <= 12 && +vi[3] >= 1 && +vi[3] <= 12 && !/(vao|chuyen vao|nhan nha)\s*$/.test(t.slice(Math.max(0, vi.index - 20), vi.index))) {
+    const n = span(+vi[1], vi[2], +vi[3], vi[4]);
+    if (n >= 0 && n < 12) return true;
+  }
+  return false;
+}
+
 export const KIND_RULES = [
   ["buy", /\b(mua (nha|can ho|chung cu|dat)|vay mua nha)\b|購入|buy (a )?(house|home|apartment)/],
   ["ktx", /\b(ktx|kts|ky tuc xa|ki tuc xa)\b|寮|dorm/],
-  ["stay", /\b(homestay|ngan ngay|o tam|vai (ngay|tuan)|\d+\s*(ngay|tuan|dem)\b|(?:o|thue|can|tim)\s*(?:1|2)\s*thang\b|short[- ]term|monthly (apartment|mansion|contract|stay)|weekly (apartment|mansion)|airbnb|few weeks|\d+\s*weeks?)\b|マンスリー|ウィークリー/],
+  ["stay", { test: isShortTerm }],
   ["share", /\b(share ?house|sharehouse|o ghep|ghep phong|o chung|o cung|tim (ban|nguoi) (?:vao )?o|roommate|room ?mate|room ?share|share room)\b|シェアハウス/],
   ["rent", /./],
 ];
