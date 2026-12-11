@@ -48,6 +48,18 @@
         "tools"
       ],
       "port": 5534
+    },
+    {
+      "name": "tools-check2",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5535",
+        "--directory",
+        "tools"
+      ],
+      "port": 5535
     }
   ]
 }

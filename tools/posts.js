@@ -178,12 +178,17 @@ function renderGroupStyle() {
   if (p) { $("#gs-en").value = groupPost(p, gStyle, "en", 0); $("#gs-vi").value = groupPost(p, gStyle, "vi", 0); }
   $$("#ch-style [data-gs]").forEach((b) => b.addEventListener("click", () => { gStyle = b.dataset.gs; ls.set("bds-gstyle", gStyle); renderGroupStyle(); }));
 }
-function renderCountries() {
-  const n = {}; channels.forEach((c) => { const k = countryOf(c); n[k] = (n[k] || 0) + 1; });
-  if (chCountry !== "all" && !n[chCountry]) chCountry = "all";
-  $("#ch-country").innerHTML = `<button type="button" data-cc="all" aria-pressed="${chCountry === "all"}">🌏 Mọi quốc gia<span class="n">${channels.length}</span></button>` +
-    COUNTRIES.filter(([k]) => n[k] && k !== "vn").map(([k, name]) => `<button type="button" data-cc="${k}" aria-pressed="${chCountry === k}">${esc(name)}<span class="n">${n[k]}</span></button>`).join("");
-  $$("#ch-country [data-cc]").forEach((b) => b.addEventListener("click", () => { chCountry = b.dataset.cc; renderPosts(); }));
+// Số trên nút quốc gia = số nhóm khớp bộ lọc trạng thái + loại đang chọn (11/12: trước đây đếm cả nhóm chưa vào → "16" nhưng chỉ hiện 4).
+// Đang xem "Chưa đăng hôm nay" thì ghi thêm số nhóm CHƯA VÀO của nước đó (bấm để xem, xin vào nhóm).
+function renderCountries(match = () => true) {
+  const n = {}, nj = {}; let all = 0;
+  channels.forEach((c) => { const k = countryOf(c); if (match(c)) { n[k] = (n[k] || 0) + 1; all++; } if (!isJoined(c)) nj[k] = (nj[k] || 0) + 1; });
+  const keys = COUNTRIES.filter(([k]) => k !== "vn" && (n[k] || nj[k]));
+  if (chCountry !== "all" && !keys.some(([k]) => k === chCountry)) chCountry = "all";
+  const extra = (k) => (chFilter !== "notjoined" && chFilter !== "all" && nj[k] ? `<span class="nj" title="Nhóm chưa vào: bấm 'Chưa vào nhóm' để xem và xin vào">+${nj[k]} chưa vào</span>` : "");
+  $("#ch-country").innerHTML = `<button type="button" data-cc="all" aria-pressed="${chCountry === "all"}">🌏 Mọi quốc gia<span class="n">${all}</span></button>` +
+    keys.map(([k, name]) => `<button type="button" data-cc="${k}" aria-pressed="${chCountry === k}">${esc(name)}<span class="n">${n[k] || 0}</span>${extra(k)}</button>`).join("");
+  $$("#ch-country [data-cc]").forEach((b) => b.addEventListener("click", (e) => { chCountry = b.dataset.cc; if (e.target.closest(".nj")) chFilter = "notjoined"; renderPosts(); }));
 }
 
 export function renderPosts() {
@@ -258,7 +263,7 @@ export function renderPosts() {
   $$("#ch-type [data-t]").forEach((b) => b.addEventListener("click", () => { chType = b.dataset.t; if (chType !== "foreign") chCountry = "all"; renderPosts(); }));
   $("#ch-country").hidden = chType !== "foreign";
   const groupsToday = new Set(logs.filter((l) => l.channel_id && l.created_at.slice(0, 10) === todayKey()).map((l) => l.channel_id)).size;
-  renderCountries(); renderGroupStyle();
+  renderCountries((ch) => ST[chFilter][1](ch) && TY[chType][1](ch)); renderGroupStyle();
   const shown = channels.map((c, i) => [c, i]).filter(([c]) =>
     ST[chFilter][1](c) && TY[chType][1](c) &&
     (chCountry === "all" || countryOf(c) === chCountry) && (!chQuery || norm(c.name + " " + (c.note || "")).includes(norm(chQuery))));

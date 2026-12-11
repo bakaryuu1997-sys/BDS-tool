@@ -745,3 +745,5 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .cb-list input { margin-top: 4px; }
 .cb-links { font-size: var(--t-xs); display: flex; gap: 8px; align-items: center; }
 .cb-warn { color: oklch(55% 0.15 40); font-size: var(--t-xs); }
+
+#ch-country button .nj { margin-left: 6px; font-size: 0.78em; font-weight: 500; opacity: .7; }
