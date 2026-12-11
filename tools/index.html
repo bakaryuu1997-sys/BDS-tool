@@ -215,7 +215,7 @@
             <label for="pf-idea" class="sr-only">Mẫu bài chia sẻ</label>
             <select id="pf-idea" aria-label="Mẫu bài chia sẻ kiến thức"><option value="">✍ Tự viết, hoặc chọn mẫu bài chia sẻ kiến thức…</option></select>
           </div>
-          <p class="muted" id="pf-idea-hint" hidden>Bài chia sẻ kiến thức được nhóm cho đăng nhiều hơn bài quảng cáo và kéo khách inbox. Nhóm người nước ngoài tự dùng bản tiếng Anh.</p>
+          <p class="muted" id="pf-idea-hint" hidden>Bài chia sẻ kiến thức được nhóm cho đăng nhiều hơn bài quảng cáo và kéo khách inbox. Chế độ English: mọi nhóm dùng bản tiếng Anh có sẵn.</p>
           <label for="pf-text">Nội dung (viết 1 lần, app tự làm bản cho từng nơi)</label>
           <textarea id="pf-text" rows="5" placeholder="VD: 5 điều cần biết trước khi thuê nhà ở Nhật…"></textarea>
           <label for="pf-link">Link kèm theo</label>
@@ -226,8 +226,8 @@
           <div class="chips tpl-chips" id="post-card-tpls" role="group" aria-label="Mẫu ảnh thẻ"></div>
           <div class="chips content-lang" id="post-card-lang" role="group" aria-label="Ngôn ngữ ảnh thẻ">
             <span class="muted">Ngôn ngữ thẻ:</span>
-            <button type="button" data-clang="vi" aria-pressed="true">Tiếng Việt</button>
-            <button type="button" data-clang="en" aria-pressed="false">English</button>
+            <button type="button" data-clang="en" aria-pressed="true">English</button>
+            <button type="button" data-clang="vi" aria-pressed="false">Tiếng Việt</button>
           </div>
           <p class="muted card-hint">Bấm vào chữ trên ảnh để sửa (giá, khu vực, các dòng…). Ảnh tự chia bố cục theo số ảnh (tối đa 6); ảnh đầu là ảnh bìa, đổi thứ tự bằng nút ◀ ở danh sách ảnh.</p>
           <div class="card-frame"><div class="jc-box" id="post-card"></div></div>
@@ -239,6 +239,12 @@
       </div>
 
       <h3 class="sec-title">Kênh của bạn</h3>
+      <div class="chips content-lang" id="post-lang" role="group" aria-label="Ngôn ngữ bài đăng (mọi nền tảng và nhóm)">
+        <span class="muted">Ngôn ngữ bài (mọi nền tảng + mọi nhóm):</span>
+        <button type="button" data-plang="en" aria-pressed="true">English</button>
+        <button type="button" data-plang="vi" aria-pressed="false">Tiếng Việt</button>
+      </div>
+      <p class="muted">Tập trung khách nước ngoài: mặc định tiếng Anh. Chỉ đăng căn ở Tokyo, Saitama, Chiba, Kanagawa. Bài Page / TikTok không chèn link, khách nhắn Page.</p>
       <ul class="platforms" id="platforms"></ul>
 
       <h3 class="sec-title">Nhóm Facebook / Zalo hay đăng</h3>

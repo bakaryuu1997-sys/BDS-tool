@@ -142,24 +142,48 @@ const PROP_FIELDS = {
   ad_allowed: z.boolean().optional().describe("広告転載可: 管理会社 cho phép quảng cáo. Cần true để lên web/đăng nhóm."),
   web_optout: z.boolean().optional().describe("true = không tự đăng căn này lên web dù đạt tiêu chí"),
 };
+// Long chỉ làm Kanto: 東京都 · 埼玉県 · 千葉県 · 神奈川県. Tỉnh lấy từ address; không có thì đoán từ address/ga/tên.
+const KANTO_PREFS = ["東京都", "埼玉県", "千葉県", "神奈川県"];
+const KANTO_GUESS = [
+  ["神奈川県", /神奈川|横浜|川崎|相模原|横須賀|藤沢|茅[ヶケ]崎|厚木|海老名|鎌倉|平塚|小田原|座間|綾瀬|伊勢原|秦野|武蔵小杉|溝の口|yokohama|kawasaki|kanagawa|sagamihara|fujisawa/i],
+  ["埼玉県", /埼玉|さいたま|大宮|浦和|川口|蕨|戸田|川越|所沢|越谷|草加|春日部|上尾|朝霞|和光|新座|志木|ふじみ野|入間|狭山|熊谷|三郷|八潮|saitama|omiya|urawa|kawaguchi|warabi|kawagoe|tokorozawa|koshigaya/i],
+  ["千葉県", /千葉|船橋|市川|松戸|柏|浦安|行徳|習志野|八千代|流山|我孫子|鎌[ケヶ]谷|市原|佐倉|成田|木更津|津田沼|chiba|funabashi|ichikawa|matsudo|kashiwa|urayasu/i],
+  ["OUT", /北海道|札幌|仙台|宮城|大阪|名古屋|愛知|(?<!東)京都|兵庫|神戸|広島|福岡|博多|静岡|浜松|茨城|水戸|つくば|群馬|栃木|宇都宮|osaka|nagoya|aichi|kyoto|kobe|fukuoka|hakata|sapporo|sendai|hiroshima/i],
+  ["東京都", /東京|千代田|中央区|港区|新宿|文京|台東|墨田|江東|品川|目黒|大田区|世田谷|渋谷|中野|杉並|豊島|北区|荒川|板橋|練馬|足立|葛飾|江戸川|八王子|立川|町田|府中|調布|三鷹|武蔵野|吉祥寺|小平|西東京|田無|東久留米|清瀬|東村山|日野|多摩|稲城|狛江|小金井|国立|昭島|青梅|池袋|上野|秋葉原|高田馬場|大久保|赤羽|王子|北千住|錦糸町|亀戸|葛西|蒲田|大塚|巣鴨|日暮里|高円寺|荻窪|浅草|両国|押上|五反田|恵比寿|田町|神田|大森|大井町|十条|田端|南千住|駒込|目白|市ヶ谷|飯田橋|tokyo|ikebukuro|shinjuku|shibuya|ueno|akabane|takadanobaba/i],
+];
+const prefOfProp = (p) => {
+  const m = String(p.address || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/);
+  if (m) return m[1];
+  const t = [p.address, p.station, p.station_roma, p.title].filter(Boolean).join(" ");
+  return (t && KANTO_GUESS.find(([, re]) => re.test(t))?.[0]) || ""; // "" = chưa rõ, "OUT" = ngoài Kanto
+};
+const isKanto = (p) => KANTO_PREFS.includes(prefOfProp(p));
+
 server.registerTool("list_properties", {
   title: "Danh sách căn nhà",
-  description: "Liệt kê căn nhà (gọn, mặc định 20 căn). status: available (còn trống, mặc định), stale (cần xác nhận lại), rented (đã hết), all. sort=best: căn tốt nhất trước (AD cao, đầu vào thấp / 0円, nhận người nước ngoài) — dùng để chọn căn đăng bài. postable=true: chỉ căn đăng được (広告転載可 + còn trống + xác nhận ≤ 7 ngày). Căn can_post=false (cấm đăng) chỉ dùng trong tool / giới thiệu riêng. AD (ad_months) là nội bộ, không đưa vào bài. full=true: đủ trường. fields: chọn trường.",
+  description: "Liệt kê căn nhà (gọn, mặc định 20 căn). status: available (còn trống, mặc định), stale (cần xác nhận lại), rented (đã hết), all. sort=best: căn tốt nhất trước (AD cao, đầu vào thấp / 0円, nhận người nước ngoài) — dùng để chọn căn đăng bài. postable=true: chỉ căn đăng được (広告転載可 + còn trống + xác nhận ≤ 7 ngày). kanto_only: chỉ căn ở 東京都/埼玉県/千葉県/神奈川県; ad_only: chỉ căn có AD > 0 — cả hai mặc định TRUE khi sort=best hoặc postable=true, còn lại mặc định false (VD xác nhận phòng trống thì thấy mọi căn). Căn can_post=false (cấm đăng) chỉ dùng trong tool / giới thiệu riêng. AD (ad_months) là nội bộ, không đưa vào bài. full=true: đủ trường. fields: chọn trường.",
   inputSchema: { status: z.enum(["available", "stale", "rented", "all"]).optional(), query: z.string().optional().describe("Tìm theo tiêu đề/ga/địa chỉ"), limit: z.number().int().optional().describe("Mặc định 20"),
     fields: z.array(z.string()).optional().describe("Chỉ lấy các trường này, VD ['id','title','rent','stale']"), full: z.boolean().optional().describe("true = đủ trường (tốn token hơn)"),
-    sort: z.enum(["new", "best"]).optional().describe("new = mới cập nhật (mặc định), best = tốt nhất để đăng"), postable: z.boolean().optional().describe("true = chỉ căn đăng được công khai") },
+    sort: z.enum(["new", "best"]).optional().describe("new = mới cập nhật (mặc định), best = tốt nhất để đăng"), postable: z.boolean().optional().describe("true = chỉ căn đăng được công khai"),
+    kanto_only: z.boolean().optional().describe("true = chỉ căn Kanto (Tokyo, Saitama, Chiba, Kanagawa). Mặc định true khi sort=best hoặc postable=true"),
+    ad_only: z.boolean().optional().describe("true = chỉ căn có AD (ad_months > 0). Mặc định true khi sort=best hoặc postable=true") },
   annotations: { readOnlyHint: true },
-}, async ({ status = "available", query, limit = 20, fields, full, sort = "new", postable }) => {
+}, async ({ status = "available", query, limit = 20, fields, full, sort = "new", postable, kanto_only, ad_only }) => {
+  const pickMode = sort === "best" || !!postable;
+  kanto_only ??= pickMode; ad_only ??= pickMode;
   let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1000 });
   if (status === "available") rows = rows.filter((p) => p.available);
   if (status === "stale") rows = rows.filter(isStale);
   if (status === "rented") rows = rows.filter((p) => !p.available);
   if (query) { const q = query.toLowerCase(); rows = rows.filter((p) => [p.title, p.station, p.address, p.notes].join(" ").toLowerCase().includes(q)); }
   if (postable) rows = rows.filter(canPost);
+  let hidden = "";
+  if (kanto_only) { const n = rows.length; rows = rows.filter(isKanto); if (n - rows.length) hidden += ` · ẩn ${n - rows.length} căn ngoài Kanto/chưa rõ khu vực`; }
+  if (ad_only) { const n = rows.length; rows = rows.filter((p) => +p.ad_months > 0); if (n - rows.length) hidden += ` · ẩn ${n - rows.length} căn chưa có AD`; }
   if (sort === "best") rows = [...rows].sort(dealCmp);
   const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...(sort === "best" ? ["ad_months", "deal", "deal_score"] : [])];
   const more = rows.length > limit ? ` (hiện ${limit}, thêm limit/query để xem tiếp)` : "";
-  return ok(rows.slice(0, limit).map(propSummary).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} căn${more}`);
+  return ok(rows.slice(0, limit).map(propSummary).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} căn${more}${hidden}`);
 });
 server.registerTool("get_property", { title: "Chi tiết căn", description: "Toàn bộ thông tin một căn, gồm link ảnh. source_text (text gốc dài) chỉ trả khi include_source_text=true.", inputSchema: { id: z.string(), include_source_text: z.boolean().optional() }, annotations: { readOnlyHint: true } },
   async ({ id, include_source_text }) => { const { source_text, thumbs, user_id, ...p } = await one("properties", id); return ok({ ...p, ...(include_source_text ? { source_text } : { source_text_chars: (source_text || "").length || undefined }), photo_urls: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : null, stale: isStale(p) }); });
@@ -309,27 +333,30 @@ server.registerTool("mark_posted", {
 /* ═════════ Nội dung đăng ═════════ */
 server.registerTool("post_texts", {
   title: "Tạo bài đăng cho mọi nền tảng",
-  description: `Từ một căn (property_id), nội dung tự viết (free_text) hoặc bài kiến thức có sẵn (idea) → bài cho từng nền tảng, link đã gắn mã nguồn ?src=, kèm link mở trang đăng. channel_ids: thêm bài riêng cho từng nhóm (mỗi nhóm câu mở đầu khác + mã nguồn riêng; nhóm nước ngoài tự dùng tiếng Anh). style (bài nhóm theo căn): ${GROUP_STYLES.map((g) => `${g.id}=${g.name}`).join(", ")}. idea: ${POST_IDEAS.map((x) => `${x.id}=${x.title}`).join(", ")}.`,
-  inputSchema: { property_id: z.string().optional(), free_text: z.string().optional(), idea: z.enum(POST_IDEAS.map((x) => x.id)).optional(), style: z.enum(GROUP_STYLES.map((g) => g.id)).optional(), link: z.string().optional().describe("Link kèm bài tự viết (mặc định baryuu.com)"), platforms: z.array(z.string()).optional(), channel_ids: z.array(z.string()).optional() },
+  description: `Từ một căn (property_id), nội dung tự viết (free_text) hoặc bài kiến thức có sẵn (idea) → bài cho từng nền tảng, link đã gắn mã nguồn ?src=, kèm link mở trang đăng. lang: "en" (MẶC ĐỊNH, khách nước ngoài: mọi nền tảng + mọi nhóm kể cả nhóm Việt đều tiếng Anh; bài Page/Instagram/TikTok không có link) hoặc "vi" (bài tiếng Việt cũ; nhóm nước ngoài vẫn tiếng Anh). Chỉ đăng căn Kanto. channel_ids: thêm bài riêng cho từng nhóm (mỗi nhóm câu mở đầu khác + mã nguồn riêng). style (bài nhóm theo căn): ${GROUP_STYLES.map((g) => `${g.id}=${g.name}`).join(", ")}. idea: ${POST_IDEAS.map((x) => `${x.id}=${x.title}`).join(", ")}.`,
+  inputSchema: { property_id: z.string().optional(), free_text: z.string().optional(), idea: z.enum(POST_IDEAS.map((x) => x.id)).optional(), style: z.enum(GROUP_STYLES.map((g) => g.id)).optional(), link: z.string().optional().describe("Link kèm bài tự viết (mặc định baryuu.com)"), platforms: z.array(z.string()).optional(), channel_ids: z.array(z.string()).optional(),
+    lang: z.enum(["en", "vi"]).optional().describe("Ngôn ngữ bài: en (mặc định) | vi") },
   annotations: { readOnlyHint: true },
-}, async ({ property_id, free_text, idea, style = "std", link, platforms, channel_ids = [] }) => {
-  if (idea && !free_text) free_text = ideaText(idea, "vi");
+}, async ({ property_id, free_text, idea, style = "std", link, platforms, channel_ids = [], lang = "en" }) => {
+  const ideaOnly = !!idea && !free_text; // bài kiến thức có sẵn → mỗi nhóm dùng đúng bản ngôn ngữ
+  if (ideaOnly) free_text = ideaText(idea, lang);
   if (!property_id && !free_text) throw new Error("Cần property_id, free_text hoặc idea.");
   const p = property_id ? await one("properties", property_id) : null;
   const warns = p ? [
     isStale(p) && `⚠ Căn này xác nhận ${ageDays(p)} ngày trước: gọi 管理会社 kiểm tra còn trống trước khi đăng (おとり広告).`,
     !p.available && "⚠ Căn đã Hết: không nên đăng.",
     !p.ad_allowed && "⛔ Căn này chưa tích 広告転載可 (được phép quảng cáo): không đăng công khai khi chưa được 管理会社 cho phép.",
+    !isKanto(p) && "⛔ Căn ngoài Kanto hoặc chưa rõ khu vực: từ 11/12 chỉ đăng căn ở Tokyo, Saitama, Chiba, Kanagawa.",
   ].filter(Boolean) : [];
   const warn = warns.join(" ");
-  const text = (key, v = 0) => (p ? propText(p, key, v) : freeText(free_text, key, link, v));
+  const text = (key, v = 0) => (p ? propText(p, key, v, lang) : freeText(free_text, key, link, v, lang));
   const list = PLATFORMS.filter((pl) => !platforms || platforms.includes(pl.key)).map((pl) => {
     const t = withSrc(text(pl.key), PL_SRC[pl.key]);
     return { platform: pl.key, name: pl.name, chars: t.length, limit: pl.limit, open_url: pl.open(t, { title: p ? propTitle(p) : "" }), hint: pl.hint, text: t };
   });
   const groups = [];
-  for (const [i, id] of channel_ids.entries()) { const c = await one("channels", id); const en = groupKey(c) === "group_en";
-    const gt = p ? groupPost(p, style, en ? "en" : "vi", i) : freeText(en && idea ? ideaText(idea, "en") : free_text, en ? "group_en" : "group", link, i);
+  for (const [i, id] of channel_ids.entries()) { const c = await one("channels", id); const en = lang === "en" || groupKey(c) === "group_en";
+    const gt = p ? groupPost(p, style, en ? "en" : "vi", i) : freeText(ideaOnly || (en && idea) ? ideaText(idea, en ? "en" : "vi") : free_text, en ? "group_en" : "group", link, i, en ? "en" : "vi");
     groups.push({ channel_id: c.id, name: c.name, url: c.url, joined: isJoined(c), post_lang: en ? "en" : "vi", text: withSrc(gt, chSrc(c)) }); }
   return ok({ warning: warn || undefined, page_url: PAGE_URL, own_group_url: GROUP_URL, platforms: list, groups });
 });

@@ -728,21 +728,36 @@
   let items = [], all = [];
   const F = { kind: "all", pref: "", city: "", price: "", lay: "", walk: "", feats: new Set(), sort: "new" };
   const isLeo = (p) => p.kind === "leo" || (p.kind === "rent" && p.furnished);
-  const prefOf = (p) => (String(p.area || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/) || [])[1] || "";
+  // Chỉ hiện căn ở Kanto (東京都 · 埼玉県 · 千葉県 · 神奈川県). area thiếu tên tỉnh thì đoán từ khu/ga/tên; không đoán được → không hiện.
+  const KANTO = ["東京都", "埼玉県", "千葉県", "神奈川県"];
+  const GUESS = [
+    ["神奈川県", /神奈川|横浜|川崎|相模原|横須賀|藤沢|茅[ヶケ]崎|厚木|海老名|鎌倉|平塚|小田原|座間|綾瀬|伊勢原|秦野|武蔵小杉|溝の口|yokohama|kawasaki|kanagawa/i],
+    ["埼玉県", /埼玉|さいたま|大宮|浦和|川口|蕨|戸田|川越|所沢|越谷|草加|春日部|上尾|朝霞|和光|新座|志木|ふじみ野|入間|狭山|熊谷|三郷|八潮|saitama|omiya|urawa|kawaguchi|warabi|kawagoe|tokorozawa/i],
+    ["千葉県", /千葉|船橋|市川|松戸|柏|浦安|行徳|習志野|八千代|流山|我孫子|鎌[ケヶ]谷|市原|佐倉|成田|木更津|津田沼|chiba|funabashi|ichikawa|matsudo|kashiwa|urayasu/i],
+    ["", /北海道|札幌|仙台|宮城|大阪|名古屋|愛知|(?<!東)京都|兵庫|神戸|広島|福岡|博多|静岡|浜松|茨城|水戸|つくば|群馬|栃木|宇都宮|osaka|nagoya|aichi|kyoto|kobe|fukuoka|sapporo|sendai|hiroshima/i],
+    ["東京都", /東京|千代田|中央区|港区|新宿|文京|台東|墨田|江東|品川|目黒|大田区|世田谷|渋谷|中野|杉並|豊島|北区|荒川|板橋|練馬|足立|葛飾|江戸川|八王子|立川|町田|府中|調布|三鷹|武蔵野|吉祥寺|小平|西東京|田無|東久留米|清瀬|東村山|日野|多摩|稲城|狛江|小金井|国立|昭島|青梅|池袋|上野|秋葉原|高田馬場|大久保|赤羽|王子|北千住|錦糸町|亀戸|葛西|蒲田|大塚|巣鴨|日暮里|高円寺|荻窪|浅草|両国|押上|五反田|恵比寿|田町|神田|大森|大井町|十条|田端|駒込|目白|tokyo|ikebukuro|shinjuku|shibuya|ueno|akabane/i],
+  ];
+  const prefOf = (p) => {
+    const m = String(p.area || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/);
+    if (m) return m[1];
+    const t = [p.area, p.station, p.title].filter(Boolean).join(" ");
+    return (t && GUESS.find(([, re]) => re.test(t))?.[0]) || "";
+  };
+  const isKanto = (p) => KANTO.includes(prefOf(p));
   const cityOf = (p) => (String(p.area || "").match(/^(?:東京都|北海道|(?:大阪|京都)府|.{2,3}県)(.+?[市区町村])/) || [])[1] || "";
   const monthly = (p) => (p.kind === "buy" ? +p.price || 0 : (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0));
   const layGroup = (p) => { const l = String(p.layout || "").toUpperCase(); const n = parseInt(l, 10) || 1; return n >= 2 ? "2" : /LDK|DK/.test(l) ? "1dk" : "1k"; };
   const PREF = LANG === "ja" ? {} : { "東京都": "Tokyo", "神奈川県": "Kanagawa", "埼玉県": "Saitama", "千葉県": "Chiba", "大阪府": "Osaka", "愛知県": "Aichi", "福岡県": "Fukuoka", "兵庫県": "Hyogo", "京都府": "Kyoto" };
   const FL = {
-    vi: { area: "Khu vực", allArea: "Toàn quốc", city: "Quận / TP", allCity: "Tất cả", price: "Giá / tháng", anyPrice: "Mọi giá", upTo: (n) => `Dưới ${n} man`, over: (n) => `Trên ${n} man`,
+    vi: { area: "Khu vực", allArea: "Cả vùng Kanto", city: "Quận / TP", allCity: "Tất cả", price: "Giá / tháng", anyPrice: "Mọi giá", upTo: (n) => `Dưới ${n} man`, over: (n) => `Trên ${n} man`,
       lay: "Sơ đồ", anyLay: "Mọi sơ đồ", lays: { "1k": "1R · 1K", "1dk": "1DK · 1LDK", "2": "2K trở lên" }, walk: "Đi bộ tới ga", anyWalk: "Không giới hạn", walkN: (n) => `≤ ${n} phút`,
       sort: "Sắp xếp", sorts: { new: "Mới nhất", cheap: "Giá thấp → cao", dear: "Giá cao → thấp", near: "Gần ga nhất", big: "Rộng nhất" },
       feats: { zero: "0 円 đầu vào", noshiki: "Không cọc", norei: "Không lễ", furn: "Có sẵn đồ", foreign: "Nhận người nước ngoài", pet: "Thú cưng" }, count: (n) => `${n} căn`, reset: "Xoá bộ lọc" },
-    en: { area: "Area", allArea: "All Japan", city: "City / ward", allCity: "All", price: "Rent / month", anyPrice: "Any price", upTo: (n) => `Under ¥${n * 10}k`, over: (n) => `Over ¥${n * 10}k`,
+    en: { area: "Area", allArea: "All Kanto", city: "City / ward", allCity: "All", price: "Rent / month", anyPrice: "Any price", upTo: (n) => `Under ¥${n * 10}k`, over: (n) => `Over ¥${n * 10}k`,
       lay: "Layout", anyLay: "Any layout", lays: { "1k": "1R · 1K", "1dk": "1DK · 1LDK", "2": "2K or larger" }, walk: "Walk to station", anyWalk: "Any", walkN: (n) => `≤ ${n} min`,
       sort: "Sort", sorts: { new: "Newest", cheap: "Price: low to high", dear: "Price: high to low", near: "Closest to station", big: "Largest" },
       feats: { zero: "No deposit / key money", noshiki: "No deposit", norei: "No key money", furn: "Furnished", foreign: "Foreigners OK", pet: "Pets OK" }, count: (n) => `${n} homes`, reset: "Clear filters" },
-    ja: { area: "エリア", allArea: "全国", city: "市区町村", allCity: "すべて", price: "賃料（管理費込）", anyPrice: "指定なし", upTo: (n) => `${n}万円以下`, over: (n) => `${n}万円以上`,
+    ja: { area: "エリア", allArea: "関東全域", city: "市区町村", allCity: "すべて", price: "賃料（管理費込）", anyPrice: "指定なし", upTo: (n) => `${n}万円以下`, over: (n) => `${n}万円以上`,
       lay: "間取り", anyLay: "指定なし", lays: { "1k": "1R・1K", "1dk": "1DK・1LDK", "2": "2K以上" }, walk: "駅徒歩", anyWalk: "指定なし", walkN: (n) => `${n}分以内`,
       sort: "並び替え", sorts: { new: "新着順", cheap: "賃料が安い順", dear: "賃料が高い順", near: "駅から近い順", big: "広い順" },
       feats: { zero: "初期費用ゼロ", noshiki: "敷金なし", norei: "礼金なし", furn: "家具家電付き", foreign: "外国籍可", pet: "ペット可" }, count: (n) => `${n}件`, reset: "条件をクリア" },
@@ -774,7 +789,7 @@
     const has = (k) => all.some((p) => (k === "leo" ? isLeo(p) : k === "rent" ? p.kind === "rent" && !p.furnished : p.kind === k));
     const nFav = all.filter((p) => favs.has(p.id)).length;
     const kinds = ["all", "rent", "leo", "buy"].filter((k) => k === "all" || has(k)).concat(nFav || F.kind === "fav" ? ["fav"] : []);
-    const prefs = [...new Set(all.map(prefOf).filter(Boolean))];
+    const prefs = KANTO.filter((x) => all.some((p) => prefOf(p) === x)); // thứ tự cố định: Tokyo, Saitama, Chiba, Kanagawa
     const cities = F.pref ? [...new Set(all.filter((p) => prefOf(p) === F.pref).map(cityOf).filter(Boolean))] : [];
     const n = all.filter(pass).length, active = F.kind !== "all" || F.pref || F.price || F.lay || F.walk || F.feats.size;
     fbox.innerHTML = `<div class="lst-kinds">${kinds.map((k) => `<button type="button" data-fk="${k}" aria-pressed="${k === F.kind}">${esc(k === "fav" ? XL.favs(nFav) : L.f[k])}</button>`).join("")}</div>
@@ -882,7 +897,7 @@
       if (!r.ok) throw new Error(r.status);
       const rows = await r.json();
       lastLoad = Date.now();
-      all = (Array.isArray(rows) ? rows : []).filter((p) => p.ad_allowed !== false);
+      all = (Array.isArray(rows) ? rows : []).filter((p) => p.ad_allowed !== false && isKanto(p)); // chỉ Kanto
       if (!all.length) return; // chưa có căn nào → giữ ẩn cả mục
       const keep = shown; apply(); if (!firstLoad) { shown = Math.max(shown, keep); render(); }
       const sec = document.getElementById("nha-mau");

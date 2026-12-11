@@ -38,7 +38,9 @@ Tìm ký hiệu **`✎ THAY`** trong `index.html`. Tất cả chỗ cần sửa 
 
 ## Đã điền (2026-11-28)
 
-Tên Nguyễn Thành Long, công ty 株式会社ATST (giấy phép 東京都知事(2)第104698号, lấy từ trang home.ats-t.jp, cần hỏi công ty xem số này còn hiệu lực không), địa chỉ và bản đồ văn phòng, Facebook, Zalo, điện thoại, email, nhận tin 24/24.
+Tên Nguyễn Thành Long, địa chỉ và bản đồ văn phòng, Facebook, Zalo, điện thoại, email, nhận tin 24/24.
+
+**Công ty hiện tại (từ 11/12/2026):** 株式会社STハウジング (ST Housing Co., Ltd.), 〒169-0075 東京都新宿区高田馬場1-17-18 ST高田馬場ビル7F, TEL 03-5286-6606. **Chưa có số giấy phép 宅建業 (免許番号)** — footer vi/en/ja đang để `<!-- TODO: 免許番号 STハウジング -->`, hỏi công ty rồi điền. (Trước đó là công ty cũ, đến 10/12/2026.)
 
 **Vẫn còn cần điền:** tên miền, ảnh chân dung, câu chuyện và số năm ở Nhật, `届出番号` của homestay Shinjuku.
 

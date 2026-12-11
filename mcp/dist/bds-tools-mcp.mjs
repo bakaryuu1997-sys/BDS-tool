@@ -15535,12 +15535,13 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
 // ../tools/content.js
-var LEGAL = "\u53D6\u5F15\u614B\u69D8\uFF1A\u4EF2\u4ECB \uFF5C \u682A\u5F0F\u4F1A\u793EATST\uFF08\u30A8\u30A4\u30C6\u30A3\u30A8\u30B9\u30C6\u30A3\uFF09 \u6771\u4EAC\u90FD\u77E5\u4E8B(2)\u7B2C104698\u53F7 \uFF5C \u6771\u4EAC\u90FD\u5343\u4EE3\u7530\u533A\u5916\u795E\u75305-1-5 \u672B\u5E83JF\u30D3\u30EB8\u968E";
-var LEGAL_SHORT = "\u4EF2\u4ECB:ATST \u6771\u4EAC\u90FD\u77E5\u4E8B(2)104698";
+var COMPANY = { name: "\u682A\u5F0F\u4F1A\u793EST\u30CF\u30A6\u30B8\u30F3\u30B0", name_en: "ST Housing Co., Ltd.", zip: "\u3012169-0075", address: "\u6771\u4EAC\u90FD\u65B0\u5BBF\u533A\u9AD8\u7530\u99AC\u58341-17-18 ST\u9AD8\u7530\u99AC\u5834\u30D3\u30EB7F", address_en: "ST Takadanobaba Bldg. 7F, 1-17-18 Takadanobaba, Shinjuku-ku, Tokyo 169-0075", tel: "03-5286-6606", license: "" };
+var LEGAL = `\u53D6\u5F15\u614B\u69D8\uFF1A\u4EF2\u4ECB \uFF5C ${COMPANY.name}${COMPANY.license ? " " + COMPANY.license : ""} \uFF5C ${COMPANY.address} \uFF5C TEL ${COMPANY.tel}`;
+var LEGAL_SHORT = `\u4EF2\u4ECB:ST\u30CF\u30A6\u30B8\u30F3\u30B0${COMPANY.license ? " " + COMPANY.license : ""}`;
 var SHOW_LEGAL = false;
 var legalShort = () => SHOW_LEGAL ? LEGAL_SHORT : "";
 var MORE_VI = "\u{1F449} Ngo\xE0i ra c\xF2n nhi\u1EC1u c\u0103n kh\xE1c, h\xE3y inbox tr\u1EF1c ti\u1EBFp m\xECnh \u0111\u1EC3 \u0111\u01B0\u1EE3c t\u01B0 v\u1EA5n nh\xE9. H\u1ED7 tr\u1EE3 to\xE0n qu\u1ED1c \u{1F5FE}";
-var MORE_EN = "\u{1F449} Many more homes available. Message me directly for free help, anywhere in Japan \u{1F5FE}";
+var MORE_EN = "\u{1F449} Not quite the one? Tell me your area, budget and move-in date. Many more homes across Tokyo, Saitama, Chiba and Kanagawa.";
 var AGENT = { name: "Nguy\u1EC5n Th\xE0nh Long", web: "baryuu.com", zalo: "+81 70-9079-3076", phone: "070-9079-3076", messenger: "m.me/japanhomesupport.jp", brand: "Japan Home Support" };
 var WEB = "https://baryuu.com";
 var PAGE_URL = "https://www.facebook.com/japanhomesupport.jp";
@@ -15590,7 +15591,14 @@ var dealCmp = (a, b) => {
   const x = dealScore(a), y = dealScore(b);
   return y.score - x.score || (+b.ad_months || 0) - (+a.ad_months || 0) || x.initial - y.initial;
 };
-var canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && p.kind !== "buy";
+var canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && p.kind !== "buy" && isKanto(p);
+var KANTO_PREFS = { "\u6771\u4EAC\u90FD": "Tokyo", "\u57FC\u7389\u770C": "Saitama", "\u5343\u8449\u770C": "Chiba", "\u795E\u5948\u5DDD\u770C": "Kanagawa" };
+var prefJaOf = (p) => (String(p.address || "").match(/(東京都|北海道|大阪府|京都府|神奈川県|和歌山県|鹿児島県|[^\s\d0-9〒]{2,3}県)/) || [])[1] || "";
+var isKanto = (p) => {
+  const k = prefJaOf(p);
+  return !k || k in KANTO_PREFS;
+};
+var prefEn = (p) => KANTO_PREFS[prefJaOf(p)] || "";
 var STALE_DAYS = 7;
 var ageDays = (p) => p.confirmed_at ? Math.floor((Date.now() - /* @__PURE__ */ new Date(String(p.confirmed_at).slice(0, 10) + "T00:00:00")) / 864e5) : 999;
 var isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
@@ -15765,6 +15773,59 @@ ${p.address || p.title}\uFF08${[p.layout, p.rent && "\u8CC3\u6599" + (+p.rent).t
   return "";
 }
 var highlights = (p) => String(p.highlights || "").split(/\n+/).map((s) => s.replace(/^[-•・*\s]+/, "").trim()).filter(Boolean).slice(0, 6);
+var HL_EN = {
+  "Toilet v\xE0 ph\xF2ng t\u1EAFm ri\xEAng": "Separate bath and toilet",
+  "B\u1ED3n r\u1EEDa m\u1EB7t ri\xEAng": "Separate washbasin",
+  "C\u1ED5ng kho\xE1 t\u1EF1 \u0111\u1ED9ng": "Auto-lock entrance",
+  "C\xF3 h\u1ED9p nh\u1EADn h\xE0ng": "Parcel delivery box",
+  "C\u0103n g\xF3c, tho\xE1ng": "Corner unit, bright and airy",
+  "Internet mi\u1EC5n ph\xED": "Free internet",
+  "Ch\u1ED7 m\xE1y gi\u1EB7t trong nh\xE0": "Indoor washer space",
+  "M\xE1y s\u1EA5y ph\xF2ng t\u1EAFm": "Bathroom dryer",
+  "Kh\xF4ng c\u1EA7n ng\u01B0\u1EDDi b\u1EA3o l\xE3nh": "No personal guarantor needed",
+  "C\xF3 thang m\xE1y": "Elevator",
+  "H\u01B0\u1EDBng Nam, nhi\u1EC1u n\u1EAFng": "South-facing, lots of sunlight",
+  "G\u1EA7n ga": "Close to the station"
+};
+var highlightsEn = (p) => highlights(p).map((h) => HL_EN[h] || (/^[\x20-\x7E]+$/.test(h) ? h : "")).filter(Boolean);
+var feeOf = (p) => (+p.kanri || 0) + (+p.monthly_extra || 0);
+var stTag = (st) => /^[A-Za-z][A-Za-z\s\-]*$/.test(st) ? "#" + st.replace(/[^A-Za-z0-9]/g, "") : "";
+function hookEn(p) {
+  const st = stEnOf(p), near = st ? ` near ${st} Station` : prefEn(p) ? ` in ${prefEn(p)}` : "";
+  if (p.kind === "buy") return `\u{1F3E1} Home for sale${near} \xB7 ${yenEn(p.price)}. Buying as a foreigner? I'll walk you through it in English.`;
+  if (p.zero_initial && p.furnished) return `\u{1F525} No deposit, no key money AND fully furnished${near}. Just bring your suitcase!`;
+  if (p.zero_initial) return `\u{1F525} No deposit, no key money${near}. Move in for far less upfront.`;
+  if (p.furnished) return `\u{1F9F3} Fully furnished${near}: bed, fridge and washer ready from day one. Ideal if you've just arrived in Japan.`;
+  if (p.walk_min && p.walk_min <= 5) return `\u{1F6B6} Only ${p.walk_min} min walk to ${st ? st + " Station" : "the station"}. An easy commute, every single day.`;
+  if (+p.size_m2 >= 30) return `\u{1F3E1} ${p.size_m2} m\xB2 of space${near}. Plenty of room for two or a small family.`;
+  return `\u{1F3E0} Just confirmed available${near}. House-hunting in this area? Take a look \u{1F447}`;
+}
+var perksEn = (p) => [p.zero_initial && "No deposit & no key money", p.furnished && "Fully furnished (bed, fridge, washer)", p.foreigner_ok && "Foreigners welcome", p.pet_ok && "Pets negotiable"].filter(Boolean);
+function suitsEn(p) {
+  const big = +p.size_m2 >= 30 || /^[2-9]|LDK/.test(p.layout || "");
+  return p.kind === "buy" ? "anyone planning to settle in Japan long-term" : big ? "couples or small families" : p.furnished ? "newcomers to Japan, interns, engineers and students" : "singles (students, engineers, working professionals)";
+}
+function tagsEn(p) {
+  const st = p ? stEnOf(p) : "", pref = p ? prefEn(p) : "", addr = p ? String(p.address || "") : "";
+  return [
+    "#TokyoApartment",
+    "#RentInJapan",
+    "#ForeignerFriendly",
+    "#MovingToJapan",
+    "#JapanLife",
+    "#LivingInJapan",
+    "#ApartmentHunting",
+    "#JapanHomeSupport",
+    pref && pref !== "Tokyo" && `#${pref}`,
+    /横浜市/.test(addr) && "#Yokohama",
+    /川崎市/.test(addr) && "#Kawasaki",
+    stTag(st),
+    p?.furnished && "#FurnishedApartment",
+    p?.zero_initial && "#NoKeyMoney"
+  ].filter(Boolean).filter((t, i, a) => a.indexOf(t) === i);
+}
+var confirmedEn = (p) => `Info checked ${(/* @__PURE__ */ new Date(String(p.confirmed_at || today()).slice(0, 10) + "T00:00:00")).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}. Homes go fast, so message to confirm it's still available.`;
+var SUPPORT_EN = "\u{1F91D} English support from viewing to key handover: application, screening (\u5BE9\u67FB), guarantor company and contract. (Ti\u1EBFng Vi\u1EC7t \xB7 \u65E5\u672C\u8A9E too.)";
 var PLATFORMS = [
   { key: "fb_page", name: "Facebook Page", limit: 5e3, open: () => "https://business.facebook.com/latest/composer", hint: "M\u1EDF Meta Business Suite \u2192 d\xE1n n\u1ED9i dung + \u1EA3nh th\u1EBB \u2192 c\xF3 th\u1EC3 \u0111\u0103ng c\xF9ng l\xFAc l\xEAn Instagram." },
   { key: "own_group", name: "Nh\xF3m Thu\xEA Nh\xE0 Nh\u1EADt B\u1EA3n (c\u1EE7a m\xECnh)", limit: 5e3, open: () => GROUP_URL, hint: "\u0110\u0103ng b\u1EB1ng Page Japan Home Support v\xE0o nh\xF3m c\u1EE7a m\xECnh, c\xF9ng l\xFAc v\u1EDBi b\xE0i tr\xEAn Page. D\xF9ng chung \u1EA3nh th\u1EBB." },
@@ -15776,7 +15837,8 @@ var PLATFORMS = [
 ];
 var truncate = (s, n) => s.length <= n ? s : s.slice(0, n - 1).trimEnd() + "\u2026";
 var hashtag = (s) => "#" + String(s || "").replace(/[\s・·\-()（）駅]/g, "");
-function propText(p, key, variant = 0) {
+function propText(p, key, variant = 0, lang = "en") {
+  if (lang !== "vi") return propTextEn(p, key, variant);
   const st = stationVi(p), ic = initialCost(p);
   const price = p.kind === "buy" ? man(p.price || 0) : `${man(+p.rent || 0)}/th\xE1ng`;
   const shortWhere = st ? `g\u1EA7n ga ${st}${p.walk_min ? ` (${p.walk_min}\u2032)` : ""}` : p.address || "";
@@ -15859,45 +15921,130 @@ ${WEB}${legalShort() ? "\n" + legalShort() : ""}`;
         legalShort()
       ].filter(Boolean).join("\n");
     }
-    case "group_en": {
-      const stEn = st ? st.split(" (")[0] : "";
-      const yenEn3 = (n) => `\xA5${Math.round(+n || 0).toLocaleString("en-US")}`;
-      const priceEn = p.kind === "buy" ? yenEn3(p.price) : `${yenEn3(p.rent)}/month`;
-      const opens = [
-        `\u{1F3E0} ${p.layout || "Apartment"} near ${stEn ? stEn + " Station" : "Tokyo"}${p.walk_min ? ` (${p.walk_min} min walk)` : ""} is available now. Foreigners welcome!`,
-        `Looking for a place around ${stEn || "Tokyo"}? ${p.layout || "Apartment"} \xB7 ${priceEn}, just confirmed available \u{1F3E0}`,
-        `New listing today \u{1F3E0} ${p.layout || ""} \xB7 ${stEn ? stEn + " Station" : "Tokyo"} \xB7 ${priceEn}`
-      ];
-      const perksEn = [p.zero_initial && "No deposit / no key money", p.furnished && "Fully furnished", p.foreigner_ok && "Foreigners OK", p.pet_ok && "Pets negotiable"].filter(Boolean);
-      const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
+    case "group_en":
+    case "reddit":
+      return propTextEn(p, key, variant);
+  }
+  return "";
+}
+var propTitle = (p) => `[${prefEn(p) || "Tokyo"}] ${p.layout || "Apartment"}${p.station ? ` near ${stEnFull(p)}` : ""}${p.rent ? ` \u2013 \xA5${(+p.rent).toLocaleString("en-US")}/mo` : ""}${p.foreigner_ok ? ", foreigners OK" : ""}`;
+function propTextEn(p, key, variant = 0) {
+  const ic = initialCost(p), buy = p.kind === "buy", st = stEnOf(p), fee = feeOf(p);
+  const lay = p.layout || (buy ? "Home" : "Apartment");
+  const where = st ? `near ${st} Station` : prefEn(p) ? `in ${prefEn(p)}` : "in Tokyo";
+  const price = buy ? yenEn(p.price) : `${yenEn(p.rent)}/month`;
+  const priceFull = buy ? `Price ${yenEn(p.price)}` : `Rent ${yenEn(p.rent)}${fee ? ` + ${yenEn(fee)} fees` : ""} / month`;
+  const moveIn = buy ? "" : `Move-in cost: approx. ${yenEn(ic.total)} (one-time, estimate)`;
+  const perks = perksEn(p), hl = highlightsEn(p), tags = tagsEn(p);
+  const specs = [lay, p.size_m2 && `${p.size_m2} m\xB2`, p.floor].filter(Boolean).join(" \xB7 ") + (p.built_year ? ` \xB7 built ${p.built_year}` : "");
+  switch (key) {
+    case "fb_page":
+    case "own_group": {
+      const area = [prefEn(p), areaOf(p)].filter(Boolean).join(" \xB7 ");
       return [
-        opens[variant % opens.length],
-        `- ${p.kind === "buy" ? "Price" : "Rent"}: ${priceEn}${p.kind !== "buy" && feeSum ? ` + ${yenEn3(feeSum)} fee` : ""}`,
-        p.kind !== "buy" ? `- Move-in cost: about ${yenEn3(ic.total)}` : "",
-        [p.size_m2 && `${p.size_m2} m\xB2`, p.built_year && `built ${p.built_year}`].filter(Boolean).length ? `- ${[p.size_m2 && `${p.size_m2} m\xB2`, p.built_year && `built ${p.built_year}`].filter(Boolean).join(", ")}` : "",
-        perksEn.length ? `- ${perksEn.join(", ")}` : "",
-        "I speak English, Vietnamese and Japanese, and can help with the screening (\u5BE9\u67FB) and guarantor company.",
-        `\u{1F4E9} Message me directly: ${AGENT.messenger} \xB7 ${WEB}/en/`,
+        hookEn(p),
+        "",
+        `\u{1F3E0} ${specs}`,
+        p.station ? `\u{1F689} ${stEnFull(p)}${p.walk_min ? ` \xB7 ${p.walk_min} min walk` : ""}` : "",
+        area ? `\u{1F4CD} ${area}` : "",
+        `\u{1F4B4} ${priceFull}`,
+        moveIn ? `\u{1F4B0} ${moveIn}` : "",
+        "",
+        ...perks.map((f) => "\u2705 " + f),
+        ...hl.map((f) => "\u2728 " + f),
+        "",
+        `\u{1F465} Great for: ${suitsEn(p)}`,
+        SUPPORT_EN,
+        "",
+        key === "own_group" ? `\u{1F4AC} Comment "info" or message the page for more photos, the floor plan and viewing times.` : "\u{1F4E9} Message the page to check availability or book a viewing.",
         MORE_EN,
+        "",
+        tags.slice(0, 12).join(" "),
+        "\u2014",
+        (SHOW_LEGAL ? LEGAL + "\n" : "") + confirmedEn(p)
+      ].join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "");
+    }
+    case "instagram":
+      return [
+        `${hookEn(p)}`,
+        "",
+        `\u{1F3E0} ${specs}`,
+        p.station ? `\u{1F689} ${stEnFull(p)}${p.walk_min ? ` \xB7 ${p.walk_min} min walk` : ""}` : `\u{1F4CD} ${prefEn(p) || "Tokyo area"}`,
+        `\u{1F4B4} ${priceFull}`,
+        moveIn ? `\u{1F4B0} ${moveIn}` : "",
+        perks.length ? "\u2705 " + perks.join(" \xB7 ") : "",
+        "",
+        "\u{1F4E9} DM us to check availability or book a viewing. English support from viewing to keys.",
+        "",
+        MORE_EN,
+        SHOW_LEGAL ? LEGAL : "",
+        "",
+        [...tags, "#JapanRealEstate", "#ExpatLife", "#StudyInJapan", "#WorkInJapan"].slice(0, 20).join(" ")
+      ].join("\n").replace(/\n{3,}/g, "\n\n");
+    case "threads":
+      return truncate([
+        `\u{1F3E0} ${lay} ${where} \xB7 ${price}`,
+        perks.length ? perks.join(" \xB7 ") : "",
+        moveIn ? moveIn + "." : "",
+        "DM me to check availability. English support from viewing to keys.",
+        `${WEB}/en/`,
+        legalShort()
+      ].filter(Boolean).join("\n"), 500);
+    case "x": {
+      const tail = `
+${WEB}/en/${legalShort() ? "\n" + legalShort() : ""}`;
+      const head = `\u{1F3E0} ${lay} ${where} \xB7 ${price}${perks.length ? " \xB7 " + perks.slice(0, 2).join(" \xB7 ") : ""} #TokyoApartment #RentInJapan`;
+      return truncate(head, 280 - 23 - legalShort().length - 3) + tail;
+    }
+    case "tiktok": {
+      const hook = buy ? `Buying a home in Japan as a foreigner? \u{1F3E1} ${lay} ${where} \xB7 ${price}` : p.zero_initial ? `No deposit. No key money. ${lay} ${where} for ${price} \u{1F525}` : p.furnished ? `Fully furnished ${lay} ${where}: move in with just a suitcase \u{1F9F3}` : `POV: you found a ${lay} ${where} for ${price} \u{1F440}`;
+      return [
+        hook,
+        [p.size_m2 && `${p.size_m2} m\xB2`, ...perks].filter(Boolean).join(" \xB7 "),
+        moveIn ? moveIn + "." : "",
+        "DM us to check availability \u{1F4E9} English support from viewing to keys.",
+        tags.slice(0, 8).join(" "),
         legalShort()
       ].filter(Boolean).join("\n");
     }
     case "reddit": {
-      const rentEn = p.kind === "buy" ? `\xA5${(p.price || 0).toLocaleString("en-US")}` : `\xA5${(+p.rent || 0).toLocaleString("en-US")}/mo + \xA5${(+p.kanri || 0).toLocaleString("en-US")} fee`;
       return [
-        `${p.layout || ""}${p.size_m2 ? `, ${p.size_m2} m\xB2` : ""}${p.station ? `, ${p.walk_min || "?"} min walk from ${p.station}` : ""}`,
-        `- Rent: ${rentEn}${p.kind !== "buy" ? `
-- Estimated move-in cost: about \xA5${Math.round(ic.total).toLocaleString("en-US")}` : ""}`,
-        [p.foreigner_ok && "- Foreigners accepted", p.furnished && "- Furnished", p.zero_initial && "- No deposit / no key money", p.pet_ok && "- Pets negotiable"].filter(Boolean).join("\n"),
+        `${lay}${p.size_m2 ? `, ${p.size_m2} m\xB2` : ""}${p.station ? `, ${p.walk_min || "?"} min walk from ${st} Station` : ""}${prefEn(p) ? `, ${prefEn(p)}` : ""}`,
         "",
-        `Disclosure: I'm a staff member at a licensed real estate brokerage in Tokyo${SHOW_LEGAL ? " (ATST, Tokyo Gov. license (2) No.104698)" : ""}. Happy to answer questions in English or Vietnamese. More info: ${WEB}/en/`
-      ].filter((l) => l !== null).join("\n");
+        `- ${priceFull}`,
+        moveIn ? `- Estimated ${moveIn.charAt(0).toLowerCase() + moveIn.slice(1)}` : "",
+        ...perks.map((f) => "- " + f),
+        ...hl.map((f) => "- " + f),
+        "",
+        `Disclosure: I'm a staff member at a licensed real estate brokerage in Tokyo${SHOW_LEGAL ? ` (${COMPANY.name_en}${COMPANY.license ? ", license " + COMPANY.license : ""})` : ""}. Happy to answer questions in English. More info: ${WEB}/en/`
+      ].filter((l, i, a) => l !== "" || a[i - 1] !== "" && i > 0).join("\n");
+    }
+    default: {
+      const opens = [
+        hookEn(p),
+        `Looking for a place around ${st || prefEn(p) || "Tokyo"}? ${lay} \xB7 ${price}, just confirmed available \u{1F3E0}`,
+        `New listing today \u{1F3E0} ${lay} \xB7 ${where} \xB7 ${price}${p.foreigner_ok ? " \xB7 foreigners welcome" : ""}`
+      ];
+      return [
+        opens[variant % opens.length],
+        "",
+        `\u{1F4B4} ${priceFull}`,
+        moveIn ? `\u{1F4B0} ${moveIn}` : "",
+        `\u{1F3E0} ${specs}`,
+        perks.length ? `\u2705 ${perks.join(" \xB7 ")}` : "",
+        ...hl.slice(0, 3).map((h) => "\u2728 " + h),
+        "",
+        SUPPORT_EN,
+        "",
+        `\u{1F4E9} Message me directly: ${AGENT.messenger} \xB7 ${WEB}/en/`,
+        MORE_EN,
+        legalShort()
+      ].join("\n").replace(/\n{3,}/g, "\n\n").trim();
     }
   }
-  return "";
 }
-var propTitle = (p) => `[Tokyo] ${p.layout || "Apartment"}${p.station ? ` near ${p.station}` : ""}${p.rent ? ` \u2013 \xA5${(+p.rent).toLocaleString("en-US")}/mo` : ""}${p.foreigner_ok ? ", foreigners OK" : ""}`;
-function freeText(base, key, link, variant = 0) {
+function freeText(base, key, link, variant = 0, lang = "en") {
+  if (lang !== "vi" || key === "group_en") return freeTextEn(base, key, link, variant);
   const t = base.trim(), url = link || WEB;
   const cta = `\u{1F4E9} Inbox tr\u1EF1c ti\u1EBFp cho m\xECnh (ti\u1EBFng Vi\u1EC7t \xB7 \u65E5\u672C\u8A9E \xB7 English)
 \u{1F4AC} Messenger: ${AGENT.messenger} \xB7 Zalo: ${AGENT.zalo}
@@ -15938,12 +16085,51 @@ H\u1ED7 tr\u1EE3 to\xE0n qu\u1ED1c \u{1F5FE}`;
       return `${t}
 
 (Disclosure: I work at a licensed real estate brokerage in Tokyo.)`;
-    case "group_en":
-      return `${t}
-
-Need help finding a home in Japan? Message me (Long), English \xB7 Vietnamese \xB7 \u65E5\u672C\u8A9E: ${AGENT.messenger} \xB7 ${link || WEB + "/en/"}`;
   }
   return t;
+}
+function freeTextEn(base, key, link, variant = 0) {
+  const t = String(base || "").trim(), url = link || `${WEB}/en/`;
+  const tags = tagsEn(null).slice(0, 8).join(" ");
+  switch (key) {
+    case "fb_page":
+    case "own_group":
+      return `${t}
+
+\u{1F4E9} Questions about renting in Japan? Message the page, we reply in English (Ti\u1EBFng Vi\u1EC7t \xB7 \u65E5\u672C\u8A9E too).
+\u{1F449} Looking for a home in Tokyo, Saitama, Chiba or Kanagawa? Tell us your area, budget and move-in date.
+
+${tags}`;
+    case "instagram":
+      return `${t}
+
+\u{1F4E9} DM us for help finding a home in Tokyo, Saitama, Chiba or Kanagawa.
+
+${tags} #ExpatLife #StudyInJapan #WorkInJapan`;
+    case "threads":
+      return truncate(`${t}
+
+${url}`, 500);
+    case "x":
+      return truncate(t, 280 - 24) + `
+${url}`;
+    case "tiktok":
+      return truncate(t, 300) + `
+\u{1F4E9} DM us for help finding a home in Japan
+#RentInJapan #TokyoApartment #MovingToJapan #JapanLife #ForeignerFriendly`;
+    case "reddit":
+      return `${t}
+
+(Disclosure: I work at a licensed real estate brokerage in Tokyo.)`;
+    case "zalo":
+      return `${t}
+
+\u{1F4E9} Message me: ${AGENT.messenger} \xB7 ${url}`;
+    default:
+      return `${["", "Sharing this for anyone house-hunting in Japan \u{1F447}\n", "Useful if you're looking for an apartment in Japan \u{1F3E0}\n"][variant % 3]}${t}
+
+Need help finding a home? Message me (Long), English \xB7 Ti\u1EBFng Vi\u1EC7t \xB7 \u65E5\u672C\u8A9E: ${AGENT.messenger} \xB7 ${url}`;
+  }
 }
 var groupKey = (c) => c.lang === "en" || c.category === "intl" ? "group_en" : "group";
 var PL_SRC = { fb_page: "fb", own_group: "og", threads: "th", x: "x", zalo: "zl", line: "ln", reddit: "rd" };
@@ -16015,13 +16201,15 @@ function facts(p) {
     ic,
     lay: p.layout || (buy ? "Nh\xE0" : "C\u0103n"),
     where: st ? `g\u1EA7n ga ${st}${p.walk_min ? ` (${p.walk_min} ph\xFAt \u0111i b\u1ED9)` : ""}` : areaOf(p) || "Tokyo",
-    whereEn: stShort ? `near ${stShort} Station${p.walk_min ? ` (${p.walk_min} min walk)` : ""}` : "in Tokyo",
+    whereEn: stShort ? `near ${stShort} Station${p.walk_min ? ` (${p.walk_min} min walk)` : ""}` : `in ${prefEn(p) || "Tokyo"}`,
+    stEn: stShort || prefEn(p) || "Tokyo",
     price: buy ? man(p.price || 0) : `${man(+p.rent || 0)}/th\xE1ng`,
     priceEn: buy ? yenEn2(p.price) : `${yenEn2(p.rent)}/month`,
     kanri: (+p.kanri || 0) + (+p.monthly_extra || 0) ? ` + ph\xED QL ${yenJa2((+p.kanri || 0) + (+p.monthly_extra || 0))}` : "",
     kanriEn: (+p.kanri || 0) + (+p.monthly_extra || 0) ? ` + ${yenEn2((+p.kanri || 0) + (+p.monthly_extra || 0))} fee` : "",
     perks: [p.zero_initial && "0\u5186 \u0111\u1EA7u v\xE0o (kh\xF4ng c\u1ECDc, kh\xF4ng l\u1EC5)", p.furnished && "c\xF3 s\u1EB5n \u0111\u1ED3", p.foreigner_ok && "nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i", p.pet_ok && "nu\xF4i th\xFA c\u01B0ng \u0111\u01B0\u1EE3c"].filter(Boolean),
-    perksEn: [p.zero_initial && "No deposit / no key money", p.furnished && "Fully furnished", p.foreigner_ok && "Foreigners OK", p.pet_ok && "Pets negotiable"].filter(Boolean),
+    perksEn: perksEn(p),
+    hlEn: highlightsEn(p).slice(0, 3),
     size: p.size_m2 ? `${p.size_m2}\u33A1` : "",
     hl: highlights(p).slice(0, 3)
   };
@@ -16034,6 +16222,7 @@ var SUPPORT_VI = "\u{1F91D} H\u1ED7 tr\u1EE3 ti\u1EBFng Vi\u1EC7t t\u1EEB A\u201
 var contactEn = () => `\u{1F4E9} Message me directly (English \xB7 Ti\u1EBFng Vi\u1EC7t \xB7 \u65E5\u672C\u8A9E): ${AGENT.messenger}
 \u{1F310} ${WEB}/en/
 ${MORE_EN}`;
+var SUPPORT_EN2 = "\u{1F91D} English support from viewing to key handover: application, screening (\u5BE9\u67FB), guarantor company and contract.";
 function groupPost(p, style = "std", lang = "vi", variant = 0) {
   const f = facts(p);
   return tidy(lang === "en" ? groupPostEn(p, f, style, variant) : groupPostVi(p, f, style, variant));
@@ -16097,35 +16286,89 @@ function groupPostVi(p, f, style, variant) {
   }
 }
 function groupPostEn(p, f, style, variant) {
-  const bullets = [`- ${f.buy ? "Price" : "Rent"}: ${f.priceEn}${f.buy ? "" : f.kanriEn}`, !f.buy ? `- Move-in cost: about ${yenEn2(f.ic.total)}` : "", f.size ? `- ${p.size_m2} m\xB2${p.built_year ? `, built ${p.built_year}` : ""}` : "", f.perksEn.length ? `- ${f.perksEn.join(", ")}` : ""].filter(Boolean);
-  const help = "I speak English, Vietnamese and Japanese, and can help with the screening (\u5BE9\u67FB) and guarantor company.";
+  const lay = p.layout || (f.buy ? "Home" : "Apartment");
+  const bullets = [
+    `\u{1F4B4} ${f.buy ? "Price" : "Rent"}: ${f.priceEn}${f.buy ? "" : f.kanriEn}`,
+    !f.buy ? `\u{1F4B0} Move-in cost: approx. ${yenEn2(f.ic.total)} (one-time, estimate)` : "",
+    `\u{1F3E0} ${[lay, p.size_m2 && `${p.size_m2} m\xB2`, p.floor, p.built_year && `built ${p.built_year}`].filter(Boolean).join(" \xB7 ")}`,
+    f.perksEn.length ? `\u2705 ${f.perksEn.join(" \xB7 ")}` : "",
+    ...f.hlEn.map((h) => `\u2728 ${h}`)
+  ].filter(Boolean);
+  const suits = `\u{1F465} Great for: ${suitsEn(p)}`;
   switch (style) {
     case "short":
-      return [`\u{1F3E0} ${f.lay} ${f.whereEn} \xB7 ${f.priceEn}`, [p.size_m2 && `${p.size_m2} m\xB2`, ...f.perksEn.slice(0, 2)].filter(Boolean).join(" \xB7 "), `Message me directly: ${AGENT.messenger} \xB7 ${WEB}/en/`, "Many more homes, anywhere in Japan.", LS].filter(Boolean).join("\n");
+      return [
+        `\u{1F3E0} ${lay} ${f.whereEn} \xB7 ${f.priceEn}`,
+        [p.size_m2 && `${p.size_m2} m\xB2`, ...f.perksEn.slice(0, 2)].filter(Boolean).join(" \xB7 "),
+        !f.buy ? `Move-in approx. ${yenEn2(f.ic.total)} (one-time).` : "",
+        `\u{1F4E9} Message me: ${AGENT.messenger} \xB7 ${WEB}/en/`,
+        "More homes across Tokyo, Saitama, Chiba and Kanagawa.",
+        LS
+      ].filter(Boolean).join("\n");
     case "hook": {
-      const q = [`Looking for a place ${f.whereEn}${!f.buy && p.rent ? ` around ${yenEn2(p.rent)}` : ""}? \u{1F440}`, `Anyone moving soon? ${f.lay} ${f.whereEn} just became available \u{1F64B}`, `New in ${f.stShort || "Tokyo"} today, have a look \u{1F447}`][variant % 3];
-      return [q, "", ...bullets, "", `\u{1F449} Comment "info" or message me for more photos, the floor plan and viewing times.`, help, contactEn(), LS].join("\n");
+      const q = [
+        `Looking for a place ${f.whereEn}${!f.buy && p.rent ? ` for around ${yenEn2(p.rent)}/month` : ""}? \u{1F440}`,
+        `Moving soon? This ${lay} ${f.whereEn} just opened up \u{1F64B}`,
+        `Anyone house-hunting around ${f.stEn}? Fresh listing today \u{1F447}`
+      ][variant % 3];
+      return [q, "", ...bullets, suits, "", `\u{1F449} Comment "info" or message me and I'll send more photos, the floor plan and viewing times.`, SUPPORT_EN2, "", contactEn(), LS].join("\n");
     }
     case "cost":
       if (f.buy) return groupPostEn(p, f, "std", variant);
       return [
-        `\u{1F3E0} ${f.lay} ${f.whereEn}: every move-in cost, clearly \u{1F447}`,
+        `\u{1F3E0} ${lay} ${f.whereEn}: every move-in cost, upfront \u{1F447}`,
         `Rent: ${yenEn2(p.rent)}${f.kanriEn}/month`,
         "",
         "Move-in costs (estimate):",
-        ...initialCost(p).items.map(([k, v]) => `\u2022 ${COST_EN[["Ti\u1EC1n c\u1ECDc", "Ti\u1EC1n l\u1EC5", "Ph\xED m\xF4i gi\u1EDBi", "Ti\u1EC1n nh\xE0 th\xE1ng \u0111\u1EA7u", "B\u1EA3o l\xE3nh", "B\u1EA3o hi\u1EC3m"].findIndex((x) => k.startsWith(x))] || k}: ${yenEn2(v)}`),
+        ...f.ic.items.map(([k, v]) => `\u2022 ${COST_EN[["Ti\u1EC1n c\u1ECDc", "Ti\u1EC1n l\u1EC5", "Ph\xED m\xF4i gi\u1EDBi", "Ti\u1EC1n nh\xE0 th\xE1ng \u0111\u1EA7u", "B\u1EA3o l\xE3nh", "B\u1EA3o hi\u1EC3m"].findIndex((x) => k.startsWith(x))] || k}: ${yenEn2(v)}`),
         `= About ${yenEn2(f.ic.total)} in total`,
         "",
         f.perksEn.length ? `\u2705 ${f.perksEn.join(" \xB7 ")}` : "",
-        "The exact amount depends on your move-in date and guarantor company; I'll confirm it once you choose.",
+        "No hidden extras: the exact amount depends on your move-in date and guarantor company, and I'll confirm it in writing before you apply.",
+        "",
         contactEn(),
         LS
       ].join("\n").replace(/\n{3,}/g, "\n\n");
     case "student":
-      return [`\u{1F393} Good for international students: ${f.lay} ${f.whereEn}`, ...bullets, "- I'll guide you through the documents students need (student card, admission letter, emergency contact) and pick a suitable guarantor company.", contactEn(), LS].join("\n");
+      return [
+        `\u{1F393} Student-friendly: ${lay} ${f.whereEn}`,
+        "",
+        ...bullets,
+        "",
+        "\u{1F4DD} Students are welcome to apply. I'll guide you through the documents (residence card, student ID, enrollment certificate, emergency contact) and suggest a guarantor company that works with students.",
+        SUPPORT_EN2,
+        "",
+        contactEn(),
+        LS
+      ].join("\n");
+    case "family":
+      return [
+        `\u{1F468}\u200D\u{1F469}\u200D\u{1F467} Room for two or a family: ${lay}${p.size_m2 ? ` \xB7 ${p.size_m2} m\xB2` : ""} ${f.whereEn}`,
+        "",
+        ...bullets,
+        "",
+        "\u{1F3EB} I can check the neighbourhood with you (schools, supermarkets, commute) and explain the contract in plain English.",
+        "",
+        contactEn(),
+        LS
+      ].join("\n");
+    case "moving":
+      return [
+        "\u{1F4E6} Contract ending, changing jobs or planning a move?",
+        `I have a ${lay} ${f.whereEn} at ${f.priceEn}${!f.buy ? `, move-in approx. ${yenEn2(f.ic.total)}` : ""}.`,
+        f.perksEn.length ? `\u2705 ${f.perksEn.join(" \xB7 ")}` : "",
+        "Not the right fit? Tell me your area, budget and move-in date. I'll shortlist options, estimate every cost upfront and set up weekend viewings.",
+        "",
+        contactEn(),
+        LS
+      ].filter((l, i) => l !== "" || i > 0).join("\n");
     default: {
-      const opens = [`\u{1F3E0} ${f.lay} ${f.whereEn} is available now. Foreigners welcome!`, `Looking for a place around ${f.stShort || "Tokyo"}? ${f.lay} \xB7 ${f.priceEn}, just confirmed available \u{1F3E0}`, `New listing today \u{1F3E0} ${f.lay} \xB7 ${f.stShort ? f.stShort + " Station" : "Tokyo"} \xB7 ${f.priceEn}`];
-      return [opens[variant % opens.length], ...bullets, help, contactEn(), LS].join("\n");
+      const opens = [
+        hookEn(p),
+        `Looking for a place around ${f.stEn}? ${lay} \xB7 ${f.priceEn}, just confirmed available \u{1F3E0}`,
+        `New listing today \u{1F3E0} ${lay} \xB7 ${f.whereEn} \xB7 ${f.priceEn}${p.foreigner_ok ? " \xB7 foreigners welcome" : ""}`
+      ];
+      return [opens[variant % opens.length], "", ...bullets, suits, "", SUPPORT_EN2, "", contactEn(), LS].join("\n");
     }
   }
 }
@@ -16143,8 +16386,8 @@ Th\u01B0\u1EDDng kho\u1EA3ng 4\u20136 th\xE1ng ti\u1EC1n nh\xE0, g\u1ED3m:
 \u2022 B\u1EA3o hi\u1EC3m h\u1ECFa ho\u1EA1n, thay kh\xF3a: kho\u1EA3ng 3\u20135 man
 V\xED d\u1EE5 c\u0103n 6 man/th\xE1ng: chu\u1EA9n b\u1ECB kho\u1EA3ng 25\u201335 man.
 Hi\u1EC7n c\xF3 nhi\u1EC1u c\u0103n 0 c\u1ECDc 0 l\u1EC5 gi\xFAp gi\u1EA3m m\u1EA1nh chi ph\xED ban \u0111\u1EA7u. B\u1EA1n mu\u1ED1n t\xEDnh cho c\u0103n c\u1EE5 th\u1EC3 th\xEC nh\u1EAFn m\xECnh nh\xE9.`,
-    en: `\u{1F4A1} How much money do you need to move into an apartment in Japan?
-Usually 4\u20136 months of rent:
+    en: `\u{1F4A1} Renting in Japan: how much cash do you actually need upfront? \u{1F447}
+Usually 4\u20136 months of rent, made up of:
 \u2022 Deposit (shikikin): 0\u20132 months, refunded minus repair costs when you move out
 \u2022 Key money (reikin): 0\u20132 months, not refunded
 \u2022 Agency fee: up to 1 month + tax
@@ -16152,7 +16395,7 @@ Usually 4\u20136 months of rent:
 \u2022 Guarantor company: usually 50\u2013100% of one month's rent
 \u2022 Fire insurance and lock change: about \xA530,000\u201350,000
 Example: for a \xA560,000/month apartment, prepare about \xA5250,000\u2013350,000.
-Many apartments now have no deposit and no key money. Message me and I'll calculate it for a specific place.`
+Good news: many apartments now have no deposit and no key money. Send me a listing (or your area and budget) and I'll break down the exact cost for you.`
   },
   {
     id: "docs",
@@ -16166,7 +16409,7 @@ Many apartments now have no deposit and no key money. Message me and I'll calcul
 \u2022 Ng\u01B0\u1EDDi li\xEAn h\u1EC7 kh\u1EA9n c\u1EA5p (\u7DCA\u6025\u9023\u7D61\u5148)
 M\u1EB9o nh\u1ECF: visa c\xF2n d\u01B0\u1EDBi 6 th\xE1ng th\xEC n\xEAn gia h\u1EA1n tr\u01B0\u1EDBc; \u0111i\u1EC1n t\xEAn, \u0111\u1ECBa ch\u1EC9 \u0111\xFAng nh\u01B0 th\u1EBB ngo\u1EA1i ki\u1EC1u; tr\u1EA3 l\u1EDDi \u0111i\u1EC7n tho\u1EA1i c\u1EE7a c\xF4ng ty b\u1EA3o l\xE3nh.
 C\u1EA7n m\xECnh xem tr\u01B0\u1EDBc h\u1ED3 s\u01A1 th\xEC nh\u1EAFn nh\xE9.`,
-    en: `\u{1F4CB} What documents do foreigners need to apply for an apartment in Japan (screening / \u5BE9\u67FB)?
+    en: `\u{1F4CB} Applying for an apartment in Japan as a foreigner? Here's the document checklist for the screening (\u5BE9\u67FB) \u2705
 \u2022 Residence card (\u5728\u7559\u30AB\u30FC\u30C9), both sides
 \u2022 Passport
 \u2022 Proof of income: withholding slip (\u6E90\u6CC9\u5FB4\u53CE\u7968) or 3 months of payslips, or a job offer letter
@@ -16174,7 +16417,7 @@ C\u1EA7n m\xECnh xem tr\u01B0\u1EDBc h\u1ED3 s\u01A1 th\xEC nh\u1EAFn nh\xE9.`,
 \u2022 A working Japanese phone number
 \u2022 An emergency contact (\u7DCA\u6025\u9023\u7D61\u5148)
 Tips: renew your visa first if it has less than 6 months left, write your name and address exactly as on your residence card, and answer calls from the guarantor company.
-Happy to check your documents before you apply, just message me.`
+Want a second pair of eyes before you apply? Message me and I'll check your documents for free.`
   },
   {
     id: "zero",
@@ -16186,7 +16429,7 @@ Nh\u01B0ng b\u1EA1n v\u1EABn n\xEAn h\u1ECFi k\u1EF9:
 \u2022 Kh\xF4ng c\xF3 c\u1ECDc n\xEAn khi tr\u1EA3 nh\xE0 th\u01B0\u1EDDng t\xEDnh ph\xED d\u1ECDn d\u1EB9p (\u9000\u53BB\u6642\u30AF\u30EA\u30FC\u30CB\u30F3\u30B0\u8CBB)
 \u2022 Nhi\u1EC1u c\u0103n c\xF3 ph\xED ph\u1EA1t n\u1EBFu \u1EDF d\u01B0\u1EDBi 1 n\u0103m (\u77ED\u671F\u89E3\u7D04\u9055\u7D04\u91D1)
 M\xECnh lu\xF4n g\u1EEDi b\u1EA3ng chi ph\xED t\u1EEBng kho\u1EA3n tr\u01B0\u1EDBc khi b\u1EA1n quy\u1EBFt \u0111\u1ECBnh. C\u1EA7n t\xECm c\u0103n 0\u5186 khu n\xE0o th\xEC nh\u1EAFn m\xECnh nh\xE9.`,
-    en: `\u{1F3F7} What does "\xA50 move-in" (\u521D\u671F\u8CBB\u75280\u5186) really mean?
+    en: `\u{1F3F7} "\xA50 move-in" (\u521D\u671F\u8CBB\u75280\u5186): too good to be true? Here's what it really means \u{1F447}
 Usually no deposit and no key money; some places also waive the first month's rent or the agency fee.
 Things to check:
 \u2022 You still pay the guarantor company, insurance, and sometimes the first month's rent
@@ -16208,7 +16451,7 @@ C\xE1ch t\u1EF1 b\u1EA3o v\u1EC7:
 \u2022 Ch\u1EC9 chuy\u1EC3n ti\u1EC1n v\xE0o t\xE0i kho\u1EA3n c\xF4ng ty sau khi nghe gi\u1EA3i th\xEDch h\u1EE3p \u0111\u1ED3ng (\u91CD\u8981\u4E8B\u9805\u8AAC\u660E)
 \u2022 Gi\u1EEF l\u1EA1i h\xF3a \u0111\u01A1n, h\u1EE3p \u0111\u1ED3ng
 Chia s\u1EBB \u0111\u1EC3 b\u1EA1n b\xE8 c\xF9ng bi\u1EBFt nh\xE9 \u{1F64F}`,
-    en: `\u26A0\uFE0F Watch out for rental scams on social media
+    en: `\u26A0\uFE0F Rental scams are everywhere on social media. Know the red flags before you send any money \u{1F6A9}
 Common signs:
 \u2022 Asking you to send a deposit before viewing or before signing
 \u2022 No company name and no real estate license number (\u5B85\u5EFA\u696D)
@@ -16231,7 +16474,7 @@ Please share so your friends stay safe too \u{1F64F}`
 \u2022 \u5E16 (chi\u1EBFu): kho\u1EA3ng 1,62\u33A1; \u6D0B\u5BA4 = ph\xF2ng s\xE0n g\u1ED7, \u548C\u5BA4 = ph\xF2ng chi\u1EBFu tatami
 \u2022 UB: ph\xF2ng t\u1EAFm li\u1EC1n kh\u1ED1i; \u30D0\u30B9\u30FB\u30C8\u30A4\u30EC\u5225: t\u1EAFm v\xE0 toilet t\xE1ch ri\xEAng
 M\u1ED9t ng\u01B0\u1EDDi th\u01B0\u1EDDng h\u1EE3p 1K 20\u201325\u33A1, hai ng\u01B0\u1EDDi n\xEAn t\u1EEB 1LDK. G\u1EEDi s\u01A1 \u0111\u1ED3 c\u0103n b\u1EA1n \u0111ang xem, m\xECnh gi\u1EA3i th\xEDch gi\xFAp nh\xE9.`,
-    en: `\u{1F4D0} How to read Japanese apartment layouts
+    en: `\u{1F4D0} 1R, 1K, 1DK, 1LDK\u2026 confused? Here's how to read Japanese floor plans in 30 seconds \u{1F447}
 \u2022 1R: one room, kitchen inside the room
 \u2022 1K: one room + separate kitchen (with a door)
 \u2022 1DK: one room + dining kitchen of about 6\u20139 tatami
@@ -16250,7 +16493,7 @@ One person usually fits a 1K of 20\u201325 m\xB2; two people are more comfortabl
 \u2022 H\u01B0 h\u1ECFng do m\xECnh (v\u1EBFt thu\u1ED1c l\xE1, l\u1ED7 t\u01B0\u1EDDng, m\u1ED1c do kh\xF4ng lau) th\xEC ng\u01B0\u1EDDi thu\xEA tr\u1EA3
 \u2022 D\u1ECDn s\u1EA1ch b\u1EBFp, nh\xE0 t\u1EAFm, m\xE1y l\u1EA1nh tr\u01B0\u1EDBc khi b\xE0n giao
 B\u1ECB t\xEDnh ph\xED qu\xE1 cao th\xEC xin b\u1EA3ng chi ti\u1EBFt v\xE0 h\u1ECFi l\u1EA1i. C\u1EA7n h\u1ED7 tr\u1EE3 th\xEC nh\u1EAFn m\xECnh nh\xE9.`,
-    en: `\u{1F511} Moving out in Japan: how to avoid unfair deposit deductions
+    en: `\u{1F511} Moving out in Japan? Here's how to get your deposit back without unfair deductions \u{1F447}
 \u2022 Give notice on time as per your contract (usually 1 month, \u89E3\u7D04\u4E88\u544A)
 \u2022 On move-in day, photograph and film every existing stain or scratch
 \u2022 Normal wear and tear (faded wallpaper, furniture marks) is usually the landlord's cost under the \u539F\u72B6\u56DE\u5FA9 guidelines
@@ -16271,7 +16514,7 @@ C\u1EA7n l\u01B0u \xFD:
 \u2022 H\u1ECFi r\xF5 \u0111\u1ED3 n\xE0o c\xF3 s\u1EB5n (m\xE1y gi\u1EB7t, t\u1EE7 l\u1EA1nh, l\xF2 vi s\xF3ng, gi\u01B0\u1EDDng, r\xE8m) v\xE0 t\xECnh tr\u1EA1ng \u0111\u1ED3
 \u2022 H\u1ECFi ph\xED internet, ph\xED d\u1ECDn d\u1EB9p khi tr\u1EA3 nh\xE0
 C\u1EA7n t\xECm c\u0103n c\xF3 s\u1EB5n \u0111\u1ED3 khu n\xE0o, nh\u1EAFn m\xECnh k\xE8m ng\xE2n s\xE1ch nh\xE9.`,
-    en: `\u{1F6CB} Are furnished apartments (\u5BB6\u5177\u5BB6\u96FB\u4ED8\u304D) right for you?
+    en: `\u{1F6CB} Just arrived in Japan? A furnished apartment (\u5BB6\u5177\u5BB6\u96FB\u4ED8\u304D) might be your best first home. Is it right for you? \u{1F447}
 Good for:
 \u2022 People who just arrived in Japan
 \u2022 Stays of 6 months to 2 years
@@ -16291,7 +16534,7 @@ Tell me your area and budget and I'll find furnished options.`
 \u2022 M\u1ED9t s\u1ED1 ng\xE2n h\xE0ng v\u1EABn x\xE9t cho ng\u01B0\u1EDDi c\xF3 visa lao \u0111\u1ED9ng, t\xF9y th\u1EDDi gian \u1EDF Nh\u1EADt, thu nh\u1EADp, c\xF4ng ty, v\xE0 th\u01B0\u1EDDng c\u1EA7n tr\u1EA3 tr\u01B0\u1EDBc nhi\u1EC1u h\u01A1n
 \u2022 Ngo\xE0i gi\xE1 nh\xE0, chu\u1EA9n b\u1ECB th\xEAm kho\u1EA3ng 6\u201310% cho thu\u1EBF, ph\xED \u0111\u0103ng k\xFD, m\xF4i gi\u1EDBi, b\u1EA3o hi\u1EC3m
 B\u1EA1n mu\u1ED1n bi\u1EBFt m\xECnh \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n vay kho\u1EA3ng bao nhi\xEAu, nh\u1EAFn m\xECnh \u0111\u1EC3 t\xEDnh th\u1EED nh\xE9.`,
-    en: `\u{1F3E1} Can foreigners without permanent residency buy a home in Japan?
+    en: `\u{1F3E1} Can you buy a home in Japan without permanent residency? Short answer: yes. Here's the catch \u{1F447}
 \u2022 Yes: Japanese law does not restrict foreigners from buying property
 \u2022 The loan is the hard part: many banks prefer permanent residents (\u6C38\u4F4F\u6A29)
 \u2022 Some banks still consider work-visa holders depending on years in Japan, income and employer, usually with a larger down payment
@@ -17657,9 +17900,24 @@ var PROP_FIELDS = {
   ad_allowed: external_exports.boolean().optional().describe("\u5E83\u544A\u8EE2\u8F09\u53EF: \u7BA1\u7406\u4F1A\u793E cho ph\xE9p qu\u1EA3ng c\xE1o. C\u1EA7n true \u0111\u1EC3 l\xEAn web/\u0111\u0103ng nh\xF3m."),
   web_optout: external_exports.boolean().optional().describe("true = kh\xF4ng t\u1EF1 \u0111\u0103ng c\u0103n n\xE0y l\xEAn web d\xF9 \u0111\u1EA1t ti\xEAu ch\xED")
 };
+var KANTO_PREFS2 = ["\u6771\u4EAC\u90FD", "\u57FC\u7389\u770C", "\u5343\u8449\u770C", "\u795E\u5948\u5DDD\u770C"];
+var KANTO_GUESS = [
+  ["\u795E\u5948\u5DDD\u770C", /神奈川|横浜|川崎|相模原|横須賀|藤沢|茅[ヶケ]崎|厚木|海老名|鎌倉|平塚|小田原|座間|綾瀬|伊勢原|秦野|武蔵小杉|溝の口|yokohama|kawasaki|kanagawa|sagamihara|fujisawa/i],
+  ["\u57FC\u7389\u770C", /埼玉|さいたま|大宮|浦和|川口|蕨|戸田|川越|所沢|越谷|草加|春日部|上尾|朝霞|和光|新座|志木|ふじみ野|入間|狭山|熊谷|三郷|八潮|saitama|omiya|urawa|kawaguchi|warabi|kawagoe|tokorozawa|koshigaya/i],
+  ["\u5343\u8449\u770C", /千葉|船橋|市川|松戸|柏|浦安|行徳|習志野|八千代|流山|我孫子|鎌[ケヶ]谷|市原|佐倉|成田|木更津|津田沼|chiba|funabashi|ichikawa|matsudo|kashiwa|urayasu/i],
+  ["OUT", /北海道|札幌|仙台|宮城|大阪|名古屋|愛知|(?<!東)京都|兵庫|神戸|広島|福岡|博多|静岡|浜松|茨城|水戸|つくば|群馬|栃木|宇都宮|osaka|nagoya|aichi|kyoto|kobe|fukuoka|hakata|sapporo|sendai|hiroshima/i],
+  ["\u6771\u4EAC\u90FD", /東京|千代田|中央区|港区|新宿|文京|台東|墨田|江東|品川|目黒|大田区|世田谷|渋谷|中野|杉並|豊島|北区|荒川|板橋|練馬|足立|葛飾|江戸川|八王子|立川|町田|府中|調布|三鷹|武蔵野|吉祥寺|小平|西東京|田無|東久留米|清瀬|東村山|日野|多摩|稲城|狛江|小金井|国立|昭島|青梅|池袋|上野|秋葉原|高田馬場|大久保|赤羽|王子|北千住|錦糸町|亀戸|葛西|蒲田|大塚|巣鴨|日暮里|高円寺|荻窪|浅草|両国|押上|五反田|恵比寿|田町|神田|大森|大井町|十条|田端|南千住|駒込|目白|市ヶ谷|飯田橋|tokyo|ikebukuro|shinjuku|shibuya|ueno|akabane|takadanobaba/i]
+];
+var prefOfProp = (p) => {
+  const m = String(p.address || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/);
+  if (m) return m[1];
+  const t = [p.address, p.station, p.station_roma, p.title].filter(Boolean).join(" ");
+  return t && KANTO_GUESS.find(([, re]) => re.test(t))?.[0] || "";
+};
+var isKanto2 = (p) => KANTO_PREFS2.includes(prefOfProp(p));
 server.registerTool("list_properties", {
   title: "Danh s\xE1ch c\u0103n nh\xE0",
-  description: "Li\u1EC7t k\xEA c\u0103n nh\xE0 (g\u1ECDn, m\u1EB7c \u0111\u1ECBnh 20 c\u0103n). status: available (c\xF2n tr\u1ED1ng, m\u1EB7c \u0111\u1ECBnh), stale (c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i), rented (\u0111\xE3 h\u1EBFt), all. sort=best: c\u0103n t\u1ED1t nh\u1EA5t tr\u01B0\u1EDBc (AD cao, \u0111\u1EA7u v\xE0o th\u1EA5p / 0\u5186, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i) \u2014 d\xF9ng \u0111\u1EC3 ch\u1ECDn c\u0103n \u0111\u0103ng b\xE0i. postable=true: ch\u1EC9 c\u0103n \u0111\u0103ng \u0111\u01B0\u1EE3c (\u5E83\u544A\u8EE2\u8F09\u53EF + c\xF2n tr\u1ED1ng + x\xE1c nh\u1EADn \u2264 7 ng\xE0y). C\u0103n can_post=false (c\u1EA5m \u0111\u0103ng) ch\u1EC9 d\xF9ng trong tool / gi\u1EDBi thi\u1EC7u ri\xEAng. AD (ad_months) l\xE0 n\u1ED9i b\u1ED9, kh\xF4ng \u0111\u01B0a v\xE0o b\xE0i. full=true: \u0111\u1EE7 tr\u01B0\u1EDDng. fields: ch\u1ECDn tr\u01B0\u1EDDng.",
+  description: "Li\u1EC7t k\xEA c\u0103n nh\xE0 (g\u1ECDn, m\u1EB7c \u0111\u1ECBnh 20 c\u0103n). status: available (c\xF2n tr\u1ED1ng, m\u1EB7c \u0111\u1ECBnh), stale (c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i), rented (\u0111\xE3 h\u1EBFt), all. sort=best: c\u0103n t\u1ED1t nh\u1EA5t tr\u01B0\u1EDBc (AD cao, \u0111\u1EA7u v\xE0o th\u1EA5p / 0\u5186, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i) \u2014 d\xF9ng \u0111\u1EC3 ch\u1ECDn c\u0103n \u0111\u0103ng b\xE0i. postable=true: ch\u1EC9 c\u0103n \u0111\u0103ng \u0111\u01B0\u1EE3c (\u5E83\u544A\u8EE2\u8F09\u53EF + c\xF2n tr\u1ED1ng + x\xE1c nh\u1EADn \u2264 7 ng\xE0y). kanto_only: ch\u1EC9 c\u0103n \u1EDF \u6771\u4EAC\u90FD/\u57FC\u7389\u770C/\u5343\u8449\u770C/\u795E\u5948\u5DDD\u770C; ad_only: ch\u1EC9 c\u0103n c\xF3 AD > 0 \u2014 c\u1EA3 hai m\u1EB7c \u0111\u1ECBnh TRUE khi sort=best ho\u1EB7c postable=true, c\xF2n l\u1EA1i m\u1EB7c \u0111\u1ECBnh false (VD x\xE1c nh\u1EADn ph\xF2ng tr\u1ED1ng th\xEC th\u1EA5y m\u1ECDi c\u0103n). C\u0103n can_post=false (c\u1EA5m \u0111\u0103ng) ch\u1EC9 d\xF9ng trong tool / gi\u1EDBi thi\u1EC7u ri\xEAng. AD (ad_months) l\xE0 n\u1ED9i b\u1ED9, kh\xF4ng \u0111\u01B0a v\xE0o b\xE0i. full=true: \u0111\u1EE7 tr\u01B0\u1EDDng. fields: ch\u1ECDn tr\u01B0\u1EDDng.",
   inputSchema: {
     status: external_exports.enum(["available", "stale", "rented", "all"]).optional(),
     query: external_exports.string().optional().describe("T\xECm theo ti\xEAu \u0111\u1EC1/ga/\u0111\u1ECBa ch\u1EC9"),
@@ -17667,10 +17925,15 @@ server.registerTool("list_properties", {
     fields: external_exports.array(external_exports.string()).optional().describe("Ch\u1EC9 l\u1EA5y c\xE1c tr\u01B0\u1EDDng n\xE0y, VD ['id','title','rent','stale']"),
     full: external_exports.boolean().optional().describe("true = \u0111\u1EE7 tr\u01B0\u1EDDng (t\u1ED1n token h\u01A1n)"),
     sort: external_exports.enum(["new", "best"]).optional().describe("new = m\u1EDBi c\u1EADp nh\u1EADt (m\u1EB7c \u0111\u1ECBnh), best = t\u1ED1t nh\u1EA5t \u0111\u1EC3 \u0111\u0103ng"),
-    postable: external_exports.boolean().optional().describe("true = ch\u1EC9 c\u0103n \u0111\u0103ng \u0111\u01B0\u1EE3c c\xF4ng khai")
+    postable: external_exports.boolean().optional().describe("true = ch\u1EC9 c\u0103n \u0111\u0103ng \u0111\u01B0\u1EE3c c\xF4ng khai"),
+    kanto_only: external_exports.boolean().optional().describe("true = ch\u1EC9 c\u0103n Kanto (Tokyo, Saitama, Chiba, Kanagawa). M\u1EB7c \u0111\u1ECBnh true khi sort=best ho\u1EB7c postable=true"),
+    ad_only: external_exports.boolean().optional().describe("true = ch\u1EC9 c\u0103n c\xF3 AD (ad_months > 0). M\u1EB7c \u0111\u1ECBnh true khi sort=best ho\u1EB7c postable=true")
   },
   annotations: { readOnlyHint: true }
-}, async ({ status = "available", query, limit = 20, fields, full, sort = "new", postable }) => {
+}, async ({ status = "available", query, limit = 20, fields, full, sort = "new", postable, kanto_only, ad_only }) => {
+  const pickMode = sort === "best" || !!postable;
+  kanto_only ??= pickMode;
+  ad_only ??= pickMode;
   let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1e3 });
   if (status === "available") rows = rows.filter((p) => p.available);
   if (status === "stale") rows = rows.filter(isStale);
@@ -17680,10 +17943,21 @@ server.registerTool("list_properties", {
     rows = rows.filter((p) => [p.title, p.station, p.address, p.notes].join(" ").toLowerCase().includes(q));
   }
   if (postable) rows = rows.filter(canPost);
+  let hidden = "";
+  if (kanto_only) {
+    const n = rows.length;
+    rows = rows.filter(isKanto2);
+    if (n - rows.length) hidden += ` \xB7 \u1EA9n ${n - rows.length} c\u0103n ngo\xE0i Kanto/ch\u01B0a r\xF5 khu v\u1EF1c`;
+  }
+  if (ad_only) {
+    const n = rows.length;
+    rows = rows.filter((p) => +p.ad_months > 0);
+    if (n - rows.length) hidden += ` \xB7 \u1EA9n ${n - rows.length} c\u0103n ch\u01B0a c\xF3 AD`;
+  }
   if (sort === "best") rows = [...rows].sort(dealCmp);
   const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...sort === "best" ? ["ad_months", "deal", "deal_score"] : []];
   const more = rows.length > limit ? ` (hi\u1EC7n ${limit}, th\xEAm limit/query \u0111\u1EC3 xem ti\u1EBFp)` : "";
-  return ok(rows.slice(0, limit).map(propSummary).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} c\u0103n${more}`);
+  return ok(rows.slice(0, limit).map(propSummary).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} c\u0103n${more}${hidden}`);
 });
 server.registerTool(
   "get_property",
@@ -17915,20 +18189,31 @@ server.registerTool("mark_posted", {
 }, async ({ platform, channel_id, property_id, post_url, lang }) => ok((await ins("post_log", clean({ platform, channel_id, property_id, post_url, lang })))[0], "\u0110\xE3 ghi nh\u1EADt k\xFD \u0111\u0103ng."));
 server.registerTool("post_texts", {
   title: "T\u1EA1o b\xE0i \u0111\u0103ng cho m\u1ECDi n\u1EC1n t\u1EA3ng",
-  description: `T\u1EEB m\u1ED9t c\u0103n (property_id), n\u1ED9i dung t\u1EF1 vi\u1EBFt (free_text) ho\u1EB7c b\xE0i ki\u1EBFn th\u1EE9c c\xF3 s\u1EB5n (idea) \u2192 b\xE0i cho t\u1EEBng n\u1EC1n t\u1EA3ng, link \u0111\xE3 g\u1EAFn m\xE3 ngu\u1ED3n ?src=, k\xE8m link m\u1EDF trang \u0111\u0103ng. channel_ids: th\xEAm b\xE0i ri\xEAng cho t\u1EEBng nh\xF3m (m\u1ED7i nh\xF3m c\xE2u m\u1EDF \u0111\u1EA7u kh\xE1c + m\xE3 ngu\u1ED3n ri\xEAng; nh\xF3m n\u01B0\u1EDBc ngo\xE0i t\u1EF1 d\xF9ng ti\u1EBFng Anh). style (b\xE0i nh\xF3m theo c\u0103n): ${GROUP_STYLES.map((g) => `${g.id}=${g.name}`).join(", ")}. idea: ${POST_IDEAS.map((x) => `${x.id}=${x.title}`).join(", ")}.`,
-  inputSchema: { property_id: external_exports.string().optional(), free_text: external_exports.string().optional(), idea: external_exports.enum(POST_IDEAS.map((x) => x.id)).optional(), style: external_exports.enum(GROUP_STYLES.map((g) => g.id)).optional(), link: external_exports.string().optional().describe("Link k\xE8m b\xE0i t\u1EF1 vi\u1EBFt (m\u1EB7c \u0111\u1ECBnh baryuu.com)"), platforms: external_exports.array(external_exports.string()).optional(), channel_ids: external_exports.array(external_exports.string()).optional() },
+  description: `T\u1EEB m\u1ED9t c\u0103n (property_id), n\u1ED9i dung t\u1EF1 vi\u1EBFt (free_text) ho\u1EB7c b\xE0i ki\u1EBFn th\u1EE9c c\xF3 s\u1EB5n (idea) \u2192 b\xE0i cho t\u1EEBng n\u1EC1n t\u1EA3ng, link \u0111\xE3 g\u1EAFn m\xE3 ngu\u1ED3n ?src=, k\xE8m link m\u1EDF trang \u0111\u0103ng. lang: "en" (M\u1EB6C \u0110\u1ECANH, kh\xE1ch n\u01B0\u1EDBc ngo\xE0i: m\u1ECDi n\u1EC1n t\u1EA3ng + m\u1ECDi nh\xF3m k\u1EC3 c\u1EA3 nh\xF3m Vi\u1EC7t \u0111\u1EC1u ti\u1EBFng Anh; b\xE0i Page/Instagram/TikTok kh\xF4ng c\xF3 link) ho\u1EB7c "vi" (b\xE0i ti\u1EBFng Vi\u1EC7t c\u0169; nh\xF3m n\u01B0\u1EDBc ngo\xE0i v\u1EABn ti\u1EBFng Anh). Ch\u1EC9 \u0111\u0103ng c\u0103n Kanto. channel_ids: th\xEAm b\xE0i ri\xEAng cho t\u1EEBng nh\xF3m (m\u1ED7i nh\xF3m c\xE2u m\u1EDF \u0111\u1EA7u kh\xE1c + m\xE3 ngu\u1ED3n ri\xEAng). style (b\xE0i nh\xF3m theo c\u0103n): ${GROUP_STYLES.map((g) => `${g.id}=${g.name}`).join(", ")}. idea: ${POST_IDEAS.map((x) => `${x.id}=${x.title}`).join(", ")}.`,
+  inputSchema: {
+    property_id: external_exports.string().optional(),
+    free_text: external_exports.string().optional(),
+    idea: external_exports.enum(POST_IDEAS.map((x) => x.id)).optional(),
+    style: external_exports.enum(GROUP_STYLES.map((g) => g.id)).optional(),
+    link: external_exports.string().optional().describe("Link k\xE8m b\xE0i t\u1EF1 vi\u1EBFt (m\u1EB7c \u0111\u1ECBnh baryuu.com)"),
+    platforms: external_exports.array(external_exports.string()).optional(),
+    channel_ids: external_exports.array(external_exports.string()).optional(),
+    lang: external_exports.enum(["en", "vi"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i: en (m\u1EB7c \u0111\u1ECBnh) | vi")
+  },
   annotations: { readOnlyHint: true }
-}, async ({ property_id, free_text, idea, style = "std", link, platforms, channel_ids = [] }) => {
-  if (idea && !free_text) free_text = ideaText(idea, "vi");
+}, async ({ property_id, free_text, idea, style = "std", link, platforms, channel_ids = [], lang = "en" }) => {
+  const ideaOnly = !!idea && !free_text;
+  if (ideaOnly) free_text = ideaText(idea, lang);
   if (!property_id && !free_text) throw new Error("C\u1EA7n property_id, free_text ho\u1EB7c idea.");
   const p = property_id ? await one("properties", property_id) : null;
   const warns = p ? [
     isStale(p) && `\u26A0 C\u0103n n\xE0y x\xE1c nh\u1EADn ${ageDays(p)} ng\xE0y tr\u01B0\u1EDBc: g\u1ECDi \u7BA1\u7406\u4F1A\u793E ki\u1EC3m tra c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi \u0111\u0103ng (\u304A\u3068\u308A\u5E83\u544A).`,
     !p.available && "\u26A0 C\u0103n \u0111\xE3 H\u1EBFt: kh\xF4ng n\xEAn \u0111\u0103ng.",
-    !p.ad_allowed && "\u26D4 C\u0103n n\xE0y ch\u01B0a t\xEDch \u5E83\u544A\u8EE2\u8F09\u53EF (\u0111\u01B0\u1EE3c ph\xE9p qu\u1EA3ng c\xE1o): kh\xF4ng \u0111\u0103ng c\xF4ng khai khi ch\u01B0a \u0111\u01B0\u1EE3c \u7BA1\u7406\u4F1A\u793E cho ph\xE9p."
+    !p.ad_allowed && "\u26D4 C\u0103n n\xE0y ch\u01B0a t\xEDch \u5E83\u544A\u8EE2\u8F09\u53EF (\u0111\u01B0\u1EE3c ph\xE9p qu\u1EA3ng c\xE1o): kh\xF4ng \u0111\u0103ng c\xF4ng khai khi ch\u01B0a \u0111\u01B0\u1EE3c \u7BA1\u7406\u4F1A\u793E cho ph\xE9p.",
+    !isKanto2(p) && "\u26D4 C\u0103n ngo\xE0i Kanto ho\u1EB7c ch\u01B0a r\xF5 khu v\u1EF1c: t\u1EEB 11/12 ch\u1EC9 \u0111\u0103ng c\u0103n \u1EDF Tokyo, Saitama, Chiba, Kanagawa."
   ].filter(Boolean) : [];
   const warn = warns.join(" ");
-  const text = (key, v = 0) => p ? propText(p, key, v) : freeText(free_text, key, link, v);
+  const text = (key, v = 0) => p ? propText(p, key, v, lang) : freeText(free_text, key, link, v, lang);
   const list = PLATFORMS.filter((pl) => !platforms || platforms.includes(pl.key)).map((pl) => {
     const t = withSrc(text(pl.key), PL_SRC[pl.key]);
     return { platform: pl.key, name: pl.name, chars: t.length, limit: pl.limit, open_url: pl.open(t, { title: p ? propTitle(p) : "" }), hint: pl.hint, text: t };
@@ -17936,8 +18221,8 @@ server.registerTool("post_texts", {
   const groups = [];
   for (const [i, id] of channel_ids.entries()) {
     const c = await one("channels", id);
-    const en = groupKey(c) === "group_en";
-    const gt = p ? groupPost(p, style, en ? "en" : "vi", i) : freeText(en && idea ? ideaText(idea, "en") : free_text, en ? "group_en" : "group", link, i);
+    const en = lang === "en" || groupKey(c) === "group_en";
+    const gt = p ? groupPost(p, style, en ? "en" : "vi", i) : freeText(ideaOnly || en && idea ? ideaText(idea, en ? "en" : "vi") : free_text, en ? "group_en" : "group", link, i, en ? "en" : "vi");
     groups.push({ channel_id: c.id, name: c.name, url: c.url, joined: isJoined(c), post_lang: en ? "en" : "vi", text: withSrc(gt, chSrc(c)) });
   }
   return ok({ warning: warn || void 0, page_url: PAGE_URL, own_group_url: GROUP_URL, platforms: list, groups });

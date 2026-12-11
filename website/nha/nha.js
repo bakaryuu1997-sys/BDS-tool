@@ -14,21 +14,21 @@
       movein: "Chi phí vào nhà (ước tính)", layout: "Sơ đồ", size: "Diện tích", built: "Năm xây", station: "Ga gần nhất", walk: (n) => `${n} phút đi bộ`, area: "Khu vực",
       feats: { zero: "0 円 đầu vào", furn: "Có sẵn đồ nội thất", foreign: "Nhận người nước ngoài", pet: "Nuôi thú cưng được" }, hl: "Điểm nổi bật", map: "Vị trí (khu vực gần đúng)",
       ask: "Hỏi căn này qua Messenger", zalo: "Nhắn Zalo", call: "Gọi điện", form: "Gửi điều kiện tìm nhà", share: "Chia sẻ căn này", copied: "Đã copy link.",
-      askText: (t) => `Chào bạn, mình muốn hỏi căn: ${t} (${location.href})`, note: "Đây là căn mẫu tham khảo. Ngoài ra còn rất nhiều căn khác, hãy inbox trực tiếp mình để được tư vấn tận tình nhé. Hỗ trợ toàn quốc.",
+      askText: (t) => `Chào bạn, mình muốn hỏi căn: ${t} (${location.href})`, note: "Đây là căn mẫu tham khảo. Ngoài ra còn rất nhiều căn khác, hãy inbox trực tiếp mình để được tư vấn tận tình nhé. Hỗ trợ khu vực Kanto (Tokyo, Saitama, Chiba, Kanagawa).",
       fine: "Giá và tình trạng có thể thay đổi. Nhắn để kiểm tra còn trống trước khi đi xem.", plan: "Sơ đồ", prev: "Ảnh trước", next: "Ảnh sau", updated: "Cập nhật" },
     en: { back: "← Sample homes", tag: "Real estate help in Japan", notFound: "This home is no longer listed (it may have been rented).", seeOthers: "See other homes",
       avail: "Available", rented: "Rented", rent: "Rent", buy: "Price", per: "/month", kanri: "Management fee", shiki: "Deposit (shikikin)", rei: "Key money (reikin)", months: (n) => (+n ? `${n} month${+n > 1 ? "s" : ""}` : "None"),
       movein: "Move-in cost (estimate)", layout: "Layout", size: "Size", built: "Built", station: "Nearest station", walk: (n) => `${n} min walk`, area: "Area",
       feats: { zero: "No deposit / key money", furn: "Furnished", foreign: "Foreigners welcome", pet: "Pets OK" }, hl: "Highlights", map: "Location (approximate area)",
       ask: "Ask on Messenger", zalo: "Zalo", call: "Call", form: "Send your housing needs", share: "Share this home", copied: "Link copied.",
-      askText: (t) => `Hello, I'd like to ask about this home: ${t} (${location.href})`, note: "This is a sample listing. Many more homes are available — message me for free help, anywhere in Japan.",
+      askText: (t) => `Hello, I'd like to ask about this home: ${t} (${location.href})`, note: "This is a sample listing. Many more homes are available — message me for free help, in Tokyo, Saitama, Chiba and Kanagawa.",
       fine: "Prices and availability can change. Please confirm availability before a viewing.", plan: "Floor plan", prev: "Previous photo", next: "Next photo", updated: "Updated" },
     ja: { back: "← 物件例", tag: "日本の住まい探しをサポート", notFound: "この物件は掲載を終了しました（成約済みの可能性があります）。", seeOthers: "ほかの物件を見る",
       avail: "空室", rented: "成約済み", rent: "賃料", buy: "価格", per: "/月", kanri: "管理費", shiki: "敷金", rei: "礼金", months: (n) => (+n ? `${n}ヶ月` : "なし"),
       movein: "初期費用（概算）", layout: "間取り", size: "専有面積", built: "築年", station: "最寄り駅", walk: (n) => `徒歩${n}分`, area: "エリア",
       feats: { zero: "初期費用ゼロ", furn: "家具家電付き", foreign: "外国籍可", pet: "ペット可" }, hl: "おすすめポイント", map: "所在地（おおよそのエリア）",
       ask: "Messengerで問い合わせ", zalo: "Zalo", call: "電話する", form: "希望条件を送る", share: "この物件を共有", copied: "リンクをコピーしました。",
-      askText: (t) => `こんにちは。この物件について問い合わせたいです：${t}（${location.href}）`, note: "掲載物件は一例です。ほかにも多数ご紹介できますので、お気軽にご相談ください。全国対応しています。",
+      askText: (t) => `こんにちは。この物件について問い合わせたいです：${t}（${location.href}）`, note: "掲載物件は一例です。ほかにも多数ご紹介できますので、お気軽にご相談ください。関東エリア（東京・埼玉・千葉・神奈川）に対応しています。",
       fine: "賃料・空室状況は変わることがあります。内見前に空室確認をお願いします。", plan: "間取り", prev: "前の写真", next: "次の写真", updated: "更新日" },
   }[LANG];
   const money = LANG === "vi" ? man : LANG === "en" ? (n) => `¥${Math.round(n).toLocaleString("en-US")}` : (n) => `${(Math.round(n / 1000) / 10).toLocaleString("ja-JP")}万円`;
@@ -123,7 +123,9 @@
   fetch(`${SB}/rest/v1/rpc/web_listings`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: "{}" })
     .then((r) => (r.ok ? r.json() : []))
     .then((rows) => {
-      const p = (Array.isArray(rows) ? rows : []).find((x) => x.id === id && x.ad_allowed !== false);
+      // Chỉ Kanto: căn có tên tỉnh ngoài 東京都/埼玉県/千葉県/神奈川県 thì coi như không có trên web
+      const outKanto = (x) => { const m = String(x.area || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/); return !!m && !["東京都", "埼玉県", "千葉県", "神奈川県"].includes(m[1]); };
+      const p = (Array.isArray(rows) ? rows : []).find((x) => x.id === id && x.ad_allowed !== false && !outKanto(x));
       if (p) render(p);
       else box.innerHTML = `<div class="d-empty"><p>${esc(T.notFound)}</p><a class="btn btn-gold" href="${HOME}#nha-mau">${esc(T.seeOthers)} →</a></div>`;
     })

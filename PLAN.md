@@ -3,7 +3,8 @@
 > Ngày lập: 2026-11-28 · Bản v2 (đã tách 2 phần + bổ sung góp ý review)
 
 **Dịch vụ (chốt 2026-11-28):** thuê nhà · nhà Leo có sẵn đồ (nhiều căn 0 円 đầu vào) · mua nhà để ở · homestay Shinjuku (18.000円/ngày). **Không** làm đầu tư, bán hay quản lý cho thuê. Các mục liên quan bên dưới chỉ để tham khảo.
-**Công ty:** 株式会社ATST（エイティエスティ）, 〒101-0021 東京都千代田区外神田5-1-5 末広JFビル 8階 (đang 研修).
+**Công ty (từ 11/12/2026):** 株式会社STハウジング (ST Housing Co., Ltd.), 〒169-0075 東京都新宿区高田馬場1-17-18 ST高田馬場ビル7F, TEL 03-5286-6606. Số giấy phép 宅建業: chưa có, cần hỏi công ty.
+*(Công ty cũ, đến 10/12/2026: 株式会社ATST, Chiyoda-ku — thời gian 研修.)*
 
 Dự án gồm **hai phần tách biệt hoàn toàn**:
 

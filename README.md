@@ -1,6 +1,6 @@
 # BDS Tools — Japan Home Support
 
-Bộ công cụ làm việc của **Nguyễn Thành Long** (môi giới nhà ở Nhật cho người Việt và người nước ngoài, 株式会社ATST):
+Bộ công cụ làm việc của **Nguyễn Thành Long** (môi giới nhà ở Nhật cho người Việt và người nước ngoài, 株式会社STハウジング — 〒169-0075 東京都新宿区高田馬場1-17-18 ST高田馬場ビル7F, TEL 03-5286-6606):
 
 | Phần | Ở đâu | Làm gì |
 |---|---|---|

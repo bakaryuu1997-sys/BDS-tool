@@ -3,13 +3,15 @@
 
 /* ─── Thông tin cố định ─── */
 // Thông tin bắt buộc khi quảng cáo (宅建業法 / 表示規約)
-export const LEGAL = "取引態様：仲介 ｜ 株式会社ATST（エイティエスティ） 東京都知事(2)第104698号 ｜ 東京都千代田区外神田5-1-5 末広JFビル8階";
-export const LEGAL_SHORT = "仲介:ATST 東京都知事(2)104698";
+// Công ty mới từ 11/12/2026: 株式会社STハウジング. CHƯA có số giấy phép 宅建業 (免許番号) → hỏi Long rồi điền vào COMPANY.license.
+export const COMPANY = { name: "株式会社STハウジング", name_en: "ST Housing Co., Ltd.", zip: "〒169-0075", address: "東京都新宿区高田馬場1-17-18 ST高田馬場ビル7F", address_en: "ST Takadanobaba Bldg. 7F, 1-17-18 Takadanobaba, Shinjuku-ku, Tokyo 169-0075", tel: "03-5286-6606", license: "" };
+export const LEGAL = `取引態様：仲介 ｜ ${COMPANY.name}${COMPANY.license ? " " + COMPANY.license : ""} ｜ ${COMPANY.address} ｜ TEL ${COMPANY.tel}`;
+export const LEGAL_SHORT = `仲介:STハウジング${COMPANY.license ? " " + COMPANY.license : ""}`;
 // Tắt theo yêu cầu (chờ công ty duyệt cách ghi). Đổi thành true thì mọi bài tự có lại dòng 取引態様/giấy phép.
 export const SHOW_LEGAL = false;
 const legalShort = () => (SHOW_LEGAL ? LEGAL_SHORT : "");
 export const MORE_VI = "👉 Ngoài ra còn nhiều căn khác, hãy inbox trực tiếp mình để được tư vấn nhé. Hỗ trợ toàn quốc 🗾";
-export const MORE_EN = "👉 Many more homes available. Message me directly for free help, anywhere in Japan 🗾";
+export const MORE_EN = "👉 Not quite the one? Tell me your area, budget and move-in date. Many more homes across Tokyo, Saitama, Chiba and Kanagawa.";
 export const AGENT = { name: "Nguyễn Thành Long", web: "baryuu.com", zalo: "+81 70-9079-3076", phone: "070-9079-3076", messenger: "m.me/japanhomesupport.jp", brand: "Japan Home Support" };
 export const WEB = "https://baryuu.com";
 export const PAGE_URL = "https://www.facebook.com/japanhomesupport.jp";
@@ -67,7 +69,15 @@ export function dealScore(p) {
 // So sánh để xếp: điểm cao trước; bằng điểm → AD cao hơn → đầu vào thấp hơn
 export const dealCmp = (a, b) => { const x = dealScore(a), y = dealScore(b); return y.score - x.score || (+b.ad_months || 0) - (+a.ad_months || 0) || x.initial - y.initial; };
 // Đăng được công khai (nhóm FB / Page / TikTok): có 広告転載可, còn trống, đã xác nhận trong 7 ngày
-export const canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && p.kind !== "buy";
+// Từ 11/12: chỉ đăng căn khu vực Kanto (Tokyo, Saitama, Chiba, Kanagawa)
+export const canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && p.kind !== "buy" && isKanto(p);
+
+/* ─── Khu vực Kanto: chỉ đăng căn ở 東京都 / 埼玉県 / 千葉県 / 神奈川県 ─── */
+export const KANTO_PREFS = { "東京都": "Tokyo", "埼玉県": "Saitama", "千葉県": "Chiba", "神奈川県": "Kanagawa" };
+const prefJaOf = (p) => (String(p.address || "").match(/(東京都|北海道|大阪府|京都府|神奈川県|和歌山県|鹿児島県|[^\s\d0-9〒]{2,3}県)/) || [])[1] || "";
+// Chưa ghi địa chỉ thì không chặn (không biết tỉnh); có địa chỉ ngoài 4 tỉnh → không đăng
+export const isKanto = (p) => { const k = prefJaOf(p); return !k || k in KANTO_PREFS; };
+export const prefEn = (p) => KANTO_PREFS[prefJaOf(p)] || "";
 
 /* ─── Tin cũ (おとり広告): căn "còn trống" quá 7 ngày chưa xác nhận lại ─── */
 export const STALE_DAYS = 7;
@@ -286,6 +296,43 @@ export function contentFor(p, type, clientName = "bạn", lang = "vi") {
 // Điểm nổi bật tự ghi (mỗi dòng một ý), VD "Tách bếp, cách âm tốt"
 export const highlights = (p) => String(p.highlights || "").split(/\n+/).map((s) => s.replace(/^[-•・*\s]+/, "").trim()).filter(Boolean).slice(0, 6);
 
+/* ═════════ Câu chữ tiếng Anh (từ 11/12 mọi bài mạng xã hội mặc định tiếng Anh, khách nước ngoài) ═════════
+   Không bao giờ ghi AD / 広告料; không "cheap" / "guaranteed approval"; bài Page/TikTok không chèn link (Long tự chia sẻ). */
+// Điểm nổi bật tự động (parseListing ghi tiếng Việt) → tiếng Anh; dòng Long tự ghi bằng tiếng Việt thì bỏ, dòng tiếng Anh giữ
+const HL_EN = { "Toilet và phòng tắm riêng": "Separate bath and toilet", "Bồn rửa mặt riêng": "Separate washbasin", "Cổng khoá tự động": "Auto-lock entrance",
+  "Có hộp nhận hàng": "Parcel delivery box", "Căn góc, thoáng": "Corner unit, bright and airy", "Internet miễn phí": "Free internet", "Chỗ máy giặt trong nhà": "Indoor washer space",
+  "Máy sấy phòng tắm": "Bathroom dryer", "Không cần người bảo lãnh": "No personal guarantor needed", "Có thang máy": "Elevator", "Hướng Nam, nhiều nắng": "South-facing, lots of sunlight", "Gần ga": "Close to the station" };
+export const highlightsEn = (p) => highlights(p).map((h) => HL_EN[h] || (/^[\x20-\x7E]+$/.test(h) ? h : "")).filter(Boolean);
+const feeOf = (p) => (+p.kanri || 0) + (+p.monthly_extra || 0);
+const stTag = (st) => (/^[A-Za-z][A-Za-z\s\-]*$/.test(st) ? "#" + st.replace(/[^A-Za-z0-9]/g, "") : "");
+export function hookEn(p) {
+  const st = stEnOf(p), near = st ? ` near ${st} Station` : prefEn(p) ? ` in ${prefEn(p)}` : "";
+  if (p.kind === "buy") return `🏡 Home for sale${near} · ${yenEn(p.price)}. Buying as a foreigner? I'll walk you through it in English.`;
+  if (p.zero_initial && p.furnished) return `🔥 No deposit, no key money AND fully furnished${near}. Just bring your suitcase!`;
+  if (p.zero_initial) return `🔥 No deposit, no key money${near}. Move in for far less upfront.`;
+  if (p.furnished) return `🧳 Fully furnished${near}: bed, fridge and washer ready from day one. Ideal if you've just arrived in Japan.`;
+  if (p.walk_min && p.walk_min <= 5) return `🚶 Only ${p.walk_min} min walk to ${st ? st + " Station" : "the station"}. An easy commute, every single day.`;
+  if (+p.size_m2 >= 30) return `🏡 ${p.size_m2} m² of space${near}. Plenty of room for two or a small family.`;
+  return `🏠 Just confirmed available${near}. House-hunting in this area? Take a look 👇`;
+}
+export const perksEn = (p) => [p.zero_initial && "No deposit & no key money", p.furnished && "Fully furnished (bed, fridge, washer)", p.foreigner_ok && "Foreigners welcome", p.pet_ok && "Pets negotiable"].filter(Boolean);
+export function suitsEn(p) {
+  const big = +p.size_m2 >= 30 || /^[2-9]|LDK/.test(p.layout || "");
+  return p.kind === "buy" ? "anyone planning to settle in Japan long-term"
+    : big ? "couples or small families"
+    : p.furnished ? "newcomers to Japan, interns, engineers and students"
+    : "singles (students, engineers, working professionals)";
+}
+// Hashtag tiếng Anh: chung + tỉnh + thành phố lớn + tên ga Latinh
+export function tagsEn(p) {
+  const st = p ? stEnOf(p) : "", pref = p ? prefEn(p) : "", addr = p ? String(p.address || "") : "";
+  return ["#TokyoApartment", "#RentInJapan", "#ForeignerFriendly", "#MovingToJapan", "#JapanLife", "#LivingInJapan", "#ApartmentHunting", "#JapanHomeSupport",
+    pref && pref !== "Tokyo" && `#${pref}`, /横浜市/.test(addr) && "#Yokohama", /川崎市/.test(addr) && "#Kawasaki", stTag(st),
+    p?.furnished && "#FurnishedApartment", p?.zero_initial && "#NoKeyMoney"].filter(Boolean).filter((t, i, a) => a.indexOf(t) === i);
+}
+const confirmedEn = (p) => `Info checked ${new Date(String(p.confirmed_at || today()).slice(0, 10) + "T00:00:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}. Homes go fast, so message to confirm it's still available.`;
+const SUPPORT_EN = "🤝 English support from viewing to key handover: application, screening (審査), guarantor company and contract. (Tiếng Việt · 日本語 too.)";
+
 /* ═════════ Nền tảng đăng ═════════ */
 export const PLATFORMS = [
   { key: "fb_page", name: "Facebook Page", limit: 5000, open: () => "https://business.facebook.com/latest/composer", hint: "Mở Meta Business Suite → dán nội dung + ảnh thẻ → có thể đăng cùng lúc lên Instagram." },
@@ -299,8 +346,10 @@ export const PLATFORMS = [
 const truncate = (s, n) => (s.length <= n ? s : s.slice(0, n - 1).trimEnd() + "…");
 const hashtag = (s) => "#" + String(s || "").replace(/[\s・·\-()（）駅]/g, "");
 
-/* key: fb_page | own_group | instagram | threads | x | tiktok | zalo | line | reddit | group (nhóm FB/Zalo) */
-export function propText(p, key, variant = 0) {
+/* key: fb_page | own_group | instagram | threads | x | tiktok | zalo | line | reddit | group (nhóm FB/Zalo) | group_en
+   lang: "en" (mặc định từ 11/12, khách nước ngoài) | "vi" (bản tiếng Việt cũ) */
+export function propText(p, key, variant = 0, lang = "en") {
+  if (lang !== "vi") return propTextEn(p, key, variant);
   const st = stationVi(p), ic = initialCost(p);
   const price = p.kind === "buy" ? man(p.price || 0) : `${man(+p.rent || 0)}/tháng`;
   const shortWhere = st ? `gần ga ${st}${p.walk_min ? ` (${p.walk_min}′)` : ""}` : (p.address || "");
@@ -335,39 +384,77 @@ export function propText(p, key, variant = 0) {
         p.kind !== "buy" ? `- Chi phí vào nhà khoảng ${man(ic.total)}` : "", perks.length ? `- ${perks.join(", ")}` : "", ...highlights(p).slice(0, 3).map((h) => "- " + h),
         `📩 Inbox trực tiếp cho mình: ${AGENT.messenger} · Zalo ${AGENT.zalo}`, `🌐 ${WEB}`, MORE_VI, legalShort()].filter(Boolean).join("\n");
     }
-    case "group_en": { // nhóm người nước ngoài (Nepal, Myanmar, Philippines…, expat): tiếng Anh
-      const stEn = st ? st.split(" (")[0] : "";
-      const yenEn = (n) => `¥${Math.round(+n || 0).toLocaleString("en-US")}`;
-      const priceEn = p.kind === "buy" ? yenEn(p.price) : `${yenEn(p.rent)}/month`;
-      const opens = [
-        `🏠 ${p.layout || "Apartment"} near ${stEn ? stEn + " Station" : "Tokyo"}${p.walk_min ? ` (${p.walk_min} min walk)` : ""} is available now. Foreigners welcome!`,
-        `Looking for a place around ${stEn || "Tokyo"}? ${p.layout || "Apartment"} · ${priceEn}, just confirmed available 🏠`,
-        `New listing today 🏠 ${p.layout || ""} · ${stEn ? stEn + " Station" : "Tokyo"} · ${priceEn}`,
-      ];
-      const perksEn = [p.zero_initial && "No deposit / no key money", p.furnished && "Fully furnished", p.foreigner_ok && "Foreigners OK", p.pet_ok && "Pets negotiable"].filter(Boolean);
-      const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
-      return [opens[variant % opens.length],
-        `- ${p.kind === "buy" ? "Price" : "Rent"}: ${priceEn}${p.kind !== "buy" && feeSum ? ` + ${yenEn(feeSum)} fee` : ""}`,
-        p.kind !== "buy" ? `- Move-in cost: about ${yenEn(ic.total)}` : "",
-        [p.size_m2 && `${p.size_m2} m²`, p.built_year && `built ${p.built_year}`].filter(Boolean).length ? `- ${[p.size_m2 && `${p.size_m2} m²`, p.built_year && `built ${p.built_year}`].filter(Boolean).join(", ")}` : "",
-        perksEn.length ? `- ${perksEn.join(", ")}` : "",
-        "I speak English, Vietnamese and Japanese, and can help with the screening (審査) and guarantor company.",
-        `📩 Message me directly: ${AGENT.messenger} · ${WEB}/en/`, MORE_EN, legalShort()].filter(Boolean).join("\n");
-    }
-    case "reddit": {
-      const rentEn = p.kind === "buy" ? `¥${(p.price || 0).toLocaleString("en-US")}` : `¥${(+p.rent || 0).toLocaleString("en-US")}/mo + ¥${(+p.kanri || 0).toLocaleString("en-US")} fee`;
-      return [`${p.layout || ""}${p.size_m2 ? `, ${p.size_m2} m²` : ""}${p.station ? `, ${p.walk_min || "?"} min walk from ${p.station}` : ""}`,
-        `- Rent: ${rentEn}${p.kind !== "buy" ? `\n- Estimated move-in cost: about ¥${Math.round(ic.total).toLocaleString("en-US")}` : ""}`,
-        [p.foreigner_ok && "- Foreigners accepted", p.furnished && "- Furnished", p.zero_initial && "- No deposit / no key money", p.pet_ok && "- Pets negotiable"].filter(Boolean).join("\n"),
-        "", `Disclosure: I'm a staff member at a licensed real estate brokerage in Tokyo${SHOW_LEGAL ? " (ATST, Tokyo Gov. license (2) No.104698)" : ""}. Happy to answer questions in English or Vietnamese. More info: ${WEB}/en/`].filter((l) => l !== null).join("\n");
-    }
+    case "group_en": case "reddit": return propTextEn(p, key, variant); // bản tiếng Anh dùng chung
   }
   return "";
 }
-export const propTitle = (p) => `[Tokyo] ${p.layout || "Apartment"}${p.station ? ` near ${p.station}` : ""}${p.rent ? ` – ¥${(+p.rent).toLocaleString("en-US")}/mo` : ""}${p.foreigner_ok ? ", foreigners OK" : ""}`;
+export const propTitle = (p) => `[${prefEn(p) || "Tokyo"}] ${p.layout || "Apartment"}${p.station ? ` near ${stEnFull(p)}` : ""}${p.rent ? ` – ¥${(+p.rent).toLocaleString("en-US")}/mo` : ""}${p.foreigner_ok ? ", foreigners OK" : ""}`;
 
-/* Nội dung tự viết (không gắn căn) */
-export function freeText(base, key, link, variant = 0) {
+/* Bài theo căn bằng tiếng Anh cho từng nền tảng.
+   Page / nhóm của mình / Instagram / TikTok: KHÔNG chèn link (Long tự chia sẻ) → kêu gọi "Message the page / DM us".
+   Threads / X / nhóm / Reddit: có link baryuu.com/en/ (withSrc gắn mã nguồn). */
+function propTextEn(p, key, variant = 0) {
+  const ic = initialCost(p), buy = p.kind === "buy", st = stEnOf(p), fee = feeOf(p);
+  const lay = p.layout || (buy ? "Home" : "Apartment");
+  const where = st ? `near ${st} Station` : prefEn(p) ? `in ${prefEn(p)}` : "in Tokyo";
+  const price = buy ? yenEn(p.price) : `${yenEn(p.rent)}/month`;
+  const priceFull = buy ? `Price ${yenEn(p.price)}` : `Rent ${yenEn(p.rent)}${fee ? ` + ${yenEn(fee)} fees` : ""} / month`;
+  const moveIn = buy ? "" : `Move-in cost: approx. ${yenEn(ic.total)} (one-time, estimate)`;
+  const perks = perksEn(p), hl = highlightsEn(p), tags = tagsEn(p);
+  const specs = [lay, p.size_m2 && `${p.size_m2} m²`, p.floor].filter(Boolean).join(" · ") + (p.built_year ? ` · built ${p.built_year}` : "");
+  switch (key) {
+    case "fb_page": case "own_group": {
+      const area = [prefEn(p), areaOf(p)].filter(Boolean).join(" · ");
+      return [hookEn(p), "",
+        `🏠 ${specs}`, p.station ? `🚉 ${stEnFull(p)}${p.walk_min ? ` · ${p.walk_min} min walk` : ""}` : "", area ? `📍 ${area}` : "",
+        `💴 ${priceFull}`, moveIn ? `💰 ${moveIn}` : "", "",
+        ...perks.map((f) => "✅ " + f), ...hl.map((f) => "✨ " + f), "",
+        `👥 Great for: ${suitsEn(p)}`, SUPPORT_EN, "",
+        key === "own_group" ? `💬 Comment "info" or message the page for more photos, the floor plan and viewing times.` : "📩 Message the page to check availability or book a viewing.",
+        MORE_EN, "", tags.slice(0, 12).join(" "), "—", (SHOW_LEGAL ? LEGAL + "\n" : "") + confirmedEn(p)]
+        .join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "");
+    }
+    case "instagram":
+      return [`${hookEn(p)}`, "", `🏠 ${specs}`, p.station ? `🚉 ${stEnFull(p)}${p.walk_min ? ` · ${p.walk_min} min walk` : ""}` : `📍 ${prefEn(p) || "Tokyo area"}`, `💴 ${priceFull}`, moveIn ? `💰 ${moveIn}` : "",
+        perks.length ? "✅ " + perks.join(" · ") : "", "",
+        "📩 DM us to check availability or book a viewing. English support from viewing to keys.", "", MORE_EN, SHOW_LEGAL ? LEGAL : "", "",
+        [...tags, "#JapanRealEstate", "#ExpatLife", "#StudyInJapan", "#WorkInJapan"].slice(0, 20).join(" ")].join("\n").replace(/\n{3,}/g, "\n\n");
+    case "threads":
+      return truncate([`🏠 ${lay} ${where} · ${price}`, perks.length ? perks.join(" · ") : "", moveIn ? moveIn + "." : "",
+        "DM me to check availability. English support from viewing to keys.", `${WEB}/en/`, legalShort()].filter(Boolean).join("\n"), 500);
+    case "x": {
+      const tail = `\n${WEB}/en/${legalShort() ? "\n" + legalShort() : ""}`;
+      const head = `🏠 ${lay} ${where} · ${price}${perks.length ? " · " + perks.slice(0, 2).join(" · ") : ""} #TokyoApartment #RentInJapan`;
+      return truncate(head, 280 - 23 - legalShort().length - 3) + tail; // link luôn tính 23 ký tự trên X
+    }
+    case "tiktok": {
+      const hook = buy ? `Buying a home in Japan as a foreigner? 🏡 ${lay} ${where} · ${price}`
+        : p.zero_initial ? `No deposit. No key money. ${lay} ${where} for ${price} 🔥`
+        : p.furnished ? `Fully furnished ${lay} ${where}: move in with just a suitcase 🧳`
+        : `POV: you found a ${lay} ${where} for ${price} 👀`;
+      return [hook, [p.size_m2 && `${p.size_m2} m²`, ...perks].filter(Boolean).join(" · "), moveIn ? moveIn + "." : "",
+        "DM us to check availability 📩 English support from viewing to keys.", tags.slice(0, 8).join(" "), legalShort()].filter(Boolean).join("\n");
+    }
+    case "reddit": {
+      return [`${lay}${p.size_m2 ? `, ${p.size_m2} m²` : ""}${p.station ? `, ${p.walk_min || "?"} min walk from ${st} Station` : ""}${prefEn(p) ? `, ${prefEn(p)}` : ""}`, "",
+        `- ${priceFull}`, moveIn ? `- Estimated ${moveIn.charAt(0).toLowerCase() + moveIn.slice(1)}` : "",
+        ...perks.map((f) => "- " + f), ...hl.map((f) => "- " + f), "",
+        `Disclosure: I'm a staff member at a licensed real estate brokerage in Tokyo${SHOW_LEGAL ? ` (${COMPANY.name_en}${COMPANY.license ? ", license " + COMPANY.license : ""})` : ""}. Happy to answer questions in English. More info: ${WEB}/en/`]
+        .filter((l, i, a) => l !== "" || (a[i - 1] !== "" && i > 0)).join("\n");
+    }
+    default: { // group_en, group, zalo, line: bài nhóm ngắn tiếng Anh (bài nhóm đầy đủ theo kiểu: groupPost ở templates-post.js)
+      const opens = [hookEn(p), `Looking for a place around ${st || prefEn(p) || "Tokyo"}? ${lay} · ${price}, just confirmed available 🏠`,
+        `New listing today 🏠 ${lay} · ${where} · ${price}${p.foreigner_ok ? " · foreigners welcome" : ""}`];
+      return [opens[variant % opens.length], "", `💴 ${priceFull}`, moveIn ? `💰 ${moveIn}` : "", `🏠 ${specs}`,
+        perks.length ? `✅ ${perks.join(" · ")}` : "", ...hl.slice(0, 3).map((h) => "✨ " + h), "", SUPPORT_EN, "",
+        `📩 Message me directly: ${AGENT.messenger} · ${WEB}/en/`, MORE_EN, legalShort()].join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    }
+  }
+}
+
+/* Nội dung tự viết (không gắn căn). lang: "en" (mặc định) | "vi" */
+export function freeText(base, key, link, variant = 0, lang = "en") {
+  if (lang !== "vi" || key === "group_en") return freeTextEn(base, key, link, variant);
   const t = base.trim(), url = link || WEB;
   const cta = `📩 Inbox trực tiếp cho mình (tiếng Việt · 日本語 · English)\n💬 Messenger: ${AGENT.messenger} · Zalo: ${AGENT.zalo}\n🌐 ${url}\n${MORE_VI}`;
   const tags = "#thuenhanhat #nhaonhat #nguoivietonhat #duhocsinhnhat #kysunhat #tokyo #japanlife #東京賃貸 #外国人可";
@@ -379,9 +466,24 @@ export function freeText(base, key, link, variant = 0) {
     case "tiktok": return truncate(t, 300) + `\nLink ở bio 👆\n#thuenhanhat #nhaonhat #tokyo #japanlife`;
     case "line": case "group": return `${["", "Chia sẻ với mọi người 👇\n", "Thông tin hữu ích cho ai đang tìm nhà ở Nhật 🏠\n"][variant % 3]}${t}\n\nCần hỗ trợ cứ inbox trực tiếp mình: ${AGENT.messenger} · Zalo ${AGENT.zalo}. ${url}\nHỗ trợ toàn quốc 🗾`;
     case "reddit": return `${t}\n\n(Disclosure: I work at a licensed real estate brokerage in Tokyo.)`;
-    case "group_en": return `${t}\n\nNeed help finding a home in Japan? Message me (Long), English · Vietnamese · 日本語: ${AGENT.messenger} · ${link || WEB + "/en/"}`;
   }
   return t;
+}
+function freeTextEn(base, key, link, variant = 0) {
+  const t = String(base || "").trim(), url = link || `${WEB}/en/`;
+  const tags = tagsEn(null).slice(0, 8).join(" ");
+  switch (key) {
+    case "fb_page": case "own_group": // không link: Long tự chia sẻ
+      return `${t}\n\n📩 Questions about renting in Japan? Message the page, we reply in English (Tiếng Việt · 日本語 too).\n👉 Looking for a home in Tokyo, Saitama, Chiba or Kanagawa? Tell us your area, budget and move-in date.\n\n${tags}`;
+    case "instagram": return `${t}\n\n📩 DM us for help finding a home in Tokyo, Saitama, Chiba or Kanagawa.\n\n${tags} #ExpatLife #StudyInJapan #WorkInJapan`;
+    case "threads": return truncate(`${t}\n\n${url}`, 500);
+    case "x": return truncate(t, 280 - 24) + `\n${url}`;
+    case "tiktok": return truncate(t, 300) + `\n📩 DM us for help finding a home in Japan\n#RentInJapan #TokyoApartment #MovingToJapan #JapanLife #ForeignerFriendly`;
+    case "reddit": return `${t}\n\n(Disclosure: I work at a licensed real estate brokerage in Tokyo.)`;
+    case "zalo": return `${t}\n\n📩 Message me: ${AGENT.messenger} · ${url}`;
+    default: // group, group_en, line
+      return `${["", "Sharing this for anyone house-hunting in Japan 👇\n", "Useful if you're looking for an apartment in Japan 🏠\n"][variant % 3]}${t}\n\nNeed help finding a home? Message me (Long), English · Tiếng Việt · 日本語: ${AGENT.messenger} · ${url}`;
+  }
 }
 // Nhóm người nước ngoài / nhóm tiếng Anh → bài tiếng Anh
 export const groupKey = (c) => (c.lang === "en" || c.category === "intl" ? "group_en" : "group");

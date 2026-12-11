@@ -2,8 +2,8 @@
 // danh sách nhóm Facebook/Zalo hay đăng, và nhật ký đã đăng (tránh đăng trùng).
 // Không dùng API đăng tự động: các nền tảng chặn đăng tự động vào nhóm/trang cá nhân; mở trang đăng + dán là an toàn.
 import { sb, $, $$, esc, today, fmtDate, state, toast, copyText, initialCost } from "./core.js";
-import { drawCard, tplChips, langChips, bindCardPanel, bindPhotoPanel, saveCardPngFrom, copyCardPng, photoUrl, isStale, ageDays, prefOf, monthlyOf, PREF_VI, isLeo } from "./props.js";
-import { isForeignCh, placeAlias, PAGE_URL, postableProps, propOptionLabel, PLATFORMS, propText, propTitle, freeText, PL_SRC, SRC_NAME, chSrc, withSrc, chCat, CAT_NAME, groupKey, perDay, chScore, easyPost, rankChannels, DAILY_GROUP_LIMIT, COUNTRIES, COUNTRY_NAME, isJoined } from "./content.js";
+import { drawCard, tplChips, bindCardPanel, bindPhotoPanel, saveCardPngFrom, copyCardPng, photoUrl, isStale, ageDays, prefOf, monthlyOf, PREF_VI, isLeo } from "./props.js";
+import { isForeignCh, isKanto, placeAlias, PAGE_URL, postableProps, propOptionLabel, PLATFORMS, propText, propTitle, freeText, PL_SRC, SRC_NAME, chSrc, withSrc, chCat, CAT_NAME, groupKey, perDay, chScore, easyPost, rankChannels, DAILY_GROUP_LIMIT, COUNTRIES, COUNTRY_NAME, isJoined } from "./content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "./templates-post.js";
 export { withSrc };
 
@@ -17,6 +17,10 @@ const leadsFrom = (code) => (state.clients || []).filter((c) => c.src === code).
 let mode = "prop", propId = "", channels = [], logs = [], chFilter = "todo", chType = "all", chQuery = "", chCountry = "all", ideaId = "";
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* chế độ riêng tư */ } } };
 let gStyle = ls.get("bds-gstyle") || "std";
+// Ngôn ngữ bài đăng (11/12: tập trung khách nước ngoài → mặc định tiếng Anh cho mọi nền tảng + mọi nhóm, kể cả nhóm Việt)
+let postLang = ls.get("bds-post-lang") === "vi" ? "vi" : "en";
+// Ngôn ngữ ảnh thẻ trong tab Đăng (riêng với tab Nhà / Ảnh thẻ): mặc định tiếng Anh
+let postCardLang = ls.get("bds-post-card-lang") === "vi" ? "vi" : "en";
 const MEMBER = { pending: "Chờ duyệt vào nhóm", questions: "Cần trả lời câu hỏi để vào nhóm", none: "Chưa tham gia" };
 const countryOf = (c) => c.country || "vn";
 const fmtK = (n) => (n >= 1000 ? Math.round(n / 1000) + "K" : String(n));
@@ -139,17 +143,30 @@ function initVerify() {
   });
 }
 
-function textFor(key, variant = 0) {
-  if (mode === "prop") { const p = currentProp(); return p ? propText(p, key, variant) : ""; }
-  return freeText($("#pf-text").value, key, $("#pf-link").value.trim(), variant);
-}
-// Bài cho 1 nhóm: theo kiểu bài đã chọn; nhóm người nước ngoài / nhóm tiếng Anh → bản tiếng Anh
-function groupText(c, variant = 0) {
-  const en = groupKey(c) === "group_en";
-  if (mode === "prop") { const p = currentProp(); return p ? groupPost(p, gStyle, en ? "en" : "vi", variant) : ""; }
+// Bài tự viết: nếu đang là mẫu kiến thức chưa sửa (bản ngôn ngữ kia) → dùng bản đúng ngôn ngữ có sẵn
+function freeBase(lang) {
   const t = $("#pf-text").value;
-  const base = en && ideaId && t.trim() === ideaText(ideaId, "vi").trim() ? ideaText(ideaId, "en") : t; // mẫu kiến thức chưa sửa → dùng bản tiếng Anh có sẵn
-  return freeText(base, en ? "group_en" : "group", $("#pf-link").value.trim(), variant);
+  if (!ideaId) return t;
+  const other = lang === "en" ? "vi" : "en";
+  return t.trim() === ideaText(ideaId, other).trim() ? ideaText(ideaId, lang) : t;
+}
+function textFor(key, variant = 0) {
+  if (mode === "prop") { const p = currentProp(); return p ? propText(p, key, variant, postLang) : ""; }
+  return freeText(freeBase(postLang), key, $("#pf-link").value.trim(), variant, postLang);
+}
+// Bài cho 1 nhóm: theo kiểu bài đã chọn. Chế độ EN: mọi nhóm (kể cả nhóm Việt) dùng bài tiếng Anh; chế độ VI: chỉ nhóm nước ngoài / nhóm tiếng Anh dùng tiếng Anh
+const groupLang = (c) => (postLang === "en" || groupKey(c) === "group_en" ? "en" : "vi");
+function groupText(c, variant = 0) {
+  const lang = groupLang(c);
+  if (mode === "prop") { const p = currentProp(); return p ? groupPost(p, gStyle, lang, variant) : ""; }
+  return freeText(freeBase(lang), lang === "en" ? "group_en" : "group", $("#pf-link").value.trim(), variant, lang);
+}
+function renderPostLang() {
+  const box = $("#post-lang"); if (!box) return;
+  box.querySelectorAll("[data-plang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.plang === postLang)));
+}
+function renderPostCardLang() {
+  $("#post-card-lang")?.querySelectorAll("[data-clang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.clang === postCardLang)));
 }
 function renderGroupStyle() {
   const box = $("#ch-style"); if (!box) return;
@@ -158,7 +175,7 @@ function renderGroupStyle() {
   $("#ch-style-desc").textContent = (GROUP_STYLES.find((g) => g.id === gStyle) || {}).desc || "";
   const p = currentProp();
   $("#gs-preview").hidden = mode !== "prop" || !p;
-  if (p) { $("#gs-vi").value = groupPost(p, gStyle, "vi", 0); $("#gs-en").value = groupPost(p, gStyle, "en", 0); }
+  if (p) { $("#gs-en").value = groupPost(p, gStyle, "en", 0); $("#gs-vi").value = groupPost(p, gStyle, "vi", 0); }
   $$("#ch-style [data-gs]").forEach((b) => b.addEventListener("click", () => { gStyle = b.dataset.gs; ls.set("bds-gstyle", gStyle); renderGroupStyle(); }));
 }
 function renderCountries() {
@@ -185,8 +202,10 @@ export function renderPosts() {
   if (sp && isStale(sp)) $("#pf-stale").textContent = `⚠ Căn này ${ageDays(sp) >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${ageDays(sp)} ngày trước`}. Gọi 管理会社 kiểm tra còn trống rồi bấm "Vẫn còn trống" ở tab Nhà trước khi đăng, tránh đăng căn đã có người thuê (おとり広告).`;
   const noAdEl = $("#pf-noad");
   if (noAdEl) {
-    noAdEl.hidden = !(sp && !sp.ad_allowed);
-    if (!noAdEl.hidden) noAdEl.textContent = "⛔ Căn này chưa tích 広告転載可 (được phép quảng cáo). Không đăng lên web hay mạng xã hội khi chưa được 管理会社 cho phép.";
+    const msgs = sp ? [!sp.ad_allowed && "⛔ Căn này chưa tích 広告転載可 (được phép quảng cáo). Không đăng lên web hay mạng xã hội khi chưa được 管理会社 cho phép.",
+      !isKanto(sp) && "⛔ Căn ngoài khu vực Kanto. Từ 11/12 chỉ đăng căn ở Tokyo, Saitama, Chiba, Kanagawa."].filter(Boolean) : [];
+    noAdEl.hidden = !msgs.length;
+    if (msgs.length) noAdEl.textContent = msgs.join(" ");
   }
   $$("#pf-mode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
   $("#pf-prop-box").hidden = mode !== "prop"; $("#pf-free-box").hidden = mode !== "free";
@@ -194,7 +213,8 @@ export function renderPosts() {
   // ảnh thẻ
   const p = currentProp();
   $("#post-card-box").hidden = mode !== "prop" || !p;
-  if (p && mode === "prop") drawCard($("#post-card"), p);
+  if (p && mode === "prop") drawCard($("#post-card"), p, undefined, { lang: postCardLang });
+  renderPostLang(); renderPostCardLang();
   $("#post-photos").innerHTML = p && mode === "prop" && p.photos?.length ? p.photos.map((path, i) => `<a href="${esc(photoUrl(path))}" target="_blank" rel="noopener" download>Ảnh ${i + 1}</a>`).join(" · ") : "";
 
   // các nền tảng
@@ -342,7 +362,7 @@ export function initPosts() {
   $("#pf-idea").innerHTML += POST_IDEAS.map((x) => `<option value="${x.id}">💡 ${esc(x.title)}</option>`).join("");
   $("#pf-idea").addEventListener("change", (e) => {
     ideaId = e.target.value; $("#pf-idea-hint").hidden = !ideaId;
-    if (ideaId) { $("#pf-text").value = ideaText(ideaId, "vi"); renderPosts(); }
+    if (ideaId) { $("#pf-text").value = ideaText(ideaId, postLang); renderPosts(); }
   });
   $("#ch-country-in").innerHTML = COUNTRIES.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join("");
   $("#ch-cat").addEventListener("change", (e) => { if (e.target.value === "intl") { $("#ch-lang").value = "en"; if ($("#ch-country-in").value === "vn") $("#ch-country-in").value = "intl"; } });
@@ -357,8 +377,22 @@ export function initPosts() {
   });
   bindCardPanel($("#post-card"), $("#post-card-ct"));
   bindPhotoPanel($("#post-card"), $("#post-card-photos"));
-  tplChips($("#post-card-tpls"), () => { const p = currentProp(); if (p && mode === "prop") drawCard($("#post-card"), p); });
-  langChips($("#post-card-lang"), (lang) => { const p = currentProp(); if (p && mode === "prop") drawCard($("#post-card"), p, undefined, { lang }); });
+  tplChips($("#post-card-tpls"), () => { const p = currentProp(); if (p && mode === "prop") drawCard($("#post-card"), p, undefined, { lang: postCardLang }); });
+  // Ngôn ngữ ảnh thẻ của tab Đăng: lưu riêng (bds-post-card-lang), mặc định tiếng Anh
+  $("#post-card-lang")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-clang]"); if (!b) return;
+    postCardLang = b.dataset.clang === "vi" ? "vi" : "en"; ls.set("bds-post-card-lang", postCardLang);
+    renderPostCardLang(); const p = currentProp(); if (p && mode === "prop") drawCard($("#post-card"), p, undefined, { lang: postCardLang });
+  });
+  // Công tắc ngôn ngữ bài đăng (nền tảng + nhóm): EN mặc định; đổi cũng đổi luôn ngôn ngữ ảnh thẻ
+  $("#post-lang")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-plang]"); if (!b) return;
+    const next = b.dataset.plang === "vi" ? "vi" : "en"; if (next === postLang) return;
+    if (ideaId && $("#pf-text").value.trim() === ideaText(ideaId, postLang).trim()) $("#pf-text").value = ideaText(ideaId, next); // mẫu kiến thức chưa sửa → đổi theo
+    postLang = next; ls.set("bds-post-lang", postLang);
+    postCardLang = postLang; ls.set("bds-post-card-lang", postCardLang);
+    renderPosts();
+  });
   $("#ch-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const url = $("#ch-url").value.trim();

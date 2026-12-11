@@ -6,6 +6,12 @@ description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài 
 # Nội dung Page + TikTok mỗi ngày
 
 ## Quy tắc
+- **TIẾNG ANH LÀ MẶC ĐỊNH (Long dặn 11/12: tập trung khách NƯỚC NGOÀI).** Mọi bài Page, Reels, TikTok, Instagram, Threads, X, Reddit đều viết bằng tiếng Anh tự nhiên, dễ đọc với người học tiếng Anh (câu ngắn, không tiếng lóng khó hiểu). Chữ trên ảnh / khung video, caption, hashtag đều tiếng Anh. Chỉ làm bản tiếng Việt khi Long yêu cầu rõ.
+  - Khung chữ: `post_texts({ property_id | idea, lang: "en" })` (mặc định đã là `en`; bài Page/Instagram/TikTok trong đó không có link). Sửa câu mở đầu cho hút hơn nhưng giữ đúng số liệu.
+  - Hashtag tiếng Anh: `#TokyoApartment #RentInJapan #ForeignerFriendly #MovingToJapan #JapanLife #LivingInJapan` + tỉnh (`#Saitama`, `#Chiba`, `#Kanagawa`/`#Yokohama`) + tên ga Latinh (`#Ikebukuro`). Không hashtag tiếng Việt.
+  - CTA chuẩn: "Message the page with your area, budget and move-in date, and we'll send matching homes with a full move-in cost breakdown." / TikTok: "DM us…".
+  - Giọng clone của Long: lời đọc tiếng Anh nếu SnapDoc đọc tiếng Anh ổn (xem `suspectWords`); nếu đọc sai nhiều thì giữ giọng, hỏi Long trước khi đổi sang video không giọng.
+- **Chỉ đăng căn khu vực Kanto (Tokyo, Saitama, Chiba, Kanagawa) có AD và 広告転載可:** lấy căn bằng `list_properties({ sort: "best", postable: true })` (đã lọc Kanto + AD > 0 + còn trống + xác nhận ≤ 7 ngày). AD chỉ để chọn căn, **không bao giờ ghi AD / 広告料 / phí nội bộ** trong bài. Không "cheap / guaranteed approval".
 - **Long tự bấm Đăng / Lên lịch / Lưu.** Agent soạn, điền sẵn trong Meta Business Suite, dừng trước nút cuối và hỏi Long.
 - Không "giá rẻ / 格安 / 最高 / chắc chắn qua thẩm định". Không ghi AD.
 - **Lời kêu gọi không hứa việc tốn thời gian của Long** (KHÔNG "gửi link mình kiểm tra giúp miễn phí", "tư vấn miễn phí 24/7"…). Dùng: "Đang tìm nhà? Nhắn mình khu vực + ngân sách, mình gửi căn phù hợp kèm chi phí vào nhà từng khoản."
@@ -16,7 +22,7 @@ description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài 
 - Ưu tiên: căn nổi bật mới (skill `tim-can-noi-bat`) → bài kiến thức theo mùa (`POST_IDEAS` trong `tools/templates-post.js`: chi phí ban đầu, giấy tờ 審査, căn 0円, lừa đảo, đọc sơ đồ, trả nhà không mất cọc, nhà có sẵn đồ, mua nhà khi chưa có vĩnh trú). Tháng 1–3 chi phí / giấy tờ; 4–6 trả nhà, sơ đồ; 7–9 nhà có sẵn đồ; 10–12 lừa đảo, mua nhà.
 
 ## 2. Bài Page
-- Cấu trúc: câu mở đầu đánh vào nỗi lo / câu chuyện thật (1–2 dòng) → 3–5 ý đánh số (1️⃣…) → mẹo / cách làm → câu hỏi mời comment + mời chia sẻ → lời kêu gọi chuẩn → một dòng kêu gọi ngắn ("Inbox Page khu vực + ngân sách…") → 4–5 hashtag không dấu.
+- Cấu trúc (tiếng Anh): câu mở đầu đánh vào nỗi lo / câu chuyện thật của người nước ngoài (1–2 dòng) → 3–5 ý đánh số (1️⃣…) → mẹo / cách làm → câu hỏi mời comment + mời chia sẻ → lời kêu gọi chuẩn → một dòng kêu gọi ngắn ("Message the page with your area + budget…") → 4–5 hashtag tiếng Anh.
 - **Không chèn link baryuu.com hay link ngoài nào** (Long dặn 09/12): link web đã có trong phần thông tin Page, và link ngoài làm Facebook giảm tiếp cận.
 - Lưu bài vào `marketing/bai-hom-nay-YYYY-MM-DD.md` (bản Page + caption TikTok).
 
@@ -37,7 +43,7 @@ description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài 
 - Bài ảnh chỉ tới người đã theo dõi: 7 ngày qua mỗi bài 4–43 lượt xem. **Reels mới là thứ Facebook đẩy tới người chưa theo dõi.** Vì vậy mỗi ngày đăng:
   - **12:00 1 Reel**: video kiến thức có giọng Long (dùng lại video TikTok, không đăng căn). Ví dụ `noi-dung/fb-reels-10-22.json`.
   - **20:00 1 bài ảnh tương tác**: `python marketing/make_fb_tuongtac.py noi-dung/<file>.json` có các kiểu `ab` (chọn A hay B), `list`, `question`, `quiz`, `myth`; ảnh ra `fb-tt/<id>.png` + bài viết `fb-tt/<id>.txt`. Ví dụ `noi-dung/fb-tuongtac-12-25.json`.
-- Chữ bài ngắn (≤ 600 ký tự), câu hỏi mời comment ngay đầu hoặc cuối, **không chèn link ngoài** (giảm tiếp cận), CTA "Inbox Page khu vực + ngân sách…", 4 hashtag.
+- Chữ bài ngắn (≤ 600 ký tự, tiếng Anh), câu hỏi mời comment ngay đầu hoặc cuối, **không chèn link ngoài** (giảm tiếp cận), CTA "Message the page with your area + budget…", 4 hashtag tiếng Anh.
 - Long dặn 09/12: **chưa đăng căn trên Facebook**, chỉ làm nội dung kéo người xem.
 - Hẹn giờ trong MBS (Long cho tự bấm Lên lịch 09/12):
   - Bài ảnh: mở `latest/composer?asset_id=…` rồi hook `HTMLInputElement.prototype.click`, bấm "Thêm ảnh/video", `file_upload` vào input ẩn.
@@ -49,6 +55,8 @@ description: Làm nội dung đăng mỗi ngày cho Japan Home Support — bài 
 
 ## 5. Video TikTok bằng giọng clone (SnapDoc)
 **Kịch bản** `marketing/tiktok/<prefix>-01-loi-doc.txt`: dòng tiêu đề, `@kieu: nen-nga`, `@the-ket: khong` (khung cuối đã có liên hệ), `@caption:` (1–2 dòng), `@hashtag:`, rồi mỗi cảnh 1 dòng `số|lời đọc` (ảnh tự lấy `<prefix>-NN.png`).
+
+Từ 11/12: caption, `@hashtag`, chữ trên khung đều tiếng Anh. Lời đọc tiếng Anh (câu ngắn, số viết bằng chữ: "sixty-two thousand yen"); các mẹo dưới đây rút từ video tiếng Việt, áp dụng tương tự khi giọng clone đọc sai.
 
 **Viết lời đọc để giọng clone đọc đúng ngay lần đầu** (rút từ video 04/12, 6 lần dựng):
 - Không mở câu bằng số + dấu hai chấm ("Một:", "Hai:", "Ba:" → bị đọc "Mót sứ", "Hay", "Bà"). Viết **"Thứ nhất, … Thứ hai, …"**.

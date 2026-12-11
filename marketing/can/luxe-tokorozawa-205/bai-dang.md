@@ -10,9 +10,9 @@
 ## ⛔ Trước khi đăng: 3 việc Long phải chốt
 
 1. **Xin phép quảng cáo:** trên tin, mục **広告掲載可否 để trống**. Phải gọi 株式会社robot home 東京オフィス **03-6447-2670** hỏi trước (quy tắc: không đăng căn chưa có 広告転載可).
-   > 「お世話になっております。エイティエスティのグエンと申します。ITANDIに掲載中のリュクスシティー所沢205号室について、広告掲載は可能でしょうか。自社のFacebookページとSNSグループへの写真付き掲載を考えております。あわせて、現在もお申込みは入っていないか確認させてください。」
+   > 「お世話になっております。STハウジングのグエンと申します。ITANDIに掲載中のリュクスシティー所沢205号室について、広告掲載は可能でしょうか。自社のFacebookページとSNSグループへの写真付き掲載を考えております。あわせて、現在もお申込みは入っていないか確認させてください。」
 2. **Phí môi giới:** Long chốt 04/12 giảm 50% → khách trả 仲介 46,750 (0,5 tháng + thuế) + phí dịch vụ tháng đầu 2,700 ≈ **4,9 man**. Poster và bài đã sửa theo con số này.
-3. **取引態様 / số giấy phép** trên bài đăng: vẫn đang chờ công ty duyệt (`xin-phep-cong-ty.md`). Công ty yêu cầu thì thêm dòng `取引態様：仲介 · (株)エイティエスティ …` ở cuối bài Page.
+3. **取引態様 / số giấy phép** trên bài đăng: vẫn đang chờ công ty duyệt (`xin-phep-cong-ty.md`). Công ty yêu cầu thì thêm dòng `取引態様：仲介 · (株)STハウジング（免許番号：chưa có, hỏi công ty） · TEL 03-5286-6606` ở cuối bài Page.
 
 **Cách đăng:** đăng **2 bài trên Page**: bài tiếng Việt (mục 1) và bài tiếng Anh (mục 1b), mỗi bài kèm poster đúng ngôn ngữ + sơ đồ + 6 ảnh phòng. Sau đó vào từng nhóm, bấm **Chia sẻ → Chia sẻ lên nhóm**, dán lời dẫn bên dưới.
 - **5 nhóm Việt** (vào bằng trang cá nhân): chia sẻ **bài tiếng Việt** dưới tên **Nguyễn Long**.

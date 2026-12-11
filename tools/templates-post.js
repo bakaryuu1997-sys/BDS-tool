@@ -1,7 +1,7 @@
 // Mẫu bài đăng nhóm (theo căn, nhiều kiểu) và thư viện bài chia sẻ kiến thức song ngữ (không gắn căn).
 // Dùng chung cho BDS Tools và BDS MCP. Nguyên tắc: không hứa "chắc chắn qua thẩm định", không "giá rẻ/格安",
 // luôn có liên hệ (dòng 取引態様/giấy phép theo SHOW_LEGAL ở content.js); giá là giá tham khảo, kiểm tra còn trống trước khi đăng.
-import { AGENT, WEB, LEGAL_SHORT, SHOW_LEGAL, MORE_VI, MORE_EN, man, initialCost, stationVi, highlights, areaOf, hookVi, suitsVi } from "./content.js";
+import { AGENT, WEB, LEGAL_SHORT, SHOW_LEGAL, MORE_VI, MORE_EN, man, initialCost, stationVi, highlights, areaOf, hookVi, suitsVi, hookEn, suitsEn, perksEn, highlightsEn, prefEn } from "./content.js";
 const LS = SHOW_LEGAL ? LEGAL_SHORT : "";
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const tidy = (s) => s.replace(/\n{3,}/g, "\n\n").trim();
@@ -27,13 +27,15 @@ function facts(p) {
     st, stShort: stShort || areaOf(p).replace(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/, ""), buy, ic,
     lay: p.layout || (buy ? "Nhà" : "Căn"),
     where: st ? `gần ga ${st}${p.walk_min ? ` (${p.walk_min} phút đi bộ)` : ""}` : (areaOf(p) || "Tokyo"),
-    whereEn: stShort ? `near ${stShort} Station${p.walk_min ? ` (${p.walk_min} min walk)` : ""}` : "in Tokyo",
+    whereEn: stShort ? `near ${stShort} Station${p.walk_min ? ` (${p.walk_min} min walk)` : ""}` : `in ${prefEn(p) || "Tokyo"}`,
+    stEn: stShort || prefEn(p) || "Tokyo",
     price: buy ? man(p.price || 0) : `${man(+p.rent || 0)}/tháng`,
     priceEn: buy ? yenEn(p.price) : `${yenEn(p.rent)}/month`,
     kanri: (+p.kanri || 0) + (+p.monthly_extra || 0) ? ` + phí QL ${yenJa((+p.kanri || 0) + (+p.monthly_extra || 0))}` : "",
     kanriEn: (+p.kanri || 0) + (+p.monthly_extra || 0) ? ` + ${yenEn((+p.kanri || 0) + (+p.monthly_extra || 0))} fee` : "",
     perks: [p.zero_initial && "0円 đầu vào (không cọc, không lễ)", p.furnished && "có sẵn đồ", p.foreigner_ok && "nhận người nước ngoài", p.pet_ok && "nuôi thú cưng được"].filter(Boolean),
-    perksEn: [p.zero_initial && "No deposit / no key money", p.furnished && "Fully furnished", p.foreigner_ok && "Foreigners OK", p.pet_ok && "Pets negotiable"].filter(Boolean),
+    perksEn: perksEn(p),
+    hlEn: highlightsEn(p).slice(0, 3),
     size: p.size_m2 ? `${p.size_m2}㎡` : "",
     hl: highlights(p).slice(0, 3),
   };
@@ -41,6 +43,7 @@ function facts(p) {
 const contactVi = () => `📩 Inbox trực tiếp cho mình để được tư vấn:\n💬 ${AGENT.messenger} · Zalo ${AGENT.zalo}\n🌐 ${WEB}\n${MORE_VI}`;
 const SUPPORT_VI = "🤝 Hỗ trợ tiếng Việt từ A–Z: đi xem nhà, đọc hợp đồng, hồ sơ 審査, đến ngày nhận chìa khoá.";
 const contactEn = () => `📩 Message me directly (English · Tiếng Việt · 日本語): ${AGENT.messenger}\n🌐 ${WEB}/en/\n${MORE_EN}`;
+const SUPPORT_EN = "🤝 English support from viewing to key handover: application, screening (審査), guarantor company and contract.";
 
 /* Bài nhóm theo căn. lang: "vi" | "en"; variant: số thứ tự nhóm (đổi câu mở đầu để không trùng y hệt) */
 export function groupPost(p, style = "std", lang = "vi", variant = 0) {
@@ -80,25 +83,43 @@ function groupPostVi(p, f, style, variant) {
   }
 }
 function groupPostEn(p, f, style, variant) {
-  const bullets = [`- ${f.buy ? "Price" : "Rent"}: ${f.priceEn}${f.buy ? "" : f.kanriEn}`, !f.buy ? `- Move-in cost: about ${yenEn(f.ic.total)}` : "", f.size ? `- ${p.size_m2} m²${p.built_year ? `, built ${p.built_year}` : ""}` : "", f.perksEn.length ? `- ${f.perksEn.join(", ")}` : ""].filter(Boolean);
-  const help = "I speak English, Vietnamese and Japanese, and can help with the screening (審査) and guarantor company.";
+  const lay = p.layout || (f.buy ? "Home" : "Apartment");
+  const bullets = [`💴 ${f.buy ? "Price" : "Rent"}: ${f.priceEn}${f.buy ? "" : f.kanriEn}`,
+    !f.buy ? `💰 Move-in cost: approx. ${yenEn(f.ic.total)} (one-time, estimate)` : "",
+    `🏠 ${[lay, p.size_m2 && `${p.size_m2} m²`, p.floor, p.built_year && `built ${p.built_year}`].filter(Boolean).join(" · ")}`,
+    f.perksEn.length ? `✅ ${f.perksEn.join(" · ")}` : "", ...f.hlEn.map((h) => `✨ ${h}`)].filter(Boolean);
+  const suits = `👥 Great for: ${suitsEn(p)}`;
   switch (style) {
     case "short":
-      return [`🏠 ${f.lay} ${f.whereEn} · ${f.priceEn}`, [p.size_m2 && `${p.size_m2} m²`, ...f.perksEn.slice(0, 2)].filter(Boolean).join(" · "), `Message me directly: ${AGENT.messenger} · ${WEB}/en/`, "Many more homes, anywhere in Japan.", LS].filter(Boolean).join("\n");
+      return [`🏠 ${lay} ${f.whereEn} · ${f.priceEn}`, [p.size_m2 && `${p.size_m2} m²`, ...f.perksEn.slice(0, 2)].filter(Boolean).join(" · "),
+        !f.buy ? `Move-in approx. ${yenEn(f.ic.total)} (one-time).` : "", `📩 Message me: ${AGENT.messenger} · ${WEB}/en/`, "More homes across Tokyo, Saitama, Chiba and Kanagawa.", LS].filter(Boolean).join("\n");
     case "hook": {
-      const q = [`Looking for a place ${f.whereEn}${!f.buy && p.rent ? ` around ${yenEn(p.rent)}` : ""}? 👀`, `Anyone moving soon? ${f.lay} ${f.whereEn} just became available 🙋`, `New in ${f.stShort || "Tokyo"} today, have a look 👇`][variant % 3];
-      return [q, "", ...bullets, "", `👉 Comment "info" or message me for more photos, the floor plan and viewing times.`, help, contactEn(), LS].join("\n");
+      const q = [`Looking for a place ${f.whereEn}${!f.buy && p.rent ? ` for around ${yenEn(p.rent)}/month` : ""}? 👀`,
+        `Moving soon? This ${lay} ${f.whereEn} just opened up 🙋`,
+        `Anyone house-hunting around ${f.stEn}? Fresh listing today 👇`][variant % 3];
+      return [q, "", ...bullets, suits, "", `👉 Comment "info" or message me and I'll send more photos, the floor plan and viewing times.`, SUPPORT_EN, "", contactEn(), LS].join("\n");
     }
     case "cost":
       if (f.buy) return groupPostEn(p, f, "std", variant);
-      return [`🏠 ${f.lay} ${f.whereEn}: every move-in cost, clearly 👇`, `Rent: ${yenEn(p.rent)}${f.kanriEn}/month`, "", "Move-in costs (estimate):",
-        ...initialCost(p).items.map(([k, v]) => `• ${COST_EN[["Tiền cọc", "Tiền lễ", "Phí môi giới", "Tiền nhà tháng đầu", "Bảo lãnh", "Bảo hiểm"].findIndex((x) => k.startsWith(x))] || k}: ${yenEn(v)}`),
-        `= About ${yenEn(f.ic.total)} in total`, "", f.perksEn.length ? `✅ ${f.perksEn.join(" · ")}` : "", "The exact amount depends on your move-in date and guarantor company; I'll confirm it once you choose.", contactEn(), LS].join("\n").replace(/\n{3,}/g, "\n\n");
+      return [`🏠 ${lay} ${f.whereEn}: every move-in cost, upfront 👇`, `Rent: ${yenEn(p.rent)}${f.kanriEn}/month`, "", "Move-in costs (estimate):",
+        ...f.ic.items.map(([k, v]) => `• ${COST_EN[["Tiền cọc", "Tiền lễ", "Phí môi giới", "Tiền nhà tháng đầu", "Bảo lãnh", "Bảo hiểm"].findIndex((x) => k.startsWith(x))] || k}: ${yenEn(v)}`),
+        `= About ${yenEn(f.ic.total)} in total`, "", f.perksEn.length ? `✅ ${f.perksEn.join(" · ")}` : "",
+        "No hidden extras: the exact amount depends on your move-in date and guarantor company, and I'll confirm it in writing before you apply.", "", contactEn(), LS].join("\n").replace(/\n{3,}/g, "\n\n");
     case "student":
-      return [`🎓 Good for international students: ${f.lay} ${f.whereEn}`, ...bullets, "- I'll guide you through the documents students need (student card, admission letter, emergency contact) and pick a suitable guarantor company.", contactEn(), LS].join("\n");
+      return [`🎓 Student-friendly: ${lay} ${f.whereEn}`, "", ...bullets, "",
+        "📝 Students are welcome to apply. I'll guide you through the documents (residence card, student ID, enrollment certificate, emergency contact) and suggest a guarantor company that works with students.",
+        SUPPORT_EN, "", contactEn(), LS].join("\n");
+    case "family":
+      return [`👨‍👩‍👧 Room for two or a family: ${lay}${p.size_m2 ? ` · ${p.size_m2} m²` : ""} ${f.whereEn}`, "", ...bullets, "",
+        "🏫 I can check the neighbourhood with you (schools, supermarkets, commute) and explain the contract in plain English.", "", contactEn(), LS].join("\n");
+    case "moving":
+      return ["📦 Contract ending, changing jobs or planning a move?", `I have a ${lay} ${f.whereEn} at ${f.priceEn}${!f.buy ? `, move-in approx. ${yenEn(f.ic.total)}` : ""}.`,
+        f.perksEn.length ? `✅ ${f.perksEn.join(" · ")}` : "",
+        "Not the right fit? Tell me your area, budget and move-in date. I'll shortlist options, estimate every cost upfront and set up weekend viewings.", "", contactEn(), LS].filter((l, i) => l !== "" || i > 0).join("\n");
     default: {
-      const opens = [`🏠 ${f.lay} ${f.whereEn} is available now. Foreigners welcome!`, `Looking for a place around ${f.stShort || "Tokyo"}? ${f.lay} · ${f.priceEn}, just confirmed available 🏠`, `New listing today 🏠 ${f.lay} · ${f.stShort ? f.stShort + " Station" : "Tokyo"} · ${f.priceEn}`];
-      return [opens[variant % opens.length], ...bullets, help, contactEn(), LS].join("\n");
+      const opens = [hookEn(p), `Looking for a place around ${f.stEn}? ${lay} · ${f.priceEn}, just confirmed available 🏠`,
+        `New listing today 🏠 ${lay} · ${f.whereEn} · ${f.priceEn}${p.foreigner_ok ? " · foreigners welcome" : ""}`];
+      return [opens[variant % opens.length], "", ...bullets, suits, "", SUPPORT_EN, "", contactEn(), LS].join("\n");
     }
   }
 }
@@ -116,8 +137,8 @@ Thường khoảng 4–6 tháng tiền nhà, gồm:
 • Bảo hiểm hỏa hoạn, thay khóa: khoảng 3–5 man
 Ví dụ căn 6 man/tháng: chuẩn bị khoảng 25–35 man.
 Hiện có nhiều căn 0 cọc 0 lễ giúp giảm mạnh chi phí ban đầu. Bạn muốn tính cho căn cụ thể thì nhắn mình nhé.`,
-    en: `💡 How much money do you need to move into an apartment in Japan?
-Usually 4–6 months of rent:
+    en: `💡 Renting in Japan: how much cash do you actually need upfront? 👇
+Usually 4–6 months of rent, made up of:
 • Deposit (shikikin): 0–2 months, refunded minus repair costs when you move out
 • Key money (reikin): 0–2 months, not refunded
 • Agency fee: up to 1 month + tax
@@ -125,7 +146,7 @@ Usually 4–6 months of rent:
 • Guarantor company: usually 50–100% of one month's rent
 • Fire insurance and lock change: about ¥30,000–50,000
 Example: for a ¥60,000/month apartment, prepare about ¥250,000–350,000.
-Many apartments now have no deposit and no key money. Message me and I'll calculate it for a specific place.` },
+Good news: many apartments now have no deposit and no key money. Send me a listing (or your area and budget) and I'll break down the exact cost for you.` },
   { id: "docs", title: "Giấy tờ nộp hồ sơ 審査",
     vi: `📋 Người nước ngoài thuê nhà ở Nhật cần chuẩn bị giấy tờ gì để nộp hồ sơ (審査)?
 • Thẻ ngoại kiều (在留カード) chụp 2 mặt
@@ -136,7 +157,7 @@ Many apartments now have no deposit and no key money. Message me and I'll calcul
 • Người liên hệ khẩn cấp (緊急連絡先)
 Mẹo nhỏ: visa còn dưới 6 tháng thì nên gia hạn trước; điền tên, địa chỉ đúng như thẻ ngoại kiều; trả lời điện thoại của công ty bảo lãnh.
 Cần mình xem trước hồ sơ thì nhắn nhé.`,
-    en: `📋 What documents do foreigners need to apply for an apartment in Japan (screening / 審査)?
+    en: `📋 Applying for an apartment in Japan as a foreigner? Here's the document checklist for the screening (審査) ✅
 • Residence card (在留カード), both sides
 • Passport
 • Proof of income: withholding slip (源泉徴収票) or 3 months of payslips, or a job offer letter
@@ -144,7 +165,7 @@ Cần mình xem trước hồ sơ thì nhắn nhé.`,
 • A working Japanese phone number
 • An emergency contact (緊急連絡先)
 Tips: renew your visa first if it has less than 6 months left, write your name and address exactly as on your residence card, and answer calls from the guarantor company.
-Happy to check your documents before you apply, just message me.` },
+Want a second pair of eyes before you apply? Message me and I'll check your documents for free.` },
   { id: "zero", title: "Căn 0円 đầu vào là gì",
     vi: `🏷 "0円 đầu vào" (初期費用0円) là gì? Có thật không?
 Thường nghĩa là 0 cọc (敷金0) và 0 lễ (礼金0), có căn còn miễn tiền nhà tháng đầu hoặc phí môi giới.
@@ -153,7 +174,7 @@ Nhưng bạn vẫn nên hỏi kỹ:
 • Không có cọc nên khi trả nhà thường tính phí dọn dẹp (退去時クリーニング費)
 • Nhiều căn có phí phạt nếu ở dưới 1 năm (短期解約違約金)
 Mình luôn gửi bảng chi phí từng khoản trước khi bạn quyết định. Cần tìm căn 0円 khu nào thì nhắn mình nhé.`,
-    en: `🏷 What does "¥0 move-in" (初期費用0円) really mean?
+    en: `🏷 "¥0 move-in" (初期費用0円): too good to be true? Here's what it really means 👇
 Usually no deposit and no key money; some places also waive the first month's rent or the agency fee.
 Things to check:
 • You still pay the guarantor company, insurance, and sometimes the first month's rent
@@ -172,7 +193,7 @@ Cách tự bảo vệ:
 • Chỉ chuyển tiền vào tài khoản công ty sau khi nghe giải thích hợp đồng (重要事項説明)
 • Giữ lại hóa đơn, hợp đồng
 Chia sẻ để bạn bè cùng biết nhé 🙏`,
-    en: `⚠️ Watch out for rental scams on social media
+    en: `⚠️ Rental scams are everywhere on social media. Know the red flags before you send any money 🚩
 Common signs:
 • Asking you to send a deposit before viewing or before signing
 • No company name and no real estate license number (宅建業)
@@ -192,7 +213,7 @@ Please share so your friends stay safe too 🙏` },
 • 帖 (chiếu): khoảng 1,62㎡; 洋室 = phòng sàn gỗ, 和室 = phòng chiếu tatami
 • UB: phòng tắm liền khối; バス・トイレ別: tắm và toilet tách riêng
 Một người thường hợp 1K 20–25㎡, hai người nên từ 1LDK. Gửi sơ đồ căn bạn đang xem, mình giải thích giúp nhé.`,
-    en: `📐 How to read Japanese apartment layouts
+    en: `📐 1R, 1K, 1DK, 1LDK… confused? Here's how to read Japanese floor plans in 30 seconds 👇
 • 1R: one room, kitchen inside the room
 • 1K: one room + separate kitchen (with a door)
 • 1DK: one room + dining kitchen of about 6–9 tatami
@@ -208,7 +229,7 @@ One person usually fits a 1K of 20–25 m²; two people are more comfortable in 
 • Hư hỏng do mình (vết thuốc lá, lỗ tường, mốc do không lau) thì người thuê trả
 • Dọn sạch bếp, nhà tắm, máy lạnh trước khi bàn giao
 Bị tính phí quá cao thì xin bảng chi tiết và hỏi lại. Cần hỗ trợ thì nhắn mình nhé.`,
-    en: `🔑 Moving out in Japan: how to avoid unfair deposit deductions
+    en: `🔑 Moving out in Japan? Here's how to get your deposit back without unfair deductions 👇
 • Give notice on time as per your contract (usually 1 month, 解約予告)
 • On move-in day, photograph and film every existing stain or scratch
 • Normal wear and tear (faded wallpaper, furniture marks) is usually the landlord's cost under the 原状回復 guidelines
@@ -226,7 +247,7 @@ Cần lưu ý:
 • Hỏi rõ đồ nào có sẵn (máy giặt, tủ lạnh, lò vi sóng, giường, rèm) và tình trạng đồ
 • Hỏi phí internet, phí dọn dẹp khi trả nhà
 Cần tìm căn có sẵn đồ khu nào, nhắn mình kèm ngân sách nhé.`,
-    en: `🛋 Are furnished apartments (家具家電付き) right for you?
+    en: `🛋 Just arrived in Japan? A furnished apartment (家具家電付き) might be your best first home. Is it right for you? 👇
 Good for:
 • People who just arrived in Japan
 • Stays of 6 months to 2 years
@@ -243,7 +264,7 @@ Tell me your area and budget and I'll find furnished options.` },
 • Một số ngân hàng vẫn xét cho người có visa lao động, tùy thời gian ở Nhật, thu nhập, công ty, và thường cần trả trước nhiều hơn
 • Ngoài giá nhà, chuẩn bị thêm khoảng 6–10% cho thuế, phí đăng ký, môi giới, bảo hiểm
 Bạn muốn biết mình đủ điều kiện vay khoảng bao nhiêu, nhắn mình để tính thử nhé.`,
-    en: `🏡 Can foreigners without permanent residency buy a home in Japan?
+    en: `🏡 Can you buy a home in Japan without permanent residency? Short answer: yes. Here's the catch 👇
 • Yes: Japanese law does not restrict foreigners from buying property
 • The loan is the hard part: many banks prefer permanent residents (永住権)
 • Some banks still consider work-visa holders depending on years in Japan, income and employer, usually with a larger down payment

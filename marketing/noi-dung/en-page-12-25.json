@@ -1,0 +1,445 @@
+[
+ {
+  "id": "1212-page-move-in-costs",
+  "when": "2026-12-12 20:00",
+  "topic": "Move-in costs (初期費用) breakdown",
+  "type": "cost",
+  "kicker": "SAVE THIS",
+  "title": "Moving in: what you typically pay upfront",
+  "title_size": 60,
+  "rows": [
+   [
+    "First month's rent",
+    "前家賃",
+    "1 month (+ rest of the month)"
+   ],
+   [
+    "Deposit",
+    "敷金",
+    "0–2 months"
+   ],
+   [
+    "Key money",
+    "礼金",
+    "0–2 months"
+   ],
+   [
+    "Agency fee",
+    "仲介手数料",
+    "up to 1 month + tax"
+   ],
+   [
+    "Guarantor company",
+    "保証会社",
+    "typically 50–100% of 1 month"
+   ],
+   [
+    "Fire insurance",
+    "火災保険",
+    "typically ¥15,000–20,000"
+   ],
+   [
+    "Key change",
+    "鍵交換",
+    "typically ¥15,000–25,000"
+   ]
+  ],
+  "total": "Total: typically 4–6 months of rent",
+  "foot": "Save this for later · Message the page",
+  "caption": "Moving into a new apartment in Japan? 💴 The first payment is usually much bigger than one month's rent.\n\nWhat is typically on the move-in quote (初期費用):\n1️⃣ First month's rent (+ the rest of this month)\n2️⃣ Deposit 敷金: 0–2 months\n3️⃣ Key money 礼金: 0–2 months\n4️⃣ Agency fee: up to 1 month + tax\n5️⃣ Guarantor company, fire insurance, key change\n\nIn total it's typically 4–6 months of rent. Always ask for the full itemized quote before you apply.\n\nHow much did you pay when you moved in? Tell us in the comments 👇\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#RentInJapan #JapanApartment #ForeignersInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1213-page-quiz-key-money",
+  "when": "2026-12-13 20:00",
+  "topic": "Quiz: what is key money (礼金)?",
+  "type": "quiz",
+  "kicker": "QUICK QUIZ",
+  "title": "What is 礼金 (reikin, \"key money\")?",
+  "options": [
+   "A deposit you get back later",
+   "A thank-you to the landlord",
+   "A monthly building fee"
+  ],
+  "ask": "Comment A, B or C · answer in the post",
+  "caption": "Quick quiz 🧠 You see 礼金 (reikin, \"key money\") on a listing. What is it?\n\nA) A deposit you get back later\nB) A thank-you to the landlord\nC) A monthly building fee\n\nComment A, B or C before you scroll down 👇\n\n.\n.\n.\n✅ Answer: B. Key money is a one-time payment to the landlord and it is NOT returned. The money you may get back is the deposit (敷金, shikikin). The monthly building fee is 管理費 / 共益費. Good news: many apartments now have 0 key money.\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#RentInJapan #JapanApartment #LivingInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1214-page-screening-documents",
+  "when": "2026-12-14 20:00",
+  "topic": "Documents for the rental screening (審査)",
+  "type": "list",
+  "kicker": "SAVE THIS",
+  "title": "Documents for the rental screening (審査)",
+  "title_size": 60,
+  "items": [
+   {
+    "jp": "在留カード",
+    "vn": "Residence card",
+    "note": "front and back, valid period clearly visible"
+   },
+   {
+    "jp": "パスポート",
+    "vn": "Passport",
+    "note": "photo page (sometimes the visa page too)"
+   },
+   {
+    "jp": "収入証明",
+    "vn": "Proof of income",
+    "note": "payslips, tax certificate or job offer letter"
+   },
+   {
+    "jp": "勤務先",
+    "vn": "Work details",
+    "note": "company name, phone number, start date"
+   },
+   {
+    "jp": "在学証明",
+    "vn": "For students",
+    "note": "enrollment certificate + proof of funds"
+   },
+   {
+    "jp": "緊急連絡先",
+    "vn": "Emergency contact",
+    "note": "someone in Japan + your Japanese phone number"
+   }
+  ],
+  "foot": "Save this for later · Message the page",
+  "caption": "Applying for an apartment in Japan? 📄 Every application goes through a screening (審査) by the landlord and the guarantor company.\n\nForeign applicants are usually asked for:\n1️⃣ Residence card (front + back)\n2️⃣ Passport\n3️⃣ Proof of income: payslips, tax certificate or job offer letter\n4️⃣ Work or school details\n5️⃣ An emergency contact in Japan + a Japanese phone number\n\nTip: make sure your name and address match your residence card exactly. Having everything ready makes the screening faster.\n\nWhich document was the hardest to get? 👇\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#RentInJapan #ForeignersInJapan #JapanApartment #JapanHomeSupport"
+ },
+ {
+  "id": "1215-page-guarantor-company",
+  "when": "2026-12-15 20:00",
+  "topic": "Guarantor company (保証会社) explained",
+  "type": "list",
+  "kicker": "GUARANTOR COMPANY · 保証会社",
+  "title": "Why do I need a guarantor company?",
+  "items": [
+   {
+    "vn": "What it is",
+    "note": "A company that pays the landlord if your rent is late."
+   },
+   {
+    "vn": "Who needs it",
+    "note": "Required by most apartments in Kanto."
+   },
+   {
+    "vn": "First payment",
+    "note": "Typically 50–100% of one month's rent."
+   },
+   {
+    "vn": "After that",
+    "note": "Yearly fee, typically around ¥10,000."
+   },
+   {
+    "vn": "To apply smoothly",
+    "note": "Japanese phone number, stable income, correct details."
+   }
+  ],
+  "foot": "Save this for later · Message the page",
+  "caption": "\"Do I need a Japanese guarantor?\" 🤔 In most cases, no. Most apartments use a guarantor company (保証会社) instead.\n\n1️⃣ It promises the landlord that rent will be paid\n2️⃣ It's required for most apartments in Kanto, for Japanese tenants too\n3️⃣ First payment: typically 50–100% of one month's rent\n4️⃣ Then a yearly fee, typically around ¥10,000 (some companies charge monthly)\n\nTip: answer their phone call! Many guarantor companies call you to confirm your details, sometimes in Japanese.\n\nHave you used a guarantor company before? Was it easy? 👇\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#RentInJapan #ForeignersInJapan #TokyoLife #JapanHomeSupport"
+ },
+ {
+  "id": "1216-page-true-or-false",
+  "when": "2026-12-16 20:00",
+  "topic": "True or false: 5 renting myths",
+  "type": "myth",
+  "kicker": "TRUE OR FALSE?",
+  "title": "5 things people believe about renting in Japan",
+  "title_size": 58,
+  "items": [
+   {
+    "claim": "Foreigners can't rent in Japan.",
+    "ok": false,
+    "fact": "Many apartments accept foreign residents."
+   },
+   {
+    "claim": "You need a Japanese friend as guarantor.",
+    "ok": false,
+    "fact": "Most places use a guarantor company."
+   },
+   {
+    "claim": "The agency fee can be 2 months' rent.",
+    "ok": false,
+    "fact": "By law it's up to 1 month's rent + tax."
+   },
+   {
+    "claim": "Your deposit always comes back in full.",
+    "ok": false,
+    "fact": "Cleaning and repairs are often taken from it."
+   },
+   {
+    "claim": "Move-out notice is about 1 month.",
+    "ok": true,
+    "fact": "Typical, but some contracts need 2 months."
+   }
+  ],
+  "caption": "True or false? 🤔 5 things many people believe about renting in Japan:\n\n❌ \"Foreigners can't rent in Japan.\" Many apartments accept foreign residents.\n❌ \"You need a Japanese friend as guarantor.\" Most places use a guarantor company.\n❌ \"The agency fee can be 2 months' rent.\" By law it's up to 1 month's rent + tax.\n❌ \"Your deposit always comes back in full.\" Cleaning and repairs are often taken from it.\n✅ \"Move-out notice is about 1 month.\" Typical, but some contracts need 2 months.\n\nWhich one surprised you? Comment the number 👇\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#RentInJapan #LivingInJapan #ForeignersInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1217-page-garbage-sorting",
+  "when": "2026-12-17 20:00",
+  "topic": "Garbage sorting basics (ゴミ分別)",
+  "type": "list",
+  "kicker": "GARBAGE RULES · ゴミ",
+  "title": "Sorting garbage in Japan: the basics",
+  "items": [
+   {
+    "jp": "可燃ごみ",
+    "vn": "Burnable",
+    "note": "food waste, paper, small dirty items"
+   },
+   {
+    "jp": "不燃ごみ",
+    "vn": "Non-burnable",
+    "note": "broken glass, metal, ceramics"
+   },
+   {
+    "jp": "プラ",
+    "vn": "Plastic",
+    "note": "packages with the プラ mark, rinsed first"
+   },
+   {
+    "jp": "資源ごみ",
+    "vn": "Recyclables",
+    "note": "cans, bottles, PET bottles, newspapers"
+   },
+   {
+    "jp": "粗大ごみ",
+    "vn": "Oversized",
+    "note": "furniture etc.: book a pickup and buy a sticker"
+   }
+  ],
+  "foot": "Rules differ by city: check your ward's calendar",
+  "caption": "Garbage is the No.1 reason neighbors complain 😅 The basics:\n\n1️⃣ 可燃ごみ Burnable: food waste, paper\n2️⃣ 不燃ごみ Non-burnable: glass, metal, ceramics\n3️⃣ プラ Plastic: packages with the プラ mark, rinsed\n4️⃣ 資源ごみ Recyclables: cans, bottles, PET bottles, paper\n5️⃣ 粗大ごみ Oversized: book a pickup + buy a sticker\n\nTip: put garbage out on the morning of collection day (by 8:00 in many areas). Rules and days differ by city, so get the garbage calendar from your city office or website.\n\nWhat's the most confusing garbage rule where you live? 👇\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#LivingInJapan #JapanLife #ForeignersInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1218-page-ab-movein-vs-rent",
+  "when": "2026-12-18 20:00",
+  "topic": "A or B: low move-in cost vs lower rent",
+  "type": "ab",
+  "kicker": "WHICH ONE?",
+  "title": "Same area, same room size. Which deal do you pick?",
+  "title_size": 58,
+  "options": [
+   {
+    "title": "Low move-in cost",
+    "points": [
+     "0 deposit",
+     "0 key money",
+     "Rent ¥5,000 higher",
+     "Often an early-exit fee"
+    ]
+   },
+   {
+    "title": "Lower monthly rent",
+    "points": [
+     "Deposit: 1 month",
+     "Key money: 1 month",
+     "Rent ¥5,000 lower",
+     "Bigger first payment"
+    ]
+   }
+  ],
+  "ask": "A or B? Comment below",
+  "caption": "Same area, same room size. Which one do you choose? 🤔\n\n🅰️ 0 deposit, 0 key money, but rent is ¥5,000 higher\n🅱️ Deposit + key money (1 month each), but rent is ¥5,000 lower\n\nExample: ¥5,000 more per month for 2 years = ¥120,000. On ¥70,000 rent, deposit + key money = ¥140,000 upfront (part of the deposit may come back when you move out).\n\nThere's no single right answer. It depends on how long you'll stay and how much cash you have now.\n\nComment A or B and tell us why 👇\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#RentInJapan #JapanApartment #TokyoLife #JapanHomeSupport"
+ },
+ {
+  "id": "1219-page-internet-setup",
+  "when": "2026-12-19 20:00",
+  "topic": "Getting internet in a new apartment",
+  "type": "list",
+  "kicker": "INTERNET · ネット",
+  "title": "Getting internet in your new apartment",
+  "items": [
+   {
+    "vn": "Check the listing",
+    "note": "インターネット無料 = internet included."
+   },
+   {
+    "vn": "Fiber takes time",
+    "note": "Installation typically takes 2–4 weeks, longer in spring."
+   },
+   {
+    "vn": "Have a backup",
+    "note": "A pocket Wi-Fi or home router works from day one."
+   },
+   {
+    "vn": "Read the plan",
+    "note": "Many plans are 2 years with a cancellation fee."
+   },
+   {
+    "vn": "Have ready",
+    "note": "Residence card, new address, often a credit card."
+   }
+  ],
+  "foot": "Save this for later · Message the page",
+  "caption": "No Wi-Fi for the first weeks in a new apartment? 😩 Here's how to avoid it:\n\n1️⃣ Look for インターネット無料 on the listing: internet is included\n2️⃣ Fiber (光回線) installation typically takes 2–4 weeks, longer in March–April\n3️⃣ Use a pocket Wi-Fi or home router until fiber is ready\n4️⃣ Check the contract length and cancellation fee\n5️⃣ Prepare your residence card, new address and payment method\n\nWhat internet do you use at home? Fiber, home router or pocket Wi-Fi? 👇\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#LivingInJapan #JapanApartment #ForeignersInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1220-page-question-hardest-part",
+  "when": "2026-12-20 20:00",
+  "topic": "Question: hardest part of renting in Japan",
+  "type": "question",
+  "title": "What was the hardest part of renting in Japan?",
+  "blanks": [
+   "Language? Guarantor?",
+   "Move-in cost? Finding a place?"
+  ],
+  "sub": "Your answer can help someone who just arrived.",
+  "ask": "Tell us in the comments",
+  "caption": "Question for everyone living in Japan 🙋\n\nWhat was the hardest part of renting your apartment?\n• The language\n• Finding a guarantor\n• The move-in cost\n• Finding a place that accepts foreigners\n• Something else?\n\nShare your story in the comments. Your answer can really help someone who just arrived in Japan 💛\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#LivingInJapan #ForeignersInJapan #RentInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1221-page-peak-season",
+  "when": "2026-12-21 20:00",
+  "topic": "Peak season January–March (繁忙期)",
+  "type": "list",
+  "kicker": "PEAK SEASON · 繁忙期",
+  "title": "Moving January–March? Start early",
+  "items": [
+   {
+    "vn": "Busiest months",
+    "note": "Jan–Mar: many new jobs and schools start in April."
+   },
+   {
+    "vn": "Rooms go fast",
+    "note": "Popular rooms can be taken within a few days."
+   },
+   {
+    "vn": "Timing",
+    "note": "Look 1–2 months ahead; apply 2–4 weeks before."
+   },
+   {
+    "vn": "Documents first",
+    "note": "Residence card, income proof and contacts ready now."
+   },
+   {
+    "vn": "Decide quickly",
+    "note": "Less room to negotiate rent or key money."
+   }
+  ],
+  "foot": "Save this for later · Message the page",
+  "caption": "Planning to move between January and March? 📅 That's peak season (繁忙期) in Japan.\n\n1️⃣ Many new jobs and schools start in April, so demand is high\n2️⃣ Popular rooms can be taken within a few days\n3️⃣ Start searching 1–2 months ahead; rent usually starts soon after approval, so apply about 2–4 weeks before your move\n4️⃣ Get your documents ready now\n5️⃣ Be ready to decide quickly: there's less room to negotiate\n\nWhen are you planning to move? Comment the month 👇\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#RentInJapan #TokyoLife #ForeignersInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1222-page-lease-terms",
+  "when": "2026-12-22 20:00",
+  "topic": "Lease terms: 2-year contract, early exit, notice",
+  "type": "list",
+  "kicker": "BEFORE YOU SIGN · 契約",
+  "title": "5 lease terms to check before you sign",
+  "items": [
+   {
+    "vn": "Contract length",
+    "note": "Standard contracts are typically 2 years."
+   },
+   {
+    "vn": "Early-exit fee",
+    "note": "Leaving within 1 year often costs about 1 month's rent."
+   },
+   {
+    "vn": "Notice period",
+    "note": "Typically 1 month before moving out; some need 2."
+   },
+   {
+    "vn": "Renewal fee",
+    "note": "Tokyo area: typically 1 month's rent every 2 years."
+   },
+   {
+    "vn": "Fixed-term lease",
+    "note": "定期借家: ends on a set date, renewal not guaranteed."
+   }
+  ],
+  "foot": "Save this for later · Message the page",
+  "caption": "Before you sign a lease in Japan, check these 5 lines ✍️\n\n1️⃣ Contract length: typically 2 years\n2️⃣ Early-exit fee (短期解約違約金): leaving within 1 year often costs about 1 month's rent\n3️⃣ Notice period: typically 1 month, some contracts need 2\n4️⃣ Renewal fee (更新料): in the Tokyo area typically 1 month's rent every 2 years\n5️⃣ Fixed-term lease (定期借家): ends on a set date\n\nMost apartments are meant for 1 year or longer. If your plans are shorter, say so before you apply.\n\nHave you ever paid an early-exit fee? 👇\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#RentInJapan #JapanApartment #LivingInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1223-page-house-rules",
+  "when": "2026-12-23 20:00",
+  "topic": "House rules in Japanese apartments",
+  "type": "list",
+  "kicker": "HOUSE RULES",
+  "title": "Rules most Japanese apartments have",
+  "items": [
+   {
+    "vn": "Quiet at night",
+    "note": "Keep noise low, especially late at night."
+   },
+   {
+    "vn": "Only people on the contract",
+    "note": "Friends can visit, but can't move in."
+   },
+   {
+    "vn": "No subletting",
+    "note": "Airbnb or renting out your room is not allowed."
+   },
+   {
+    "vn": "Balcony",
+    "note": "Many buildings ban smoking or BBQ there."
+   },
+   {
+    "vn": "Bicycles",
+    "note": "Park only in the bike area, often with a sticker."
+   },
+   {
+    "vn": "Pets",
+    "note": "Only if the listing says ペット可 (pets OK)."
+   }
+  ],
+  "foot": "Check your own contract · Message the page",
+  "caption": "Want to keep a good relationship with your landlord and neighbors? 🏢 Most Japanese apartments have these rules:\n\n1️⃣ Keep noise low at night\n2️⃣ Only people on the contract can live there\n3️⃣ No subletting or Airbnb\n4️⃣ No smoking or BBQ on many balconies\n5️⃣ Park bikes only in the bike area\n6️⃣ Pets only if the listing says ペット可\n\nBreaking these rules can lead to complaints or even losing the apartment, so check your contract.\n\nWhich rule surprised you the most? 👇\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#LivingInJapan #JapanLife #ForeignersInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1224-page-floor-plan-codes",
+  "when": "2026-12-24 20:00",
+  "topic": "Floor plan codes: 1R, 1K, 1DK, 1LDK",
+  "type": "list",
+  "kicker": "READ LISTINGS · 間取り",
+  "title": "1R, 1K, 1DK, 1LDK: what do they mean?",
+  "title_size": 60,
+  "items": [
+   {
+    "jp": "1R",
+    "vn": "One room",
+    "note": "bed and kitchen in the same space"
+   },
+   {
+    "jp": "1K",
+    "vn": "Room + kitchen",
+    "note": "kitchen separated by a door"
+   },
+   {
+    "jp": "1DK",
+    "vn": "Room + dining kitchen",
+    "note": "kitchen area of 4.5 帖 or more"
+   },
+   {
+    "jp": "1LDK",
+    "vn": "Room + living room",
+    "note": "living-dining-kitchen of 8 帖 or more"
+   },
+   {
+    "jp": "2LDK",
+    "vn": "2 rooms + living room",
+    "note": "popular with couples and small families"
+   }
+  ],
+  "foot": "Save this for later · Message the page",
+  "caption": "1R, 1K, 1DK, 1LDK... what do these codes mean? 🏠\n\nThe number = how many rooms. Then:\nR = one room (kitchen inside the room)\nK = kitchen\nDK = dining kitchen (4.5 帖 or more for 1 room)\nLDK = living, dining, kitchen (8 帖 or more for 1 room)\n\nSo 1LDK = 1 bedroom + a living room with kitchen.\n\nWhat type do you live in now? 1K, 1LDK, something else? 👇\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#JapanApartment #RentInJapan #TokyoLife #JapanHomeSupport"
+ },
+ {
+  "id": "1225-page-quiz-jo-size",
+  "when": "2026-12-25 20:00",
+  "topic": "Christmas quiz: how big is 1 帖 (jō)?",
+  "type": "quiz",
+  "kicker": "CHRISTMAS QUIZ",
+  "title": "In a listing, how big is 1 帖 (jō)?",
+  "options": [
+   "About 1 m²",
+   "About 1.6 m²",
+   "About 3.3 m²"
+  ],
+  "ask": "Comment A, B or C · answer in the post",
+  "caption": "Merry Christmas from Japan Home Support! 🎄 Quick quiz for today:\n\nListings show room size in 帖 (jō). How big is 1 帖?\nA) About 1 m²\nB) About 1.6 m²\nC) About 3.3 m²\n\nComment your answer first 👇\n\n.\n.\n.\n✅ Answer: B. In listings, 1 帖 is about 1.62 m², around the size of one tatami mat. So a 6 帖 room is about 10 m². (C, 3.3 m², is 1 坪 tsubo, another unit you may see.)\n\nHow many 帖 is your room? 👇\n\n💬 Looking for a place? Message the page with your area + budget. We'll send matching rooms with every move-in cost listed.\n#JapanApartment #LivingInJapan #MerryChristmas #JapanHomeSupport"
+ }
+]

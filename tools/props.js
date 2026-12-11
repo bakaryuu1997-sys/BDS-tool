@@ -110,9 +110,40 @@ async function bulkWeb(publish) {
 }
 
 const isB2bLoginUrl = (u) => /(itandibb\.com|itandi\.co\.jp|athome\.jp|reins\.or\.jp|reins\.jp|es-square\.net)/i.test(String(u || ""));
-const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", sort: "best", feats: new Set() };
+// allArea / withNoAd: mặc định TẮT → chỉ hiện căn Kanto có AD. leoNoAd: lọc nhanh căn Leo chưa nhập AD.
+const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", sort: "best", feats: new Set(), allArea: false, withNoAd: false, leoNoAd: false };
 export const prefOf = (p) => (String(p.address || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/) || [])[1] || "";
 const cityOf = (p) => (String(p.address || "").match(/^(?:東京都|北海道|(?:大阪|京都)府|.{2,3}県)(.+?[市区町村])/) || [])[1] || "";
+
+/* ─── Khu vực Kanto (東京都 · 埼玉県 · 千葉県 · 神奈川県): Long chỉ làm 4 tỉnh này ─── */
+export const KANTO = ["東京都", "埼玉県", "千葉県", "神奈川県"];
+const GUESS_KANAGAWA = /神奈川|横浜|川崎|相模原|横須賀|藤沢|茅[ヶケ]崎|厚木|海老名|鎌倉|平塚|小田原|座間|綾瀬|伊勢原|秦野|新百合ヶ丘|武蔵小杉|溝の口|yokohama|kawasaki|kanagawa|sagamihara|fujisawa/i;
+const GUESS_SAITAMA = /埼玉|さいたま|大宮|浦和|川口|蕨|戸田|川越|所沢|越谷|草加|春日部|上尾|朝霞|和光|新座|志木|ふじみ野|入間|狭山|熊谷|三郷|八潮|吉川|鴻巣|saitama|omiya|urawa|kawaguchi|warabi|kawagoe|tokorozawa|koshigaya|soka/i;
+const GUESS_CHIBA = /千葉|船橋|市川|松戸|柏|浦安|行徳|習志野|八千代|流山|我孫子|鎌ケ谷|鎌ヶ谷|市原|佐倉|成田|木更津|津田沼|chiba|funabashi|ichikawa|matsudo|kashiwa|urayasu|narashino/i;
+const GUESS_OTHER = /北海道|札幌|仙台|宮城|大阪|名古屋|愛知|(?<!東)京都|兵庫|神戸|広島|福岡|博多|静岡|浜松|茨城|水戸|つくば|群馬|栃木|宇都宮|osaka|nagoya|aichi|kyoto|kobe|fukuoka|hakata|sapporo|sendai|hiroshima/i;
+const GUESS_TOKYO = new RegExp(["東京", "千代田", "中央区", "港区", "新宿", "文京", "台東", "墨田", "江東", "品川", "目黒", "大田区", "世田谷", "渋谷", "中野", "杉並", "豊島", "北区", "荒川",
+  "板橋", "練馬", "足立", "葛飾", "江戸川", "八王子", "立川", "町田", "府中", "調布", "三鷹", "武蔵野", "小平", "西東京", "東久留米", "東村山", "日野", "多摩", "稲城", "狛江", "小金井", "国立", "昭島", "青梅", "tokyo",
+  ...Object.values(STATIONS)].join("|"), "i");
+// Tỉnh của căn: lấy từ address; không có thì đoán từ address/ga/tên (VD "所沢" → 埼玉県). "" = chưa rõ, "OUT" = chắc chắn ngoài Kanto.
+const guessPref = (p) => {
+  let t = [p.address, p.station, p.station_roma, p.title].filter(Boolean).join(" ");
+  const low = t.toLowerCase();
+  Object.entries(STATIONS).forEach(([r, k]) => { if (r.length >= 5 && low.includes(r)) t += " " + k; }); // romaji (ikebukuro…) → chữ Nhật
+  if (!t.trim()) return "";
+  if (GUESS_KANAGAWA.test(t)) return "神奈川県";
+  if (GUESS_SAITAMA.test(t)) return "埼玉県";
+  if (GUESS_CHIBA.test(t)) return "千葉県";
+  if (GUESS_OTHER.test(t)) return "OUT";
+  if (GUESS_TOKYO.test(t)) return "東京都";
+  return "";
+};
+export const areaOf = (p) => prefOf(p) || guessPref(p);
+export const isKanto = (p) => KANTO.includes(areaOf(p));
+const hasAd = (p) => +p.ad_months > 0;
+const areaOk = (p) => PF2.allArea || isKanto(p);
+// Căn bán không có AD → khi đang xem chip "Bán" thì không lọc AD
+const adOk = (p) => PF2.withNoAd || PF2.leoNoAd || hasAd(p) || propKind === "buy";
+const leoNoAdOk = (p) => !PF2.leoNoAd || (isLeo(p) && !hasAd(p));
 export const monthlyOf = (p) => (p.kind === "buy" ? +p.price || 0 : monthlyRent(p));
 export const layOf = (p) => { const l = String(p.layout || "").toUpperCase(); return (parseInt(l, 10) || 1) >= 2 ? "2" : /LDK|DK/.test(l) ? "1dk" : "1k"; };
 export const PREF_VI = { "東京都": "Tokyo", "神奈川県": "Kanagawa", "埼玉県": "Saitama", "千葉県": "Chiba", "大阪府": "Osaka", "愛知県": "Aichi", "福岡県": "Fukuoka",
@@ -122,18 +153,28 @@ const FEATS = { hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], p
 const SORTS = { best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", dealCmp], new: ["Mới cập nhật", (a, b) => String(b.updated_at).localeCompare(String(a.updated_at))], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
   dear: ["Giá cao → thấp", (a, b) => monthlyOf(b) - monthlyOf(a)], near: ["Gần ga nhất", (a, b) => (a.walk_min || 99) - (b.walk_min || 99)],
   ad: ["AD cao nhất", (a, b) => (+b.ad_months || 0) - (+a.ad_months || 0)], big: ["Rộng nhất", (a, b) => (+b.size_m2 || 0) - (+a.size_m2 || 0)] };
-const pass2 = (p) => (!PF2.pref || prefOf(p) === PF2.pref) && (!PF2.city || cityOf(p) === PF2.city)
+const pass2 = (p) => (!PF2.pref || areaOf(p) === PF2.pref) && (!PF2.city || cityOf(p) === PF2.city)
   && (!PF2.price || (PF2.price === "10+" ? monthlyOf(p) >= 100000 : monthlyOf(p) <= +PF2.price * 10000))
   && (!PF2.lay || layOf(p) === PF2.lay) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))
   && [...PF2.feats].every((k) => FEATS[k][1](p));
-function renderFilters2(n) {
+function renderFilters2(n, sc = {}) {
   const box = $("#prop-filters"); if (!box) return;
-  const prefs = [...new Set(state.properties.map(prefOf).filter(Boolean))];
-  const cities = PF2.pref ? [...new Set(state.properties.filter((p) => prefOf(p) === PF2.pref).map(cityOf).filter(Boolean))] : [];
+  // Đang lọc Kanto: dropdown chỉ 4 tỉnh Kanto theo thứ tự cố định; bật "Cả ngoài Kanto" mới liệt kê tỉnh khác
+  const others = [...new Set(state.properties.map(areaOf).filter((x) => x && x !== "OUT" && !KANTO.includes(x)))];
+  const prefs = PF2.allArea ? [...KANTO, ...others] : KANTO;
+  const cities = PF2.pref ? [...new Set(state.properties.filter((p) => areaOf(p) === PF2.pref).map(cityOf).filter(Boolean))] : [];
   const sel = (k, label, opts) => `<label class="pf-sel"><span>${label}</span><select data-pf="${k}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(PF2[k]) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
-  const active = PF2.pref || PF2.price || PF2.lay || PF2.walk || PF2.feats.size;
-  box.innerHTML = `<div class="pf-sels">
-      ${sel("pref", "Khu vực", [["", "Tất cả"], ...prefs.map((x) => [x, PREF_VI[x] ? `${PREF_VI[x]} (${x})` : x])])}
+  const active = PF2.pref || PF2.price || PF2.lay || PF2.walk || PF2.feats.size || PF2.leoNoAd || PF2.allArea || PF2.withNoAd;
+  const scopeBtn = (k, t, extra, tip) => `<button type="button" data-pfscope="${k}" aria-pressed="${PF2[k]}" title="${esc(tip)}">${esc(t)}${extra ? ` <span class="muted">(+${extra})</span>` : ""}</button>`;
+  box.innerHTML = `<div class="chips pf-scope" role="group" aria-label="Phạm vi danh sách">
+      <span class="muted">Đang hiện: <b>${PF2.allArea ? "mọi khu vực" : "Kanto (Tokyo · Saitama · Chiba · Kanagawa)"}</b> · <b>${PF2.withNoAd || PF2.leoNoAd ? "cả căn chưa có AD" : "chỉ căn có AD"}</b></span>
+      ${scopeBtn("allArea", "Cả ngoài Kanto", PF2.allArea ? 0 : sc.outArea, "Mặc định tắt: chỉ hiện căn ở Tokyo, Saitama, Chiba, Kanagawa")}
+      ${scopeBtn("withNoAd", "Cả căn chưa có AD", PF2.withNoAd ? 0 : sc.noAd, "Mặc định tắt: chỉ hiện căn có AD (広告料) > 0")}
+    </div>
+    ${!PF2.allArea && sc.unknown ? `<p class="muted pf-note">${sc.unknown} căn chưa rõ khu vực (không có địa chỉ, không đoán được từ ga/tên) đang bị ẩn — mở căn, nhập địa chỉ để hiện.</p>` : ""}
+    ${sc.leoNoAd || PF2.leoNoAd ? `<p class="muted pf-note">${PF2.leoNoAd ? `Đang lọc <b>${sc.leoNoAd || 0} căn Leo chưa nhập AD</b> — mở từng căn, nhập AD để hiện trong danh sách. <button type="button" class="link-btn" data-pfleo>Thoát lọc</button>` : `${sc.leoNoAd} căn Leo chưa nhập AD — mở căn, nhập AD để hiện trong danh sách. <button type="button" class="link-btn" data-pfleo>Xem các căn này</button>`}</p>` : ""}
+    <div class="pf-sels">
+      ${sel("pref", "Khu vực", [["", PF2.allArea ? "Tất cả" : "Cả 4 tỉnh Kanto"], ...prefs.map((x) => [x, PREF_VI[x] ? `${PREF_VI[x]} (${x})` : x])])}
       ${cities.length > 1 ? sel("city", "Quận / TP", [["", "Tất cả"], ...cities.map((x) => [x, x])]) : ""}
       ${sel("price", "Giá/tháng (gồm phí QL)", [["", "Mọi giá"], ...["5", "6", "7", "8", "10"].map((v) => [v, `Dưới ${v} man`]), ["10+", "Từ 10 man"]])}
       ${sel("lay", "Sơ đồ", [["", "Mọi sơ đồ"], ["1k", "1R · 1K"], ["1dk", "1DK · 1LDK"], ["2", "2K trở lên"]])}
@@ -147,9 +188,17 @@ function renderFilters2(n) {
 function renderProps() {
   const q = norm($("#pq").value), qa = placeAlias($("#pq").value);
   const hit = (p) => { const h = norm([p.title, p.station, p.address, p.notes].join(" ")); return h.includes(q) || qa.some((a) => h.includes(a)); };
-  const list = state.properties.filter((p) => (propFilter === "all" || p.available) && kindOk(p) && pass2(p) && (!q || hit(p)))
-    .sort((SORTS[PF2.sort] || SORTS.new)[1]);
-  renderFilters2(list.length);
+  if (!PF2.allArea && PF2.pref && !KANTO.includes(PF2.pref)) { PF2.pref = ""; PF2.city = ""; }
+  // base = qua mọi bộ lọc trừ phạm vi Kanto / AD → đếm số căn đang bị ẩn để hiện trên nút bật tắt
+  const base = state.properties.filter((p) => (propFilter === "all" || p.available) && kindOk(p) && pass2(p) && (!q || hit(p)));
+  const list = base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p)).sort((SORTS[PF2.sort] || SORTS.new)[1]);
+  const sc = {
+    outArea: base.filter((p) => !isKanto(p) && adOk(p) && leoNoAdOk(p)).length,
+    noAd: base.filter((p) => areaOk(p) && !hasAd(p) && p.kind !== "buy" && leoNoAdOk(p)).length,
+    unknown: base.filter((p) => !areaOf(p) && adOk(p) && leoNoAdOk(p)).length,
+    leoNoAd: state.properties.filter((p) => p.available && isLeo(p) && !hasAd(p) && areaOk(p)).length,
+  };
+  renderFilters2(list.length, sc);
   renderPicks();
   $("#prop-empty").hidden = list.length > 0;
   $("#prop-list").innerHTML = list.map((p) => {
@@ -184,8 +233,9 @@ function renderProps() {
 // "Nên đăng hôm nay": 5 căn tốt nhất ĐĂNG ĐƯỢC (広告転載可, còn trống, xác nhận ≤ 7 ngày). Căn cấm đăng vẫn ở danh sách bên dưới (chỉ dùng trong tool).
 function renderPicks() {
   const box = $("#prop-picks"); if (!box) return;
-  const top = state.properties.filter(canPost).sort(dealCmp).slice(0, 5).map((p) => ({ p, d: dealScore(p) }));
-  const needCheck = state.properties.filter((p) => p.available && p.ad_allowed && isStale(p) && dealScore(p).tier).length;
+  // Chỉ căn Kanto + có AD + đăng được (không phụ thuộc nút bật tắt phạm vi)
+  const top = state.properties.filter((p) => canPost(p) && isKanto(p) && hasAd(p)).sort(dealCmp).slice(0, 5).map((p) => ({ p, d: dealScore(p) }));
+  const needCheck = state.properties.filter((p) => p.available && p.ad_allowed && isKanto(p) && hasAd(p) && isStale(p) && dealScore(p).tier).length;
   box.hidden = !top.length && !needCheck;
   box.innerHTML = `<h3>Nên đăng hôm nay <span class="muted">(AD cao · đầu vào thấp · đăng được)</span></h3>
     <ol>${top.map(({ p, d }) => `<li><button type="button" class="btn btn-primary sm" data-postnow="${p.id}" title="Mở tab Đăng với căn này, có sẵn bài tiếng Việt + tiếng Anh cho nhóm nước ngoài">Đăng ngay</button> <button type="button" class="link-btn" data-pick="${p.id}">${d.tier === "hot" ? "🔥 " : d.tier === "good" ? "⭐ " : ""}${esc(p.title)}</button>
@@ -942,9 +992,11 @@ export function initProps() {
   $$("#prop-kind button").forEach((b) => b.addEventListener("click", () => { propKind = b.dataset.kind; renderProps(); }));
   $("#prop-filters").addEventListener("change", (e) => { const s = e.target.closest("[data-pf]"); if (!s) return; PF2[s.dataset.pf] = s.value; if (s.dataset.pf === "pref") PF2.city = ""; renderProps(); });
   $("#prop-filters").addEventListener("click", (e) => {
-    const f = e.target.closest("[data-pft]"), r = e.target.closest("[data-pfreset]");
+    const f = e.target.closest("[data-pft]"), r = e.target.closest("[data-pfreset]"), s = e.target.closest("[data-pfscope]"), l = e.target.closest("[data-pfleo]");
     if (f) { const k = f.dataset.pft; PF2.feats.has(k) ? PF2.feats.delete(k) : PF2.feats.add(k); renderProps(); }
-    else if (r) { Object.assign(PF2, { pref: "", city: "", price: "", lay: "", walk: "" }); PF2.feats.clear(); renderProps(); }
+    else if (s) { const k = s.dataset.pfscope; PF2[k] = !PF2[k]; renderProps(); }
+    else if (l) { PF2.leoNoAd = !PF2.leoNoAd; renderProps(); }
+    else if (r) { Object.assign(PF2, { pref: "", city: "", price: "", lay: "", walk: "", allArea: false, withNoAd: false, leoNoAd: false }); PF2.feats.clear(); renderProps(); }
   });
   $("#sel-toggle").addEventListener("click", () => { selMode = !selMode; if (!selMode) selected.clear(); renderProps(); });
   $("#sel-all").addEventListener("click", () => { shownIds.forEach((id) => selected.add(id)); renderProps(); });

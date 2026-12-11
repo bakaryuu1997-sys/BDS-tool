@@ -1,0 +1,712 @@
+[
+ {
+  "id": "1212-video-viewing-phrases",
+  "when": "2026-12-12 12:00",
+  "music": 1,
+  "topic": "5 Japanese phrases for an apartment viewing",
+  "tag": "APARTMENT VIEWING · 内見",
+  "title": "5 Japanese phrases for your apartment viewing",
+  "sub": "Save this for the day ↓",
+  "items": [
+   [
+    "1",
+    "まだ空いていますか？",
+    "Is this room still available?"
+   ],
+   [
+    "2",
+    "初期費用はいくらですか？",
+    "How much is the move-in cost in total?"
+   ],
+   [
+    "3",
+    "外国籍でも大丈夫ですか？",
+    "Is it OK for foreign residents?"
+   ],
+   [
+    "4",
+    "写真を撮ってもいいですか？",
+    "May I take photos?"
+   ],
+   [
+    "5",
+    "いつから住めますか？",
+    "When can I move in?"
+   ]
+  ],
+  "stat": [
+   "Tip",
+   "Ask number 2 first",
+   "so you know the real total before you apply"
+  ],
+  "voice": {
+   "hook": "Going to see an apartment in Japan? Here are five Japanese phrases that make it easier.",
+   "items": [
+    "Mada aite imasu ka? Is this room still available?",
+    "Shoki hiyou wa ikura desu ka? How much is the move-in cost in total?",
+    "Gaikokuseki demo daijoubu desu ka? Is it OK for foreign residents?",
+    "Shashin o totte mo ii desu ka? May I take photos?",
+    "Itsu kara sumemasu ka? When can I move in?"
+   ],
+   "stat": "Ask number two first, so you know the real total before you apply.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "5 Japanese phrases for your apartment viewing 🏠 Save this and use it on the day! Which one is hardest to say? 👇",
+  "tags": "#LivingInJapan #LearnJapanese #RentInJapan #JapanApartment #JapanHomeSupport"
+ },
+ {
+  "id": "1213-video-deposit-back",
+  "when": "2026-12-13 12:00",
+  "music": 2,
+  "topic": "Getting more of your deposit back",
+  "tag": "MOVING OUT · 退去",
+  "title": "How to get more of your deposit back",
+  "sub": "Start on move-in day ↓",
+  "items": [
+   [
+    "1",
+    "Take photos on day one",
+    "Every wall, floor and scratch, with the date."
+   ],
+   [
+    "2",
+    "Wear vs damage",
+    "Normal wear is usually the landlord's cost. Damage is yours."
+   ],
+   [
+    "3",
+    "Check the cleaning fee",
+    "Many contracts have a fixed cleaning fee at move-out."
+   ],
+   [
+    "4",
+    "Join the final check",
+    "Be there at the inspection and ask about each item."
+   ]
+  ],
+  "stat": [
+   "Good to know",
+   "Get it in writing",
+   "Japan has official guidelines on who pays for what. Ask for the itemized breakdown."
+  ],
+  "voice": {
+   "hook": "Want more of your deposit back when you move out? Start on move-in day.",
+   "items": [
+    "First, take photos of every wall, floor and scratch, with the date.",
+    "Normal wear is usually the landlord's cost. Damage you caused is yours.",
+    "Check if your contract has a fixed cleaning fee.",
+    "And be there for the final inspection. Ask about every item."
+   ],
+   "stat": "Japan has official guidelines on who pays for what, so ask for the breakdown in writing.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "Moving out in Japan? Do this to get more of your deposit back 💴 Did you get your deposit back last time? 👇",
+  "tags": "#RentInJapan #LivingInJapan #ForeignersInJapan #JapanApartment #JapanHomeSupport"
+ },
+ {
+  "id": "1214-video-rent-vs-income",
+  "when": "2026-12-14 12:00",
+  "music": 3,
+  "topic": "How much rent can you afford (income rule)",
+  "tag": "BUDGET · 家賃の目安",
+  "title": "How much rent can you afford in Japan?",
+  "sub": "The rule many screenings use ↓",
+  "items": [
+   [
+    "1",
+    "About 1/3 of income",
+    "Many screenings look for rent at about one-third of monthly income or less."
+   ],
+   [
+    "2",
+    "Fees count too",
+    "They look at rent + management fee together."
+   ],
+   [
+    "3",
+    "Example",
+    "Monthly income ¥240,000 → rent up to about ¥80,000."
+   ],
+   [
+    "4",
+    "New job?",
+    "A job offer letter or contract can help your application."
+   ]
+  ],
+  "stat": [
+   "Rule of thumb",
+   "Yearly income ÷ 36",
+   "= the rent level many screenings look for"
+  ],
+  "voice": {
+   "hook": "How much rent can you afford in Japan? Here's the rule many screenings use.",
+   "items": [
+    "Rent should be about one third of your monthly income, or less.",
+    "And they count rent plus the management fee.",
+    "For example, a monthly income of two hundred forty thousand yen means rent up to about eighty thousand.",
+    "Just started a new job? Your offer letter or contract can help."
+   ],
+   "stat": "Simple rule: take your yearly income and divide by thirty-six.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "How much rent can you afford in Japan? The rule many screenings use 📊 Does your rent fit the 1/3 rule? 👇",
+  "tags": "#RentInJapan #MoneyInJapan #ForeignersInJapan #TokyoLife #JapanHomeSupport"
+ },
+ {
+  "id": "1215-video-scam-red-flags",
+  "when": "2026-12-15 12:00",
+  "music": 1,
+  "topic": "4 red flags of rental scams",
+  "tag": "STAY SAFE · 詐欺",
+  "title": "4 red flags of rental scams in Japan",
+  "sub": "If you see these, stop ↓",
+  "items": [
+   [
+    "1",
+    "Pay before you see it",
+    "You're asked to send money before a viewing or contract."
+   ],
+   [
+    "2",
+    "Personal bank account",
+    "Payment to a person, not to a company account."
+   ],
+   [
+    "3",
+    "No license number",
+    "Real agents show a license: 宅地建物取引業 免許番号."
+   ],
+   [
+    "4",
+    "Too good + rushed",
+    "Very low rent and \"decide today\" pressure."
+   ]
+  ],
+  "stat": [
+   "Before you pay",
+   "Check the license",
+   "on the government's search site and ask for a written contract"
+  ],
+  "voice": {
+   "hook": "Four red flags of rental scams in Japan. If you see these, stop.",
+   "items": [
+    "They ask you to send money before you see the room.",
+    "The payment goes to a personal bank account, not a company.",
+    "There's no real estate license number.",
+    "And the rent is too good, with pressure to decide today."
+   ],
+   "stat": "Before you pay anything, check the license on the government's website and ask for a written contract.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "4 red flags of rental scams in Japan 🚩 Share this with a friend who's looking for a place. Have you seen one of these? 👇",
+  "tags": "#RentalScam #LivingInJapan #ForeignersInJapan #RentInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1216-video-zero-zero",
+  "when": "2026-12-16 12:00",
+  "music": 2,
+  "topic": "0 deposit, 0 key money: what's the catch?",
+  "tag": "ゼロゼロ物件",
+  "title": "\"0 deposit, 0 key money\": what's the catch?",
+  "sub": "Can be a good deal. Check these first ↓",
+  "items": [
+   [
+    "1",
+    "Rent may be higher",
+    "The cost is sometimes added to the monthly rent."
+   ],
+   [
+    "2",
+    "Early-exit fee",
+    "Leaving within 1–2 years can mean a fee."
+   ],
+   [
+    "3",
+    "Move-out cleaning",
+    "With no deposit, cleaning is paid when you leave."
+   ],
+   [
+    "4",
+    "Other fees remain",
+    "Guarantor, insurance and key change are still there."
+   ]
+  ],
+  "stat": [
+   "Before you apply",
+   "Compare 2-year totals",
+   "not just the first payment"
+  ],
+  "voice": {
+   "hook": "Zero deposit, zero key money. Sounds great, but what's the catch?",
+   "items": [
+    "The rent may be a little higher.",
+    "There may be a fee if you leave within one or two years.",
+    "With no deposit, you pay for cleaning when you move out.",
+    "And other fees, like the guarantor and insurance, are still there."
+   ],
+   "stat": "So compare the total for two years, not just the first payment.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "\"0 deposit, 0 key money\" apartments in Japan: good deal or not? 🤔 Would you choose one? 👇",
+  "tags": "#RentInJapan #JapanApartment #MoneyInJapan #ForeignersInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1217-video-viewing-checklist",
+  "when": "2026-12-17 12:00",
+  "music": 3,
+  "topic": "6 things to check when viewing an apartment",
+  "tag": "VIEWING CHECKLIST",
+  "title": "6 things to check when viewing an apartment",
+  "sub": "Photos don't show these ↓",
+  "items": [
+   [
+    "1",
+    "Phone signal",
+    "Check it inside every room."
+   ],
+   [
+    "2",
+    "Sunlight",
+    "Which way it faces and what's outside."
+   ],
+   [
+    "3",
+    "Mold",
+    "Window frames, closet and bathroom."
+   ],
+   [
+    "4",
+    "Noise",
+    "Trains, roads, thin walls. Listen for a minute."
+   ],
+   [
+    "5",
+    "Washer space",
+    "Measure it. Inside or on the balcony?"
+   ],
+   [
+    "6",
+    "Water pressure",
+    "Turn on the shower and kitchen tap."
+   ]
+  ],
+  "stat": [
+   "Bring",
+   "A tape measure",
+   "and your phone for photos and video"
+  ],
+  "voice": {
+   "hook": "Six things to check when you view an apartment, because photos don't show them.",
+   "items": [
+    "Phone signal in every room.",
+    "Sunlight, and what's outside the window.",
+    "Mold on window frames and in the bathroom.",
+    "Noise from trains, roads and neighbors.",
+    "Space for your washing machine.",
+    "And the water pressure."
+   ],
+   "stat": "Bring a tape measure and take lots of photos.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "6 things to check when viewing an apartment in Japan 👀 Save this for your next viewing. What else do you check? 👇",
+  "tags": "#JapanApartment #LivingInJapan #RentInJapan #TokyoLife #JapanHomeSupport"
+ },
+ {
+  "id": "1218-video-after-moving",
+  "when": "2026-12-18 12:00",
+  "music": 1,
+  "topic": "Checklist after moving in",
+  "tag": "JUST MOVED · 引っ越し",
+  "title": "Just moved? Do these 5 things",
+  "sub": "Your first 2 weeks ↓",
+  "items": [
+   [
+    "1",
+    "City hall within 14 days",
+    "Register your new address (転入届 / 転居届)."
+   ],
+   [
+    "2",
+    "Residence card",
+    "Your new address is written on the back at city hall."
+   ],
+   [
+    "3",
+    "Gas opening",
+    "Book it early. Someone must be home."
+   ],
+   [
+    "4",
+    "Electricity & water",
+    "Start them online or by phone before moving day."
+   ],
+   [
+    "5",
+    "Bank, phone, work",
+    "Tell them your new address."
+   ]
+  ],
+  "stat": [
+   "Don't forget",
+   "Mail forwarding",
+   "Japan Post forwards your mail for 1 year"
+  ],
+  "voice": {
+   "hook": "Just moved into a new apartment in Japan? Do these five things.",
+   "items": [
+    "Go to city hall within fourteen days to register your new address.",
+    "They'll write it on the back of your residence card.",
+    "Book the gas opening early, because someone must be home.",
+    "Start electricity and water before moving day.",
+    "And update your bank, phone company and work."
+   ],
+   "stat": "Also, ask the post office to forward your mail for one year.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "Just moved in Japan? Your first-2-weeks checklist ✅ Which one did you forget last time? 👇",
+  "tags": "#LivingInJapan #MovingInJapan #ForeignersInJapan #JapanLife #JapanHomeSupport"
+ },
+ {
+  "id": "1219-video-winter-mold",
+  "when": "2026-12-19 12:00",
+  "music": 2,
+  "topic": "Winter condensation & mold",
+  "tag": "WINTER TIP · 結露",
+  "title": "Wet windows every morning? Stop mold early",
+  "sub": "Winter + Japanese apartments = condensation ↓",
+  "items": [
+   [
+    "1",
+    "Wipe the windows",
+    "Water on the glass can turn into black mold."
+   ],
+   [
+    "2",
+    "Air it out",
+    "Open windows 5–10 minutes, once or twice a day."
+   ],
+   [
+    "3",
+    "Bathroom fan on",
+    "Keep it running after showers."
+   ],
+   [
+    "4",
+    "Indoor laundry",
+    "Use a dehumidifier when you dry clothes inside."
+   ]
+  ],
+  "stat": [
+   "Why it matters",
+   "Mold damage",
+   "can be charged when you move out"
+  ],
+  "voice": {
+   "hook": "Wet windows every morning? Stop mold before it starts.",
+   "items": [
+    "Wipe the water off the glass every morning.",
+    "Open the windows for five to ten minutes each day.",
+    "Keep the bathroom fan running after showers.",
+    "And use a dehumidifier when you dry clothes inside."
+   ],
+   "stat": "Mold damage can be charged to you when you move out.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "Wet windows every winter morning? How to stop mold in a Japanese apartment ❄️ Do you have this problem too? 👇",
+  "tags": "#LivingInJapan #JapanWinter #JapanApartment #ForeignersInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1220-video-fire-insurance",
+  "when": "2026-12-20 12:00",
+  "music": 3,
+  "topic": "Fire insurance (火災保険) basics",
+  "tag": "FIRE INSURANCE · 火災保険",
+  "title": "Why your apartment needs fire insurance",
+  "sub": "Usually a contract condition ↓",
+  "items": [
+   [
+    "1",
+    "Usually required",
+    "Most leases ask you to have one."
+   ],
+   [
+    "2",
+    "Your belongings",
+    "Covers your things in a fire or water accident."
+   ],
+   [
+    "3",
+    "Damage to others",
+    "Water leaking downstairs? It can help pay."
+   ],
+   [
+    "4",
+    "Typical cost",
+    "Around ¥15,000–20,000 for 2 years."
+   ]
+  ],
+  "stat": [
+   "Good to know",
+   "You can often choose",
+   "your own insurer. Ask the agent first."
+  ],
+  "voice": {
+   "hook": "Why does your apartment in Japan need fire insurance?",
+   "items": [
+    "Most leases require it.",
+    "It covers your belongings in a fire or water accident.",
+    "And if water leaks to the room below, it can help pay.",
+    "It typically costs fifteen to twenty thousand yen for two years."
+   ],
+   "stat": "You can often choose your own insurer, but ask the agent first.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "Fire insurance for your apartment in Japan: what it covers and what it typically costs 🔥 Did you know it covers water leaks too? 👇",
+  "tags": "#RentInJapan #LivingInJapan #JapanApartment #ForeignersInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1221-video-furnished",
+  "when": "2026-12-21 12:00",
+  "music": 1,
+  "topic": "Furnished apartments: pros and cons",
+  "tag": "FURNISHED · 家具家電付き",
+  "title": "Furnished apartments: are they right for you?",
+  "sub": "Pros and cons ↓",
+  "items": [
+   [
+    "1",
+    "Move in with a suitcase",
+    "Bed, fridge and washer are often included."
+   ],
+   [
+    "2",
+    "Lower setup cost",
+    "No need to buy furniture on day one."
+   ],
+   [
+    "3",
+    "Usually compact",
+    "Many are small one-room apartments."
+   ],
+   [
+    "4",
+    "Read the contract",
+    "Minimum stay and early-exit rules vary."
+   ]
+  ],
+  "stat": [
+   "Best for",
+   "New arrivals",
+   "starting work or school in Japan"
+  ],
+  "voice": {
+   "hook": "Furnished apartments in Japan. Are they right for you?",
+   "items": [
+    "You can move in with just a suitcase.",
+    "There's no need to buy furniture on day one.",
+    "But many of them are compact one-room apartments.",
+    "And the minimum stay rules can vary, so read the contract."
+   ],
+   "stat": "They're great for new arrivals starting work or school.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "Furnished apartments in Japan: pros and cons 🛋️ Would you choose furnished or unfurnished? 👇",
+  "tags": "#JapanApartment #LivingInJapan #ForeignersInJapan #RentInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1222-video-year-end",
+  "when": "2026-12-22 12:00",
+  "music": 2,
+  "topic": "Year-end holidays: apply before offices close",
+  "tag": "YEAR-END · 年末年始",
+  "title": "Moving in January? Apply before the holidays",
+  "sub": "Offices close at year end ↓",
+  "items": [
+   [
+    "1",
+    "Offices close",
+    "Many agencies close around Dec 28 – Jan 4."
+   ],
+   [
+    "2",
+    "Screening slows down",
+    "Guarantor companies may pause too."
+   ],
+   [
+    "3",
+    "Send documents now",
+    "Finish them before the break."
+   ],
+   [
+    "4",
+    "January rush",
+    "Peak season starts right after New Year."
+   ]
+  ],
+  "stat": [
+   "Plan ahead",
+   "Don't wait for January",
+   "Rooms move fast after the holidays"
+  ],
+  "voice": {
+   "hook": "Moving in January? Apply before the holidays.",
+   "items": [
+    "Many real estate offices close from around December twenty-eighth to January fourth.",
+    "Guarantor companies may pause too.",
+    "So send your documents before the break.",
+    "Because peak season starts right after New Year."
+   ],
+   "stat": "Don't wait for January. Rooms move fast after the holidays.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "Moving in January? Apply before the year-end holidays 🎍 When are you planning to move? 👇",
+  "tags": "#RentInJapan #TokyoLife #ForeignersInJapan #MovingInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1223-video-renewal",
+  "when": "2026-12-23 12:00",
+  "music": 3,
+  "topic": "Contract renewal (更新) after 2 years",
+  "tag": "RENEWAL · 更新",
+  "title": "What happens after 2 years in your apartment?",
+  "sub": "Contract renewal explained ↓",
+  "items": [
+   [
+    "1",
+    "Renewal fee",
+    "Tokyo area: typically 1 month's rent."
+   ],
+   [
+    "2",
+    "Guarantor fee",
+    "Often yearly, typically around ¥10,000."
+   ],
+   [
+    "3",
+    "Fire insurance",
+    "Renew it too, usually every 2 years."
+   ],
+   [
+    "4",
+    "Or move out",
+    "Give notice, typically 1 month before."
+   ]
+  ],
+  "stat": [
+   "Tip",
+   "Check your end date",
+   "2–3 months early so you have time to decide"
+  ],
+  "voice": {
+   "hook": "What happens after two years in your apartment in Japan?",
+   "items": [
+    "In the Tokyo area, the renewal fee is typically one month's rent.",
+    "The guarantor company often charges a yearly fee too.",
+    "And you'll renew your fire insurance.",
+    "Or you can move out. Just give notice, typically one month before."
+   ],
+   "stat": "Check your contract end date two or three months early.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "Your apartment contract ends after 2 years. Here's what renewal (更新) typically costs 📄 Renew or move? 👇",
+  "tags": "#RentInJapan #JapanApartment #LivingInJapan #ForeignersInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1224-video-walk-minutes",
+  "when": "2026-12-24 12:00",
+  "music": 1,
+  "topic": "\"5 min walk to station\": the 80 m rule",
+  "tag": "READ LISTINGS · 徒歩",
+  "title": "\"5 min to the station\": how far is it really?",
+  "sub": "The rule behind every listing ↓",
+  "items": [
+   [
+    "1",
+    "1 minute = 80 m",
+    "Japanese listings use this fixed rule."
+   ],
+   [
+    "2",
+    "Lights and hills?",
+    "Traffic lights and slopes are not counted."
+   ],
+   [
+    "3",
+    "So 10 min = 800 m",
+    "Your real walk can take longer."
+   ],
+   [
+    "4",
+    "Walk it yourself",
+    "Try the route at rush hour before you decide."
+   ]
+  ],
+  "stat": [
+   "Example",
+   "徒歩10分",
+   "= about 800 m. Real time can be more."
+  ],
+  "voice": {
+   "hook": "Five minutes to the station. But how far is it really?",
+   "items": [
+    "In Japanese listings, one minute means eighty meters.",
+    "Traffic lights and hills are not counted.",
+    "So ten minutes is about eight hundred meters, and it can take longer.",
+    "Try walking the route yourself at rush hour."
+   ],
+   "stat": "Ten minutes on paper can be fifteen in real life.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "\"5 min walk to the station\" in a Japanese listing: how far is it really? 🚶 How many minutes is your walk? 👇",
+  "tags": "#JapanApartment #TokyoLife #RentInJapan #LivingInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "1225-video-tokyo-or-suburbs",
+  "when": "2026-12-25 12:00",
+  "music": 2,
+  "topic": "Tokyo or Saitama / Chiba / Kanagawa?",
+  "tag": "WHERE TO LIVE · 首都圏",
+  "title": "Tokyo or Saitama, Chiba, Kanagawa?",
+  "sub": "How to choose ↓",
+  "items": [
+   [
+    "1",
+    "Rent",
+    "Often noticeably lower outside central Tokyo."
+   ],
+   [
+    "2",
+    "Space",
+    "The same budget usually gets a bigger room."
+   ],
+   [
+    "3",
+    "Commute",
+    "Check total time and transfers to work or school."
+   ],
+   [
+    "4",
+    "Train pass",
+    "Ask if your company pays your commute."
+   ]
+  ],
+  "stat": [
+   "Simple way to start",
+   "Commute under 1 hour",
+   "then compare rent and room size"
+  ],
+  "voice": {
+   "hook": "Live in Tokyo, or in Saitama, Chiba or Kanagawa? Here's how to choose.",
+   "items": [
+    "Rent is often noticeably lower outside central Tokyo.",
+    "The same budget usually gets you a bigger room.",
+    "But check your total commute time and transfers.",
+    "And ask if your company pays for your train pass."
+   ],
+   "stat": "Start with places under one hour from work, then compare rent and size.",
+   "cta": "Looking for a place? Message us your area and budget."
+  },
+  "caption": "Tokyo or Saitama / Chiba / Kanagawa? How to choose where to live 🗾 Where do you live now? 👇 Merry Christmas! 🎄",
+  "tags": "#TokyoLife #Saitama #LivingInJapan #RentInJapan #JapanHomeSupport"
+ }
+]

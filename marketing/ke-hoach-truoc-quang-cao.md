@@ -17,7 +17,7 @@ Mục tiêu: khi bật quảng cáo, người lạ bấm vào Page thấy một 
 **Tài khoản & bảo mật (Long tự làm các bước có thẻ/mật khẩu)**
 - [ ] Long tự thêm phương thức thanh toán (thẻ JCB/Visa Nhật hoặc PayPal) cho tài khoản **1877660253269362**
 - [ ] Bật xác thực 2 lớp cho tài khoản Facebook cá nhân (Meta bắt buộc với người quản lý quảng cáo)
-- [ ] Điền "Tên doanh nghiệp" trên hoá đơn: chỉ ghi Japan Home Support hoặc tên Long, không ghi tên công ty ATST
+- [ ] Điền "Tên doanh nghiệp" trên hoá đơn: chỉ ghi Japan Home Support hoặc tên Long, không ghi tên công ty (STハウジング)
 
 **Web baryuu.com: đo được khách đến từ quảng cáo**
 - [x] Meta Pixel **2416853339086181** ("baryuu.com - Japan Home Support", trong portfolio) đã gắn trên baryuu.com (`website/pixel.js`). Pixel cá nhân cũ 1440195628313491 bỏ không dùng
@@ -60,7 +60,7 @@ Mục tiêu: khi bật quảng cáo, người lạ bấm vào Page thấy một 
 
 **Kiểm tra trước khi bấm chạy**
 - [ ] Nội dung quảng cáo không dùng "giá rẻ / 格安 / 最高 / chắc chắn qua thẩm định"
-- [ ] Hỏi công ty quy định ghi 取引態様 (仲介) / thông tin giấy phép trên quảng cáo bất động sản (luật 宅建業法 và quy tắc quảng cáo BĐS). Cần thống nhất cách ghi vì quy tắc nội bộ không ghi tên công ty ATST
+- [ ] Hỏi công ty quy định ghi 取引態様 (仲介) / thông tin giấy phép trên quảng cáo bất động sản (luật 宅建業法 và quy tắc quảng cáo BĐS). Cần thống nhất cách ghi vì quy tắc nội bộ không ghi tên công ty STハウジング (công ty mới chưa có số giấy phép trong hồ sơ, cần hỏi)
 - [ ] Nếu Meta hỏi "Danh mục quảng cáo đặc biệt" (Nhà ở) thì khai đúng
 - [ ] Pixel đã nhận sự kiện (Trình quản lý sự kiện → Kiểm tra sự kiện)
 - [ ] Tin nhắn tự động đã chạy thử
