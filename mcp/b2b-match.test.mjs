@@ -155,4 +155,16 @@ try {
   assert.ok(!/エイティエスティ|グエン/.test(md + inquiryJa({ title: "X" })));
 }
 
+// ─── 12/12: batch ATBB đọc phí quản lý ×10.000 và pet_ok=false khi không mở được trang chi tiết ───
+{
+  const bad = { items: [{ prop: { title: "3DK test", rent: 95000, kanri: 50000000, size_m2: 57, ad_months: 1.5, pet_ok: false, foreigner_ok: true, source_url: "https://atbb-r.athome.jp/x" }, meta: { detail_error: "ATBB không mở tab chi tiết" } }] };
+  const r = scoreAndRankBatch(bad, { max_rent_total: 100000, min_size_m2: 50, pet_required: true, occupants: 2 });
+  assert.equal(r._scored_all.length, 1, "căn không bị loại oan");
+  assert.equal(r._scored_all[0].kanri, 5000, "phí quản lý sửa về 5,000");
+  assert.ok(r._scored_all[0]._warnings.some((w) => /đọc lỗi/.test(w)));
+  assert.ok(r._scored_all[0]._warnings.some((w) => /Chưa rõ có nuôi thú cưng/.test(w)));
+  const realNo = { items: [{ prop: { title: "1K", rent: 60000, kanri: 3000, ad_months: 1, pet_ok: false, source_text: "ペット不可" }, meta: {} }] };
+  assert.equal(scoreAndRankBatch(realNo, { pet_required: true })._scored_all.length, 0, "ghi rõ ペット不可 vẫn bị loại");
+}
+
 console.log("B2B_MATCH_TESTS_PASSED");

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BDS Tìm khách (Facebook)",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "description": "Tự đọc nhóm Facebook theo lịch; quét hàng loạt hoặc thêm từng căn ITANDI / ATBB vào BDS Tools + chấm điểm MCP. Chỉ đọc, không nhắn tin.",
   "permissions": ["storage", "alarms", "notifications", "scripting", "tabs", "downloads"],
   "host_permissions": [

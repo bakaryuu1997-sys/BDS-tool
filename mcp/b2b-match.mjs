@@ -5,10 +5,20 @@ import { homedir } from "node:os";
 import { join, basename } from "node:path";
 export * from "../tools/b2b-score.js";
 
-export const defaultScanDirs = () => [
-  join(homedir(), "Downloads", "bds-scans"),
-  join(homedir(), "Downloads"),
-];
+// Nơi tiện ích lưu batch: Downloads/bds-scans, hoặc thư mục tải về riêng của trình duyệt
+// (Cốc Cốc: Downloads/Tải Xuống Từ Cốc Cốc/bds-scans — 12/12 batch mới không được thấy vì chỉ tìm Downloads/bds-scans).
+// Có thể thêm thư mục bằng biến môi trường BDS_SCAN_DIRS (ngăn cách bằng ;).
+export const defaultScanDirs = () => {
+  const dl = join(homedir(), "Downloads");
+  const dirs = [join(dl, "bds-scans"), dl];
+  try {
+    for (const d of readdirSync(dl, { withFileTypes: true })) {
+      if (d.isDirectory() && existsSync(join(dl, d.name, "bds-scans"))) dirs.push(join(dl, d.name, "bds-scans"));
+    }
+  } catch {}
+  for (const d of String(process.env.BDS_SCAN_DIRS || "").split(";").map((s) => s.trim()).filter(Boolean)) dirs.push(d);
+  return [...new Set(dirs)];
+};
 
 export function listBatchFiles(dirs = defaultScanDirs(), limit = 15) {
   const seen = new Set();

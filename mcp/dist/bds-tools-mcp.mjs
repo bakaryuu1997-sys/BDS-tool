@@ -17361,6 +17361,18 @@ function freshnessPoints(ageStr) {
   }
   return 1;
 }
+function fixKanri(entry) {
+  const m0 = entry.meta || {};
+  if (entry.prop && entry.prop.pet_ok === false && m0.detail_error && !m0.dog_only && !/ペット不可|ペット飼育不可|ペット禁止/.test(entry.prop.source_text || "")) {
+    entry = { ...entry, prop: { ...entry.prop, pet_ok: null } };
+  }
+  const p = entry.prop || entry, k = +p.kanri || 0, r = +p.rent || 0;
+  if (!(k > 2e5 || r > 0 && k > r)) return entry;
+  const guess = k / 1e4;
+  const kanri = Number.isInteger(guess) && guess <= 5e4 && (!r || guess < r) ? guess : 0;
+  const prop = { ...p, kanri };
+  return entry.prop ? { ...entry, prop, meta: { ...entry.meta || {}, kanri_fixed: k } } : { ...prop, kanri_fixed: k };
+}
 function scoreAndRankBatch(rawBatch, criteria = {}) {
   const items = Array.isArray(rawBatch) ? rawBatch : rawBatch?.items || [];
   const {
@@ -17382,7 +17394,8 @@ function scoreAndRankBatch(rawBatch, criteria = {}) {
   const prefSet = preferred_stations.map(normalizeStation).filter(Boolean);
   const scored = [];
   const excluded = [];
-  for (const entry of items) {
+  for (const rawEntry of items) {
+    const entry = fixKanri(rawEntry);
     const p = entry.prop || entry;
     const m = entry.meta || {};
     const ic = estimateB2bInitialCost(entry, { petRequired: pet_required || pet_cat_required });
@@ -17471,9 +17484,10 @@ function scoreAndRankBatch(rawBatch, criteria = {}) {
       ...cleanRow,
       _baseScore: ptsPrice + ptsLoc + ptsSize + ptsForeigner + ptsExtra + ptsFresh,
       _warnings: [
+        m.kanri_fixed != null ? `\u26A0 Ph\xED qu\u1EA3n l\xFD trong batch \u0111\u1ECDc l\u1ED7i (${m.kanri_fixed.toLocaleString("en-US")}\u5186) \u2014 \u0111\xE3 t\u1EF1 s\u1EEDa th\xE0nh ${(+p.kanri || 0).toLocaleString("en-US")}\u5186, ki\u1EC3m tra l\u1EA1i tr\xEAn tin` : null,
         max_rent_total && ic.monthly_total > max_rent_total ? `V\u01B0\u1EE3t tr\u1EA7n ${ic.monthly_total - max_rent_total}\u5186 (+${Math.round((ic.monthly_total / max_rent_total - 1) * 100)}%)` : null,
         m.current_status === "\u5C45\u4F4F\u4E2D" ? "\u0110ang c\xF3 ng\u01B0\u1EDDi \u1EDF (\u5C45\u4F4F\u4E2D \u2014 c\u1EA7n h\u1ECFi ng\xE0y tr\u1ED1ng)" : null,
-        pet_cat_required && !m.cat_ok ? "Ch\u1EC9 ghi \u30DA\u30C3\u30C8\u76F8\u8AC7 \u2014 c\u1EA7n g\u1ECDi x\xE1c nh\u1EADn r\xF5 \u732B\u53EF" : null,
+        (pet_required || pet_cat_required) && p.pet_ok == null ? "Ch\u01B0a r\xF5 c\xF3 nu\xF4i th\xFA c\u01B0ng kh\xF4ng (tin kh\xF4ng ghi / ch\u01B0a \u0111\u1ECDc \u0111\u01B0\u1EE3c trang chi ti\u1EBFt) \u2014 c\u1EA7n g\u1ECDi h\u1ECFi" : pet_cat_required && !m.cat_ok ? "Ch\u1EC9 ghi \u30DA\u30C3\u30C8\u76F8\u8AC7 \u2014 c\u1EA7n g\u1ECDi x\xE1c nh\u1EADn r\xF5 \u732B\u53EF" : null,
         p.foreigner_ok == null ? "\u5916\u56FD\u4EBA ch\u01B0a ghi r\xF5 \u2014 c\u1EA7n g\u1ECDi h\u1ECFi" : null,
         ...floorplan_flags
       ].filter(Boolean)
@@ -17683,10 +17697,18 @@ function buildReport(res, { label = "kh\xE1ch", criteria = {}, batch = {}, batch
 }
 
 // b2b-match.mjs
-var defaultScanDirs = () => [
-  join2(homedir2(), "Downloads", "bds-scans"),
-  join2(homedir2(), "Downloads")
-];
+var defaultScanDirs = () => {
+  const dl = join2(homedir2(), "Downloads");
+  const dirs = [join2(dl, "bds-scans"), dl];
+  try {
+    for (const d of readdirSync(dl, { withFileTypes: true })) {
+      if (d.isDirectory() && existsSync2(join2(dl, d.name, "bds-scans"))) dirs.push(join2(dl, d.name, "bds-scans"));
+    }
+  } catch {
+  }
+  for (const d of String(process.env.BDS_SCAN_DIRS || "").split(";").map((s) => s.trim()).filter(Boolean)) dirs.push(d);
+  return [...new Set(dirs)];
+};
 function listBatchFiles(dirs = defaultScanDirs(), limit = 15) {
   const seen = /* @__PURE__ */ new Set();
   const out = [];

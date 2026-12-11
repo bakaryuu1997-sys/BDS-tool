@@ -28,7 +28,9 @@
     if (/なし|無し|無|0円/.test(m[0]) && !/\d{2,}/.test(m[0])) return 0;
     const v = normNum(m[1]);
     if (!Number.isFinite(v)) return undefined;
-    return /万/.test(m[0]) ? Math.round(v * 10000) : Math.round(v);
+    // Đơn vị xét NGAY SAU con số (12/12: "賃料・管理費等 9.5万円 5,000円" từng bị hiểu 5,000 là 万 → phí quản lý ×10.000)
+    const after = m[0].slice(m[0].lastIndexOf(m[1]) + m[1].length);
+    return /^\s*万/.test(after) ? Math.round(v * 10000) : Math.round(v);
   }
 
   function parseMonths(text, keyPattern, rentYen) {
@@ -99,7 +101,8 @@
     const cat_ok = /猫可|猫相談|猫飼育可|猫または|または猫|猫1匹|猫２匹|猫2匹/.test(text);
     const dog_only = /(?:小型犬|犬)\s*(?:1匹|のみ|限定)?\s*可/.test(text) && !cat_ok && !/ペット相談/.test(text)
       || /小型犬のみ|犬のみ可/.test(text);
-    const pet_ok = cat_ok || (/ペット可|ペット相談/.test(text) && !dog_only);
+    // Không ghi gì về thú cưng (VD chỉ đọc được thẻ danh sách) = CHƯA RÕ (null), không phải "không nhận" — 12/12 cả batch ATBB bị loại oan
+    const pet_ok = cat_ok || (/ペット可|ペット相談/.test(text) && !dog_only) ? true : /ペット不可|ペット飼育不可|ペット禁止/.test(text) || dog_only ? false : null;
 
     const two_ok = /二人入居可|2人入居可|ルームシェア可/.test(text);
     const single_only = /単身者限定|単身限定|1人入居限定/.test(text);

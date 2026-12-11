@@ -144,6 +144,22 @@ function freshnessPoints(ageStr) {
   return 1;
 }
 
+// Chốt chặn cho batch cũ (12/12): bộ quét ATBB từng đọc "管理費 5,000円" thành 50,000,000円.
+// Phí quản lý lớn hơn tiền nhà hoặc > 20 man là đọc lỗi → thử chia 10.000 (lỗi nhân nhầm 万), không hợp lý thì coi là 0; ghi kanri_fixed để cảnh báo.
+function fixKanri(entry) {
+  // Batch cũ: không mở được trang chi tiết (detail_error) mà thẻ không ghi gì về thú cưng → pet_ok bị ghi false; coi là chưa rõ
+  const m0 = entry.meta || {};
+  if (entry.prop && entry.prop.pet_ok === false && m0.detail_error && !m0.dog_only && !/ペット不可|ペット飼育不可|ペット禁止/.test(entry.prop.source_text || "")) {
+    entry = { ...entry, prop: { ...entry.prop, pet_ok: null } };
+  }
+  const p = entry.prop || entry, k = +p.kanri || 0, r = +p.rent || 0;
+  if (!(k > 200000 || (r > 0 && k > r))) return entry;
+  const guess = k / 10000;
+  const kanri = Number.isInteger(guess) && guess <= 50000 && (!r || guess < r) ? guess : 0;
+  const prop = { ...p, kanri };
+  return entry.prop ? { ...entry, prop, meta: { ...(entry.meta || {}), kanri_fixed: k } } : { ...prop, kanri_fixed: k };
+}
+
 export function scoreAndRankBatch(rawBatch, criteria = {}) {
   const items = Array.isArray(rawBatch) ? rawBatch : (rawBatch?.items || []);
   const {
@@ -167,7 +183,8 @@ export function scoreAndRankBatch(rawBatch, criteria = {}) {
   const scored = [];
   const excluded = [];
 
-  for (const entry of items) {
+  for (const rawEntry of items) {
+    const entry = fixKanri(rawEntry);
     const p = entry.prop || entry;
     const m = entry.meta || {};
     const ic = estimateB2bInitialCost(entry, { petRequired: pet_required || pet_cat_required });
@@ -263,9 +280,10 @@ export function scoreAndRankBatch(rawBatch, criteria = {}) {
       ...cleanRow,
       _baseScore: ptsPrice + ptsLoc + ptsSize + ptsForeigner + ptsExtra + ptsFresh,
       _warnings: [
+        m.kanri_fixed != null ? `⚠ Phí quản lý trong batch đọc lỗi (${m.kanri_fixed.toLocaleString("en-US")}円) — đã tự sửa thành ${(+p.kanri || 0).toLocaleString("en-US")}円, kiểm tra lại trên tin` : null,
         max_rent_total && ic.monthly_total > max_rent_total ? `Vượt trần ${ic.monthly_total - max_rent_total}円 (+${Math.round(((ic.monthly_total / max_rent_total) - 1) * 100)}%)` : null,
         m.current_status === "居住中" ? "Đang có người ở (居住中 — cần hỏi ngày trống)" : null,
-        pet_cat_required && !m.cat_ok ? "Chỉ ghi ペット相談 — cần gọi xác nhận rõ 猫可" : null,
+        (pet_required || pet_cat_required) && p.pet_ok == null ? "Chưa rõ có nuôi thú cưng không (tin không ghi / chưa đọc được trang chi tiết) — cần gọi hỏi" : pet_cat_required && !m.cat_ok ? "Chỉ ghi ペット相談 — cần gọi xác nhận rõ 猫可" : null,
         p.foreigner_ok == null ? "外国人 chưa ghi rõ — cần gọi hỏi" : null,
         ...floorplan_flags,
       ].filter(Boolean),
