@@ -57,8 +57,14 @@ let propFilter = "available", propKind = "";
 export const isLeo = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
 const kindOk = (p) => !propKind || (propKind === "web" ? p.web_published : propKind === "rent" ? p.kind === "rent" && !p.furnished : propKind === "leo" ? isLeo(p) : p.kind === propKind);
 export async function loadProps() {
-  const { data, error } = await sb.from("properties").select("*").order("updated_at", { ascending: false });
-  if (error) { toast("Không tải được danh sách nhà: " + error.message); return; }
+  // 13/12: có > 3.000 căn, Supabase trả tối đa 1.000 dòng/lần → tải từng trang
+  const data = [];
+  for (let from = 0; ; from += 1000) {
+    const { data: page, error } = await sb.from("properties").select("*").order("updated_at", { ascending: false }).order("id").range(from, from + 999);
+    if (error) { toast("Không tải được danh sách nhà: " + error.message); return; }
+    data.push(...page);
+    if (page.length < 1000) break;
+  }
   state.properties = data; renderProps(); state.onPropsChanged?.();
 }
 // Bấm "Vẫn còn trống" (xác nhận hôm nay) hoặc "Đã cho thuê"

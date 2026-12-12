@@ -461,7 +461,7 @@ async function runItandiWatch(force = false) {
             if (res.status === 401 || res.status === 403) return { login: true };
             out[id] = res.status === 404 ? "gone" : res.ok ? ((await res.json()).status_type || "unknown") : "error";
           } catch { out[id] = "error"; }
-          await new Promise((ok) => setTimeout(ok, 250));
+          await new Promise((ok) => setTimeout(ok, 150));
         }
         return { out };
       },
@@ -474,8 +474,7 @@ async function runItandiWatch(force = false) {
     for (const p of list) {
       const v = st[itandiIdOf(p.source_url)];
       if (v === "available") {
-        open++;
-        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: p.id }], values: { checked_at: nowIso, check_note: `ITANDI 募集中 (${ddmm()})` } }).catch(() => {});
+        open++; // còn 募集中: không ghi DB (hơn 3.000 căn — chỉ ghi căn cần ẩn)
       } else if (LABEL[v]) {
         hidden++;
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: p.id }], values: { available: false, web_published: false, checked_at: nowIso, check_note: `Tự đánh dấu ${ddmm()}: ITANDI ${LABEL[v]} → đã ẩn` } }).catch(() => {});
@@ -501,8 +500,15 @@ const OUT_KANTO = /^(?!東京都|神奈川県|埼玉県|千葉県)(北海道|(?:
 let propCache = null, propCacheAt = 0;
 async function existingProps(force = false) {
   if (!force && propCache && Date.now() - propCacheAt < 120e3) return propCache;
-  const j = await aiCall({ op: "select", table: "properties", select: "id,source_url,source_title,title,ad_months,rent,kind,furnished,available", limit: 2000 });
-  propCache = j.rows || []; propCacheAt = Date.now();
+  // ai-api trả tối đa 1.000 dòng/lần → đọc từng trang theo id (13/12: thiếu bước này làm thêm trùng căn)
+  const rows = []; let last = "00000000-0000-0000-0000-000000000000";
+  for (let i = 0; i < 20; i++) {
+    const j = await aiCall({ op: "select", table: "properties", select: "id,source_url,source_title,title,ad_months,rent,kind,furnished,available", filters: [{ col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1000 });
+    rows.push(...(j.rows || []));
+    if ((j.rows || []).length < 1000) break;
+    last = j.rows[j.rows.length - 1].id;
+  }
+  propCache = rows; propCacheAt = Date.now();
   return propCache;
 }
 const itandiIdOf = (u) => (String(u || "").match(/itandibb\.com\/rent_rooms\/(\d+)/) || [])[1] || "";
@@ -704,6 +710,7 @@ function itandiItems(json, opt = {}) {
     const stM = st.match(/([^\s]+?)駅\s*(?:徒歩|歩)\s*(\d+)\s*分/) || st.match(/\s([^\s]+)\s+徒歩\s*(\d+)\s*分/);
     for (const r of b.rooms || []) {
       if (r.status_type && r.status_type !== "available") continue; // offered=申込あり, stopped=募集停止 → bỏ
+      if (/倉庫|店舗|事務所|駐車|トランクルーム|ガレージ|テナント/.test(`${b.name || ""} ${r.full_name || ""} ${r.room_number || ""}`)) continue; // không phải nhà ở
       const rent = yenOf(r.rent_text), kanri = yenOf(r.kanrihi_kyoekihi_text || r.kanrihi_text);
       const shiki = monthsOf(r.shikikin_text, rent), rei = monthsOf(r.reikin_text, rent), ad = monthsOf(r.kokokuhi_text, rent);
       const size = parseFloat(zen(r.floor_area_text)) || null;
@@ -750,14 +757,19 @@ async function itandiSearch(q) {
   return { ok: true, total_rooms: j.room_total_count || 0, total_buildings: j.total_count || 0, items };
 }
 
-/* Gom căn TỐT ở Kanto mỗi sáng: 22 điểm (bán kính 3 km) · có AD · 外国籍可 · ≤ 13 man gồm phí.
+/* Gom căn ở Kanto 6 giờ/lần: 48 điểm (bán kính 4 km, 100 toà mới nhất mỗi điểm) · có AD · 外国籍可 · ≤ 13 man gồm phí.
    "Tốt" = AD ≥ 2 tháng, hoặc AD ≥ 1 tháng và 0 cọc 0 lễ. Tối đa 8 căn/điểm, 120 căn/ngày (căn mới nhất trước). */
-const KANTO_HUBS = [
+const KANTO_HUBS = [ // 48 khu, bán kính 4 km — phủ gần hết vùng có nhà ITANDI ở Kanto (13/12)
   ["新宿", 35.6896, 139.7006], ["池袋", 35.7295, 139.7109], ["上野", 35.7138, 139.7773], ["品川", 35.6285, 139.7388], ["錦糸町", 35.6968, 139.814],
   ["北千住", 35.7497, 139.8049], ["赤羽", 35.7779, 139.721], ["練馬", 35.7377, 139.6542], ["吉祥寺", 35.7031, 139.5797], ["立川", 35.698, 139.4139],
   ["八王子", 35.6558, 139.3389], ["町田", 35.542, 139.4455], ["蒲田", 35.5625, 139.716], ["西葛西", 35.6645, 139.8593], ["川崎", 35.5311, 139.6969],
   ["横浜", 35.4658, 139.6223], ["大宮", 35.9064, 139.6239], ["川口", 35.8018, 139.7172], ["所沢", 35.787, 139.4729], ["船橋", 35.7019, 139.9853],
-  ["松戸", 35.7843, 139.9006], ["千葉", 35.613, 140.1135],
+  ["松戸", 35.7843, 139.9006], ["千葉", 35.613, 140.1135], ["中野", 35.7056, 139.6657], ["王子", 35.7528, 139.7381], ["大井町", 35.6065, 139.7349],
+  ["小岩", 35.7331, 139.8817], ["亀有", 35.7663, 139.8475], ["武蔵小杉", 35.5762, 139.6595], ["新横浜", 35.5069, 139.6175], ["戸塚", 35.4012, 139.5344],
+  ["相模大野", 35.5327, 139.4377], ["浦和", 35.8587, 139.6571], ["越谷", 35.8885, 139.7908], ["草加", 35.8278, 139.8048], ["川越", 35.9071, 139.4826],
+  ["春日部", 35.9802, 139.7524], ["柏", 35.8622, 139.9709], ["津田沼", 35.6912, 140.0204], ["市川", 35.7287, 139.9078], ["府中", 35.672, 139.48],
+  ["調布", 35.6518, 139.5442], ["国分寺", 35.7002, 139.4801], ["新百合ヶ丘", 35.6034, 139.5076], ["本厚木", 35.4396, 139.364], ["藤沢", 35.3388, 139.4875],
+  ["西船橋", 35.7076, 139.9595], ["蕨", 35.8273, 139.6907], ["上尾", 35.9774, 139.5932],
 ];
 const isGood = (p) => (+p.ad_months || 0) >= MIN_AD; // xếp căn tốt lên đầu do app làm (AD cao, đầu vào thấp)
 async function runKantoDaily(force = false) {
@@ -773,9 +785,9 @@ async function runKantoDaily(force = false) {
       if (added >= 200) break;
       await chrome.storage.local.set({ kantoRunning: Date.now(), kantoStatus: `Đang gom quanh ${name}… (+${added} căn)` });
       try {
-        const r = await itandiSearch({ lat, lon, km: 3, maxMan: 13 });
+        const r = await itandiSearch({ lat, lon, km: 4, maxMan: 13 });
         seen += r.items.length;
-        const picks = r.items.filter((it) => !it.meta.in_app && isGood(it.prop) && !OUT_KANTO.test(it.prop.address || "")).slice(0, 15);
+        const picks = r.items.filter((it) => !it.meta.in_app && isGood(it.prop) && !OUT_KANTO.test(it.prop.address || "")).slice(0, 40);
         good += picks.length;
         if (picks.length) added += (await pushNewProps(picks, "itandibb", `căn tốt quanh ${name}`)).added;
       } catch (e) {
