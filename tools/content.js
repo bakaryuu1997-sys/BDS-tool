@@ -86,8 +86,9 @@ export const isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
 // Danh sách căn để làm Ảnh thẻ / Đăng nhanh: chỉ căn còn trống; căn đã xác nhận trong 7 ngày lên trước,
 // trong đó căn mới thêm lên đầu (lịch tìm căn 8:00 thêm căn mới → tự hiện ở đầu danh sách nhờ realtime).
 export const isNewProp = (p) => p.created_at && Date.now() - new Date(p.created_at) < 3 * 864e5;
-export const postableProps = (list) => (list || []).filter((p) => p.available)
-  .sort((a, b) => (isStale(a) - isStale(b)) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+// Tab Đăng + Ảnh thẻ (12/12): chỉ căn còn trống ở Kanto CÓ AD; căn đã xác nhận trước, trong đó căn tốt nhất (AD cao, đầu vào thấp) lên đầu
+export const postableProps = (list) => (list || []).filter((p) => p.available && p.kind !== "buy" && isKanto(p) && +p.ad_months > 0)
+  .sort((a, b) => (isStale(a) - isStale(b)) || dealCmp(a, b));
 export const propOptionLabel = (p) => {
   const ad = +p.ad_months > 0 ? ` · AD ${Math.round(+p.ad_months * 100)}%` : "";
   const price = p.kind === "buy" ? "" : +p.rent ? ` · ${(Math.round(monthlyRent(p) / 1000) / 10).toLocaleString("vi-VN")} man` : "";

@@ -393,9 +393,34 @@
     btn.hidden = false;
   }
 
+  // Thanh ⚡ thu gọn được (12/12): bấm "–" thành nút tròn nhỏ ⚡ ở góc, bấm nút tròn để mở lại. Nhớ trạng thái.
+  let dockBubble = null, dockCollapsed = false;
+  chrome.storage.local.get("bdsDockCollapsed").then((st) => { dockCollapsed = !!st.bdsDockCollapsed; applyDockState(); }).catch(() => {});
+  function applyDockState() {
+    const show = isListPage() && !isDetailPage();
+    if (dock) dock.hidden = !show || dockCollapsed;
+    if (dockBubble) dockBubble.hidden = !show || !dockCollapsed;
+  }
+  function setDockCollapsed(v) {
+    dockCollapsed = v; applyDockState();
+    chrome.storage.local.set({ bdsDockCollapsed: v }).catch(() => {});
+  }
   function ensureListDock() {
     const show = isListPage() && !isDetailPage();
-    if (!show) { if (dock) dock.hidden = true; return; }
+    if (!show) { if (dock) dock.hidden = true; if (dockBubble) dockBubble.hidden = true; return; }
+    if (!dockBubble) {
+      dockBubble = document.createElement("button");
+      dockBubble.type = "button"; dockBubble.id = "bds-b2b-bubble"; dockBubble.textContent = "⚡";
+      dockBubble.title = "BDS Quét hàng loạt (bấm để mở)";
+      Object.assign(dockBubble.style, {
+        position: "fixed", right: "18px", bottom: "18px", zIndex: 2147483647, width: "44px", height: "44px",
+        borderRadius: "50%", border: "1px solid #c9a96e", background: "#1c1a17", color: "#e9cfa0",
+        fontSize: "20px", cursor: "pointer", boxShadow: "0 6px 18px rgba(0,0,0,.35)",
+      });
+      dockBubble.hidden = true;
+      dockBubble.addEventListener("click", () => setDockCollapsed(false));
+      document.body.appendChild(dockBubble);
+    }
     if (!dock) {
       dock = document.createElement("div");
       dock.id = "bds-b2b-dock";
@@ -408,6 +433,7 @@
       dock.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
           <strong style="color:#e9cfa0;font-size:13px">⚡ BDS Quét hàng loạt</strong>
+          <button type="button" id="bds-dock-min" title="Thu gọn (bấm nút ⚡ ở góc để mở lại)" style="order:9;margin-left:2px;width:24px;height:24px;border-radius:6px;border:1px solid #666;background:#2b2722;color:#f4efe6;cursor:pointer;font-size:14px;line-height:1">–</button>
           <label style="display:flex;align-items:center;gap:4px;cursor:pointer;font-size:11px">
             <input type="checkbox" id="bds-ad-only" checked style="accent-color:#c9a96e"> Chỉ có AD
           </label>
@@ -420,9 +446,10 @@
           <button type="button" id="bds-scan-quick" style="padding:7px 10px;border-radius:8px;border:1px solid #666;background:#2b2722;color:#f4efe6;font-weight:600;cursor:pointer;font-size:12px">Nhanh (thẻ)</button>
           <button type="button" id="bds-scan-stop" hidden style="padding:7px 10px;border-radius:8px;border:0;background:#b93829;color:#fff;font-weight:700;cursor:pointer;font-size:12px">Dừng</button>
         </div>
-        <div id="bds-scan-status" style="margin-top:6px;font-size:11px;color:#cfc7ba">Bấm để gom JSON cho Claude &amp; Antigravity chấm điểm</div>
+        <div id="bds-scan-status" style="margin-top:6px;font-size:11px;color:#cfc7ba">Bấm quét → chấm trong thẻ khách ở BDS Tools (– để thu gọn)</div>
       `;
       document.body.appendChild(dock);
+      dock.querySelector("#bds-dock-min").addEventListener("click", () => setDockCollapsed(true));
       dock.querySelector("#bds-scan-detail").addEventListener("click", () => runBatchScan(true));
       dock.querySelector("#bds-scan-quick").addEventListener("click", () => runBatchScan(false));
       dock.querySelector("#bds-scan-stop").addEventListener("click", () => {
@@ -431,8 +458,17 @@
         setDockStatus("Đang dừng & lưu các căn đã đọc…");
       });
     }
-    dock.hidden = false;
+    applyDockState();
   }
+
+  // Popup tiện ích → "Tìm nhà nhanh": quét trang danh sách đang mở (nhanh theo thẻ)
+  chrome.runtime.onMessage.addListener((m, _s, reply) => {
+    if (m?.type !== "b2b-run-scan") return;
+    if (!(isListPage() && !isDetailPage())) { reply({ ok: false, error: "Trang này không phải trang danh sách kết quả ATBB / ITANDI BB." }); return; }
+    ensureListDock();
+    if (batchRunning) { reply({ ok: false, error: "Đang quét, chờ xong nhé." }); return; }
+    runBatchScan(!!m.detail); reply({ ok: true });
+  });
 
   function setDockStatus(msg) {
     const el = dock?.querySelector("#bds-scan-status");

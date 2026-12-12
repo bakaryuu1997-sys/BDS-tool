@@ -2,51 +2,114 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<title>BDS Tìm khách</title>
+<title>BDS Tools</title>
 <style>
-  body { width: 320px; margin: 0; padding: 14px; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; background: #151413; color: #f1ece2; }
-  h1 { font-size: 15px; margin: 0 0 8px; color: #d9b977; }
-  label { font-size: 13px; }
-  .lbl { display: block; font-size: 12px; color: #b9b1a3; margin: 10px 0 4px; }
-  input[type=password], select { box-sizing: border-box; padding: 6px 8px; border-radius: 8px; border: 1px solid #4a443b; background: #201e1b; color: inherit; }
-  input[type=password] { width: 100%; }
-  button, a.btn { display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid #d9b977; background: #d9b977; color: #1a1408; font-weight: 700; cursor: pointer; text-decoration: none; font-size: 13px; }
+  body { width: 340px; margin: 0; padding: 10px 12px 12px; font: 13px/1.45 system-ui, "Segoe UI", sans-serif; background: #151413; color: #f1ece2; }
+  h1 { font-size: 14px; margin: 0; color: #d9b977; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  label { font-size: 12.5px; }
+  .lbl { display: block; font-size: 12px; color: #b9b1a3; margin: 8px 0 4px; }
+  input[type=password], input[type=search], select { box-sizing: border-box; padding: 5px 8px; border-radius: 8px; border: 1px solid #4a443b; background: #201e1b; color: inherit; font: inherit; }
+  input[type=password], input[type=search] { width: 100%; }
+  button, a.btn { display: inline-block; margin-top: 4px; padding: 5px 11px; border-radius: 999px; border: 1px solid #d9b977; background: #d9b977; color: #1a1408; font-weight: 700; cursor: pointer; text-decoration: none; font-size: 12.5px; }
   button.ghost, a.btn.ghost { background: transparent; color: #d9b977; }
-  .row { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
-  .box { border: 1px solid #3a352d; border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
-  .stat b { color: #d9b977; font-size: 18px; }
-  .muted { color: #9c9486; font-size: 12px; }
+  button.sm { padding: 2px 8px; font-size: 11.5px; margin: 0; }
+  .row { display: flex; align-items: center; gap: 6px; justify-content: space-between; flex-wrap: wrap; }
+  details { border: 1px solid #3a352d; border-radius: 10px; margin: 7px 0; background: #1b1916; }
+  summary { cursor: pointer; padding: 8px 10px; font-weight: 700; color: #e9cfa0; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "▾"; color: #9c9486; }
+  details[open] summary::after { content: "▴"; }
+  .in { padding: 0 10px 10px; }
+  .box { border-top: 1px solid #2e2a24; padding-top: 8px; margin-top: 8px; }
+  .stat b { color: #d9b977; font-size: 16px; }
+  .muted { color: #9c9486; font-size: 11.5px; }
   .err { color: #ff8f7a; font-size: 12px; }
   ul { margin: 6px 0 0; padding-left: 18px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+  .chips button { margin: 0; padding: 2px 8px; font-size: 11.5px; background: transparent; color: #d9b977; }
+  .chips button[aria-pressed="true"] { background: #d9b977; color: #1a1408; }
+  .chips .n { opacity: .7; margin-left: 3px; font-weight: 500; }
+  #grp-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 260px; overflow-y: auto; }
+  #grp-list li { border-top: 1px solid #2e2a24; padding: 5px 0; }
+  #grp-list .nm { display: block; font-size: 12.5px; word-break: break-word; }
+  #grp-list .acts { display: flex; gap: 4px; margin-top: 3px; flex-wrap: wrap; align-items: center; }
+  .tag { font-size: 10.5px; border: 1px solid #4a443b; border-radius: 999px; padding: 0 6px; color: #b9b1a3; }
+  .tag.no { border-color: #8a5a3a; color: #e6a77a; }
 </style>
 </head>
 <body>
-  <h1>BDS Tìm khách (Facebook)</h1>
-  <p class="stat">Hôm nay: <b id="new">0</b> người mới · <span class="muted" id="sent"></span></p>
-  <ul id="recent" class="muted"></ul>
-  <div class="box">
-    <div class="row"><label><input type="checkbox" id="tour"> <b>Tự đọc nhóm</b> (không cần lướt)</label><button class="ghost" id="tour-now" type="button">Đọc ngay</button></div>
-    <div class="row muted">Mỗi <select id="every"><option value="2">2 giờ</option><option value="3">3 giờ</option><option value="4">4 giờ</option><option value="6">6 giờ</option></select>
-      · <select id="groups"><option>3</option><option>4</option><option>5</option><option>6</option></select> nhóm/lượt · 8:00–23:00</div>
-    <p class="muted" id="tour-status"></p>
-  </div>
-  <p class="muted" id="who">Facebook đang dùng: (mở Facebook một lần để tiện ích biết)</p>
-  <div class="box">
-    <div class="row"><b>Đã vào nhóm thật chưa?</b><button class="ghost" id="check" type="button">Kiểm tra nhóm</button></div>
-    <p class="muted" id="check-status">So danh sách nhóm trong BDS Tools với trang "Nhóm của bạn" trên Facebook, tự sửa trạng thái. Chỉ xem, không bấm tham gia.</p>
-  </div>
-  <div class="box">
-    <div class="row"><b>Kiểm tra căn ITANDI còn trống</b><button class="ghost" id="itandi-now" type="button">Check ngay</button></div>
-    <div class="row"><label><input type="checkbox" id="itandi-watch"> Tự kiểm tra mỗi ngày (9:00–20:00)</label></div>
-    <p class="muted" id="itandi-status">Tự rà các căn ITANDI trong BDS Tools để cảnh báo nếu bị gỡ / 申込あり.</p>
-  </div>
-  <div class="row"><label><input type="checkbox" id="on"> Đọc ngầm khi bạn tự lướt Facebook (không popup)</label></div>
-  <div class="row"><label><input type="checkbox" id="notify"> Hiện popup thông báo khi có khách mới</label></div>
+  <div class="top"><h1>BDS Tools</h1><a class="btn ghost sm" href="https://app.baryuu.com/" target="_blank" rel="noopener">Mở app ↗</a></div>
+
+  <details id="sec-scan" open>
+    <summary>⚡ Tìm nhà nhanh (ATBB / ITANDI)</summary>
+    <div class="in">
+      <p class="muted">Mở trang kết quả ATBB / ITANDI đã lọc (広告料付き / 広告費あり), rồi bấm quét. Tool chấm điểm trong thẻ khách ở BDS Tools — không tốn AI.</p>
+      <div class="row" style="justify-content:flex-start">
+        <button id="scan-quick" type="button">Quét nhanh (thẻ)</button>
+        <button id="scan-detail" type="button" class="ghost">Quét đủ chi tiết</button>
+      </div>
+      <p class="muted" id="scan-status"></p>
+      <div class="box">
+        <div class="row"><b>Batch mới nhất</b><span class="muted" id="batch-info">chưa có</span></div>
+        <div class="row" style="justify-content:flex-start">
+          <button id="batch-copy" type="button" class="ghost sm">Copy JSON</button>
+          <button id="batch-dl" type="button" class="ghost sm">Tải JSON</button>
+          <a class="btn ghost sm" href="https://app.baryuu.com/" target="_blank" rel="noopener">Chấm trong thẻ khách ↗</a>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details id="sec-groups">
+    <summary>🌏 Nhóm Facebook theo nước</summary>
+    <div class="in">
+      <div class="chips" id="grp-country"></div>
+      <div class="chips" id="grp-status">
+        <button type="button" data-gs="all" aria-pressed="true">Tất cả</button>
+        <button type="button" data-gs="joined" aria-pressed="false">Đã vào</button>
+        <button type="button" data-gs="none" aria-pressed="false">Chưa vào</button>
+      </div>
+      <input type="search" id="grp-q" placeholder="Lọc theo tên nhóm…">
+      <ul id="grp-list"><li class="muted">Mở mục này để tải danh sách nhóm…</li></ul>
+      <p class="muted" id="grp-status-line"></p>
+    </div>
+  </details>
+
+  <details id="sec-fb">
+    <summary>👥 Tìm khách Facebook <span class="muted" style="font-weight:500">hôm nay <b id="new" style="color:#d9b977">0</b></span></summary>
+    <div class="in">
+      <p class="stat muted" id="sent"></p>
+      <ul id="recent" class="muted"></ul>
+      <div class="box">
+        <div class="row"><label><input type="checkbox" id="tour"> <b>Tự đọc nhóm</b></label><button class="ghost sm" id="tour-now" type="button">Đọc ngay</button></div>
+        <div class="row muted">Mỗi <select id="every"><option value="2">2 giờ</option><option value="3">3 giờ</option><option value="4">4 giờ</option><option value="6">6 giờ</option></select>
+          · <select id="groups"><option>3</option><option>4</option><option>5</option><option>6</option></select> nhóm/lượt · 8:00–23:00</div>
+        <p class="muted" id="tour-status"></p>
+      </div>
+      <p class="muted" id="who">Facebook đang dùng: (mở Facebook một lần để tiện ích biết)</p>
+      <div class="box">
+        <div class="row"><b>Đã vào nhóm thật chưa?</b><button class="ghost sm" id="check" type="button">Kiểm tra nhóm</button></div>
+        <p class="muted" id="check-status">So danh sách nhóm trong BDS Tools với trang "Nhóm của bạn" trên Facebook, tự sửa trạng thái. Chỉ xem, không bấm tham gia.</p>
+      </div>
+      <div class="row"><label><input type="checkbox" id="on"> Đọc ngầm khi bạn tự lướt Facebook</label></div>
+      <div class="row"><label><input type="checkbox" id="notify"> Hiện popup khi có khách mới</label></div>
+    </div>
+  </details>
+
+  <details id="sec-settings">
+    <summary>⚙️ Kiểm tra căn ITANDI · Khoá</summary>
+    <div class="in">
+      <div class="row"><b>Căn ITANDI còn trống?</b><button class="ghost sm" id="itandi-now" type="button">Check ngay</button></div>
+      <div class="row"><label><input type="checkbox" id="itandi-watch"> Tự kiểm tra mỗi ngày (9:00–20:00)</label></div>
+      <p class="muted" id="itandi-status">Tự rà các căn ITANDI trong BDS Tools để cảnh báo nếu bị gỡ / 申込あり.</p>
+      <span class="lbl">Khoá (app.baryuu.com → Kết nối AI → khoá "Tiện ích Facebook")</span>
+      <input type="password" id="key" placeholder="bds_…" autocomplete="off">
+      <div class="row"><button id="save" type="button">Lưu khoá</button><a class="btn ghost" href="https://app.baryuu.com/?go=leads" target="_blank" rel="noopener">Tab Tìm khách</a></div>
+    </div>
+  </details>
   <p class="err" id="err"></p>
-  <span class="lbl">Khoá (app.baryuu.com → Kết nối AI → khoá "Tiện ích Facebook")</span>
-  <input type="password" id="key" placeholder="bds_…" autocomplete="off">
-  <div class="row"><button id="save" type="button">Lưu khoá</button><a class="btn ghost" href="https://app.baryuu.com/?go=leads" target="_blank" rel="noopener">Mở tab Tìm khách</a></div>
-  <p class="muted">Chỉ đọc: không nhắn tin, không bấm, không comment. Tự đọc nhóm mở tab nền, cuộn chậm như người thật, đọc xong tự đóng. Cốc Cốc cần đang mở.</p>
+  <p class="muted">Chỉ đọc: không nhắn tin, không bấm tham gia, không comment.</p>
   <script src="popup.js"></script>
 </body>
 </html>

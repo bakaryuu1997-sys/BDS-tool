@@ -48,6 +48,11 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "atbb-watch-detail") { watchAtbbDetail(sender.tab?.id).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "b2b-batch-itandi") { batchItandiScan(m.items || [], sender.tab?.id).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "b2b-batch-stop") { batchStopRequested = true; reply({ ok: true }); }
+  if (m?.type === "get-channels") { // popup: danh sách nhóm Facebook theo nước (từ BDS Tools)
+    aiCall({ op: "select", table: "channels", select: "id,name,url,kind,country,category,member_status,joined_as", limit: 1000 })
+      .then((j) => reply({ ok: true, rows: j.rows || [] })).catch((e) => reply({ ok: false, error: e.message || String(e) }));
+    return true;
+  }
   if (m?.type === "get-last-batch") { chrome.storage.local.get("lastB2bBatchData").then((s) => reply(s.lastB2bBatchData || null)).catch(() => reply(null)); return true; }
   if (m?.type === "b2b-batch-save") { saveB2bBatch(m.batch).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "itandi-watch-now") { runItandiWatch(true).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }

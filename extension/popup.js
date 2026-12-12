@@ -43,3 +43,71 @@ $("#save").addEventListener("click", async () => {
 });
 chrome.storage.onChanged.addListener(render);
 render();
+
+/* ─── 12/12: Tìm nhà nhanh + Nhóm Facebook theo nước, các mục đóng/mở nhớ trạng thái ─── */
+const COUNTRY = { vn: "Việt Nam", intl: "Quốc tế (EN)", np: "Nepal", mm: "Myanmar", ph: "Philippines", id: "Indonesia", lk: "Sri Lanka", bd: "Bangladesh", in: "Ấn Độ", th: "Thái Lan", cn: "Trung Quốc", tw: "Đài Loan", kr: "Hàn Quốc", mn: "Mông Cổ", uz: "Uzbekistan", pk: "Pakistan", kh: "Campuchia", br: "Brazil" };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+chrome.storage.local.get("popupOpen").then((s) => { const o = s.popupOpen || {}; for (const [id, v] of Object.entries(o)) { const d = document.getElementById(id); if (d) d.open = v; } if (o["sec-groups"]) loadGroups(); }).catch(() => {});
+document.querySelectorAll("details").forEach((d) => d.addEventListener("toggle", async () => {
+  const s = await chrome.storage.local.get("popupOpen").catch(() => ({})); const o = s.popupOpen || {}; o[d.id] = d.open; chrome.storage.local.set({ popupOpen: o });
+  if (d.id === "sec-groups" && d.open) loadGroups();
+}));
+
+// Quét trang ATBB / ITANDI đang mở
+async function scan(detail) {
+  const st = $("#scan-status");
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !/itandibb\.com|athome\.jp/.test(tab.url || "")) { st.textContent = "Mở trang kết quả tìm kiếm ATBB hoặc ITANDI BB trước."; return; }
+  const r = await chrome.tabs.sendMessage(tab.id, { type: "b2b-run-scan", detail }).catch(() => null);
+  st.textContent = r?.ok ? "Đang quét… xem tiến độ ở thanh ⚡ góc phải trang. Xong sẽ lưu batch." : (r?.error || "Không quét được: tải lại trang ATBB / ITANDI rồi thử lại.");
+}
+$("#scan-quick").addEventListener("click", () => scan(false));
+$("#scan-detail").addEventListener("click", () => scan(true));
+async function batchInfo() {
+  const s = await chrome.storage.local.get(["lastB2bBatch"]);
+  const b = s.lastB2bBatch;
+  $("#batch-info").textContent = b ? `${String(b.site || "").toUpperCase()} · ${b.count} căn · ${new Date(b.scanned_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : "chưa có";
+}
+batchInfo();
+$("#batch-copy").addEventListener("click", async () => {
+  const s = await chrome.storage.local.get("lastB2bBatchData");
+  if (!s.lastB2bBatchData) { $("#scan-status").textContent = "Chưa có batch nào."; return; }
+  try { await navigator.clipboard.writeText(JSON.stringify(s.lastB2bBatchData)); $("#scan-status").textContent = "Đã copy JSON batch mới nhất."; } catch { $("#scan-status").textContent = "Không copy được."; }
+});
+$("#batch-dl").addEventListener("click", async () => {
+  const s = await chrome.storage.local.get(["lastB2bBatchData", "lastB2bBatch"]);
+  if (!s.lastB2bBatchData) { $("#scan-status").textContent = "Chưa có batch nào."; return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(s.lastB2bBatchData, null, 1)], { type: "application/json" }));
+  a.download = (s.lastB2bBatch?.filename || "bds-batch.json").split("/").pop(); a.click();
+});
+
+// Nhóm Facebook theo nước (lấy từ BDS Tools)
+let groups = null, gCountry = "all", gStatus = "all";
+const joined = (c) => !c.member_status || c.member_status === "joined";
+async function loadGroups(force = false) {
+  if (groups && !force) return renderGroups();
+  $("#grp-list").innerHTML = `<li class="muted">Đang tải nhóm từ BDS Tools…</li>`;
+  const r = await chrome.runtime.sendMessage({ type: "get-channels" }).catch(() => null);
+  if (!r?.ok) { $("#grp-list").innerHTML = `<li class="err">${esc(r?.error || "Không tải được (kiểm tra khoá ở mục ⚙️)")}</li>`; return; }
+  groups = r.rows.filter((c) => c.kind === "fb_group" && c.url);
+  renderGroups();
+}
+function renderGroups() {
+  const n = {}; groups.forEach((c) => { const k = c.country || "vn"; n[k] = (n[k] || 0) + 1; });
+  $("#grp-country").innerHTML = `<button type="button" data-gc="all" aria-pressed="${gCountry === "all"}">Tất cả<span class="n">${groups.length}</span></button>` +
+    Object.keys(COUNTRY).filter((k) => n[k]).map((k) => `<button type="button" data-gc="${k}" aria-pressed="${gCountry === k}">${esc(COUNTRY[k])}<span class="n">${n[k]}</span></button>`).join("");
+  document.querySelectorAll("#grp-country [data-gc]").forEach((b) => b.addEventListener("click", () => { gCountry = b.dataset.gc; renderGroups(); }));
+  document.querySelectorAll("#grp-status [data-gs]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.gs === gStatus)));
+  const q = ($("#grp-q").value || "").toLowerCase().trim();
+  const list = groups.filter((c) => (gCountry === "all" || (c.country || "vn") === gCountry) && (gStatus === "all" || (gStatus === "joined" ? joined(c) : !joined(c))) && (!q || c.name.toLowerCase().includes(q)));
+  $("#grp-list").innerHTML = list.length ? list.map((c, i) => `<li><span class="nm">${esc(c.name)}</span><span class="acts">
+      <span class="tag${joined(c) ? "" : " no"}">${joined(c) ? "Đã vào" : "Chưa vào"}</span>
+      <button type="button" class="ghost sm" data-copy="${i}">Copy tên</button>
+      <a class="btn ghost sm" href="https://www.facebook.com/search/groups/?q=${encodeURIComponent(c.name)}" target="_blank" rel="noopener">Tìm trên FB</a>
+      <a class="btn ghost sm" href="${esc(c.url)}" target="_blank" rel="noopener">Mở nhóm</a></span></li>`).join("") : `<li class="muted">Không có nhóm khớp.</li>`;
+  document.querySelectorAll("#grp-list [data-copy]").forEach((b) => b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(list[+b.dataset.copy].name); b.textContent = "✓ Đã copy"; } catch {} }));
+  $("#grp-status-line").textContent = `${list.length} nhóm · tên đúng như trên Facebook (đổi trong BDS Tools → tab Đăng nếu nhóm đổi tên)`;
+}
+document.querySelectorAll("#grp-status [data-gs]").forEach((b) => b.addEventListener("click", () => { gStatus = b.dataset.gs; if (groups) renderGroups(); }));
+$("#grp-q").addEventListener("input", () => { if (groups) renderGroups(); });
