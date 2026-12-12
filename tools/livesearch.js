@@ -66,7 +66,7 @@ function form() {
       <label><input type="checkbox" id="lv-zero"> 0 cọc 0 lễ</label>
       <label><input type="checkbox" id="lv-pet"> ペット相談</label>
       <button class="btn btn-primary sm" type="button" id="lv-go">Tìm</button>
-      <button class="btn btn-ghost sm" type="button" id="lv-kanto" title="Gom căn tốt (AD ≥ 2 tháng, hoặc AD + 0 cọc 0 lễ) ở 22 khu Kanto vào tab Nhà. Tiện ích tự chạy mỗi sáng.">⟳ Gom căn tốt Kanto ngay</button>
+      <button class="btn btn-ghost sm" type="button" id="lv-kanto" title="Gom căn 募集中, AD ≥ 100%, ≤ 13 man ở 22 khu Kanto vào tab Nhà. Tiện ích tự chạy 6 giờ/lần (không cần AI).">⟳ Gom căn tốt Kanto ngay</button>
     </div>
     <p class="muted" id="lv-status">Cần tiện ích BDS 1.9 và đã đăng nhập ITANDI BB trên trình duyệt này.</p>
     <div id="lv-sortbox" hidden><label class="pf-sel"><span>Sắp xếp</span><select id="lv-sort">${Object.entries(SORTS).map(([k, [t]]) => `<option value="${k}">${esc(t)}</option>`).join("")}</select></label></div>

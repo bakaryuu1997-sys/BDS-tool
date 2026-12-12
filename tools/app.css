@@ -764,3 +764,4 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .live-card img { width: 6.5rem; aspect-ratio: 1; object-fit: contain; background: #fff; border-radius: var(--r, 6px); }
 .live-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 @media (max-width: 520px) { .live-card .live-row { grid-template-columns: 4.5rem minmax(0, 1fr); } .live-card img { width: 4.5rem; } }
+.more-row { list-style: none; text-align: center; padding: 12px 0; }

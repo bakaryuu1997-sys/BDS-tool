@@ -112,6 +112,7 @@ async function bulkWeb(publish) {
 
 const isB2bLoginUrl = (u) => /(itandibb\.com|itandi\.co\.jp|athome\.jp|reins\.or\.jp|reins\.jp|es-square\.net)/i.test(String(u || ""));
 // allArea / withNoAd: mặc định TẮT → chỉ hiện căn Kanto có AD. leoNoAd: lọc nhanh căn Leo chưa nhập AD.
+let propShow = 150;
 const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", sort: "best", feats: new Set(), allArea: false, withNoAd: false, leoNoAd: false, over13: false };
 // Long 13/12: căn quá 13 man/tháng (gồm phí) không cần → mặc định ẩn
 const MAX13 = 130000;
@@ -143,7 +144,7 @@ const guessPref = (p) => {
 };
 export const areaOf = (p) => prefOf(p) || guessPref(p);
 export const isKanto = (p) => KANTO.includes(areaOf(p));
-const hasAd = (p) => +p.ad_months > 0;
+const hasAd = (p) => +p.ad_months >= 1; // Long 13/12: chỉ căn AD ≥ 100%
 const areaOk = (p) => PF2.allArea || isKanto(p);
 // Căn bán không có AD → khi đang xem chip "Bán" thì không lọc AD
 const adOk = (p) => PF2.withNoAd || PF2.leoNoAd || hasAd(p) || propKind === "buy";
@@ -173,9 +174,9 @@ function renderFilters2(n, sc = {}) {
   const active = PF2.pref || PF2.price || PF2.lay || PF2.walk || PF2.feats.size || PF2.leoNoAd || PF2.allArea || PF2.withNoAd || PF2.over13;
   const scopeBtn = (k, t, extra, tip) => `<button type="button" data-pfscope="${k}" aria-pressed="${PF2[k]}" title="${esc(tip)}">${esc(t)}${extra ? ` <span class="muted">(+${extra})</span>` : ""}</button>`;
   box.innerHTML = `<div class="chips pf-scope" role="group" aria-label="Phạm vi danh sách">
-      <span class="muted">Đang hiện: <b>${PF2.allArea ? "mọi khu vực" : "Kanto (Tokyo · Saitama · Chiba · Kanagawa)"}</b> · <b>${PF2.withNoAd || PF2.leoNoAd ? "cả căn chưa có AD" : "chỉ căn có AD"}</b> · <b>${PF2.over13 ? "mọi giá" : "≤ 13 man/tháng"}</b></span>
+      <span class="muted">Đang hiện: <b>${PF2.allArea ? "mọi khu vực" : "Kanto (Tokyo · Saitama · Chiba · Kanagawa)"}</b> · <b>${PF2.withNoAd || PF2.leoNoAd ? "cả căn AD < 100%" : "chỉ AD ≥ 100%"}</b> · <b>${PF2.over13 ? "mọi giá" : "≤ 13 man/tháng"}</b></span>
       ${scopeBtn("allArea", "Cả ngoài Kanto", PF2.allArea ? 0 : sc.outArea, "Mặc định tắt: chỉ hiện căn ở Tokyo, Saitama, Chiba, Kanagawa")}
-      ${scopeBtn("withNoAd", "Cả căn chưa có AD", PF2.withNoAd ? 0 : sc.noAd, "Mặc định tắt: chỉ hiện căn có AD (広告料) > 0")}
+      ${scopeBtn("withNoAd", "Cả căn AD < 100%", PF2.withNoAd ? 0 : sc.noAd, "Mặc định tắt: chỉ hiện căn có AD (広告料) từ 100% (1 tháng)")}
       ${scopeBtn("over13", "Cả căn > 13 man", PF2.over13 ? 0 : sc.over13, "Mặc định tắt: chỉ hiện căn ≤ 13 man/tháng (gồm phí quản lý)")}
     </div>
     ${!PF2.allArea && sc.unknown ? `<p class="muted pf-note">${sc.unknown} căn chưa rõ khu vực (không có địa chỉ, không đoán được từ ga/tên) đang bị ẩn — mở căn, nhập địa chỉ để hiện.</p>` : ""}
@@ -211,7 +212,9 @@ function renderProps() {
   renderFilters2(list.length, sc);
   renderPicks();
   $("#prop-empty").hidden = list.length > 0;
-  $("#prop-list").innerHTML = list.map((p) => {
+  // 13/12: có ~1.300 căn → vẽ trước 150 căn đầu (đã xếp tốt nhất lên đầu), bấm "Xem thêm" để vẽ tiếp
+  const shown = list.slice(0, propShow);
+  $("#prop-list").innerHTML = shown.map((p) => {
     const n = matchesFor(p).length;
     const ad = +p.ad_months || 0; // AD nội bộ: chỉ hiện trong tool, không bao giờ lên web / bài đăng
     const adBadge = p.kind === "buy" ? "" : ad > 0 ? `<span class="badge ad ad-${ad >= 3 ? "hi" : ad >= 2 ? "mid" : "lo"}" title="AD ${ad} tháng (広告料)">AD ${Math.round(ad * 100)}%</span>` : '<span class="badge ad ad-none" title="Chưa biết AD: hỏi 管理会社 / xem trên ATBB, ITANDI">AD ?</span>';
@@ -231,7 +234,8 @@ function renderProps() {
         ${isStale(p) ? `<span class="card-next stale">⚠ Cần xác nhận lại · ${ageDays(p) >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${ageDays(p)} ngày trước`}</span>` : ""}
         <span class="card-next">${n ? `${n} khách phù hợp` : "Chưa có khách phù hợp"}</span>
       </span></button></li>`;
-  }).join("");
+  }).join("") + (list.length > shown.length ? `<li class="more-row"><button class="btn btn-ghost" type="button" id="prop-more">Xem thêm ${Math.min(150, list.length - shown.length)} căn (còn ${list.length - shown.length})</button></li>` : "");
+  $("#prop-more")?.addEventListener("click", () => { propShow += 150; renderProps(); });
   $$("#prop-list [data-id]").forEach((b) => b.addEventListener("click", () => { if (selMode) toggleSel(b.dataset.id); else openProp(b.dataset.id); }));
   $$("#prop-list [data-sel]").forEach((c) => c.addEventListener("change", () => toggleSel(c.dataset.sel)));
   shownIds = list.map((p) => p.id);
@@ -1001,9 +1005,10 @@ export function initProps() {
   $("#pq").addEventListener("input", renderProps);
   $$("#prop-chips button").forEach((b) => b.addEventListener("click", () => { propFilter = b.dataset.k; renderProps(); }));
   $$("#prop-kind button").forEach((b) => b.addEventListener("click", () => { propKind = b.dataset.kind; renderProps(); }));
-  $("#prop-filters").addEventListener("change", (e) => { const s = e.target.closest("[data-pf]"); if (!s) return; PF2[s.dataset.pf] = s.value; if (s.dataset.pf === "pref") PF2.city = ""; renderProps(); });
+  $("#prop-filters").addEventListener("change", (e) => { const s = e.target.closest("[data-pf]"); if (!s) return; propShow = 150; PF2[s.dataset.pf] = s.value; if (s.dataset.pf === "pref") PF2.city = ""; renderProps(); });
   $("#prop-filters").addEventListener("click", (e) => {
     const f = e.target.closest("[data-pft]"), r = e.target.closest("[data-pfreset]"), s = e.target.closest("[data-pfscope]"), l = e.target.closest("[data-pfleo]");
+    if (f || r || s || l) propShow = 150;
     if (f) { const k = f.dataset.pft; PF2.feats.has(k) ? PF2.feats.delete(k) : PF2.feats.add(k); renderProps(); }
     else if (s) { const k = s.dataset.pfscope; PF2[k] = !PF2[k]; renderProps(); }
     else if (l) { PF2.leoNoAd = !PF2.leoNoAd; renderProps(); }

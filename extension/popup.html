@@ -68,9 +68,9 @@
       <div class="row"><label><input type="checkbox" id="auto-push"> Khi mở trang kết quả ATBB / ITANDI</label></div>
       <p class="muted" id="np-last"></p>
       <div class="box">
-        <div class="row"><b>Gom căn tốt Kanto mỗi sáng</b><button class="ghost sm" id="kanto-now" type="button">Gom ngay</button></div>
-        <div class="row"><label><input type="checkbox" id="kanto-on"> 22 khu Kanto · có AD · 外国籍可 · ≤ 13 man</label></div>
-        <p class="muted">Chỉ lấy căn tốt: AD ≥ 2 tháng, hoặc AD + 0 cọc 0 lễ. Cần đăng nhập ITANDI BB.</p>
+        <div class="row"><b>Gom căn Kanto tự động (6 giờ/lần)</b><button class="ghost sm" id="kanto-now" type="button">Gom ngay</button></div>
+        <div class="row"><label><input type="checkbox" id="kanto-on"> 22 khu Kanto · AD ≥ 100% · 外国籍可 · ≤ 13 man</label></div>
+        <p class="muted">Chỉ căn 募集中, AD ≥ 100%, ≤ 13 man gồm phí. App tự xếp căn tốt (AD cao, đầu vào thấp) lên đầu. Cần mở trình duyệt + đăng nhập ITANDI BB.</p>
         <p class="muted" id="kanto-status"></p>
       </div>
       <div class="box">
@@ -132,8 +132,8 @@
     <summary>⚙️ Kiểm tra căn ITANDI · Khoá</summary>
     <div class="in">
       <div class="row"><b>Căn ITANDI còn trống?</b><button class="ghost sm" id="itandi-now" type="button">Check ngay</button></div>
-      <div class="row"><label><input type="checkbox" id="itandi-watch"> Tự kiểm tra mỗi ngày (9:00–20:00)</label></div>
-      <p class="muted" id="itandi-status">Tự rà các căn ITANDI trong BDS Tools để cảnh báo nếu bị gỡ / 申込あり.</p>
+      <div class="row"><label><input type="checkbox" id="itandi-watch"> Tự kiểm tra 3 giờ/lần, căn đã có người thuê tự ẩn</label></div>
+      <p class="muted" id="itandi-status">Hỏi ITANDI trạng thái mọi căn ITANDI còn trống trong app: 申込あり / 募集停止 / gỡ tin → tự ẩn khỏi danh sách (không xoá).</p>
       <span class="lbl">Khoá (app.baryuu.com → Kết nối AI → khoá "Tiện ích Facebook")</span>
       <input type="password" id="key" placeholder="bds_…" autocomplete="off">
       <div class="row"><button id="save" type="button">Lưu khoá</button><a class="btn ghost" href="https://app.baryuu.com/?go=leads" target="_blank" rel="noopener">Tab Tìm khách</a></div>

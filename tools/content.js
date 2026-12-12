@@ -87,7 +87,8 @@ export const isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
 // trong đó căn mới thêm lên đầu (lịch tìm căn 8:00 thêm căn mới → tự hiện ở đầu danh sách nhờ realtime).
 export const isNewProp = (p) => p.created_at && Date.now() - new Date(p.created_at) < 3 * 864e5;
 // Tab Đăng + Ảnh thẻ (12/12): chỉ căn còn trống ở Kanto CÓ AD; căn đã xác nhận trước, trong đó căn tốt nhất (AD cao, đầu vào thấp) lên đầu
-export const postableProps = (list) => (list || []).filter((p) => p.available && p.kind !== "buy" && isKanto(p) && +p.ad_months > 0)
+// Long 13/12: chỉ căn AD ≥ 100% và ≤ 13 man/tháng (gồm phí)
+export const postableProps = (list) => (list || []).filter((p) => p.available && p.kind !== "buy" && isKanto(p) && +p.ad_months >= 1 && monthlyRent(p) <= 130000)
   .sort((a, b) => (isStale(a) - isStale(b)) || dealCmp(a, b));
 export const propOptionLabel = (p) => {
   const ad = +p.ad_months > 0 ? ` · AD ${Math.round(+p.ad_months * 100)}%` : "";
