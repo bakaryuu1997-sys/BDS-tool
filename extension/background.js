@@ -523,7 +523,8 @@ function findExisting(list, prop, meta = {}) {
   return list.find((p) => (st && squash(p.source_title) === st) || (b && squash(p.title).includes(b) && (!r || squash(p.title).includes(r))));
 }
 const adOf = (prop, meta = {}) => (+prop.ad_months > 0 ? +prop.ad_months : meta.ad_yen > 0 && prop.rent ? Math.round((meta.ad_yen / prop.rent) * 100) / 100 : 0);
-const keepNew = (prop, meta) => adOf(prop, meta) > 0 && prop.foreigner_ok !== false && !OUT_KANTO.test(prop.address || "");
+const keepNew = (prop, meta) => adOf(prop, meta) > 0 && prop.foreigner_ok !== false && !OUT_KANTO.test(prop.address || "")
+  && (!prop.rent || (+prop.rent || 0) + (+prop.kanri || 0) <= 130000); // Long 13/12: quá 13 man/tháng không cần
 const ddmm = () => today().slice(8, 10) + "/" + today().slice(5, 7);
 
 async function pushNewProps(items, site, from = "trang") {
@@ -583,48 +584,28 @@ function valuesAt(json, path) {
 async function runWatches(force = false) {
   const s = await chrome.storage.local.get(["key", "watches", "watchOn", "lastWatchDay", "watchRunning"]);
   const watches = s.watches || [];
-  if (!s.key || !watches.length) { if (force) await chrome.storage.local.set({ watchStatus: !s.key ? "Chưa dán khoá." : "Chưa có tìm kiếm nào được 📌." }); return { ok: false, error: "Chưa có tìm kiếm 📌" }; }
+  if (!s.key || !watches.length) { if (force) await chrome.storage.local.set({ watchStatus: !s.key ? "Chưa dán khoá." : "Chưa có tìm kiếm nào được 📌." }); return { ok: false, error: !s.key ? "Chưa dán khoá" : "Chưa có tìm kiếm 📌" }; }
   if (!force && (s.watchOn === false || jstHour() < 8 || jstHour() >= 20 || s.lastWatchDay === today())) return { ok: true, skipped: true };
   if (s.watchRunning && Date.now() - s.watchRunning < 20 * 60e3) return { ok: false, error: "Đang quét ở lượt khác" };
   await chrome.storage.local.set({ watchRunning: Date.now(), watchStatus: "Đang tự quét ITANDI…" });
-  let total = 0, opened = 0;
+  let total = 0;
   const notes = [];
-  const tab = await chrome.tabs.create({ url: "https://itandibb.com/rent_rooms/list", active: false });
-  quietTabs.add(tab.id);
   try {
-    await waitLoad(tab.id, 30000); await sleep(3500);
-    const [lg] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => /itandi-accounts\.com/.test(location.hostname) || !!document.querySelector('input[type="password"]') }).catch(() => []);
-    if (lg?.result) throw new Error("ITANDI BB chưa đăng nhập trên trình duyệt này — đăng nhập rồi bấm \"Quét ngay\".");
-    const known = new Set((await existingProps(true)).map((p) => itandiIdOf(p.source_url)).filter(Boolean));
     for (const w of watches) {
-      const [r] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id }, world: "MAIN", args: [w.req],
-        func: async (req) => {
-          const headers = { ...(req.headers || {}) };
-          const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
-          for (const k of Object.keys(headers)) if (/csrf/i.test(k) && csrf) headers[k] = csrf;
-          try {
-            const r = await fetch(req.url, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body, credentials: "include" });
-            return { status: r.status, text: (await r.text()).slice(0, 4e6) };
-          } catch (e) { return { status: 0, text: String(e) }; }
-        },
-      }).catch((e) => [{ result: { status: 0, text: String(e) } }]);
-      const res = r?.result || {};
-      let ids = [];
-      try { ids = valuesAt(JSON.parse(res.text), w.idPath); } catch {}
-      if (res.status !== 200 || !ids.length) { notes.push(`"${w.name}": lỗi (${res.status || "mạng"}) — mở ITANDI, tìm lại rồi 📌 lại`); continue; }
-      const fresh = [...new Set(ids)].filter((id) => !known.has(id)).slice(0, 20);
-      const items = [];
-      for (const id of fresh) {
-        if (opened >= 40) break;
-        known.add(id); opened++;
-        await chrome.storage.local.set({ watchStatus: `"${w.name}": đọc phòng ${id} (${items.length + 1}/${fresh.length})…` });
-        try { const d = await fetchItandiTab(`https://itandibb.com/rent_rooms/${id}`); items.push({ prop: d.prop, meta: d.meta }); } catch {}
-        await sleep(1500 + Math.random() * 1500);
+      let body = null; try { body = JSON.parse(w.req?.body || "null"); } catch {}
+      if (!body?.filter || !/rent_room_buildings\/search/.test(w.req?.url || "")) { notes.push(`"${w.name}": lưu từ bản cũ — mở ITANDI, tìm lại rồi 📌 lại`); continue; }
+      body.page = { limit: 100, page: 1 }; body.sort = body.sort || [{ last_status_opened_at: "desc" }];
+      try {
+        const j = await itandiApi(body);
+        const items = itandiItems(j, { foreigner: (body.filter["option_id:all_in"] || []).map(Number).includes(22045), pet: (body.filter["option_id:all_in"] || []).map(Number).includes(22010) });
+        const pr = await pushNewProps(items, "itandibb", w.name);
+        total += pr.added;
+        notes.push(`"${w.name}": ${items.length} căn, +${pr.added} mới có AD`);
+      } catch (e) {
+        notes.push(`"${w.name}": ${e.message}`);
+        if (/đăng nhập/.test(e.message)) break;
       }
-      const pr = items.length ? await pushNewProps(items, "itandibb", w.name) : { added: 0 };
-      total += pr.added;
-      notes.push(`"${w.name}": ${ids.length} căn, ${fresh.length} chưa có, +${pr.added} có AD`);
+      await sleep(2000);
     }
     const msg = `Quét ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: +${total} căn mới lên app · ${notes.join(" · ")}`;
     await chrome.storage.local.set({ lastWatchDay: today(), watchStatus: msg });
@@ -633,10 +614,7 @@ async function runWatches(force = false) {
     const msg = "Tự quét lỗi: " + (e.message || e);
     await chrome.storage.local.set({ watchStatus: msg });
     return { ok: false, error: msg };
-  } finally {
-    quietTabs.delete(tab.id); chrome.tabs.remove(tab.id).catch(() => {});
-    await chrome.storage.local.set({ watchRunning: 0 });
-  }
+  } finally { await chrome.storage.local.set({ watchRunning: 0 }); }
 }
 
 // AD mặc định cho căn Leo (Long tự nhập mức AD — không đoán)
@@ -670,4 +648,166 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "leo-ad-fill") return run(fillLeoAd(m.months));
 });
 chrome.alarms.create("watch", { periodInMinutes: 30 });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "watch") runWatches(false); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "watch") runWatches(false).catch(() => {}).finally(() => runKantoDaily(false)); });
+
+/* ─── 8. (1.9) ITANDI BB qua API tìm phòng của chính trang (phiên đăng nhập của Long) ───
+   api.itandibb.com/api/internal/v4/rent_room_buildings/search trả sẵn giá, phí, 敷/礼, AD (広告費), sơ đồ, địa chỉ, ga
+   → không cần mở từng căn. Dùng cho: app "Tìm quanh ga" (trực tiếp), 📌 tìm kiếm đã lưu, gom căn tốt Kanto mỗi sáng.
+   Mã 22045 = 外国籍可, 22010 = ペット相談 (lấy từ mã trang ITANDI 13/12). Chỉ đọc, không đặt phòng / không gửi gì cho ITANDI. */
+const ITANDI_API = "https://api.itandibb.com/api/internal/v4/rent_room_buildings/search";
+const MAX_MONTHLY = 130000; // Long 13/12: căn quá 13 man/tháng (gồm phí) không cần
+let itTab = null, itTabMine = false, itTabTimer = 0;
+async function itandiTab() {
+  clearTimeout(itTabTimer);
+  if (itTab) { try { const t = await chrome.tabs.get(itTab); if (/^https:\/\/itandibb\.com\//.test(t.url || "")) return itTab; } catch {} itTab = null; }
+  const [open] = await chrome.tabs.query({ url: "https://itandibb.com/*" });
+  if (open) { itTab = open.id; itTabMine = false; return itTab; }
+  const t = await chrome.tabs.create({ url: "https://itandibb.com/rent_rooms/list", active: false });
+  itTab = t.id; itTabMine = true; quietTabs.add(t.id);
+  await waitLoad(t.id, 30000); await sleep(2500);
+  return itTab;
+}
+function releaseItandiTab() {
+  clearTimeout(itTabTimer);
+  itTabTimer = setTimeout(() => { if (itTab && itTabMine) { quietTabs.delete(itTab); chrome.tabs.remove(itTab).catch(() => {}); } itTab = null; }, 5 * 60e3);
+}
+async function itandiApi(body) {
+  const tabId = await itandiTab();
+  try {
+    const [r] = await chrome.scripting.executeScript({
+      target: { tabId }, world: "MAIN", args: [ITANDI_API, body],
+      func: async (url, body) => {
+        if (/itandi-accounts\.com/.test(location.hostname) || /\/login/.test(location.pathname)) return { status: 401 };
+        const csrf = decodeURIComponent((document.cookie.match(/(?:^|;\s*)CSRF-TOKEN=([^;]+)/) || [])[1] || "");
+        try {
+          const res = await fetch(url, { method: "POST", credentials: "include", headers: { "content-type": "application/json", accept: "application/json", "x-csrf-token": csrf }, body: JSON.stringify(body) });
+          return { status: res.status, text: await res.text() };
+        } catch (e) { return { status: 0, text: String(e) }; }
+      },
+    });
+    const res = r?.result || {};
+    if (res.status === 401 || res.status === 403) throw new Error("ITANDI BB chưa đăng nhập (hoặc hết phiên) trên trình duyệt này — mở itandibb.com đăng nhập lại.");
+    let j = null; try { j = JSON.parse(res.text); } catch {}
+    if (res.status !== 200) throw new Error(/too many/i.test(j?.message || "") ? "Quá nhiều căn — thu hẹp bán kính, giá hoặc sơ đồ." : `ITANDI trả lỗi ${res.status}${j?.message ? ": " + j.message : ""}`);
+    return j;
+  } finally { releaseItandiTab(); }
+}
+const zen = (s) => String(s ?? "").replace(/[０-９．，]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+function yenOf(t) { // "5.6万円" → 56000 · "3,000円" → 3000 · "なし"/null → 0
+  const s = zen(t); if (!s || /なし|無|^-$/.test(s)) return 0;
+  const m = s.match(/([\d.,]+)\s*(万)?/); if (!m) return 0;
+  const v = parseFloat(m[1].replace(/,/g, "")); return Math.round(m[2] ? v * 10000 : v);
+}
+function monthsOf(t, rent) { // 敷金/礼金/広告費: "なし" · "1ヶ月" · "100％" · "5.6万円"
+  const s = zen(t); if (!s || /なし|無/.test(s)) return 0;
+  let m = s.match(/([\d.]+)\s*[%％]/); if (m) return Math.round(parseFloat(m[1])) / 100;
+  m = s.match(/([\d.]+)\s*(?:ヶ月|か月|ヵ月|カ月|ケ月)/); if (m) return parseFloat(m[1]);
+  const y = yenOf(s); return y && rent ? Math.round((y / rent) * 100) / 100 : 0;
+}
+// Kết quả API → danh sách căn (đúng cột bảng properties) + thông tin hiển thị
+function itandiItems(json, opt = {}) {
+  const out = [];
+  for (const b of json?.buildings || []) {
+    const st = String(b.nearby_train_station_texts?.[0] || "");
+    const stM = st.match(/([^\s]+?)駅\s*(?:徒歩|歩)\s*(\d+)\s*分/) || st.match(/\s([^\s]+)\s+徒歩\s*(\d+)\s*分/);
+    for (const r of b.rooms || []) {
+      const rent = yenOf(r.rent_text), kanri = yenOf(r.kanrihi_kyoekihi_text || r.kanrihi_text);
+      const shiki = monthsOf(r.shikikin_text, rent), rei = monthsOf(r.reikin_text, rent), ad = monthsOf(r.kokokuhi_text, rent);
+      const size = parseFloat(zen(r.floor_area_text)) || null;
+      const built = +(String(b.construction_date_text || "").match(/(\d{4})年/) || [])[1] || null;
+      const station = stM ? stM[1].replace(/〈.*?〉/g, "") + "駅" : null, walk = stM ? +stM[2] : null;
+      const adAllowed = r.advertisement_reprint_available_type === "可" || r.advertisable_type === "available";
+      const url = `https://itandibb.com/rent_rooms/${r.property_id}`;
+      const name = r.full_name || `${b.name || ""} ${r.room_number || ""}`.trim();
+      out.push({
+        prop: {
+          kind: "rent", available: true, source_url: url, source_title: `${name} | ITANDI BB`,
+          title: [r.layout_text, station && `${station}${walk ? ` 徒歩${walk}分` : ""}`, name].filter(Boolean).join(" · "),
+          rent, kanri, shiki, rei, zero_initial: shiki === 0 && rei === 0, layout: r.layout_text || null, size_m2: size,
+          station, walk_min: walk, address: b.address_text || null, built_year: built, ad_months: ad || null, ad_allowed: adAllowed,
+          foreigner_ok: opt.foreigner ? true : null, pet_ok: opt.pet ? true : null, furnished: false, monthly_extra: 0,
+          notes: [`ITANDI · ${b.management_company_name || ""}`, `AD ${r.kokokuhi_text || "?"}`, `広告転載: ${r.advertisement_reprint_available_type || "chưa rõ"}`,
+            r.property_transfer_period_text && `入居: ${r.property_transfer_period_text}`, r.status_changed_to_available_at?.value && `募集開始 ${r.status_changed_to_available_at.value}`, r.deal_type].filter(Boolean).join(" · "),
+        },
+        meta: { room_id: r.property_id, building: b.name, room: r.room_number, image: r.madori_image_url || b.image_url || "", photo: b.image_url || "",
+          station_text: st, mgmt: b.management_company_name || "", opened_at: r.status_changed_to_available_at?.value || "", updated: r.offer_conditions_update_elapsed || "",
+          move_in: r.property_transfer_period_text || "", ad_text: r.kokokuhi_text || "", ad_reprint: r.advertisement_reprint_available_type || "", lat: b.coordinate?.latitude, lon: b.coordinate?.longitude },
+      });
+    }
+  }
+  return out;
+}
+// Bộ lọc gọn từ app → body API ITANDI
+function itandiBody(q) {
+  const f = { "rent:lteq": Math.min(MAX_MONTHLY, Math.round((+q.maxMan || 13) * 10000)) };
+  if (q.lat && q.lon) f["address_coordinate_geo_point:distance"] = { distance: Math.round((+q.km || 2) * 1000), lat: +q.lat, lon: +q.lon };
+  if (q.adOnly !== false) f["ad_exists:eq"] = true;
+  const opts = []; if (q.foreigner !== false) opts.push(22045); if (q.pet) opts.push(22010);
+  if (opts.length) f["option_id:all_in"] = opts;
+  if (q.zero) { f["shikikin:eq"] = 0; f["reikin:eq"] = 0; }
+  if (q.layouts?.length) f["room_layout:in"] = q.layouts;
+  if (q.walk) f["station_walk_minutes:lteq"] = +q.walk;
+  return { aggregation: { bucket_size: 5, field: "building_id", next_bucket_existance_check: true }, filter: f, page: { limit: Math.min(100, q.limit || 100), page: q.page || 1 }, sort: [{ last_status_opened_at: "desc" }] };
+}
+async function itandiSearch(q) {
+  const j = await itandiApi(itandiBody(q));
+  const items = itandiItems(j, { foreigner: q.foreigner !== false, pet: !!q.pet }).filter((it) => (it.prop.rent || 0) + (it.prop.kanri || 0) <= MAX_MONTHLY);
+  const known = new Set((await existingProps().catch(() => [])).map((p) => itandiIdOf(p.source_url)).filter(Boolean));
+  items.forEach((it) => { it.meta.in_app = known.has(String(it.meta.room_id)); });
+  return { ok: true, total_rooms: j.room_total_count || 0, total_buildings: j.total_count || 0, items };
+}
+
+/* Gom căn TỐT ở Kanto mỗi sáng: 22 điểm (bán kính 3 km) · có AD · 外国籍可 · ≤ 13 man gồm phí.
+   "Tốt" = AD ≥ 2 tháng, hoặc AD ≥ 1 tháng và 0 cọc 0 lễ. Tối đa 8 căn/điểm, 120 căn/ngày (căn mới nhất trước). */
+const KANTO_HUBS = [
+  ["新宿", 35.6896, 139.7006], ["池袋", 35.7295, 139.7109], ["上野", 35.7138, 139.7773], ["品川", 35.6285, 139.7388], ["錦糸町", 35.6968, 139.814],
+  ["北千住", 35.7497, 139.8049], ["赤羽", 35.7779, 139.721], ["練馬", 35.7377, 139.6542], ["吉祥寺", 35.7031, 139.5797], ["立川", 35.698, 139.4139],
+  ["八王子", 35.6558, 139.3389], ["町田", 35.542, 139.4455], ["蒲田", 35.5625, 139.716], ["西葛西", 35.6645, 139.8593], ["川崎", 35.5311, 139.6969],
+  ["横浜", 35.4658, 139.6223], ["大宮", 35.9064, 139.6239], ["川口", 35.8018, 139.7172], ["所沢", 35.787, 139.4729], ["船橋", 35.7019, 139.9853],
+  ["松戸", 35.7843, 139.9006], ["千葉", 35.613, 140.1135],
+];
+const isGood = (p) => (+p.ad_months || 0) >= 2 || ((+p.ad_months || 0) >= 1 && p.zero_initial);
+async function runKantoDaily(force = false) {
+  const s = await chrome.storage.local.get(["key", "kantoOn", "lastKantoDay", "kantoRunning"]);
+  if (!s.key) return { ok: false, error: "Chưa dán khoá" };
+  if (!force && (s.kantoOn === false || jstHour() < 8 || jstHour() >= 20 || s.lastKantoDay === today())) return { ok: true, skipped: true };
+  if (s.kantoRunning && Date.now() - s.kantoRunning < 30 * 60e3) return { ok: false, error: "Đang gom ở lượt khác" };
+  await chrome.storage.local.set({ kantoRunning: Date.now(), kantoStatus: "Đang gom căn tốt Kanto từ ITANDI…" });
+  let added = 0, seen = 0, good = 0;
+  const errs = [];
+  try {
+    for (const [name, lat, lon] of KANTO_HUBS) {
+      if (added >= 120) break;
+      await chrome.storage.local.set({ kantoRunning: Date.now(), kantoStatus: `Đang gom quanh ${name}… (+${added} căn)` });
+      try {
+        const r = await itandiSearch({ lat, lon, km: 3, maxMan: 13 });
+        seen += r.items.length;
+        const picks = r.items.filter((it) => !it.meta.in_app && isGood(it.prop) && !OUT_KANTO.test(it.prop.address || "")).slice(0, 8);
+        good += picks.length;
+        if (picks.length) added += (await pushNewProps(picks, "itandibb", `căn tốt quanh ${name}`)).added;
+      } catch (e) {
+        errs.push(`${name}: ${e.message}`);
+        if (/đăng nhập/.test(e.message)) throw e;
+      }
+      await sleep(2500 + Math.random() * 2500); // chậm như người dùng
+    }
+    const msg = `Gom ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: xem ${seen} căn ở ${KANTO_HUBS.length} khu, ${good} căn tốt chưa có → +${added} căn vào app${errs.length ? ` · lỗi ${errs.length} khu` : ""}`;
+    await chrome.storage.local.set({ lastKantoDay: today(), kantoStatus: msg });
+    return { ok: true, added, msg };
+  } catch (e) {
+    const msg = "Gom căn Kanto lỗi: " + (e.message || e);
+    await chrome.storage.local.set({ kantoStatus: msg });
+    return { ok: false, error: msg };
+  } finally { await chrome.storage.local.set({ kantoRunning: 0 }); }
+}
+
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  const run = (p) => { p.then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; };
+  if (m?.type === "itandi-search") return run(itandiSearch(m.q || {}));
+  if (m?.type === "kanto-run-now") return run(runKantoDaily(true));
+  if (m?.type === "itandi-json-push") return run((async () => {
+    let j; try { j = JSON.parse(m.text); } catch { throw new Error("Không đọc được kết quả ITANDI"); }
+    return pushNewProps(itandiItems(j, { foreigner: !!m.foreigner, pet: !!m.pet }), "itandibb", "trang đang mở");
+  })());
+  if (m?.type === "save-items") return run(pushNewProps(m.items || [], m.site || "itandibb", m.from || "lưu từ app"));
+});

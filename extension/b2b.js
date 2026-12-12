@@ -489,6 +489,7 @@
   function setAutoStatus(msg) { const el = dock?.querySelector("#bds-auto-status"); if (el) el.textContent = msg; }
   async function autoPush() {
     if (pushing || batchRunning || !(isListPage() && !isDetailPage())) return;
+    if (isItandi() && lastPushSig === "api") return; // ITANDI đã đưa từ kết quả API
     const { autoPush: on = true } = await chrome.storage.local.get("autoPush").catch(() => ({}));
     if (!on) return;
     const cards = isAtbb() ? readAtbbListCards() : readItandiListCards();
@@ -511,7 +512,18 @@
   let lastSearch = null;
   window.addEventListener("message", (e) => {
     if (e.source !== window || e.data?.bdsHook !== "itandi-search") return;
+    if (!/rent_room_buildings\/search/.test(e.data.req?.url || "") || !e.data.raw) return; // chỉ lệnh tìm phòng chính
     lastSearch = { req: e.data.req, paths: e.data.paths, at: Date.now() };
+    // Tự đưa lên app từ chính kết quả API (giá, AD chính xác)
+    chrome.storage.local.get("autoPush").then(({ autoPush: on = true }) => {
+      if (!on) return;
+      lastPushSig = "api";
+      let opts = []; try { opts = (JSON.parse(e.data.req.body || "{}").filter?.["option_id:all_in"] || []).map(Number); } catch {}
+      setAutoStatus("Đang đưa căn có AD lên app…");
+      chrome.runtime.sendMessage({ type: "itandi-json-push", text: e.data.raw, foreigner: opts.includes(22045), pet: opts.includes(22010) })
+        .then((res) => setAutoStatus(res?.ok ? `✓ ${res.added} căn mới lên app${res.adFilled ? ` · điền AD ${res.adFilled} căn cũ` : ""} · ${res.dup} căn đã có · bỏ ${res.skipped} căn (không AD / > 13 man / ngoài Kanto)` : "✕ " + (res?.error || "lỗi")))
+        .catch(() => {});
+    }).catch(() => {});
   });
   async function saveWatchedSearch() {
     const ids = new Set(readItandiListCards().map((c) => +(c.url.match(/rent_rooms\/(\d+)/) || [])[1]).filter(Boolean));

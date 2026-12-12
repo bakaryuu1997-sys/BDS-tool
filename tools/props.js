@@ -2,6 +2,7 @@
 // ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
 import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv } from "./core.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost } from "./content.js";
+import { initLiveSearch } from "./livesearch.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 export { stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing };
 const KIND = { rent: "Thuê", leo: "Nhà Leo (có đồ)", buy: "Bán", stay: "Homestay" };
@@ -111,7 +112,10 @@ async function bulkWeb(publish) {
 
 const isB2bLoginUrl = (u) => /(itandibb\.com|itandi\.co\.jp|athome\.jp|reins\.or\.jp|reins\.jp|es-square\.net)/i.test(String(u || ""));
 // allArea / withNoAd: mặc định TẮT → chỉ hiện căn Kanto có AD. leoNoAd: lọc nhanh căn Leo chưa nhập AD.
-const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", sort: "best", feats: new Set(), allArea: false, withNoAd: false, leoNoAd: false };
+const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", sort: "best", feats: new Set(), allArea: false, withNoAd: false, leoNoAd: false, over13: false };
+// Long 13/12: căn quá 13 man/tháng (gồm phí) không cần → mặc định ẩn
+const MAX13 = 130000;
+const priceOk = (p) => PF2.over13 || p.kind === "buy" || !+p.rent || monthlyRent(p) <= MAX13;
 export const prefOf = (p) => (String(p.address || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/) || [])[1] || "";
 const cityOf = (p) => (String(p.address || "").match(/^(?:東京都|北海道|(?:大阪|京都)府|.{2,3}県)(.+?[市区町村])/) || [])[1] || "";
 
@@ -166,19 +170,20 @@ function renderFilters2(n, sc = {}) {
   const prefs = PF2.allArea ? [...KANTO, ...others] : KANTO;
   const cities = PF2.pref ? [...new Set(state.properties.filter((p) => areaOf(p) === PF2.pref).map(cityOf).filter(Boolean))] : [];
   const sel = (k, label, opts) => `<label class="pf-sel"><span>${label}</span><select data-pf="${k}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(PF2[k]) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
-  const active = PF2.pref || PF2.price || PF2.lay || PF2.walk || PF2.feats.size || PF2.leoNoAd || PF2.allArea || PF2.withNoAd;
+  const active = PF2.pref || PF2.price || PF2.lay || PF2.walk || PF2.feats.size || PF2.leoNoAd || PF2.allArea || PF2.withNoAd || PF2.over13;
   const scopeBtn = (k, t, extra, tip) => `<button type="button" data-pfscope="${k}" aria-pressed="${PF2[k]}" title="${esc(tip)}">${esc(t)}${extra ? ` <span class="muted">(+${extra})</span>` : ""}</button>`;
   box.innerHTML = `<div class="chips pf-scope" role="group" aria-label="Phạm vi danh sách">
-      <span class="muted">Đang hiện: <b>${PF2.allArea ? "mọi khu vực" : "Kanto (Tokyo · Saitama · Chiba · Kanagawa)"}</b> · <b>${PF2.withNoAd || PF2.leoNoAd ? "cả căn chưa có AD" : "chỉ căn có AD"}</b></span>
+      <span class="muted">Đang hiện: <b>${PF2.allArea ? "mọi khu vực" : "Kanto (Tokyo · Saitama · Chiba · Kanagawa)"}</b> · <b>${PF2.withNoAd || PF2.leoNoAd ? "cả căn chưa có AD" : "chỉ căn có AD"}</b> · <b>${PF2.over13 ? "mọi giá" : "≤ 13 man/tháng"}</b></span>
       ${scopeBtn("allArea", "Cả ngoài Kanto", PF2.allArea ? 0 : sc.outArea, "Mặc định tắt: chỉ hiện căn ở Tokyo, Saitama, Chiba, Kanagawa")}
       ${scopeBtn("withNoAd", "Cả căn chưa có AD", PF2.withNoAd ? 0 : sc.noAd, "Mặc định tắt: chỉ hiện căn có AD (広告料) > 0")}
+      ${scopeBtn("over13", "Cả căn > 13 man", PF2.over13 ? 0 : sc.over13, "Mặc định tắt: chỉ hiện căn ≤ 13 man/tháng (gồm phí quản lý)")}
     </div>
     ${!PF2.allArea && sc.unknown ? `<p class="muted pf-note">${sc.unknown} căn chưa rõ khu vực (không có địa chỉ, không đoán được từ ga/tên) đang bị ẩn — mở căn, nhập địa chỉ để hiện.</p>` : ""}
     ${sc.leoNoAd || PF2.leoNoAd ? `<p class="muted pf-note">${PF2.leoNoAd ? `Đang lọc <b>${sc.leoNoAd || 0} căn Leo chưa nhập AD</b> — mở từng căn, nhập AD để hiện trong danh sách. <button type="button" class="link-btn" data-pfleo>Thoát lọc</button>` : `${sc.leoNoAd} căn Leo chưa nhập AD — mở căn, nhập AD để hiện trong danh sách. <button type="button" class="link-btn" data-pfleo>Xem các căn này</button>`}</p>` : ""}
     <div class="pf-sels">
       ${sel("pref", "Khu vực", [["", PF2.allArea ? "Tất cả" : "Cả 4 tỉnh Kanto"], ...prefs.map((x) => [x, PREF_VI[x] ? `${PREF_VI[x]} (${x})` : x])])}
       ${cities.length > 1 ? sel("city", "Quận / TP", [["", "Tất cả"], ...cities.map((x) => [x, x])]) : ""}
-      ${sel("price", "Giá/tháng (gồm phí QL)", [["", "Mọi giá"], ...["5", "6", "7", "8", "10"].map((v) => [v, `Dưới ${v} man`]), ["10+", "Từ 10 man"]])}
+      ${sel("price", "Giá/tháng (gồm phí QL)", [["", "Mọi giá"], ...["5", "6", "7", "8", "9", "10", "11", "12", "13"].map((v) => [v, `Dưới ${v} man`]), ["10+", "Từ 10 man"]])}
       ${sel("lay", "Sơ đồ", [["", "Mọi sơ đồ"], ["1k", "1R · 1K"], ["1dk", "1DK · 1LDK"], ["2", "2K trở lên"]])}
       ${sel("walk", "Đi bộ tới ga", [["", "Không giới hạn"], ["5", "≤ 5 phút"], ["10", "≤ 10 phút"], ["15", "≤ 15 phút"]])}
       ${sel("sort", "Sắp xếp", Object.entries(SORTS).map(([k, [t]]) => [k, t]))}
@@ -194,13 +199,14 @@ function renderProps() {
   if (!PF2.allArea && PF2.pref && !KANTO.includes(PF2.pref)) { PF2.pref = ""; PF2.city = ""; }
   // base = qua mọi bộ lọc trừ phạm vi Kanto / AD → đếm số căn đang bị ẩn để hiện trên nút bật tắt
   const base = state.properties.filter((p) => (propFilter === "all" || p.available) && kindOk(p) && pass2(p) && (!q || hit(p)));
-  const list = base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p)).sort((SORTS[PF2.sort] || SORTS.new)[1]);
+  const list = base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p)).sort((SORTS[PF2.sort] || SORTS.new)[1]);
   const sc = {
     outArea: base.filter((p) => !isKanto(p) && adOk(p) && leoNoAdOk(p)).length,
     noAd: base.filter((p) => areaOk(p) && !hasAd(p) && p.kind !== "buy" && leoNoAdOk(p)).length,
     unknown: base.filter((p) => !areaOf(p) && adOk(p) && leoNoAdOk(p)).length,
     leoNoAd: state.properties.filter((p) => p.available && isLeo(p) && !hasAd(p) && areaOk(p)).length,
     fresh: state.properties.filter((p) => p.available && isFreshAuto(p)).length,
+    over13: base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && !priceOk(p)).length,
   };
   renderFilters2(list.length, sc);
   renderPicks();
@@ -983,6 +989,7 @@ export function renderCare() {
 
 /* ═════════ Khởi tạo ═════════ */
 export function initProps() {
+  initLiveSearch();
   sb.from("web_rules").select("*").maybeSingle().then(({ data }) => { if (data) state.webRules = data; }); // tiêu chí tự đăng web
   $("#add-prop").addEventListener("click", () => openProp(null));
   $("#prop-csv").addEventListener("click", () => {
@@ -1000,7 +1007,7 @@ export function initProps() {
     if (f) { const k = f.dataset.pft; PF2.feats.has(k) ? PF2.feats.delete(k) : PF2.feats.add(k); renderProps(); }
     else if (s) { const k = s.dataset.pfscope; PF2[k] = !PF2[k]; renderProps(); }
     else if (l) { PF2.leoNoAd = !PF2.leoNoAd; renderProps(); }
-    else if (r) { Object.assign(PF2, { pref: "", city: "", price: "", lay: "", walk: "", allArea: false, withNoAd: false, leoNoAd: false }); PF2.feats.clear(); renderProps(); }
+    else if (r) { Object.assign(PF2, { pref: "", city: "", price: "", lay: "", walk: "", allArea: false, withNoAd: false, leoNoAd: false, over13: false }); PF2.feats.clear(); renderProps(); }
   });
   $("#sel-toggle").addEventListener("click", () => { selMode = !selMode; if (!selMode) selected.clear(); renderProps(); });
   $("#sel-all").addEventListener("click", () => { shownIds.forEach((id) => selected.add(id)); renderProps(); });

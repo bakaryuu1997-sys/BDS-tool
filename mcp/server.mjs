@@ -337,7 +337,7 @@ server.registerTool("post_texts", {
   inputSchema: { property_id: z.string().optional(), free_text: z.string().optional(), idea: z.enum(POST_IDEAS.map((x) => x.id)).optional(), style: z.enum(GROUP_STYLES.map((g) => g.id)).optional(), link: z.string().optional().describe("Link kèm bài tự viết (mặc định baryuu.com)"), platforms: z.array(z.string()).optional(), channel_ids: z.array(z.string()).optional(),
     lang: z.enum(["en", "vi"]).optional().describe("Ngôn ngữ bài: en (mặc định) | vi") },
   annotations: { readOnlyHint: true },
-}, async ({ property_id, free_text, idea, style = "std", link, platforms, channel_ids = [], lang = "en" }) => {
+}, async ({ property_id, free_text, idea, style = "simple", link, platforms, channel_ids = [], lang = "en" }) => {
   const ideaOnly = !!idea && !free_text; // bài kiến thức có sẵn → mỗi nhóm dùng đúng bản ngôn ngữ
   if (ideaOnly) free_text = ideaText(idea, lang);
   if (!property_id && !free_text) throw new Error("Cần property_id, free_text hoặc idea.");

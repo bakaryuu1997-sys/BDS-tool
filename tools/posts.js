@@ -16,7 +16,7 @@ const leadsFrom = (code) => (state.clients || []).filter((c) => c.src === code).
 /* ═════════ Trạng thái ═════════ */
 let mode = "prop", propId = "", channels = [], logs = [], chFilter = "todo", chType = "all", chQuery = "", chCountry = "all", ideaId = "";
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* chế độ riêng tư */ } } };
-let gStyle = ls.get("bds-gstyle") || "std";
+let gStyle = ls.get("bds-gstyle") || "simple";
 // Ngôn ngữ bài đăng (11/12: tập trung khách nước ngoài → mặc định tiếng Anh cho mọi nền tảng + mọi nhóm, kể cả nhóm Việt)
 let postLang = ls.get("bds-post-lang") === "vi" ? "vi" : "en";
 // Ngôn ngữ ảnh thẻ trong tab Đăng (riêng với tab Nhà / Ảnh thẻ): mặc định tiếng Anh

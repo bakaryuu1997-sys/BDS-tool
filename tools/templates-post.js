@@ -1,12 +1,13 @@
 // Mẫu bài đăng nhóm (theo căn, nhiều kiểu) và thư viện bài chia sẻ kiến thức song ngữ (không gắn căn).
 // Dùng chung cho BDS Tools và BDS MCP. Nguyên tắc: không hứa "chắc chắn qua thẩm định", không "giá rẻ/格安",
 // luôn có liên hệ (dòng 取引態様/giấy phép theo SHOW_LEGAL ở content.js); giá là giá tham khảo, kiểm tra còn trống trước khi đăng.
-import { AGENT, WEB, LEGAL_SHORT, SHOW_LEGAL, MORE_VI, MORE_EN, man, initialCost, stationVi, highlights, areaOf, hookVi, suitsVi, hookEn, suitsEn, perksEn, highlightsEn, prefEn } from "./content.js";
+import { COMPANY, stationRoma, AGENT, WEB, LEGAL_SHORT, SHOW_LEGAL, MORE_VI, MORE_EN, man, initialCost, stationVi, highlights, areaOf, hookVi, suitsVi, hookEn, suitsEn, perksEn, highlightsEn, prefEn } from "./content.js";
 const LS = SHOW_LEGAL ? LEGAL_SHORT : "";
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const tidy = (s) => s.replace(/\n{3,}/g, "\n\n").trim();
 
 export const GROUP_STYLES = [
+  { id: "simple", name: "Đơn giản (icon)", desc: "Mỗi dòng 1 icon, ngắn, dễ đọc · cuối bài có tên công ty (Long chốt 13/12)" },
   { id: "std", name: "Chuẩn", desc: "Đầy đủ thông tin, hợp hầu hết nhóm nhà" },
   { id: "short", name: "Ngắn gọn", desc: "4–5 dòng, hợp nhóm đông bài" },
   { id: "hook", name: "Câu hỏi mở đầu", desc: "Mở bằng câu hỏi, mời bình luận → tăng tương tác" },
@@ -46,10 +47,61 @@ const contactEn = () => `📩 Message me directly (English · Tiếng Việt · 
 const SUPPORT_EN = "🤝 English support from viewing to key handover: application, screening (審査), guarantor company and contract.";
 
 /* Bài nhóm theo căn. lang: "vi" | "en"; variant: số thứ tự nhóm (đổi câu mở đầu để không trùng y hệt) */
-export function groupPost(p, style = "std", lang = "vi", variant = 0) {
+export function groupPost(p, style = "simple", lang = "vi", variant = 0) {
   const f = facts(p);
+  if (style === "simple") return tidy(simplePost(p, f, lang));
   return tidy(lang === "en" ? groupPostEn(p, f, style, variant) : groupPostVi(p, f, style, variant));
 }
+/* Kiểu "Đơn giản (icon)" — theo mẫu Long 13/12: tiêu đề in hoa, mỗi dòng 1 icon, không dài dòng, cuối có tên công ty.
+   Chỉ ghi điều có trong dữ liệu căn (không bịa free rent / bảo lãnh / vào ở ngay). */
+const yenVi = (n) => `${Math.round(+n || 0).toLocaleString("de-DE")} yên`;
+const manShort = (n) => String(Math.round((+n || 0) / 1000) / 10).replace(".", ",");
+function simplePost(p, f, lang) {
+  const src = [p.notes, p.source_text, p.highlights].filter(Boolean).join(" \u000a ");
+  const free = (src.match(/フリーレント\s*(\d)\s*(?:ヶ月|か月|ヵ月|カ月)/) || [])[1];
+  const guarantor = /保証会社/.test(src);
+  const now = /即入居|即入可|即時/.test(src);
+  const pref = prefEn(p), area = f.stShort || pref || "Tokyo";
+  const fee = (+p.kanri || 0) + (+p.monthly_extra || 0);
+  const shiki = +p.shiki || 0, rei = +p.rei || 0;
+  const mo = (m, en) => (en ? `${m} month${m > 1 ? "s" : ""}` : `${m} tháng`);
+  const hl = (lang === "en" ? f.hlEn : f.hl).slice(0, 2);
+  if (lang === "en") {
+    return [
+      `🏠 ${(p.layout || "ROOM").toUpperCase()} ONLY ${yenEn(p.rent)}/MONTH – ${(/^[A-Z]/.test(stationRoma(p)) ? stationRoma(p) : area).toUpperCase()}${pref && pref !== area ? `, ${pref.toUpperCase()}` : ""}`,
+      free ? `🎁 ${free} MONTH${free > 1 ? "S" : ""} FREE RENT` : "",
+      f.stShort ? `🚉 ${(() => { const r = stationRoma(p); return /^[A-Z]/.test(r) ? r.charAt(0) + r.slice(1).toLowerCase() : f.stShort; })()} Station – ${p.walk_min ? `${p.walk_min} min walk` : "nearby"}` : "",
+      `💴 Rent: ${yenEn(p.rent)}${fee ? ` + ${yenEn(fee)} fee` : ""}/month`,
+      `📐 ${p.layout || "Room"}${p.size_m2 ? ` – ${p.size_m2}m²` : ""}`,
+      p.zero_initial ? "🆓 No deposit, no key money" : `💰 Deposit ${shiki ? mo(shiki, 1) : "0"} · Key money ${rei ? mo(rei, 1) : "0"}`,
+      p.foreigner_ok ? "🌏 Foreigners welcome" : "",
+      guarantor ? "🛡️ No personal guarantor needed (guarantor company)" : "",
+      p.furnished ? "🛋️ Furnished" : "",
+      p.pet_ok ? "🐾 Pets OK" : "",
+      ...hl.map((h) => `✨ ${h}`),
+      now ? "🔑 Move in right away!" : "",
+      "💬 Message me now for details and help applying!",
+      `🏢 ${COMPANY.name_en}`,
+    ].filter(Boolean).join("\u000a");
+  }
+  return [
+    `🏠 PHÒNG ${(p.layout || "").toUpperCase()} CHỈ ${manShort(p.rent)} MAN – ${area.toUpperCase()}${pref && pref !== area ? `, ${pref.toUpperCase()}` : ""}`.replace(/\s+/g, " "),
+    free ? `🎁 FREE ${free} THÁNG` : "",
+    f.stShort ? `🚉 Ga ${f.stShort} – ${p.walk_min ? `đi bộ ${p.walk_min} phút` : "gần ga"}` : "",
+    `💴 Tiền nhà: ${yenVi(p.rent)}${fee ? ` + phí ${yenVi(fee)}` : ""}/tháng`,
+    `📐 Phòng ${p.layout || ""}${p.size_m2 ? ` – ${String(p.size_m2).replace(".", ",")}m²` : ""}`.replace(/\s+–/, " –"),
+    p.zero_initial ? "🆓 Không cọc, không lễ" : `💰 Cọc ${shiki ? mo(shiki) : "0"} · Lễ ${rei ? mo(rei) : "0"}`,
+    p.foreigner_ok ? "🌏 Nhận người nước ngoài" : "",
+    guarantor ? "🛡️ Không cần người bảo lãnh cá nhân" : "",
+    p.furnished ? "🛋️ Có sẵn đồ" : "",
+    p.pet_ok ? "🐾 Nuôi thú cưng được" : "",
+    ...hl.map((h) => `✨ ${h}`),
+    now ? "🔑 Có thể vào ở ngay!" : "",
+    "💬 Inbox ngay để được tư vấn và hỗ trợ đăng ký nhà nhé!",
+    `🏢 ${COMPANY.name}`,
+  ].filter(Boolean).join("\u000a");
+}
+
 function groupPostVi(p, f, style, variant) {
   const bullets = [`💴 ${f.buy ? "Giá" : "Tiền nhà"}: ${f.price}${f.kanri}`, !f.buy ? `💰 Chi phí vào nhà chỉ khoảng ${man(f.ic.total)}` : "", f.size ? `🏠 ${f.lay} · ${f.size}${p.built_year ? ` · xây năm ${p.built_year}` : ""}` : "", f.perks.length ? `✅ ${cap(f.perks.join(" · "))}` : "", ...f.hl.map((h) => `✨ ${h}`)].filter(Boolean);
   const suits = `🎯 Hợp với: ${suitsVi(p)}`;

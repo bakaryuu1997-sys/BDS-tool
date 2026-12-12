@@ -16180,6 +16180,7 @@ var LS = SHOW_LEGAL ? LEGAL_SHORT : "";
 var cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 var tidy = (s) => s.replace(/\n{3,}/g, "\n\n").trim();
 var GROUP_STYLES = [
+  { id: "simple", name: "\u0110\u01A1n gi\u1EA3n (icon)", desc: "M\u1ED7i d\xF2ng 1 icon, ng\u1EAFn, d\u1EC5 \u0111\u1ECDc \xB7 cu\u1ED1i b\xE0i c\xF3 t\xEAn c\xF4ng ty (Long ch\u1ED1t 13/12)" },
   { id: "std", name: "Chu\u1EA9n", desc: "\u0110\u1EA7y \u0111\u1EE7 th\xF4ng tin, h\u1EE3p h\u1EA7u h\u1EBFt nh\xF3m nh\xE0" },
   { id: "short", name: "Ng\u1EAFn g\u1ECDn", desc: "4\u20135 d\xF2ng, h\u1EE3p nh\xF3m \u0111\xF4ng b\xE0i" },
   { id: "hook", name: "C\xE2u h\u1ECFi m\u1EDF \u0111\u1EA7u", desc: "M\u1EDF b\u1EB1ng c\xE2u h\u1ECFi, m\u1EDDi b\xECnh lu\u1EADn \u2192 t\u0103ng t\u01B0\u01A1ng t\xE1c" },
@@ -16223,9 +16224,60 @@ var contactEn = () => `\u{1F4E9} Message me directly (English \xB7 Ti\u1EBFng Vi
 \u{1F310} ${WEB}/en/
 ${MORE_EN}`;
 var SUPPORT_EN2 = "\u{1F91D} English support from viewing to key handover: application, screening (\u5BE9\u67FB), guarantor company and contract.";
-function groupPost(p, style = "std", lang = "vi", variant = 0) {
+function groupPost(p, style = "simple", lang = "vi", variant = 0) {
   const f = facts(p);
+  if (style === "simple") return tidy(simplePost(p, f, lang));
   return tidy(lang === "en" ? groupPostEn(p, f, style, variant) : groupPostVi(p, f, style, variant));
+}
+var yenVi = (n) => `${Math.round(+n || 0).toLocaleString("de-DE")} y\xEAn`;
+var manShort = (n) => String(Math.round((+n || 0) / 1e3) / 10).replace(".", ",");
+function simplePost(p, f, lang) {
+  const src = [p.notes, p.source_text, p.highlights].filter(Boolean).join(" \n ");
+  const free = (src.match(/フリーレント\s*(\d)\s*(?:ヶ月|か月|ヵ月|カ月)/) || [])[1];
+  const guarantor = /保証会社/.test(src);
+  const now = /即入居|即入可|即時/.test(src);
+  const pref = prefEn(p), area = f.stShort || pref || "Tokyo";
+  const fee = (+p.kanri || 0) + (+p.monthly_extra || 0);
+  const shiki = +p.shiki || 0, rei = +p.rei || 0;
+  const mo = (m, en) => en ? `${m} month${m > 1 ? "s" : ""}` : `${m} th\xE1ng`;
+  const hl = (lang === "en" ? f.hlEn : f.hl).slice(0, 2);
+  if (lang === "en") {
+    return [
+      `\u{1F3E0} ${(p.layout || "ROOM").toUpperCase()} ONLY ${yenEn2(p.rent)}/MONTH \u2013 ${(/^[A-Z]/.test(stationRoma(p)) ? stationRoma(p) : area).toUpperCase()}${pref && pref !== area ? `, ${pref.toUpperCase()}` : ""}`,
+      free ? `\u{1F381} ${free} MONTH${free > 1 ? "S" : ""} FREE RENT` : "",
+      f.stShort ? `\u{1F689} ${(() => {
+        const r = stationRoma(p);
+        return /^[A-Z]/.test(r) ? r.charAt(0) + r.slice(1).toLowerCase() : f.stShort;
+      })()} Station \u2013 ${p.walk_min ? `${p.walk_min} min walk` : "nearby"}` : "",
+      `\u{1F4B4} Rent: ${yenEn2(p.rent)}${fee ? ` + ${yenEn2(fee)} fee` : ""}/month`,
+      `\u{1F4D0} ${p.layout || "Room"}${p.size_m2 ? ` \u2013 ${p.size_m2}m\xB2` : ""}`,
+      p.zero_initial ? "\u{1F193} No deposit, no key money" : `\u{1F4B0} Deposit ${shiki ? mo(shiki, 1) : "0"} \xB7 Key money ${rei ? mo(rei, 1) : "0"}`,
+      p.foreigner_ok ? "\u{1F30F} Foreigners welcome" : "",
+      guarantor ? "\u{1F6E1}\uFE0F No personal guarantor needed (guarantor company)" : "",
+      p.furnished ? "\u{1F6CB}\uFE0F Furnished" : "",
+      p.pet_ok ? "\u{1F43E} Pets OK" : "",
+      ...hl.map((h) => `\u2728 ${h}`),
+      now ? "\u{1F511} Move in right away!" : "",
+      "\u{1F4AC} Message me now for details and help applying!",
+      `\u{1F3E2} ${COMPANY.name_en}`
+    ].filter(Boolean).join("\n");
+  }
+  return [
+    `\u{1F3E0} PH\xD2NG ${(p.layout || "").toUpperCase()} CH\u1EC8 ${manShort(p.rent)} MAN \u2013 ${area.toUpperCase()}${pref && pref !== area ? `, ${pref.toUpperCase()}` : ""}`.replace(/\s+/g, " "),
+    free ? `\u{1F381} FREE ${free} TH\xC1NG` : "",
+    f.stShort ? `\u{1F689} Ga ${f.stShort} \u2013 ${p.walk_min ? `\u0111i b\u1ED9 ${p.walk_min} ph\xFAt` : "g\u1EA7n ga"}` : "",
+    `\u{1F4B4} Ti\u1EC1n nh\xE0: ${yenVi(p.rent)}${fee ? ` + ph\xED ${yenVi(fee)}` : ""}/th\xE1ng`,
+    `\u{1F4D0} Ph\xF2ng ${p.layout || ""}${p.size_m2 ? ` \u2013 ${String(p.size_m2).replace(".", ",")}m\xB2` : ""}`.replace(/\s+–/, " \u2013"),
+    p.zero_initial ? "\u{1F193} Kh\xF4ng c\u1ECDc, kh\xF4ng l\u1EC5" : `\u{1F4B0} C\u1ECDc ${shiki ? mo(shiki) : "0"} \xB7 L\u1EC5 ${rei ? mo(rei) : "0"}`,
+    p.foreigner_ok ? "\u{1F30F} Nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i" : "",
+    guarantor ? "\u{1F6E1}\uFE0F Kh\xF4ng c\u1EA7n ng\u01B0\u1EDDi b\u1EA3o l\xE3nh c\xE1 nh\xE2n" : "",
+    p.furnished ? "\u{1F6CB}\uFE0F C\xF3 s\u1EB5n \u0111\u1ED3" : "",
+    p.pet_ok ? "\u{1F43E} Nu\xF4i th\xFA c\u01B0ng \u0111\u01B0\u1EE3c" : "",
+    ...hl.map((h) => `\u2728 ${h}`),
+    now ? "\u{1F511} C\xF3 th\u1EC3 v\xE0o \u1EDF ngay!" : "",
+    "\u{1F4AC} Inbox ngay \u0111\u1EC3 \u0111\u01B0\u1EE3c t\u01B0 v\u1EA5n v\xE0 h\u1ED7 tr\u1EE3 \u0111\u0103ng k\xFD nh\xE0 nh\xE9!",
+    `\u{1F3E2} ${COMPANY.name}`
+  ].filter(Boolean).join("\n");
 }
 function groupPostVi(p, f, style, variant) {
   const bullets = [`\u{1F4B4} ${f.buy ? "Gi\xE1" : "Ti\u1EC1n nh\xE0"}: ${f.price}${f.kanri}`, !f.buy ? `\u{1F4B0} Chi ph\xED v\xE0o nh\xE0 ch\u1EC9 kho\u1EA3ng ${man(f.ic.total)}` : "", f.size ? `\u{1F3E0} ${f.lay} \xB7 ${f.size}${p.built_year ? ` \xB7 x\xE2y n\u0103m ${p.built_year}` : ""}` : "", f.perks.length ? `\u2705 ${cap(f.perks.join(" \xB7 "))}` : "", ...f.hl.map((h) => `\u2728 ${h}`)].filter(Boolean);
@@ -18223,7 +18275,7 @@ server.registerTool("post_texts", {
     lang: external_exports.enum(["en", "vi"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i: en (m\u1EB7c \u0111\u1ECBnh) | vi")
   },
   annotations: { readOnlyHint: true }
-}, async ({ property_id, free_text, idea, style = "std", link, platforms, channel_ids = [], lang = "en" }) => {
+}, async ({ property_id, free_text, idea, style = "simple", link, platforms, channel_ids = [], lang = "en" }) => {
   const ideaOnly = !!idea && !free_text;
   if (ideaOnly) free_text = ideaText(idea, lang);
   if (!property_id && !free_text) throw new Error("C\u1EA7n property_id, free_text ho\u1EB7c idea.");

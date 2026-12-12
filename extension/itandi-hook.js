@@ -32,7 +32,10 @@
     let json; try { json = JSON.parse(text); } catch { return; }
     const paths = numericPaths(json);
     if (!Object.keys(paths).length) return;
-    window.postMessage({ bdsHook: "itandi-search", req: { ...req, url: new URL(req.url, location.href).href }, paths }, location.origin);
+    const full = new URL(req.url, location.href).href;
+    // Kết quả tìm phòng: gửi kèm nguyên văn để tiện ích đọc giá / AD chính xác (không phải đọc chữ trên trang)
+    const raw = /rent_room_buildings\/search/.test(full) && json?.buildings ? text.slice(0, 3e6) : null;
+    window.postMessage({ bdsHook: "itandi-search", req: { ...req, url: full }, paths, raw }, location.origin);
   }
   const hdrObj = (h) => {
     const o = {};

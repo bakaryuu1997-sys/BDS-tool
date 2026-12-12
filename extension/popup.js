@@ -114,7 +114,9 @@ $("#grp-q").addEventListener("input", () => { if (groups) renderGroups(); });
 
 /* ─── 1.8: Căn mới tự lên app · tìm kiếm ITANDI 📌 · AD Leo · nút 🌏 ─── */
 async function renderAuto() {
-  const s = await chrome.storage.local.get(["autoPush", "watchOn", "watches", "watchStatus", "newPropDay", "newPropToday", "newPropLast", "leoAd", "fbBubble"]);
+  const s = await chrome.storage.local.get(["autoPush", "watchOn", "watches", "watchStatus", "newPropDay", "newPropToday", "newPropLast", "leoAd", "fbBubble", "kantoOn", "kantoStatus"]);
+  $("#kanto-on").checked = s.kantoOn !== false;
+  if (s.kantoStatus) $("#kanto-status").textContent = s.kantoStatus;
   $("#auto-push").checked = s.autoPush !== false;
   $("#watch-on").checked = s.watchOn !== false;
   $("#fb-bubble").checked = s.fbBubble !== false;
@@ -144,3 +146,9 @@ $("#leo-fill").addEventListener("click", async () => {
 });
 chrome.storage.onChanged.addListener(renderAuto);
 renderAuto();
+$("#kanto-on").addEventListener("change", (e) => chrome.storage.local.set({ kantoOn: e.target.checked }));
+$("#kanto-now").addEventListener("click", async () => {
+  $("#kanto-status").textContent = "Đang gom… (tab ITANDI chạy nền, 2–3 phút)";
+  const r = await chrome.runtime.sendMessage({ type: "kanto-run-now" }).catch(() => null);
+  $("#kanto-status").textContent = r?.msg || r?.error || "Không chạy được.";
+});

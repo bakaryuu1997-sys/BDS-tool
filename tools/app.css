@@ -747,3 +747,20 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .cb-warn { color: oklch(55% 0.15 40); font-size: var(--t-xs); }
 
 #ch-country button .nj { margin-left: 6px; font-size: 0.78em; font-weight: 500; opacity: .7; }
+
+/* 1.9 Tìm quanh ga (ITANDI trực tiếp) */
+.live-box { margin: var(--s-3, 12px) 0; }
+.live-box > summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+.live-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 12px; margin-top: 10px; }
+.live-form .live-q { grid-column: 1 / -1; }
+.live-form input[type=search] { width: 100%; }
+.live-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 10px 0 4px; }
+.live-flags label { display: inline-flex; align-items: center; gap: 5px; font-size: .92em; }
+.live-flags input[type=checkbox] { width: 1.05rem; height: 1.05rem; min-height: 0; margin: 0; accent-color: var(--c-gold, #c9a96e); }
+.live-flags .btn { margin-left: auto; }
+.live-flags #lv-kanto { margin-left: 0; }
+.live-list { margin-top: 8px; }
+.live-card .live-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--s-3, 12px); padding: var(--s-3, 12px); align-items: start; }
+.live-card img { width: 6.5rem; aspect-ratio: 1; object-fit: contain; background: #fff; border-radius: var(--r, 6px); }
+.live-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+@media (max-width: 520px) { .live-card .live-row { grid-template-columns: 4.5rem minmax(0, 1fr); } .live-card img { width: 4.5rem; } }
