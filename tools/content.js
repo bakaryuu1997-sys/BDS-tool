@@ -3,7 +3,7 @@
 
 /* ─── Thông tin cố định ─── */
 // Thông tin bắt buộc khi quảng cáo (宅建業法 / 表示規約)
-// Công ty mới từ 11/12/2026: 株式会社STハウジング. CHƯA có số giấy phép 宅建業 (免許番号) → hỏi Long rồi điền vào COMPANY.license.
+// Công ty mới từ 11/12/2026: 株式会社STハウジング. Long chốt 13/12: không ghi 免許番号.
 export const COMPANY = { name: "株式会社STハウジング", name_en: "ST Housing Co., Ltd.", zip: "〒169-0075", address: "東京都新宿区高田馬場1-17-18 ST高田馬場ビル7F", address_en: "ST Takadanobaba Bldg. 7F, 1-17-18 Takadanobaba, Shinjuku-ku, Tokyo 169-0075", tel: "03-5286-6606", license: "" };
 export const LEGAL = `取引態様：仲介 ｜ ${COMPANY.name}${COMPANY.license ? " " + COMPANY.license : ""} ｜ ${COMPANY.address} ｜ TEL ${COMPANY.tel}`;
 export const LEGAL_SHORT = `仲介:STハウジング${COMPANY.license ? " " + COMPANY.license : ""}`;

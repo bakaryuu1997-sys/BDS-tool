@@ -61,6 +61,30 @@
     </div>
   </details>
 
+  <details id="sec-auto" open>
+    <summary>🆕 Căn mới tự lên app <span class="muted" style="font-weight:500">hôm nay <b id="np-today" style="color:#d9b977">0</b></span></summary>
+    <div class="in">
+      <p class="muted">Không cần AI, không đăng bài. Căn có AD ở Kanto (không ghi 外国人不可) tự vào tab Nhà, chip "🆕 Mới hôm nay". Gọi 管理会社 xác nhận trước khi đăng.</p>
+      <div class="row"><label><input type="checkbox" id="auto-push"> Khi mở trang kết quả ATBB / ITANDI</label></div>
+      <p class="muted" id="np-last"></p>
+      <div class="box">
+        <div class="row"><b>Tìm kiếm ITANDI tự quét mỗi sáng</b><button class="ghost sm" id="watch-now" type="button">Quét ngay</button></div>
+        <div class="row"><label><input type="checkbox" id="watch-on"> Tự quét lúc 8:00–20:00 (1 lần/ngày)</label></div>
+        <ul id="watch-list" class="muted"></ul>
+        <p class="muted">Thêm: trên ITANDI BB tìm như bình thường (Kanto, 広告費あり, 外国籍可…) → thanh ⚡ → "📌 Tự quét tìm kiếm này mỗi sáng".</p>
+        <p class="muted" id="watch-status"></p>
+      </div>
+      <div class="box">
+        <b>AD mặc định căn Leo</b>
+        <div class="row" style="justify-content:flex-start">
+          <select id="leo-ad"><option value="">— chọn —</option><option value="1">100% (1 tháng)</option><option value="1.5">150%</option><option value="2">200% (2 tháng)</option><option value="2.5">250%</option><option value="3">300% (3 tháng)</option></select>
+          <button class="ghost sm" id="leo-fill" type="button">Điền cho căn Leo chưa có AD</button>
+        </div>
+        <p class="muted" id="leo-status">Chỉ điền cho căn Leo đang trống chưa có AD. Mức AD do Long chọn theo thông báo của Leopalace.</p>
+      </div>
+    </div>
+  </details>
+
   <details id="sec-groups">
     <summary>🌏 Nhóm Facebook theo nước</summary>
     <div class="in">
@@ -72,6 +96,7 @@
       </div>
       <input type="search" id="grp-q" placeholder="Lọc theo tên nhóm…">
       <ul id="grp-list"><li class="muted">Mở mục này để tải danh sách nhóm…</li></ul>
+      <div class="row"><label><input type="checkbox" id="fb-bubble"> Hiện nút 🌏 nổi trên Facebook (kéo thả được)</label></div>
       <p class="muted" id="grp-status-line"></p>
     </div>
   </details>

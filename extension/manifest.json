@@ -1,9 +1,16 @@
 {
   "manifest_version": 3,
   "name": "BDS Tìm khách (Facebook)",
-  "version": "1.7.4",
-  "description": "Tự đọc nhóm Facebook theo lịch; quét hàng loạt hoặc thêm từng căn ITANDI / ATBB vào BDS Tools + chấm điểm MCP. Chỉ đọc, không nhắn tin.",
-  "permissions": ["storage", "alarms", "notifications", "scripting", "tabs", "downloads"],
+  "version": "1.8.0",
+  "description": "Tự đưa căn mới có AD từ ITANDI / ATBB lên BDS Tools (không cần AI), thanh ⚡ kéo thả, nút 🌏 nhóm Facebook theo nước; tự đọc nhóm Facebook. Chỉ đọc, không nhắn tin, không đăng bài.",
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications",
+    "scripting",
+    "tabs",
+    "downloads"
+  ],
   "host_permissions": [
     "https://www.facebook.com/*",
     "https://web.facebook.com/*",
@@ -13,12 +20,63 @@
     "https://tuonjcaakedziblemgas.supabase.co/*",
     "https://app.baryuu.com/*"
   ],
-  "background": { "service_worker": "background.js" },
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
-    { "matches": ["https://www.facebook.com/*", "https://web.facebook.com/*"], "js": ["content.js"], "run_at": "document_idle" },
-    { "matches": ["https://itandibb.com/*", "https://atbb-r.athome.jp/*", "https://atbb.athome.jp/*"], "js": ["b2b.js"], "run_at": "document_idle" },
-    { "matches": ["https://app.baryuu.com/*", "http://localhost:5531/*"], "js": ["bridge.js"], "run_at": "document_idle" }
+    {
+      "matches": [
+        "https://www.facebook.com/*",
+        "https://web.facebook.com/*"
+      ],
+      "js": [
+        "float.js",
+        "content.js",
+        "fbgroups.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://itandibb.com/*"
+      ],
+      "js": [
+        "itandi-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://itandibb.com/*",
+        "https://atbb-r.athome.jp/*",
+        "https://atbb.athome.jp/*"
+      ],
+      "js": [
+        "float.js",
+        "b2b.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://app.baryuu.com/*",
+        "http://localhost:5531/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_idle"
+    }
   ],
-  "action": { "default_popup": "popup.html", "default_title": "BDS Tìm khách", "default_icon": { "128": "icon.png" } },
-  "icons": { "128": "icon.png" }
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "BDS Tìm khách",
+    "default_icon": {
+      "128": "icon.png"
+    }
+  },
+  "icons": {
+    "128": "icon.png"
+  }
 }

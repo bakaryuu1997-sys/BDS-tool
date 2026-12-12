@@ -111,3 +111,36 @@ function renderGroups() {
 }
 document.querySelectorAll("#grp-status [data-gs]").forEach((b) => b.addEventListener("click", () => { gStatus = b.dataset.gs; if (groups) renderGroups(); }));
 $("#grp-q").addEventListener("input", () => { if (groups) renderGroups(); });
+
+/* ─── 1.8: Căn mới tự lên app · tìm kiếm ITANDI 📌 · AD Leo · nút 🌏 ─── */
+async function renderAuto() {
+  const s = await chrome.storage.local.get(["autoPush", "watchOn", "watches", "watchStatus", "newPropDay", "newPropToday", "newPropLast", "leoAd", "fbBubble"]);
+  $("#auto-push").checked = s.autoPush !== false;
+  $("#watch-on").checked = s.watchOn !== false;
+  $("#fb-bubble").checked = s.fbBubble !== false;
+  $("#np-today").textContent = s.newPropDay === today() ? s.newPropToday || 0 : 0;
+  $("#np-last").textContent = s.newPropLast ? "Gần nhất " + s.newPropLast : "";
+  if (s.watchStatus) $("#watch-status").textContent = s.watchStatus;
+  if (s.leoAd && !$("#leo-ad").value) $("#leo-ad").value = String(s.leoAd);
+  const ws = s.watches || [];
+  $("#watch-list").innerHTML = ws.length ? ws.map((w) => `<li>${esc(w.name)} <button type="button" class="ghost sm" data-wdel="${esc(w.id)}">Xoá</button></li>`).join("") : "<li>Chưa có tìm kiếm nào.</li>";
+  document.querySelectorAll("[data-wdel]").forEach((b) => b.addEventListener("click", async () => { if (confirm("Xoá tìm kiếm này khỏi lịch tự quét?")) await chrome.runtime.sendMessage({ type: "watch-remove", id: b.dataset.wdel }); }));
+}
+$("#auto-push").addEventListener("change", (e) => chrome.storage.local.set({ autoPush: e.target.checked }));
+$("#watch-on").addEventListener("change", (e) => chrome.storage.local.set({ watchOn: e.target.checked }));
+$("#fb-bubble").addEventListener("change", (e) => chrome.storage.local.set({ fbBubble: e.target.checked }));
+$("#watch-now").addEventListener("click", async () => {
+  $("#watch-status").textContent = "Đang quét… (mở tab nền ITANDI, xong tự đóng)";
+  const r = await chrome.runtime.sendMessage({ type: "watch-run-now" }).catch(() => null);
+  $("#watch-status").textContent = r?.msg || r?.error || "Không chạy được.";
+});
+$("#leo-fill").addEventListener("click", async () => {
+  const v = $("#leo-ad").value;
+  if (!v) { $("#leo-status").textContent = "Chọn mức AD trước."; return; }
+  if (!confirm(`Điền AD ${Math.round(v * 100)}% cho mọi căn Leo đang trống chưa có AD?`)) return;
+  $("#leo-status").textContent = "Đang điền…";
+  const r = await chrome.runtime.sendMessage({ type: "leo-ad-fill", months: +v }).catch((e) => ({ ok: false, error: e.message }));
+  $("#leo-status").textContent = r?.ok ? `✓ Đã điền AD ${Math.round(v * 100)}% cho ${r.n} căn Leo.` : "✕ " + (r?.error || "lỗi");
+});
+chrome.storage.onChanged.addListener(renderAuto);
+renderAuto();

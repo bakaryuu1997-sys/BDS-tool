@@ -106,7 +106,7 @@ async function notify(leads, tabs) {
 chrome.notifications.onClicked.addListener(async (id) => {
   chrome.notifications.clear(id);
   if (id.startsWith("bds-batch-")) return;
-  const url = id.startsWith("bds-watch-") ? "https://app.baryuu.com/?go=props" : id.startsWith("groups-") ? "https://app.baryuu.com/?go=groups" : APP_LEADS;
+  const url = id.startsWith("bds-watch-") || id.startsWith("bds-new-") ? "https://app.baryuu.com/?go=props" : id.startsWith("groups-") ? "https://app.baryuu.com/?go=groups" : APP_LEADS;
   const [tab] = await chrome.tabs.query({ url: "https://app.baryuu.com/*" });
   if (tab) { await chrome.tabs.update(tab.id, { active: true, url }); chrome.windows.update(tab.windowId, { focused: true }); }
   else chrome.tabs.create({ url });
@@ -215,6 +215,20 @@ async function groupState() {
 }
 const tellApp = (data) => chrome.tabs.query({ url: "https://app.baryuu.com/*" })
   .then((ts) => ts.forEach((t) => chrome.tabs.sendMessage(t.id, { type: "groups-check", ...data }).catch(() => {}))).catch(() => {});
+// 1.8: tên nhóm trong BDS Tools luôn đúng như trên Facebook (lấy từ trang "Nhóm của bạn", khớp theo mã nhóm trong link)
+async function syncGroupNames(joined) {
+  const map = new Map(joined.map((g) => [String(g.slug).toLowerCase(), g.name]));
+  const j = await aiCall({ op: "select", table: "channels", select: "id,name,url", filters: [{ col: "kind", op: "eq", value: "fb_group" }], limit: 1000 });
+  let n = 0;
+  for (const c of j.rows || []) {
+    const slug = (String(c.url || "").match(/\/groups\/([A-Za-z0-9._-]+)/) || [])[1]?.toLowerCase();
+    const fb = slug && map.get(slug);
+    if (fb && fb.trim() && fb.trim() !== String(c.name || "").trim()) {
+      await aiCall({ op: "update", table: "channels", filters: [{ col: "id", op: "eq", value: c.id }], values: { name: fb.trim() } }).then(() => n++).catch(() => {});
+    }
+  }
+  return n;
+}
 async function checkGroups() {
   const s = await chrome.storage.local.get(["key", "checking"]);
   if (!s.key) { tellApp({ phase: "error", error: "Tiện ích chưa có khoá: mở ô tiện ích, dán khoá từ Kết nối AI." }); return; }
@@ -228,6 +242,7 @@ async function checkGroups() {
     await chrome.storage.local.set({ fbWho: who, fbWhoAt: Date.now() });
     tellApp({ phase: "who", who });
     const m = await call({ op: "groups_match", who, joined: r.groups });
+    const renamed = await syncGroupNames(r.groups).catch(() => 0);
     const res = { who, facebook: r.groups.length, facebook_total: r.total || null, matched: m.matched, fixed_in: m.fixed_in || [], not_joined: [], pending: [], unknown: [], extra: m.extra || [] };
     const updates = [], list = (m.check || []).filter((g) => /^https:\/\/(www|web)\.facebook\.com\/groups\/[A-Za-z0-9._-]+/.test(g.url || ""));
     for (const [i, g] of list.entries()) {
@@ -238,7 +253,7 @@ async function checkGroups() {
       await sleep(3000 + Math.random() * 3000); // chậm như người thật
     }
     await call({ op: "groups_set", who, updates, summary: res });
-    const msg = `Kiểm tra xong (${WHO_NAME[who]}): Facebook ${res.facebook} nhóm · ${res.fixed_in.length} nhóm sửa thành "Đã vào" · ${res.not_joined.length} nhóm chưa vào thật${res.pending.length ? ` · ${res.pending.length} chờ duyệt` : ""}`;
+    const msg = `Kiểm tra xong (${WHO_NAME[who]}): Facebook ${res.facebook} nhóm${renamed ? ` · sửa ${renamed} tên nhóm cho đúng Facebook` : ""} · ${res.fixed_in.length} nhóm sửa thành "Đã vào" · ${res.not_joined.length} nhóm chưa vào thật${res.pending.length ? ` · ${res.pending.length} chờ duyệt` : ""}`;
     await chrome.storage.local.set({ checkStatus: msg });
     chrome.notifications.create("groups-" + Date.now(), { type: "basic", iconUrl: "icon.png", title: "🔎 Đã kiểm tra nhóm Facebook", message: msg + (res.not_joined.length ? "\nChưa vào: " + res.not_joined.slice(0, 4).join(", ") : ""), contextMessage: "Bấm để mở BDS Tools" });
     tellApp({ phase: "done", ...res });
@@ -260,9 +275,9 @@ chrome.alarms.onAlarm.addListener((a) => {
 // Mới cài / cập nhật: chạy ngay trên các tab Facebook / B2B đang mở (không cần tải lại trang)
 chrome.runtime.onInstalled.addListener(async () => {
   for (const tab of await chrome.tabs.query({ url: ["https://www.facebook.com/*", "https://web.facebook.com/*"] }))
-    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }).catch(() => {});
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["float.js", "content.js", "fbgroups.js"] }).catch(() => {});
   for (const tab of await chrome.tabs.query({ url: ["https://itandibb.com/*", "https://atbb-r.athome.jp/*", "https://atbb.athome.jp/*"] }))
-    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["b2b.js"] }).catch(() => {});
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["float.js", "b2b.js"] }).catch(() => {});
   for (const tab of await chrome.tabs.query({ url: ["https://app.baryuu.com/*", "http://localhost:5531/*"] }))
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["bridge.js"] }).catch(() => {});
 });
@@ -485,3 +500,174 @@ async function runItandiWatch(force = false) {
     await chrome.storage.local.set({ itandiWatching: 0 });
   }
 }
+
+/* ─── 7. (1.8) Căn mới tự lên app — không cần AI, không đăng bài ───
+   a) b2b.js đọc thẻ trang danh sách ATBB / ITANDI đang mở → "b2b-push-new".
+   b) Tìm kiếm ITANDI đã 📌: mỗi sáng (từ 8:00, 1 lần/ngày) tự gọi lại lệnh tìm bằng phiên ITANDI của Long,
+      mở chi tiết các phòng chưa có trong app, giữ căn có AD + Kanto + không 外国人不可, lưu vào app (chưa xác nhận).
+   Căn mới ghi chú "🆕 Tự quét dd/mm" → tab Nhà của app có chip "🆕 Mới hôm nay". Căn đã có mà thiếu AD → tự điền AD. */
+const OUT_KANTO = /^(?!東京都|神奈川県|埼玉県|千葉県)(北海道|(?:大阪|京都)府|.{2,3}県)/;
+let propCache = null, propCacheAt = 0;
+async function existingProps(force = false) {
+  if (!force && propCache && Date.now() - propCacheAt < 120e3) return propCache;
+  const j = await aiCall({ op: "select", table: "properties", select: "id,source_url,source_title,title,ad_months,rent,kind,furnished,available", limit: 2000 });
+  propCache = j.rows || []; propCacheAt = Date.now();
+  return propCache;
+}
+const itandiIdOf = (u) => (String(u || "").match(/itandibb\.com\/rent_rooms\/(\d+)/) || [])[1] || "";
+const squash = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+function findExisting(list, prop, meta = {}) {
+  const id = itandiIdOf(prop.source_url);
+  if (id) return list.find((p) => itandiIdOf(p.source_url) === id);
+  const st = squash(prop.source_title), b = squash(meta.building), r = squash(meta.room);
+  return list.find((p) => (st && squash(p.source_title) === st) || (b && squash(p.title).includes(b) && (!r || squash(p.title).includes(r))));
+}
+const adOf = (prop, meta = {}) => (+prop.ad_months > 0 ? +prop.ad_months : meta.ad_yen > 0 && prop.rent ? Math.round((meta.ad_yen / prop.rent) * 100) / 100 : 0);
+const keepNew = (prop, meta) => adOf(prop, meta) > 0 && prop.foreigner_ok !== false && !OUT_KANTO.test(prop.address || "");
+const ddmm = () => today().slice(8, 10) + "/" + today().slice(5, 7);
+
+async function pushNewProps(items, site, from = "trang") {
+  const list = await existingProps(true);
+  let added = 0, dup = 0, adFilled = 0, skipped = 0;
+  for (const { prop, meta = {} } of items.slice(0, 60)) {
+    if (!prop || !keepNew(prop, meta)) { skipped++; continue; }
+    const ad = adOf(prop, meta);
+    const old = findExisting(list, prop, meta);
+    if (old) {
+      dup++;
+      if (!(+old.ad_months > 0)) {
+        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: old.id }], values: { ad_months: ad } }).then(() => { adFilled++; old.ad_months = ad; }).catch(() => {});
+      }
+      continue;
+    }
+    const { source_text, ...clean } = prop;
+    const row = {
+      ...clean, ad_months: ad, available: true, confirmed_at: null, web_published: false, web_optout: true, photos: [],
+      notes: `🆕 Tự quét ${ddmm()} (${site === "atbb" ? "ATBB" : "ITANDI"}, ${from}) · ${prop.notes || ""}`.slice(0, 1000),
+      ...(source_text ? { source_text: String(source_text).slice(0, 20000) } : {}),
+    };
+    try {
+      const ins = await aiCall({ op: "insert", table: "properties", values: row });
+      if (ins.rows?.[0]) { list.push(ins.rows[0]); added++; }
+    } catch (e) { skipped++; }
+  }
+  propCacheAt = 0;
+  if (added || adFilled) {
+    const s = await chrome.storage.local.get(["newPropDay", "newPropToday"]);
+    const n = (s.newPropDay === today() ? s.newPropToday || 0 : 0) + added;
+    await chrome.storage.local.set({ newPropDay: today(), newPropToday: n, newPropLast: `${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: +${added} căn (${site.toUpperCase()}, ${from})${adFilled ? `, điền AD ${adFilled} căn` : ""}` });
+    if (added) chrome.notifications.create("bds-new-" + Date.now(), {
+      type: "basic", iconUrl: "icon.png", priority: 1,
+      title: `🆕 ${added} căn mới có AD đã lên app`,
+      message: `${site === "atbb" ? "ATBB" : "ITANDI"} · hôm nay tổng ${n} căn. Bấm để mở tab Nhà (chip "🆕 Mới hôm nay"). Nhớ gọi 管理会社 xác nhận trước khi đăng.`,
+    });
+  }
+  return { ok: true, added, dup, adFilled, skipped };
+}
+
+// Lấy giá trị theo đường dẫn "data.rooms[].id"
+function valuesAt(json, path) {
+  let cur = [json];
+  for (const seg of path.split(".")) {
+    const arr = seg.endsWith("[]"), k = arr ? seg.slice(0, -2) : seg;
+    const next = [];
+    for (const v of cur) {
+      const x = k ? v?.[k] : v;
+      if (arr) { if (Array.isArray(x)) next.push(...x); } else if (x !== undefined) next.push(x);
+    }
+    cur = next;
+  }
+  return cur.map((v) => String(v)).filter((v) => /^\d{5,10}$/.test(v));
+}
+
+async function runWatches(force = false) {
+  const s = await chrome.storage.local.get(["key", "watches", "watchOn", "lastWatchDay", "watchRunning"]);
+  const watches = s.watches || [];
+  if (!s.key || !watches.length) { if (force) await chrome.storage.local.set({ watchStatus: !s.key ? "Chưa dán khoá." : "Chưa có tìm kiếm nào được 📌." }); return { ok: false, error: "Chưa có tìm kiếm 📌" }; }
+  if (!force && (s.watchOn === false || jstHour() < 8 || jstHour() >= 20 || s.lastWatchDay === today())) return { ok: true, skipped: true };
+  if (s.watchRunning && Date.now() - s.watchRunning < 20 * 60e3) return { ok: false, error: "Đang quét ở lượt khác" };
+  await chrome.storage.local.set({ watchRunning: Date.now(), watchStatus: "Đang tự quét ITANDI…" });
+  let total = 0, opened = 0;
+  const notes = [];
+  const tab = await chrome.tabs.create({ url: "https://itandibb.com/rent_rooms/list", active: false });
+  quietTabs.add(tab.id);
+  try {
+    await waitLoad(tab.id, 30000); await sleep(3500);
+    const [lg] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => /itandi-accounts\.com/.test(location.hostname) || !!document.querySelector('input[type="password"]') }).catch(() => []);
+    if (lg?.result) throw new Error("ITANDI BB chưa đăng nhập trên trình duyệt này — đăng nhập rồi bấm \"Quét ngay\".");
+    const known = new Set((await existingProps(true)).map((p) => itandiIdOf(p.source_url)).filter(Boolean));
+    for (const w of watches) {
+      const [r] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id }, world: "MAIN", args: [w.req],
+        func: async (req) => {
+          const headers = { ...(req.headers || {}) };
+          const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+          for (const k of Object.keys(headers)) if (/csrf/i.test(k) && csrf) headers[k] = csrf;
+          try {
+            const r = await fetch(req.url, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body, credentials: "include" });
+            return { status: r.status, text: (await r.text()).slice(0, 4e6) };
+          } catch (e) { return { status: 0, text: String(e) }; }
+        },
+      }).catch((e) => [{ result: { status: 0, text: String(e) } }]);
+      const res = r?.result || {};
+      let ids = [];
+      try { ids = valuesAt(JSON.parse(res.text), w.idPath); } catch {}
+      if (res.status !== 200 || !ids.length) { notes.push(`"${w.name}": lỗi (${res.status || "mạng"}) — mở ITANDI, tìm lại rồi 📌 lại`); continue; }
+      const fresh = [...new Set(ids)].filter((id) => !known.has(id)).slice(0, 20);
+      const items = [];
+      for (const id of fresh) {
+        if (opened >= 40) break;
+        known.add(id); opened++;
+        await chrome.storage.local.set({ watchStatus: `"${w.name}": đọc phòng ${id} (${items.length + 1}/${fresh.length})…` });
+        try { const d = await fetchItandiTab(`https://itandibb.com/rent_rooms/${id}`); items.push({ prop: d.prop, meta: d.meta }); } catch {}
+        await sleep(1500 + Math.random() * 1500);
+      }
+      const pr = items.length ? await pushNewProps(items, "itandibb", w.name) : { added: 0 };
+      total += pr.added;
+      notes.push(`"${w.name}": ${ids.length} căn, ${fresh.length} chưa có, +${pr.added} có AD`);
+    }
+    const msg = `Quét ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: +${total} căn mới lên app · ${notes.join(" · ")}`;
+    await chrome.storage.local.set({ lastWatchDay: today(), watchStatus: msg });
+    return { ok: true, added: total, msg };
+  } catch (e) {
+    const msg = "Tự quét lỗi: " + (e.message || e);
+    await chrome.storage.local.set({ watchStatus: msg });
+    return { ok: false, error: msg };
+  } finally {
+    quietTabs.delete(tab.id); chrome.tabs.remove(tab.id).catch(() => {});
+    await chrome.storage.local.set({ watchRunning: 0 });
+  }
+}
+
+// AD mặc định cho căn Leo (Long tự nhập mức AD — không đoán)
+async function fillLeoAd(months) {
+  const m = +months;
+  if (!(m > 0 && m <= 6)) throw new Error("Nhập AD từ 0.5 đến 6 tháng");
+  const list = await existingProps(true);
+  const leo = list.filter((p) => p.available && !(+p.ad_months > 0) && (p.kind === "leo" || (p.kind === "rent" && p.furnished) || /レオパレス|leopalace/i.test(p.title || "")));
+  for (const p of leo) await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: p.id }], values: { ad_months: m } }).catch(() => {});
+  propCacheAt = 0;
+  await chrome.storage.local.set({ leoAd: m });
+  return { ok: true, n: leo.length };
+}
+
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  const run = (p) => { p.then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; };
+  if (m?.type === "b2b-push-new") return run(pushNewProps(m.items || [], m.site || "b2b", "trang đang mở"));
+  if (m?.type === "watch-add") return run((async () => {
+    const { watches = [] } = await chrome.storage.local.get("watches");
+    if (watches.length >= 8) throw new Error("Tối đa 8 tìm kiếm — xoá bớt trong popup");
+    watches.push({ id: Date.now().toString(36), ...m.watch });
+    await chrome.storage.local.set({ watches });
+    return { ok: true, n: watches.length };
+  })());
+  if (m?.type === "watch-remove") return run((async () => {
+    const { watches = [] } = await chrome.storage.local.get("watches");
+    await chrome.storage.local.set({ watches: watches.filter((w) => w.id !== m.id) });
+    return { ok: true };
+  })());
+  if (m?.type === "watch-run-now") return run(runWatches(true));
+  if (m?.type === "leo-ad-fill") return run(fillLeoAd(m.months));
+});
+chrome.alarms.create("watch", { periodInMinutes: 30 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "watch") runWatches(false); });

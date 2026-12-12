@@ -393,62 +393,78 @@
     btn.hidden = false;
   }
 
-  // Thanh ⚡ thu gọn được (12/12): bấm "–" thành nút tròn nhỏ ⚡ ở góc, bấm nút tròn để mở lại. Nhớ trạng thái.
-  let dockBubble = null, dockCollapsed = false;
+  // Thanh ⚡ (1.8): kéo thả bằng thanh tiêu đề, "–" thu gọn thành nút tròn ⚡ (cũng kéo được), nhớ vị trí + trạng thái.
+  let dockBubble = null, dockCollapsed = false, dockFloat = null, bubbleFloat = null;
   chrome.storage.local.get("bdsDockCollapsed").then((st) => { dockCollapsed = !!st.bdsDockCollapsed; applyDockState(); }).catch(() => {});
   function applyDockState() {
     const show = isListPage() && !isDetailPage();
-    if (dock) dock.hidden = !show || dockCollapsed;
-    if (dockBubble) dockBubble.hidden = !show || !dockCollapsed;
+    if (dock) { const h = !show || dockCollapsed; if (dock.hidden !== h) { dock.hidden = h; if (!h) dockFloat?.show(); } }
+    if (dockBubble) { const h = !show || !dockCollapsed; if (dockBubble.hidden !== h) { dockBubble.hidden = h; if (!h) bubbleFloat?.show(); } }
   }
   function setDockCollapsed(v) {
     dockCollapsed = v; applyDockState();
     chrome.storage.local.set({ bdsDockCollapsed: v }).catch(() => {});
   }
+  const BTN = "padding:7px 10px;border-radius:8px;font-weight:700;cursor:pointer;font-size:12px;white-space:nowrap";
   function ensureListDock() {
     const show = isListPage() && !isDetailPage();
     if (!show) { if (dock) dock.hidden = true; if (dockBubble) dockBubble.hidden = true; return; }
     if (!dockBubble) {
       dockBubble = document.createElement("button");
       dockBubble.type = "button"; dockBubble.id = "bds-b2b-bubble"; dockBubble.textContent = "⚡";
-      dockBubble.title = "BDS Quét hàng loạt (bấm để mở)";
+      dockBubble.title = "BDS Quét hàng loạt — bấm để mở, giữ chuột kéo để di chuyển";
       Object.assign(dockBubble.style, {
-        position: "fixed", right: "18px", bottom: "18px", zIndex: 2147483647, width: "44px", height: "44px",
+        position: "fixed", right: "18px", bottom: "18px", zIndex: 2147483647, width: "46px", height: "46px", padding: "0",
         borderRadius: "50%", border: "1px solid #c9a96e", background: "#1c1a17", color: "#e9cfa0",
-        fontSize: "20px", cursor: "pointer", boxShadow: "0 6px 18px rgba(0,0,0,.35)",
+        fontSize: "20px", lineHeight: "46px", textAlign: "center", boxShadow: "0 6px 18px rgba(0,0,0,.35)",
       });
       dockBubble.hidden = true;
       dockBubble.addEventListener("click", () => setDockCollapsed(false));
       document.body.appendChild(dockBubble);
+      bubbleFloat = window.__bdsFloat?.makeFloat(dockBubble, { key: "b2bBubble" });
     }
     if (!dock) {
       dock = document.createElement("div");
       dock.id = "bds-b2b-dock";
       Object.assign(dock.style, {
-        position: "fixed", right: "18px", bottom: "18px", zIndex: 2147483647,
-        background: "#1c1a17", color: "#f4efe6", border: "1px solid #c9a96e",
-        borderRadius: "14px", padding: "10px 12px", boxShadow: "0 10px 28px rgba(0,0,0,.38)",
-        font: "500 12px/1.4 system-ui,sans-serif", maxWidth: "330px",
+        position: "fixed", right: "18px", bottom: "18px", zIndex: 2147483647, boxSizing: "border-box",
+        background: "#1c1a17", color: "#f4efe6", border: "1px solid #c9a96e", width: "300px",
+        borderRadius: "14px", boxShadow: "0 10px 28px rgba(0,0,0,.38)", overflow: "hidden",
+        font: "500 12px/1.4 system-ui,Segoe UI,sans-serif", textAlign: "left",
       });
       dock.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
-          <strong style="color:#e9cfa0;font-size:13px">⚡ BDS Quét hàng loạt</strong>
-          <button type="button" id="bds-dock-min" title="Thu gọn (bấm nút ⚡ ở góc để mở lại)" style="order:9;margin-left:2px;width:24px;height:24px;border-radius:6px;border:1px solid #666;background:#2b2722;color:#f4efe6;cursor:pointer;font-size:14px;line-height:1">–</button>
-          <label style="display:flex;align-items:center;gap:4px;cursor:pointer;font-size:11px">
-            <input type="checkbox" id="bds-ad-only" checked style="accent-color:#c9a96e"> Chỉ có AD
-          </label>
-          <label style="display:flex;align-items:center;gap:4px;font-size:11px">
-            Tối đa <input type="number" id="bds-max-n" value="25" min="1" max="50" style="width:42px;padding:1px 4px;border-radius:4px;border:1px solid #555;background:#2b2722;color:#fff;font-size:11px">
-          </label>
+        <div id="bds-dock-head" title="Giữ chuột kéo để di chuyển" style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:#25221d;border-bottom:1px solid #3a352d">
+          <span style="color:#8d8576;letter-spacing:-2px;font-size:13px">⋮⋮</span>
+          <strong style="flex:1;color:#e9cfa0;font-size:13px">⚡ BDS Quét hàng loạt</strong>
+          <button type="button" id="bds-dock-min" title="Thu gọn thành nút ⚡" style="width:24px;height:24px;padding:0;border-radius:6px;border:1px solid #666;background:#2b2722;color:#f4efe6;cursor:pointer;font-size:15px;line-height:20px">–</button>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" id="bds-scan-detail" style="flex:1;padding:7px 10px;border-radius:8px;border:0;background:#c9a96e;color:#1c1a17;font-weight:700;cursor:pointer;font-size:12px">⚡ Quét đủ chi tiết</button>
-          <button type="button" id="bds-scan-quick" style="padding:7px 10px;border-radius:8px;border:1px solid #666;background:#2b2722;color:#f4efe6;font-weight:600;cursor:pointer;font-size:12px">Nhanh (thẻ)</button>
-          <button type="button" id="bds-scan-stop" hidden style="padding:7px 10px;border-radius:8px;border:0;background:#b93829;color:#fff;font-weight:700;cursor:pointer;font-size:12px">Dừng</button>
+        <div style="padding:9px 10px 10px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+            <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:12px;color:#f4efe6;margin:0">
+              <input type="checkbox" id="bds-ad-only" checked style="accent-color:#c9a96e;margin:0"> Chỉ căn có AD
+            </label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:#f4efe6;margin:0">
+              Tối đa <input type="number" id="bds-max-n" value="25" min="1" max="50" style="width:46px;padding:2px 4px;border-radius:5px;border:1px solid #555;background:#2b2722;color:#fff;font-size:12px;margin:0">
+            </label>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button type="button" id="bds-scan-detail" style="${BTN};flex:1;border:0;background:#c9a96e;color:#1c1a17">⚡ Quét đủ chi tiết</button>
+            <button type="button" id="bds-scan-quick" style="${BTN};border:1px solid #666;background:#2b2722;color:#f4efe6">Nhanh (thẻ)</button>
+            <button type="button" id="bds-scan-stop" hidden style="${BTN};border:0;background:#b93829;color:#fff">Dừng</button>
+          </div>
+          <div id="bds-scan-status" style="margin-top:7px;font-size:11px;color:#cfc7ba">Bấm quét → chấm trong thẻ khách ở BDS Tools.</div>
+          <div style="margin-top:8px;padding-top:8px;border-top:1px solid #3a352d">
+            <label style="display:flex;align-items:flex-start;gap:6px;cursor:pointer;font-size:11.5px;color:#f4efe6;margin:0">
+              <input type="checkbox" id="bds-auto-push" checked style="accent-color:#c9a96e;margin:2px 0 0"> <span>Tự đưa căn mới có AD (Kanto) lên app khi mở trang này</span>
+            </label>
+            <button type="button" id="bds-watch" ${isItandi() ? "" : "hidden"} style="${BTN};margin-top:7px;width:100%;border:1px solid #c9a96e;background:transparent;color:#e9cfa0">📌 Tự quét tìm kiếm này mỗi sáng</button>
+            <div id="bds-auto-status" style="margin-top:5px;font-size:11px;color:#9c9486"></div>
+          </div>
         </div>
-        <div id="bds-scan-status" style="margin-top:6px;font-size:11px;color:#cfc7ba">Bấm quét → chấm trong thẻ khách ở BDS Tools (– để thu gọn)</div>
       `;
+      dock.hidden = true;
       document.body.appendChild(dock);
+      dockFloat = window.__bdsFloat?.makeFloat(dock, { key: "b2bDock", handle: dock.querySelector("#bds-dock-head") });
       dock.querySelector("#bds-dock-min").addEventListener("click", () => setDockCollapsed(true));
       dock.querySelector("#bds-scan-detail").addEventListener("click", () => runBatchScan(true));
       dock.querySelector("#bds-scan-quick").addEventListener("click", () => runBatchScan(false));
@@ -457,8 +473,61 @@
         chrome.runtime.sendMessage({ type: "b2b-batch-stop" }).catch(() => {});
         setDockStatus("Đang dừng & lưu các căn đã đọc…");
       });
+      const ap = dock.querySelector("#bds-auto-push");
+      chrome.storage.local.get("autoPush").then((s) => { ap.checked = s.autoPush !== false; }).catch(() => {});
+      ap.addEventListener("change", () => { chrome.storage.local.set({ autoPush: ap.checked }); if (ap.checked) lastPushSig = ""; });
+      dock.querySelector("#bds-watch").addEventListener("click", saveWatchedSearch);
     }
     applyDockState();
+  }
+
+  /* ─── 1.8: Tự đưa căn mới lên app (không cần AI) ───
+     Mở trang danh sách ATBB / ITANDI → đọc thẻ, giữ căn có AD, không ngoài Kanto, không ghi 外国人不可 → gửi background
+     (bỏ trùng với căn đã có; căn đã có mà thiếu AD thì điền AD). Mỗi bộ kết quả chỉ gửi 1 lần. */
+  let lastPushSig = "", pushing = false;
+  const OUT_KANTO = /^(?!東京都|神奈川県|埼玉県|千葉県)(北海道|(?:大阪|京都)府|.{2,3}県)/;
+  function setAutoStatus(msg) { const el = dock?.querySelector("#bds-auto-status"); if (el) el.textContent = msg; }
+  async function autoPush() {
+    if (pushing || batchRunning || !(isListPage() && !isDetailPage())) return;
+    const { autoPush: on = true } = await chrome.storage.local.get("autoPush").catch(() => ({}));
+    if (!on) return;
+    const cards = isAtbb() ? readAtbbListCards() : readItandiListCards();
+    if (!cards.length) return;
+    const sig = cards.map((c) => c.prop.source_url + "|" + c.prop.source_title).join("\n");
+    if (sig === lastPushSig) return;
+    lastPushSig = sig; pushing = true;
+    const keep = cards.filter((c) => ((c.prop.ad_months || 0) > 0 || (c.meta.ad_yen || 0) > 0) && c.prop.foreigner_ok !== false && !OUT_KANTO.test(c.prop.address || ""));
+    try {
+      if (!keep.length) { setAutoStatus(`Trang này ${cards.length} căn, không có căn có AD ở Kanto để đưa lên app.`); return; }
+      setAutoStatus(`Đang đưa ${keep.length} căn có AD lên app…`);
+      const res = await chrome.runtime.sendMessage({ type: "b2b-push-new", site: isAtbb() ? "atbb" : "itandibb", items: keep.map(({ prop, meta }) => ({ prop, meta })) });
+      if (!res?.ok) throw new Error(res?.error || "lỗi");
+      setAutoStatus(`✓ ${res.added} căn mới lên app${res.adFilled ? ` · điền AD cho ${res.adFilled} căn cũ` : ""} · ${res.dup} căn đã có.`);
+    } catch (e) { setAutoStatus("✕ Không đưa lên app được: " + (e.message || e)); lastPushSig = ""; }
+    finally { pushing = false; }
+  }
+
+  /* ─── 1.8: Ghi nhớ tìm kiếm ITANDI để tự quét mỗi sáng (itandi-hook.js ghi lại lệnh tìm của trang) ─── */
+  let lastSearch = null;
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || e.data?.bdsHook !== "itandi-search") return;
+    lastSearch = { req: e.data.req, paths: e.data.paths, at: Date.now() };
+  });
+  async function saveWatchedSearch() {
+    const ids = new Set(readItandiListCards().map((c) => +(c.url.match(/rent_rooms\/(\d+)/) || [])[1]).filter(Boolean));
+    if (!ids.size) { setAutoStatus("Chưa thấy kết quả. Bấm tìm (検索) trên ITANDI trước rồi bấm 📌."); return; }
+    if (!lastSearch) { setAutoStatus("Chưa ghi nhận được lệnh tìm. Tải lại trang, bấm 検索 một lần nữa rồi bấm 📌."); return; }
+    // Cột nào trong kết quả trùng nhiều nhất với mã phòng trên trang → đó là mã phòng
+    let best = "", hit = 0;
+    for (const [p, vals] of Object.entries(lastSearch.paths)) {
+      const h = vals.filter((v) => ids.has(v)).length;
+      if (h > hit) { hit = h; best = p; }
+    }
+    if (!best || hit < Math.min(2, ids.size)) { setAutoStatus("Không khớp được kết quả với lệnh tìm. Bấm 検索 lại rồi bấm 📌."); return; }
+    const name = prompt("Đặt tên cho tìm kiếm này (VD: Saitama 1K có AD):", "ITANDI " + new Date().toLocaleDateString("vi-VN"));
+    if (name === null) return;
+    const res = await chrome.runtime.sendMessage({ type: "watch-add", watch: { name: name.trim() || "ITANDI", req: lastSearch.req, idPath: best, added_at: Date.now() } }).catch((e) => ({ ok: false, error: e.message }));
+    setAutoStatus(res?.ok ? `📌 Đã lưu "${name}". Mỗi sáng (từ 8:00) tiện ích tự quét, đưa căn mới có AD lên app. Quản lý trong popup tiện ích.` : "✕ " + (res?.error || "Không lưu được"));
   }
 
   // Popup tiện ích → "Tìm nhà nhanh": quét trang danh sách đang mở (nhanh theo thẻ)
@@ -605,7 +674,12 @@
     }
   });
 
-  function refreshUi() { ensureDetailButton(); ensureListDock(); }
+  let pushT = 0;
+  function refreshUi() {
+    ensureDetailButton(); ensureListDock();
+    // Danh sách ổn định khoảng 3,6 giây mới tự đưa lên app (trang SPA tải dần)
+    if (isListPage() && !isDetailPage() && ++pushT >= 3) { pushT = 0; autoPush(); }
+  }
   setInterval(refreshUi, 1200);
   refreshUi();
 })();
