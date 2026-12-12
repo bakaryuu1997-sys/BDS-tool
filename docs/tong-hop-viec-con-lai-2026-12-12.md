@@ -23,9 +23,9 @@
 |---|---|---|---|
 | 1 | ~~Lịch tự tìm căn 21:00~~ → **thay bằng tiện ích 1.8 (13/12)** | Căn mới tự lên app không cần AI, không tự đăng bài | Tải lại tiện ích 1.8 + F5 trang ITANDI/ATBB; trên ITANDI tìm như thường rồi bấm "📌 Tự quét tìm kiếm này mỗi sáng" |
 | 2 | ~~免許番号~~ | Long chốt 13/12: **không cần** | — |
-| 3 | **Hẹn giờ 14 bài Page + 14 video tiếng Anh (13–25/12)** | Lịch cũ đã xoá (48 bài); bộ mới đã làm xong ở `marketing/noi-dung/en-12-25/` | Bảo mình hẹn giờ |
+| 3 | ~~Hẹn giờ bài Page + video~~ | Long chốt 13/12: **không cần** — Long tự đăng | — |
 | 4 | **Video TikTok tiếng Anh chưa có giọng đọc** | Giọng clone của Long là tiếng Việt | Thu giọng tiếng Anh / chọn giọng đọc tiếng Anh |
-| 5 | **92/99 căn còn trống chưa có AD**, 30 căn ngoài Kanto | Tool đang ẩn các căn này | Nhập AD cho căn Kanto (nhất là căn Leo); căn ngoài Kanto có thể chuyển "Đã có người thuê" hoặc xoá |
+| 5 | ~~Căn thiếu AD~~ → 13/12 đổ 1.279 căn ITANDI (募集中, AD ≥ 100%, ≤ 13 man, Kanto, 外国籍可) vào app; tiện ích tự gom 6 giờ/lần, tự ẩn căn đã có người | Căn ATBB / Leo vẫn phải mở trang | — |
 | 6 | **Tiện ích 1.8** | Cần tải lại + F5 các trang ITANDI / ATBB / Facebook đang mở | `chrome://extensions` → ⟳ "BDS Tìm khách" |
 | 7 | **~150 nhóm nước ngoài chưa vào** | Phải xin vào bằng tay | 3–5 nhóm/ngày (popup → Nhóm theo nước → Chưa vào → Mở nhóm) |
 | 8 | **Clément: 6 căn mới** | Chưa gọi xác nhận | Gọi hỏi mèo / người nước ngoài, rồi gửi tin tiếng Anh trong báo cáo |
