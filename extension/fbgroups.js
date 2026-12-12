@@ -10,6 +10,7 @@
   const CSS = `
     #bds-fbg-panel{position:fixed;right:18px;bottom:76px;z-index:2147483646;width:340px;max-height:min(560px,80vh);display:flex;flex-direction:column;
       background:#1c1a17;color:#f4efe6;border:1px solid #c9a96e;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.4);font:500 12.5px/1.45 system-ui,Segoe UI,sans-serif;overflow:hidden}
+    #bds-fbg-panel[hidden],#bds-fbg-bubble[hidden]{display:none!important}
     #bds-fbg-panel *{box-sizing:border-box}
     #bds-fbg-head{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#25221d;border-bottom:1px solid #3a352d}
     #bds-fbg-head b{flex:1;color:#e9cfa0;font-size:13px}
@@ -42,7 +43,7 @@
 
     panel = document.createElement("div"); panel.id = "bds-fbg-panel"; panel.hidden = true;
     panel.innerHTML = `<div id="bds-fbg-head" title="Giữ chuột kéo để di chuyển"><span style="color:#8d8576;letter-spacing:-2px">⋮⋮</span><b>🌏 Nhóm Facebook theo nước</b>
-        <button type="button" id="bds-fbg-re" title="Tải lại danh sách">⟳</button><button type="button" class="x" id="bds-fbg-x" title="Đóng">×</button></div>
+        <button type="button" id="bds-fbg-re" title="Tải lại danh sách">⟳</button><button type="button" id="bds-fbg-off" title="Tắt hẳn nút 🌏 trên Facebook (bật lại trong popup tiện ích)">Tắt 🌏</button><button type="button" class="x" id="bds-fbg-x" title="Thu gọn vào nút 🌏 (Esc)">–</button></div>
       <div id="bds-fbg-body"><div class="bds-chips" id="bds-fbg-c"></div>
         <div class="bds-chips" id="bds-fbg-s"><button type="button" data-s="all">Tất cả</button><button type="button" data-s="joined">Đã vào</button><button type="button" data-s="none">Chưa vào</button></div>
         <input type="search" id="bds-fbg-q" placeholder="Lọc theo tên nhóm…"><ul id="bds-fbg-list"></ul></div>
@@ -50,6 +51,8 @@
     document.body.appendChild(panel);
     panelF = window.__bdsFloat?.makeFloat(panel, { key: "fbPanel", handle: panel.querySelector("#bds-fbg-head") });
     panel.querySelector("#bds-fbg-x").addEventListener("click", () => toggle(false));
+    panel.querySelector("#bds-fbg-off").addEventListener("click", () => { toggle(false); bubble.hidden = true; chrome.storage.local.set({ fbBubble: false }).catch(() => {}); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) toggle(false); });
     panel.querySelector("#bds-fbg-re").addEventListener("click", () => load(true));
     panel.querySelectorAll("[data-s]").forEach((b) => b.addEventListener("click", () => { gS = b.dataset.s; render(); }));
     panel.querySelector("#bds-fbg-q").addEventListener("input", (e) => { q = e.target.value.toLowerCase().trim(); render(); });
