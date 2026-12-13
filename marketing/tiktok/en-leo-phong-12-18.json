@@ -1,0 +1,416 @@
+[
+ {
+  "id": "en-leo-port-tsurumi",
+  "type": "phong",
+  "music": 1,
+  "when": "2026-12-18 20:00",
+  "brand_sub": "Apartments in Japan · English support",
+  "scenes": [
+   {
+    "photo": "tiktok/_nhap/phong/port-0.jpg",
+    "tag": "GUESS THE RENT · YOKOHAMA",
+    "top": "Guess the rent!",
+    "label": "Guess in the comments first",
+    "dur": 3.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/port-3.jpg",
+    "tag": "1K · 20 m²",
+    "top": "Furnished and bright",
+    "label": "Bed, desk, TV and AC included",
+    "dur": 3.2,
+    "pan0": 0.6,
+    "pan1": 0.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/port-4.jpg",
+    "tag": "TSURUMI-ICHIBA · 7 MIN",
+    "top": "Keikyu Line, Yokohama",
+    "top_size": 60,
+    "label": "Built 2003",
+    "dur": 3.2
+   },
+   {
+    "photo": "tiktok/_nhap/phong/port-7.jpg",
+    "plan": true,
+    "tag": "FLOOR PLAN",
+    "top": "1K floor plan",
+    "label": "Leopalace Port Villa · Tsurumi, Yokohama",
+    "dur": 3.0
+   },
+   {
+    "countdown": "Answer in…",
+    "dur": 2.1
+   },
+   {
+    "reveal": {
+     "tag": "ANSWER",
+     "big": "¥65,000",
+     "unit": "/ month (+ ¥6,500 fee)",
+     "lines": [
+      "No deposit · No agency fee",
+      "Key money: 1 month",
+      "Furniture & appliances included"
+     ]
+    },
+    "dur": 4.8
+   },
+   {
+    "cta": {
+     "title": "Did you guess right?",
+     "lines": [
+      "Comment ROOM + your station",
+      "we'll send similar rooms"
+     ]
+    },
+    "dur": 4.0
+   }
+  ],
+  "caption": "Guess the rent: a furnished room in Yokohama, 7 min from Tsurumi-Ichiba Station 🏠 Comment your guess first 👇\n\nAnswer at the end. No deposit, no agency fee, furniture included. Price and availability can change, we confirm before you apply.\n\nLooking in Yokohama? Comment ROOM + station.\n#GuessTheRent #Yokohama #Kanagawa #Leopalace #FurnishedApartment #RentInJapan #VietnameseInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "en-leo-hiyoshi",
+  "type": "phong",
+  "music": 2,
+  "when": "2026-12-19 20:00",
+  "brand_sub": "Apartments in Japan · English support",
+  "scenes": [
+   {
+    "photo": "tiktok/_nhap/phong/hiyoshi-0.jpg",
+    "tag": "GUESS THE RENT · YOKOHAMA",
+    "top": "Guess the rent!",
+    "label": "Guess in the comments first",
+    "dur": 3.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/hiyoshi-1.jpg",
+    "tag": "1K · 19.9 m²",
+    "top": "Loft-style storage",
+    "label": "Furniture & appliances included",
+    "dur": 3.2,
+    "pan0": 0.6,
+    "pan1": 0.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/hiyoshi-3.jpg",
+    "tag": "HIYOSHI-HONCHO · 7 MIN",
+    "top": "Green Line, near Hiyoshi",
+    "top_size": 60,
+    "label": "Kitchen with IH stove",
+    "dur": 3.2
+   },
+   {
+    "photo": "tiktok/_nhap/phong/hiyoshi-7.jpg",
+    "plan": true,
+    "tag": "FLOOR PLAN",
+    "top": "Built 2008",
+    "label": "Leopalace Sun Village 18 · Kohoku, Yokohama",
+    "dur": 3.0
+   },
+   {
+    "countdown": "Answer in…",
+    "dur": 2.1
+   },
+   {
+    "reveal": {
+     "tag": "ANSWER",
+     "big": "¥65,000",
+     "unit": "/ month (+ ¥6,500 fee)",
+     "lines": [
+      "No deposit · No agency fee",
+      "Key money: 1 month",
+      "Furniture & appliances included"
+     ]
+    },
+    "dur": 4.8
+   },
+   {
+    "cta": {
+     "title": "Did you guess right?",
+     "lines": [
+      "Comment ROOM + your station",
+      "we'll send similar rooms"
+     ]
+    },
+    "dur": 4.0
+   }
+  ],
+  "caption": "Guess the rent: a furnished room near Hiyoshi, Yokohama, 7 min from Hiyoshi-Honcho Station 🏠 Comment your guess first 👇\n\nAnswer at the end. No deposit, no agency fee, furniture included. Price and availability can change, we confirm before you apply.\n\nStudying or working near Hiyoshi? Comment ROOM + station.\n#GuessTheRent #Yokohama #Hiyoshi #Leopalace #FurnishedApartment #RentInJapan #StudentInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "en-leo-ichikawa",
+  "type": "phong",
+  "music": 3,
+  "when": "2026-12-20 20:00",
+  "brand_sub": "Apartments in Japan · English support",
+  "scenes": [
+   {
+    "photo": "tiktok/_nhap/phong/ichikawa-0.jpg",
+    "tag": "GUESS THE RENT · CHIBA",
+    "top": "Guess the rent!",
+    "label": "Guess in the comments first",
+    "dur": 3.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/ichikawa-1.jpg",
+    "tag": "1K · 19.9 m²",
+    "top": "Furnished and ready",
+    "label": "Bed, desk, fridge and AC included",
+    "dur": 3.2,
+    "pan0": 0.6,
+    "pan1": 0.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/ichikawa-2.jpg",
+    "tag": "BARAKI-NAKAYAMA · 12 MIN",
+    "top": "Tozai Line, direct to Tokyo",
+    "top_size": 60,
+    "label": "Built 2009",
+    "dur": 3.2
+   },
+   {
+    "photo": "tiktok/_nhap/phong/ichikawa-7.jpg",
+    "plan": true,
+    "tag": "FLOOR PLAN",
+    "top": "1K floor plan",
+    "label": "Leopalace Ichikawa Baraki · Ichikawa, Chiba",
+    "dur": 3.0
+   },
+   {
+    "countdown": "Answer in…",
+    "dur": 2.1
+   },
+   {
+    "reveal": {
+     "tag": "ANSWER",
+     "big": "¥65,000",
+     "unit": "/ month (+ ¥8,000 fee)",
+     "lines": [
+      "No deposit · No agency fee",
+      "Key money: 1 month",
+      "Furniture & appliances included"
+     ]
+    },
+    "dur": 4.8
+   },
+   {
+    "cta": {
+     "title": "Did you guess right?",
+     "lines": [
+      "Comment ROOM + your station",
+      "we'll send similar rooms"
+     ]
+    },
+    "dur": 4.0
+   }
+  ],
+  "caption": "Guess the rent: a furnished room in Ichikawa, Chiba, 12 min from Baraki-Nakayama Station (Tozai Line, direct to central Tokyo) 🏠 Comment your guess first 👇\n\nAnswer at the end. No deposit, no agency fee, furniture included. Price and availability can change, we confirm before you apply.\n\nLooking in Chiba? Comment ROOM + station.\n#GuessTheRent #Chiba #Ichikawa #Leopalace #FurnishedApartment #RentInJapan #NepaliInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "en-leo-villa-edogawa",
+  "type": "phong",
+  "music": 1,
+  "when": "2026-12-21 20:00",
+  "brand_sub": "Apartments in Japan · English support",
+  "scenes": [
+   {
+    "photo": "tiktok/_nhap/phong/villa-0.jpg",
+    "tag": "GUESS THE RENT · TOKYO",
+    "top": "Guess the rent!",
+    "label": "Guess in the comments first",
+    "dur": 3.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/villa-1.jpg",
+    "tag": "1K · 28 m²",
+    "top": "Bigger than most studios",
+    "label": "Furniture & appliances included",
+    "dur": 3.2,
+    "pan0": 0.6,
+    "pan1": 0.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/villa-5.jpg",
+    "tag": "ICHINOE · 13 MIN",
+    "top": "Toei Shinjuku Line, Edogawa",
+    "top_size": 60,
+    "label": "Built 2011 · bike parking",
+    "dur": 3.2
+   },
+   {
+    "photo": "tiktok/_nhap/phong/villa-7.jpg",
+    "plan": true,
+    "tag": "FLOOR PLAN",
+    "top": "Spacious 13 m² main room",
+    "label": "Leonext Villa dos Terra V · Edogawa, Tokyo",
+    "dur": 3.0
+   },
+   {
+    "countdown": "Answer in…",
+    "dur": 2.1
+   },
+   {
+    "reveal": {
+     "tag": "ANSWER",
+     "big": "¥91,000",
+     "unit": "/ month (+ ¥6,500 fee)",
+     "lines": [
+      "No deposit · No agency fee",
+      "Key money: 1 month",
+      "Furniture & appliances included"
+     ]
+    },
+    "dur": 4.8
+   },
+   {
+    "cta": {
+     "title": "Did you guess right?",
+     "lines": [
+      "Comment ROOM + your station",
+      "we'll send similar rooms"
+     ]
+    },
+    "dur": 4.0
+   }
+  ],
+  "caption": "Guess the rent: a furnished 28 m² room in Edogawa, Tokyo, 13 min from Ichinoe Station 🏠 Comment your guess first 👇\n\nAnswer at the end. No deposit, no agency fee, furniture included. Price and availability can change, we confirm before you apply.\n\nWant more space in east Tokyo? Comment ROOM + station.\n#GuessTheRent #TokyoApartment #Edogawa #Leopalace #FurnishedApartment #RentInJapan #FilipinoInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "en-leo-sakura-yokohama",
+  "type": "phong",
+  "music": 2,
+  "when": "2026-12-22 20:00",
+  "brand_sub": "Apartments in Japan · English support",
+  "scenes": [
+   {
+    "photo": "tiktok/_nhap/phong/sakura-0.jpg",
+    "tag": "GUESS THE RENT · YOKOHAMA",
+    "top": "Guess the rent!",
+    "label": "Guess in the comments first",
+    "dur": 3.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/sakura-3.jpg",
+    "tag": "1K · 19.9 m²",
+    "top": "Warm, bright room",
+    "label": "Bed, desk, TV and AC included",
+    "dur": 3.2,
+    "pan0": 0.6,
+    "pan1": 0.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/sakura-4.jpg",
+    "tag": "KATAKURAMACHI · 10 MIN",
+    "top": "Blue Line, Yokohama",
+    "top_size": 60,
+    "label": "Built 2006",
+    "dur": 3.2
+   },
+   {
+    "photo": "tiktok/_nhap/phong/sakura-7.jpg",
+    "plan": true,
+    "tag": "FLOOR PLAN",
+    "top": "Kanagawa-ku, Yokohama",
+    "label": "Leopalace Sakura Heights · Yokohama",
+    "dur": 3.0
+   },
+   {
+    "countdown": "Answer in…",
+    "dur": 2.1
+   },
+   {
+    "reveal": {
+     "tag": "ANSWER",
+     "big": "¥61,000",
+     "unit": "/ month (+ ¥6,500 fee)",
+     "lines": [
+      "No deposit · No agency fee",
+      "Key money: 1 month",
+      "Furniture & appliances included"
+     ]
+    },
+    "dur": 4.8
+   },
+   {
+    "cta": {
+     "title": "Did you guess right?",
+     "lines": [
+      "Comment ROOM + your station",
+      "we'll send similar rooms"
+     ]
+    },
+    "dur": 4.0
+   }
+  ],
+  "caption": "Guess the rent: a furnished room in Kanagawa-ku, Yokohama, 10 min from Katakuramachi Station 🏠 Comment your guess first 👇\n\nAnswer at the end. No deposit, no agency fee, furniture included. Price and availability can change, we confirm before you apply.\n\nLooking in Yokohama? Comment ROOM + station.\n#GuessTheRent #Yokohama #Kanagawa #Leopalace #FurnishedApartment #RentInJapan #IndonesianInJapan #JapanHomeSupport"
+ },
+ {
+  "id": "en-leo-sunborn-itabashi",
+  "type": "phong",
+  "music": 3,
+  "when": "2026-12-23 20:00",
+  "brand_sub": "Apartments in Japan · English support",
+  "scenes": [
+   {
+    "photo": "tiktok/_nhap/phong/sunborn-0.jpg",
+    "tag": "GUESS THE RENT · TOKYO",
+    "top": "Guess the rent!",
+    "label": "Guess in the comments first",
+    "dur": 3.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/sunborn-4.jpg",
+    "tag": "1K · 20 m²",
+    "top": "Furnished studio in Itabashi",
+    "label": "Furniture & appliances included",
+    "dur": 3.2,
+    "pan0": 0.6,
+    "pan1": 0.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/sunborn-6.jpg",
+    "tag": "TOBU-NERIMA · 13 MIN",
+    "top": "Tobu Tojo Line, Itabashi",
+    "top_size": 60,
+    "label": "Convenience store nearby",
+    "dur": 3.2
+   },
+   {
+    "photo": "tiktok/_nhap/phong/sunborn-7.jpg",
+    "plan": true,
+    "tag": "FLOOR PLAN",
+    "top": "Built 2003",
+    "label": "Leopalace Sunborn · Itabashi, Tokyo",
+    "dur": 3.0
+   },
+   {
+    "countdown": "Answer in…",
+    "dur": 2.1
+   },
+   {
+    "reveal": {
+     "tag": "ANSWER",
+     "big": "¥64,000",
+     "unit": "/ month (+ ¥8,500 fee)",
+     "lines": [
+      "No deposit · No agency fee",
+      "Key money: 1 month",
+      "Furniture & appliances included"
+     ]
+    },
+    "dur": 4.8
+   },
+   {
+    "cta": {
+     "title": "Did you guess right?",
+     "lines": [
+      "Comment ROOM + your station",
+      "we'll send similar rooms"
+     ]
+    },
+    "dur": 4.0
+   }
+  ],
+  "caption": "Guess the rent: a furnished room in Itabashi, Tokyo, 13 min from Tobu-Nerima Station 🏠 Comment your guess first 👇\n\nAnswer at the end. No deposit, no agency fee, furniture included. Price and availability can change, we confirm before you apply.\n\nLooking near Ikebukuro on the Tobu Tojo Line? Comment ROOM + station.\n#GuessTheRent #TokyoApartment #Itabashi #Leopalace #FurnishedApartment #RentInJapan #MyanmarInJapan #JapanHomeSupport"
+ }
+]
