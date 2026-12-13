@@ -1,0 +1,59 @@
+[
+ {
+  "id": "en-leo-no-address",
+  "type": "chat",
+  "music": 3,
+  "dur": 37.1,
+  "when": "2026-12-14 20:00",
+  "head": "Quick question · renting in Japan",
+  "sub": "Japan Home Support answers",
+  "msgs": [
+   {
+    "who": "q",
+    "text": "I just arrived in Japan. No address yet, so I can't open a bank account or get a SIM card.",
+    "t": 0.4
+   },
+   {
+    "who": "a",
+    "text": "That's a very common loop for newcomers.",
+    "t": 5.99
+   },
+   {
+    "who": "a",
+    "text": "One way out: a furnished apartment like Leopalace (レオパレス).",
+    "t": 8.65
+   },
+   {
+    "who": "a",
+    "big": true,
+    "text": "Move in with just a suitcase",
+    "t": 12.36
+   },
+   {
+    "who": "a",
+    "text": "Bed, washing machine, fridge and air conditioner are already in the room. Often no deposit and no agency fee.",
+    "t": 14.91
+   },
+   {
+    "who": "a",
+    "text": "After you move in, register the address at your city office (住民登録). Then the bank and SIM become easy.",
+    "t": 21.62
+   },
+   {
+    "who": "q",
+    "text": "How much does it cost?",
+    "t": 27.92
+   },
+   {
+    "who": "a",
+    "big": true,
+    "text": "From about ¥58,000 / month (incl. fees)",
+    "t": 29.92
+   }
+  ],
+  "cta": "Comment NEW + the city you want to live in",
+  "caption": "Just arrived in Japan with no address? 🏠 No address = no bank account, no SIM card. A furnished Leopalace room lets you move in with just a suitcase, then register your address (住民登録) at the city office.\n\nExample: Matsudo, Chiba, from about ¥58,000/month incl. fees. Prices and availability change, we confirm before you apply.\n\nComment NEW + your city and we'll send furnished rooms you can move into soon 👇\n#MovingToJapan #NewInJapan #RentInJapan #Leopalace #FurnishedApartment #NepaliInJapan #AfricansInJapan #JapanHomeSupport",
+  "cta_t": 33.11,
+  "brand_sub": "Apartments in Japan · English support"
+ }
+]

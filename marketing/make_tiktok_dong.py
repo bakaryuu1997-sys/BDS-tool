@@ -58,9 +58,12 @@ def chip(d, x, y, text, size=34, fg=(255, 255, 255), bg=None):
     return y + size + 30
 
 
+BRAND_SUB = "Thuê nhà Nhật · tiếng Việt"  # video tiếng Anh: đặt "brand_sub" trong JSON
+
+
 def brand(d, y=70):
     f = F(SERIF_B, 34); d.text((L, y), "JAPAN HOME SUPPORT", font=f, fill=GREEN)
-    f2 = F(SANS, 26); d.text((L, y + 44), "Thuê nhà Nhật · tiếng Việt", font=f2, fill=T["muted"])
+    f2 = F(SANS, 26); d.text((L, y + 44), BRAND_SUB, font=f2, fill=T["muted"])
 
 
 def cover(img, w, h, zoom=1.0, pan=0.5):
@@ -206,7 +209,7 @@ def render_chat(v, t, layouts):
     d.ellipse([L, 150, L + 96, 246], fill=GREEN)
     f = F(SERIF_B, 46); d.text((L + 33, 168), "J", font=f, fill=(255, 255, 255))
     d.text((L + 124, 150), v.get("head", "Hỏi nhanh · thuê nhà ở Nhật"), font=F(SANS_B, 42), fill=GREEN)
-    d.text((L + 124, 204), "Japan Home Support trả lời", font=F(SANS, 30), fill=T["muted"])
+    d.text((L + 124, 204), v.get("sub", "Japan Home Support trả lời"), font=F(SANS, 30), fill=T["muted"])
     # gợi ý comment ở đáy khi gần hết
     ct = v.get("cta_t", v["dur"] - 4.5)
     if v.get("cta") and t > ct:
@@ -280,6 +283,8 @@ def prep_voice(v):
 
 
 def build(v, out):
+    global BRAND_SUB
+    BRAND_SUB = v.get("brand_sub", "Thuê nhà Nhật · tiếng Việt")
     clips = prep_voice(v) if any(s.get("voice") for s in v.get("scenes", v.get("msgs", []))) else []
     if v["type"] == "phong":
         cache = {}

@@ -1,0 +1,209 @@
+[
+ {
+  "id": "en-leo-arco-kita",
+  "type": "phong",
+  "music": 1,
+  "when": "2026-12-15 20:00",
+  "scenes": [
+   {
+    "photo": "tiktok/_nhap/phong/arco-1.jpg",
+    "tag": "GUESS THE RENT · TOKYO",
+    "top": "Guess the rent!",
+    "label": "Guess in the comments first",
+    "dur": 3.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/arco-2.jpg",
+    "tag": "1K · 28 m²",
+    "top": "Bigger than most studios",
+    "label": "Bed, washer, fridge and AC included",
+    "dur": 3.2,
+    "pan0": 0.6,
+    "pan1": 0.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/arco-3.jpg",
+    "tag": "SHIMO STATION · 9 MIN",
+    "top": "Namboku Line, Kita-ku",
+    "top_size": 64,
+    "label": "Separate bath & toilet · built 2014",
+    "dur": 3.2
+   },
+   {
+    "photo": "tiktok/_nhap/phong/arco-plan.jpg",
+    "plan": true,
+    "tag": "FLOOR PLAN",
+    "top": "Corner room, 2nd floor",
+    "label": "Leonext Arco · Kita-ku, Tokyo",
+    "dur": 3.0
+   },
+   {
+    "countdown": "Answer in…",
+    "dur": 2.1
+   },
+   {
+    "reveal": {
+     "big": "¥84,000",
+     "unit": "/ month (+ ¥6,500 fee)",
+     "lines": [
+      "No deposit · No agency fee",
+      "Key money: 1 month",
+      "Furniture & appliances included"
+     ],
+     "tag": "ANSWER"
+    },
+    "dur": 4.8
+   },
+   {
+    "cta": {
+     "title": "Did you guess right?",
+     "lines": [
+      "Comment ROOM + your station",
+      "we'll send similar rooms"
+     ]
+    },
+    "dur": 4.0
+   }
+  ],
+  "caption": "Guess the rent: a furnished 28 m² room in Kita-ku, Tokyo, 9 min from Shimo Station 🏠 Comment your guess before the answer 👇\n\nAnswer at the end. No deposit, no agency fee, furniture included. Price and availability can change, we confirm before you apply.\n\nWant something similar near your station? Comment ROOM + station.\n#GuessTheRent #TokyoApartment #Leopalace #FurnishedApartment #RentInJapan #MovingToJapan #FilipinoInJapan #JapanHomeSupport",
+  "brand_sub": "Apartments in Japan · English support"
+ },
+ {
+  "id": "en-leo-act-kawasaki",
+  "type": "phong",
+  "music": 2,
+  "when": "2026-12-16 20:00",
+  "scenes": [
+   {
+    "photo": "tiktok/_nhap/phong/act-1.jpg",
+    "tag": "GUESS THE RENT · KAWASAKI",
+    "top": "Guess the rent!",
+    "label": "Guess in the comments first",
+    "dur": 3.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/act-2.jpg",
+    "tag": "1K · 23 m²",
+    "top": "Ready to move in",
+    "label": "Bed, washer, fridge and AC included",
+    "dur": 3.2,
+    "pan0": 0.6,
+    "pan1": 0.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/act-c1796100876699.jpg",
+    "tag": "HIRAMA STATION · 7 MIN",
+    "top": "Nambu Line, Kawasaki",
+    "top_size": 64,
+    "label": "Separate bath & toilet",
+    "dur": 3.2
+   },
+   {
+    "photo": "tiktok/_nhap/phong/act-plan.jpg",
+    "plan": true,
+    "tag": "FLOOR PLAN",
+    "top": "1st floor, 3-story building",
+    "label": "Leopalace Kamihirama ACT · Kawasaki",
+    "dur": 3.0
+   },
+   {
+    "countdown": "Answer in…",
+    "dur": 2.1
+   },
+   {
+    "reveal": {
+     "big": "¥67,000",
+     "unit": "/ month (+ ¥6,500 fee)",
+     "lines": [
+      "No deposit · No agency fee",
+      "Key money: 1 month",
+      "Furniture & appliances included"
+     ],
+     "tag": "ANSWER"
+    },
+    "dur": 4.8
+   },
+   {
+    "cta": {
+     "title": "Did you guess right?",
+     "lines": [
+      "Comment ROOM + your station",
+      "we'll send similar rooms"
+     ]
+    },
+    "dur": 4.0
+   }
+  ],
+  "caption": "Guess the rent: a furnished 23 m² room in Kawasaki, 7 min from Hirama Station 🏠 Comment your guess first 👇\n\nAnswer at the end. No deposit, no agency fee, furniture included. Price and availability can change, we confirm before you apply.\n\nLooking near Kawasaki or Yokohama? Comment ROOM + station.\n#GuessTheRent #Kawasaki #Kanagawa #Leopalace #FurnishedApartment #RentInJapan #NepaliInJapan #JapanHomeSupport",
+  "brand_sub": "Apartments in Japan · English support"
+ },
+ {
+  "id": "en-leo-sole-tachikawa",
+  "type": "phong",
+  "music": 3,
+  "when": "2026-12-17 20:00",
+  "scenes": [
+   {
+    "photo": "tiktok/_nhap/phong/sole-1.jpg",
+    "tag": "GUESS THE RENT · TOKYO",
+    "top": "Guess the rent!",
+    "label": "Guess in the comments first",
+    "dur": 3.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/sole-2.jpg",
+    "tag": "1K · 23.6 m²",
+    "top": "Corner room, bright",
+    "label": "Bed, washer, fridge and AC included",
+    "dur": 3.2,
+    "pan0": 0.6,
+    "pan1": 0.4
+   },
+   {
+    "photo": "tiktok/_nhap/phong/sole-3.jpg",
+    "tag": "MUSASHI-SUNAGAWA · 10 MIN",
+    "top": "Seibu Haijima Line, Tachikawa",
+    "top_size": 60,
+    "label": "Separate bath & toilet · built 2008",
+    "dur": 3.2
+   },
+   {
+    "photo": "tiktok/_nhap/phong/sole-plan.jpg",
+    "plan": true,
+    "tag": "FLOOR PLAN",
+    "top": "1st floor",
+    "label": "Leopalace Il Sole · Tachikawa, Tokyo",
+    "dur": 3.0
+   },
+   {
+    "countdown": "Answer in…",
+    "dur": 2.1
+   },
+   {
+    "reveal": {
+     "big": "¥66,000",
+     "unit": "/ month (+ ¥6,000 fee)",
+     "lines": [
+      "No deposit · No agency fee",
+      "Key money: 1 month",
+      "Furniture & appliances included"
+     ],
+     "tag": "ANSWER"
+    },
+    "dur": 4.8
+   },
+   {
+    "cta": {
+     "title": "Did you guess right?",
+     "lines": [
+      "Comment ROOM + your station",
+      "we'll send similar rooms"
+     ]
+    },
+    "dur": 4.0
+   }
+  ],
+  "caption": "Guess the rent: a furnished 23.6 m² corner room in Tachikawa, Tokyo, 10 min from Musashi-Sunagawa Station 🏠 Comment your guess first 👇\n\nAnswer at the end. No deposit, no agency fee, furniture included. Price and availability can change, we confirm before you apply.\n\nLooking in west Tokyo? Comment ROOM + station.\n#GuessTheRent #Tachikawa #TokyoApartment #Leopalace #FurnishedApartment #RentInJapan #IndonesianInJapan #JapanHomeSupport",
+  "brand_sub": "Apartments in Japan · English support"
+ }
+]
