@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "BDS Tìm khách (Facebook)",
-  "version": "1.9.3",
-  "description": "Tìm căn ITANDI quanh ga ngay trong BDS Tools, tự gom căn tốt Kanto ≤ 13 man mỗi sáng, tự đưa căn có AD lên app (không cần AI); thanh ⚡ và nút 🌏 kéo thả. Chỉ đọc, không nhắn tin, không đăng bài.",
+  "version": "1.9.7",
+  "description": "Tìm căn ITANDI quanh ga ngay trong BDS Tools, tự gom căn có AD ≥ 50% ở Kanto ≤ 25 man, tự ẩn căn 申込 (ITANDI + ATBB khi mở trang), tự đưa căn có AD lên app (không cần AI); thanh ⚡ và nút 🌏 kéo thả. Chỉ đọc, không nhắn tin, không đăng bài.",
   "permissions": [
     "storage",
     "alarms",
@@ -15,10 +15,12 @@
     "https://www.facebook.com/*",
     "https://web.facebook.com/*",
     "https://itandibb.com/*",
+    "https://itandi-accounts.com/*",
     "https://atbb-r.athome.jp/*",
     "https://atbb.athome.jp/*",
     "https://tuonjcaakedziblemgas.supabase.co/*",
-    "https://app.baryuu.com/*"
+    "https://app.baryuu.com/*",
+    "https://msearch.gsi.go.jp/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -42,6 +44,16 @@
       ],
       "js": [
         "itandi-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://atbb-r.athome.jp/*"
+      ],
+      "js": [
+        "atbb-hook.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"

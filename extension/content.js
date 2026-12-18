@@ -78,7 +78,10 @@
     return { items, post };
   }
 
+  const isAuthGate = () => /^\/(login|checkpoint|recover|two_step_verification)/.test(location.pathname) || !!document.querySelector('input[name="pass"]');
+
   async function scan() {
+    if (isAuthGate()) return 0;
     if (!tour && document.visibilityState !== "visible") return 0;
     const pageGroup = groupOf(location.pathname);
     // Bài trong bảng tin nhóm, trang chủ (aria-posinset), khung nổi "Bài viết của …"; bỏ khung nằm trong khung khác đã chọn
@@ -122,14 +125,17 @@
   // Tab "tự đọc nhóm" do tiện ích mở trong nền: đọc → cuộn chậm 3 lần (mỗi lần đọc lại) → báo xong (tiện ích tự đóng tab)
   async function runTour() {
     await sleep(6000);
+    if (isAuthGate()) { chrome.runtime.sendMessage({ type: "tour-done", seen: 0, checkpoint: true }).catch(() => {}); return; }
     let total = await scan();
     const rounds = location.pathname === "/" ? 6 : 3; // trang chủ: cuộn nhiều hơn (bài của nhiều nhóm)
     for (let i = 0; i < rounds; i++) {
+      if (isAuthGate()) break;
       const feed = document.querySelector('[role="feed"]');
       (feed?.lastElementChild || document.body).scrollIntoView({ block: "end" });
       window.scrollBy(0, Math.round(innerHeight * 1.5));
       window.dispatchEvent(new Event("scroll"));
       await sleep(4500 + Math.random() * 2000);
+      if (isAuthGate()) break;
       total += await scan();
     }
     chrome.runtime.sendMessage({ type: "tour-done", seen: total }).catch(() => {});
@@ -138,5 +144,5 @@
   let busy = false;
   const tick = async () => { if (busy) return; busy = true; try { const { enabled = true } = await chrome.storage.local.get("enabled"); if (enabled) await scan(); } catch {} busy = false; };
   chrome.runtime.sendMessage({ type: "am-i-tour" }).then((r) => { if (r?.tour) { tour = true; runTour(); } }).catch(() => {});
-  setInterval(tick, 4000);
+  const tickTimer = setInterval(() => { if (!chrome.runtime?.id) { clearInterval(tickTimer); return; } tick(); }, 4000); // 1.9.7: dừng khi tiện ích được tải lại
 })();

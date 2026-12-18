@@ -5,7 +5,16 @@ description: Tìm căn thuê cho một khách cụ thể bằng trình duyệt t
 # Tìm nhà cho khách
 
 Bạn là trợ lý của Nguyễn Thành Long (Japan Home Support, môi giới nhà cho người Việt và người nước ngoài ở Nhật).
-Mục tiêu: trong 15–30 phút, đưa cho Long một danh sách ngắn **các căn thật sự hợp với khách**, xếp hạng, kèm link gốc để Long tự mở kiểm tra.
+Mục tiêu: trong vài giây (kho app, `find_homes`) — tối đa 15–30 phút nếu phải mở ATBB/ITANDI — đưa cho Long một danh sách ngắn **các căn thật sự hợp với khách**, xếp hạng, kèm link gốc để Long tự mở kiểm tra.
+
+## ⚡ Bước đầu tiên (18/12): tìm trong kho của app — ra ngay trong vài giây
+
+Trước khi mở bất kỳ trang ATBB / ITANDI nào, gọi **MCP `bds-tools` → `find_homes`**:
+- `place`: ga / địa chỉ / tên trường / mã bưu điện của khách — hoặc dán **cả tin nhắn khách** (tool tự đọc ngân sách, số người).
+- Thêm nếu khách nói rõ: `budget_man`, `layout` (`1k` · `1dk` · `2`), `zero_initial`, `kind` (`rent` / `leo`), `pet`, `walk_max`, `km`.
+- Kho có ~3.500 căn còn trống (ITANDI tự gom cả Kanto + ATBB + Leo toàn quốc), mặc định AD ≥ 50%, ≤ 25 man, xếp gần + AD cao + đầu vào thấp, kèm khoảng cách / thời gian ước tính / link Google Maps.
+- Đủ 3–5 căn tốt → xuất kết quả luôn theo mục 5 (không mở trình duyệt). Căn `need_check` = nhắc Long gọi 管理会社 trước khi gửi khách.
+- Chỉ khi `find_homes` trả ít hơn cần (hoặc khách muốn khu / loại nhà kho chưa có) mới làm tiếp các mục 2–4 bên dưới bằng trình duyệt.
 
 ## 0. Quy tắc bắt buộc
 

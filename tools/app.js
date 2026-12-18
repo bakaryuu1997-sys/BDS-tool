@@ -146,7 +146,7 @@ function renderToday() {
     { cls: "alert", title: "Cần liên hệ hôm nay", items: active.filter((c) => c.next_action_at && c.next_action_at <= t).sort((a, b) => a.next_action_at.localeCompare(b.next_action_at)),
       sub: (c) => `${c.next_action || "Liên hệ"} · ${c.next_action_at < t ? "trễ " + -daysUntil(c.next_action_at) + " ngày" : "hôm nay"}` },
     { cls: "warn", title: "Khách mới chưa xử lý", items: clients.filter((c) => c.stage === "new"),
-      sub: (c) => `${NEED[c.need]} · ${c.area || "chưa rõ khu vực"} · nhận ${fmtDate(c.created_at.slice(0, 10))}${c.src ? " · từ " + srcLabel(c.src) : ""}` },
+      sub: (c) => `${NEED[c.need]} · ${c.area || "chưa rõ khu vực"} · nhận ${fmtDate(new Date(new Date(c.created_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10))}${c.src ? " · từ " + srcLabel(c.src) : ""}` },
     { cls: "info", title: "Sắp đến ngày vào ở (30 ngày)", items: active.filter((c) => c.move_in && daysUntil(c.move_in) >= 0 && daysUntil(c.move_in) <= 30).sort((a, b) => a.move_in.localeCompare(b.move_in)),
       sub: (c) => `Vào ở ${fmtDate(c.move_in)} · còn ${daysUntil(c.move_in)} ngày · ${STAGE[c.stage]}` },
     { cls: "warn", title: "Visa sắp hết hạn (60 ngày)", items: clients.filter((c) => c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && c.stage !== "lost").sort((a, b) => a.visa_expiry.localeCompare(b.visa_expiry)),
@@ -656,11 +656,13 @@ if (location.hostname === "localhost" && location.search.includes("preview")) {
   authEl.hidden = true; appEl.hidden = false; initGallery(); initLeads({ goTab, openClient }); state.onLeadsChanged = renderToday; goTab("today"); renderCost(); initProps(); initPosts(); initManage(); initPalette({ goTab, openProp, openClient }); renderToday(); renderClients();
   // 1 căn mẫu để xem thử tab "Đăng" (chỉ trên máy, không ghi vào dữ liệu thật)
   state.properties = [{ id: "demo", title: "Leopalace Ikebukuro 1K", kind: "rent", available: true, rent: 58000, kanri: 6000, shiki: 0, rei: 0, layout: "1K", size_m2: 20.3,
-    station: "池袋", walk_min: 8, furnished: true, zero_initial: true, foreigner_ok: true, pet_ok: false, built_year: 2006, address: "東京都豊島区", confirmed_at: today(),
+    station: "池袋", walk_min: 8, furnished: true, zero_initial: true, foreigner_ok: true, pet_ok: false, built_year: 2006, address: "東京都豊島区", confirmed_at: today(), ad_months: 2, ad_allowed: true, lat: 35.7322, lon: 139.7076,
     photos: ["01-phong-ngu", "02-phong-khach-bep", "04-bep", "05-phong-tam"].map((n) => `https://baryuu.com/images/shinjuku-${n}.webp`).concat([DEMO_PLAN]), plan_photo: DEMO_PLAN,
     highlights: "Tách bếp, cách âm tốt\nGần siêu thị 24h" },
     { id: "demo2", title: "1LDK · 大塚駅 徒歩6分", kind: "rent", available: true, rent: 98000, kanri: 8000, shiki: 1, rei: 1, layout: "1LDK", size_m2: 35,
-    station: "大塚", walk_min: 6, furnished: false, zero_initial: false, foreigner_ok: true, pet_ok: true, built_year: 2015, address: "東京都豊島区", photos: [], confirmed_at: addDays(-10) }];
+    station: "大塚", walk_min: 6, furnished: false, zero_initial: false, foreigner_ok: true, pet_ok: true, built_year: 2015, address: "東京都豊島区", photos: [], confirmed_at: addDays(-10), ad_months: 1, lat: 35.7318, lon: 139.7286 },
+    { id: "demo3", title: "1K · 川口駅 徒歩7分", kind: "rent", available: true, rent: 62000, kanri: 4000, shiki: 0, rei: 0, layout: "1K", size_m2: 22, zero_initial: true,
+    station: "川口", walk_min: 7, foreigner_ok: true, address: "埼玉県川口市栄町", photos: [], confirmed_at: today(), ad_months: 3, lat: 35.8026, lon: 139.7179 }];
   // 1 khách mẫu đến từ link đăng ở nhóm demo đầu tiên (mã ?src=gd0)
   clients = [{ id: "c1", name: "Khách mẫu (Minh)", need: "rent", stage: "new", area: "Ikebukuro", budget: "7 man", origin: "web_form", src: "gd0", created_at: new Date().toISOString(), next_action: "Trả lời khách từ web", next_action_at: today() }];
   state.clients = clients;

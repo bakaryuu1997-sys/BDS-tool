@@ -10,7 +10,7 @@ export const LEGAL_SHORT = `仲介:STハウジング${COMPANY.license ? " " + CO
 // Tắt theo yêu cầu (chờ công ty duyệt cách ghi). Đổi thành true thì mọi bài tự có lại dòng 取引態様/giấy phép.
 export const SHOW_LEGAL = false;
 const legalShort = () => (SHOW_LEGAL ? LEGAL_SHORT : "");
-export const MORE_VI = "👉 Ngoài ra còn nhiều căn khác, hãy inbox trực tiếp mình để được tư vấn nhé. Hỗ trợ toàn quốc 🗾";
+export const MORE_VI = "👉 Ngoài ra còn nhiều căn khác, hãy inbox trực tiếp mình để được tư vấn nhé. Khu vực Kanto (Tokyo · Saitama · Chiba · Kanagawa) 🏠";
 export const MORE_EN = "👉 Not quite the one? Tell me your area, budget and move-in date. Many more homes across Tokyo, Saitama, Chiba and Kanagawa.";
 export const AGENT = { name: "Nguyễn Thành Long", web: "baryuu.com", zalo: "+81 70-9079-3076", phone: "070-9079-3076", messenger: "m.me/japanhomesupport.jp", brand: "Japan Home Support" };
 export const WEB = "https://baryuu.com";
@@ -70,7 +70,7 @@ export function dealScore(p) {
 export const dealCmp = (a, b) => { const x = dealScore(a), y = dealScore(b); return y.score - x.score || (+b.ad_months || 0) - (+a.ad_months || 0) || x.initial - y.initial; };
 // Đăng được công khai (nhóm FB / Page / TikTok): có 広告転載可, còn trống, đã xác nhận trong 7 ngày
 // Từ 11/12: chỉ đăng căn khu vực Kanto (Tokyo, Saitama, Chiba, Kanagawa)
-export const canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && p.kind !== "buy" && isKanto(p);
+export const canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && !isExpired(p) && p.kind !== "buy" && isKanto(p);
 
 /* ─── Khu vực Kanto: chỉ đăng căn ở 東京都 / 埼玉県 / 千葉県 / 神奈川県 ─── */
 export const KANTO_PREFS = { "東京都": "Tokyo", "埼玉県": "Saitama", "千葉県": "Chiba", "神奈川県": "Kanagawa" };
@@ -83,12 +83,24 @@ export const prefEn = (p) => KANTO_PREFS[prefJaOf(p)] || "";
 export const STALE_DAYS = 7;
 export const ageDays = (p) => (p.confirmed_at ? Math.floor((Date.now() - new Date(String(p.confirmed_at).slice(0, 10) + "T00:00:00")) / 864e5) : 999);
 export const isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
+/* ─── Hạn dùng căn (16/12): "thấy lần cuối" = ngày mới nhất trong xác nhận tay / tiện ích kiểm tra / ngày quét về.
+   Quá 14 ngày không ai thấy lại → hết hạn: ẩn khỏi tab Nhà, không đăng, không gợi ý cho khách. */
+export const EXPIRE_DAYS = 14;
+const dayMs = (v) => (v ? Date.parse(String(v).slice(0, 10) + "T00:00:00") || 0 : 0);
+// listing-check ghi checked_at cả khi KHÔNG mở được trang (cần đăng nhập / lỗi) → lần đó không tính là "thấy lại"
+const sawIt = (p) => p.checked_at && !/cần đăng nhập|Không mở được|thử lại/.test(p.check_note || "");
+export const seenDays = (p) => { const t = Math.max(dayMs(p.confirmed_at), sawIt(p) ? dayMs(p.checked_at) : 0, dayMs(p.created_at)); return t ? Math.floor((Date.now() - t) / 864e5) : 999; };
+export const isExpired = (p) => !!p.available && seenDays(p) > EXPIRE_DAYS;
+// Căn "đang chạy" = Long đã xác nhận tay, đã có ảnh hoặc đang lên web (khác căn tiện ích quét hàng loạt về kho)
+export const isRunning = (p) => !!p.confirmed_at || !!p.web_published || !!(p.photos || []).length;
+// Rác kho: hết hạn > 30 ngày, chưa từng xác nhận, không ảnh, không web → được phép dọn
+export const isJunk = (p) => !isRunning(p) && seenDays(p) > 30;
 // Danh sách căn để làm Ảnh thẻ / Đăng nhanh: chỉ căn còn trống; căn đã xác nhận trong 7 ngày lên trước,
 // trong đó căn mới thêm lên đầu (lịch tìm căn 8:00 thêm căn mới → tự hiện ở đầu danh sách nhờ realtime).
 export const isNewProp = (p) => p.created_at && Date.now() - new Date(p.created_at) < 3 * 864e5;
 // Tab Đăng + Ảnh thẻ (12/12): chỉ căn còn trống ở Kanto CÓ AD; căn đã xác nhận trước, trong đó căn tốt nhất (AD cao, đầu vào thấp) lên đầu
-// Long 13/12: chỉ căn AD ≥ 100% và ≤ 13 man/tháng (gồm phí)
-export const postableProps = (list) => (list || []).filter((p) => p.available && p.kind !== "buy" && isKanto(p) && +p.ad_months >= 1 && monthlyRent(p) <= 130000)
+// Long 18/12: căn AD ≥ 50% và ≤ 25 man/tháng (gồm phí) (13/12 là AD ≥ 100%, ≤ 13 man)
+export const postableProps = (list) => (list || []).filter((p) => p.available && !isExpired(p) && p.kind !== "buy" && isKanto(p) && +p.ad_months >= 0.5 && monthlyRent(p) <= 250000)
   .sort((a, b) => (isStale(a) - isStale(b)) || dealCmp(a, b));
 export const propOptionLabel = (p) => {
   const ad = +p.ad_months > 0 ? ` · AD ${Math.round(+p.ad_months * 100)}%` : "";
@@ -257,7 +269,7 @@ function contentJaPost(p, type, clientName) {
     `💴 ${price}${buy ? "" : "／月"}`, !buy ? `💰 初期費用 ${manJa(ic.total)}${p.zero_initial ? "（敷金・礼金なし）" : ""}` : false, "",
     ...perks.map((f) => "✅ " + f), "",
     "🤝 日本語・ベトナム語・英語で、内見から契約・入居審査・鍵の受け渡しまでサポートします。", "",
-    "📩 お問い合わせはメッセージで：", `💬 Messenger: ${AGENT.messenger}`, `🌐 ほかの物件：${WEB}/ja/`, "👉 ほかにも多数ございます。全国対応です 🗾",
+    "📩 お問い合わせはメッセージで：", `💬 Messenger: ${AGENT.messenger}`, `🌐 ほかの物件：${WEB}/ja/`, "👉 ほかにも多数ございます。関東エリア（東京・埼玉・千葉・神奈川）対応です 🏠",
     "", "#JapanHomeSupport #賃貸 #お部屋探し #外国人可" + (p.furnished ? " #家具家電付き" : "") + (p.zero_initial ? " #初期費用0円" : "") + (p.station ? ` #${String(p.station).replace(/駅$/, "")}` : ""), "—", (SHOW_LEGAL ? LEGAL + "\n" : "") + confirmed,
   ].filter((l) => l !== false).join("\n").replace(/\n{3,}/g, "\n\n");
 }
@@ -374,7 +386,7 @@ export function propText(p, key, variant = 0, lang = "en") {
     }
     case "tiktok":
       return [`Ở ${st ? "gần ga " + st : "Tokyo"} ${price} thì được nhà thế nào? 👀`, `${p.layout || ""}${p.size_m2 ? " · " + p.size_m2 + "㎡" : ""}${perks.length ? " · " + perks.join(" · ") : ""}`,
-        "Inbox trực tiếp mình để đi xem, link ở bio 👆 Hỗ trợ toàn quốc.", tags.slice(0, 8).join(" "), legalShort()].filter(Boolean).join("\n");
+        "Inbox trực tiếp mình để đi xem, link ở bio 👆 Khu vực Kanto (Tokyo · Saitama · Chiba · Kanagawa).", tags.slice(0, 8).join(" "), legalShort()].filter(Boolean).join("\n");
     case "zalo": case "line": case "group": {
       const opens = [
         `Mình có căn ${p.layout || ""} ${shortWhere} đang trống, ai đang tìm nhà khu này tham khảo nhé 👇`,
@@ -466,7 +478,7 @@ export function freeText(base, key, link, variant = 0, lang = "en") {
     case "threads": return truncate(`${t}\n\n${url}`, 500);
     case "x": return truncate(t, 280 - 24) + `\n${url}`;
     case "tiktok": return truncate(t, 300) + `\nLink ở bio 👆\n#thuenhanhat #nhaonhat #tokyo #japanlife`;
-    case "line": case "group": return `${["", "Chia sẻ với mọi người 👇\n", "Thông tin hữu ích cho ai đang tìm nhà ở Nhật 🏠\n"][variant % 3]}${t}\n\nCần hỗ trợ cứ inbox trực tiếp mình: ${AGENT.messenger} · Zalo ${AGENT.zalo}. ${url}\nHỗ trợ toàn quốc 🗾`;
+    case "line": case "group": return `${["", "Chia sẻ với mọi người 👇\n", "Thông tin hữu ích cho ai đang tìm nhà ở Nhật 🏠\n"][variant % 3]}${t}\n\nCần hỗ trợ cứ inbox trực tiếp mình: ${AGENT.messenger} · Zalo ${AGENT.zalo}. ${url}\nKhu vực Kanto (Tokyo · Saitama · Chiba · Kanagawa) 🏠`;
     case "reddit": return `${t}\n\n(Disclosure: I work at a licensed real estate brokerage in Tokyo.)`;
   }
   return t;

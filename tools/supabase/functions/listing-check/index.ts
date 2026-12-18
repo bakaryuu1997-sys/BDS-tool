@@ -90,10 +90,14 @@ Deno.serve(async (req) => {
 
   // 4 trang mở song song (nhẹ nhàng với trang nguồn), tối đa 150 căn, dừng nhận việc mới sau 100 giây (giới hạn thời gian của Edge Function).
   // Trước đây 40 căn/lượt chạy tuần tự → 92 căn phải mất 1,5 ngày mới quét hết một vòng.
-  let q = sb.from("properties").select("id,title,source_url,source_title").eq("available", true).not("source_url", "is", null).order("checked_at", { ascending: true, nullsFirst: true }).limit(150);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let q: any = sb.from("properties").select("id,title,source_url,source_title").eq("available", true).not("source_url", "is", null);
   if (userId) q = q.eq("user_id", userId);
   if (b.id) q = q.eq("id", b.id);
-  const { data: rows, error } = await q;
+  // 18/12: bỏ hẳn căn ITANDI / ATBB / REINS… khỏi hàng đợi (tiện ích tự kiểm tra bằng phiên đăng nhập của Long).
+  // Trước đây 3.600 căn ITANDI chiếm hết 150 chỗ mỗi lượt và ghi đè "cần đăng nhập" lên ghi chú "còn 募集中" của tiện ích.
+  else for (const h of LOGIN_SITES) q = q.not("source_url", "ilike", `%${h}%`);
+  const { data: rows, error } = await q.order("checked_at", { ascending: true, nullsFirst: true }).limit(150);
   if (error) return json({ ok: false, error: error.message }, 500, o);
 
   const results: { id: string; title: string; gone: boolean | null; note: string }[] = [];
@@ -109,8 +113,7 @@ Deno.serve(async (req) => {
 
   async function handle(p: Row) {
     const now = new Date().toISOString();
-    if (loginSite(p.source_url)) {
-      await sb.from("properties").update({ checked_at: now, check_note: "Tin trên trang cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社" }).eq("id", p.id);
+    if (loginSite(p.source_url)) { // không ghi gì: giữ ghi chú kiểm tra của tiện ích
       results.push({ id: p.id, title: p.title, gone: null, note: "Trang cần đăng nhập, bỏ qua" }); return;
     }
     const r = await check(p);

@@ -13,9 +13,10 @@ import { randomUUID } from "node:crypto";
 import {
   SUPABASE_URL, APP_URL, PAGE_URL, GROUP_URL, PLATFORMS, PL_SRC, SRC_NAME, propText, propTitle, freeText, withSrc, chSrc, chCat, chScore, perDay, easyPost,
   rankChannels, groupKey, CAT_NAME, today, daysUntil, isStale, ageDays, initialCost, man, photoUrl, contentFor, DAILY_GROUP_LIMIT,
-  COUNTRIES, COUNTRY_NAME, isJoined, dealScore, dealCmp, canPost,
+  COUNTRIES, COUNTRY_NAME, isJoined, dealScore, dealCmp, canPost, isExpired, isRunning, seenDays,
 } from "../tools/content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "../tools/templates-post.js";
+import { geocodeText, kmBetween, travelMin } from "../tools/geo.js";
 import { CARD_TEMPLATES } from "../tools/cards.js";
 import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, LEAD_VIA, guessKind, leadKey, normFbUrl, openerFor, commentFor, messengerUrl, fbUid } from "../tools/fbleads.js";
 import { kindOf, UNWANTED_KINDS } from "../tools/leadrules.js";
@@ -73,7 +74,7 @@ const propSummary = (p) => ({
   id: p.id, title: p.title, kind: p.kind, available: p.available, station: p.station, station_roma: p.station_roma, walk_min: p.walk_min, layout: p.layout, size_m2: p.size_m2,
   rent: p.rent, kanri: p.kanri, monthly_extra: p.monthly_extra, price: p.price, zero_initial: p.zero_initial, landlord_zero_plan: p.landlord_zero_plan, broker_fee_rate: p.broker_fee_rate,
   furnished: p.furnished, foreigner_ok: p.foreigner_ok, ad_allowed: p.ad_allowed, web_published: p.web_published,
-  confirmed_at: p.confirmed_at, stale: isStale(p), days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p),
+  confirmed_at: p.confirmed_at, stale: isStale(p), days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p), expired: isExpired(p) || undefined,
   photos: (p.photos || []).length, has_plan: !!p.plan_photo, initial_cost_est: p.kind === "buy" ? null : Math.round(initialCost(p).total),
   ad_months: p.ad_months, deal: dealScore(p).tier || undefined, deal_score: dealScore(p).score, can_post: canPost(p),
 });
@@ -108,8 +109,10 @@ server.registerTool("overview", {
     new_clients: clients.filter((c) => c.stage === "new").map(brief),
     visa_expiring_60d: clients.filter((c) => c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && c.stage !== "lost").map((c) => ({ ...brief(c), visa_expiry: c.visa_expiry })),
     renewal_90d: clients.filter((c) => c.contract_end && daysUntil(c.contract_end) >= -7 && daysUntil(c.contract_end) <= 90).map((c) => ({ ...brief(c), contract_end: c.contract_end })),
-    stale_properties: props.filter(isStale).map(propSummary),
-    available_properties: props.filter((p) => p.available).length,
+    // 16/12: chỉ nhắc căn đang chạy (đã xác nhận tay / có ảnh / lên web); căn quét hàng loạt về kho không nhắc
+    stale_properties: props.filter((p) => isStale(p) && isRunning(p)).slice(0, 30).map(propSummary),
+    available_properties: props.filter((p) => p.available && !isExpired(p)).length,
+    expired_properties: props.filter(isExpired).length,
     groups_posted_today: postedIds.size, daily_group_limit: DAILY_GROUP_LIMIT,
     next_groups: rankChannels(channels).filter((c) => !postedIds.has(c.id) && c.url).slice(0, 10).map((c) => ({ id: c.id, name: c.name, url: c.url, score: chScore(c) })),
   });
@@ -171,7 +174,7 @@ server.registerTool("list_properties", {
 }, async ({ status = "available", query, limit = 20, fields, full, sort = "new", postable, kanto_only, ad_only }) => {
   const pickMode = sort === "best" || !!postable;
   kanto_only ??= pickMode; ad_only ??= pickMode;
-  let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1000 });
+  let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1000 });
   if (status === "available") rows = rows.filter((p) => p.available);
   if (status === "stale") rows = rows.filter(isStale);
   if (status === "rented") rows = rows.filter((p) => !p.available);
@@ -185,6 +188,79 @@ server.registerTool("list_properties", {
   const more = rows.length > limit ? ` (hiện ${limit}, thêm limit/query để xem tiếp)` : "";
   return ok(rows.slice(0, limit).map(propSummary).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} căn${more}${hidden}`);
 });
+/* ─── 18/12: Tìm căn TỨC THÌ cho khách trong kho của app (thay vì mở ATBB/ITANDI từng trang) ───
+   1 lệnh: đọc cả kho (~3.500 căn, có cache 2 phút) → lọc giá/sơ đồ/AD/0円/Leo → địa điểm khách (ga / địa chỉ / trường / mã bưu điện / cả tin nhắn)
+   → khoảng cách + thời gian ước tính → xếp "hợp nhất" (gần + AD cao + đầu vào thấp). Chỉ cần mở ATBB/ITANDI khi kết quả quá ít. */
+let homesCache = null, homesAt = 0;
+async function allHomes() {
+  if (homesCache && Date.now() - homesAt < 120e3) return homesCache;
+  const rows = []; let last = "00000000-0000-0000-0000-000000000000";
+  for (let i = 0; i < 20; i++) {
+    const page = await sel("properties", { select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,ad_months,confirmed_at,checked_at,check_note,created_at,photos,source_url,lat,lon,notes", filters: [{ col: "available", op: "eq", value: true }, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1000 });
+    rows.push(...page); if (page.length < 1000) break; last = page[page.length - 1].id;
+  }
+  homesCache = rows; homesAt = Date.now();
+  return rows;
+}
+const LAY = { "1k": (l) => /^1[RK]$/i.test(l), "1dk": (l) => /^1(S?L?DK|LDK|SK)$/i.test(l), "2": (l) => (parseInt(l, 10) || 1) >= 2 };
+const isLeoHome = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
+server.registerTool("find_homes", {
+  title: "Tìm căn cho khách (tức thì)",
+  description: "DÙNG ĐẦU TIÊN khi Long nhờ tìm nhà cho khách: lọc cả kho căn của app trong ~1–3 giây. place = ga / địa chỉ / tên trường / mã bưu điện / hoặc dán cả tin nhắn khách (tự đọc ngân sách, số người). Trả top căn kèm khoảng cách + thời gian ƯỚC TÍNH, giá gồm phí, đầu vào, AD, link nguồn, link Google Maps đường đi. Mặc định: còn trống, AD ≥ 50%, ≤ 25 man, nhà thường ở Kanto + Leo toàn quốc, xếp gần + AD cao + đầu vào thấp. Chỉ mở ATBB/ITANDI bằng trình duyệt khi kết quả ít hơn cần. need_check=true: căn chưa gọi 管理会社 xác nhận trong 7 ngày → gọi trước khi gửi khách.",
+  inputSchema: {
+    place: z.string().optional().describe("Ga / địa chỉ / tên trường / mã bưu điện, hoặc cả tin nhắn khách"),
+    budget_man: z.number().optional().describe("Ngân sách tối đa / tháng (gồm phí), đơn vị man. Bỏ trống = lấy từ tin nhắn hoặc 25"),
+    layout: z.enum(["1k", "1dk", "2"]).optional().describe("1k = 1R/1K · 1dk = 1DK/1LDK · 2 = 2K trở lên"),
+    people: z.number().int().optional(),
+    km: z.number().optional().describe("Bán kính quanh place, mặc định 3 km (tự nới tới 6 km nếu < 5 căn)"),
+    ad_min: z.number().optional().describe("AD tối thiểu (tháng), mặc định 0.5"),
+    zero_initial: z.boolean().optional().describe("true = chỉ 0 cọc 0 lễ"),
+    kind: z.enum(["any", "rent", "leo"]).optional().describe("Nhà thường / Leo (có đồ) / cả hai (mặc định)"),
+    size_min: z.number().optional().describe("Diện tích tối thiểu (㎡)"),
+    pet: z.boolean().optional(), walk_max: z.number().int().optional().describe("Đi bộ tới ga tối đa (phút)"),
+    limit: z.number().int().optional().describe("Mặc định 10"),
+  },
+  annotations: { readOnlyHint: true },
+}, async ({ place, budget_man, layout, people, size_min, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
+  const t0 = Date.now();
+  let origin = null;
+  if (place) { try { origin = await geocodeText(place); } catch (e) { return ok(`Không tìm ra địa điểm "${place}". Thử tên ga tiếng Nhật (VD 池袋駅), địa chỉ (VD 川口市栄町) hoặc tên trường.`); } }
+  const budget = Math.min(25, budget_man || origin?.budgetMan || 25) * 10000;
+  const ppl = people || origin?.people || null;
+  const lay = layout || (ppl >= 3 ? "2" : null);
+  const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
+  const all = await allHomes();
+  const base = all.filter((p) => p.kind !== "buy" && !isExpired(p) && (isLeoHome(p) || +p.ad_months >= ad_min) && monthly(p) > 0 && monthly(p) <= budget
+    && (isKanto(p) || isLeoHome(p)) && p.foreigner_ok !== false
+    && (kind === "any" || (kind === "leo" ? isLeoHome(p) : !isLeoHome(p))) && (!lay || LAY[lay](String(p.layout || "")))
+    && (!zero_initial || p.zero_initial || p.landlord_zero_plan) && (!size_min || (+p.size_m2 || 0) >= size_min) && (!pet || p.pet_ok) && (!walk_max || (p.walk_min && p.walk_min <= walk_max))
+    && !(/athome\.jp/i.test(p.source_url || "") && isStale(p) && seenDays(p) > 3));
+  let rows = base, radius = km;
+  if (origin) {
+    const withD = base.filter((p) => p.lat != null).map((p) => ({ p, d: kmBetween(origin.lat, origin.lon, +p.lat, +p.lon) }));
+    let near = withD.filter((x) => x.d <= radius);
+    while (near.length < 5 && radius < 6) { radius = Math.min(6, radius + 1.5); near = withD.filter((x) => x.d <= radius); }
+    const fit = (x) => -x.d * 1.2 + Math.min(+x.p.ad_months || 0, 4) * 0.8 + (x.p.zero_initial ? 0.6 : 0) - (initialCost(x.p).total / 10000) * 0.03 + (isStale(x.p) ? 0 : 0.3);
+    rows = near.sort((a, b) => fit(b) - fit(a)).map((x) => ({ ...x.p, _d: x.d }));
+  } else rows = [...base].sort(dealCmp);
+  // cùng phòng đăng ở 2 nguồn (ITANDI + ATBB…) → giữ dòng xếp cao hơn
+  const seenKey = new Set();
+  rows = rows.filter((p) => { const k = String(p.title || "").normalize("NFKC").replace(/\s+/g, "") + "|" + monthly(p); if (seenKey.has(k)) return false; seenKey.add(k); return true; });
+  const out = rows.slice(0, limit).map((p) => {
+    const t = p._d != null ? travelMin(p._d, p) : null;
+    return {
+      id: p.id, title: p.title, kind: isLeoHome(p) ? "Leo/có đồ" : "nhà thường", layout: p.layout, m2: p.size_m2,
+      station: p.station ? `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : undefined,
+      monthly_man: +(monthly(p) / 10000).toFixed(1), initial_man: +(initialCost(p).total / 10000).toFixed(1), zero_initial: !!p.zero_initial || undefined,
+      ad: `${Math.round((+p.ad_months || 0) * 100)}%`, can_post: !!p.ad_allowed, need_check: isStale(p) || undefined,
+      ...(t ? { km: +p._d.toFixed(2), travel: `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút (ước tính)`, route: `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${p.lat},${p.lon}&travelmode=transit` } : {}),
+      source: p.source_url || undefined,
+    };
+  });
+  const head = `${rows.length} căn hợp${origin ? ` trong ${radius} km quanh ${origin.label}` : ""} (kho ${all.length} căn, ${((Date.now() - t0) / 1000).toFixed(1)} giây) · lọc: ≤ ${budget / 10000} man, AD ≥ ${Math.round(ad_min * 100)}%${lay ? `, sơ đồ ${lay}` : ""}${size_min ? `, ≥ ${size_min}㎡` : ""}${zero_initial ? ", 0円" : ""}${kind !== "any" ? `, ${kind}` : ""}. need_check = gọi 管理会社 xác nhận trước khi gửi khách.${rows.length < 3 ? " Ít căn → có thể mở ITANDI/ATBB tìm thêm (hoặc nới bán kính / giá)." : ""}`;
+  return ok(out, head);
+});
+
 server.registerTool("get_property", { title: "Chi tiết căn", description: "Toàn bộ thông tin một căn, gồm link ảnh. source_text (text gốc dài) chỉ trả khi include_source_text=true.", inputSchema: { id: z.string(), include_source_text: z.boolean().optional() }, annotations: { readOnlyHint: true } },
   async ({ id, include_source_text }) => { const { source_text, thumbs, user_id, ...p } = await one("properties", id); return ok({ ...p, ...(include_source_text ? { source_text } : { source_text_chars: (source_text || "").length || undefined }), photo_urls: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : null, stale: isStale(p) }); });
 server.registerTool("save_property", {
@@ -373,7 +449,7 @@ server.registerTool("render_card", {
   description: "Tạo ảnh thẻ PNG cho một căn (tự lấy ảnh, sơ đồ 間取り, giá, 礼敷, điểm nổi bật, QR Messenger). template: id mẫu hoặc 'all'. Trả về đường dẫn file trên máy. include_image=true để xem ảnh ngay.",
   inputSchema: { property_id: z.string(), template: z.string().optional(), out_dir: z.string().optional(), include_image: z.boolean().optional(),
     lang: z.enum(["vi", "en"]).optional().describe("en = bản tiếng Anh cho nhóm người nước ngoài (chữ sửa riêng lưu ở card_text._en, sửa bằng save_property card_text: {_en: {...}})") },
-}, async ({ property_id, template = "noir", out_dir, include_image, lang = "vi" }) => {
+}, async ({ property_id, template = "ivory", out_dir, include_image, lang = "en" }) => {
   const p = await one("properties", property_id);
   const ids = template === "all" ? CARD_TEMPLATES.map((t) => t.id) : [template];
   if (!ids.every((id) => CARD_TEMPLATES.some((t) => t.id === id))) throw new Error(`Mẫu không có. Chọn: ${CARD_TEMPLATES.map((t) => t.id).join(", ")}, all`);

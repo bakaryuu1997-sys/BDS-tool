@@ -25,9 +25,10 @@ const MEMBER = { pending: "Chờ duyệt vào nhóm", questions: "Cần trả l�
 const countryOf = (c) => c.country || "vn";
 const fmtK = (n) => (n >= 1000 ? Math.round(n / 1000) + "K" : String(n));
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
-const todayKey = () => today();
+const jstDay = (t) => (t ? new Date(new Date(t).getTime() + 9 * 3600e3).toISOString().slice(0, 10) : "");
+const todayKey = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const posted = (platform, channelId = null) => logs.some((l) => l.platform === platform && (channelId ? l.channel_id === channelId : true) &&
-  (mode === "prop" ? l.property_id === propId : !l.property_id) && l.created_at.slice(0, 10) === todayKey());
+  (mode === "prop" ? l.property_id === propId : !l.property_id) && jstDay(l.created_at) === todayKey());
 const currentProp = () => state.properties.find((p) => p.id === propId);
 
 /* ─── Bộ lọc chọn căn để đăng: tỉnh, giá, đầu vào, loại, AD, chưa đăng gần đây ─── */
@@ -262,7 +263,7 @@ export function renderPosts() {
   $$("#ch-filter [data-f]").forEach((b) => b.addEventListener("click", () => { chFilter = b.dataset.f; renderPosts(); }));
   $$("#ch-type [data-t]").forEach((b) => b.addEventListener("click", () => { chType = b.dataset.t; if (chType !== "foreign") chCountry = "all"; renderPosts(); }));
   $("#ch-country").hidden = chType !== "foreign";
-  const groupsToday = new Set(logs.filter((l) => l.channel_id && l.created_at.slice(0, 10) === todayKey()).map((l) => l.channel_id)).size;
+  const groupsToday = new Set(logs.filter((l) => l.channel_id && jstDay(l.created_at) === todayKey()).map((l) => l.channel_id)).size;
   renderCountries((ch) => ST[chFilter][1](ch) && TY[chType][1](ch)); renderGroupStyle();
   const shown = channels.map((c, i) => [c, i]).filter(([c]) =>
     ST[chFilter][1](c) && TY[chType][1](c) &&
@@ -320,7 +321,7 @@ export function renderPosts() {
   }));
 
   // thống kê hôm nay
-  const n = new Set(logs.filter((l) => l.created_at.slice(0, 10) === todayKey()).map((l) => l.platform + (l.channel_id || ""))).size;
+  const n = new Set(logs.filter((l) => jstDay(l.created_at) === todayKey()).map((l) => l.platform + (l.channel_id || ""))).size;
   $("#post-stat").textContent = `Hôm nay đã đăng ${n} nơi`;
 }
 

@@ -212,8 +212,8 @@ function makeT(F) {
 }
 
 /* p: căn nhà (có thể có p.card_text); photos: URL ảnh (không gồm sơ đồ, theo thứ tự, ảnh đầu = ảnh bìa); plan: URL sơ đồ; qrSvg: SVG mã QR */
-export function renderCard(p, { template = "noir", photos = [], plan = "", qrSvg = "", lang = "vi" } = {}) {
-  const t = CARD_TEMPLATES.some((x) => x.id === template) ? template : "noir";
+export function renderCard(p, { template = "ivory", photos = [], plan = "", qrSvg = "", lang = "vi" } = {}) {
+  const t = CARD_TEMPLATES.some((x) => x.id === template) ? template : "ivory";
   LANG = lang === "en" ? "en" : "vi";
   let out;
   try { out = makeT(cardFacts(p, LANG))[t]([...photos], plan, qrSvg); } finally { LANG = "vi"; }

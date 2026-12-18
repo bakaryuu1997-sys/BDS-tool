@@ -122,7 +122,7 @@ function payload(fd) {
     kind: "intake", lang, src: (qs.get("src") || "form").replace(/[^a-z0-9_-]/gi, "").slice(0, 16), ref: (qs.get("ref") || "").replace(/[^a-z0-9]/gi, "").slice(0, 12),
     consent: fd.get("consent") === "on", hp: get("hp"),
     name: get("name"), contact: get("contact"), area: get("area"), budget: get("budget") ? `${get("budget")} man` : "",
-    move_in: get("move_in"), people: get("people"), visa: [get("visa"), get("visa_expiry") && `hạn ${get("visa_expiry")}`].filter(Boolean).join(" · "),
+    move_in: get("move_in"), people: get("people"), visa: get("visa"), visa_expiry: get("visa_expiry"),
     intake: {
       nationality: get("nationality"), years_in_japan: opt("years"), job: opt("job"), income_man: get("income"), japanese: opt("jp"),
       work_station: get("work"), max_commute_min: get("commute"), max_walk: opt("walk"), bike_ok: !!fd.get("bike"),

@@ -59,9 +59,17 @@ Deno.serve(async (req) => {
   if ((count ?? 0) >= MAX_PER_HOUR) return json({ ok: false, error: "rate" }, 429, origin);
   await sb.from("lead_rate").insert({ ip_hash: ipHash });
 
+  const parseIsoDate = (raw: unknown): string | null => {
+    const s = str(raw, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+    const [y, m, d] = s.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? s : null;
+  };
   const lang = ["vi", "en", "ja"].includes(str(b.lang, 2)) ? str(b.lang, 2) : "vi";
   const need = NEED[str(b.need, 10)] || "rent";
-  const moveIn = /^\d{4}-\d{2}-\d{2}$/.test(str(b.move_in, 10)) ? str(b.move_in, 10) : null;
+  const moveIn = parseIsoDate(b.move_in);
+  const visaExpiry = parseIsoDate(b.visa_expiry);
   const people = Number.parseInt(str(b.people, 3), 10);
   const ref = str(b.ref, 12).replace(/[^a-z0-9]/gi, "") || null;
   const src = str(b.src, 16).replace(/[^a-z0-9_-]/gi, "") || null; // mã nguồn từ link bài đăng (g… = nhóm, fb = Page…)
@@ -105,6 +113,7 @@ Deno.serve(async (req) => {
     move_in: moveIn,
     people: Number.isFinite(people) && people > 0 && people <= 20 ? people : null,
     visa: str(b.visa, 80) || null,
+    visa_expiry: visaExpiry,
     stage: "new",
     source: ref ? "referral" : "web",
     origin: kind,
@@ -115,7 +124,22 @@ Deno.serve(async (req) => {
     next_action: kind === "quiz" ? "Gửi kết quả quiz + căn phù hợp" : kind === "intake" ? "Khách đã điền đủ điều kiện → gửi căn hợp (xem 'Căn phù hợp' trong thẻ khách)" : "Trả lời khách từ web",
     next_action_at: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), // ngày theo giờ Nhật
     notes: notesParts.join("\n\n") || null,
-    payload: { ...b, hp: undefined, ip: undefined },
+    payload: {
+      kind,
+      lang,
+      src,
+      ref,
+      name: name || null,
+      area: str(b.area, 120) || null,
+      budget: str(b.budget, 60) || null,
+      move_in: moveIn,
+      visa: str(b.visa, 80) || null,
+      visa_expiry: visaExpiry,
+      people: Number.isFinite(people) && people > 0 && people <= 20 ? people : null,
+      message: message ? message.slice(0, 1000) : null,
+      intake_summary: intakeNote ? intakeNote.slice(0, 2000) : null,
+      quiz: quiz ? { level: str(quiz.level, 20), score: str(quiz.score, 5) } : null,
+    },
   };
 
   const { data, error } = await sb.from("clients").insert(row).select("id").single();
@@ -127,7 +151,7 @@ Deno.serve(async (req) => {
     const lines: [string, string | null][] = [
       ["Nguồn", kind === "quiz" ? "Quiz 審査 trên web" : kind === "intake" ? "Form điều kiện (app.baryuu.com/f)" : "Form liên hệ trên web"],
       ["Tên", row.name], ["Liên hệ", contact], ["Nhu cầu", NEED_VI[need]], ["Khu vực", row.area], ["Ngân sách", row.budget],
-      ["Ngày vào ở", moveIn], ["Số người", row.people ? String(row.people) : null], ["Visa", row.visa],
+      ["Ngày vào ở", moveIn], ["Số người", row.people ? String(row.people) : null], ["Visa", row.visa], ["Hạn visa", visaExpiry],
       ["Ngôn ngữ", lang.toUpperCase()], ["Giới thiệu bởi", ref], ["Mã nguồn link", src],
     ];
     const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5">

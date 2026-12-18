@@ -2,17 +2,44 @@
 // Tool chỉ soạn sẵn tin nhắn — Long tự mở Facebook và tự gửi. Không tự nhắn, không kết bạn, không comment.
 import { sb, $, $$, esc, state, toast, copyText, today, fmtDate, initialCost, monthlyRent } from "./core.js";
 import { LEAD_KINDS, LEAD_KIND, LEAD_STATUSES, LEAD_STATUS, LEAD_TO_NEED, LEAD_VIA, openerFor, commentFor, messengerUrl, guessKind } from "./fbleads.js";
-import { matchScore, isStale, openProp } from "./props.js";
-import { stationVi } from "./content.js";
+import { matchScore, isStale, isExpired, seenDays, openProp, isLeo, findForClient } from "./props.js";
+import { stationVi, isKanto } from "./content.js";
+import { geocodeText, kmBetween, hasGeo } from "./near.js";
 
-/* ─── 3 căn hợp nhất với người tìm nhà (khu + ngân sách + số người), chỉ căn còn trống, mới xác nhận ─── */
+/* ─── 3 căn hợp nhất với người tìm nhà ───
+   18/12: trước đây chỉ xét căn Long đã xác nhận trong 7 ngày (84/3.700 căn) và không tính AD / khoảng cách.
+   Giờ: mọi căn còn trống chưa hết hạn, AD ≥ 50% (Leo luôn được), ≤ 25 man, nhà thường ở Kanto / Leo toàn quốc.
+   Khu của khách → toạ độ (ga / địa chỉ) → chỉ căn trong 5 km; xếp: hợp ngân sách/số người + gần + AD cao.
+   Căn chưa xác nhận trong 7 ngày vẫn gợi ý nhưng gắn "⚠ gọi xác nhận" (không gửi khách khi chưa gọi 管理会社). */
 const manS = (y) => (Math.round(y / 1000) / 10).toLocaleString("vi-VN");
+const NEAR_KM = 5;
+const geoCache = new Map(); let geoTimer = null;
+function leadGeo(l) {
+  const a = String(l.area || "").split(/,\s*/)[0].trim(); if (!a) return null;
+  const c = geoCache.get(a);
+  if (c !== undefined) return c === "pending" ? null : c;
+  geoCache.set(a, "pending");
+  geocodeText(a).then((r) => geoCache.set(a, r)).catch(() => geoCache.set(a, null))
+    .finally(() => { clearTimeout(geoTimer); geoTimer = setTimeout(() => renderLeads(), 300); });
+  return null;
+}
+// Căn ATBB: link lưu là trang danh sách (không kiểm tra lại tự động được) → quá 3 ngày không thấy lại / chưa xác nhận thì không gợi ý
+const atbbOld = (p) => /athome\.jp/i.test(p.source_url || "") && isStale(p) && seenDays(p) > 3;
+const sugPool = (p) => p.available && !isExpired(p) && !atbbOld(p) && (isLeo(p) || +p.ad_months >= 0.5) && (!+p.rent || monthlyRent(p) <= 250000) && (isKanto(p) || isLeo(p));
 export function suggestFor(l) {
   const c = { need: LEAD_TO_NEED[l.kind] || "rent", area: l.area, budget: l.budget, people: l.people };
-  return (state.properties || []).filter((p) => p.available && !isStale(p))
-    .map((p) => ({ p, m: matchScore(c, p) }))
-    .filter((x) => x.m && x.m.score >= 3 && (!l.area || x.m.reasons.includes("Đúng khu vực"))) // đã ghi khu → chỉ căn đúng khu
-    .sort((a, b) => b.m.score - a.m.score || (+a.p.rent || 0) - (+b.p.rent || 0)).slice(0, 3);
+  const g = leadGeo(l);
+  const out = [];
+  for (const p of state.properties || []) {
+    if (!sugPool(p)) continue;
+    const m = matchScore(c, p); if (!m || m.reasons.some((r) => /^Vượt ngân sách|Không nhận người nước ngoài/.test(r))) continue;
+    const d = g && hasGeo(p) ? kmBetween(g.lat, g.lon, +p.lat, +p.lon) : null;
+    if (g ? d == null || d > NEAR_KM : l.area && !m.reasons.includes("Đúng khu vực")) continue; // đã ghi khu → chỉ căn gần / đúng khu
+    const rank = m.score + (d != null ? 3 - d * 0.8 : 0) + Math.min(+p.ad_months || 0, 4) * 0.6 + (isStale(p) ? 0 : 0.5);
+    if (!l.area && m.score < 3) continue;
+    out.push({ p, m, d, rank, check: isStale(p) });
+  }
+  return out.sort((a, b) => b.rank - a.rank || (+a.p.rent || 0) - (+b.p.rent || 0)).slice(0, 3);
 }
 const propLine = (p, lang = "vi") => {
   const monthly = monthlyRent(p), ic = p.kind !== "buy" && +p.rent ? initialCost(p).total : 0;
@@ -21,7 +48,14 @@ const propLine = (p, lang = "vi") => {
     const st = (stationVi(p) || "").replace(/^(\S.*?) \((.+)\)$/, "$1 Station ($2)");
     return `${p.layout || "Apartment"} ${p.station ? "near " + (/Station/.test(st) ? st : st + " Station") : p.title}`.trim() + (monthly ? `, ${yen(monthly)}/month` : "") + (ic ? `, move-in cost about ${yen(ic)}` : "") + (p.zero_initial ? " (no deposit, no key money)" : "");
   }
-  return `${p.layout || ""} ${p.station ? "gần ga " + stationVi(p) : p.title}`.trim() + (monthly ? `, ${manS(monthly)} man/tháng` : "") + (ic ? `, vào nhà khoảng ${manS(ic)} man` : "") + (p.zero_initial ? " (0 yên cọc lễ)" : "");
+  // Tên căn thường đã có sơ đồ ("1K · レオパレス…") → không ghép thêm sơ đồ lần nữa
+  const head = p.station ? `${p.layout || ""} gần ga ${stationVi(p)}` : (p.layout && !String(p.title || "").includes(p.layout) ? `${p.layout} ${p.title}` : p.title || p.layout || "");
+  return head.trim() + (monthly ? `, ${manS(monthly)} man/tháng` : "") + (ic ? `, vào nhà khoảng ${manS(ic)} man` : "") + (p.zero_initial ? " (0 yên cọc lễ)" : "");
+};
+// Dòng phụ trên thẻ (tên căn đã hiện ở link bên cạnh) → chỉ giá + đầu vào
+const propMeta = (p) => {
+  const monthly = monthlyRent(p), ic = p.kind !== "buy" && +p.rent ? initialCost(p).total : 0;
+  return [p.station && "gần ga " + stationVi(p), monthly && `${manS(monthly)} man/tháng`, ic && `vào nhà khoảng ${manS(ic)} man`, p.zero_initial && "0 yên cọc lễ"].filter(Boolean).join(", ");
 };
 // Nhắc lại khi đã nhắn mà quá 48 giờ chưa trả lời
 const FOLLOW_H = 48;
@@ -99,9 +133,10 @@ export function renderLeads() {
 function suggestHtml(l) {
   if (!["rent", "other"].includes(l.kind) || ["unfit", "converted"].includes(l.status)) return "";
   const sug = suggestFor(l);
-  if (!sug.length) return "";
-  return `<div class="lc-sug"><div class="lc-sug-head"><b>🏠 ${sug.length} căn hợp</b><button class="btn btn-ghost sm" type="button" data-act="add-props">Chèn vào tin nhắn</button></div>
-    <ul>${sug.map(({ p, m }) => `<li><button type="button" class="link-btn" data-act="open-prop" data-pid="${p.id}">${esc(p.title)}</button> <span class="muted">· ${esc(propLine(p))} · ${esc(m.reasons.slice(0, 2).join(", "))}</span></li>`).join("")}</ul></div>`;
+  const findBtn = l.area ? `<button class="btn btn-ghost sm" type="button" data-act="find-near" title="Mở bản đồ tab Nhà: mọi căn quanh khu của người này, lọc sẵn ngân sách">🔎 Tìm trên bản đồ</button>` : "";
+  if (!sug.length) return findBtn ? `<div class="lc-sug"><div class="lc-sug-head"><span class="muted">Chưa có căn hợp sẵn</span>${findBtn}</div></div>` : "";
+  return `<div class="lc-sug"><div class="lc-sug-head"><b>🏠 ${sug.length} căn hợp</b><span>${findBtn} <button class="btn btn-ghost sm" type="button" data-act="add-props">Chèn vào tin nhắn</button></span></div>
+    <ul>${sug.map(({ p, m, d, check }) => `<li><button type="button" class="link-btn" data-act="open-prop" data-pid="${p.id}">${esc(p.title)}</button> <span class="muted">· ${d != null ? `📍 ${d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1).replace(".", ",") + " km"} · ` : ""}${esc(propMeta(p))}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""} · ${esc(m.reasons.filter((r) => r !== "Đúng khu vực").slice(0, 2).join(", "))}</span>${check ? ` <span class="badge stale" title="Căn tiện ích quét về, chưa gọi 管理会社 trong 7 ngày: gọi xác nhận còn trống trước khi gửi khách">⚠ gọi xác nhận</span>` : ""}</li>`).join("")}</ul></div>`;
 }
 
 function cardHtml(l) {
@@ -210,6 +245,7 @@ export function initLeads(opts) {
     const msg = () => $(`#lo-${l.id}`).value;
     switch (b.dataset.act) {
       case "raw": openRaw.has(l.id) ? openRaw.delete(l.id) : openRaw.add(l.id); renderLeads(); break;
+      case "find-near": findForClient({ area: l.area, budget: l.budget, people: l.people }); break;
       case "copy": toast((await copyText(msg())) ? "Đã copy tin nhắn. Mở Facebook, dán và tự bấm gửi." : "Không copy được."); break;
       case "copy-open": {
         await saveOpener(l, msg());

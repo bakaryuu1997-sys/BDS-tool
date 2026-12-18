@@ -67,12 +67,13 @@ function simplePost(p, f, lang) {
   const mo = (m, en) => (en ? `${m} month${m > 1 ? "s" : ""}` : `${m} tháng`);
   const hl = (lang === "en" ? f.hlEn : f.hl).slice(0, 2);
   if (lang === "en") {
+    // 15/12: lướt qua cũng thấy ngay — dòng 1 = tổng tiền/tháng + phút tới ga, dòng 2 = sơ đồ + khu
+    const stEn = (() => { const r = stationRoma(p); return /^[A-Z]/.test(r) ? r.charAt(0) + r.slice(1).toLowerCase() : ""; })(); // chưa có tên Latin → không chèn chữ Nhật vào bài tiếng Anh
     return [
-      `🏠 ${(p.layout || "ROOM").toUpperCase()} ONLY ${yenEn(p.rent)}/MONTH – ${(/^[A-Z]/.test(stationRoma(p)) ? stationRoma(p) : area).toUpperCase()}${pref && pref !== area ? `, ${pref.toUpperCase()}` : ""}`,
+      `💴 ${yenEn((+p.rent || 0) + fee)}/MONTH ALL-IN${p.walk_min ? ` · 🚉 ${p.walk_min} MIN TO ${stEn ? stEn.toUpperCase() + " " : ""}STATION` : ""}`,
+      `🏠 ${p.layout || "Room"}${p.size_m2 ? ` ${p.size_m2}m²` : ""} – ${stEn ? stEn + (pref ? `, ${pref}` : "") : (/[A-Za-z]/.test(area) && area !== pref ? `${area}, ` : "") + (pref || "Japan")}`,
       free ? `🎁 ${free} MONTH${free > 1 ? "S" : ""} FREE RENT` : "",
-      f.stShort ? `🚉 ${(() => { const r = stationRoma(p); return /^[A-Z]/.test(r) ? r.charAt(0) + r.slice(1).toLowerCase() : f.stShort; })()} Station – ${p.walk_min ? `${p.walk_min} min walk` : "nearby"}` : "",
-      `💴 Rent: ${yenEn(p.rent)}${fee ? ` + ${yenEn(fee)} fee` : ""}/month`,
-      `📐 ${p.layout || "Room"}${p.size_m2 ? ` – ${p.size_m2}m²` : ""}`,
+      `🧾 Rent ${yenEn(p.rent)}${fee ? ` + ${yenEn(fee)} fee` : ""}`,
       p.zero_initial ? "🆓 No deposit, no key money" : `💰 Deposit ${shiki ? mo(shiki, 1) : "0"} · Key money ${rei ? mo(rei, 1) : "0"}`,
       p.foreigner_ok ? "🌏 Foreigners welcome" : "",
       guarantor ? "🛡️ No personal guarantor needed (guarantor company)" : "",
@@ -107,7 +108,7 @@ function groupPostVi(p, f, style, variant) {
   const suits = `🎯 Hợp với: ${suitsVi(p)}`;
   switch (style) {
     case "short":
-      return [`🏠 ${f.lay} ${f.where} · ${f.price}`, [f.size, ...f.perks.slice(0, 2)].filter(Boolean).join(" · "), `Inbox trực tiếp mình: ${AGENT.messenger} · Zalo ${AGENT.zalo} · ${WEB}`, "Còn nhiều căn khác, hỗ trợ toàn quốc.", LS].filter(Boolean).join("\n");
+      return [`🏠 ${f.lay} ${f.where} · ${f.price}`, [f.size, ...f.perks.slice(0, 2)].filter(Boolean).join(" · "), `Inbox trực tiếp mình: ${AGENT.messenger} · Zalo ${AGENT.zalo} · ${WEB}`, "Còn nhiều căn khác ở khu vực Kanto (Tokyo · Saitama · Chiba · Kanagawa).", LS].filter(Boolean).join("\n");
     case "hook": {
       const q = [`Đang tìm nhà quanh ${f.stShort || "Tokyo"}${!f.buy && p.rent ? ` tầm ${man(+p.rent)}` : ""}? 👀`, `Ai cần ${f.lay} ${f.where} không ạ? 🙋`, `${f.stShort || "Tokyo"} có căn này mới cập nhật, bạn nào đang tìm xem thử nhé 👇`][variant % 3];
       return [q, "", ...bullets, suits, "", `👉 Bình luận "xem" hoặc inbox, mình gửi thêm ảnh, sơ đồ và lịch xem nhà.`, SUPPORT_VI, "", contactVi(), LS].join("\n");

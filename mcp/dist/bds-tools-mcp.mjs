@@ -15540,7 +15540,7 @@ var LEGAL = `\u53D6\u5F15\u614B\u69D8\uFF1A\u4EF2\u4ECB \uFF5C ${COMPANY.name}${
 var LEGAL_SHORT = `\u4EF2\u4ECB:ST\u30CF\u30A6\u30B8\u30F3\u30B0${COMPANY.license ? " " + COMPANY.license : ""}`;
 var SHOW_LEGAL = false;
 var legalShort = () => SHOW_LEGAL ? LEGAL_SHORT : "";
-var MORE_VI = "\u{1F449} Ngo\xE0i ra c\xF2n nhi\u1EC1u c\u0103n kh\xE1c, h\xE3y inbox tr\u1EF1c ti\u1EBFp m\xECnh \u0111\u1EC3 \u0111\u01B0\u1EE3c t\u01B0 v\u1EA5n nh\xE9. H\u1ED7 tr\u1EE3 to\xE0n qu\u1ED1c \u{1F5FE}";
+var MORE_VI = "\u{1F449} Ngo\xE0i ra c\xF2n nhi\u1EC1u c\u0103n kh\xE1c, h\xE3y inbox tr\u1EF1c ti\u1EBFp m\xECnh \u0111\u1EC3 \u0111\u01B0\u1EE3c t\u01B0 v\u1EA5n nh\xE9. Khu v\u1EF1c Kanto (Tokyo \xB7 Saitama \xB7 Chiba \xB7 Kanagawa) \u{1F3E0}";
 var MORE_EN = "\u{1F449} Not quite the one? Tell me your area, budget and move-in date. Many more homes across Tokyo, Saitama, Chiba and Kanagawa.";
 var AGENT = { name: "Nguy\u1EC5n Th\xE0nh Long", web: "baryuu.com", zalo: "+81 70-9079-3076", phone: "070-9079-3076", messenger: "m.me/japanhomesupport.jp", brand: "Japan Home Support" };
 var WEB = "https://baryuu.com";
@@ -15591,7 +15591,7 @@ var dealCmp = (a, b) => {
   const x = dealScore(a), y = dealScore(b);
   return y.score - x.score || (+b.ad_months || 0) - (+a.ad_months || 0) || x.initial - y.initial;
 };
-var canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && p.kind !== "buy" && isKanto(p);
+var canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && !isExpired(p) && p.kind !== "buy" && isKanto(p);
 var KANTO_PREFS = { "\u6771\u4EAC\u90FD": "Tokyo", "\u57FC\u7389\u770C": "Saitama", "\u5343\u8449\u770C": "Chiba", "\u795E\u5948\u5DDD\u770C": "Kanagawa" };
 var prefJaOf = (p) => (String(p.address || "").match(/(東京都|北海道|大阪府|京都府|神奈川県|和歌山県|鹿児島県|[^\s\d0-9〒]{2,3}県)/) || [])[1] || "";
 var isKanto = (p) => {
@@ -15602,6 +15602,15 @@ var prefEn = (p) => KANTO_PREFS[prefJaOf(p)] || "";
 var STALE_DAYS = 7;
 var ageDays = (p) => p.confirmed_at ? Math.floor((Date.now() - /* @__PURE__ */ new Date(String(p.confirmed_at).slice(0, 10) + "T00:00:00")) / 864e5) : 999;
 var isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
+var EXPIRE_DAYS = 14;
+var dayMs = (v) => v ? Date.parse(String(v).slice(0, 10) + "T00:00:00") || 0 : 0;
+var sawIt = (p) => p.checked_at && !/cần đăng nhập|Không mở được|thử lại/.test(p.check_note || "");
+var seenDays = (p) => {
+  const t = Math.max(dayMs(p.confirmed_at), sawIt(p) ? dayMs(p.checked_at) : 0, dayMs(p.created_at));
+  return t ? Math.floor((Date.now() - t) / 864e5) : 999;
+};
+var isExpired = (p) => !!p.available && seenDays(p) > EXPIRE_DAYS;
+var isRunning = (p) => !!p.confirmed_at || !!p.web_published || !!(p.photos || []).length;
 var STATIONS = { ikebukuro: "\u6C60\u888B", shinjuku: "\u65B0\u5BBF", shibuya: "\u6E0B\u8C37", ueno: "\u4E0A\u91CE", akihabara: "\u79CB\u8449\u539F", takadanobaba: "\u9AD8\u7530\u99AC\u5834", shinokubo: "\u65B0\u5927\u4E45\u4FDD", okubo: "\u5927\u4E45\u4FDD", nakano: "\u4E2D\u91CE", kichijoji: "\u5409\u7965\u5BFA", ogikubo: "\u837B\u7AAA", koenji: "\u9AD8\u5186\u5BFA", oji: "\u738B\u5B50", akabane: "\u8D64\u7FBD", itabashi: "\u677F\u6A4B", nerima: "\u7DF4\u99AC", kitasenju: "\u5317\u5343\u4F4F", kinshicho: "\u9326\u7CF8\u753A", kameido: "\u4E80\u6238", kasai: "\u845B\u897F", nishikasai: "\u897F\u845B\u897F", funabashi: "\u8239\u6A4B", nishifunabashi: "\u897F\u8239\u6A4B", ichikawa: "\u5E02\u5DDD", matsudo: "\u677E\u6238", kawaguchi: "\u5DDD\u53E3", warabi: "\u8568", omiya: "\u5927\u5BAE", urawa: "\u6D66\u548C", kawagoe: "\u5DDD\u8D8A", tokorozawa: "\u6240\u6CA2", shintokorozawa: "\u65B0\u6240\u6CA2", higashikurume: "\u6771\u4E45\u7559\u7C73", hibarigaoka: "\u3072\u3070\u308A\u30F6\u4E18", kiyose: "\u6E05\u702C", akitsu: "\u79CB\u6D25", tanashi: "\u7530\u7121", shakujikoen: "\u77F3\u795E\u4E95\u516C\u5712", oizumigakuen: "\u5927\u6CC9\u5B66\u5712", kawasaki: "\u5DDD\u5D0E", yokohama: "\u6A2A\u6D5C", shinagawa: "\u54C1\u5DDD", gotanda: "\u4E94\u53CD\u7530", meguro: "\u76EE\u9ED2", ebisu: "\u6075\u6BD4\u5BFF", tamachi: "\u7530\u753A", tokyo: "\u6771\u4EAC", kanda: "\u795E\u7530", asakusa: "\u6D45\u8349", ryogoku: "\u4E21\u56FD", oshiage: "\u62BC\u4E0A", machida: "\u753A\u7530", hachioji: "\u516B\u738B\u5B50", tachikawa: "\u7ACB\u5DDD", kokubunji: "\u56FD\u5206\u5BFA", mitaka: "\u4E09\u9DF9", chiba: "\u5343\u8449", gyotoku: "\u884C\u5FB3", urayasu: "\u6D66\u5B89", toda: "\u6238\u7530", todakoen: "\u6238\u7530\u516C\u5712", sugamo: "\u5DE3\u9D28", komagome: "\u99D2\u8FBC", nippori: "\u65E5\u66AE\u91CC", otsuka: "\u5927\u585A", mejiro: "\u76EE\u767D", ichigaya: "\u5E02\u30F6\u8C37", iidabashi: "\u98EF\u7530\u6A4B", kamata: "\u84B2\u7530", omori: "\u5927\u68EE", oimachi: "\u5927\u4E95\u753A", kitaakabane: "\u5317\u8D64\u7FBD", jujo: "\u5341\u6761", tabata: "\u7530\u7AEF", minamisenju: "\u5357\u5343\u4F4F", kitasando: "\u5317\u53C2\u9053", nishinippori: "\u897F\u65E5\u66AE\u91CC", higashijujo: "\u6771\u5341\u6761", saitama: "\u57FC\u7389", kanagawa: "\u795E\u5948\u5DDD", osaka: "\u5927\u962A", nagoya: "\u540D\u53E4\u5C4B" };
 var STATION_ROMA = Object.fromEntries(Object.entries(STATIONS).map(([r, k]) => [k, r]));
 var stationVi = (p) => {
@@ -15711,7 +15720,7 @@ function contentJaPost(p, type, clientName) {
     "\u{1F4E9} \u304A\u554F\u3044\u5408\u308F\u305B\u306F\u30E1\u30C3\u30BB\u30FC\u30B8\u3067\uFF1A",
     `\u{1F4AC} Messenger: ${AGENT.messenger}`,
     `\u{1F310} \u307B\u304B\u306E\u7269\u4EF6\uFF1A${WEB}/ja/`,
-    "\u{1F449} \u307B\u304B\u306B\u3082\u591A\u6570\u3054\u3056\u3044\u307E\u3059\u3002\u5168\u56FD\u5BFE\u5FDC\u3067\u3059 \u{1F5FE}",
+    "\u{1F449} \u307B\u304B\u306B\u3082\u591A\u6570\u3054\u3056\u3044\u307E\u3059\u3002\u95A2\u6771\u30A8\u30EA\u30A2\uFF08\u6771\u4EAC\u30FB\u57FC\u7389\u30FB\u5343\u8449\u30FB\u795E\u5948\u5DDD\uFF09\u5BFE\u5FDC\u3067\u3059 \u{1F3E0}",
     "",
     "#JapanHomeSupport #\u8CC3\u8CB8 #\u304A\u90E8\u5C4B\u63A2\u3057 #\u5916\u56FD\u4EBA\u53EF" + (p.furnished ? " #\u5BB6\u5177\u5BB6\u96FB\u4ED8\u304D" : "") + (p.zero_initial ? " #\u521D\u671F\u8CBB\u75280\u5186" : "") + (p.station ? ` #${String(p.station).replace(/駅$/, "")}` : ""),
     "\u2014",
@@ -15896,7 +15905,7 @@ ${WEB}${legalShort() ? "\n" + legalShort() : ""}`;
       return [
         `\u1EDE ${st ? "g\u1EA7n ga " + st : "Tokyo"} ${price} th\xEC \u0111\u01B0\u1EE3c nh\xE0 th\u1EBF n\xE0o? \u{1F440}`,
         `${p.layout || ""}${p.size_m2 ? " \xB7 " + p.size_m2 + "\u33A1" : ""}${perks.length ? " \xB7 " + perks.join(" \xB7 ") : ""}`,
-        "Inbox tr\u1EF1c ti\u1EBFp m\xECnh \u0111\u1EC3 \u0111i xem, link \u1EDF bio \u{1F446} H\u1ED7 tr\u1EE3 to\xE0n qu\u1ED1c.",
+        "Inbox tr\u1EF1c ti\u1EBFp m\xECnh \u0111\u1EC3 \u0111i xem, link \u1EDF bio \u{1F446} Khu v\u1EF1c Kanto (Tokyo \xB7 Saitama \xB7 Chiba \xB7 Kanagawa).",
         tags.slice(0, 8).join(" "),
         legalShort()
       ].filter(Boolean).join("\n");
@@ -16080,7 +16089,7 @@ Link \u1EDF bio \u{1F446}
       return `${["", "Chia s\u1EBB v\u1EDBi m\u1ECDi ng\u01B0\u1EDDi \u{1F447}\n", "Th\xF4ng tin h\u1EEFu \xEDch cho ai \u0111ang t\xECm nh\xE0 \u1EDF Nh\u1EADt \u{1F3E0}\n"][variant % 3]}${t}
 
 C\u1EA7n h\u1ED7 tr\u1EE3 c\u1EE9 inbox tr\u1EF1c ti\u1EBFp m\xECnh: ${AGENT.messenger} \xB7 Zalo ${AGENT.zalo}. ${url}
-H\u1ED7 tr\u1EE3 to\xE0n qu\u1ED1c \u{1F5FE}`;
+Khu v\u1EF1c Kanto (Tokyo \xB7 Saitama \xB7 Chiba \xB7 Kanagawa) \u{1F3E0}`;
     case "reddit":
       return `${t}
 
@@ -16242,15 +16251,15 @@ function simplePost(p, f, lang) {
   const mo = (m, en) => en ? `${m} month${m > 1 ? "s" : ""}` : `${m} th\xE1ng`;
   const hl = (lang === "en" ? f.hlEn : f.hl).slice(0, 2);
   if (lang === "en") {
+    const stEn = (() => {
+      const r = stationRoma(p);
+      return /^[A-Z]/.test(r) ? r.charAt(0) + r.slice(1).toLowerCase() : "";
+    })();
     return [
-      `\u{1F3E0} ${(p.layout || "ROOM").toUpperCase()} ONLY ${yenEn2(p.rent)}/MONTH \u2013 ${(/^[A-Z]/.test(stationRoma(p)) ? stationRoma(p) : area).toUpperCase()}${pref && pref !== area ? `, ${pref.toUpperCase()}` : ""}`,
+      `\u{1F4B4} ${yenEn2((+p.rent || 0) + fee)}/MONTH ALL-IN${p.walk_min ? ` \xB7 \u{1F689} ${p.walk_min} MIN TO ${stEn ? stEn.toUpperCase() + " " : ""}STATION` : ""}`,
+      `\u{1F3E0} ${p.layout || "Room"}${p.size_m2 ? ` ${p.size_m2}m\xB2` : ""} \u2013 ${stEn ? stEn + (pref ? `, ${pref}` : "") : (/[A-Za-z]/.test(area) && area !== pref ? `${area}, ` : "") + (pref || "Japan")}`,
       free ? `\u{1F381} ${free} MONTH${free > 1 ? "S" : ""} FREE RENT` : "",
-      f.stShort ? `\u{1F689} ${(() => {
-        const r = stationRoma(p);
-        return /^[A-Z]/.test(r) ? r.charAt(0) + r.slice(1).toLowerCase() : f.stShort;
-      })()} Station \u2013 ${p.walk_min ? `${p.walk_min} min walk` : "nearby"}` : "",
-      `\u{1F4B4} Rent: ${yenEn2(p.rent)}${fee ? ` + ${yenEn2(fee)} fee` : ""}/month`,
-      `\u{1F4D0} ${p.layout || "Room"}${p.size_m2 ? ` \u2013 ${p.size_m2}m\xB2` : ""}`,
+      `\u{1F9FE} Rent ${yenEn2(p.rent)}${fee ? ` + ${yenEn2(fee)} fee` : ""}`,
       p.zero_initial ? "\u{1F193} No deposit, no key money" : `\u{1F4B0} Deposit ${shiki ? mo(shiki, 1) : "0"} \xB7 Key money ${rei ? mo(rei, 1) : "0"}`,
       p.foreigner_ok ? "\u{1F30F} Foreigners welcome" : "",
       guarantor ? "\u{1F6E1}\uFE0F No personal guarantor needed (guarantor company)" : "",
@@ -16284,7 +16293,7 @@ function groupPostVi(p, f, style, variant) {
   const suits = `\u{1F3AF} H\u1EE3p v\u1EDBi: ${suitsVi(p)}`;
   switch (style) {
     case "short":
-      return [`\u{1F3E0} ${f.lay} ${f.where} \xB7 ${f.price}`, [f.size, ...f.perks.slice(0, 2)].filter(Boolean).join(" \xB7 "), `Inbox tr\u1EF1c ti\u1EBFp m\xECnh: ${AGENT.messenger} \xB7 Zalo ${AGENT.zalo} \xB7 ${WEB}`, "C\xF2n nhi\u1EC1u c\u0103n kh\xE1c, h\u1ED7 tr\u1EE3 to\xE0n qu\u1ED1c.", LS].filter(Boolean).join("\n");
+      return [`\u{1F3E0} ${f.lay} ${f.where} \xB7 ${f.price}`, [f.size, ...f.perks.slice(0, 2)].filter(Boolean).join(" \xB7 "), `Inbox tr\u1EF1c ti\u1EBFp m\xECnh: ${AGENT.messenger} \xB7 Zalo ${AGENT.zalo} \xB7 ${WEB}`, "C\xF2n nhi\u1EC1u c\u0103n kh\xE1c \u1EDF khu v\u1EF1c Kanto (Tokyo \xB7 Saitama \xB7 Chiba \xB7 Kanagawa).", LS].filter(Boolean).join("\n");
     case "hook": {
       const q = [`\u0110ang t\xECm nh\xE0 quanh ${f.stShort || "Tokyo"}${!f.buy && p.rent ? ` t\u1EA7m ${man(+p.rent)}` : ""}? \u{1F440}`, `Ai c\u1EA7n ${f.lay} ${f.where} kh\xF4ng \u1EA1? \u{1F64B}`, `${f.stShort || "Tokyo"} c\xF3 c\u0103n n\xE0y m\u1EDBi c\u1EADp nh\u1EADt, b\u1EA1n n\xE0o \u0111ang t\xECm xem th\u1EED nh\xE9 \u{1F447}`][variant % 3];
       return [q, "", ...bullets, suits, "", `\u{1F449} B\xECnh lu\u1EADn "xem" ho\u1EB7c inbox, m\xECnh g\u1EEDi th\xEAm \u1EA3nh, s\u01A1 \u0111\u1ED3 v\xE0 l\u1ECBch xem nh\xE0.`, SUPPORT_VI, "", contactVi(), LS].join("\n");
@@ -16599,6 +16608,264 @@ var ideaText = (id, lang) => {
   return x ? x[lang === "en" ? "en" : "vi"] : "";
 };
 
+// ../tools/leadrules.js
+var lc = (s) => String(s || "").toLowerCase().normalize("NFC");
+var flat = (s) => lc(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+var stripNeg = (s) => s.replace(/\b(khong|ko|k|khong phai|not|no)\s+(o ghep|o chung|o cung|share ?house|sharehouse|share|ktx|kts|ky tuc xa|homestay)\b/g, "");
+var UNWANTED_KINDS = /* @__PURE__ */ new Set(["share", "ktx", "stay"]);
+var NUM_WORD = { mot: 1, hai: 2, ba: 3, bon: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, vai: 3, may: 3, few: 3, "a few": 3, "couple of": 2, "a couple of": 2 };
+var numOf = (s) => {
+  s = String(s || "").trim();
+  return /^\d+$/.test(s) ? +s : NUM_WORD[s] ?? null;
+};
+var MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+var MON_RE = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+var EDGE = "(?:the\\s+)?(?:early|mid|late|end of|beginning of|start of)?\\s*";
+var DAY = "(?:\\s+\\d{1,2}(?:st|nd|rd|th)?)?(?:,?\\s*(20\\d\\d))?";
+var EN_RANGE = new RegExp(`\\bfrom\\s+${EDGE}${MON_RE}${DAY}.{0,40}?\\b(?:to|until|till|through)\\s+${EDGE}${MON_RE}${DAY}`);
+var VI_RANGE = /\btu\s+(?:(?:ngay\s+)?\d{1,2}\s*\/\s*)?(?:thang\s*)?(\d{1,2})(?:\s*(?:\/|nam)\s*(20\d\d))?.{0,25}?\bden\s+(?:het\s+)?(?:(?:ngay\s+)?\d{1,2}\s*\/\s*)?(?:thang\s*)?(\d{1,2})(?:\s*(?:\/|nam)\s*(20\d\d))?\b/;
+var span = (m1, y1, m2, y2) => y1 && y2 ? (+y2 - +y1) * 12 + (m2 - m1) : (m2 - m1 + 12) % 12;
+var SHORT_FIXED = /\b(homestay|ngan ngay|ngan han|o tam|thue tam|(o|thue|cho o|nha|phong|can ho) tam thoi|tam thoi (o|thue)|vai (ngay|tuan)|\d+\s*(ngay|tuan|dem)\b|short[- ]?stay|short[- ]term|temporary (stay|housing|accommodation|apartment|room|place)|less than (a|one|1) year|under (a|one|1) year|month[- ]to[- ]month|monthly (apartment|mansion|contract|stay)|weekly (apartment|mansion)|airbnb|few weeks|couple of weeks|\d+\s*weeks?|(one|1|a) semester|duoi (1|mot) nam|chua (den|toi|du) (1|mot) nam|khong (o|thue) (du|duoc|lau) (1|mot) nam|(chuyen|theo|di) cong trinh)\b|短期|マンスリー|ウィークリー|[1一]年未満/;
+function isShortTerm(t) {
+  if (SHORT_FIXED.test(t)) return true;
+  for (const m of t.matchAll(/(?:\b(?:for|only|about|around|approx(?:imately)?|at least|minimum|min|stay(?:ing)?|rent(?:ing)?|lease|contract|period of)\s+(?:of\s+)?|#)(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|a few|few|a couple of|couple of)\s*-?\s*(?:months?|mos|mths?)\b/g)) {
+    const n = numOf(m[1]);
+    if (n != null && n < 12) return true;
+  }
+  for (const m of t.matchAll(/\b(?:o|thue|can|tim|chi o)(?:\s+(?:nha|phong|can ho))?\s+(?:khoang|trong|tam|chi|duoc|it nhat)?\s*(\d{1,2}|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|vai|may)\s*thang\b(?!\s*(?:tien|luong|nua|toi|sau|truoc|coc|le))/g)) {
+    const n = numOf(m[1]);
+    if (n != null && n < 12) return true;
+  }
+  for (const m of t.matchAll(/(\d{1,2})\s*[ヶかカケ]月(?:だけ|のみ|間|程度|ほど)/g)) if (+m[1] < 12) return true;
+  const en = t.match(EN_RANGE);
+  if (en && !/(move[- ]?in|moving|start(ing)?)\s*$/.test(t.slice(Math.max(0, en.index - 25), en.index))) {
+    const n = span(MON[en[1].slice(0, 3)], en[2], MON[en[3].slice(0, 3)], en[4]);
+    if (n >= 0 && n < 12) return true;
+  }
+  const vi = t.match(VI_RANGE);
+  if (vi && +vi[1] >= 1 && +vi[1] <= 12 && +vi[3] >= 1 && +vi[3] <= 12 && !/(vao|chuyen vao|nhan nha)\s*$/.test(t.slice(Math.max(0, vi.index - 20), vi.index))) {
+    const n = span(+vi[1], vi[2], +vi[3], vi[4]);
+    if (n >= 0 && n < 12) return true;
+  }
+  return false;
+}
+var KIND_RULES = [
+  ["buy", /\b(mua (nha|can ho|chung cu|dat)|vay mua nha)\b|購入|buy (a )?(house|home|apartment)/],
+  ["ktx", /\b(ktx|kts|ky tuc xa|ki tuc xa)\b|寮|dorm/],
+  ["stay", { test: isShortTerm }],
+  ["share", /\b(share ?house|sharehouse|o ghep|ghep phong|o chung|o cung|tim (ban|nguoi) (?:vao )?o|roommate|room ?mate|room ?share|share room)\b|シェアハウス/],
+  ["rent", /./]
+];
+var kindOf = (text) => KIND_RULES.find(([, re]) => re.test(stripNeg(flat(text))))[0];
+var PLACES = {
+  "Tokyo": ["tokyo", "\u6771\u4EAC"],
+  "Saitama": ["saitama", "\u57FC\u7389"],
+  "Chiba": ["chiba", "\u5343\u8449"],
+  "Kanagawa": ["kanagawa", "\u795E\u5948\u5DDD"],
+  "Yokohama": ["yokohama", "\u6A2A\u6D5C"],
+  "Kawasaki": ["kawasaki", "\u5DDD\u5D0E"],
+  "Osaka": ["osaka", "\u5927\u962A"],
+  "Nagoya": ["nagoya", "\u540D\u53E4\u5C4B"],
+  "Aichi": ["aichi", "\u611B\u77E5"],
+  "Fukuoka": ["fukuoka", "\u798F\u5CA1"],
+  "Kyoto": ["kyoto", "\u4EAC\u90FD"],
+  "Kobe": ["kobe", "\u795E\u6238"],
+  "Hyogo": ["hyogo", "\u5175\u5EAB"],
+  "Ibaraki": ["ibaraki", "\u8328\u57CE"],
+  "Gunma": ["gunma", "\u7FA4\u99AC"],
+  "Tochigi": ["tochigi", "\u6803\u6728"],
+  "Shizuoka": ["shizuoka", "\u9759\u5CA1"],
+  "Hiroshima": ["hiroshima", "\u5E83\u5CF6"],
+  "Sendai": ["sendai", "\u4ED9\u53F0"],
+  "Shinjuku": ["shinjuku", "\u65B0\u5BBF"],
+  "Ikebukuro": ["ikebukuro", "\u6C60\u888B"],
+  "Shibuya": ["shibuya", "\u6E0B\u8C37"],
+  "Ueno": ["ueno", "\u4E0A\u91CE"],
+  "Akihabara": ["akihabara", "\u79CB\u8449\u539F"],
+  "Shin-Okubo": ["shin okubo", "shinokubo", "shin ookubo", "\u65B0\u5927\u4E45\u4FDD"],
+  "Okubo": ["okubo", "ookubo", "\u5927\u4E45\u4FDD"],
+  "Takadanobaba": ["takadanobaba", "\u9AD8\u7530\u99AC\u5834"],
+  "Itabashi": ["itabashi", "\u677F\u6A4B"],
+  "Nerima": ["nerima", "\u7DF4\u99AC"],
+  "Akabane": ["akabane", "\u8D64\u7FBD"],
+  "Oji": ["oji", "\u738B\u5B50"],
+  "Kita-Senju": ["kitasenju", "kita senju", "\u5317\u5343\u4F4F"],
+  "Adachi": ["adachi", "\u8DB3\u7ACB"],
+  "Edogawa": ["edogawa", "\u6C5F\u6238\u5DDD"],
+  "Kasai": ["kasai", "\u845B\u897F"],
+  "Kinshicho": ["kinshicho", "\u9326\u7CF8\u753A"],
+  "Kameido": ["kameido", "\u4E80\u6238"],
+  "Funabashi": ["funabashi", "\u8239\u6A4B"],
+  "Ichikawa": ["ichikawa", "\u5E02\u5DDD"],
+  "Matsudo": ["matsudo", "\u677E\u6238"],
+  "Kashiwa": ["kashiwa", "\u67CF"],
+  "Kawaguchi": ["kawaguchi", "\u5DDD\u53E3"],
+  "Warabi": ["warabi", "\u8568"],
+  "Toda": ["toda", "\u6238\u7530"],
+  "Omiya": ["omiya", "\u5927\u5BAE"],
+  "Urawa": ["urawa", "\u6D66\u548C"],
+  "Kawagoe": ["kawagoe", "\u5DDD\u8D8A"],
+  "Tokorozawa": ["tokorozawa", "\u6240\u6CA2"],
+  "Hachioji": ["hachioji", "\u516B\u738B\u5B50"],
+  "Machida": ["machida", "\u753A\u7530"],
+  "Tachikawa": ["tachikawa", "\u7ACB\u5DDD"],
+  "Shinagawa": ["shinagawa", "\u54C1\u5DDD"],
+  "Kamata": ["kamata", "\u84B2\u7530"],
+  "Takaido": ["takaido", "\u9AD8\u4E95\u6238"],
+  "Nakano": ["nakano", "\u4E2D\u91CE"],
+  "Koenji": ["koenji", "\u9AD8\u5186\u5BFA"],
+  "Kichijoji": ["kichijoji", "\u5409\u7965\u5BFA"],
+  "Tengachaya": ["tengachaya", "\u5929\u4E0B\u8336\u5C4B"],
+  "Hanaten": ["hanaten", "\u653E\u51FA"],
+  "Tsuruhashi": ["tsuruhashi", "\u9DB4\u6A4B"],
+  "Mejiro": ["mejiro", "\u76EE\u767D"],
+  "Chiyoda": ["chiyoda", "\u5343\u4EE3\u7530"],
+  "Sakai": ["sakai", "\u583A"],
+  "Namba": ["namba", "\u96E3\u6CE2"],
+  "Umeda": ["umeda", "\u6885\u7530"],
+  "Toyota": ["toyota", "\u8C4A\u7530"],
+  "Gifu": ["gifu", "\u5C90\u961C"],
+  "Mie": ["mie", "\u4E09\u91CD"]
+};
+function areaOf2(text) {
+  const f = flat(text).replace(/[-_.]/g, " "), raw = String(text || "");
+  const hits = [];
+  for (const [name, keys] of Object.entries(PLACES)) {
+    const i = Math.min(...keys.map((k) => {
+      const m = /[a-z]/.test(k) ? f.search(new RegExp(`\\b${k}\\b`)) : raw.indexOf(k);
+      return m < 0 ? Infinity : m;
+    }));
+    if (i < Infinity) hits.push([i, name]);
+  }
+  const ga = (raw.match(/([^\s、,。]{2,6})駅/) || [])[1];
+  if (ga && !hits.length) hits.push([0, ga + "\u99C5"]);
+  return hits.sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, n]) => n).join(", ");
+}
+function budgetOf(text) {
+  const f = flat(text);
+  let m = f.match(/(duoi|toi da|tam|khoang|max|under|<=?|≤)?\s*(\d{1,2}(?:[.,]\d)?)\s*(man|m|万)(?![a-z])/);
+  if (m && +m[2].replace(",", ".") >= 2 && +m[2].replace(",", ".") <= 40) return `${m[1] ? /duoi|toi da|max|under|<|≤/.test(m[1]) ? "\u2264 " : "~" : ""}${m[2].replace(".", ",")} man`;
+  m = f.match(/(\d{2,3})[.,]?(\d{3})\s*(yen|円|¥)|[¥￥]\s*(\d{2,3})[.,]?(\d{3})/);
+  if (m) return `${m[1] || m[4]}.${m[2] || m[5]}\u5186`;
+  return "";
+}
+function peopleOf(text) {
+  const f = flat(text);
+  const m = f.match(/\b(\d)\s*(nguoi|ng|people|persons|adults|人)\b/) || f.match(/\b(mot|hai|ba|bon)\s+nguoi\b/);
+  if (m) return { mot: 1, hai: 2, ba: 3, bon: 4 }[m[1]] || +m[1];
+  if (/\b(vo chong|2 vo chong|couple|two adults)\b/.test(f)) return 2;
+  return null;
+}
+function moveInOf(text) {
+  const f = flat(text);
+  const m = f.match(/\b((dau|giua|cuoi)\s+thang\s*\d{1,2}|thang\s*\d{1,2}(\s*(nam|\/)\s*\d{4})?|tu\s+\d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2}(\/\d{2,4})?|ngay\s+\d{1,2}(\/\d{1,2})?|asap|cang som cang tot|ngay bay gio|(from|in|mid|early|end of)\s+(january|february|march|april|may|june|july|august|september|october|november|december))\b/);
+  return m ? m[0] : "";
+}
+function extract(text) {
+  const raw = String(text || "");
+  return {
+    area: areaOf2(raw) || null,
+    budget: budgetOf(raw) || null,
+    people: peopleOf(raw),
+    move_in: moveInOf(raw) || null,
+    lang: /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(raw) || (flat(raw).match(/\b(can|tim|phong|nha|minh|em|khu|ga|thang|nguoi|o ghep|duoi|tam)\b/g) || []).length >= 2 ? "vi" : /[ぁ-んァ-ン一-龯]/.test(raw) && !/[a-z]{4,}/i.test(raw) ? "ja" : /[a-z]{3,}/i.test(raw) ? "en" : "vi",
+    need: raw.replace(/\s+/g, " ").trim().slice(0, 90)
+  };
+}
+
+// ../tools/geo.js
+var R = 6371;
+function kmBetween(aLat, aLon, bLat, bLon) {
+  const t = Math.PI / 180, dLat = (bLat - aLat) * t, dLon = (bLon - aLon) * t;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * t) * Math.cos(bLat * t) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function travelMin(d, p) {
+  if (!isFinite(d)) return null;
+  if (d <= 1.2) return { mode: "walk", min: Math.max(1, Math.round(d * 1e3 * 1.4 / 80)) };
+  return { mode: "train", min: Math.round((+p.walk_min || 10) + 6 + d * 1.25 / 0.6) };
+}
+var JP_ADDR = /((?:東京都|北海道|(?:大阪|京都)府|[^\s、。,]{2,3}県)?[^\s、。,]{1,8}?[市区町村郡][^\s、。,]{0,24})/;
+function parseNear(text) {
+  const raw = String(text || "").trim();
+  const x = extract(raw);
+  const budgetMan = (() => {
+    const m = String(x.budget || "").match(/([\d,.]+)\s*man/);
+    if (m) return +m[1].replace(",", ".");
+    const y = String(x.budget || "").match(/(\d+)\.(\d{3})円/);
+    return y ? +(+(y[1] + y[2]) / 1e4).toFixed(1) : null;
+  })();
+  const cands = [];
+  const zip = raw.match(/〒?\s*(\d{3})[-－ー]?(\d{4})(?!\d)/);
+  if (zip) cands.push({ zip: zip[1] + zip[2] });
+  for (const m of raw.matchAll(/([^\s、。,()（）「」]{1,10})駅/g)) cands.push({ station: m[1] });
+  const ad = raw.match(JP_ADDR);
+  if (ad && /[都道府県市区町村]/.test(ad[1])) cands.push({ addr: ad[1] });
+  for (const w of String(x.area || "").split(/,\s*/).filter(Boolean)) {
+    const k = w.toLowerCase().replace(/[^a-z]/g, "");
+    cands.push(STATIONS[k] ? { station: STATIONS[k] } : /駅$/.test(w) ? { station: w.replace(/駅$/, "") } : { free: w });
+  }
+  for (const w of raw.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^a-z]+/)) if (STATIONS[w] && !cands.some((c) => c.station === STATIONS[w])) cands.push({ station: STATIONS[w] });
+  if (!cands.length || raw.length <= 40) cands.push({ free: raw.replace(/駅$/, "") });
+  return { cands, budgetMan, people: x.people || null };
+}
+var KANTO = (lat, lon) => lat > 34.8 && lat < 36.9 && lon > 138.4 && lon < 140.95;
+var NODE = typeof window === "undefined";
+var getJson = async (u) => {
+  const r = await fetch(u, NODE ? { headers: { "User-Agent": "bds-tools-mcp/1.0 (app.baryuu.com)" } } : void 0);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+};
+async function byStation(name) {
+  const j = await getJson(`https://express.heartrails.com/api/json?method=getStations&name=${encodeURIComponent(name)}`);
+  const list = j.response?.station || [];
+  if (!list.length) return null;
+  const st = list.find((s) => KANTO(+s.y, +s.x)) || list[0];
+  return { lat: +st.y, lon: +st.x, label: `${st.name}\u99C5 (${st.prefecture} \xB7 ${st.line})` };
+}
+async function byGsi(q) {
+  const g = await getJson(`https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(q)}`);
+  if (!Array.isArray(g) || !g.length) return null;
+  const hit = g.find((h) => KANTO(h.geometry.coordinates[1], h.geometry.coordinates[0])) || g[0];
+  return { lat: hit.geometry.coordinates[1], lon: hit.geometry.coordinates[0], label: hit.properties.title };
+}
+async function byZip(z) {
+  const j = await getJson(`https://zipcloud.ibsnet.co.jp/api/search?zipcode=${z}`);
+  const a = j.results?.[0];
+  if (!a) return null;
+  const r = await byGsi(a.address1 + a.address2 + a.address3);
+  return r && { ...r, label: `\u3012${z.slice(0, 3)}-${z.slice(3)} ${a.address1}${a.address2}${a.address3}` };
+}
+async function byOsm(q) {
+  const j = await getJson(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=jp&accept-language=ja&q=${encodeURIComponent(q)}`);
+  if (!j.length) return null;
+  const hit = j.find((h) => KANTO(+h.lat, +h.lon)) || j[0];
+  return { lat: +hit.lat, lon: +hit.lon, label: String(hit.display_name || q).split(",").slice(0, 3).join(",") };
+}
+var FACILITY = /(大学|学校|学院|学園|日本語|専門|高校|中学|病院|会社|ビル|センター|ホテル|工場|キャンパス|校)/;
+async function byJaFree(q) {
+  const st = !FACILITY.test(q) && await byStation(q);
+  if (st) return st;
+  if (FACILITY.test(q)) {
+    const o = await byOsm(q).catch(() => null);
+    if (o) return o;
+  }
+  const g = await byGsi(q).catch(() => null);
+  if (g && (String(g.label).replace(/\s/g, "").includes(q.replace(/\s/g, "")) || /[都道府県市区町村丁目番]/.test(q))) return g;
+  return await byOsm(q).catch(() => null) || g;
+}
+async function geocodeText(text) {
+  const { cands, budgetMan, people } = parseNear(text);
+  for (const c of cands) {
+    try {
+      const r = c.zip ? await byZip(c.zip) : c.station ? await byStation(c.station) : c.addr ? await byGsi(c.addr) : /[ぁ-んァ-ン一-龯]/.test(c.free) ? await byJaFree(c.free) : await byOsm(c.free);
+      if (r) return { ...r, budgetMan, people };
+    } catch {
+    }
+  }
+  throw new Error("Kh\xF4ng t\xECm ra \u0111\u1ECBa \u0111i\u1EC3m. Th\u1EED d\xE1n t\xEAn ga ti\u1EBFng Nh\u1EADt (VD \u6C60\u888B\u99C5), \u0111\u1ECBa ch\u1EC9 (VD \u5DDD\u53E3\u5E02\u6804\u753A), m\xE3 b\u01B0u \u0111i\u1EC7n ho\u1EB7c t\xEAn tr\u01B0\u1EDDng.");
+}
+
 // ../tools/cards.js
 var CARD_TEMPLATES = [
   { id: "noir", name: "\u0110en v\xE0ng", desc: "\u1EA2nh l\u1EDBn ph\xEDa tr\xEAn, n\u1EC1n than \u0111en, ch\u1EEF v\xE0ng champagne. Sang, n\u1ED5i tr\xEAn b\u1EA3ng tin.", w: 1080, h: 1350 },
@@ -16797,8 +17064,8 @@ function makeT(F) {
     }
   };
 }
-function renderCard(p, { template = "noir", photos = [], plan = "", qrSvg: qrSvg2 = "", lang = "vi" } = {}) {
-  const t = CARD_TEMPLATES.some((x) => x.id === template) ? template : "noir";
+function renderCard(p, { template = "ivory", photos = [], plan = "", qrSvg: qrSvg2 = "", lang = "vi" } = {}) {
+  const t = CARD_TEMPLATES.some((x) => x.id === template) ? template : "ivory";
   LANG = lang === "en" ? "en" : "vi";
   let out;
   try {
@@ -17115,56 +17382,6 @@ function openerEn(l) {
 function commentFor(l) {
   return l.lang === "en" ? "Hi, I've sent you a message with some options \u{1F64F} Please check your Message Requests." : "M\xECnh inbox b\u1EA1n m\u1EA5y c\u0103n h\u1EE3p \u0111i\u1EC1u ki\u1EC7n r\u1ED3i nha, b\u1EA1n xem tin nh\u1EAFn ch\u1EDD gi\xFAp m\xECnh \u{1F64F}";
 }
-
-// ../tools/leadrules.js
-var lc = (s) => String(s || "").toLowerCase().normalize("NFC");
-var flat = (s) => lc(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
-var stripNeg = (s) => s.replace(/\b(khong|ko|k|khong phai|not|no)\s+(o ghep|o chung|o cung|share ?house|sharehouse|share|ktx|kts|ky tuc xa|homestay)\b/g, "");
-var UNWANTED_KINDS = /* @__PURE__ */ new Set(["share", "ktx", "stay"]);
-var NUM_WORD = { mot: 1, hai: 2, ba: 3, bon: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, vai: 3, may: 3, few: 3, "a few": 3, "couple of": 2, "a couple of": 2 };
-var numOf = (s) => {
-  s = String(s || "").trim();
-  return /^\d+$/.test(s) ? +s : NUM_WORD[s] ?? null;
-};
-var MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-var MON_RE = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
-var EDGE = "(?:the\\s+)?(?:early|mid|late|end of|beginning of|start of)?\\s*";
-var DAY = "(?:\\s+\\d{1,2}(?:st|nd|rd|th)?)?(?:,?\\s*(20\\d\\d))?";
-var EN_RANGE = new RegExp(`\\bfrom\\s+${EDGE}${MON_RE}${DAY}.{0,40}?\\b(?:to|until|till|through)\\s+${EDGE}${MON_RE}${DAY}`);
-var VI_RANGE = /\btu\s+(?:(?:ngay\s+)?\d{1,2}\s*\/\s*)?(?:thang\s*)?(\d{1,2})(?:\s*(?:\/|nam)\s*(20\d\d))?.{0,25}?\bden\s+(?:het\s+)?(?:(?:ngay\s+)?\d{1,2}\s*\/\s*)?(?:thang\s*)?(\d{1,2})(?:\s*(?:\/|nam)\s*(20\d\d))?\b/;
-var span = (m1, y1, m2, y2) => y1 && y2 ? (+y2 - +y1) * 12 + (m2 - m1) : (m2 - m1 + 12) % 12;
-var SHORT_FIXED = /\b(homestay|ngan ngay|ngan han|o tam|thue tam|(o|thue|cho o|nha|phong|can ho) tam thoi|tam thoi (o|thue)|vai (ngay|tuan)|\d+\s*(ngay|tuan|dem)\b|short[- ]?stay|short[- ]term|temporary (stay|housing|accommodation|apartment|room|place)|less than (a|one|1) year|under (a|one|1) year|month[- ]to[- ]month|monthly (apartment|mansion|contract|stay)|weekly (apartment|mansion)|airbnb|few weeks|couple of weeks|\d+\s*weeks?|(one|1|a) semester|duoi (1|mot) nam|chua (den|toi|du) (1|mot) nam|khong (o|thue) (du|duoc|lau) (1|mot) nam|(chuyen|theo|di) cong trinh)\b|短期|マンスリー|ウィークリー|[1一]年未満/;
-function isShortTerm(t) {
-  if (SHORT_FIXED.test(t)) return true;
-  for (const m of t.matchAll(/(?:\b(?:for|only|about|around|approx(?:imately)?|at least|minimum|min|stay(?:ing)?|rent(?:ing)?|lease|contract|period of)\s+(?:of\s+)?|#)(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|a few|few|a couple of|couple of)\s*-?\s*(?:months?|mos|mths?)\b/g)) {
-    const n = numOf(m[1]);
-    if (n != null && n < 12) return true;
-  }
-  for (const m of t.matchAll(/\b(?:o|thue|can|tim|chi o)(?:\s+(?:nha|phong|can ho))?\s+(?:khoang|trong|tam|chi|duoc|it nhat)?\s*(\d{1,2}|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|vai|may)\s*thang\b(?!\s*(?:tien|luong|nua|toi|sau|truoc|coc|le))/g)) {
-    const n = numOf(m[1]);
-    if (n != null && n < 12) return true;
-  }
-  for (const m of t.matchAll(/(\d{1,2})\s*[ヶかカケ]月(?:だけ|のみ|間|程度|ほど)/g)) if (+m[1] < 12) return true;
-  const en = t.match(EN_RANGE);
-  if (en && !/(move[- ]?in|moving|start(ing)?)\s*$/.test(t.slice(Math.max(0, en.index - 25), en.index))) {
-    const n = span(MON[en[1].slice(0, 3)], en[2], MON[en[3].slice(0, 3)], en[4]);
-    if (n >= 0 && n < 12) return true;
-  }
-  const vi = t.match(VI_RANGE);
-  if (vi && +vi[1] >= 1 && +vi[1] <= 12 && +vi[3] >= 1 && +vi[3] <= 12 && !/(vao|chuyen vao|nhan nha)\s*$/.test(t.slice(Math.max(0, vi.index - 20), vi.index))) {
-    const n = span(+vi[1], vi[2], +vi[3], vi[4]);
-    if (n >= 0 && n < 12) return true;
-  }
-  return false;
-}
-var KIND_RULES = [
-  ["buy", /\b(mua (nha|can ho|chung cu|dat)|vay mua nha)\b|購入|buy (a )?(house|home|apartment)/],
-  ["ktx", /\b(ktx|kts|ky tuc xa|ki tuc xa)\b|寮|dorm/],
-  ["stay", { test: isShortTerm }],
-  ["share", /\b(share ?house|sharehouse|o ghep|ghep phong|o chung|o cung|tim (ban|nguoi) (?:vao )?o|roommate|room ?mate|room ?share|share room)\b|シェアハウス/],
-  ["rent", /./]
-];
-var kindOf = (text) => KIND_RULES.find(([, re]) => re.test(stripNeg(flat(text))))[0];
 
 // render.mjs
 var import_qrcode_generator = __toESM(require_qrcode(), 1);
@@ -17892,6 +18109,7 @@ var propSummary = (p) => ({
   confirmed_at: p.confirmed_at,
   stale: isStale(p),
   days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p),
+  expired: isExpired(p) || void 0,
   photos: (p.photos || []).length,
   has_plan: !!p.plan_photo,
   initial_cost_est: p.kind === "buy" ? null : Math.round(initialCost(p).total),
@@ -17929,8 +18147,10 @@ server.registerTool("overview", {
     new_clients: clients.filter((c) => c.stage === "new").map(brief),
     visa_expiring_60d: clients.filter((c) => c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && c.stage !== "lost").map((c) => ({ ...brief(c), visa_expiry: c.visa_expiry })),
     renewal_90d: clients.filter((c) => c.contract_end && daysUntil(c.contract_end) >= -7 && daysUntil(c.contract_end) <= 90).map((c) => ({ ...brief(c), contract_end: c.contract_end })),
-    stale_properties: props.filter(isStale).map(propSummary),
-    available_properties: props.filter((p) => p.available).length,
+    // 16/12: chỉ nhắc căn đang chạy (đã xác nhận tay / có ảnh / lên web); căn quét hàng loạt về kho không nhắc
+    stale_properties: props.filter((p) => isStale(p) && isRunning(p)).slice(0, 30).map(propSummary),
+    available_properties: props.filter((p) => p.available && !isExpired(p)).length,
+    expired_properties: props.filter(isExpired).length,
     groups_posted_today: postedIds.size,
     daily_group_limit: DAILY_GROUP_LIMIT,
     next_groups: rankChannels(channels).filter((c) => !postedIds.has(c.id) && c.url).slice(0, 10).map((c) => ({ id: c.id, name: c.name, url: c.url, score: chScore(c) }))
@@ -18008,7 +18228,7 @@ server.registerTool("list_properties", {
   const pickMode = sort === "best" || !!postable;
   kanto_only ??= pickMode;
   ad_only ??= pickMode;
-  let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1e3 });
+  let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1e3 });
   if (status === "available") rows = rows.filter((p) => p.available);
   if (status === "stale") rows = rows.filter(isStale);
   if (status === "rented") rows = rows.filter((p) => !p.available);
@@ -18032,6 +18252,98 @@ server.registerTool("list_properties", {
   const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...sort === "best" ? ["ad_months", "deal", "deal_score"] : []];
   const more = rows.length > limit ? ` (hi\u1EC7n ${limit}, th\xEAm limit/query \u0111\u1EC3 xem ti\u1EBFp)` : "";
   return ok(rows.slice(0, limit).map(propSummary).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} c\u0103n${more}${hidden}`);
+});
+var homesCache = null;
+var homesAt = 0;
+async function allHomes() {
+  if (homesCache && Date.now() - homesAt < 12e4) return homesCache;
+  const rows = [];
+  let last = "00000000-0000-0000-0000-000000000000";
+  for (let i = 0; i < 20; i++) {
+    const page = await sel("properties", { select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,ad_months,confirmed_at,checked_at,check_note,created_at,photos,source_url,lat,lon,notes", filters: [{ col: "available", op: "eq", value: true }, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1e3 });
+    rows.push(...page);
+    if (page.length < 1e3) break;
+    last = page[page.length - 1].id;
+  }
+  homesCache = rows;
+  homesAt = Date.now();
+  return rows;
+}
+var LAY = { "1k": (l) => /^1[RK]$/i.test(l), "1dk": (l) => /^1(S?L?DK|LDK|SK)$/i.test(l), "2": (l) => (parseInt(l, 10) || 1) >= 2 };
+var isLeoHome = (p) => p.kind === "leo" || p.kind === "rent" && !!p.furnished;
+server.registerTool("find_homes", {
+  title: "T\xECm c\u0103n cho kh\xE1ch (t\u1EE9c th\xEC)",
+  description: "D\xD9NG \u0110\u1EA6U TI\xCAN khi Long nh\u1EDD t\xECm nh\xE0 cho kh\xE1ch: l\u1ECDc c\u1EA3 kho c\u0103n c\u1EE7a app trong ~1\u20133 gi\xE2y. place = ga / \u0111\u1ECBa ch\u1EC9 / t\xEAn tr\u01B0\u1EDDng / m\xE3 b\u01B0u \u0111i\u1EC7n / ho\u1EB7c d\xE1n c\u1EA3 tin nh\u1EAFn kh\xE1ch (t\u1EF1 \u0111\u1ECDc ng\xE2n s\xE1ch, s\u1ED1 ng\u01B0\u1EDDi). Tr\u1EA3 top c\u0103n k\xE8m kho\u1EA3ng c\xE1ch + th\u1EDDi gian \u01AF\u1EDAC T\xCDNH, gi\xE1 g\u1ED3m ph\xED, \u0111\u1EA7u v\xE0o, AD, link ngu\u1ED3n, link Google Maps \u0111\u01B0\u1EDDng \u0111i. M\u1EB7c \u0111\u1ECBnh: c\xF2n tr\u1ED1ng, AD \u2265 50%, \u2264 25 man, nh\xE0 th\u01B0\u1EDDng \u1EDF Kanto + Leo to\xE0n qu\u1ED1c, x\u1EBFp g\u1EA7n + AD cao + \u0111\u1EA7u v\xE0o th\u1EA5p. Ch\u1EC9 m\u1EDF ATBB/ITANDI b\u1EB1ng tr\xECnh duy\u1EC7t khi k\u1EBFt qu\u1EA3 \xEDt h\u01A1n c\u1EA7n. need_check=true: c\u0103n ch\u01B0a g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn trong 7 ng\xE0y \u2192 g\u1ECDi tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch.",
+  inputSchema: {
+    place: external_exports.string().optional().describe("Ga / \u0111\u1ECBa ch\u1EC9 / t\xEAn tr\u01B0\u1EDDng / m\xE3 b\u01B0u \u0111i\u1EC7n, ho\u1EB7c c\u1EA3 tin nh\u1EAFn kh\xE1ch"),
+    budget_man: external_exports.number().optional().describe("Ng\xE2n s\xE1ch t\u1ED1i \u0111a / th\xE1ng (g\u1ED3m ph\xED), \u0111\u01A1n v\u1ECB man. B\u1ECF tr\u1ED1ng = l\u1EA5y t\u1EEB tin nh\u1EAFn ho\u1EB7c 25"),
+    layout: external_exports.enum(["1k", "1dk", "2"]).optional().describe("1k = 1R/1K \xB7 1dk = 1DK/1LDK \xB7 2 = 2K tr\u1EDF l\xEAn"),
+    people: external_exports.number().int().optional(),
+    km: external_exports.number().optional().describe("B\xE1n k\xEDnh quanh place, m\u1EB7c \u0111\u1ECBnh 3 km (t\u1EF1 n\u1EDBi t\u1EDBi 6 km n\u1EBFu < 5 c\u0103n)"),
+    ad_min: external_exports.number().optional().describe("AD t\u1ED1i thi\u1EC3u (th\xE1ng), m\u1EB7c \u0111\u1ECBnh 0.5"),
+    zero_initial: external_exports.boolean().optional().describe("true = ch\u1EC9 0 c\u1ECDc 0 l\u1EC5"),
+    kind: external_exports.enum(["any", "rent", "leo"]).optional().describe("Nh\xE0 th\u01B0\u1EDDng / Leo (c\xF3 \u0111\u1ED3) / c\u1EA3 hai (m\u1EB7c \u0111\u1ECBnh)"),
+    size_min: external_exports.number().optional().describe("Di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u (\u33A1)"),
+    pet: external_exports.boolean().optional(),
+    walk_max: external_exports.number().int().optional().describe("\u0110i b\u1ED9 t\u1EDBi ga t\u1ED1i \u0111a (ph\xFAt)"),
+    limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 10")
+  },
+  annotations: { readOnlyHint: true }
+}, async ({ place, budget_man, layout, people, size_min, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
+  const t0 = Date.now();
+  let origin = null;
+  if (place) {
+    try {
+      origin = await geocodeText(place);
+    } catch (e2) {
+      return ok(`Kh\xF4ng t\xECm ra \u0111\u1ECBa \u0111i\u1EC3m "${place}". Th\u1EED t\xEAn ga ti\u1EBFng Nh\u1EADt (VD \u6C60\u888B\u99C5), \u0111\u1ECBa ch\u1EC9 (VD \u5DDD\u53E3\u5E02\u6804\u753A) ho\u1EB7c t\xEAn tr\u01B0\u1EDDng.`);
+    }
+  }
+  const budget = Math.min(25, budget_man || origin?.budgetMan || 25) * 1e4;
+  const ppl = people || origin?.people || null;
+  const lay = layout || (ppl >= 3 ? "2" : null);
+  const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
+  const all = await allHomes();
+  const base = all.filter((p) => p.kind !== "buy" && !isExpired(p) && (isLeoHome(p) || +p.ad_months >= ad_min) && monthly(p) > 0 && monthly(p) <= budget && (isKanto2(p) || isLeoHome(p)) && p.foreigner_ok !== false && (kind === "any" || (kind === "leo" ? isLeoHome(p) : !isLeoHome(p))) && (!lay || LAY[lay](String(p.layout || ""))) && (!zero_initial || p.zero_initial || p.landlord_zero_plan) && (!size_min || (+p.size_m2 || 0) >= size_min) && (!pet || p.pet_ok) && (!walk_max || p.walk_min && p.walk_min <= walk_max) && !(/athome\.jp/i.test(p.source_url || "") && isStale(p) && seenDays(p) > 3));
+  let rows = base, radius = km;
+  if (origin) {
+    const withD = base.filter((p) => p.lat != null).map((p) => ({ p, d: kmBetween(origin.lat, origin.lon, +p.lat, +p.lon) }));
+    let near = withD.filter((x) => x.d <= radius);
+    while (near.length < 5 && radius < 6) {
+      radius = Math.min(6, radius + 1.5);
+      near = withD.filter((x) => x.d <= radius);
+    }
+    const fit = (x) => -x.d * 1.2 + Math.min(+x.p.ad_months || 0, 4) * 0.8 + (x.p.zero_initial ? 0.6 : 0) - initialCost(x.p).total / 1e4 * 0.03 + (isStale(x.p) ? 0 : 0.3);
+    rows = near.sort((a, b) => fit(b) - fit(a)).map((x) => ({ ...x.p, _d: x.d }));
+  } else rows = [...base].sort(dealCmp);
+  const seenKey = /* @__PURE__ */ new Set();
+  rows = rows.filter((p) => {
+    const k = String(p.title || "").normalize("NFKC").replace(/\s+/g, "") + "|" + monthly(p);
+    if (seenKey.has(k)) return false;
+    seenKey.add(k);
+    return true;
+  });
+  const out = rows.slice(0, limit).map((p) => {
+    const t = p._d != null ? travelMin(p._d, p) : null;
+    return {
+      id: p.id,
+      title: p.title,
+      kind: isLeoHome(p) ? "Leo/c\xF3 \u0111\u1ED3" : "nh\xE0 th\u01B0\u1EDDng",
+      layout: p.layout,
+      m2: p.size_m2,
+      station: p.station ? `${p.station}${p.walk_min ? ` \u5F92\u6B69${p.walk_min}\u5206` : ""}` : void 0,
+      monthly_man: +(monthly(p) / 1e4).toFixed(1),
+      initial_man: +(initialCost(p).total / 1e4).toFixed(1),
+      zero_initial: !!p.zero_initial || void 0,
+      ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
+      can_post: !!p.ad_allowed,
+      need_check: isStale(p) || void 0,
+      ...t ? { km: +p._d.toFixed(2), travel: `${t.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${t.min} ph\xFAt (\u01B0\u1EDBc t\xEDnh)`, route: `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${p.lat},${p.lon}&travelmode=transit` } : {},
+      source: p.source_url || void 0
+    };
+  });
+  const head = `${rows.length} c\u0103n h\u1EE3p${origin ? ` trong ${radius} km quanh ${origin.label}` : ""} (kho ${all.length} c\u0103n, ${((Date.now() - t0) / 1e3).toFixed(1)} gi\xE2y) \xB7 l\u1ECDc: \u2264 ${budget / 1e4} man, AD \u2265 ${Math.round(ad_min * 100)}%${lay ? `, s\u01A1 \u0111\u1ED3 ${lay}` : ""}${size_min ? `, \u2265 ${size_min}\u33A1` : ""}${zero_initial ? ", 0\u5186" : ""}${kind !== "any" ? `, ${kind}` : ""}. need_check = g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch.${rows.length < 3 ? " \xCDt c\u0103n \u2192 c\xF3 th\u1EC3 m\u1EDF ITANDI/ATBB t\xECm th\xEAm (ho\u1EB7c n\u1EDBi b\xE1n k\xEDnh / gi\xE1)." : ""}`;
+  return ok(out, head);
 });
 server.registerTool(
   "get_property",
@@ -18322,7 +18634,7 @@ server.registerTool("render_card", {
     include_image: external_exports.boolean().optional(),
     lang: external_exports.enum(["vi", "en"]).optional().describe("en = b\u1EA3n ti\u1EBFng Anh cho nh\xF3m ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (ch\u1EEF s\u1EEDa ri\xEAng l\u01B0u \u1EDF card_text._en, s\u1EEDa b\u1EB1ng save_property card_text: {_en: {...}})")
   }
-}, async ({ property_id, template = "noir", out_dir, include_image, lang = "vi" }) => {
+}, async ({ property_id, template = "ivory", out_dir, include_image, lang = "en" }) => {
   const p = await one("properties", property_id);
   const ids = template === "all" ? CARD_TEMPLATES.map((t) => t.id) : [template];
   if (!ids.every((id) => CARD_TEMPLATES.some((t) => t.id === id))) throw new Error(`M\u1EABu kh\xF4ng c\xF3. Ch\u1ECDn: ${CARD_TEMPLATES.map((t) => t.id).join(", ")}, all`);

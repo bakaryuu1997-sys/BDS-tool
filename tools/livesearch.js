@@ -1,11 +1,11 @@
 // 1.9 — Tìm căn quanh ga / khu vực TRỰC TIẾP trên ITANDI BB (qua tiện ích BDS, dùng phiên đăng nhập ITANDI của Long).
 // Khách hỏi "gần ga X" → gõ ga, chọn bán kính / giá → thấy ngay giá gồm phí, đầu vào ước tính, AD, 0 cọc 0 lễ, link ITANDI.
-// Chỉ căn ≤ 13 man/tháng (Long 13/12). Bấm "＋ Lưu" để đưa căn vào tab Nhà; "Copy bài" chỉ khi 広告転載可.
+// Chỉ căn ≤ 25 man/tháng (Long 18/12). Bấm "＋ Lưu" để đưa căn vào tab Nhà; "Copy bài" chỉ khi 広告転載可.
 import { sb, $, $$, esc, man, state, toast, copyText } from "./core.js";
 import { STATIONS, initialCost, dealScore, dealCmp } from "./content.js";
 import { groupPost } from "./templates-post.js";
 
-const MAX_MAN = 13;
+const MAX_MAN = 25;
 const LAYS = { "1r": ["1R", "1K"], "1dk": ["1DK", "1LDK", "1SK", "1SLDK"], "2": ["2K", "2DK", "2LDK", "2SLDK", "3K", "3DK", "3LDK"] };
 const SORTS = {
   best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", (a, b) => dealCmp(a.prop, b.prop)],
@@ -56,7 +56,7 @@ function form() {
     <div class="live-form">
       <label class="pf-sel live-q"><span>Ga hoặc khu vực</span><input type="search" id="lv-q" placeholder="VD: 池袋 · kawaguchi · 川越市" autocomplete="off"></label>
       <label class="pf-sel"><span>Bán kính</span><select id="lv-km"><option value="1">1 km</option><option value="2" selected>2 km</option><option value="3">3 km</option><option value="5">5 km</option></select></label>
-      <label class="pf-sel"><span>Giá tối đa (gồm phí)</span><select id="lv-max">${[5, 6, 7, 8, 9, 10, 11, 12, 13].map((v) => `<option value="${v}"${v === MAX_MAN ? " selected" : ""}>${v} man</option>`).join("")}</select></label>
+      <label class="pf-sel"><span>Giá tối đa (gồm phí)</span><select id="lv-max">${[5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 20, 25].map((v) => `<option value="${v}"${v === MAX_MAN ? " selected" : ""}>${v} man</option>`).join("")}</select></label>
       <label class="pf-sel"><span>Sơ đồ</span><select id="lv-lay"><option value="">Mọi sơ đồ</option><option value="1r">1R · 1K</option><option value="1dk">1DK · 1LDK</option><option value="2">2K trở lên</option></select></label>
       <label class="pf-sel"><span>Đi bộ tới ga</span><select id="lv-walk"><option value="">Không giới hạn</option><option value="5">≤ 5 phút</option><option value="10">≤ 10 phút</option><option value="15">≤ 15 phút</option></select></label>
     </div>
@@ -66,7 +66,7 @@ function form() {
       <label><input type="checkbox" id="lv-zero"> 0 cọc 0 lễ</label>
       <label><input type="checkbox" id="lv-pet"> ペット相談</label>
       <button class="btn btn-primary sm" type="button" id="lv-go">Tìm</button>
-      <button class="btn btn-ghost sm" type="button" id="lv-kanto" title="Gom căn 募集中, AD ≥ 100%, ≤ 13 man ở 48 khu Kanto vào tab Nhà. Tiện ích tự chạy 6 giờ/lần (không cần AI).">⟳ Gom căn tốt Kanto ngay</button>
+      <button class="btn btn-ghost sm" type="button" id="lv-kanto" title="Gom căn 募集中, AD ≥ 50%, ≤ 25 man ở 48 khu Kanto vào tab Nhà. Tiện ích tự chạy 6 giờ/lần (không cần AI).">⟳ Gom căn tốt Kanto ngay</button>
     </div>
     <p class="muted" id="lv-status">Cần tiện ích BDS 1.9 và đã đăng nhập ITANDI BB trên trình duyệt này.</p>
     <div id="lv-sortbox" hidden><label class="pf-sel"><span>Sắp xếp</span><select id="lv-sort">${Object.entries(SORTS).map(([k, [t]]) => `<option value="${k}">${esc(t)}</option>`).join("")}</select></label></div>
@@ -114,7 +114,8 @@ async function go() {
   const st = $("#lv-status");
   try {
     st.textContent = "Đang tìm vị trí…";
-    const g = await geocode(q);
+    // 18/12: bấm "Tìm thêm trên ITANDI" từ ô 📍 → dùng luôn toạ độ đã tìm (khỏi tìm lại)
+    const pre = $("#lv-q").dataset; const g = pre.lat && pre.q === q ? { lat: +pre.lat, lon: +pre.lon, label: q } : await geocode(q);
     st.textContent = `Đang tìm trên ITANDI quanh ${g.label}…`;
     lastQ = { lat: g.lat, lon: g.lon, km: +$("#lv-km").value, maxMan: +$("#lv-max").value, layouts: LAYS[$("#lv-lay").value] || null,
       walk: +$("#lv-walk").value || null, adOnly: $("#lv-ad").checked, foreigner: $("#lv-fg").checked, zero: $("#lv-zero").checked, pet: $("#lv-pet").checked };
@@ -138,6 +139,15 @@ async function save(i) {
   toast("Đã lưu vào tab Nhà (chưa xác nhận — gọi 管理会社 trước khi đăng).");
 }
 
+// Mở ô tìm ITANDI với sẵn toạ độ + bán kính (từ ô "📍 Gần địa điểm")
+export function liveSearchAt({ lat, lon, label, km }) {
+  const box = $("#live-box"); if (!box) return;
+  box.open = true;
+  const q = $("#lv-q"); q.value = label; Object.assign(q.dataset, { lat, lon, q: label });
+  const sel = $("#lv-km"); sel.value = [...sel.options].map((o) => +o.value).filter((v) => v <= Math.max(1, km)).pop() || "2";
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+  go();
+}
 export function initLiveSearch() {
   const box = $("#live-box"); if (!box) return;
   box.innerHTML = form();

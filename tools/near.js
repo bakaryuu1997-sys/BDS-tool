@@ -1,0 +1,246 @@
+// 18/12 — "📍 Gần địa điểm khách": dán ga / địa chỉ / tên trường / mã bưu điện / CẢ TIN NHẮN của khách
+// → tìm toạ độ → tab Nhà chỉ còn căn trong bán kính, kèm khoảng cách + thời gian đi ƯỚC TÍNH, xếp "hợp nhất" (gần + AD + đầu vào thấp),
+// bản đồ ghim căn. Lọc giá / sơ đồ / AD… ở thanh lọc bên dưới vẫn chạy trực tiếp.
+// Toạ độ căn: cột properties.lat/lon (ITANDI trả sẵn; căn khác lấy từ địa chỉ qua 国土地理院). Không gửi dữ liệu khách ra ngoài:
+// chỉ gửi chữ địa điểm (ga / địa chỉ) cho dịch vụ tìm toạ độ công khai (HeartRails, GSI, OpenStreetMap).
+import { $, esc, man, initialCost } from "./core.js";
+import { kmBetween, travelMin, parseNear, geocodeText } from "./geo.js";
+export { kmBetween, travelMin, parseNear, geocodeText };
+
+export const NEAR = { lat: null, lon: null, label: "", km: 3, budgetMan: null, people: null, query: "" };
+export const nearOn = () => NEAR.lat != null;
+
+export const hasGeo = (p) => p.lat != null && p.lon != null;
+export const distKm = (p) => (nearOn() && hasGeo(p) ? kmBetween(NEAR.lat, NEAR.lon, +p.lat, +p.lon) : Infinity);
+const kmTxt = (d) => (d < 1 ? `${Math.round(d * 1000)} m` : `${d.toFixed(1).replace(".", ",")} km`);
+export function nearBadge(p) {
+  const d = distKm(p); if (!isFinite(d)) return "";
+  const t = travelMin(d, p);
+  return `<span class="badge near-b" title="Đường thẳng từ ${esc(NEAR.label)}. Thời gian là ƯỚC TÍNH (không phải giờ tàu thật) — bấm 🗺 để xem đường đi Google Maps.">📍 ${kmTxt(d)} · ${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút</span>`;
+}
+// Google Maps chỉ đường bằng tàu từ điểm khách tới căn (Long tự bấm xem giờ thật)
+export const mapsDir = (p) => `https://www.google.com/maps/dir/?api=1&origin=${NEAR.lat},${NEAR.lon}&destination=${+p.lat},${+p.lon}&travelmode=transit`;
+
+// "Hợp nhất": gần là chính, rồi AD cao, đầu vào thấp, 0 cọc 0 lễ. Điểm càng cao càng tốt.
+export function fitScore(p) {
+  const d = distKm(p); if (!isFinite(d)) return -999;
+  const ic = +p.rent ? initialCost(p).total : 0;
+  return -d * 1.2 + Math.min(+p.ad_months || 0, 4) * 0.8 + (p.zero_initial ? 0.6 : 0) - (ic ? (ic / 10000) * 0.03 : 0);
+}
+
+
+/* ─── Bản đồ (Leaflet + OpenStreetMap, tải khi cần) ───
+   Chế độ bản đồ: bản đồ lớn + danh sách bên cạnh; ghim = giá (man); bấm ghim / căn trong danh sách →
+   vẽ đường đi từ địa điểm khách tới căn (≤ 3 km: đường đi bộ thật theo OpenStreetMap; xa hơn: đường thẳng + giờ tàu ước tính
+   + nút Google Maps xem giờ tàu thật), bảng chi tiết căn ngay trên bản đồ. */
+let L = null, map = null, layer = null, routeLayer = null, pins = new Map(), lastList = [], openCb = null, selId = null, mapMode = false;
+const picked = new Set(); // căn chọn để gửi khách (trang đề xuất có bản đồ)
+let hooks = {};
+async function leaflet() {
+  if (L) return L;
+  await new Promise((ok, no) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.append(css);
+    const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; s.onload = ok; s.onerror = () => no(new Error("Không tải được bản đồ")); document.head.append(s);
+  });
+  return (L = window.L);
+}
+const manTxt = (y) => (Math.round(y / 1000) / 10).toString().replace(".", ",");
+const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
+const pinColor = (p) => ((+p.ad_months || 0) >= 3 ? "hi" : (+p.ad_months || 0) >= 2 ? "mid" : "lo");
+const isLeoP = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
+const $$near = (s) => [...document.querySelectorAll(`#near-mapwrap ${s}`)];
+
+function sideHtml(list) {
+  const geo = list.filter(hasGeo), rows = geo.slice(0, 120);
+  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${geo.length > rows.length ? ` · danh sách hiện ${rows.length} căn hợp nhất` : ""}</p>` + rows.map((p, i) => {
+    const d = distKm(p), t = travelMin(d, p);
+    return `<button type="button" class="near-item${p.id === selId ? " on" : ""}" data-near-pick="${p.id}">
+      <span class="near-i-n${picked.has(p.id) ? " pk" : ""}">${picked.has(p.id) ? "✓" : i + 1}</span>
+      <span class="near-i-b"><b>${esc(p.title || "")}</b>
+      <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}</span>
+      <span class="near-i-d">📍 ${kmTxt(d)} · ${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút</span></span></button>`;
+  }).join("");
+}
+
+function renderBasket() {
+  const bar = $("#near-basket"); if (!bar) return;
+  const cl = hooks.getClients?.() || [];
+  bar.hidden = !picked.size;
+  if (!picked.size) return;
+  const keep = $("#near-client")?.value || "";
+  bar.innerHTML = `<b>📤 Gửi khách: ${picked.size} căn</b>
+    <select id="near-client" aria-label="Khách nhận"><option value="">— chọn khách —</option>${cl.map((c) => `<option value="${c.id}"${c.id === keep ? " selected" : ""}>${esc(c.name || "")}${c.area ? " · " + esc(c.area) : ""}</option>`).join("")}</select>
+    <button type="button" class="btn btn-primary sm" data-near-send>Tạo trang đề xuất (có bản đồ)</button>
+    <button type="button" class="btn btn-ghost sm" data-near-unpick>Bỏ chọn</button>`;
+}
+export function clearPicked() { picked.clear(); renderBasket(); $$near(".near-i-n.pk").forEach((x) => x.classList.remove("pk")); }
+
+export async function drawMap(list, onOpen) {
+  const box = $("#near-map"); if (!box) return;
+  openCb = onOpen; lastList = list;
+  const wrap = $("#near-mapwrap"); if (wrap) wrap.hidden = !nearOn();
+  if (!nearOn()) return;
+  const side = $("#near-side"); if (side) side.innerHTML = sideHtml(list);
+  renderBasket();
+  try { await leaflet(); } catch { if (wrap) wrap.hidden = true; return; }
+  if (!map) {
+    map = L.map(box, { scrollWheelZoom: true });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+    wrap.addEventListener("click", (e) => {
+      const o = e.target.closest("[data-near-open]"); if (o) { openCb?.(o.dataset.nearOpen); return; }
+      const k = e.target.closest("[data-near-pick]"); if (k) { pick(k.dataset.nearPick, true); return; }
+      const t = e.target.closest("[data-near-toggle]");
+      if (t) { const id = t.dataset.nearToggle; picked.has(id) ? picked.delete(id) : picked.add(id); pick(id, true, true); const side = $("#near-side"); if (side) side.innerHTML = sideHtml(lastList); renderBasket(); return; }
+      if (e.target.closest("[data-near-unpick]")) { picked.clear(); const side = $("#near-side"); if (side) side.innerHTML = sideHtml(lastList); renderBasket(); if (selId) pick(selId, true, true); return; }
+      if (e.target.closest("[data-near-send]")) {
+        const cid = $("#near-client")?.value;
+        if (!cid) { $("#near-client")?.focus(); return; }
+        hooks.onPropose?.(cid, [...picked], { lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label });
+        return;
+      }
+      if (e.target.closest("[data-near-close]")) unpick();
+    });
+  }
+  layer?.remove(); layer = L.layerGroup().addTo(map); pins = new Map();
+  L.circle([NEAR.lat, NEAR.lon], { radius: NEAR.km * 1000, color: "#b4532a", weight: 1, fillOpacity: 0.03, interactive: false }).addTo(layer);
+  L.marker([NEAR.lat, NEAR.lon], { zIndexOffset: 1000, icon: L.divIcon({ className: "near-origin", html: "<span>📍</span>", iconSize: [30, 30], iconAnchor: [15, 28] }) })
+    .bindTooltip(NEAR.label, { direction: "top", offset: [0, -24] }).addTo(layer);
+  for (const p of list.filter(hasGeo).slice(0, 600)) {
+    const m = L.marker([+p.lat, +p.lon], { icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }) })
+      .on("click", () => pick(p.id, false)).addTo(layer);
+    pins.set(p.id, m);
+  }
+  if (selId && list.some((p) => p.id === selId)) pick(selId, false, true);
+  else { unpick(true); map.fitBounds(L.latLng(NEAR.lat, NEAR.lon).toBounds(NEAR.km * 2000)); }
+  setTimeout(() => map.invalidateSize(), 60);
+}
+
+function unpick(silent) {
+  selId = null; routeLayer?.remove(); routeLayer = null;
+  const d = $("#near-detail"); if (d) d.hidden = true;
+  if (!silent) { $$near(".near-pin.on").forEach((x) => x.classList.remove("on")); $$near(".near-item.on").forEach((x) => x.classList.remove("on")); }
+}
+
+async function pick(id, fromList, keepView) {
+  const p = lastList.find((x) => x.id === id); if (!p || !hasGeo(p) || !map) return;
+  selId = id;
+  $$near(".near-pin.on").forEach((x) => x.classList.remove("on")); pins.get(id)?.getElement()?.classList.add("on");
+  $$near(".near-item").forEach((x) => x.classList.toggle("on", x.dataset.nearPick === id));
+  if (!fromList) $$near(`.near-item[data-near-pick="${id}"]`)[0]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const d = distKm(p), t = travelMin(d, p);
+  const a = [NEAR.lat, NEAR.lon], b = [+p.lat, +p.lon];
+  routeLayer?.remove(); routeLayer = L.layerGroup().addTo(map);
+  const straight = L.polyline([a, b], { color: "#b4532a", weight: 3, dashArray: "6 8", opacity: 0.8 }).addTo(routeLayer);
+  if (!keepView) map.fitBounds(straight.getBounds().pad(0.6), { maxZoom: 16, paddingBottomRight: [0, 140] });
+  const ic = +p.rent ? initialCost(p).total : 0;
+  const det = $("#near-detail");
+  const paint = (route) => {
+    det.hidden = false;
+    det.innerHTML = `<button type="button" class="near-x" data-near-close aria-label="Đóng">✕</button>
+      <b class="near-d-t">${esc(p.title || "")}</b>
+      <div class="near-d-m">${monthly(p) ? `<b>${manTxt(monthly(p))} man</b>/tháng (gồm phí)` : ""}${ic ? ` · đầu vào ≈ ${manTxt(ic)} man` : ""}${+p.ad_months ? ` · <b>AD ${Math.round(p.ad_months * 100)}%</b>` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}</div>
+      <div class="near-d-m">${esc([p.layout, p.size_m2 && p.size_m2 + "㎡", p.station && `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`].filter(Boolean).join(" · "))}</div>
+      <div class="near-d-r">📍 Từ <b>${esc(NEAR.label)}</b>: đường thẳng ${kmTxt(d)} · ${route ? `<b>đi bộ ${route.min} phút</b> (${kmTxt(route.km)} theo đường thật)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${t.min} phút</b> (ước tính)`}</div>
+      <div class="near-d-a"><button type="button" class="btn btn-primary sm" data-near-open="${p.id}">Mở căn</button>
+        <button type="button" class="btn btn-ghost sm" data-near-toggle="${p.id}">${picked.has(p.id) ? "✓ Đã chọn gửi khách" : "＋ Chọn gửi khách"}</button>
+        <a class="btn btn-ghost sm" href="${mapsDir(p)}" target="_blank" rel="noopener">🚃 Giờ tàu thật (Google Maps)</a>
+        ${p.source_url ? `<a class="btn btn-ghost sm" href="${esc(p.source_url)}" target="_blank" rel="noopener">Nguồn ↗</a>` : ""}</div>`;
+  };
+  paint(null);
+  if (d <= 3) { // đường đi bộ thật (OSRM trên dữ liệu OpenStreetMap), không cần khoá
+    try {
+      const j = await (await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${NEAR.lon},${NEAR.lat};${+p.lon},${+p.lat}?overview=full&geometries=geojson`)).json();
+      const r = j.routes?.[0]; if (!r || selId !== id) return;
+      routeLayer.clearLayers();
+      L.polyline(r.geometry.coordinates.map(([x, y]) => [y, x]), { color: "#1e7d4f", weight: 5, opacity: 0.85 }).addTo(routeLayer);
+      paint({ km: r.distance / 1000, min: Math.max(1, Math.round(r.distance / 80)) });
+    } catch { /* giữ đường thẳng */ }
+  }
+}
+
+/* ─── Ô nhập ─── */
+let runRef = null;
+// Gọi từ ngoài (nút "Tìm cho khách này"): điền chữ + chạy tìm, tuỳ chọn bật chế độ bản đồ
+export function nearSearch(text, opt) { runRef?.(text, opt); }
+const PLACES_KEY = "bds-near-places";
+const loadPlaces = () => { try { return JSON.parse(localStorage.getItem(PLACES_KEY) || "[]"); } catch { return []; } };
+const savePlaces = (a) => { try { localStorage.setItem(PLACES_KEY, JSON.stringify(a.slice(0, 40))); } catch { /* trình duyệt chặn lưu */ } };
+function renderSaved() {
+  const box = $("#near-saved"); if (!box) return;
+  const list = loadPlaces();
+  const cur = nearOn() && !list.some((x) => Math.abs(x.lat - NEAR.lat) < 1e-5 && Math.abs(x.lon - NEAR.lon) < 1e-5);
+  box.innerHTML = list.map((x, i) => `<span class="near-place"><button type="button" data-place="${i}" title="${esc(x.label)}">⭐ ${esc(x.name)}</button><button type="button" class="near-place-x" data-place-del="${i}" aria-label="Xoá ${esc(x.name)}">×</button></span>`).join("")
+    + (cur ? `<button type="button" class="near-place-add" data-place-add>＋ Lưu địa điểm này (trường / ga hay dùng)</button>` : "");
+  box.hidden = !box.innerHTML;
+}
+export function initNear({ onChange, onParsed, onPropose, getClients }) {
+  hooks = { onPropose, getClients };
+  const box = $("#near-box"); if (!box) return;
+  box.innerHTML = `<div class="near-row">
+      <label class="near-q"><span>📍 Tìm căn quanh địa điểm của khách</span>
+        <textarea id="near-q" rows="1" placeholder="Dán ga / địa chỉ / tên trường / mã bưu điện — hoặc dán cả tin nhắn khách (VD: “em cần phòng gần ga Kawaguchi, 6 man, 1 người”)"></textarea></label>
+      <label class="pf-sel"><span>Bán kính</span><select id="near-km">${[1, 2, 3, 5, 10, 20].map((k) => `<option value="${k}"${k === NEAR.km ? " selected" : ""}>${k} km</option>`).join("")}</select></label>
+      <button class="btn btn-primary" type="button" id="near-go">Tìm căn gần</button>
+      <button class="btn btn-ghost" type="button" id="near-mode" aria-pressed="false" title="Bản đồ lớn + danh sách bên cạnh">🗺 Chế độ bản đồ</button>
+      <button class="btn btn-ghost" type="button" id="near-clear" hidden>✕ Bỏ</button>
+    </div>
+    <div class="chips near-saved" id="near-saved"></div>
+    <p class="muted near-status" id="near-status">Dán xong là tự tìm. Bấm vào căn trên bản đồ để xem đường đi từ địa điểm khách.</p>
+    <div class="near-mapwrap" id="near-mapwrap" hidden>
+      <div class="chips near-quick" id="near-quick"></div>
+      <div class="near-basket" id="near-basket" hidden></div>
+      <div class="near-grid">
+        <div class="near-mapcol"><div class="near-map" id="near-map"></div><div class="near-detail" id="near-detail" hidden></div></div>
+        <div class="near-side" id="near-side"></div>
+      </div>
+    </div>`;
+  const q = $("#near-q"), st = $("#near-status");
+  let timer = null, seq = 0;
+  runRef = (text, opt = {}) => { q.value = text; if (opt.mapMode && !mapMode) $("#near-mode").click(); box.scrollIntoView({ behavior: "smooth", block: "start" }); run(); };
+  const run = async () => {
+    const text = q.value.trim(); if (!text) return;
+    const my = ++seq; st.textContent = "Đang tìm địa điểm…";
+    try {
+      const r = await geocodeText(text); if (my !== seq) return;
+      Object.assign(NEAR, { lat: r.lat, lon: r.lon, label: r.label, query: text, budgetMan: r.budgetMan, people: r.people });
+      selId = null; $("#near-clear").hidden = false;
+      onParsed?.(r);
+      st.innerHTML = `📍 <b>${esc(r.label)}</b>${r.budgetMan ? ` · ngân sách <b>${String(r.budgetMan).replace(".", ",")} man</b>` : ""}${r.people ? ` · <b>${r.people} người</b>` : ""} — bấm vào căn trên bản đồ để xem đường đi.`;
+      onChange(); renderSaved();
+    } catch (e) { if (my === seq) st.textContent = e.message; }
+  };
+  q.addEventListener("paste", () => setTimeout(run, 30));
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(); } });
+  q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 900); });
+  $("#near-go").addEventListener("click", run);
+  renderSaved();
+  $("#near-saved").addEventListener("click", (e) => {
+    const list = loadPlaces();
+    const a = e.target.closest("[data-place]"), d = e.target.closest("[data-place-del]");
+    if (d) { list.splice(+d.dataset.placeDel, 1); savePlaces(list); renderSaved(); return; }
+    if (a) {
+      const x = list[+a.dataset.place]; if (!x) return;
+      Object.assign(NEAR, { lat: x.lat, lon: x.lon, label: x.label, query: x.name, budgetMan: null, people: null });
+      selId = null; q.value = x.name; $("#near-clear").hidden = false;
+      st.innerHTML = `📍 <b>${esc(x.label)}</b> — bấm vào căn trên bản đồ để xem đường đi.`;
+      onChange(); renderSaved(); return;
+    }
+    if (e.target.closest("[data-place-add]") && nearOn()) {
+      const name = (prompt("Tên ngắn cho địa điểm này (VD: Trường ISI Takadanobaba):", (NEAR.query || NEAR.label).slice(0, 40)) || "").trim();
+      if (!name) return;
+      list.unshift({ name, label: NEAR.label, lat: NEAR.lat, lon: NEAR.lon }); savePlaces(list); renderSaved();
+    }
+  });
+  $("#near-km").addEventListener("change", (e) => { NEAR.km = +e.target.value; if (nearOn()) onChange(); });
+  $("#near-mode").addEventListener("click", (e) => {
+    mapMode = !mapMode; e.currentTarget.setAttribute("aria-pressed", String(mapMode)); box.classList.toggle("map-mode", mapMode);
+    if (mapMode) { box.scrollIntoView({ behavior: "smooth", block: "start" }); if (!nearOn()) q.focus(); }
+    setTimeout(() => map?.invalidateSize(), 80);
+  });
+  $("#near-clear").addEventListener("click", () => {
+    Object.assign(NEAR, { lat: null, lon: null, label: "", query: "", budgetMan: null, people: null });
+    q.value = ""; $("#near-clear").hidden = true; $("#near-mapwrap").hidden = true; unpick(true);
+    st.textContent = "Dán xong là tự tìm. Bấm vào căn trên bản đồ để xem đường đi từ địa điểm khách.";
+    onChange(); renderSaved();
+  });
+}

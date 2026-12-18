@@ -21,7 +21,7 @@ const json = (b: unknown, s: number, o: string | null) =>
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const slugOk = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{10}$/.test(s);
 
-const PUBLIC_FIELDS = "id,title,address,station,walk_min,rent,kanri,monthly_extra,shiki,rei,broker_fee_rate,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,landlord_zero_plan,furnished,pet_ok,photos,hazard_url,confirmed_at,available,source_url"; // source_url chỉ dùng để tính leo_direct, không trả ra ngoài
+const PUBLIC_FIELDS = "id,title,address,station,walk_min,rent,kanri,monthly_extra,shiki,rei,broker_fee_rate,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,landlord_zero_plan,furnished,pet_ok,photos,hazard_url,confirmed_at,available,source_url,lat,lon"; // lat/lon: bản đồ + khoảng cách tới địa điểm khách (18/12) · source_url chỉ dùng để tính leo_direct, không trả ra ngoài
 
 Deno.serve(async (req) => {
   const o = req.headers.get("origin");
@@ -30,7 +30,7 @@ Deno.serve(async (req) => {
   const sb = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
   const load = async (slug: string) => {
-    const { data } = await sb.from("proposals").select("id,user_id,client_id,title,message,lang,items,active,expires_at,created_at").eq("slug", slug).maybeSingle();
+    const { data } = await sb.from("proposals").select("id,user_id,client_id,title,message,lang,items,active,expires_at,created_at,origin").eq("slug", slug).maybeSingle();
     if (!data || !data.active || new Date(data.expires_at) < new Date()) return null;
     return data;
   };
@@ -50,7 +50,8 @@ Deno.serve(async (req) => {
       const { source_url, ...pub } = pr; // Leopalace (theo link nguồn): 仲介手数料 不要 — giống tool và baryuu.com
       return { ...pub, leo_direct: /leopalace21\.com/i.test(String(source_url || "")), note: i.note || "", photos: ((pub.photos as string[]) || []).map((path) => `${url}/storage/v1/object/public/photos/${path}`) };
     }).filter(Boolean);
-    return json({ ok: true, title: p.title, message: p.message, lang: p.lang, created_at: p.created_at, expires_at: p.expires_at, items: out }, 200, o);
+    const og = p.origin && isFinite(+p.origin.lat) && isFinite(+p.origin.lon) ? { lat: +p.origin.lat, lon: +p.origin.lon, label: String(p.origin.label || "").slice(0, 120) } : null;
+    return json({ ok: true, title: p.title, message: p.message, lang: p.lang, created_at: p.created_at, expires_at: p.expires_at, origin: og, items: out }, 200, o);
   }
 
   if (req.method !== "POST") return json({ ok: false }, 405, o);

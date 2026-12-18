@@ -301,7 +301,8 @@
       parsed.meta.building = norm(bldgRaw || "");
       parsed.meta.room = norm(roomRaw || "");
       parsed.meta.atbb_keyword = `ATBB「${bldgRaw || "?"}」${roomRaw ? "｜" + roomRaw : ""}`;
-      parsed.prop.notes = `ATBB · ${parsed.meta.atbb_keyword} · ${parsed.prop.ad_months != null ? `AD ${Math.round(parsed.prop.ad_months * 100)}%` : "AD chưa rõ"} · 広告掲載: ${parsed.prop.ad_allowed ? "可" : "不可/chưa rõ"}`;
+      parsed.meta.card_text = rawCard.slice(0, 1500); // 1.9.7: để nhận ra 申込対応中 / 転載不可
+      parsed.prop.notes =`ATBB · ${parsed.meta.atbb_keyword} · ${parsed.prop.ad_months != null ? `AD ${Math.round(parsed.prop.ad_months * 100)}%` : "AD chưa rõ"} · 広告掲載: ${parsed.prop.ad_allowed ? "可" : "不可/chưa rõ"}`;
       items.push({ idx, clickTarget, prop: parsed.prop, meta: parsed.meta, images: [] });
     }
     return items;
@@ -490,6 +491,7 @@
   async function autoPush() {
     if (pushing || batchRunning || !(isListPage() && !isDetailPage())) return;
     if (isItandi() && lastPushSig === "api") return; // ITANDI đã đưa từ kết quả API
+    if (isAtbb() && atbbApiAt && Date.now() - atbbApiAt < 120e3) return; // 1.9.7: ATBB đã đưa từ kết quả API (atbb-hook.js)
     const { autoPush: on = true } = await chrome.storage.local.get("autoPush").catch(() => ({}));
     if (!on) return;
     const cards = isAtbb() ? readAtbbListCards() : readItandiListCards();
@@ -497,7 +499,8 @@
     const sig = cards.map((c) => c.prop.source_url + "|" + c.prop.source_title).join("\n");
     if (sig === lastPushSig) return;
     lastPushSig = sig; pushing = true;
-    const keep = cards.filter((c) => ((c.prop.ad_months || 0) > 0 || (c.meta.ad_yen || 0) > 0) && c.prop.foreigner_ok !== false && !OUT_KANTO.test(c.prop.address || ""));
+    // 1.9.7: bỏ căn đang có người đăng ký (申込対応中 / 申込あり / 商談中) — trước đây ATBB đưa cả căn 申込 lên app
+    const keep = cards.filter((c) => ((c.prop.ad_months || 0) > 0 || (c.meta.ad_yen || 0) > 0) && c.prop.foreigner_ok !== false && !OUT_KANTO.test(c.prop.address || "") && !/申込対応中|申込あり|申込受付中|商談中|成約済/.test(c.meta.card_text || ""));
     try {
       if (!keep.length) { setAutoStatus(`Trang này ${cards.length} căn, không có căn có AD ở Kanto để đưa lên app.`); return; }
       setAutoStatus(`Đang đưa ${keep.length} căn có AD lên app…`);
@@ -507,6 +510,24 @@
     } catch (e) { setAutoStatus("✕ Không đưa lên app được: " + (e.message || e)); lastPushSig = ""; }
     finally { pushing = false; }
   }
+
+  /* ─── 1.9.7: ATBB賃貸 — kết quả API (atbb-hook.js) → đưa căn 募集中 có AD lên app với link riêng từng căn,
+     tự ẩn căn trong app mà ATBB báo 申込対応中 / 募集停止. 転載可/不可 lấy từ thẻ trên trang (API không ghi rõ). */
+  let atbbApiAt = 0;
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || e.data?.bdsHook !== "atbb-list" || !e.data.raw) return;
+    atbbApiAt = Date.now();
+    chrome.storage.local.get("autoPush").then(async ({ autoPush: on = true }) => {
+      if (!on) return;
+      await new Promise((ok) => setTimeout(ok, 1500)); // chờ trang vẽ thẻ để đọc 転載不可
+      const cards = readAtbbListCards();
+      const dom = cards.map((c) => ({ name: c.meta.building || "", room: c.meta.room || "", reprintNg: /転載不可/.test(c.meta.card_text || "") }));
+      setAutoStatus("Đang đối chiếu căn ATBB với app…");
+      chrome.runtime.sendMessage({ type: "atbb-json-push", text: e.data.raw, dom })
+        .then((res) => setAutoStatus(res?.ok ? `✓ ATBB: ${res.added} căn mới lên app · ${res.dup} căn đã có${res.hidden ? ` · ẩn ${res.hidden} căn 申込` : ""}${res.linked ? ` · sửa link ${res.linked} căn` : ""} · bỏ ${res.skipped} căn (申込 / AD < 50% / > 25 man / ngoài Kanto)` : "✕ " + (res?.error || "lỗi")))
+        .catch(() => {});
+    }).catch(() => {});
+  });
 
   /* ─── 1.8: Ghi nhớ tìm kiếm ITANDI để tự quét mỗi sáng (itandi-hook.js ghi lại lệnh tìm của trang) ─── */
   let lastSearch = null;
@@ -521,7 +542,7 @@
       let opts = []; try { opts = (JSON.parse(e.data.req.body || "{}").filter?.["option_id:all_in"] || []).map(Number); } catch {}
       setAutoStatus("Đang đưa căn có AD lên app…");
       chrome.runtime.sendMessage({ type: "itandi-json-push", text: e.data.raw, foreigner: opts.includes(22045), pet: opts.includes(22010) })
-        .then((res) => setAutoStatus(res?.ok ? `✓ ${res.added} căn mới lên app${res.adFilled ? ` · điền AD ${res.adFilled} căn cũ` : ""} · ${res.dup} căn đã có · bỏ ${res.skipped} căn (không AD / > 13 man / ngoài Kanto)` : "✕ " + (res?.error || "lỗi")))
+        .then((res) => setAutoStatus(res?.ok ? `✓ ${res.added} căn mới lên app${res.adFilled ? ` · điền AD ${res.adFilled} căn cũ` : ""} · ${res.dup} căn đã có · bỏ ${res.skipped} căn (AD < 50% / > 25 man / ngoài Kanto)` : "✕ " + (res?.error || "lỗi")))
         .catch(() => {});
     }).catch(() => {});
   });
@@ -690,8 +711,9 @@
   function refreshUi() {
     ensureDetailButton(); ensureListDock();
     // Danh sách ổn định khoảng 3,6 giây mới tự đưa lên app (trang SPA tải dần)
-    if (isListPage() && !isDetailPage() && ++pushT >= 3) { pushT = 0; autoPush(); }
+    if (isListPage() && !isDetailPage() && ++pushT >= 3) { pushT = 0; autoPush().catch(() => {}); }
   }
-  setInterval(refreshUi, 1200);
+  // 1.9.7: tải lại tiện ích làm trang đang mở mất kết nối ("Extension context invalidated") → dừng hẳn thay vì báo lỗi 1,2 giây/lần
+  const uiTimer = setInterval(() => { if (!chrome.runtime?.id) { clearInterval(uiTimer); return; } try { refreshUi(); } catch {} }, 1200);
   refreshUi();
 })();

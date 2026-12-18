@@ -43,6 +43,47 @@ async function send(action, property_id) {
   } catch { return false; }
 }
 
+// 18/12: đề xuất có địa điểm khách (trường / ga / nơi làm) → bản đồ đánh số căn + khoảng cách + nút đường đi tàu
+const NEAR_T = {
+  vi: { from: "Cách", walk: "đi bộ ≈", train: "tàu ≈", min: "phút (ước tính)", route: "Đường đi từ", mapTitle: "Vị trí các căn so với" },
+  en: { from: "", walk: "walk ≈", train: "train ≈", min: "min (estimate)", route: "Route from", mapTitle: "Where these homes are, from" },
+  ja: { from: "", walk: "徒歩 約", train: "電車 約", min: "分（目安）", route: "経路：", mapTitle: "物件の位置（基準：" },
+};
+const kmBetween = (a, b, c, d) => { const t = Math.PI / 180, x = Math.sin(((c - a) * t) / 2) ** 2 + Math.cos(a * t) * Math.cos(c * t) * Math.sin(((d - b) * t) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+const kmTxt = (d) => (d < 1 ? `${Math.round(d * 1000)} m` : `${d.toFixed(1)} km`);
+function nearLine(p, og, lang) {
+  if (!og || p.lat == null || p.lon == null) return "";
+  const N = NEAR_T[lang] || NEAR_T.vi, d = kmBetween(og.lat, og.lon, +p.lat, +p.lon);
+  const walk = d <= 1.2, min = walk ? Math.max(1, Math.round((d * 1400) / 80)) : Math.round((+p.walk_min || 10) + 6 + (d * 1.25) / 0.6);
+  const dir = `https://www.google.com/maps/dir/?api=1&origin=${og.lat},${og.lon}&destination=${+p.lat},${+p.lon}&travelmode=${walk ? "walking" : "transit"}`;
+  return `<p class="near">📍 ${N.from ? N.from + " " : ""}<b>${esc(og.label)}</b> ${kmTxt(d)} · ${walk ? N.walk : N.train} ${min} ${N.min} · <a href="${dir}" target="_blank" rel="noopener">${N.route} ${esc(og.label)} ↗</a></p>`;
+}
+async function drawProposalMap(items, og, lang) {
+  const pts = items.filter((p) => p.lat != null && p.lon != null);
+  if (!og || !pts.length) return;
+  const N = NEAR_T[lang] || NEAR_T.vi;
+  const sec = document.createElement("section");
+  sec.className = "wrap pmap-sec";
+  sec.innerHTML = `<p class="pmap-h">${N.mapTitle} <b>${esc(og.label)}</b>${lang === "ja" ? "）" : ""}</p><div id="pmap" class="pmap"></div>`;
+  $("#list").before(sec);
+  await new Promise((ok, no) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.append(css);
+    const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; s.onload = ok; s.onerror = no; document.head.append(s);
+  }).catch(() => { sec.remove(); });
+  const L = window.L; if (!L) return;
+  const map = L.map("pmap", { scrollWheelZoom: false });
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+  const b = L.latLngBounds([[og.lat, og.lon]]);
+  L.marker([og.lat, og.lon], { icon: L.divIcon({ className: "pmap-o", html: "<span>📍</span>", iconSize: [28, 28], iconAnchor: [14, 26] }) }).bindTooltip(og.label).addTo(map);
+  items.forEach((p, i) => {
+    if (p.lat == null || p.lon == null) return;
+    b.extend([+p.lat, +p.lon]);
+    L.marker([+p.lat, +p.lon], { icon: L.divIcon({ className: "pmap-n", html: `<span>${i + 1}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) })
+      .on("click", () => document.getElementById("h" + i)?.scrollIntoView({ behavior: "smooth", block: "start" })).addTo(map);
+  });
+  map.fitBounds(b.pad(0.25), { maxZoom: 15 });
+}
+
 async function main() {
   if (!slug) { $("#loading").textContent = T.vi.gone; return; }
   let data;
@@ -67,7 +108,8 @@ async function main() {
       <div class="gallery">${p.photos.length ? p.photos.map((u, k) => `<img src="${esc(u)}" alt="${esc(p.title)} ${k + 1}" loading="${i ? "lazy" : "eager"}">`).join("") : `<div class="noimg">${esc(p.layout || L.noimg)}</div>`}</div>
       ${p.photos.length > 1 ? `<p class="count">${p.photos.length} ${L.photos}</p>` : ""}
       <div class="body">
-        <h2 id="h${i}">${esc(p.title)}${p.available ? "" : ` · ${L.sold}`}</h2>
+        <h2 id="h${i}">${data.origin ? `${i + 1}. ` : ""}${esc(p.title)}${p.available ? "" : ` · ${L.sold}`}</h2>
+        ${nearLine(p, data.origin, data.lang)}
         <p class="where">${where}${p.layout ? ` · ${esc(p.layout)}` : ""}${p.size_m2 ? ` · ${p.size_m2}㎡` : ""}</p>
         ${p.kind === "buy"
           ? `<p class="price">${L.price} ${man(p.price || 0, L)}</p>`
@@ -82,6 +124,8 @@ async function main() {
         <p class="confirmed">${L.confirmed} ${fmtDate(p.confirmed_at, L)}</p>
       </div></article>`;
   }).join("") || `<p class="empty">—</p>`;
+
+  drawProposalMap(data.items, data.origin, data.lang);
 
   document.querySelectorAll("[data-want]").forEach((b) => b.addEventListener("click", async () => {
     b.disabled = true;

@@ -77,14 +77,15 @@ async function save() {
       const row = Object.fromEntries(Object.entries({
         title: c.title, kind: raw.kind || "rent", station: c.station || null, walk_min: c.walk_min ?? null, address: c.address || null,
         rent: c.rent || null, kanri: c.kanri ?? 0, monthly_extra: c.monthly_extra ?? 0, shiki: raw.shiki ?? 0, rei: raw.rei ?? 0,
+        zero_initial: !!raw.zero_initial, landlord_zero_plan: !!raw.landlord_zero_plan, broker_fee_rate: raw.broker_fee_rate ?? null,
         layout: c.layout || null, size_m2: c.size_m2 ?? null, built_year: c.built_year ?? null, floor: c.floor || null,
         foreigner_ok: c.foreigner_ok ?? null, pet_ok: c.pet_ok ?? null, ad_months: c.ad_months || null, ad_allowed: !!c.ad_allowed,
-        source_url: url || null, source_title: raw.source_title || c.title, notes, web_published: false, web_optout: true,
+        source_url: url || null, source_title: raw.source_title || c.title, notes,
       }).filter(([, v]) => v !== undefined));
       const old = url ? byUrl.get(url) : null;
       let id;
       if (old) { const { error } = await sb.from("properties").update(row).eq("id", old.id); if (error) throw error; id = old.id; }
-      else { const { data, error } = await sb.from("properties").insert({ ...row, available: true, confirmed_at: null, photos: [] }).select("id").single(); if (error) throw error; id = data.id; }
+      else { const { data, error } = await sb.from("properties").insert({ ...row, web_published: false, web_optout: true, available: true, confirmed_at: null, photos: [] }).select("id").single(); if (error) throw error; id = data.id; }
       items.push({ property_id: id, note: "", rank: c.rank, score: c.score, monthly_total: c.monthly_total, initial_cost_est: c.initial_cost_est, initial_items: c.initial_items,
         walk_min: c.walk_min, transit_min: c.transit_min, commute_min: c.commute_min, commute_label: c.commute_label, warnings: c._warnings || [], google_maps_url: c.google_maps_url,
         source_url: url, atbb_keyword: c.atbb_keyword, plan_url: c.plan_url, ad_months: c.ad_months, ad_allowed: c.ad_allowed, mgmt_company: c.mgmt_company, mgmt_tel: c.mgmt_tel });
