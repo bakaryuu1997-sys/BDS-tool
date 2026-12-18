@@ -17,7 +17,7 @@ self.addEventListener("error", (e) => logErr("nền", e.error || e.message));
 self.addEventListener("unhandledrejection", (e) => logErr("nền (promise)", e.reason));
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type !== "ext-diag") return;
-  chrome.storage.local.get(["errLog", "itandiWatchStatus", "lastItandiWatch", "itandiCursor", "kantoStatus", "lastKantoAt", "kantoCursor", "watchStatus", "newPropLast", "key"]).then((s) => {
+  chrome.storage.local.get(["errLog", "itandiWatchStatus", "lastItandiWatch", "itandiCursor", "kantoStatus", "lastKantoAt", "kantoCursor", "freshStatus", "lastFreshAt", "watchStatus", "newPropLast", "key"]).then((s) => {
     const { key, ...rest } = s;
     chrome.alarms.getAll((alarms) => reply({ ok: true, version: chrome.runtime.getManifest().version, hasKey: !!key, alarms: alarms.map((a) => ({ name: a.name, next: new Date(a.scheduledTime).toISOString(), every: a.periodInMinutes })), ...rest }));
   }).catch((e) => reply({ ok: false, error: String(e) }));
@@ -280,10 +280,12 @@ ensureAlarm("tour", { periodInMinutes: 20 });
 ensureAlarm("flush", { periodInMinutes: 1 });
 ensureAlarm("itandi-watch", { periodInMinutes: 30 });
 ensureAlarm("watch", { periodInMinutes: 30 });
+ensureAlarm("fresh", { periodInMinutes: 45 }); // 1.9.8: căn mới đăng ở 48 khu, gần realtime
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "tour") runTour();
   if (a.name === "flush") flush();
   if (a.name === "itandi-watch") runItandiWatch(false);
+  if (a.name === "fresh") runFreshSweep(false).catch(() => {});
   if (a.name === "watch") runWatches(false).catch(() => {}).finally(() => runKantoDaily(false));
   if (a.name === "release-itandi-tab") closeTrackedItandiTab();
 });
@@ -733,8 +735,8 @@ const MAX_MONTHLY = 250000; // Long 18/12: căn quá 25 man/tháng (gồm phí) 
 let itTab = null, itTabMine = false;
 async function closeTrackedItandiTab() {
   // 1.9.5: đang kiểm tra còn trống / đang gom căn → chưa đóng tab, hẹn 5 phút sau (trước đây đóng giữa chừng làm hỏng lượt kiểm tra)
-  const busy = await chrome.storage.local.get(["itandiWatching", "kantoRunning", "watchRunning"]).catch(() => ({}));
-  if ([busy.itandiWatching, busy.kantoRunning, busy.watchRunning].some((t) => t && Date.now() - t < 4 * 60e3)) { chrome.alarms.create("release-itandi-tab", { delayInMinutes: 5 }); return; }
+  const busy = await chrome.storage.local.get(["itandiWatching", "kantoRunning", "watchRunning", "freshRunning"]).catch(() => ({}));
+  if ([busy.itandiWatching, busy.kantoRunning, busy.watchRunning, busy.freshRunning].some((t) => t && Date.now() - t < 4 * 60e3)) { chrome.alarms.create("release-itandi-tab", { delayInMinutes: 5 }); return; }
   const s = await chrome.storage.session.get(["itTab", "itTabMine"]).catch(() => ({}));
   const tid = itTab ?? s.itTab;
   const mine = itTab != null ? itTabMine : !!s.itTabMine;
@@ -878,6 +880,34 @@ const KANTO_HUBS = [ // 48 khu, bán kính 4 km — phủ gần hết vùng có 
   ["西船橋", 35.7076, 139.9595], ["蕨", 35.8273, 139.6907], ["上尾", 35.9774, 139.5932],
 ];
 const isGood = (p) => (+p.ad_months || 0) >= MIN_AD; // xếp căn tốt lên đầu do app làm (AD cao, đầu vào thấp)
+// 1.9.8 (18/12): GẦN REALTIME — 45 phút/lần (8:00–21:00) chỉ hỏi TRANG ĐẦU (căn mới đăng nhất) của 48 khu (~48 lượt hỏi),
+// đưa căn mới có AD lên app trong khoảng 1 giờ. Lượt quét sâu 8 trang/khu vẫn giữ 6 giờ/lần. ITANDI báo 429 → dừng, lượt sau chạy lại.
+async function runFreshSweep(force = false) {
+  const s = await chrome.storage.local.get(["key", "kantoOn", "lastFreshAt", "freshRunning", "kantoRunning"]);
+  if (!s.key) return { ok: false, error: "Chưa dán khoá" };
+  if (!force && (s.kantoOn === false || jstHour() < 8 || jstHour() >= 21 || Date.now() - (s.lastFreshAt || 0) < 40 * 60e3)) return { ok: true, skipped: true };
+  if (s.kantoRunning && Date.now() - s.kantoRunning < 4 * 60e3) return { ok: true, skipped: true, why: "đang quét sâu" }; // lượt quét sâu đang chạy thì nhường
+  if (s.freshRunning && Date.now() - s.freshRunning < 4 * 60e3) return { ok: false, error: "Đang chạy" };
+  let added = 0, seen = 0, paused = false;
+  try {
+    for (const [name, lat, lon] of KANTO_HUBS) {
+      await chrome.storage.local.set({ freshRunning: Date.now(), freshStatus: `Đang xem căn mới quanh ${name}… +${added}` });
+      let r;
+      try { r = await itandiSearch({ lat, lon, km: 4, maxMan: 25, page: 1 }).catch((e) => (/Quá nhiều căn/.test(e.message) ? itandiSearch({ lat, lon, km: 2.5, maxMan: 25, page: 1 }) : Promise.reject(e))); }
+      catch (e) { if (/đăng nhập|host permission|itandi-accounts/i.test(e.message)) throw e; if (/429|too many requests/i.test(e.message)) { paused = true; break; } continue; }
+      seen += r.items.length;
+      const picks = r.items.filter((it) => !it.meta.in_app && isGood(it.prop) && !OUT_KANTO.test(it.prop.address || ""));
+      if (picks.length) added += (await pushNewProps(picks, "itandibb", `căn mới quanh ${name}`)).added;
+      await sleep(1500 + Math.random() * 1500);
+    }
+    const msg = `Căn mới ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: xem ${seen} căn mới đăng ở ${KANTO_HUBS.length} khu → +${added} căn${paused ? " (ITANDI giới hạn tốc độ, lượt sau chạy tiếp)" : ""}`;
+    await chrome.storage.local.set({ lastFreshAt: Date.now(), freshStatus: msg });
+    return { ok: true, added, msg };
+  } catch (e) {
+    await chrome.storage.local.set({ freshStatus: "Xem căn mới lỗi: " + (e.message || e) });
+    return { ok: false, error: e.message || String(e) };
+  } finally { await chrome.storage.local.set({ freshRunning: 0 }); }
+}
 async function runKantoDaily(force = false) {
   // 18/12: gom HẾT căn có AD ≥ 50% ≤ 25 man ở 48 khu (đọc tới 8 trang × 100 toà mỗi khu, không còn giới hạn 40 căn/khu).
   // Có con trỏ khu/trang: ITANDI báo 429 (hỏi nhanh quá) hoặc tắt máy giữa chừng → 30 phút sau chạy tiếp chỗ dở.
@@ -929,6 +959,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   const run = (p) => { p.then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; };
   if (m?.type === "itandi-search") return run(itandiSearch(m.q || {}));
   if (m?.type === "kanto-run-now") return run(runKantoDaily(true));
+  if (m?.type === "fresh-run-now") return run(runFreshSweep(true));
   if (m?.type === "itandi-json-push") return run((async () => {
     let j; try { j = JSON.parse(m.text); } catch { throw new Error("Không đọc được kết quả ITANDI"); }
     return pushNewProps(itandiItems(j, { foreigner: !!m.foreigner, pet: !!m.pet }), "itandibb", "trang đang mở");

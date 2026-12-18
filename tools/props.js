@@ -20,7 +20,10 @@ function areaTokens(area) {
 function budgetYen(b) {
   if (!b) return null;
   // 18/12: "5,5 man" (dấu phẩy thập phân kiểu Việt) trước đây bị đọc thành 55 man → căn vượt ngân sách vẫn "Trong ngân sách"
-  const s = String(b).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2").replace(/,/g, "");
+  // "53.550円" / "53,550 yen" = 53.550 yên (dấu chấm/phẩy là phân cách nghìn) → bỏ dấu trước, không hiểu thành 53,55 man
+  const s = String(b).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/(\d{1,3})[.,](\d{3})(?=\s*(?:円|yen|¥|$))/gi, "$1$2")
+    .replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2").replace(/,/g, "");
   const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
   if (!nums.length) return null;
   const v = Math.max(...nums);

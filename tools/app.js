@@ -7,7 +7,7 @@ import { initAi } from "./ai.js";
 import { initGallery, renderGallery } from "./gallery.js";
 import { initManage } from "./manage.js";
 import { initPalette } from "./palette.js";
-import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDemoLeads } from "./leads.js";
+import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDemoLeads, newMatchesHtml } from "./leads.js";
 import { initBatch, renderClientBatch } from "./batch.js";
 import { openerFor } from "./fbleads.js";
 
@@ -161,7 +161,7 @@ function renderToday() {
       <h3>${l.title}<span class="count">${l.items.length}</span></h3>
       ${l.items.length ? `<ul class="mini">${l.items.slice(0, 12).map((c) => `<li><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button></li>`).join("")}</ul>` : `<p class="none">Không có.</p>`}
     </section>`).join("");
-  $("#today-lists").insertAdjacentHTML("afterbegin", leadsTodayHtml()); // người tìm nhà trên Facebook: việc đầu tiên mỗi ngày
+  $("#today-lists").insertAdjacentHTML("afterbegin", newMatchesHtml() + leadsTodayHtml()); // 18/12: 🔔 căn mới hợp với khách lên đầu // người tìm nhà trên Facebook: việc đầu tiên mỗi ngày
   $$("#today-lists [data-lead]").forEach((b) => b.addEventListener("click", () => openLeadsTab(b.dataset.lead, b.dataset.follow ? "messaged" : "new")));
   $$("#today-lists [data-id]").forEach((b) => b.addEventListener("click", () => openClient(b.dataset.id)));
   // Căn đang "còn trống" nhưng quá 7 ngày chưa xác nhận lại → dễ thành おとり広告
@@ -662,7 +662,7 @@ if (location.hostname === "localhost" && location.search.includes("preview")) {
     { id: "demo2", title: "1LDK · 大塚駅 徒歩6分", kind: "rent", available: true, rent: 98000, kanri: 8000, shiki: 1, rei: 1, layout: "1LDK", size_m2: 35,
     station: "大塚", walk_min: 6, furnished: false, zero_initial: false, foreigner_ok: true, pet_ok: true, built_year: 2015, address: "東京都豊島区", photos: [], confirmed_at: addDays(-10), ad_months: 1, lat: 35.7318, lon: 139.7286 },
     { id: "demo3", title: "1K · 川口駅 徒歩7分", kind: "rent", available: true, rent: 62000, kanri: 4000, shiki: 0, rei: 0, layout: "1K", size_m2: 22, zero_initial: true,
-    station: "川口", walk_min: 7, foreigner_ok: true, address: "埼玉県川口市栄町", photos: [], confirmed_at: today(), ad_months: 3, lat: 35.8026, lon: 139.7179 }];
+    station: "川口", walk_min: 7, foreigner_ok: true, address: "埼玉県川口市栄町", photos: [], confirmed_at: today(), ad_months: 3, lat: 35.8026, lon: 139.7179, created_at: new Date().toISOString() }];
   // 1 khách mẫu đến từ link đăng ở nhóm demo đầu tiên (mã ?src=gd0)
   clients = [{ id: "c1", name: "Khách mẫu (Minh)", need: "rent", stage: "new", area: "Ikebukuro", budget: "7 man", origin: "web_form", src: "gd0", created_at: new Date().toISOString(), next_action: "Trả lời khách từ web", next_action_at: today() }];
   state.clients = clients;
@@ -674,7 +674,7 @@ if (location.hostname === "localhost" && location.search.includes("preview")) {
   const hAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
   setDemoLeads([
     { id: "l1", kind: "rent", status: "new", source: "post", name: "Nguyễn Văn Nam", profile_url: "https://www.facebook.com/groups/344464203335514/user/100012345678", post_url: "https://www.facebook.com/groups/344464203335514/posts/1111", group_name: "Thuê, Nhượng, Tìm nhà ở Ghép (Tokyo)", content: "Mình cần tìm phòng 1K khu Ikebukuro hoặc Itabashi, tầm 6 man đổ lại, vào đầu tháng 1. Visa kỹ sư. Ai có căn inbox mình với ạ.", area: "Ikebukuro / Itabashi", budget: "≤ 6 man", people: 1, move_in: "đầu tháng 1", need: "1K, kỹ sư, 1 người", posted_at: hAgo(3), found_at: hAgo(1) },
-    { id: "l2", kind: "rent", status: "new", source: "comment", via: "own", name: "Trần Thị Hoa", profile_url: "https://www.facebook.com/profile.php?id=100099", post_url: "https://www.facebook.com/groups/354108433419823/posts/2222", comment_url: "https://www.facebook.com/groups/354108433419823/posts/2222?comment_id=3333", group_name: "Nhà cho thuê Tokyo - Saitama", content: "Em tìm phòng 1K nhà Leo khu Saitama, gần ga Warabi, khoảng 5.5 man ạ", area: "Warabi, Saitama", budget: "5,5 man", people: 1, posted_at: hAgo(2), found_at: hAgo(1) },
+    { id: "l2", kind: "rent", status: "new", source: "comment", via: "own", name: "Trần Thị Hoa", profile_url: "https://www.facebook.com/profile.php?id=100099", post_url: "https://www.facebook.com/groups/354108433419823/posts/2222", comment_url: "https://www.facebook.com/groups/354108433419823/posts/2222?comment_id=3333", group_name: "Nhà cho thuê Tokyo - Saitama", content: "Em tìm phòng 1K nhà Leo khu Saitama, gần ga Warabi, khoảng 7 man ạ", area: "Warabi, Saitama", budget: "7 man", people: 1, posted_at: hAgo(2), found_at: hAgo(1) },
     { id: "l3", kind: "buy", status: "messaged", source: "post", name: "Le Minh", profile_url: "https://www.facebook.com/le.minh.9", group_name: "Cộng Đồng Người Việt Tại Osaka", content: "Mình có vĩnh trú rồi, cần mua nhà 3LDK khu Osaka tầm 3500 man", area: "Osaka", people: 2, move_in: "tháng 3", posted_at: hAgo(50), found_at: hAgo(30) },
   ].map((l) => ({ ...l, opener: openerFor(l) })));
   renderToday(); renderClients(); state.onClientsChanged?.();

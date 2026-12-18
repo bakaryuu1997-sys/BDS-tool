@@ -79,6 +79,28 @@ Deno.serve(async (req) => {
       return json({ ok: true, removed: paths.length });
     }
 
+    // 18/12: tìm căn ngay trong database (lọc + khoảng cách + xếp hạng) — chỉ hàm này, luôn khoá theo user của khoá AI
+    if (op === "find_homes") {
+      const a = (b.args && typeof b.args === "object" ? b.args : {}) as Record<string, unknown>;
+      const num = (v: unknown) => (v === null || v === undefined || v === "" || !isFinite(Number(v)) ? null : Number(v));
+      const { data, error } = await sb.rpc("find_homes_near", {
+        p_lat: num(a.lat), p_lon: num(a.lon), p_km: num(a.km) ?? 3, p_budget: Math.round(num(a.budget) ?? 250000),
+        p_ad_min: num(a.ad_min) ?? 0.5, p_layout: ["1k", "1dk", "2"].includes(String(a.layout)) ? String(a.layout) : null,
+        p_size_min: num(a.size_min), p_kind: ["any", "rent", "leo"].includes(String(a.kind)) ? String(a.kind) : "any",
+        p_zero: a.zero === true, p_walk_max: num(a.walk_max), p_campaign: ["double", "free1", "free2", "rei0"].includes(String(a.campaign)) ? String(a.campaign) : null,
+        p_limit: Math.min(200, Math.max(1, Math.round(num(a.limit) ?? 20))), p_user: uid,
+      });
+      if (error) return fail(error.message, 500);
+      // đọc luôn chi tiết các căn đứng đầu trong cùng 1 lần gọi (AI không phải gọi thêm lượt nữa)
+      const hits = (data || []) as { id: string; dist_km: number | null; score: number }[];
+      const sel = typeof b.select === "string" && SELECT.test(b.select) ? b.select : "";
+      if (!sel || !hits.length) return json({ ok: true, rows: hits });
+      const { data: props, error: e2 } = await sb.from("properties").select(sel).eq("user_id", uid).in("id", hits.map((h) => h.id));
+      if (e2) return fail(e2.message, 500);
+      const byId = new Map((props || []).map((p: Record<string, unknown>) => [p.id as string, p]));
+      return json({ ok: true, rows: hits.filter((h) => byId.has(h.id)).map((h) => ({ ...byId.get(h.id), _d: h.dist_km, _score: h.score })) });
+    }
+
     const table = String(b.table || "");
     if (!TABLES[table]) return fail(`Bảng không được phép: ${table}`);
     if (!TABLES[table].includes(op)) return fail(`Không được ${op} trên ${table}`);

@@ -825,3 +825,5 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .near-pin.nw span::after { content: "🆕"; margin-left: 3px; font-size: 10px; }
 @media (max-width: 640px) { .nq-g { flex: none; flex-wrap: nowrap; } }
 .badge.camp-b { background: #fde2ef; color: #8a1f55; font-weight: 700; }
+.nm-row { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; }
+.nm-act { display: flex; gap: 6px; flex-wrap: wrap; }

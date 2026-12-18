@@ -232,30 +232,20 @@ server.registerTool("find_homes", {
   const ppl = people || origin?.people || null;
   const lay = layout || (ppl >= 3 ? "2" : null);
   const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
-  // khung toạ độ ~6 km quanh địa điểm (đủ cho lần nới bán kính tự động)
-  const boxOf = (r) => { const R = r / 111; return { s: origin.lat - R, n: origin.lat + R, w: origin.lon - R / Math.cos((origin.lat * Math.PI) / 180), e: origin.lon + R / Math.cos((origin.lat * Math.PI) / 180) }; };
-  const box = origin ? boxOf(km + 0.3) : null; // chỉ đọc vùng vừa đủ bán kính (nhanh); ít căn mới đọc rộng 6 km
-  let all = await allHomes(box);
-  const pass = (p) => (p.kind !== "buy" && !isExpired(p) && (isLeoHome(p) || +p.ad_months >= ad_min) && monthly(p) > 0 && monthly(p) <= budget
-    && (isKanto(p) || isLeoHome(p)) && p.foreigner_ok !== false
-    && (kind === "any" || (kind === "leo" ? isLeoHome(p) : !isLeoHome(p))) && (!lay || LAY[lay](String(p.layout || "")))
-    && (!zero_initial || p.zero_initial || p.landlord_zero_plan) && (!size_min || (+p.size_m2 || 0) >= size_min) && (!campaign || (campaign === "double" ? leoCampaign(p).double : campaign === "free1" ? leoCampaign(p).freeMonths >= 1 : campaign === "free2" ? leoCampaign(p).freeMonths >= 2 : leoCampaign(p).rei0)) && (!pet || p.pet_ok) && (!walk_max || (p.walk_min && p.walk_min <= walk_max))
-    && !(/athome\.jp/i.test(p.source_url || "") && isStale(p) && seenDays(p) > 3));
-  let base = all.filter(pass);
-  let rows = base, radius = km;
-  if (origin) {
-    const withD = base.filter((p) => p.lat != null).map((p) => ({ p, d: kmBetween(origin.lat, origin.lon, +p.lat, +p.lon) }));
-    let near = withD.filter((x) => x.d <= radius);
-    if (near.length < 5 && km < 6) { // ít căn → đọc thêm vùng 6 km rồi mới nới bán kính
-      all = await allHomes(boxOf(6.3));
-      base = all.filter(pass);
-      withD.splice(0, withD.length, ...base.filter((p) => p.lat != null).map((p) => ({ p, d: kmBetween(origin.lat, origin.lon, +p.lat, +p.lon) })));
-      near = withD.filter((x) => x.d <= radius);
-    }
-    while (near.length < 5 && radius < 6) { radius = Math.min(6, radius + 1.5); near = withD.filter((x) => x.d <= radius); }
-    const fit = (x) => -x.d * 1.2 + Math.min(+x.p.ad_months || 0, 4) * 0.8 + (x.p.zero_initial ? 0.6 : 0) - (initialCost(x.p).total / 10000) * 0.03 + (isStale(x.p) ? 0 : 0.3);
-    rows = near.sort((a, b) => fit(b) - fit(a)).map((x) => ({ ...x.p, _d: x.d }));
-  } else rows = [...base].sort(dealCmp);
+  // 18/12: lọc + khoảng cách + xếp hạng làm NGAY TRONG DATABASE (hàm find_homes_near, ~50 ms) → chỉ đọc chi tiết các căn đứng đầu.
+  // Cùng quy tắc với app: còn trống, chưa hết hạn, AD ≥ ad_min (Leo luôn được), ≤ ngân sách, nhà thường Kanto / Leo toàn quốc, không ghi "không nhận người nước ngoài".
+  const want = Math.max(limit * 3, 30);
+  const HOME_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,ad_months,confirmed_at,source_url,source_text,lat,lon";
+  const args = { lat: origin?.lat, lon: origin?.lon, budget, ad_min, layout: lay, size_min, kind, zero: !!zero_initial, walk_max, campaign, limit: want };
+  let radius = km, hits = [];
+  for (;;) {
+    hits = (await api({ op: "find_homes", args: { ...args, km: radius }, select: HOME_COLS })).rows || [];
+    if (!origin || hits.length >= 5 || radius >= 6) break;
+    radius = Math.min(6, radius + 1.5); // ít căn → tự nới bán kính tới 6 km
+  }
+  let rows = hits; // ai-api trả luôn chi tiết căn + _d (km) trong cùng 1 lượt gọi
+  if (pet) rows = rows.filter((p) => p.pet_ok);
+  const totalTxt = hits.length >= want ? `${want}+` : String(rows.length);
   // cùng phòng đăng ở 2 nguồn (ITANDI + ATBB…) → giữ dòng xếp cao hơn
   const seenKey = new Set();
   rows = rows.filter((p) => { const k = String(p.title || "").normalize("NFKC").replace(/\s+/g, "") + "|" + monthly(p); if (seenKey.has(k)) return false; seenKey.add(k); return true; });
@@ -270,7 +260,7 @@ server.registerTool("find_homes", {
       source: p.source_url || undefined,
     };
   });
-  const head = `${rows.length} căn hợp${origin ? ` trong ${radius} km quanh ${origin.label}` : ""} (${box ? `${all.length} căn trong vùng` : `kho ${all.length} căn`}, ${((Date.now() - t0) / 1000).toFixed(1)} giây) · lọc: ≤ ${budget / 10000} man, AD ≥ ${Math.round(ad_min * 100)}%${lay ? `, sơ đồ ${lay}` : ""}${size_min ? `, ≥ ${size_min}㎡` : ""}${zero_initial ? ", 0円" : ""}${kind !== "any" ? `, ${kind}` : ""}. need_check = gọi 管理会社 xác nhận trước khi gửi khách.${rows.length < 3 ? " Ít căn → có thể mở ITANDI/ATBB tìm thêm (hoặc nới bán kính / giá)." : ""}`;
+  const head = `${totalTxt} căn hợp${origin ? ` trong ${radius} km quanh ${origin.label}` : ""} (tìm trong database, ${((Date.now() - t0) / 1000).toFixed(1)} giây) · lọc: ≤ ${budget / 10000} man, AD ≥ ${Math.round(ad_min * 100)}%${lay ? `, sơ đồ ${lay}` : ""}${size_min ? `, ≥ ${size_min}㎡` : ""}${zero_initial ? ", 0円" : ""}${kind !== "any" ? `, ${kind}` : ""}. need_check = gọi 管理会社 xác nhận trước khi gửi khách.${rows.length < 3 ? " Ít căn → có thể mở ITANDI/ATBB tìm thêm (hoặc nới bán kính / giá)." : ""}`;
   return ok(out, head);
 });
 

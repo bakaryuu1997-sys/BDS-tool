@@ -20,18 +20,20 @@ function leadGeo(l) {
   if (c !== undefined) return c === "pending" ? null : c;
   geoCache.set(a, "pending");
   geocodeText(a).then((r) => geoCache.set(a, r)).catch(() => geoCache.set(a, null))
-    .finally(() => { clearTimeout(geoTimer); geoTimer = setTimeout(() => renderLeads(), 300); });
+    .finally(() => { clearTimeout(geoTimer); geoTimer = setTimeout(() => { renderLeads(); state.onLeadsChanged?.(); }, 300); }); // vẽ lại cả ô 🔔 ở tab Hôm nay
   return null;
 }
 // Căn ATBB: link lưu là trang danh sách (không kiểm tra lại tự động được) → quá 3 ngày không thấy lại / chưa xác nhận thì không gợi ý
 const atbbOld = (p) => /athome\.jp/i.test(p.source_url || "") && isStale(p) && seenDays(p) > 3;
 const sugPool = (p) => p.available && !isExpired(p) && !atbbOld(p) && (isLeo(p) || +p.ad_months >= 0.5) && (!+p.rent || monthlyRent(p) <= 250000) && (isKanto(p) || isLeo(p));
-export function suggestFor(l) {
-  const c = { need: LEAD_TO_NEED[l.kind] || "rent", area: l.area, budget: l.budget, people: l.people };
+export function suggestFor(l, opt = {}) {
+  const c = { need: l.need || LEAD_TO_NEED[l.kind] || "rent", area: l.area, budget: l.budget, people: l.people };
+  const since = opt.newHours ? Date.now() - opt.newHours * 3600e3 : 0;
   const g = leadGeo(l);
   const out = [];
   for (const p of state.properties || []) {
     if (!sugPool(p)) continue;
+    if (since && !(Date.parse(p.created_at || 0) >= since)) continue;
     const m = matchScore(c, p); if (!m || m.reasons.some((r) => /^Vượt ngân sách|Không nhận người nước ngoài/.test(r))) continue;
     const d = g && hasGeo(p) ? kmBetween(g.lat, g.lon, +p.lat, +p.lon) : null;
     if (g ? d == null || d > NEAR_KM : l.area && !m.reasons.includes("Đúng khu vực")) continue; // đã ghi khu → chỉ căn gần / đúng khu
@@ -39,8 +41,51 @@ export function suggestFor(l) {
     if (!l.area && m.score < 3) continue;
     out.push({ p, m, d, rank, check: isStale(p) });
   }
-  return out.sort((a, b) => b.rank - a.rank || (+a.p.rent || 0) - (+b.p.rent || 0)).slice(0, 3);
+  return out.sort((a, b) => b.rank - a.rank || (+a.p.rent || 0) - (+b.p.rent || 0)).slice(0, opt.max || 3);
 }
+
+/* ─── 18/12: 🔔 Căn MỚI (24 giờ) hợp với khách đang tìm — người tìm nhà trên Facebook (Mới / Đã nhắn / Đã trả lời, ≤ 30 ngày)
+   và khách đang chăm (Mới → Ký HĐ) có ghi khu vực. Mỗi người: tối đa 3 căn mới, kèm tin nhắn soạn sẵn để copy. ─── */
+const NM_HOURS = 24;
+function newMatchPeople() {
+  const out = [];
+  const recent = (t) => Date.now() - Date.parse(t || 0) < 30 * 864e5;
+  for (const l of leads) {
+    if (!l.area || !["new", "messaged", "replied"].includes(l.status) || !["rent", "other"].includes(l.kind) || !recent(l.posted_at || l.found_at)) continue;
+    const sug = suggestFor(l, { newHours: NM_HOURS, max: 3 });
+    if (sug.length) out.push({ who: l, type: "lead", sug });
+  }
+  for (const c of state.clients || []) {
+    if (!c.area || !["new", "proposed", "viewing"].includes(c.stage) || (c.need && !["rent", "leo"].includes(c.need))) continue;
+    const sug = suggestFor({ ...c, kind: "rent" }, { newHours: NM_HOURS, max: 3 });
+    if (sug.length) out.push({ who: c, type: "client", sug });
+  }
+  return out.sort((a, b) => b.sug[0].rank - a.sug[0].rank);
+}
+const nmText = (x) => {
+  const lang = x.who.lang === "en" ? "en" : "vi";
+  const lines = x.sug.map(({ p }, i) => `${i + 1}. ${propLine(p, lang)}`).join("\n");
+  return lang === "en"
+    ? `Hi ${x.who.name || ""}! New places just came up near ${x.who.area}:\n${lines}\nWant me to check availability or arrange a viewing?`
+    : `Chào ${x.who.name || "bạn"}, bên mình vừa có căn mới gần ${x.who.area} hợp với bạn nè:\n${lines}\nBạn muốn mình kiểm tra phòng hay hẹn đi xem không?`;
+};
+let nmList = [];
+export function newMatchesHtml() {
+  nmList = newMatchPeople();
+  if (!nmList.length) return "";
+  return `<section class="box ok" id="newmatch-box">
+    <h3>🔔 Có căn mới hợp với khách (${NM_HOURS} giờ qua)<span class="count">${nmList.length}</span></h3>
+    <ul class="mini">${nmList.slice(0, 10).map((x, i) => `<li><div class="nm-row"><span class="mini-name">${x.type === "lead" ? "Facebook · " : "Khách · "}${esc(x.who.name || "(không rõ tên)")}</span>
+      <span class="mini-sub">${esc(x.who.area || "")}${x.who.budget ? " · " + esc(x.who.budget) : ""} — ${x.sug.length} căn mới: ${x.sug.map(({ p, d, check }) => `<button type="button" class="link-btn" data-nm-open="${p.id}">${esc(p.title)}</button>${d != null ? ` (${d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1).replace(".", ",") + " km"})` : ""}${check ? " ⚠" : ""}`).join(" · ")}</span>
+      <span class="nm-act"><button type="button" class="btn btn-primary sm" data-nm-copy="${i}">Copy tin nhắn</button>${x.type === "lead" ? `<button type="button" class="btn btn-ghost sm" data-lead="${x.who.id}">Mở người này</button>` : ""}</span></div></li>`).join("")}</ul>
+    <p class="muted">⚠ = căn chưa gọi 管理会社 xác nhận trong 7 ngày — gọi trước khi gửi khách.</p>
+  </section>`;
+}
+document.addEventListener("click", async (e) => {
+  const c = e.target.closest("[data-nm-copy]"), o = e.target.closest("[data-nm-open]");
+  if (c) { const x = nmList[+c.dataset.nmCopy]; if (x) toast((await copyText(nmText(x))) ? `Đã copy tin nhắn cho ${x.who.name || "khách"}.` : "Không copy được."); }
+  if (o) openProp(o.dataset.nmOpen);
+});
 const propLine = (p, lang = "vi") => {
   const monthly = monthlyRent(p), ic = p.kind !== "buy" && +p.rent ? initialCost(p).total : 0;
   if (lang === "en") { // khách viết tiếng Anh → dòng căn cũng tiếng Anh
