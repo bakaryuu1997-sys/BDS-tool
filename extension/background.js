@@ -589,7 +589,14 @@ const keepNew = (prop, meta) => adOf(prop, meta) >= MIN_AD && prop.foreigner_ok 
   && (!prop.rent || (+prop.rent || 0) + (+prop.kanri || 0) <= 250000); // Long 18/12: quá 25 man/tháng không cần
 const ddmm = () => today().slice(8, 10) + "/" + today().slice(5, 7);
 
-async function pushNewProps(items, site, from = "trang") {
+// 1.9.8: các lần đưa căn lên app chạy lần lượt — 2 lần chạy cùng lúc từng lưu cùng 1 phòng thành 2 dòng
+let pushChain = Promise.resolve();
+function pushNewProps(items, site, from = "trang") {
+  const run = pushChain.then(() => pushNewPropsNow(items, site, from));
+  pushChain = run.catch(() => {});
+  return run;
+}
+async function pushNewPropsNow(items, site, from = "trang") {
   const list = await existingProps(true);
   let added = 0, dup = 0, adFilled = 0, skipped = 0, linked = 0;
   for (const { prop, meta = {} } of items.slice(0, 60)) {
@@ -775,7 +782,9 @@ async function itandiApi(body) {
         if (/itandi-accounts\.com/.test(location.hostname) || /\/login/.test(location.pathname)) return { status: 401 };
         const csrf = decodeURIComponent((document.cookie.match(/(?:^|;\s*)CSRF-TOKEN=([^;]+)/) || [])[1] || "");
         try {
-          const res = await fetch(url, { method: "POST", credentials: "include", headers: { "content-type": "application/json", accept: "application/json", "x-csrf-token": csrf }, body: JSON.stringify(body) });
+          // 1.9.8: đánh dấu "tiện ích tự gọi" → itandi-hook.js không đưa kết quả này lên app lần 2 (trước đây tạo 1.500 dòng trùng)
+          window.__bdsSilent = (window.__bdsSilent || 0) + 1;
+          let res; try { res = await fetch(url, { method: "POST", credentials: "include", headers: { "content-type": "application/json", accept: "application/json", "x-csrf-token": csrf }, body: JSON.stringify(body) }); } finally { setTimeout(() => { window.__bdsSilent = Math.max(0, (window.__bdsSilent || 1) - 1); }, 3000); }
           return { status: res.status, text: await res.text() };
         } catch (e) { return { status: 0, text: String(e) }; }
       },

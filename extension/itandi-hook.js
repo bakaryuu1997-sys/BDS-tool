@@ -27,6 +27,7 @@
     return out;
   }
   function report(req, text) {
+    if (window.__bdsSilent > 0) return; // 1.9.8: lệnh tìm do tiện ích BDS tự gọi (gom căn) — đã tự đưa lên app, không đưa lần 2
     if (!/itandibb\.com/.test(new URL(req.url, location.href).hostname)) return;
     if (!/room|search|bukken|propert/i.test(req.url)) return;
     let json; try { json = JSON.parse(text); } catch { return; }

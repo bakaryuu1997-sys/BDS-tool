@@ -32,6 +32,19 @@ export const man = (n) => (Math.round(n / 1000) / 10).toLocaleString("vi-VN") + 
 
 /* ─── Chi phí ban đầu ước tính của một căn (thuê) ─── */
 export const isLeopalace = (p) => /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
+/* 18/12: Ưu đãi Leo (キャンペーン) đọc từ text gốc trang Leo — "ダブル割（礼金・前家賃なし）", "最大家賃2ヶ月無料", "礼金ゼロ"…
+   { text, double, freeMonths, rei0 } · có bộ nhớ đệm theo căn (gọi nhiều lần khi lọc không tốn) */
+const campCache = new WeakMap();
+export function leoCampaign(p) {
+  if (!p || typeof p !== "object") return { text: "", double: false, freeMonths: 0, rei0: false };
+  const hit = campCache.get(p); if (hit && hit.src === p.source_text) return hit.v;
+  const t = String(p.source_text || "").normalize("NFKC").replace(/\s+/g, " ");
+  const text = ((t.match(/キャンペーン\s*(.{1,90}?)\s*(?:お申し込み|お問い合わせ|$)/) || [])[1] || "").trim();
+  const n = +((text.match(/(\d)\s*[ヵヶカケか]月\s*(?:分)?\s*(?:家賃)?\s*無料/) || [])[1] || 0);
+  const v = { text, double: /ダブル割/.test(text), freeMonths: n || (/フリーレント|家賃無料/.test(text) ? 1 : 0), rei0: /ダブル割|礼金\s*(?:0|ゼロ|なし|不要)/.test(text) || (p.rei !== null && p.rei !== undefined && p.rei !== "" && +p.rei === 0) };
+  campCache.set(p, { src: p.source_text, v });
+  return v;
+}
 export const monthlyRent = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
 export function initialCost(p) {
   const r = +p.rent || 0, m = monthlyRent(p);

@@ -824,3 +824,4 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .badge.new-b { background: #fde9c8; color: #8a4b00; font-weight: 700; }
 .near-pin.nw span::after { content: "🆕"; margin-left: 3px; font-size: 10px; }
 @media (max-width: 640px) { .nq-g { flex: none; flex-wrap: nowrap; } }
+.badge.camp-b { background: #fde2ef; color: #8a1f55; font-weight: 700; }

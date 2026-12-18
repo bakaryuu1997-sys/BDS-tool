@@ -1,6 +1,7 @@
 // Tab "Nhà": lưu căn, đọc text REINS/ATBB, tạo bài đăng (không dùng AI), ảnh thẻ,
 // ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
 import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv } from "./core.js";
+import { leoCampaign } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt } from "./livesearch.js";
 import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch } from "./near.js";
@@ -60,14 +61,29 @@ let propFilter = "available", propKind = "";
 export const isLeo = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
 const kindOk = (p) => !propKind || (propKind === "web" ? p.web_published : propKind === "rent" ? p.kind === "rent" && !p.furnished : propKind === "leo" ? isLeo(p) : p.kind === propKind);
 export async function loadProps() {
-  // 13/12: có > 3.000 căn, Supabase trả tối đa 1.000 dòng/lần → tải từng trang
-  const data = [];
-  for (let from = 0; ; from += 1000) {
-    const { data: page, error } = await sb.from("properties").select("*").order("updated_at", { ascending: false }).order("id").range(from, from + 999);
-    if (error) { toast("Không tải được danh sách nhà: " + error.message); return; }
-    data.push(...page);
-    if (page.length < 1000) break;
-  }
+  // 13/12: Supabase trả tối đa 1.000 dòng/lần → tải từng trang.
+  // 18/12: kho > 7.000 căn. Đọc theo mã căn (khoá chính, có chỉ mục) chia 4 nhóm chạy song song, mỗi nhóm đọc nối tiếp
+  // "sau mã cuối" — KHÔNG sắp xếp cả kho theo updated_at + bỏ qua N dòng (cách đó làm database quá tải → "statement timeout").
+  // Thứ tự hiển thị do app tự sắp xếp (renderProps).
+  const BOUNDS = ["00000000-0000-0000-0000-000000000000", "40000000-0000-0000-0000-000000000000", "80000000-0000-0000-0000-000000000000", "c0000000-0000-0000-0000-000000000000", null];
+  const bucket = async (lo, hi) => {
+    const out = []; let last = lo, first = true;
+    for (let i = 0; i < 30; i++) {
+      let q = sb.from("properties").select("*")[first ? "gte" : "gt"]("id", last);
+      if (hi) q = q.lt("id", hi);
+      let r = await q.order("id").limit(1000);
+      if (r.error) r = await q.order("id").limit(1000); // thử lại 1 lần
+      if (r.error) throw r.error;
+      out.push(...r.data); first = false;
+      if (r.data.length < 1000) break;
+      last = r.data[r.data.length - 1].id;
+    }
+    return out;
+  };
+  let data;
+  try { data = (await Promise.all(BOUNDS.slice(0, -1).map((lo, i) => bucket(lo, BOUNDS[i + 1])))).flat(); }
+  catch (e) { toast("Không tải được danh sách nhà: " + (e.message || e)); return; }
+  data.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
   state.properties = data; renderProps(); state.onPropsChanged?.();
 }
 // Bấm "Vẫn còn trống" (xác nhận hôm nay) hoặc "Đã cho thuê"
@@ -170,7 +186,10 @@ export const isFreshAuto = (p) => /^🆕 Tự quét/.test(p.notes || "") && Date
 // Số ngày kể từ lúc căn vào app (created_at)
 const addedDays = (p) => (p.created_at ? (Date.now() - Date.parse(p.created_at)) / 864e5 : 999);
 const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], post: ["Đăng được hôm nay", canPost], noad: ["⛔ Cấm đăng", (p) => !p.ad_allowed], zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["Nhận người nước ngoài", (p) => p.foreigner_ok],
-  adok: ["広告転載可", (p) => p.ad_allowed], ad1: ["AD ≥ 1 tháng", (p) => +p.ad_months >= 1], ad2: ["AD ≥ 2 tháng", (p) => +p.ad_months >= 2], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
+  adok: ["広告転載可", (p) => p.ad_allowed], ad1: ["AD ≥ 1 tháng", (p) => +p.ad_months >= 1],
+  // 18/12: ưu đãi Leo (キャンペーン trên trang Leo)
+  cdbl: ["🎁 ダブル割", (p) => leoCampaign(p).double], cfree1: ["🎁 Miễn ≥ 1 tháng nhà", (p) => leoCampaign(p).freeMonths >= 1],
+  cfree2: ["🎁 Miễn ≥ 2 tháng nhà", (p) => leoCampaign(p).freeMonths >= 2], crei0: ["礼金 0", (p) => leoCampaign(p).rei0], ad2: ["AD ≥ 2 tháng", (p) => +p.ad_months >= 2], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
 const SORTS = { best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", dealCmp], added: ["🆕 Mới thêm vào app", (a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")) || dealCmp(a, b)], new: ["Mới cập nhật", (a, b) => String(b.updated_at).localeCompare(String(a.updated_at))], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
   dear: ["Giá cao → thấp", (a, b) => monthlyOf(b) - monthlyOf(a)], near: ["Gần ga nhất", (a, b) => (a.walk_min || 99) - (b.walk_min || 99)],
   ad: ["AD cao nhất", (a, b) => (+b.ad_months || 0) - (+a.ad_months || 0)], big: ["Rộng nhất", (a, b) => (+b.size_m2 || 0) - (+a.size_m2 || 0)],
@@ -226,6 +245,7 @@ const NQ = [
   ["size", "📐 Diện tích", [["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"]]],
   ["feat", "💰 AD · đầu vào", [["ad1", "AD ≥ 1 tháng"], ["ad2", "AD ≥ 2"], ["ad3", "AD ≥ 3"], ["zero", "0 cọc 0 lễ"]]],
   ["kind", "🏠 Loại", [["rent", "Nhà thường"], ["leo", "Nhà Leo"]]],
+  ["feat", "🎁 Ưu đãi", [["cdbl", "ダブル割"], ["cfree1", "Miễn ≥ 1 tháng"], ["cfree2", "Miễn ≥ 2 tháng"], ["crei0", "礼金 0"]]],
   ["walk", "🚶 Ga", [["10", "≤ 10 phút"]]],
   ["fresh", "🆕 Căn mới", [["1", "24 giờ"], ["3", "3 ngày"], ["7", "7 ngày"]]],
 ];
@@ -278,7 +298,7 @@ function renderProps() {
     return `<li class="card pcard${selected.has(p.id) ? " sel" : ""}">${selMode ? `<label class="pcard-check" title="Chọn căn này"><input type="checkbox" data-sel="${p.id}"${selected.has(p.id) ? " checked" : ""} aria-label="Chọn ${esc(p.title)}"></label>` : ""}<button type="button" data-id="${p.id}">
       ${p.photos?.length ? `<img src="${esc(photoUrl(p.thumbs?.[p.photos[0]] || p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
       <span class="pcard-body">
-        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}${nearBadge(p)}${tierBadge}${adBadge}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
+        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}${nearBadge(p)}${tierBadge}${adBadge}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
         <span class="card-name">${esc(p.title)}</span>
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
         ${p.available && /^⚠/.test(p.check_note || "") ? `<span class="card-next stale">${esc(p.check_note)}</span>` : ""}

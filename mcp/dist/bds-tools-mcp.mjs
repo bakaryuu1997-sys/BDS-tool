@@ -15556,6 +15556,18 @@ var daysUntil = (s) => Math.round((/* @__PURE__ */ new Date(s + "T00:00:00") - /
 var fmtDate = (s) => s ? (/* @__PURE__ */ new Date(String(s).slice(0, 10) + "T00:00:00")).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
 var man = (n) => (Math.round(n / 1e3) / 10).toLocaleString("vi-VN") + " man";
 var isLeopalace = (p) => /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
+var campCache = /* @__PURE__ */ new WeakMap();
+function leoCampaign(p) {
+  if (!p || typeof p !== "object") return { text: "", double: false, freeMonths: 0, rei0: false };
+  const hit = campCache.get(p);
+  if (hit && hit.src === p.source_text) return hit.v;
+  const t = String(p.source_text || "").normalize("NFKC").replace(/\s+/g, " ");
+  const text = ((t.match(/キャンペーン\s*(.{1,90}?)\s*(?:お申し込み|お問い合わせ|$)/) || [])[1] || "").trim();
+  const n = +((text.match(/(\d)\s*[ヵヶカケか]月\s*(?:分)?\s*(?:家賃)?\s*無料/) || [])[1] || 0);
+  const v = { text, double: /ダブル割/.test(text), freeMonths: n || (/フリーレント|家賃無料/.test(text) ? 1 : 0), rei0: /ダブル割|礼金\s*(?:0|ゼロ|なし|不要)/.test(text) || p.rei !== null && p.rei !== void 0 && p.rei !== "" && +p.rei === 0 };
+  campCache.set(p, { src: p.source_text, v });
+  return v;
+}
 var monthlyRent = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
 function initialCost(p) {
   const r = +p.rent || 0, m = monthlyRent(p);
@@ -18255,18 +18267,21 @@ server.registerTool("list_properties", {
 });
 var homesCache = null;
 var homesAt = 0;
-async function allHomes() {
-  if (homesCache && Date.now() - homesAt < 12e4) return homesCache;
+async function allHomes(box) {
+  if (!box && homesCache && Date.now() - homesAt < 12e4) return homesCache;
   const rows = [];
   let last = "00000000-0000-0000-0000-000000000000";
+  const geo = box ? [{ col: "lat", op: "gte", value: box.s }, { col: "lat", op: "lte", value: box.n }, { col: "lon", op: "gte", value: box.w }, { col: "lon", op: "lte", value: box.e }] : [];
   for (let i = 0; i < 20; i++) {
-    const page = await sel("properties", { select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,ad_months,confirmed_at,checked_at,check_note,created_at,photos,source_url,lat,lon,notes", filters: [{ col: "available", op: "eq", value: true }, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1e3 });
+    const page = await sel("properties", { select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,ad_months,confirmed_at,checked_at,check_note,created_at,source_url,lat,lon,source_text", filters: [{ col: "available", op: "eq", value: true }, ...geo, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1e3 });
     rows.push(...page);
     if (page.length < 1e3) break;
     last = page[page.length - 1].id;
   }
-  homesCache = rows;
-  homesAt = Date.now();
+  if (!box) {
+    homesCache = rows;
+    homesAt = Date.now();
+  }
   return rows;
 }
 var LAY = { "1k": (l) => /^1[RK]$/i.test(l), "1dk": (l) => /^1(S?L?DK|LDK|SK)$/i.test(l), "2": (l) => (parseInt(l, 10) || 1) >= 2 };
@@ -18284,12 +18299,13 @@ server.registerTool("find_homes", {
     zero_initial: external_exports.boolean().optional().describe("true = ch\u1EC9 0 c\u1ECDc 0 l\u1EC5"),
     kind: external_exports.enum(["any", "rent", "leo"]).optional().describe("Nh\xE0 th\u01B0\u1EDDng / Leo (c\xF3 \u0111\u1ED3) / c\u1EA3 hai (m\u1EB7c \u0111\u1ECBnh)"),
     size_min: external_exports.number().optional().describe("Di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u (\u33A1)"),
+    campaign: external_exports.enum(["double", "free1", "free2", "rei0"]).optional().describe("\u01AFu \u0111\xE3i (ch\u1EE7 y\u1EBFu nh\xE0 Leo): double = \u30C0\u30D6\u30EB\u5272 (\u793C\u91D10 + th\xE1ng \u0111\u1EA7u), free1 / free2 = mi\u1EC5n \u2265 1 / \u2265 2 th\xE1ng ti\u1EC1n nh\xE0, rei0 = \u793C\u91D1 0"),
     pet: external_exports.boolean().optional(),
     walk_max: external_exports.number().int().optional().describe("\u0110i b\u1ED9 t\u1EDBi ga t\u1ED1i \u0111a (ph\xFAt)"),
     limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 10")
   },
   annotations: { readOnlyHint: true }
-}, async ({ place, budget_man, layout, people, size_min, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
+}, async ({ place, budget_man, layout, people, size_min, campaign, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
   const t0 = Date.now();
   let origin = null;
   if (place) {
@@ -18303,12 +18319,24 @@ server.registerTool("find_homes", {
   const ppl = people || origin?.people || null;
   const lay = layout || (ppl >= 3 ? "2" : null);
   const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
-  const all = await allHomes();
-  const base = all.filter((p) => p.kind !== "buy" && !isExpired(p) && (isLeoHome(p) || +p.ad_months >= ad_min) && monthly(p) > 0 && monthly(p) <= budget && (isKanto2(p) || isLeoHome(p)) && p.foreigner_ok !== false && (kind === "any" || (kind === "leo" ? isLeoHome(p) : !isLeoHome(p))) && (!lay || LAY[lay](String(p.layout || ""))) && (!zero_initial || p.zero_initial || p.landlord_zero_plan) && (!size_min || (+p.size_m2 || 0) >= size_min) && (!pet || p.pet_ok) && (!walk_max || p.walk_min && p.walk_min <= walk_max) && !(/athome\.jp/i.test(p.source_url || "") && isStale(p) && seenDays(p) > 3));
+  const boxOf = (r) => {
+    const R2 = r / 111;
+    return { s: origin.lat - R2, n: origin.lat + R2, w: origin.lon - R2 / Math.cos(origin.lat * Math.PI / 180), e: origin.lon + R2 / Math.cos(origin.lat * Math.PI / 180) };
+  };
+  const box = origin ? boxOf(km + 0.3) : null;
+  let all = await allHomes(box);
+  const pass = (p) => p.kind !== "buy" && !isExpired(p) && (isLeoHome(p) || +p.ad_months >= ad_min) && monthly(p) > 0 && monthly(p) <= budget && (isKanto2(p) || isLeoHome(p)) && p.foreigner_ok !== false && (kind === "any" || (kind === "leo" ? isLeoHome(p) : !isLeoHome(p))) && (!lay || LAY[lay](String(p.layout || ""))) && (!zero_initial || p.zero_initial || p.landlord_zero_plan) && (!size_min || (+p.size_m2 || 0) >= size_min) && (!campaign || (campaign === "double" ? leoCampaign(p).double : campaign === "free1" ? leoCampaign(p).freeMonths >= 1 : campaign === "free2" ? leoCampaign(p).freeMonths >= 2 : leoCampaign(p).rei0)) && (!pet || p.pet_ok) && (!walk_max || p.walk_min && p.walk_min <= walk_max) && !(/athome\.jp/i.test(p.source_url || "") && isStale(p) && seenDays(p) > 3);
+  let base = all.filter(pass);
   let rows = base, radius = km;
   if (origin) {
     const withD = base.filter((p) => p.lat != null).map((p) => ({ p, d: kmBetween(origin.lat, origin.lon, +p.lat, +p.lon) }));
     let near = withD.filter((x) => x.d <= radius);
+    if (near.length < 5 && km < 6) {
+      all = await allHomes(boxOf(6.3));
+      base = all.filter(pass);
+      withD.splice(0, withD.length, ...base.filter((p) => p.lat != null).map((p) => ({ p, d: kmBetween(origin.lat, origin.lon, +p.lat, +p.lon) })));
+      near = withD.filter((x) => x.d <= radius);
+    }
     while (near.length < 5 && radius < 6) {
       radius = Math.min(6, radius + 1.5);
       near = withD.filter((x) => x.d <= radius);
@@ -18336,13 +18364,14 @@ server.registerTool("find_homes", {
       initial_man: +(initialCost(p).total / 1e4).toFixed(1),
       zero_initial: !!p.zero_initial || void 0,
       ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
+      campaign: leoCampaign(p).text || void 0,
       can_post: !!p.ad_allowed,
       need_check: isStale(p) || void 0,
       ...t ? { km: +p._d.toFixed(2), travel: `${t.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${t.min} ph\xFAt (\u01B0\u1EDBc t\xEDnh)`, route: `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${p.lat},${p.lon}&travelmode=transit` } : {},
       source: p.source_url || void 0
     };
   });
-  const head = `${rows.length} c\u0103n h\u1EE3p${origin ? ` trong ${radius} km quanh ${origin.label}` : ""} (kho ${all.length} c\u0103n, ${((Date.now() - t0) / 1e3).toFixed(1)} gi\xE2y) \xB7 l\u1ECDc: \u2264 ${budget / 1e4} man, AD \u2265 ${Math.round(ad_min * 100)}%${lay ? `, s\u01A1 \u0111\u1ED3 ${lay}` : ""}${size_min ? `, \u2265 ${size_min}\u33A1` : ""}${zero_initial ? ", 0\u5186" : ""}${kind !== "any" ? `, ${kind}` : ""}. need_check = g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch.${rows.length < 3 ? " \xCDt c\u0103n \u2192 c\xF3 th\u1EC3 m\u1EDF ITANDI/ATBB t\xECm th\xEAm (ho\u1EB7c n\u1EDBi b\xE1n k\xEDnh / gi\xE1)." : ""}`;
+  const head = `${rows.length} c\u0103n h\u1EE3p${origin ? ` trong ${radius} km quanh ${origin.label}` : ""} (${box ? `${all.length} c\u0103n trong v\xF9ng` : `kho ${all.length} c\u0103n`}, ${((Date.now() - t0) / 1e3).toFixed(1)} gi\xE2y) \xB7 l\u1ECDc: \u2264 ${budget / 1e4} man, AD \u2265 ${Math.round(ad_min * 100)}%${lay ? `, s\u01A1 \u0111\u1ED3 ${lay}` : ""}${size_min ? `, \u2265 ${size_min}\u33A1` : ""}${zero_initial ? ", 0\u5186" : ""}${kind !== "any" ? `, ${kind}` : ""}. need_check = g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch.${rows.length < 3 ? " \xCDt c\u0103n \u2192 c\xF3 th\u1EC3 m\u1EDF ITANDI/ATBB t\xECm th\xEAm (ho\u1EB7c n\u1EDBi b\xE1n k\xEDnh / gi\xE1)." : ""}`;
   return ok(out, head);
 });
 server.registerTool(

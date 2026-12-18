@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import {
   SUPABASE_URL, APP_URL, PAGE_URL, GROUP_URL, PLATFORMS, PL_SRC, SRC_NAME, propText, propTitle, freeText, withSrc, chSrc, chCat, chScore, perDay, easyPost,
   rankChannels, groupKey, CAT_NAME, today, daysUntil, isStale, ageDays, initialCost, man, photoUrl, contentFor, DAILY_GROUP_LIMIT,
-  COUNTRIES, COUNTRY_NAME, isJoined, dealScore, dealCmp, canPost, isExpired, isRunning, seenDays,
+  COUNTRIES, COUNTRY_NAME, isJoined, dealScore, dealCmp, canPost, isExpired, isRunning, seenDays, leoCampaign,
 } from "../tools/content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "../tools/templates-post.js";
 import { geocodeText, kmBetween, travelMin } from "../tools/geo.js";
@@ -192,14 +192,16 @@ server.registerTool("list_properties", {
    1 lệnh: đọc cả kho (~3.500 căn, có cache 2 phút) → lọc giá/sơ đồ/AD/0円/Leo → địa điểm khách (ga / địa chỉ / trường / mã bưu điện / cả tin nhắn)
    → khoảng cách + thời gian ước tính → xếp "hợp nhất" (gần + AD cao + đầu vào thấp). Chỉ cần mở ATBB/ITANDI khi kết quả quá ít. */
 let homesCache = null, homesAt = 0;
-async function allHomes() {
-  if (homesCache && Date.now() - homesAt < 120e3) return homesCache;
+// 18/12: có địa điểm → chỉ lấy căn trong khung toạ độ quanh điểm đó (lọc trên database, ~0,3 giây thay vì đọc cả kho 7.000+ căn)
+async function allHomes(box) {
+  if (!box && homesCache && Date.now() - homesAt < 120e3) return homesCache;
   const rows = []; let last = "00000000-0000-0000-0000-000000000000";
+  const geo = box ? [{ col: "lat", op: "gte", value: box.s }, { col: "lat", op: "lte", value: box.n }, { col: "lon", op: "gte", value: box.w }, { col: "lon", op: "lte", value: box.e }] : [];
   for (let i = 0; i < 20; i++) {
-    const page = await sel("properties", { select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,ad_months,confirmed_at,checked_at,check_note,created_at,photos,source_url,lat,lon,notes", filters: [{ col: "available", op: "eq", value: true }, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1000 });
+    const page = await sel("properties", { select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,ad_months,confirmed_at,checked_at,check_note,created_at,source_url,lat,lon,source_text", filters: [{ col: "available", op: "eq", value: true }, ...geo, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1000 });
     rows.push(...page); if (page.length < 1000) break; last = page[page.length - 1].id;
   }
-  homesCache = rows; homesAt = Date.now();
+  if (!box) { homesCache = rows; homesAt = Date.now(); }
   return rows;
 }
 const LAY = { "1k": (l) => /^1[RK]$/i.test(l), "1dk": (l) => /^1(S?L?DK|LDK|SK)$/i.test(l), "2": (l) => (parseInt(l, 10) || 1) >= 2 };
@@ -217,11 +219,12 @@ server.registerTool("find_homes", {
     zero_initial: z.boolean().optional().describe("true = chỉ 0 cọc 0 lễ"),
     kind: z.enum(["any", "rent", "leo"]).optional().describe("Nhà thường / Leo (có đồ) / cả hai (mặc định)"),
     size_min: z.number().optional().describe("Diện tích tối thiểu (㎡)"),
+    campaign: z.enum(["double", "free1", "free2", "rei0"]).optional().describe("Ưu đãi (chủ yếu nhà Leo): double = ダブル割 (礼金0 + tháng đầu), free1 / free2 = miễn ≥ 1 / ≥ 2 tháng tiền nhà, rei0 = 礼金 0"),
     pet: z.boolean().optional(), walk_max: z.number().int().optional().describe("Đi bộ tới ga tối đa (phút)"),
     limit: z.number().int().optional().describe("Mặc định 10"),
   },
   annotations: { readOnlyHint: true },
-}, async ({ place, budget_man, layout, people, size_min, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
+}, async ({ place, budget_man, layout, people, size_min, campaign, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
   const t0 = Date.now();
   let origin = null;
   if (place) { try { origin = await geocodeText(place); } catch (e) { return ok(`Không tìm ra địa điểm "${place}". Thử tên ga tiếng Nhật (VD 池袋駅), địa chỉ (VD 川口市栄町) hoặc tên trường.`); } }
@@ -229,16 +232,26 @@ server.registerTool("find_homes", {
   const ppl = people || origin?.people || null;
   const lay = layout || (ppl >= 3 ? "2" : null);
   const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
-  const all = await allHomes();
-  const base = all.filter((p) => p.kind !== "buy" && !isExpired(p) && (isLeoHome(p) || +p.ad_months >= ad_min) && monthly(p) > 0 && monthly(p) <= budget
+  // khung toạ độ ~6 km quanh địa điểm (đủ cho lần nới bán kính tự động)
+  const boxOf = (r) => { const R = r / 111; return { s: origin.lat - R, n: origin.lat + R, w: origin.lon - R / Math.cos((origin.lat * Math.PI) / 180), e: origin.lon + R / Math.cos((origin.lat * Math.PI) / 180) }; };
+  const box = origin ? boxOf(km + 0.3) : null; // chỉ đọc vùng vừa đủ bán kính (nhanh); ít căn mới đọc rộng 6 km
+  let all = await allHomes(box);
+  const pass = (p) => (p.kind !== "buy" && !isExpired(p) && (isLeoHome(p) || +p.ad_months >= ad_min) && monthly(p) > 0 && monthly(p) <= budget
     && (isKanto(p) || isLeoHome(p)) && p.foreigner_ok !== false
     && (kind === "any" || (kind === "leo" ? isLeoHome(p) : !isLeoHome(p))) && (!lay || LAY[lay](String(p.layout || "")))
-    && (!zero_initial || p.zero_initial || p.landlord_zero_plan) && (!size_min || (+p.size_m2 || 0) >= size_min) && (!pet || p.pet_ok) && (!walk_max || (p.walk_min && p.walk_min <= walk_max))
+    && (!zero_initial || p.zero_initial || p.landlord_zero_plan) && (!size_min || (+p.size_m2 || 0) >= size_min) && (!campaign || (campaign === "double" ? leoCampaign(p).double : campaign === "free1" ? leoCampaign(p).freeMonths >= 1 : campaign === "free2" ? leoCampaign(p).freeMonths >= 2 : leoCampaign(p).rei0)) && (!pet || p.pet_ok) && (!walk_max || (p.walk_min && p.walk_min <= walk_max))
     && !(/athome\.jp/i.test(p.source_url || "") && isStale(p) && seenDays(p) > 3));
+  let base = all.filter(pass);
   let rows = base, radius = km;
   if (origin) {
     const withD = base.filter((p) => p.lat != null).map((p) => ({ p, d: kmBetween(origin.lat, origin.lon, +p.lat, +p.lon) }));
     let near = withD.filter((x) => x.d <= radius);
+    if (near.length < 5 && km < 6) { // ít căn → đọc thêm vùng 6 km rồi mới nới bán kính
+      all = await allHomes(boxOf(6.3));
+      base = all.filter(pass);
+      withD.splice(0, withD.length, ...base.filter((p) => p.lat != null).map((p) => ({ p, d: kmBetween(origin.lat, origin.lon, +p.lat, +p.lon) })));
+      near = withD.filter((x) => x.d <= radius);
+    }
     while (near.length < 5 && radius < 6) { radius = Math.min(6, radius + 1.5); near = withD.filter((x) => x.d <= radius); }
     const fit = (x) => -x.d * 1.2 + Math.min(+x.p.ad_months || 0, 4) * 0.8 + (x.p.zero_initial ? 0.6 : 0) - (initialCost(x.p).total / 10000) * 0.03 + (isStale(x.p) ? 0 : 0.3);
     rows = near.sort((a, b) => fit(b) - fit(a)).map((x) => ({ ...x.p, _d: x.d }));
@@ -252,12 +265,12 @@ server.registerTool("find_homes", {
       id: p.id, title: p.title, kind: isLeoHome(p) ? "Leo/có đồ" : "nhà thường", layout: p.layout, m2: p.size_m2,
       station: p.station ? `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : undefined,
       monthly_man: +(monthly(p) / 10000).toFixed(1), initial_man: +(initialCost(p).total / 10000).toFixed(1), zero_initial: !!p.zero_initial || undefined,
-      ad: `${Math.round((+p.ad_months || 0) * 100)}%`, can_post: !!p.ad_allowed, need_check: isStale(p) || undefined,
+      ad: `${Math.round((+p.ad_months || 0) * 100)}%`, campaign: leoCampaign(p).text || undefined, can_post: !!p.ad_allowed, need_check: isStale(p) || undefined,
       ...(t ? { km: +p._d.toFixed(2), travel: `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút (ước tính)`, route: `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${p.lat},${p.lon}&travelmode=transit` } : {}),
       source: p.source_url || undefined,
     };
   });
-  const head = `${rows.length} căn hợp${origin ? ` trong ${radius} km quanh ${origin.label}` : ""} (kho ${all.length} căn, ${((Date.now() - t0) / 1000).toFixed(1)} giây) · lọc: ≤ ${budget / 10000} man, AD ≥ ${Math.round(ad_min * 100)}%${lay ? `, sơ đồ ${lay}` : ""}${size_min ? `, ≥ ${size_min}㎡` : ""}${zero_initial ? ", 0円" : ""}${kind !== "any" ? `, ${kind}` : ""}. need_check = gọi 管理会社 xác nhận trước khi gửi khách.${rows.length < 3 ? " Ít căn → có thể mở ITANDI/ATBB tìm thêm (hoặc nới bán kính / giá)." : ""}`;
+  const head = `${rows.length} căn hợp${origin ? ` trong ${radius} km quanh ${origin.label}` : ""} (${box ? `${all.length} căn trong vùng` : `kho ${all.length} căn`}, ${((Date.now() - t0) / 1000).toFixed(1)} giây) · lọc: ≤ ${budget / 10000} man, AD ≥ ${Math.round(ad_min * 100)}%${lay ? `, sơ đồ ${lay}` : ""}${size_min ? `, ≥ ${size_min}㎡` : ""}${zero_initial ? ", 0円" : ""}${kind !== "any" ? `, ${kind}` : ""}. need_check = gọi 管理会社 xác nhận trước khi gửi khách.${rows.length < 3 ? " Ít căn → có thể mở ITANDI/ATBB tìm thêm (hoặc nới bán kính / giá)." : ""}`;
   return ok(out, head);
 });
 
