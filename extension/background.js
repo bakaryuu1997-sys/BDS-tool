@@ -1060,7 +1060,7 @@ async function gsiLatLon(address) {
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type !== "atbb-json-push") return;
-  atbbPush(m.text, m.dom || []).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) }));
+  atbbPush(m.text, m.dom || []).then((r) => { atbbLog({ ok: true, ...r }); reply(r); }).catch((e) => { atbbLog({ ok: false, error: e.message || String(e) }); reply({ ok: false, error: e.message || String(e) }); });
   return true;
 });
 
@@ -1325,6 +1325,8 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     const { atbbSearches = [] } = await chrome.storage.local.get("atbbSearches");
     const list = [{ body: m.body, key, at: Date.now() }, ...atbbSearches.filter((x) => x.key !== key)].slice(0, 8);
     await chrome.storage.local.set({ atbbSearches: list });
+    // 1.9.15: gửi ĐIỀU KIỆN tìm (không có mã đăng nhập) lên app → Claude đọc được dù Long dùng ATBB ở trình duyệt nào
+    aiCall({ op: "insert", table: "ext_jobs", values: { kind: "atbb-cond", status: "done", args: cond, result: { browser: navigator.userAgent.match(/CocCoc|Edg|Chrome/)?.[0] || "?" } } }).catch(() => {});
   })().catch(() => {});
 });
 async function runAtbbReplay(force = false) {
@@ -1407,11 +1409,15 @@ async function runExtJobs() {
   try {
     const { key } = await chrome.storage.local.get("key"); if (!key) return;
     const since = new Date(Date.now() - 15 * 60e3).toISOString();
-    const r = await aiCall({ op: "select", table: "ext_jobs", select: "id,kind,args", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "created_at", op: "gte", value: since }], order: { col: "created_at", asc: true }, limit: 3 });
+    const r = await aiCall({ op: "select", table: "ext_jobs", select: "id,kind,args", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" })).length ? ["leo-near", "atbb-area"] : ["leo-near"] }, { col: "created_at", op: "gte", value: since }], order: { col: "created_at", asc: true }, limit: 3 });
     for (const j of r.rows || []) {
       await aiCall({ op: "update", table: "ext_jobs", filters: [{ col: "id", op: "eq", value: j.id }], values: { status: "running" } });
       let status = "done", result;
-      try { if (j.kind === "leo-near") result = await leoNear(j.args || {}); else throw new Error("Không biết việc " + j.kind); }
+      try {
+        if (j.kind === "leo-near") result = await leoNear(j.args || {});
+        else if (j.kind === "atbb-area") result = await atbbRunBodies((j.args?.bodies || []).map((b) => (typeof b === "string" ? b : JSON.stringify(b))));
+        else throw new Error("Không biết việc " + j.kind);
+      }
       catch (e) { status = "error"; result = { error: String(e.message || e) }; }
       await aiCall({ op: "update", table: "ext_jobs", filters: [{ col: "id", op: "eq", value: j.id }], values: { status, result, done_at: new Date().toISOString() } }).catch(() => {});
     }
@@ -1419,3 +1425,56 @@ async function runExtJobs() {
 }
 ensureAlarm("ext-jobs", { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "ext-jobs") runExtJobs(); });
+
+
+// 1.9.15: nhật ký mỗi lần ATBB trả kết quả (bao nhiêu căn, thêm / trùng / bỏ) → lưu ext_jobs để Claude kiểm tra từ xa
+let atbbLogAt = 0;
+function atbbLog(r) {
+  if (Date.now() - atbbLogAt < 20e3 && r.ok && !r.added) return; atbbLogAt = Date.now();
+  aiCall({ op: "insert", table: "ext_jobs", values: { kind: "atbb-log", status: "done", result: { ...r, v: chrome.runtime.getManifest().version } } }).catch(() => {});
+}
+
+
+// 1.9.15: chạy 1 nhóm điều kiện tìm ATBB ngay trong tab ATBB đang mở (đúng phiên Long đang dùng — không đăng nhập mới, không đá phiên)
+async function atbbRunBodies(bodies) {
+  const tabs = await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" });
+  if (!tabs.length) throw new Error("Chưa mở tab ATBB");
+  let added = 0, hidden = 0, pages = 0, rows = 0, login = false, need = false;
+  for (const tab of tabs) {
+    const [r] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id }, world: "MAIN", args: [bodies],
+      func: async (bodies) => {
+        if (!window.__bdsAtbbHdr || !window.__bdsAtbbUrl) return { needSearch: true };
+        const out = [];
+        window.__bdsSilent = (window.__bdsSilent || 0) + 1;
+        try {
+          for (const b of bodies) {
+            let body; try { body = JSON.parse(b); } catch { continue; }
+            for (let page = 1; page <= 10; page++) {
+              body.PaginationMetaData = { ...(body.PaginationMetaData || {}), SpecifyPage: page, DisplayPerPage: 100, CurrentPage: page };
+              const res = await fetch(window.__bdsAtbbUrl, { method: "POST", headers: window.__bdsAtbbHdr, body: JSON.stringify(body) });
+              if (res.status === 401 || res.status === 403) return { login: true, out };
+              if (!res.ok) { out.push("ERR " + res.status); break; }
+              const text = await res.text(); out.push(text);
+              let total = 0; try { total = JSON.parse(text)?.PaginationMetaData?.TotalItems || 0; } catch {}
+              if (page * 100 >= total) break;
+            }
+          }
+        } finally { window.__bdsSilent = Math.max(0, window.__bdsSilent - 1); }
+        return { out };
+      },
+    }).catch(() => [null]);
+    const res = r?.result; if (!res) continue;
+    if (res.needSearch) { need = true; continue; }
+    if (res.login) { login = true; sessionAlert("atbb"); }
+    for (const text of res.out || []) {
+      if (text.startsWith("ERR")) continue;
+      pages++; try { rows += (JSON.parse(text)?.Data || []).length; } catch {}
+      try { const p = await atbbPush(text, []); added += p.added || 0; hidden += p.hidden || 0; } catch {}
+    }
+    if (pages) break;
+  }
+  if (need && !pages) throw new Error("Tab ATBB đang mở nhưng chưa tìm lần nào từ khi mở — bấm tìm 1 lần");
+  if (login && !pages) throw new Error("ATBB hết phiên");
+  return { ok: true, pages, rows, added, hidden };
+}
