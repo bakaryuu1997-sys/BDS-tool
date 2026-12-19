@@ -3,7 +3,7 @@
 import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv } from "./core.js";
 import { leoCampaign } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
-import { initLiveSearch, liveSearchAt } from "./livesearch.js";
+import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
 import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch } from "./near.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 export { stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, isExpired, seenDays };
@@ -236,7 +236,7 @@ function renderFilters2(n, sc = {}) {
     </div>
     ${sc.fresh && !PF2.feats.has("fresh") ? `<p class="muted pf-note">🆕 <b>${sc.fresh} căn mới</b> tiện ích tự đưa lên trong 24 giờ (có AD, Kanto) — gọi 管理会社 xác nhận rồi đăng. <button type="button" class="link-btn" data-pft="fresh">Xem các căn này</button></p>` : ""}
     <div class="chips pf-feats">${Object.entries(FEATS).map(([k, [t]]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
-    ${nearOn() ? `<p class="muted pf-note">📍 Đang lọc căn trong <b>${NEAR.km} km</b> quanh <b>${esc(NEAR.label)}</b>${sc.noGeo ? ` · ${sc.noGeo} căn chưa có toạ độ nên chưa tính được khoảng cách` : ""}. <button type="button" class="link-btn" data-near-itandi>🔎 Tìm thêm trên ITANDI quanh đây</button></p>` : ""}
+    ${nearOn() ? `<p class="muted pf-note">📍 Đang lọc căn trong <b>${NEAR.km} km</b> quanh <b>${esc(NEAR.label)}</b>${sc.noGeo ? ` · ${sc.noGeo} căn chưa có toạ độ nên chưa tính được khoảng cách` : ""}. <button type="button" class="link-btn" data-near-itandi>🔎 Tìm thêm trên ITANDI quanh đây</button> · <button type="button" class="link-btn" data-near-leo>🏠 Lấy nhà Leo quanh đây (◎/○)</button></p>` : ""}
     <p class="muted pf-count"><b>${n}</b> căn${active ? ` · <button type="button" class="link-btn" data-pfreset>Xoá bộ lọc</button>` : ""}</p>`;
 }
 
@@ -1108,6 +1108,18 @@ export function findForClient(c) {
   nearSearch(text, { mapMode: true });
 }
 
+/* 18/12: lấy ngay mọi phòng Leo ◎/○ ở các quận quanh điểm khách từ trang đại lý Leo (tiện ích, phiên đăng nhập của Long) */
+async function leoNearNow(btn) {
+  if (!nearOn()) return;
+  btn.disabled = true; const old = btn.textContent; btn.textContent = "⏳ Đang lấy nhà Leo quanh đây (30–90 giây)…";
+  try {
+    const r = await ext({ type: "leo-near", q: { lat: NEAR.lat, lon: NEAR.lon, km: NEAR.km } }, 240000);
+    toast(r.msg || "Đã lấy xong nhà Leo.");
+    await loadProps();
+  } catch (err) { toast("Không lấy được nhà Leo: " + (err.message || err)); }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
+
 /* ═════════ Khởi tạo ═════════ */
 export function initProps() {
   initLiveSearch();
@@ -1147,6 +1159,7 @@ export function initProps() {
     else if (r) { Object.assign(PF2, { pref: "", city: "", price: "", lay: "", walk: "", size: "", fresh: "", allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false }); PF2.feats.clear(); renderProps(); }
     else if (e.target.closest("[data-pfjunk]")) cleanJunk();
     else if (e.target.closest("[data-near-itandi]")) liveSearchAt({ lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label, km: NEAR.km });
+    else if (e.target.closest("[data-near-leo]")) leoNearNow(e.target.closest("[data-near-leo]"));
   });
   $("#sel-toggle").addEventListener("click", () => { selMode = !selMode; if (!selMode) selected.clear(); renderProps(); });
   $("#sel-all").addEventListener("click", () => { shownIds.forEach((id) => selected.add(id)); renderProps(); });

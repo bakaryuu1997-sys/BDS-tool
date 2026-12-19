@@ -19,7 +19,7 @@ const total = (p) => (+p.rent || 0) + (+p.kanri || 0);
 let results = [], lastQ = null, sortBy = "best", busy = false;
 
 // Gọi tiện ích qua bridge.js
-function ext(msg, ms = 60000) {
+export function ext(msg, ms = 60000) {
   return new Promise((resolve, reject) => {
     const reqId = "x-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
     const timer = setTimeout(() => { window.removeEventListener("message", on); reject(new Error("Không thấy tiện ích BDS trả lời. Cài / tải lại tiện ích 1.9 và F5 trang này.")); }, ms);
