@@ -11,14 +11,21 @@
     if (!LIST.test(url) || !text || text.length > 6e6) return;
     window.postMessage({ bdsHook: "atbb-list", url, raw: text, body: HEYA.test(url) && typeof body === "string" && body.length < 20000 ? body : null }, location.origin);
   };
-  const keepHdr = (url, h) => { if (HEYA.test(url) && h && Object.keys(h).length) { window.__bdsAtbbHdr = h; window.__bdsAtbbUrl = url; } };
+  // 1.9.16: lấy header phiên từ BẤT KỲ lệnh API nào của trang (trang vừa mở đã gọi API) → không cần Long bấm tìm mỗi lần mở tab
+  const API = /^https:\/\/api\.atbb-r\.athome\.jp\/api\//;
+  const keepHdr = (url, h) => {
+    if (!h || !Object.keys(h).length || !API.test(url)) return;
+    if (HEYA.test(url)) { window.__bdsAtbbHdr = h; window.__bdsAtbbUrl = url; return; }
+    if (!window.__bdsAtbbHdr && Object.keys(h).some((k) => /token|authorization/i.test(k))) { window.__bdsAtbbHdr = h; window.__bdsAtbbUrl = "https://api.atbb-r.athome.jp/api/bukken-list/heya-list/false"; }
+  };
   const hdrObj = (h) => { const o = {}; try { if (h instanceof Headers) h.forEach((v, k) => { o[k] = v; }); else if (h) for (const [k, v] of Object.entries(h)) o[k] = String(v); } catch {} return o; };
   const origFetch = window.fetch;
   window.fetch = async function (input, init = {}) {
     const res = await origFetch.apply(this, arguments);
     try {
       const url = typeof input === "string" ? input : input?.url || "";
-      if (LIST.test(url) && !window.__bdsSilent) { keepHdr(url, hdrObj(init.headers || input?.headers)); res.clone().text().then((t) => report(url, t, init.body)).catch(() => {}); }
+      if (!window.__bdsSilent) keepHdr(url, hdrObj(init.headers || input?.headers));
+      if (LIST.test(url) && !window.__bdsSilent) { res.clone().text().then((t) => report(url, t, init.body)).catch(() => {}); }
     } catch {}
     return res;
   };
@@ -26,8 +33,8 @@
   X.open = function (m, u) { this.__bdsUrl = String(u || ""); this.__bdsH = {}; return open.apply(this, arguments); };
   X.setRequestHeader = function (k, v) { try { if (this.__bdsH) this.__bdsH[k] = v; } catch {} return setH.apply(this, arguments); };
   X.send = function (body) {
+    if (!window.__bdsSilent) keepHdr(this.__bdsUrl || "", this.__bdsH);
     if (LIST.test(this.__bdsUrl || "") && !window.__bdsSilent) {
-      keepHdr(this.__bdsUrl, this.__bdsH);
       this.addEventListener("load", () => { try { report(this.__bdsUrl, this.responseType === "" || this.responseType === "text" ? this.responseText : JSON.stringify(this.response), body); } catch {} });
     }
     return send.apply(this, arguments);
