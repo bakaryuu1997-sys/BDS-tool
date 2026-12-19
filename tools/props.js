@@ -112,10 +112,13 @@ async function autoFillNear(n) {
       for (const it of r.items || []) if (!it.meta?.in_app && (+it.prop.ad_months || 0) >= 0.5 && !items.has(it.prop.source_url)) items.set(it.prop.source_url, it);
       if ((r.total_buildings || 0) <= page * 100) break;
     }
-    if (!items.size) { note(`✓ Đã tự tìm ITANDI quanh <b>${esc(NEAR.label)}</b>: không có căn AD mới. Thử nới bán kính / giá, hoặc bấm 🏠 Lấy nhà Leo.`); return; }
-    const res = await ext({ type: "save-items", items: [...items.values()], from: `tự tìm quanh ${NEAR.label}` }, 120000);
-    note(`✓ Đã tự lấy thêm <b>${res.added || 0}</b> căn ITANDI quanh <b>${esc(NEAR.label)}</b> vào app.`);
-    if (res.added) { await loadProps(); toast(`Đã tự thêm ${res.added} căn quanh ${NEAR.label} từ ITANDI.`); }
+    const res = items.size ? await ext({ type: "save-items", items: [...items.values()], from: `tự tìm quanh ${NEAR.label}` }, 120000) : { added: 0 };
+    // 1.9.17: hỏi luôn ATBB (các quận quanh điểm) nếu tab ATBB đang mở — căn trùng với ITANDI tự gộp
+    note(`⏳ ITANDI +${res.added || 0} căn · đang tự tìm ATBB các quận quanh <b>${esc(NEAR.label)}</b>…`);
+    const ab = await ext({ type: "atbb-near", q: { lat, lon, km } }, 240000).catch((e) => ({ ok: false, error: e.message || String(e) }));
+    const atxt = ab.ok ? `ATBB +<b>${ab.added || 0}</b> (${esc((ab.cities || []).join("、") || "—")}${ab.dup ? `, trùng ${ab.dup}` : ""})` : `ATBB: ${esc(ab.error || "lỗi")}`;
+    note(`✓ Đã tự tìm quanh <b>${esc(NEAR.label)}</b>: ITANDI +<b>${res.added || 0}</b> căn · ${atxt}.`);
+    if (res.added || ab.added) { await loadProps(); toast(`Đã tự thêm ${(res.added || 0) + (ab.added || 0)} căn quanh ${NEAR.label} (ITANDI + ATBB).`); }
   } catch (e) { note(`✕ Không tự tìm ITANDI được: ${esc(e.message || String(e))}. Mở ITANDI BB đăng nhập rồi bấm 🔎 Tìm thêm trên ITANDI.`); autoTried.delete(key); }
   finally { autoBusy = false; }
 }

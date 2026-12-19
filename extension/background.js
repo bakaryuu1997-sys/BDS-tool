@@ -1347,13 +1347,14 @@ async function runAtbbReplay(force = false) {
           for (const b of bodies) {
             let body; try { body = JSON.parse(b); } catch { continue; }
             for (let page = 1; page <= 10; page++) {
-              body.PaginationMetaData = { ...(body.PaginationMetaData || {}), SpecifyPage: page, DisplayPerPage: 100, CurrentPage: page };
+              body.PaginationMetaData = { ...(body.PaginationMetaData || {}), HasData: false, Count: 0, TotalItems: 0, TotalPage: 0, IsSearched: false, GroupingItems: 0, SpecifyPage: page, DisplayPerPage: 100, CurrentPage: page, DisplayFrom: (page - 1) * 100 + 1 };
               const res = await fetch(window.__bdsAtbbUrl, { method: "POST", headers: window.__bdsAtbbHdr, body: JSON.stringify(body) }); // ATBB xác thực bằng header token (không cookie) — gửi cookie sẽ lỗi CORS
               if (res.status === 401 || res.status === 403) return { login: true, out };
               if (!res.ok) break;
               const text = await res.text(); out.push(text);
               let total = 0; try { total = JSON.parse(text)?.PaginationMetaData?.TotalItems || 0; } catch {}
-              if (page * 100 >= total) break;
+              let got = 0; try { got = (JSON.parse(text)?.Data || []).length; } catch {}
+              if (got < 100 || (total && page * 100 >= total)) break; // 1.9.17: tìm tự dựng trả TotalItems = 0 → dừng khi trang thiếu
               await new Promise((ok) => setTimeout(ok, 800));
             }
           }
@@ -1415,7 +1416,7 @@ async function runExtJobs() {
       let status = "done", result;
       try {
         if (j.kind === "leo-near") result = await leoNear(j.args || {});
-        else if (j.kind === "atbb-area") result = await atbbRunBodies((j.args?.bodies || []).map((b) => (typeof b === "string" ? b : JSON.stringify(b))));
+        else if (j.kind === "atbb-area") result = j.args?.lat ? await atbbNear(j.args) : await atbbRunBodies((j.args?.bodies || []).map((b) => (typeof b === "string" ? b : JSON.stringify(b))));
         else throw new Error("Không biết việc " + j.kind);
       }
       catch (e) { status = "error"; result = { error: String(e.message || e) }; }
@@ -1451,13 +1452,14 @@ async function atbbRunBodies(bodies) {
           for (const b of bodies) {
             let body; try { body = JSON.parse(b); } catch { continue; }
             for (let page = 1; page <= 10; page++) {
-              body.PaginationMetaData = { ...(body.PaginationMetaData || {}), SpecifyPage: page, DisplayPerPage: 100, CurrentPage: page };
+              body.PaginationMetaData = { ...(body.PaginationMetaData || {}), HasData: false, Count: 0, TotalItems: 0, TotalPage: 0, IsSearched: false, GroupingItems: 0, SpecifyPage: page, DisplayPerPage: 100, CurrentPage: page, DisplayFrom: (page - 1) * 100 + 1 };
               const res = await fetch(window.__bdsAtbbUrl, { method: "POST", headers: window.__bdsAtbbHdr, body: JSON.stringify(body) });
               if (res.status === 401 || res.status === 403) return { login: true, out };
               if (!res.ok) { out.push("ERR " + res.status); break; }
               const text = await res.text(); out.push(text);
               let total = 0; try { total = JSON.parse(text)?.PaginationMetaData?.TotalItems || 0; } catch {}
-              if (page * 100 >= total) break;
+              let got = 0; try { got = (JSON.parse(text)?.Data || []).length; } catch {}
+              if (got < 100 || (total && page * 100 >= total)) break; // 1.9.17: tìm tự dựng trả TotalItems = 0 → dừng khi trang thiếu
             }
           }
         } finally { window.__bdsSilent = Math.max(0, window.__bdsSilent - 1); }
@@ -1478,3 +1480,119 @@ async function atbbRunBodies(bodies) {
   if (login && !pages) throw new Error("ATBB hết phiên");
   return { ok: true, pages, rows, added, hidden };
 }
+
+
+/* ─── 14. (1.9.17, 19/12) ATBB TỰ TÌM THEO QUẬN — không cần Long tìm tay ───
+   Dùng đúng phiên của tab ATBB đang mở (tiện ích lấy phiên ngay khi trang mở). Mẫu điều kiện = lần tìm gần nhất trên ATBB (đã nhớ),
+   đổi sang từng quận Kanto + 広告料あり (ADFlg) + 賃料 ≤ 25万 (ChinryoInput*). Mã quận ATBB lấy từ /api/city/by-pref (mã hành chính
+   = mã tỉnh + Code, khớp mã GSI → tìm được "các quận quanh 1 điểm").
+   a) Quét nền 30 phút/lần (8:00–21:00): 20 quận/lượt, mỗi quận trang 1 (100 căn mới cập nhật nhất) → vòng hết Kanto ~6 giờ.
+   b) Tìm quanh 1 điểm (app tự gọi khi kho ít căn, hoặc AI qua ext_jobs): các quận quanh điểm, tối đa 5 trang/quận. */
+const ATBB_PREFS = { 11: "埼玉県", 12: "千葉県", 13: "東京都", 14: "神奈川県" };
+async function atbbTab() { const t = await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" }); return t[0] || null; }
+async function atbbCities(tab) {
+  const s = await chrome.storage.local.get("atbbCityList");
+  if (s.atbbCityList?.at && Date.now() - s.atbbCityList.at < 7 * 864e5 && s.atbbCityList.list?.length) return s.atbbCityList.list;
+  const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", args: [Object.keys(ATBB_PREFS)], func: async (prefs) => {
+    if (!window.__bdsAtbbHdr) return { need: true };
+    const out = [];
+    for (const p of prefs) {
+      const res = await fetch(`https://api.atbb-r.athome.jp/api/city/by-pref?prefectureId=${p}&sysTatemonoShubetsuId=1`, { headers: window.__bdsAtbbHdr });
+      if (!res.ok) return { err: res.status };
+      for (const c of await res.json()) out.push({ pref: +c.PrefectureId, id: c.Id, code: String(c.PrefectureCode).padStart(2, "0") + String(c.Code).padStart(3, "0"), name: c.Name, cnt: c.TotalHeyaCnt || 0 });
+    }
+    return { out };
+  } }).catch(() => [null]);
+  const list = r?.result?.out;
+  if (!list?.length) throw new Error(r?.result?.need ? "Tab ATBB chưa sẵn phiên — F5 tab ATBB" : "Không đọc được danh sách quận ATBB");
+  await chrome.storage.local.set({ atbbCityList: { at: Date.now(), list } });
+  return list;
+}
+async function atbbTemplate() {
+  const { atbbSearches = [] } = await chrome.storage.local.get("atbbSearches");
+  const b = atbbSearches[0]?.body; if (!b) throw new Error("Chưa có mẫu tìm ATBB — tìm 1 lần bất kỳ trên ATBB");
+  return b;
+}
+function atbbAreaBody(tpl, city) {
+  const o = JSON.parse(tpl), c = o.SearchCondition || (o.SearchCondition = {});
+  const name = `${ATBB_PREFS[city.pref]}：${city.name}`;
+  Object.assign(c, { ADFlg: true, ChinryoInputFlg: true, ChinryoInputFrom: 0, ChinryoInputTo: 250000, ChinryoInputToDisplay: 25, ChinryoFrom: 0, ChinryoTo: 0,
+    PrefectureIdList: [city.pref], SearchPrefectureIdList: [city.pref], CityIdList: [city.id], TownIdList: [], ChomeIdList: [0],
+    ShozaichiList: [{ PrefectureId: city.pref, CityId: city.id, ChomeIdList: [0], Name: name, TownId: 0 }], ShozaichiName: name,
+    StationIdList: [], RailwayIdList: [], RailwayStationList: [], EnsenName: "", KeyWord: "", SelectedHozonzumiJokenId: 0, SearchSideMainCurrentTabDiv: 1, SearchType: 1, JukyoFlg: true });
+  return JSON.stringify(o);
+}
+async function atbbAreaRun(cities, maxPages) {
+  const tab = await atbbTab(); if (!tab) throw new Error("Chưa mở tab ATBB");
+  const tpl = await atbbTemplate();
+  const bodies = cities.map((c) => atbbAreaBody(tpl, c));
+  const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", args: [bodies, maxPages], func: async (bodies, maxPages) => {
+    if (!window.__bdsAtbbHdr) return { need: true };
+    const url = window.__bdsAtbbUrl || "https://api.atbb-r.athome.jp/api/bukken-list/heya-list/false";
+    const H = { ...window.__bdsAtbbHdr, "Content-Type": "application/json" };
+    const out = [];
+    window.__bdsSilent = (window.__bdsSilent || 0) + 1;
+    try {
+      for (const b of bodies) {
+        const body = JSON.parse(b);
+        for (let page = 1; page <= maxPages; page++) {
+          body.PaginationMetaData = { ...(body.PaginationMetaData || {}), HasData: false, Count: 0, TotalItems: 0, TotalPage: 0, IsSearched: false, GroupingItems: 0, SpecifyPage: page, DisplayPerPage: 100, CurrentPage: page, DisplayFrom: (page - 1) * 100 + 1 };
+          const res = await fetch(url, { method: "POST", headers: H, body: JSON.stringify(body) });
+          if (res.status === 401 || res.status === 403) return { login: true, out };
+          if (!res.ok) break;
+          const text = await res.text(); out.push(text);
+          let got = 0; try { got = (JSON.parse(text)?.Data || []).length; } catch {}
+          if (got < 100) break;
+          await new Promise((ok) => setTimeout(ok, 600));
+        }
+      }
+    } finally { window.__bdsSilent = Math.max(0, window.__bdsSilent - 1); }
+    return { out };
+  } }).catch((e) => [{ result: { err: String(e?.message || e) } }]);
+  const res = r?.result || {};
+  if (res.need) throw new Error("Tab ATBB chưa sẵn phiên — F5 tab ATBB");
+  if (res.login) sessionAlert("atbb");
+  let added = 0, hidden = 0, seen = 0, dup = 0;
+  for (const text of res.out || []) {
+    try { const p = await atbbPush(text, []); added += p.added || 0; hidden += p.hidden || 0; dup += p.dup || 0; seen += (p.added || 0) + (p.dup || 0); } catch {}
+  }
+  return { ok: !res.login, login: !!res.login, pages: (res.out || []).length, added, hidden, dup, seen, error: res.err };
+}
+async function atbbSweep(force = false) {
+  const s = await chrome.storage.local.get(["key", "atbbAreaCursor", "lastAtbbArea", "atbbAreaRunning"]);
+  if (!s.key) return { ok: true, skipped: true };
+  if (!force && (jstHour() < 8 || jstHour() >= 21 || Date.now() - (s.lastAtbbArea || 0) < 28 * 60e3)) return { ok: true, skipped: true };
+  if (s.atbbAreaRunning && Date.now() - s.atbbAreaRunning < 15 * 60e3) return { ok: true, skipped: true };
+  const tab = await atbbTab(); if (!tab) return { ok: true, skipped: true };
+  await chrome.storage.local.set({ atbbAreaRunning: Date.now() });
+  try {
+    const all = (await atbbCities(tab)).filter((c) => c.cnt > 0).sort((a, b) => b.cnt - a.cnt);
+    const cur = (s.atbbAreaCursor || 0) % all.length, batch = all.slice(cur, cur + 20);
+    const r = await atbbAreaRun(batch, 1);
+    const next = cur + batch.length >= all.length ? 0 : cur + batch.length;
+    const msg = `ATBB tự tìm ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: ${batch.map((c) => c.name).slice(0, 3).join("、")}… (${cur + batch.length}/${all.length} quận) → +${r.added} căn mới, trùng ${r.dup}, ẩn ${r.hidden} 申込`;
+    await chrome.storage.local.set({ atbbAreaCursor: next, lastAtbbArea: Date.now(), atbbStatus: msg });
+    atbbLog({ ok: true, sweep: true, ...r, cur, total: all.length });
+    return { ...r, msg };
+  } catch (e) { await chrome.storage.local.set({ atbbStatus: "ATBB tự tìm lỗi: " + (e.message || e) }); throw e; }
+  finally { await chrome.storage.local.set({ atbbAreaRunning: 0 }); }
+}
+async function atbbNear(q) {
+  const lat = +q.lat, lon = +q.lon, km = Math.min(+q.km || 2, 5);
+  if (!(lat && lon)) throw new Error("Thiếu toạ độ");
+  const tab = await atbbTab(); if (!tab) throw new Error("Chưa mở tab ATBB (mở atbb-r.athome.jp, đăng nhập)");
+  const all = await atbbCities(tab);
+  const pts = [[0, 0]]; for (let a = 0; a < 4; a++) pts.push([Math.cos((a * Math.PI) / 2) * km, Math.sin((a * Math.PI) / 2) * km]);
+  const codes = new Set();
+  for (const [dy, dx] of pts) { const c = await muniAt(lat + dy / 111, lon + dx / (111 * Math.cos((lat * Math.PI) / 180))); if (/^\d{5}$/.test(c)) codes.add(c); }
+  const cities = all.filter((c) => codes.has(c.code)).slice(0, 4);
+  if (!cities.length) return { ok: true, added: 0, cities: [], note: "Không có quận ATBB ở Kanto quanh điểm này" };
+  const r = await atbbAreaRun(cities, 5);
+  return { ...r, cities: cities.map((c) => c.name) };
+}
+ensureAlarm("atbb-area", { periodInMinutes: 30 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "atbb-area") atbbSweep(false).catch((e) => logErr("atbb-area", e)); });
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m?.type === "atbb-near") { atbbNear(m.q || {}).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
+  if (m?.type === "atbb-sweep-now") { atbbSweep(true).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
+});
