@@ -517,6 +517,8 @@
   window.addEventListener("message", (e) => {
     if (e.source !== window || e.data?.bdsHook !== "atbb-list" || !e.data.raw) return;
     atbbApiAt = Date.now();
+    // 1.9.11: nhớ điều kiện tìm (không có mã đăng nhập) để tiện ích chạy lại 30 phút/lần khi tab ATBB còn mở
+    if (e.data.body) chrome.runtime.sendMessage({ type: "atbb-save-search", body: e.data.body }).catch(() => {});
     chrome.storage.local.get("autoPush").then(async ({ autoPush: on = true }) => {
       if (!on) return;
       await new Promise((ok) => setTimeout(ok, 1500)); // chờ trang vẽ thẻ để đọc 転載不可

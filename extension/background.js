@@ -17,7 +17,7 @@ self.addEventListener("error", (e) => logErr("nền", e.error || e.message));
 self.addEventListener("unhandledrejection", (e) => logErr("nền (promise)", e.reason));
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type !== "ext-diag") return;
-  chrome.storage.local.get(["errLog", "itandiWatchStatus", "lastItandiWatch", "itandiCursor", "kantoStatus", "lastKantoAt", "kantoCursor", "freshStatus", "lastFreshAt", "leoStatus", "leoCursor", "lastLeoNear", "leoAliveAt", "watchStatus", "newPropLast", "key"]).then((s) => {
+  chrome.storage.local.get(["errLog", "itandiWatchStatus", "lastItandiWatch", "itandiCursor", "kantoStatus", "lastKantoAt", "kantoCursor", "freshStatus", "lastFreshAt", "leoStatus", "leoCursor", "lastLeoNear", "leoAliveAt", "atbbStatus", "lastAtbbReplay", "watchStatus", "newPropLast", "key"]).then((s) => {
     const { key, ...rest } = s;
     chrome.alarms.getAll((alarms) => reply({ ok: true, version: chrome.runtime.getManifest().version, hasKey: !!key, alarms: alarms.map((a) => ({ name: a.name, next: new Date(a.scheduledTime).toISOString(), every: a.periodInMinutes })), ...rest }));
   }).catch((e) => reply({ ok: false, error: String(e) }));
@@ -1273,3 +1273,65 @@ async function leoKeepAlive() {
 ensureAlarm("leo-keepalive", { periodInMinutes: 10 });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "leo-keepalive") leoKeepAlive().catch(() => {}); });
 chrome.notifications.onClicked.addListener((id) => { if (String(id).startsWith("leo-login-")) chrome.tabs.create({ url: LEO_URL }); });
+
+/* ─── 11. (1.9.11, 19/12) ATBB tự quét lại khi tab ATBB đang mở ───
+   Nhớ tối đa 8 điều kiện tìm Long đã chạy trên ATBB (chỉ điều kiện, không có mã đăng nhập). 30 phút/lần (8:00–21:00), nếu có tab
+   atbb-r.athome.jp đang mở và đã tìm ít nhất 1 lần trong tab đó, chạy lại từng điều kiện NGAY TRONG TAB ĐÓ (đúng phiên đang mở → không
+   tạo phiên mới, không đá ai), đọc hết các trang (100 căn/trang) → đưa căn 募集中 có AD lên app, ẩn căn 申込. */
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m?.type !== "atbb-save-search" || typeof m.body !== "string") return;
+  (async () => {
+    let cond; try { cond = JSON.parse(m.body).SearchCondition; } catch { return; }
+    if (!cond) return;
+    const key = JSON.stringify(cond);
+    const { atbbSearches = [] } = await chrome.storage.local.get("atbbSearches");
+    const list = [{ body: m.body, key, at: Date.now() }, ...atbbSearches.filter((x) => x.key !== key)].slice(0, 8);
+    await chrome.storage.local.set({ atbbSearches: list });
+  })().catch(() => {});
+});
+async function runAtbbReplay(force = false) {
+  const s = await chrome.storage.local.get(["key", "atbbSearches", "lastAtbbReplay", "atbbReplayOn"]);
+  if (!s.key || s.atbbReplayOn === false || !(s.atbbSearches || []).length) return { ok: true, skipped: true };
+  if (!force && (jstHour() < 8 || jstHour() >= 21 || Date.now() - (s.lastAtbbReplay || 0) < 28 * 60e3)) return { ok: true, skipped: true };
+  const tabs = await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" });
+  if (!tabs.length) { await chrome.storage.local.set({ atbbStatus: "ATBB: chưa mở tab ATBB — mở và đăng nhập ATBB賃貸 để tiện ích tự quét các tìm kiếm đã lưu." }); return { ok: true, skipped: true }; }
+  let added = 0, hidden = 0, seen = 0, ran = 0;
+  for (const tab of tabs) {
+    const [r] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id }, world: "MAIN", args: [(s.atbbSearches || []).map((x) => x.body)],
+      func: async (bodies) => {
+        if (!window.__bdsAtbbHdr || !window.__bdsAtbbUrl) return { needSearch: true };
+        const out = [];
+        window.__bdsSilent = (window.__bdsSilent || 0) + 1;
+        try {
+          for (const b of bodies) {
+            let body; try { body = JSON.parse(b); } catch { continue; }
+            for (let page = 1; page <= 10; page++) {
+              body.PaginationMetaData = { ...(body.PaginationMetaData || {}), SpecifyPage: page, DisplayPerPage: 100, CurrentPage: page };
+              const res = await fetch(window.__bdsAtbbUrl, { method: "POST", headers: window.__bdsAtbbHdr, body: JSON.stringify(body) }); // ATBB xác thực bằng header token (không cookie) — gửi cookie sẽ lỗi CORS
+              if (res.status === 401 || res.status === 403) return { login: true, out };
+              if (!res.ok) break;
+              const text = await res.text(); out.push(text);
+              let total = 0; try { total = JSON.parse(text)?.PaginationMetaData?.TotalItems || 0; } catch {}
+              if (page * 100 >= total) break;
+              await new Promise((ok) => setTimeout(ok, 800));
+            }
+          }
+        } finally { window.__bdsSilent = Math.max(0, window.__bdsSilent - 1); }
+        return { out };
+      },
+    }).catch(() => [null]);
+    const res = r?.result;
+    if (!res) continue;
+    if (res.needSearch) { await chrome.storage.local.set({ atbbStatus: "ATBB: tab ATBB đang mở nhưng chưa tìm lần nào từ khi mở — bấm tìm 1 lần (hoặc mở 保存済み条件) để tiện ích bắt đầu tự quét." }); continue; }
+    for (const text of res.out || []) {
+      try { const p = await atbbPush(text, []); added += p.added || 0; hidden += p.hidden || 0; seen += (p.dup || 0) + (p.added || 0); ran++; } catch {}
+    }
+    if (res.login) await chrome.storage.local.set({ atbbStatus: "ATBB: phiên đã hết — đăng nhập lại ATBB賃貸." });
+  }
+  if (ran) await chrome.storage.local.set({ lastAtbbReplay: Date.now(), atbbStatus: `ATBB tự quét ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: ${s.atbbSearches.length} tìm kiếm, ${ran} trang → +${added} căn mới, ẩn ${hidden} căn 申込` });
+  return { ok: true, added, hidden, ran };
+}
+ensureAlarm("atbb-replay", { periodInMinutes: 30 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "atbb-replay") runAtbbReplay(false).catch(() => {}); });
+chrome.runtime.onMessage.addListener((m, sender, reply) => { if (m?.type === "atbb-replay-now") { runAtbbReplay(true).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; } });

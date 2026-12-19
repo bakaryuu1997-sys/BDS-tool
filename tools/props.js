@@ -4,7 +4,7 @@ import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, 
 import { leoCampaign } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
-import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch } from "./near.js";
+import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin } from "./near.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 export { stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, isExpired, seenDays };
 const KIND = { rent: "Thuê", leo: "Nhà Leo (có đồ)", buy: "Bán", stay: "Homestay" };
@@ -176,7 +176,8 @@ export const isKanto = (p) => KANTO.includes(areaOf(p));
 const hasAd = (p) => +p.ad_months >= 0.5; // Long 18/12: AD ≥ 50% (13/12 là 100%)
 // 18/12: đang tìm "📍 gần địa điểm" → nhà thường chỉ Kanto, nhà Leo toàn quốc (quy tắc của Long)
 const areaOk = (p) => PF2.allArea || isKanto(p) || (nearOn() && isLeo(p));
-const nearOk = (p) => !nearOn() || distKm(p) <= NEAR.km;
+// 19/12: "Đi tới đó ≤ N phút" → bỏ giới hạn bán kính, lọc theo thời gian ước tính (căn xa nhưng đi tàu nhanh vẫn hiện)
+const nearOk = (p) => { if (!nearOn()) return true; if (NEAR.maxMin) { const t = travelOf(p); return !!t && t.min <= NEAR.maxMin && distKm(p) <= kmForMin(NEAR.maxMin); } return distKm(p) <= NEAR.km; };
 // Căn bán không có AD → khi đang xem chip "Bán" thì không lọc AD
 const adOk = (p) => PF2.withNoAd || PF2.leoNoAd || hasAd(p) || propKind === "buy";
 const leoNoAdOk = (p) => !PF2.leoNoAd || (isLeo(p) && !hasAd(p));
@@ -199,8 +200,8 @@ const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực t
 const SORTS = { best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", dealCmp], added: ["🆕 Mới thêm vào app", (a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")) || dealCmp(a, b)], new: ["Mới cập nhật", (a, b) => String(b.updated_at).localeCompare(String(a.updated_at))], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
   dear: ["Giá cao → thấp", (a, b) => monthlyOf(b) - monthlyOf(a)], near: ["Gần ga nhất", (a, b) => (a.walk_min || 99) - (b.walk_min || 99)],
   ad: ["AD cao nhất", (a, b) => (+b.ad_months || 0) - (+a.ad_months || 0)], big: ["Rộng nhất", (a, b) => (+b.size_m2 || 0) - (+a.size_m2 || 0)],
-  fit: ["🎯 Hợp nhất với khách (gần + AD + đầu vào)", (a, b) => fitScore(b) - fitScore(a)], dist: ["📍 Gần địa điểm khách nhất", (a, b) => distKm(a) - distKm(b)] };
-const NEAR_SORTS = ["fit", "dist"];
+  fit: ["🎯 Hợp nhất với khách (gần + AD + đầu vào)", (a, b) => fitScore(b) - fitScore(a)], dist: ["📍 Gần địa điểm khách nhất", (a, b) => distKm(a) - distKm(b)], time: ["🚃 Đi tới điểm khách nhanh nhất (ước tính)", (a, b) => (travelOf(a)?.min ?? 999) - (travelOf(b)?.min ?? 999)] };
+const NEAR_SORTS = ["fit", "dist", "time"];
 const pass2 = (p) => (!PF2.pref || areaOf(p) === PF2.pref) && (!PF2.city || cityOf(p) === PF2.city)
   && (!PF2.price || (PF2.price === "10+" ? monthlyOf(p) >= 100000 : monthlyOf(p) <= +PF2.price * 10000))
   && (!PF2.lay || layOf(p) === PF2.lay) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))
@@ -1134,7 +1135,8 @@ async function renderExtHealth() {
   if (/lỗi/i.test(d.kantoStatus || "")) bad.push("Gom căn ITANDI: " + d.kantoStatus);
   if (/^Lỗi/i.test(d.itandiWatchStatus || "")) bad.push("Kiểm tra 申込: " + d.itandiWatchStatus);
   if (/đăng nhập/i.test(d.leoStatus || "")) bad.push("Nhà Leo: " + d.leoStatus);
-  const info = [d.freshStatus, d.leoStatus && !/đăng nhập/i.test(d.leoStatus) ? d.leoStatus : ""].filter(Boolean);
+  if (/hết|đăng nhập lại/i.test(d.atbbStatus || "")) bad.push("ATBB: " + d.atbbStatus);
+  const info = [d.freshStatus, d.leoStatus && !/đăng nhập/i.test(d.leoStatus) ? d.leoStatus : "", d.atbbStatus && !/hết|đăng nhập lại/i.test(d.atbbStatus) ? d.atbbStatus : ""].filter(Boolean);
   box.hidden = !bad.length && !info.length;
   box.className = "box " + (bad.length ? "warn" : "ok") + " ext-health";
   box.innerHTML = (bad.length ? `<b>⚠ Tiện ích cần xem:</b><ul>${bad.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p class="muted">Thường là hết phiên đăng nhập ITANDI / Leo: mở trang đó đăng nhập lại, lượt sau tiện ích tự chạy tiếp.</p>` : "") + (info.length ? `<p class="muted">🤖 ${info.map(esc).join(" · ")}</p>` : "");

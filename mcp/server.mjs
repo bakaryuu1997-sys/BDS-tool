@@ -215,6 +215,7 @@ server.registerTool("find_homes", {
     layout: z.enum(["1k", "1dk", "2"]).optional().describe("1k = 1R/1K · 1dk = 1DK/1LDK · 2 = 2K trở lên"),
     people: z.number().int().optional(),
     km: z.number().optional().describe("Bán kính quanh place, mặc định 3 km (tự nới tới 6 km nếu < 5 căn)"),
+    max_min: z.number().int().optional().describe("Thời gian đi (ƯỚC TÍNH: đi bộ tới ga của căn + tàu) tới place tối đa, phút — VD 20: lấy cả căn xa hơn nhưng đi tàu ~20 phút; bỏ qua km"),
     ad_min: z.number().optional().describe("AD tối thiểu (tháng), mặc định 0.5"),
     zero_initial: z.boolean().optional().describe("true = chỉ 0 cọc 0 lễ"),
     kind: z.enum(["any", "rent", "leo"]).optional().describe("Nhà thường / Leo (có đồ) / cả hai (mặc định)"),
@@ -224,7 +225,7 @@ server.registerTool("find_homes", {
     limit: z.number().int().optional().describe("Mặc định 10"),
   },
   annotations: { readOnlyHint: true },
-}, async ({ place, budget_man, layout, people, size_min, campaign, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
+}, async ({ place, budget_man, layout, people, size_min, campaign, max_min, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
   const t0 = Date.now();
   let origin = null;
   if (place) { try { origin = await geocodeText(place); } catch (e) { return ok(`Không tìm ra địa điểm "${place}". Thử tên ga tiếng Nhật (VD 池袋駅), địa chỉ (VD 川口市栄町) hoặc tên trường.`); } }
@@ -237,14 +238,16 @@ server.registerTool("find_homes", {
   const want = Math.max(limit * 3, 30);
   const HOME_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,ad_months,confirmed_at,source_url,source_text,lat,lon";
   const args = { lat: origin?.lat, lon: origin?.lon, budget, ad_min, layout: lay, size_min, kind, zero: !!zero_initial, walk_max, campaign, limit: want };
+  if (max_min && origin) km = Math.min(25, Math.max(2, ((max_min - 8) * 0.6) / 1.25)); // bán kính đủ cho N phút đi tàu
   let radius = km, hits = [];
   for (;;) {
     hits = (await api({ op: "find_homes", args: { ...args, km: radius }, select: HOME_COLS })).rows || [];
-    if (!origin || hits.length >= 5 || radius >= 6) break;
+    if (!origin || max_min || hits.length >= 5 || radius >= 6) break;
     radius = Math.min(6, radius + 1.5); // ít căn → tự nới bán kính tới 6 km
   }
   let rows = hits; // ai-api trả luôn chi tiết căn + _d (km) trong cùng 1 lượt gọi
   if (pet) rows = rows.filter((p) => p.pet_ok);
+  if (max_min && origin) rows = rows.filter((p) => p._d != null && travelMin(p._d, p).min <= max_min);
   const totalTxt = hits.length >= want ? `${want}+` : String(rows.length);
   // cùng phòng đăng ở 2 nguồn (ITANDI + ATBB…) → giữ dòng xếp cao hơn
   const seenKey = new Set();

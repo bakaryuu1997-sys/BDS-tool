@@ -18269,6 +18269,7 @@ server.registerTool("find_homes", {
     layout: external_exports.enum(["1k", "1dk", "2"]).optional().describe("1k = 1R/1K \xB7 1dk = 1DK/1LDK \xB7 2 = 2K tr\u1EDF l\xEAn"),
     people: external_exports.number().int().optional(),
     km: external_exports.number().optional().describe("B\xE1n k\xEDnh quanh place, m\u1EB7c \u0111\u1ECBnh 3 km (t\u1EF1 n\u1EDBi t\u1EDBi 6 km n\u1EBFu < 5 c\u0103n)"),
+    max_min: external_exports.number().int().optional().describe("Th\u1EDDi gian \u0111i (\u01AF\u1EDAC T\xCDNH: \u0111i b\u1ED9 t\u1EDBi ga c\u1EE7a c\u0103n + t\xE0u) t\u1EDBi place t\u1ED1i \u0111a, ph\xFAt \u2014 VD 20: l\u1EA5y c\u1EA3 c\u0103n xa h\u01A1n nh\u01B0ng \u0111i t\xE0u ~20 ph\xFAt; b\u1ECF qua km"),
     ad_min: external_exports.number().optional().describe("AD t\u1ED1i thi\u1EC3u (th\xE1ng), m\u1EB7c \u0111\u1ECBnh 0.5"),
     zero_initial: external_exports.boolean().optional().describe("true = ch\u1EC9 0 c\u1ECDc 0 l\u1EC5"),
     kind: external_exports.enum(["any", "rent", "leo"]).optional().describe("Nh\xE0 th\u01B0\u1EDDng / Leo (c\xF3 \u0111\u1ED3) / c\u1EA3 hai (m\u1EB7c \u0111\u1ECBnh)"),
@@ -18279,7 +18280,7 @@ server.registerTool("find_homes", {
     limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 10")
   },
   annotations: { readOnlyHint: true }
-}, async ({ place, budget_man, layout, people, size_min, campaign, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
+}, async ({ place, budget_man, layout, people, size_min, campaign, max_min, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
   const t0 = Date.now();
   let origin = null;
   if (place) {
@@ -18296,14 +18297,16 @@ server.registerTool("find_homes", {
   const want = Math.max(limit * 3, 30);
   const HOME_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,ad_months,confirmed_at,source_url,source_text,lat,lon";
   const args = { lat: origin?.lat, lon: origin?.lon, budget, ad_min, layout: lay, size_min, kind, zero: !!zero_initial, walk_max, campaign, limit: want };
+  if (max_min && origin) km = Math.min(25, Math.max(2, (max_min - 8) * 0.6 / 1.25));
   let radius = km, hits = [];
   for (; ; ) {
     hits = (await api({ op: "find_homes", args: { ...args, km: radius }, select: HOME_COLS })).rows || [];
-    if (!origin || hits.length >= 5 || radius >= 6) break;
+    if (!origin || max_min || hits.length >= 5 || radius >= 6) break;
     radius = Math.min(6, radius + 1.5);
   }
   let rows = hits;
   if (pet) rows = rows.filter((p) => p.pet_ok);
+  if (max_min && origin) rows = rows.filter((p) => p._d != null && travelMin(p._d, p).min <= max_min);
   const totalTxt = hits.length >= want ? `${want}+` : String(rows.length);
   const seenKey = /* @__PURE__ */ new Set();
   rows = rows.filter((p) => {

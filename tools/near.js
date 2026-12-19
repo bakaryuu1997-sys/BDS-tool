@@ -7,7 +7,11 @@ import { $, esc, man, initialCost } from "./core.js";
 import { kmBetween, travelMin, parseNear, geocodeText } from "./geo.js";
 export { kmBetween, travelMin, parseNear, geocodeText };
 
-export const NEAR = { lat: null, lon: null, label: "", km: 3, budgetMan: null, people: null, query: "" };
+export const NEAR = { lat: null, lon: null, label: "", km: 3, maxMin: 0, budgetMan: null, people: null, query: "" };
+// 19/12: thời gian đi (ước tính) từ căn tới điểm khách — dùng cho lọc "≤ N phút" và xếp hạng
+export const travelOf = (p) => { const d = distKm(p); return isFinite(d) ? travelMin(d, p) : null; };
+// bán kính tối thiểu cần đọc để không sót căn đi tàu ≤ N phút (tàu ~36 km/h, trừ đi bộ + chờ)
+export const kmForMin = (m) => Math.min(25, Math.max(2, ((m - 8) * 0.6) / 1.25));
 export const nearOn = () => NEAR.lat != null;
 
 export const hasGeo = (p) => p.lat != null && p.lon != null;
@@ -58,7 +62,8 @@ function sideHtml(list) {
       <span class="near-i-n${picked.has(p.id) ? " pk" : ""}">${picked.has(p.id) ? "✓" : i + 1}</span>
       <span class="near-i-b"><b>${esc(p.title || "")}</b>
       <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}</span>
-      <span class="near-i-d">📍 ${kmTxt(d)} · ${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút</span></span></button>`;
+      ${p.station ? `<span class="near-i-st">🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : " (bus / chưa rõ)"}</span>` : ""}
+      <span class="near-i-d">📍 ${kmTxt(d)} tới điểm khách · ${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút</span></span></button>`;
   }).join("");
 }
 
@@ -99,7 +104,7 @@ export async function drawMap(list, onOpen) {
   try { await leaflet(); } catch { if (wrap) wrap.hidden = true; return; }
   if (!map) {
     map = L.map(box, { scrollWheelZoom: true });
-    L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "<a href=\"https://maps.gsi.go.jp/development/ichiran.html\" target=\"_blank\">地理院タイル</a>" }) /* 19/12: OSM chặn app (Access blocked) → bản đồ 国土地理院 */.addTo(map);
+    L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "<a href=\"https://maps.gsi.go.jp/development/ichiran.html\" target=\"_blank\">地理院タイル</a>" }) /* 19/12: OSM chặn app (Access blocked) → bản đồ 国土地理院 */.addTo(map);
     wrap.addEventListener("click", (e) => {
       const o = e.target.closest("[data-near-open]"); if (o) { openCb?.(o.dataset.nearOpen); return; }
       const k = e.target.closest("[data-near-pick]"); if (k) { pick(k.dataset.nearPick, true); return; }
@@ -116,7 +121,7 @@ export async function drawMap(list, onOpen) {
     });
   }
   layer?.remove(); layer = L.layerGroup().addTo(map); pins = new Map();
-  L.circle([NEAR.lat, NEAR.lon], { radius: NEAR.km * 1000, color: "#b4532a", weight: 1, fillOpacity: 0.03, interactive: false }).addTo(layer);
+  L.circle([NEAR.lat, NEAR.lon], { radius: (NEAR.maxMin ? kmForMin(NEAR.maxMin) : NEAR.km) * 1000, color: "#b4532a", weight: 1, fillOpacity: 0.03, interactive: false }).addTo(layer);
   L.marker([NEAR.lat, NEAR.lon], { zIndexOffset: 1000, icon: L.divIcon({ className: "near-origin", html: "<span>📍</span>", iconSize: [30, 30], iconAnchor: [15, 28] }) })
     .bindTooltip(NEAR.label, { direction: "top", offset: [0, -24] }).addTo(layer);
   for (const p of list.filter(hasGeo).slice(0, 600)) {
@@ -131,7 +136,7 @@ export async function drawMap(list, onOpen) {
       .addTo(layer);
   }
   if (selId && list.some((p) => p.id === selId)) pick(selId, false, true);
-  else { unpick(true); map.fitBounds(L.latLng(NEAR.lat, NEAR.lon).toBounds(NEAR.km * 2000)); }
+  else { unpick(true); map.fitBounds(L.latLng(NEAR.lat, NEAR.lon).toBounds((NEAR.maxMin ? kmForMin(NEAR.maxMin) : NEAR.km) * 2000)); }
   setTimeout(() => map.invalidateSize(), 60);
 }
 
@@ -200,6 +205,7 @@ export function initNear({ onChange, onParsed, onPropose, getClients }) {
   box.innerHTML = `<div class="near-row">
       <label class="near-q"><span>🗺 Tìm căn trên bản đồ — gõ ga / địa chỉ / tên trường, hoặc dán cả tin nhắn khách</span>
         <textarea id="near-q" rows="1" placeholder="Dán ga / địa chỉ / tên trường / mã bưu điện — hoặc dán cả tin nhắn khách (VD: “em cần phòng gần ga Kawaguchi, 6 man, 1 người”)"></textarea></label>
+      <label class="pf-sel"><span>Đi tới đó ≤</span><select id="near-min"><option value="0">Theo bán kính</option>${[15, 20, 30, 45, 60].map((m) => `<option value="${m}">${m} phút (ước tính)</option>`).join("")}</select></label>
       <label class="pf-sel"><span>Bán kính</span><select id="near-km">${[1, 2, 3, 5, 10, 20].map((k) => `<option value="${k}"${k === NEAR.km ? " selected" : ""}>${k} km</option>`).join("")}</select></label>
       <button class="btn btn-primary" type="button" id="near-go">Tìm căn gần</button>
       <button class="btn btn-ghost" type="button" id="near-mode" aria-pressed="true" title="Bản đồ lớn + danh sách bên cạnh">🗺 Bản đồ lớn</button>
@@ -258,6 +264,7 @@ export function initNear({ onChange, onParsed, onPropose, getClients }) {
     }
   });
   $("#near-km").addEventListener("change", (e) => { NEAR.km = +e.target.value; if (nearOn()) onChange(); });
+  $("#near-min").addEventListener("change", (e) => { NEAR.maxMin = +e.target.value; if (nearOn()) onChange(); });
   $("#near-mode").addEventListener("click", (e) => {
     mapMode = !mapMode; e.currentTarget.setAttribute("aria-pressed", String(mapMode)); box.classList.toggle("map-mode", mapMode);
     if (mapMode) { box.scrollIntoView({ behavior: "smooth", block: "start" }); if (!nearOn()) q.focus(); }
