@@ -33,7 +33,7 @@ export function fitScore(p) {
    Chế độ bản đồ: bản đồ lớn + danh sách bên cạnh; ghim = giá (man); bấm ghim / căn trong danh sách →
    vẽ đường đi từ địa điểm khách tới căn (≤ 3 km: đường đi bộ thật theo OpenStreetMap; xa hơn: đường thẳng + giờ tàu ước tính
    + nút Google Maps xem giờ tàu thật), bảng chi tiết căn ngay trên bản đồ. */
-let L = null, map = null, layer = null, routeLayer = null, pins = new Map(), lastList = [], openCb = null, selId = null, mapMode = false;
+let L = null, map = null, layer = null, routeLayer = null, pins = new Map(), lastList = [], openCb = null, selId = null, mapMode = true; // 19/12: bản đồ lớn mặc định
 const picked = new Set(); // căn chọn để gửi khách (trang đề xuất có bản đồ)
 let hooks = {};
 async function leaflet() {
@@ -79,6 +79,7 @@ export async function drawMap(list, onOpen) {
   const box = $("#near-map"); if (!box) return;
   openCb = onOpen; lastList = list;
   const wrap = $("#near-mapwrap"); if (wrap) wrap.hidden = !nearOn();
+  const acts = $("#near-actions"); if (acts) acts.hidden = !nearOn();
   if (!nearOn()) return;
   const side = $("#near-side"); if (side) side.innerHTML = sideHtml(list);
   renderBasket();
@@ -176,13 +177,19 @@ function renderSaved() {
 export function initNear({ onChange, onParsed, onPropose, getClients }) {
   hooks = { onPropose, getClients };
   const box = $("#near-box"); if (!box) return;
+  box.classList.add("map-mode");
   box.innerHTML = `<div class="near-row">
-      <label class="near-q"><span>📍 Tìm căn quanh địa điểm của khách</span>
+      <label class="near-q"><span>🗺 Tìm căn trên bản đồ — gõ ga / địa chỉ / tên trường, hoặc dán cả tin nhắn khách</span>
         <textarea id="near-q" rows="1" placeholder="Dán ga / địa chỉ / tên trường / mã bưu điện — hoặc dán cả tin nhắn khách (VD: “em cần phòng gần ga Kawaguchi, 6 man, 1 người”)"></textarea></label>
       <label class="pf-sel"><span>Bán kính</span><select id="near-km">${[1, 2, 3, 5, 10, 20].map((k) => `<option value="${k}"${k === NEAR.km ? " selected" : ""}>${k} km</option>`).join("")}</select></label>
       <button class="btn btn-primary" type="button" id="near-go">Tìm căn gần</button>
-      <button class="btn btn-ghost" type="button" id="near-mode" aria-pressed="false" title="Bản đồ lớn + danh sách bên cạnh">🗺 Chế độ bản đồ</button>
+      <button class="btn btn-ghost" type="button" id="near-mode" aria-pressed="true" title="Bản đồ lớn + danh sách bên cạnh">🗺 Bản đồ lớn</button>
       <button class="btn btn-ghost" type="button" id="near-clear" hidden>✕ Bỏ</button>
+    </div>
+    <div class="near-actions" id="near-actions" hidden>
+      <span class="muted">Kho app chưa đủ quanh đây?</span>
+      <button type="button" class="btn btn-ghost sm" data-near-leo title="Lấy ngay mọi phòng Leo ◎/○ ở các quận quanh điểm này từ trang đại lý Leo (cần đăng nhập trang Leo)">🏠 Lấy nhà Leo quanh đây</button>
+      <button type="button" class="btn btn-ghost sm" data-near-itandi title="Tìm thẳng trên ITANDI quanh điểm này (căn chưa có trong app)">🔎 Tìm thêm trên ITANDI</button>
     </div>
     <div class="chips near-saved" id="near-saved"></div>
     <p class="muted near-status" id="near-status">Dán xong là tự tìm. Bấm vào căn trên bản đồ để xem đường đi từ địa điểm khách.</p>

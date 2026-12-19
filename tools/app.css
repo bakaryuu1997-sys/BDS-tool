@@ -827,3 +827,9 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .badge.camp-b { background: #fde2ef; color: #8a1f55; font-weight: 700; }
 .nm-row { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; }
 .nm-act { display: flex; gap: 6px; flex-wrap: wrap; }
+/* 19/12 — nguồn căn */
+.badge.src-b { font-weight: 700; }
+.badge.src-itandi { background: #e3edfb; color: #1d4f91; } .badge.src-atbb { background: #e6f4ea; color: #1e6b3a; }
+.badge.src-leo { background: #fde8e8; color: #9b1c1c; } .badge.src-other { background: #eee; color: #555; }
+.near-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.ext-health { margin: var(--s-3, 12px) 0; font-size: var(--t-xs, .8125rem); } .ext-health ul { margin: 4px 0 4px 18px; }

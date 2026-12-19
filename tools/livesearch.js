@@ -4,6 +4,7 @@
 import { sb, $, $$, esc, man, state, toast, copyText } from "./core.js";
 import { STATIONS, initialCost, dealScore, dealCmp } from "./content.js";
 import { groupPost } from "./templates-post.js";
+import { geocodeText } from "./geo.js";
 
 const MAX_MAN = 25;
 const LAYS = { "1r": ["1R", "1K"], "1dk": ["1DK", "1LDK", "1SK", "1SLDK"], "2": ["2K", "2DK", "2LDK", "2SLDK", "3K", "3DK", "3LDK"] };
@@ -52,7 +53,7 @@ async function geocode(q) {
 }
 
 function form() {
-  return `<summary>🔎 Tìm căn quanh ga / khu vực — trực tiếp ITANDI BB (giá, đầu vào, AD) <span class="muted">≤ ${MAX_MAN} man</span></summary>
+  return `<summary>🔎 Tìm thẳng trên ITANDI BB (căn chưa có trong app) <span class="muted">· ≤ ${MAX_MAN} man · thường không cần: ô 🗺 phía trên đã tìm trong kho app</span></summary>
     <div class="live-form">
       <label class="pf-sel live-q"><span>Ga hoặc khu vực</span><input type="search" id="lv-q" placeholder="VD: 池袋 · kawaguchi · 川越市" autocomplete="off"></label>
       <label class="pf-sel"><span>Bán kính</span><select id="lv-km"><option value="1">1 km</option><option value="2" selected>2 km</option><option value="3">3 km</option><option value="5">5 km</option></select></label>
@@ -115,7 +116,7 @@ async function go() {
   try {
     st.textContent = "Đang tìm vị trí…";
     // 18/12: bấm "Tìm thêm trên ITANDI" từ ô 📍 → dùng luôn toạ độ đã tìm (khỏi tìm lại)
-    const pre = $("#lv-q").dataset; const g = pre.lat && pre.q === q ? { lat: +pre.lat, lon: +pre.lon, label: q } : await geocode(q);
+    const pre = $("#lv-q").dataset; const g = pre.lat && pre.q === q ? { lat: +pre.lat, lon: +pre.lon, label: q } : await geocodeText(q); // 19/12: dùng chung bộ tìm toạ độ mới (trước "福岡空港駅" bị hiểu thành 茨城県…福岡)
     st.textContent = `Đang tìm trên ITANDI quanh ${g.label}…`;
     lastQ = { lat: g.lat, lon: g.lon, km: +$("#lv-km").value, maxMan: +$("#lv-max").value, layouts: LAYS[$("#lv-lay").value] || null,
       walk: +$("#lv-walk").value || null, adOnly: $("#lv-ad").checked, foreigner: $("#lv-fg").checked, zero: $("#lv-zero").checked, pet: $("#lv-pet").checked };

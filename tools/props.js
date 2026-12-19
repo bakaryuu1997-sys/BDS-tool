@@ -141,7 +141,7 @@ async function bulkWeb(publish) {
 const isB2bLoginUrl = (u) => /(itandibb\.com|itandi\.co\.jp|athome\.jp|reins\.or\.jp|reins\.jp|es-square\.net)/i.test(String(u || ""));
 // allArea / withNoAd: mặc định TẮT → chỉ hiện căn Kanto có AD. leoNoAd: lọc nhanh căn Leo chưa nhập AD.
 let propShow = 150;
-const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", size: "", fresh: "", sort: "best", feats: new Set(), allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false };
+const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", size: "", fresh: "", src: "", sort: "best", feats: new Set(), allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false };
 const expOk = (p) => PF2.withExpired || !isExpired(p);
 // Long 18/12: căn quá 25 man/tháng (gồm phí) không cần → mặc định ẩn (13/12 là 13 man)
 const MAX13 = 250000;
@@ -186,6 +186,9 @@ export const PREF_VI = { "東京都": "Tokyo", "神奈川県": "Kanagawa", "埼�
   "茨城県": "Ibaraki", "兵庫県": "Hyogo", "京都府": "Kyoto", "広島県": "Hiroshima", "群馬県": "Gunma", "栃木県": "Tochigi", "静岡県": "Shizuoka", "北海道": "Hokkaido", "宮城県": "Miyagi" };
 // 1.8: căn tiện ích tự đưa lên (ghi chú "🆕 Tự quét") trong 24 giờ qua
 export const isFreshAuto = (p) => /^🆕 Tự quét/.test(p.notes || "") && Date.now() - Date.parse(p.created_at || 0) < 864e5;
+// 19/12: nguồn của căn — ITANDI / ATBB / Leo (trang Leo) / khác (nhập tay, SUUMO…)
+export const srcOf = (p) => { const u = String(p.source_url || ""); return /itandibb\.com/.test(u) ? "itandi" : /athome\.jp/.test(u) ? "atbb" : /leopalace21\.com/.test(u) || p.kind === "leo" ? "leo" : "other"; };
+const SRC_NAME = { itandi: "ITANDI", atbb: "ATBB", leo: "Leo", other: "Khác" };
 // Số ngày kể từ lúc căn vào app (created_at)
 const addedDays = (p) => (p.created_at ? (Date.now() - Date.parse(p.created_at)) / 864e5 : 999);
 const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], post: ["Đăng được hôm nay", canPost], noad: ["⛔ Cấm đăng", (p) => !p.ad_allowed], zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["Nhận người nước ngoài", (p) => p.foreigner_ok],
@@ -202,7 +205,8 @@ const pass2 = (p) => (!PF2.pref || areaOf(p) === PF2.pref) && (!PF2.city || city
   && (!PF2.price || (PF2.price === "10+" ? monthlyOf(p) >= 100000 : monthlyOf(p) <= +PF2.price * 10000))
   && (!PF2.lay || layOf(p) === PF2.lay) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))
   && (!PF2.size || (+p.size_m2 || 0) >= +PF2.size) // 18/12: diện tích tối thiểu
-  && (!PF2.fresh || addedDays(p) < +PF2.fresh) // 18/12: căn mới thêm vào app trong N ngày
+  && (!PF2.fresh || addedDays(p) < +PF2.fresh)
+  && (!PF2.src || srcOf(p) === PF2.src) // 18/12: căn mới thêm vào app trong N ngày
   && (!nearOn() || p.foreigner_ok !== false) // 18/12: tìm cho khách → bỏ căn ghi rõ không nhận người nước ngoài
   && [...PF2.feats].every((k) => FEATS[k][1](p));
 function renderFilters2(n, sc = {}) {
@@ -212,7 +216,7 @@ function renderFilters2(n, sc = {}) {
   const prefs = PF2.allArea ? [...KANTO, ...others] : KANTO;
   const cities = PF2.pref ? [...new Set(state.properties.filter((p) => areaOf(p) === PF2.pref).map(cityOf).filter(Boolean))] : [];
   const sel = (k, label, opts) => `<label class="pf-sel"><span>${label}</span><select data-pf="${k}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(PF2[k]) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
-  const active = PF2.pref || PF2.price || PF2.lay || PF2.walk || PF2.size || PF2.fresh || PF2.feats.size || PF2.leoNoAd || PF2.allArea || PF2.withNoAd || PF2.over13 || PF2.withExpired;
+  const active = PF2.pref || PF2.price || PF2.lay || PF2.walk || PF2.size || PF2.fresh || PF2.src || PF2.feats.size || PF2.leoNoAd || PF2.allArea || PF2.withNoAd || PF2.over13 || PF2.withExpired;
   const scopeBtn = (k, t, extra, tip) => `<button type="button" data-pfscope="${k}" aria-pressed="${PF2[k]}" title="${esc(tip)}">${esc(t)}${extra ? ` <span class="muted">(+${extra})</span>` : ""}</button>`;
   box.innerHTML = `<div class="chips pf-scope" role="group" aria-label="Phạm vi danh sách">
       <span class="muted">Đang hiện: <b>${PF2.allArea ? "mọi khu vực" : "Kanto (Tokyo · Saitama · Chiba · Kanagawa)"}</b> · <b>${PF2.withNoAd || PF2.leoNoAd ? "cả căn AD < 50%" : "chỉ AD ≥ 50%"}</b> · <b>${PF2.over13 ? "mọi giá" : "≤ 25 man/tháng"}</b></span>
@@ -230,6 +234,7 @@ function renderFilters2(n, sc = {}) {
       ${sel("price", "Giá/tháng (gồm phí QL)", [["", "Mọi giá"], ...["5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "18", "20", "25"].map((v) => [v, `Dưới ${v} man`]), ["10+", "Từ 10 man"]])}
       ${sel("lay", "Sơ đồ", [["", "Mọi sơ đồ"], ["1k", "1R · 1K"], ["1dk", "1DK · 1LDK"], ["2", "2K trở lên"]])}
       ${sel("walk", "Đi bộ tới ga", [["", "Không giới hạn"], ["5", "≤ 5 phút"], ["10", "≤ 10 phút"], ["15", "≤ 15 phút"]])}
+      ${sel("src", "Nguồn", [["", "Mọi nguồn"], ["itandi", "ITANDI"], ["atbb", "ATBB"], ["leo", "Leo (trang Leo)"], ["other", "Khác"]])}
       ${sel("fresh", "Căn mới thêm", [["", "Mọi lúc"], ["1", "🆕 24 giờ qua"], ["3", "🆕 3 ngày qua"], ["7", "🆕 7 ngày qua"]])}
       ${sel("size", "Diện tích tối thiểu", [["", "Mọi diện tích"], ["15", "≥ 15㎡"], ["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"], ["50", "≥ 50㎡"]])}
       ${sel("sort", "Sắp xếp", Object.entries(SORTS).filter(([k]) => nearOn() || !NEAR_SORTS.includes(k)).map(([k, [t]]) => [k, t]))}
@@ -248,6 +253,7 @@ const NQ = [
   ["size", "📐 Diện tích", [["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"]]],
   ["feat", "💰 AD · đầu vào", [["ad1", "AD ≥ 1 tháng"], ["ad2", "AD ≥ 2"], ["ad3", "AD ≥ 3"], ["zero", "0 cọc 0 lễ"]]],
   ["kind", "🏠 Loại", [["rent", "Nhà thường"], ["leo", "Nhà Leo"]]],
+  ["src", "📦 Nguồn", [["itandi", "ITANDI"], ["atbb", "ATBB"], ["leo", "Leo"]]],
   ["feat", "🎁 Ưu đãi", [["cdbl", "ダブル割"], ["cfree1", "Miễn ≥ 1 tháng"], ["cfree2", "Miễn ≥ 2 tháng"], ["crei0", "礼金 0"]]],
   ["walk", "🚶 Ga", [["10", "≤ 10 phút"]]],
   ["fresh", "🆕 Căn mới", [["1", "24 giờ"], ["3", "3 ngày"], ["7", "7 ngày"]]],
@@ -256,12 +262,12 @@ function renderNearQuick(n) {
   const box = $("#near-quick"); if (!box || !nearOn()) return;
   const on = (k, v) => (k === "feat" ? PF2.feats.has(v) : k === "kind" ? propKind === v : PF2[k] === v);
   box.innerHTML = NQ.map(([k, label, opts]) => `<span class="nq-g"><span class="nq-l">${label}</span>${opts.map(([v, t]) => `<button type="button" data-nq="${k}" data-v="${v}" aria-pressed="${on(k, v)}">${esc(t)}</button>`).join("")}</span>`).join("")
-    + `<span class="near-n"><b>${n}</b> căn hợp${PF2.price || PF2.lay || PF2.size || PF2.walk || PF2.fresh || PF2.feats.size || propKind ? ` · <button type="button" class="link-btn" data-nq="reset" data-v="">Bỏ lọc</button>` : ""}</span>`;
+    + `<span class="near-n"><b>${n}</b> căn hợp${PF2.price || PF2.lay || PF2.size || PF2.walk || PF2.fresh || PF2.src || PF2.feats.size || propKind ? ` · <button type="button" class="link-btn" data-nq="reset" data-v="">Bỏ lọc</button>` : ""}</span>`;
 }
 function nearQuick(k, v) {
   propShow = 150;
-  if (k === "reset") { Object.assign(PF2, { price: "", lay: "", walk: "", size: "", fresh: "" }); PF2.feats.clear(); propKind = ""; $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === ""))); }
-  else if (["price", "lay", "walk", "size", "fresh"].includes(k)) { PF2[k] = PF2[k] === v ? "" : v; if (k === "fresh" && PF2.fresh && !NEAR_SORTS.includes(PF2.sort)) PF2.sort = "added"; }
+  if (k === "reset") { Object.assign(PF2, { price: "", lay: "", walk: "", size: "", fresh: "", src: "" }); PF2.feats.clear(); propKind = ""; $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === ""))); }
+  else if (["price", "lay", "walk", "size", "fresh", "src"].includes(k)) { PF2[k] = PF2[k] === v ? "" : v; if (k === "fresh" && PF2.fresh && !NEAR_SORTS.includes(PF2.sort)) PF2.sort = "added"; }
   else if (k === "feat") PF2.feats.has(v) ? PF2.feats.delete(v) : PF2.feats.add(v);
   else if (k === "kind") { propKind = propKind === v ? "" : v; $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === propKind))); }
   renderProps();
@@ -301,7 +307,7 @@ function renderProps() {
     return `<li class="card pcard${selected.has(p.id) ? " sel" : ""}">${selMode ? `<label class="pcard-check" title="Chọn căn này"><input type="checkbox" data-sel="${p.id}"${selected.has(p.id) ? " checked" : ""} aria-label="Chọn ${esc(p.title)}"></label>` : ""}<button type="button" data-id="${p.id}">
       ${p.photos?.length ? `<img src="${esc(photoUrl(p.thumbs?.[p.photos[0]] || p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
       <span class="pcard-body">
-        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}${nearBadge(p)}${tierBadge}${adBadge}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
+        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${adBadge}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
         <span class="card-name">${esc(p.title)}</span>
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
         ${p.available && /^⚠/.test(p.check_note || "") ? `<span class="card-next stale">${esc(p.check_note)}</span>` : ""}
@@ -1120,10 +1126,29 @@ async function leoNearNow(btn) {
   finally { btn.disabled = false; btn.textContent = old; }
 }
 
+/* 19/12: tình trạng tiện ích ngay trên tab Nhà — gom ITANDI lỗi / kiểm tra 申込 lỗi / phiên trang Leo hết → Long biết ngay, không phải mở tiện ích */
+async function renderExtHealth() {
+  const box = $("#ext-health"); if (!box) return;
+  let d; try { d = await ext({ type: "ext-diag" }, 6000); } catch { box.hidden = false; box.innerHTML = "⚠ Không thấy tiện ích BDS trên trình duyệt này — căn mới sẽ không tự lên app. Mở Cốc Cốc / Chrome có cài tiện ích, hoặc F5 nếu vừa cập nhật tiện ích."; return; }
+  const bad = [];
+  if (/lỗi/i.test(d.kantoStatus || "")) bad.push("Gom căn ITANDI: " + d.kantoStatus);
+  if (/^Lỗi/i.test(d.itandiWatchStatus || "")) bad.push("Kiểm tra 申込: " + d.itandiWatchStatus);
+  if (/đăng nhập/i.test(d.leoStatus || "")) bad.push("Nhà Leo: " + d.leoStatus);
+  const info = [d.freshStatus, d.leoStatus && !/đăng nhập/i.test(d.leoStatus) ? d.leoStatus : ""].filter(Boolean);
+  box.hidden = !bad.length && !info.length;
+  box.className = "box " + (bad.length ? "warn" : "ok") + " ext-health";
+  box.innerHTML = (bad.length ? `<b>⚠ Tiện ích cần xem:</b><ul>${bad.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p class="muted">Thường là hết phiên đăng nhập ITANDI / Leo: mở trang đó đăng nhập lại, lượt sau tiện ích tự chạy tiếp.</p>` : "") + (info.length ? `<p class="muted">🤖 ${info.map(esc).join(" · ")}</p>` : "");
+}
+
 /* ═════════ Khởi tạo ═════════ */
 export function initProps() {
   initLiveSearch();
-  $("#near-box")?.addEventListener("click", (e) => { const b = e.target.closest("[data-nq]"); if (b) nearQuick(b.dataset.nq, b.dataset.v); });
+  setTimeout(renderExtHealth, 2500); setInterval(renderExtHealth, 5 * 60e3);
+  $("#near-box")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-nq]"); if (b) nearQuick(b.dataset.nq, b.dataset.v);
+    const lb = e.target.closest("[data-near-leo]"); if (lb) leoNearNow(lb);
+    if (e.target.closest("[data-near-itandi]")) liveSearchAt({ lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label, km: NEAR.km });
+  });
   initNear({
     getClients: () => [...state.clients].filter((c) => !["lost", "done"].includes(c.stage)).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))),
     onPropose: (clientId, ids, origin) => openProposal(clientId, ids, origin),
@@ -1156,7 +1181,7 @@ export function initProps() {
     if (f) { const k = f.dataset.pft; PF2.feats.has(k) ? PF2.feats.delete(k) : PF2.feats.add(k); renderProps(); }
     else if (s) { const k = s.dataset.pfscope; PF2[k] = !PF2[k]; renderProps(); }
     else if (l) { PF2.leoNoAd = !PF2.leoNoAd; renderProps(); }
-    else if (r) { Object.assign(PF2, { pref: "", city: "", price: "", lay: "", walk: "", size: "", fresh: "", allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false }); PF2.feats.clear(); renderProps(); }
+    else if (r) { Object.assign(PF2, { pref: "", city: "", price: "", lay: "", walk: "", size: "", fresh: "", src: "", allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false }); PF2.feats.clear(); renderProps(); }
     else if (e.target.closest("[data-pfjunk]")) cleanJunk();
     else if (e.target.closest("[data-near-itandi]")) liveSearchAt({ lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label, km: NEAR.km });
     else if (e.target.closest("[data-near-leo]")) leoNearNow(e.target.closest("[data-near-leo]"));
