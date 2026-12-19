@@ -223,9 +223,10 @@ server.registerTool("find_homes", {
     campaign: z.enum(["double", "free1", "free2", "rei0"]).optional().describe("Ưu đãi (chủ yếu nhà Leo): double = ダブル割 (礼金0 + tháng đầu), free1 / free2 = miễn ≥ 1 / ≥ 2 tháng tiền nhà, rei0 = 礼金 0"),
     pet: z.boolean().optional(), walk_max: z.number().int().optional().describe("Đi bộ tới ga tối đa (phút)"),
     limit: z.number().int().optional().describe("Mặc định 10"),
+    one_floor: z.boolean().optional().describe("true = bỏ căn 2 tầng (メゾネット) / có gác (ロフト)"),
   },
   annotations: { readOnlyHint: true },
-}, async ({ place, budget_man, layout, people, size_min, campaign, max_min, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
+}, async ({ one_floor, place, budget_man, layout, people, size_min, campaign, max_min, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
   const t0 = Date.now();
   let origin = null;
   if (place) { try { origin = await geocodeText(place); } catch (e) { return ok(`Không tìm ra địa điểm "${place}". Thử tên ga tiếng Nhật (VD 池袋駅), địa chỉ (VD 川口市栄町) hoặc tên trường.`); } }
@@ -236,7 +237,7 @@ server.registerTool("find_homes", {
   // 18/12: lọc + khoảng cách + xếp hạng làm NGAY TRONG DATABASE (hàm find_homes_near, ~50 ms) → chỉ đọc chi tiết các căn đứng đầu.
   // Cùng quy tắc với app: còn trống, chưa hết hạn, AD ≥ ad_min (Leo luôn được), ≤ ngân sách, nhà thường Kanto / Leo toàn quốc, không ghi "không nhận người nước ngoài".
   const want = Math.max(limit * 3, 30);
-  const HOME_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,pet_ok,ad_allowed,ad_months,confirmed_at,source_url,source_text,lat,lon";
+  const HOME_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,multi_floor,pet_ok,ad_allowed,ad_months,confirmed_at,source_url,source_text,lat,lon";
   const args = { lat: origin?.lat, lon: origin?.lon, budget, ad_min, layout: lay, size_min, kind, zero: !!zero_initial, walk_max, campaign, limit: want };
   if (max_min && origin) km = Math.min(25, Math.max(2, ((max_min - 8) * 0.6) / 1.25)); // bán kính đủ cho N phút đi tàu
   let radius = km, hits = [];
@@ -265,6 +266,7 @@ server.registerTool("find_homes", {
   }
   let rows = hits; // ai-api trả luôn chi tiết căn + _d (km) trong cùng 1 lượt gọi
   if (pet) rows = rows.filter((p) => p.pet_ok);
+  if (one_floor) rows = rows.filter((p) => !p.multi_floor); // 19/12: khách muốn 1 tầng → bỏ メゾネット / ロフト
   if (max_min && origin) rows = rows.filter((p) => p._d != null && travelMin(p._d, p).min <= max_min);
   const totalTxt = hits.length >= want ? `${want}+` : String(rows.length);
   // cùng phòng đăng ở 2 nguồn (ITANDI + ATBB…) → giữ dòng xếp cao hơn
@@ -275,6 +277,7 @@ server.registerTool("find_homes", {
     return {
       id: p.id, title: p.title, kind: isLeoHome(p) ? "Leo/có đồ" : "nhà thường", layout: p.layout, m2: p.size_m2,
       area: (([, a, b]) => a + (b || ""))(String(p.address || "").trim().match(/^(東京都|北海道|京都府|大阪府|.{2,3}県)\s*([^0-9０-９−\-－]+?(?:市[^0-9０-９−\-－]+?区|市|区|郡[^0-9０-９−\-－]+?[町村]|町|村))?/) || [, ""]) || undefined,
+      multi_floor: p.multi_floor || undefined,
       foreigner: p.foreigner_note || (p.foreigner_ok ? "可" : "không ghi — hỏi 管理会社"),
       station: p.station ? `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : undefined,
       monthly_man: +(monthly(p) / 10000).toFixed(1), initial_man: +(initialCost(p).total / 10000).toFixed(1), zero_initial: !!p.zero_initial || undefined,

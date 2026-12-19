@@ -17,8 +17,10 @@ self.addEventListener("error", (e) => logErr("nền", e.error || e.message));
 self.addEventListener("unhandledrejection", (e) => logErr("nền (promise)", e.reason));
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type !== "ext-diag") return;
-  chrome.storage.local.get(["errLog", "itandiWatchStatus", "lastItandiWatch", "itandiCursor", "kantoStatus", "lastKantoAt", "kantoCursor", "freshStatus", "lastFreshAt", "leoStatus", "leoCursor", "lastLeoNear", "leoAliveAt", "atbbStatus", "lastAtbbReplay", "watchStatus", "newPropLast", "key"]).then((s) => {
-    const { key, ...rest } = s;
+  chrome.storage.local.get(["errLog", "itandiWatchStatus", "lastItandiWatch", "itandiCursor", "kantoStatus", "lastKantoAt", "kantoCursor", "freshStatus", "lastFreshAt", "leoStatus", "leoCursor", "lastLeoNear", "leoAliveAt", "atbbStatus", "atbbSearches", "lastAtbbReplay", "watchStatus", "newPropLast", "key"]).then((s) => {
+    const { key, atbbSearches, ...rest } = s;
+    // 1.9.14: điều kiện tìm ATBB đã nhớ (chỉ điều kiện, không có mã đăng nhập) → Claude đọc để dựng tìm kiếm theo quận
+    rest.atbbConds = (atbbSearches || []).map((x) => { try { return JSON.parse(x.body).SearchCondition; } catch { return null; } });
     chrome.alarms.getAll((alarms) => reply({ ok: true, version: chrome.runtime.getManifest().version, hasKey: !!key, alarms: alarms.map((a) => ({ name: a.name, next: new Date(a.scheduledTime).toISOString(), every: a.periodInMinutes })), ...rest }));
   }).catch((e) => reply({ ok: false, error: String(e) }));
   return true;
@@ -503,28 +505,30 @@ async function runItandiWatch(force = false) {
         target: { tabId }, world: "MAIN", args: [batch.map(String)],
         func: async (ids) => {
           if (/itandi-accounts\.com/.test(location.hostname) || /\/login/.test(location.pathname)) return { login: true };
-          const out = {}, geo = {}, fg = {};
+          const out = {}, geo = {}, fg = {}, mz = {};
           // 19/12: 不可 = ghi rõ cấm người nước ngoài / chỉ người Nhật · 可 = tiện ích "外国籍可" · 相談 = ghi "外国籍…相談"
           const NG = /外国(?:籍|人)(?:の方)?(?:は|:|：)?\s*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定)/;
           for (const id of ids) {
             try {
               const res = await fetch("https://api.itandibb.com/api/internal/v4/rent_rooms/" + id, { credentials: "include", headers: { accept: "application/json" } });
               if (res.status === 401 || res.status === 403) return { login: true };
-              if (res.status === 429) return { rateLimit: true, out, geo, fg };
+              if (res.status === 429) return { rateLimit: true, out, geo, fg, mz };
               if (res.ok) {
                 const j = await res.json(); out[id] = j.status_type || "unknown"; if (+j.address?.latitude) geo[id] = [+j.address.latitude, +j.address.longitude];
                 const t = JSON.stringify(j);
+                const ot = (j.all_options || []).map((o) => o?.text || "").join(" ") + " " + (j.room_layout_detail_text || "");
+                mz[id] = /メゾネット/.test(ot) ? "メゾネット" : /ロフト/.test(ot) ? "ロフト" : ""; // 19/12: căn 2 tầng / có gác
                 fg[id] = NG.test(t) ? "不可" : (j.all_options || []).some((o) => /外国(?:籍|人)可/.test(o?.text || "")) ? "可" : /外国(?:籍|人)[^"]{0,15}相談/.test(t) ? "相談" : "";
               }
               else out[id] = res.status === 404 ? "gone" : "error";
             } catch { out[id] = "error"; }
           }
-          return { out, geo, fg };
+          return { out, geo, fg, mz };
         },
       });
       if (r?.result?.login) { sessionAlert("itandi"); throw new Error("ITANDI BB chưa đăng nhập trên trình duyệt này."); }
       const st = r?.result?.out || {};
-      const hide = {}, seen = [], fgUpd = {};
+      const hide = {}, seen = [], fgUpd = {}, mzUpd = {};
       let lastDone = 0;
       for (const id of batch) {
         const v = st[id];
@@ -536,6 +540,8 @@ async function runItandiWatch(force = false) {
           const g = r?.result?.geo?.[id]; // 1.9.5: căn chưa có toạ độ → lấy toạ độ ITANDI (để tính khoảng cách cho khách)
           if (g && p.lat == null) await aiCall({ op: "update", table: "properties", filters: [{ col: "source_url", op: "like", value: `%rent_rooms/${id}` }], values: { lat: g[0], lon: g[1] } }).then(() => { p.lat = g[0]; }).catch(() => {});
           if (!p.checked_at || Date.now() - Date.parse(p.checked_at) > 5 * 864e5 || !/còn 募集中/.test(p.check_note || "")) seen.push(p.id);
+          const mv = r?.result?.mz?.[id];
+          if (mv !== undefined && (mv || null) !== (p.multi_floor || null)) { (mzUpd[mv || "none"] ||= []).push(p.id); p.multi_floor = mv || null; }
           const fv = r?.result?.fg?.[id];
           if (fv !== undefined && (fv || null) !== (p.foreigner_note || null)) { (fgUpd[fv || "none"] ||= []).push(p.id); p.foreigner_note = fv || null; }
         } else if (LABEL[v]) { (hide[v] ||= []).push(p.id); hidden++; }
@@ -544,6 +550,8 @@ async function runItandiWatch(force = false) {
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { available: false, web_published: false, checked_at: nowIso, check_note: `Tự đánh dấu ${ddmm()}: ITANDI ${LABEL[v]} → đã ẩn` } }).catch(() => {});
       if (seen.length)
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: seen }], values: { checked_at: nowIso, check_note: `ITANDI còn 募集中 ${ddmm()}` } }).catch(() => {});
+      for (const [mv, pids] of Object.entries(mzUpd))
+        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { multi_floor: mv === "none" ? null : mv } }).catch(() => {});
       for (const [fv, pids] of Object.entries(fgUpd)) { // 19/12: cập nhật 可 / 相談 / không ghi; 不可 → ẩn
         const note = fv === "none" ? null : fv;
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { foreigner_note: note, foreigner_ok: note === "可" ? true : note === "不可" ? false : null,
@@ -581,7 +589,7 @@ async function existingProps(force = false) {
   // ai-api trả tối đa 1.000 dòng/lần → đọc từng trang theo id (13/12: thiếu bước này làm thêm trùng căn)
   const rows = []; let last = "00000000-0000-0000-0000-000000000000";
   for (let i = 0; i < 20; i++) {
-    const j = await aiCall({ op: "select", table: "properties", select: "id,source_url,source_title,title,ad_months,rent,kind,furnished,available,checked_at,check_note,confirmed_at,web_published,created_at,photos,lat,foreigner_note", filters: [{ col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1000 });
+    const j = await aiCall({ op: "select", table: "properties", select: "id,source_url,source_title,title,ad_months,rent,kind,furnished,available,checked_at,check_note,confirmed_at,web_published,created_at,photos,lat,foreigner_note,multi_floor,rent", filters: [{ col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1000 });
     rows.push(...(j.rows || []));
     if ((j.rows || []).length < 1000) break;
     last = j.rows[j.rows.length - 1].id;
@@ -591,9 +599,19 @@ async function existingProps(force = false) {
 }
 const itandiIdOf = (u) => (String(u || "").match(/itandibb\.com\/rent_rooms\/(\d+)/) || [])[1] || "";
 const squash = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+// 19/12: cùng 1 phòng đăng ở cả ITANDI lẫn ATBB (hoặc ITANDI đăng 2 lần) → khoá chung = tên toà + số phòng (bỏ số 0 đầu) + tiền nhà
+function crossKey(p) {
+  const n = String(p?.title || "").split(" · ").pop().normalize("NFKC").replace(/号室$/, "").trim();
+  const m = n.match(/^(.*?)[\s　]*([A-Za-z]?-?\d{2,4})$/);
+  if (!m || !+p.rent || /レオパレス/.test(n)) return ""; // Leo chỉ có 1 nguồn, tên toà Leo hay giống nhau → không gộp
+  return squash(m[1]).replace(/[（(].*?[)）]/g, "") + "#" + m[2].replace(/^([A-Za-z]?-?)0+/, "$1") + "#" + Math.round(+p.rent / 1000);
+}
 function findExisting(list, prop, meta = {}) {
   const id = itandiIdOf(prop.source_url);
-  if (id) return list.find((p) => itandiIdOf(p.source_url) === id);
+  if (id) { const hit = list.find((p) => itandiIdOf(p.source_url) === id); if (hit) return hit; }
+  const ck = crossKey(prop);
+  if (ck) { const hit = list.find((p) => p.available !== false && crossKey(p) === ck); if (hit) return hit; }
+  if (id) return undefined;
   const aid = atbbIds(prop.source_url)[1]; // 1.9.7: căn ATBB có mã phòng → khớp theo mã trước
   if (aid) { const hit = list.find((p) => atbbIds(p.source_url)[1] === aid); if (hit) return hit; }
   const st = squash(prop.source_title), b = squash(meta.building), r = squash(meta.room);
@@ -624,7 +642,7 @@ async function pushNewPropsNow(items, site, from = "trang") {
       // 1.9.4 (16/12): căn vẫn còn đăng trên ATBB/ITANDI → làm mới "thấy lần cuối" (checked_at) để app không cho hết hạn oan; tối đa 1 lần/20 giờ
       const seenOld = !old.checked_at || Date.now() - Date.parse(old.checked_at) > 20 * 36e5;
       const geo = +meta.lat && +meta.lon ? { lat: +meta.lat, lon: +meta.lon } : null;
-      const patch = { ...(!(+old.ad_months > 0) ? { ad_months: ad } : {}), ...(geo && old.lat == null ? geo : {}),
+      const patch = { ...(!(+old.ad_months > 0) || ad > +old.ad_months ? { ad_months: ad } : {}), // trùng ITANDI ↔ ATBB → giữ AD cao hơn ...(geo && old.lat == null ? geo : {}),
         // 1.9.7: căn ATBB cũ lưu link trang danh sách → thay bằng link riêng của phòng (để kiểm tra lại được)
         ...(atbbIds(prop.source_url).length && !atbbIds(old.source_url).length ? { source_url: prop.source_url, source_title: prop.source_title } : {}),
         ...(old.available && seenOld ? { checked_at: new Date().toISOString(), check_note: `Thấy lại trên ${site === "atbb" ? "ATBB" : "ITANDI"} ${ddmm()}` } : {}) };
@@ -1011,7 +1029,7 @@ function atbbItems(json, dom = []) {
         title: [H.Madori, station && `${station}${walk ? ` 徒歩${walk}分` : ""}`, name].filter(Boolean).join(" · "),
         rent, kanri, shiki, rei, zero_initial: shiki === 0 && rei === 0, layout: H.Madori || null, size_m2: parseFloat(String(H.SenyuMenseki || "").normalize("NFKC")) || null,
         station, walk_min: walk, address: T.Address || null, built_year: +(String(T.ChikuNengetsu || "").match(/(\d{4})/) || [])[1] || null,
-        ad_months: ad || null, ad_allowed: sameCard ? !dm.reprintNg : false, foreigner_ok: fgA === "可" ? true : fgA === "不可" ? false : null, foreigner_note: fgA, furnished: false, monthly_extra: 0,
+        ad_months: ad || null, ad_allowed: sameCard ? !dm.reprintNg : false, foreigner_ok: fgA === "可" ? true : fgA === "不可" ? false : null, foreigner_note: fgA, multi_floor: /メゾネット/.test(tx) ? "メゾネット" : /ロフト/.test(tx) ? "ロフト" : null, furnished: false, monthly_extra: 0,
         notes: [`ATBB · ${H.ChukaiMotozukeName || ""}`, `AD ${H.Kokokuryo || "?"}`, `転載: ${sameCard ? (dm.reprintNg ? "不可" : "可") : "chưa rõ"}`, H.NyukyoKanobi && `入居: ${H.NyukyoKanobi}`, H.RyutsuDate && `流通 ${H.RyutsuDate}`].filter(Boolean).join(" · "),
       },
       meta: { building: squash(T.Name), room: squash(H.HeyaNo), atbb_keyword: `ATBB「${T.Name || "?"}」｜${H.HeyaNo || ""}` },

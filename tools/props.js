@@ -250,6 +250,7 @@ const SRC_NAME = { itandi: "ITANDI", atbb: "ATBB", leo: "Leo", other: "Khác" };
 const addedDays = (p) => (p.created_at ? (Date.now() - Date.parse(p.created_at)) / 864e5 : 999);
 const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], post: ["Đăng được hôm nay", canPost], noad: ["⛔ Cấm đăng", (p) => !p.ad_allowed], zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["🌏 外国籍可", (p) => fgOf(p) === "可"],
   fgsd: ["🌏 可 + 相談", (p) => fgOf(p) === "可" || fgOf(p) === "相談"], fgnone: ["🌏 Không ghi", (p) => !fgOf(p)],
+  flat1: ["🏢 1 tầng (bỏ メゾネット / ロフト)", (p) => !p.multi_floor],
   adok: ["広告転載可", (p) => p.ad_allowed], ad1: ["AD ≥ 1 tháng", (p) => +p.ad_months >= 1],
   // 18/12: ưu đãi Leo (キャンペーン trên trang Leo)
   cdbl: ["🎁 ダブル割", (p) => leoCampaign(p).double], cfree1: ["🎁 Miễn ≥ 1 tháng nhà", (p) => leoCampaign(p).freeMonths >= 1],
@@ -317,7 +318,8 @@ function fgBadge(p) {
 const NQ = [
   ["price", "💴 Giá", [["6", "≤ 6 man"], ["8", "≤ 8"], ["10", "≤ 10"], ["12", "≤ 12"], ["15", "≤ 15"], ["20", "≤ 20"], ["25", "≤ 25"]]],
   ["lay", "🚪 Sơ đồ", [["1k", "1R · 1K"], ["1dk", "1DK · 1LDK"], ["2", "2K+"]]],
-  ["size", "📐 Diện tích", [["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"]]],
+  ["size", "📐 Diện tích", [["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"], ["50", "≥ 50㎡"]]],
+  ["feat", "🏢 Kiểu phòng", [["flat1", "1 tầng (bỏ メゾネット/ロフト)"]]],
   ["feat", "💰 AD · đầu vào", [["ad1", "AD ≥ 1 tháng"], ["ad2", "AD ≥ 2"], ["ad3", "AD ≥ 3"], ["zero", "0 cọc 0 lễ"]]],
   ["feat", "🌏 Người nước ngoài", [["foreign", "外国籍可"], ["fgsd", "可 + 相談"], ["fgnone", "Không ghi"]]],
   ["kind", "🏠 Loại", [["rent", "Nhà thường"], ["leo", "Nhà Leo"]]],
@@ -375,7 +377,7 @@ function renderProps() {
     return `<li class="card pcard${selected.has(p.id) ? " sel" : ""}">${selMode ? `<label class="pcard-check" title="Chọn căn này"><input type="checkbox" data-sel="${p.id}"${selected.has(p.id) ? " checked" : ""} aria-label="Chọn ${esc(p.title)}"></label>` : ""}<button type="button" data-id="${p.id}">
       ${p.photos?.length ? `<img src="${esc(photoUrl(p.thumbs?.[p.photos[0]] || p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
       <span class="pcard-body">
-        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${adBadge}${p.kind === "buy" ? "" : fgBadge(p)}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
+        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${adBadge}${p.kind === "buy" ? "" : fgBadge(p)}${p.multi_floor ? `<span class="badge mz-b" title="${p.multi_floor === "メゾネット" ? "Căn 2 tầng (メゾネット) — khách muốn 1 tầng thì bỏ" : "Có gác xép (ロフト)"}">🪜 ${esc(p.multi_floor)}</span>` : ""}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
         <span class="card-name">${esc(p.title)}</span>
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
         ${p.available && /^⚠/.test(p.check_note || "") ? `<span class="card-next stale">${esc(p.check_note)}</span>` : ""}

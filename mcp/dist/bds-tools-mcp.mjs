@@ -18277,10 +18277,11 @@ server.registerTool("find_homes", {
     campaign: external_exports.enum(["double", "free1", "free2", "rei0"]).optional().describe("\u01AFu \u0111\xE3i (ch\u1EE7 y\u1EBFu nh\xE0 Leo): double = \u30C0\u30D6\u30EB\u5272 (\u793C\u91D10 + th\xE1ng \u0111\u1EA7u), free1 / free2 = mi\u1EC5n \u2265 1 / \u2265 2 th\xE1ng ti\u1EC1n nh\xE0, rei0 = \u793C\u91D1 0"),
     pet: external_exports.boolean().optional(),
     walk_max: external_exports.number().int().optional().describe("\u0110i b\u1ED9 t\u1EDBi ga t\u1ED1i \u0111a (ph\xFAt)"),
-    limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 10")
+    limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 10"),
+    one_floor: external_exports.boolean().optional().describe("true = b\u1ECF c\u0103n 2 t\u1EA7ng (\u30E1\u30BE\u30CD\u30C3\u30C8) / c\xF3 g\xE1c (\u30ED\u30D5\u30C8)")
   },
   annotations: { readOnlyHint: true }
-}, async ({ place, budget_man, layout, people, size_min, campaign, max_min, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
+}, async ({ one_floor, place, budget_man, layout, people, size_min, campaign, max_min, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
   const t0 = Date.now();
   let origin = null;
   if (place) {
@@ -18295,7 +18296,7 @@ server.registerTool("find_homes", {
   const lay = layout || (ppl >= 3 ? "2" : null);
   const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
   const want = Math.max(limit * 3, 30);
-  const HOME_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,pet_ok,ad_allowed,ad_months,confirmed_at,source_url,source_text,lat,lon";
+  const HOME_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,multi_floor,pet_ok,ad_allowed,ad_months,confirmed_at,source_url,source_text,lat,lon";
   const args = { lat: origin?.lat, lon: origin?.lon, budget, ad_min, layout: lay, size_min, kind, zero: !!zero_initial, walk_max, campaign, limit: want };
   if (max_min && origin) km = Math.min(25, Math.max(2, (max_min - 8) * 0.6 / 1.25));
   let radius = km, hits = [];
@@ -18325,6 +18326,7 @@ server.registerTool("find_homes", {
   }
   let rows = hits;
   if (pet) rows = rows.filter((p) => p.pet_ok);
+  if (one_floor) rows = rows.filter((p) => !p.multi_floor);
   if (max_min && origin) rows = rows.filter((p) => p._d != null && travelMin(p._d, p).min <= max_min);
   const totalTxt = hits.length >= want ? `${want}+` : String(rows.length);
   const seenKey = /* @__PURE__ */ new Set();
@@ -18343,6 +18345,7 @@ server.registerTool("find_homes", {
       layout: p.layout,
       m2: p.size_m2,
       area: (([, a, b]) => a + (b || ""))(String(p.address || "").trim().match(/^(東京都|北海道|京都府|大阪府|.{2,3}県)\s*([^0-9０-９−\-－]+?(?:市[^0-9０-９−\-－]+?区|市|区|郡[^0-9０-９−\-－]+?[町村]|町|村))?/) || [, ""]) || void 0,
+      multi_floor: p.multi_floor || void 0,
       foreigner: p.foreigner_note || (p.foreigner_ok ? "\u53EF" : "kh\xF4ng ghi \u2014 h\u1ECFi \u7BA1\u7406\u4F1A\u793E"),
       station: p.station ? `${p.station}${p.walk_min ? ` \u5F92\u6B69${p.walk_min}\u5206` : ""}` : void 0,
       monthly_man: +(monthly(p) / 1e4).toFixed(1),
