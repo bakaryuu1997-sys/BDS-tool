@@ -139,6 +139,11 @@ input[aria-invalid="true"] { border-color: var(--c-danger); }
 .card-top { display: flex; justify-content: space-between; align-items: start; gap: var(--s-2); }
 .card-name { font-weight: 700; font-size: var(--t-md); overflow-wrap: anywhere; }
 .card-meta { font-size: var(--t-sm); color: var(--c-ink-2); }
+.card-loc { font-size: var(--t-sm); color: var(--c-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge.fg-ok { background: color-mix(in srgb, #2e9d6b 18%, transparent); color: #2e9d6b; }
+.badge.fg-sd { background: color-mix(in srgb, #d08a1e 18%, transparent); color: #c27f12; }
+.badge.fg-no { opacity: .7; }
+.card-loc b { color: var(--c-ink); font-weight: 600; }
 .card-next { font-size: var(--t-xs); color: var(--c-ink-3); }
 .card-next.due { color: var(--c-danger); font-weight: 600; }
 .badge { font-size: 0.6875rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: oklch(93% 0.02 264); color: var(--c-indigo); white-space: nowrap; }
@@ -835,3 +840,8 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .ext-health { margin: var(--s-3, 12px) 0; font-size: var(--t-xs, .8125rem); } .ext-health ul { margin: 4px 0 4px 18px; }
 .near-pin.it span { background: #7b3fb5; }
 .near-i-st { color: var(--c-ink-2); }
+
+/* 19/12: vòng gộp ghim trên bản đồ */
+.near-cl { background: none; border: 0; }
+.near-cl span { cursor: pointer; display: inline-block; white-space: nowrap; transform: translate(-50%, -50%); padding: 4px 9px; border-radius: 999px; background: #b4532a; color: #fff; font: 600 12px/1.2 system-ui, sans-serif; box-shadow: 0 1px 4px rgba(0,0,0,.35); border: 2px solid #fff; }
+.near-cl span b { font-size: 13px; }

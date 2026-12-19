@@ -63,6 +63,36 @@ let propFilter = "available", propKind = "";
 // Nhà Leo = loại "Nhà Leo" hoặc căn thuê có sẵn đồ; nhà thường = căn thuê không có đồ
 export const isLeo = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
 const kindOk = (p) => !propKind || (propKind === "web" ? p.web_published : propKind === "rent" ? p.kind === "rent" && !p.furnished : propKind === "leo" ? isLeo(p) : p.kind === propKind);
+// 19/12: Long muốn thẻ căn ghi rõ tỉnh + quận/thành phố + ga (để biết căn ở đâu)
+const PREF_RE = /^(東京都|北海道|京都府|大阪府|.{2,3}県)\s*([^0-9０-９−\-－]+?(?:市[^0-9０-９−\-－]+?区|市|区|郡[^0-9０-９−\-－]+?[町村]|町|村))?/;
+export function placeOf(p) { const m = String(p?.address || "").trim().match(PREF_RE); return m ? { pref: m[1], city: m[2] || "" } : null; }
+function locLine(p) {
+  const pl = placeOf(p);
+  const st = p.station ? `🚉 ${p.station}${p.walk_min ? ` ${p.walk_min}分` : ""}` : "";
+  if (!pl && !st) return "";
+  return `<span class="card-loc">${pl ? `📍 <b>${esc(pl.pref)}</b> ${esc(pl.city)}` : ""}${pl && st ? " · " : ""}${esc(st)}</span>`;
+}
+// Căn chưa có ga nhưng có toạ độ → tra ga gần nhất (HeartRails), lưu lại để lần sau khỏi tra. Đi bộ ≈ đường chim bay × 1,25 ÷ 80 m/phút.
+const stFilling = new Set();
+async function fillStations(list) {
+  const todo = list.filter((p) => !p.station && +p.lat && +p.lon && !stFilling.has(p.id)).slice(0, 30);
+  for (const p of todo) {
+    stFilling.add(p.id);
+    try {
+      const j = await (await fetch(`https://express.heartrails.com/api/json?method=getStations&x=${p.lon}&y=${p.lat}`)).json();
+      const st = j?.response?.station?.[0];
+      if (!st?.name) continue;
+      const m = parseInt(String(st.distance || "").replace(/[^0-9]/g, ""), 10);
+      const station = st.name.endsWith("駅") ? st.name : st.name + "駅";
+      const walk_min = m ? Math.max(1, Math.ceil((m * 1.25) / 80)) : null;
+      const setWalk = !p.walk_min && walk_min;
+      p.station = station; if (setWalk) p.walk_min = walk_min;
+      await sb.from("properties").update({ station, ...(setWalk ? { walk_min } : {}) }).eq("id", p.id);
+      const el = document.querySelector(`#prop-list [data-id="${p.id}"] .card-loc`);
+      if (el) el.outerHTML = locLine(p);
+    } catch {}
+  }
+}
 export async function loadProps() {
   // 13/12: Supabase trả tối đa 1.000 dòng/lần → tải từng trang.
   // 18/12: kho > 7.000 căn. Đọc theo mã căn (khoá chính, có chỉ mục) chia 4 nhóm chạy song song, mỗi nhóm đọc nối tiếp
@@ -192,7 +222,8 @@ export const srcOf = (p) => { const u = String(p.source_url || ""); return /itan
 const SRC_NAME = { itandi: "ITANDI", atbb: "ATBB", leo: "Leo", other: "Khác" };
 // Số ngày kể từ lúc căn vào app (created_at)
 const addedDays = (p) => (p.created_at ? (Date.now() - Date.parse(p.created_at)) / 864e5 : 999);
-const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], post: ["Đăng được hôm nay", canPost], noad: ["⛔ Cấm đăng", (p) => !p.ad_allowed], zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["Nhận người nước ngoài", (p) => p.foreigner_ok],
+const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], post: ["Đăng được hôm nay", canPost], noad: ["⛔ Cấm đăng", (p) => !p.ad_allowed], zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["🌏 外国籍可", (p) => fgOf(p) === "可"],
+  fgsd: ["🌏 可 + 相談", (p) => fgOf(p) === "可" || fgOf(p) === "相談"], fgnone: ["🌏 Không ghi", (p) => !fgOf(p)],
   adok: ["広告転載可", (p) => p.ad_allowed], ad1: ["AD ≥ 1 tháng", (p) => +p.ad_months >= 1],
   // 18/12: ưu đãi Leo (キャンペーン trên trang Leo)
   cdbl: ["🎁 ダブル割", (p) => leoCampaign(p).double], cfree1: ["🎁 Miễn ≥ 1 tháng nhà", (p) => leoCampaign(p).freeMonths >= 1],
@@ -248,11 +279,21 @@ function renderFilters2(n, sc = {}) {
 
 /* 18/12 — Lọc nhanh ngay trên bản đồ "📍 quanh địa điểm khách" (dùng chung bộ lọc của tab Nhà: bấm là danh sách + ghim đổi ngay) */
 // Mỗi nhóm có nhãn để dễ nhìn; bấm lần nữa để bỏ chọn
+// 19/12: người nước ngoài — 可 (ghi rõ nhận) · 相談 (hỏi lại) · "" (không ghi gì) · 不可 (đã tự ẩn, không đưa vào)
+export function fgOf(p) { return p?.foreigner_note || (p?.foreigner_ok === true ? "可" : p?.foreigner_ok === false ? "不可" : ""); }
+function fgBadge(p) {
+  const f = fgOf(p);
+  return f === "可" ? '<span class="badge fg-ok" title="Ghi rõ nhận người nước ngoài (外国籍可)">🌏 外国籍可</span>'
+    : f === "相談" ? '<span class="badge fg-sd" title="Người nước ngoài: 相談 — hỏi 管理会社 trước khi giới thiệu">🌏 相談</span>'
+    : f === "不可" ? '<span class="badge s-lost" title="Ghi rõ không nhận người nước ngoài">🚫 外国人不可</span>'
+    : '<span class="badge fg-no" title="Nguồn không ghi về người nước ngoài — hỏi 管理会社">🌏 ?</span>';
+}
 const NQ = [
   ["price", "💴 Giá", [["6", "≤ 6 man"], ["8", "≤ 8"], ["10", "≤ 10"], ["12", "≤ 12"], ["15", "≤ 15"], ["20", "≤ 20"], ["25", "≤ 25"]]],
   ["lay", "🚪 Sơ đồ", [["1k", "1R · 1K"], ["1dk", "1DK · 1LDK"], ["2", "2K+"]]],
   ["size", "📐 Diện tích", [["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"]]],
   ["feat", "💰 AD · đầu vào", [["ad1", "AD ≥ 1 tháng"], ["ad2", "AD ≥ 2"], ["ad3", "AD ≥ 3"], ["zero", "0 cọc 0 lễ"]]],
+  ["feat", "🌏 Người nước ngoài", [["foreign", "外国籍可"], ["fgsd", "可 + 相談"], ["fgnone", "Không ghi"]]],
   ["kind", "🏠 Loại", [["rent", "Nhà thường"], ["leo", "Nhà Leo"]]],
   ["src", "📦 Nguồn", [["itandi", "ITANDI"], ["atbb", "ATBB"], ["leo", "Leo"]]],
   ["feat", "🎁 Ưu đãi", [["cdbl", "ダブル割"], ["cfree1", "Miễn ≥ 1 tháng"], ["cfree2", "Miễn ≥ 2 tháng"], ["crei0", "礼金 0"]]],
@@ -308,10 +349,11 @@ function renderProps() {
     return `<li class="card pcard${selected.has(p.id) ? " sel" : ""}">${selMode ? `<label class="pcard-check" title="Chọn căn này"><input type="checkbox" data-sel="${p.id}"${selected.has(p.id) ? " checked" : ""} aria-label="Chọn ${esc(p.title)}"></label>` : ""}<button type="button" data-id="${p.id}">
       ${p.photos?.length ? `<img src="${esc(photoUrl(p.thumbs?.[p.photos[0]] || p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
       <span class="pcard-body">
-        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${adBadge}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
+        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${adBadge}${p.kind === "buy" ? "" : fgBadge(p)}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
         <span class="card-name">${esc(p.title)}</span>
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
         ${p.available && /^⚠/.test(p.check_note || "") ? `<span class="card-next stale">${esc(p.check_note)}</span>` : ""}
+        ${locLine(p)}
         <span class="card-meta">${esc([p.kind === "buy" ? man(p.price || 0) : p.rent && man(monthlyOf(p)) + "/tháng", p.size_m2 && p.size_m2 + "㎡", p.zero_initial && "0円 đầu vào"].filter(Boolean).join(" · "))}</span>
         ${ic ? `<span class="card-cost" title="Ước tính: cọc + lễ + môi giới + tháng đầu + bảo lãnh 50% + bảo hiểm/khoá">Đầu vào ≈ <b>${esc(man(ic))}</b></span>` : ""}
         ${isExpired(p) ? `<span class="card-next stale">⌛ Hết hạn · ${seenDays(p) >= 999 ? "không rõ ngày" : `không ai thấy lại ${seenDays(p)} ngày`} · không đăng, không gợi ý khách</span>` : isStale(p) ? `<span class="card-next stale">⚠ Cần xác nhận lại · ${ageDays(p) >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${ageDays(p)} ngày trước`}</span>` : ""}
@@ -319,6 +361,7 @@ function renderProps() {
       </span></button></li>`;
   }).join("") + (list.length > shown.length ? `<li class="more-row"><button class="btn btn-ghost" type="button" id="prop-more">Xem thêm ${Math.min(150, list.length - shown.length)} căn (còn ${list.length - shown.length})</button></li>` : "");
   $("#prop-more")?.addEventListener("click", () => { propShow += 150; renderProps(); });
+  fillStations(shown);
   renderNearQuick(list.length);
   drawMap(list, openProp);
   $$("#prop-list [data-id]").forEach((b) => b.addEventListener("click", () => { if (selMode) toggleSel(b.dataset.id); else openProp(b.dataset.id); }));

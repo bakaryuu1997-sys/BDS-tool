@@ -18295,7 +18295,7 @@ server.registerTool("find_homes", {
   const lay = layout || (ppl >= 3 ? "2" : null);
   const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
   const want = Math.max(limit * 3, 30);
-  const HOME_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,ad_months,confirmed_at,source_url,source_text,lat,lon";
+  const HOME_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,pet_ok,ad_allowed,ad_months,confirmed_at,source_url,source_text,lat,lon";
   const args = { lat: origin?.lat, lon: origin?.lon, budget, ad_min, layout: lay, size_min, kind, zero: !!zero_initial, walk_max, campaign, limit: want };
   if (max_min && origin) km = Math.min(25, Math.max(2, (max_min - 8) * 0.6 / 1.25));
   let radius = km, hits = [];
@@ -18303,6 +18303,25 @@ server.registerTool("find_homes", {
     hits = (await api({ op: "find_homes", args: { ...args, km: radius }, select: HOME_COLS })).rows || [];
     if (!origin || max_min || hits.length >= 5 || radius >= 6) break;
     radius = Math.min(6, radius + 1.5);
+  }
+  let leoNote = "";
+  if (origin && hits.length < 5 && kind !== "rent") {
+    try {
+      const job = (await api({ op: "insert", table: "ext_jobs", values: { kind: "leo-near", args: { lat: origin.lat, lon: origin.lon, km: Math.min(radius, 5), label: origin.label } } })).rows?.[0];
+      let st = null;
+      for (let i = 0; job && i < 24; i++) {
+        await new Promise((r) => setTimeout(r, 5e3));
+        st = (await api({ op: "select", table: "ext_jobs", select: "status,result", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 })).rows?.[0];
+        if (st && (st.status === "done" || st.status === "error")) break;
+      }
+      if (st?.status === "done") {
+        leoNote = ` \u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y th\xEAm nh\xE0 Leo quanh \u0111\xE2y: +${st.result?.added || 0} c\u0103n m\u1EDBi.`;
+        if (st.result?.added) hits = (await api({ op: "find_homes", args: { ...args, km: radius }, select: HOME_COLS })).rows || [];
+      } else if (st?.status === "error") leoNote = ` Nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y Leo b\u1ECB l\u1ED7i: ${st.result?.error || "?"} (c\xF3 th\u1EC3 trang Leo h\u1EBFt phi\xEAn).`;
+      else leoNote = " \u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y nh\xE0 Leo nh\u01B0ng ch\u01B0a xong sau 2 ph\xFAt (m\xE1y Long t\u1EAFt / ti\u1EC7n \xEDch ch\u01B0a ch\u1EA1y) \u2014 t\xECm l\u1EA1i sau \xEDt ph\xFAt.";
+    } catch (e2) {
+      leoNote = ` Kh\xF4ng x\u1EBFp \u0111\u01B0\u1EE3c vi\u1EC7c l\u1EA5y Leo: ${e2.message || e2}.`;
+    }
   }
   let rows = hits;
   if (pet) rows = rows.filter((p) => p.pet_ok);
@@ -18323,6 +18342,8 @@ server.registerTool("find_homes", {
       kind: isLeoHome(p) ? "Leo/c\xF3 \u0111\u1ED3" : "nh\xE0 th\u01B0\u1EDDng",
       layout: p.layout,
       m2: p.size_m2,
+      area: (([, a, b]) => a + (b || ""))(String(p.address || "").trim().match(/^(東京都|北海道|京都府|大阪府|.{2,3}県)\s*([^0-9０-９−\-－]+?(?:市[^0-9０-９−\-－]+?区|市|区|郡[^0-9０-９−\-－]+?[町村]|町|村))?/) || [, ""]) || void 0,
+      foreigner: p.foreigner_note || (p.foreigner_ok ? "\u53EF" : "kh\xF4ng ghi \u2014 h\u1ECFi \u7BA1\u7406\u4F1A\u793E"),
       station: p.station ? `${p.station}${p.walk_min ? ` \u5F92\u6B69${p.walk_min}\u5206` : ""}` : void 0,
       monthly_man: +(monthly(p) / 1e4).toFixed(1),
       initial_man: +(initialCost(p).total / 1e4).toFixed(1),
@@ -18335,7 +18356,7 @@ server.registerTool("find_homes", {
       source: p.source_url || void 0
     };
   });
-  const head = `${totalTxt} c\u0103n h\u1EE3p${origin ? ` trong ${radius} km quanh ${origin.label}` : ""} (t\xECm trong database, ${((Date.now() - t0) / 1e3).toFixed(1)} gi\xE2y) \xB7 l\u1ECDc: \u2264 ${budget / 1e4} man, AD \u2265 ${Math.round(ad_min * 100)}%${lay ? `, s\u01A1 \u0111\u1ED3 ${lay}` : ""}${size_min ? `, \u2265 ${size_min}\u33A1` : ""}${zero_initial ? ", 0\u5186" : ""}${kind !== "any" ? `, ${kind}` : ""}. need_check = g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch.${rows.length < 3 ? " \xCDt c\u0103n \u2192 c\xF3 th\u1EC3 m\u1EDF ITANDI/ATBB t\xECm th\xEAm (ho\u1EB7c n\u1EDBi b\xE1n k\xEDnh / gi\xE1)." : ""}`;
+  const head = `${totalTxt} c\u0103n h\u1EE3p${origin ? ` trong ${radius} km quanh ${origin.label}` : ""} (t\xECm trong database, ${((Date.now() - t0) / 1e3).toFixed(1)} gi\xE2y) \xB7 l\u1ECDc: \u2264 ${budget / 1e4} man, AD \u2265 ${Math.round(ad_min * 100)}%${lay ? `, s\u01A1 \u0111\u1ED3 ${lay}` : ""}${size_min ? `, \u2265 ${size_min}\u33A1` : ""}${zero_initial ? ", 0\u5186" : ""}${kind !== "any" ? `, ${kind}` : ""}. need_check = g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch.${rows.length < 3 ? " \xCDt c\u0103n \u2192 c\xF3 th\u1EC3 m\u1EDF ITANDI/ATBB t\xECm th\xEAm (ho\u1EB7c n\u1EDBi b\xE1n k\xEDnh / gi\xE1)." : ""}${leoNote}`;
   return ok(out, head);
 });
 server.registerTool(

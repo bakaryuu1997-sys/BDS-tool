@@ -46,7 +46,23 @@ async function leaflet() {
     const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.append(css);
     const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; s.onload = ok; s.onerror = () => no(new Error("Không tải được bản đồ")); document.head.append(s);
   });
-  return (L = window.L);
+  L = window.L;
+  // 19/12: gộp ghim gần nhau (Leaflet.markercluster) — nhiều căn cùng khu hiện 1 vòng "số căn · từ X man", phóng to là tách
+  await new Promise((ok) => {
+    const MC = "https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/";
+    for (const f of ["MarkerCluster.css", "MarkerCluster.Default.css"]) { const c = document.createElement("link"); c.rel = "stylesheet"; c.href = MC + f; document.head.append(c); }
+    const s = document.createElement("script"); s.src = MC + "leaflet.markercluster.js"; s.onload = ok; s.onerror = ok; document.head.append(s);
+  });
+  return L;
+}
+function pinGroup() {
+  if (!L.markerClusterGroup) return L.layerGroup();
+  return L.markerClusterGroup({ maxClusterRadius: 48, disableClusteringAtZoom: 16, showCoverageOnHover: false, spiderfyOnMaxZoom: true,
+    iconCreateFunction: (c) => {
+      const ms = c.getAllChildMarkers().map((m) => m.options.mo || 0).filter(Boolean);
+      const lo = ms.length ? Math.min(...ms) : 0, n = c.getChildCount();
+      return L.divIcon({ className: "near-cl", html: `<span><b>${n}</b>${lo ? ` · từ ${manTxt(lo)}` : ""}</span>`, iconSize: null });
+    } });
 }
 const manTxt = (y) => (Math.round(y / 1000) / 10).toString().replace(".", ",");
 const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
@@ -121,20 +137,22 @@ export async function drawMap(list, onOpen) {
     });
   }
   layer?.remove(); layer = L.layerGroup().addTo(map); pins = new Map();
+  const group = pinGroup().addTo(layer);
   L.circle([NEAR.lat, NEAR.lon], { radius: (NEAR.maxMin ? kmForMin(NEAR.maxMin) : NEAR.km) * 1000, color: "#b4532a", weight: 1, fillOpacity: 0.03, interactive: false }).addTo(layer);
   L.marker([NEAR.lat, NEAR.lon], { zIndexOffset: 1000, icon: L.divIcon({ className: "near-origin", html: "<span>📍</span>", iconSize: [30, 30], iconAnchor: [15, 28] }) })
     .bindTooltip(NEAR.label, { direction: "top", offset: [0, -24] }).addTo(layer);
   for (const p of list.filter(hasGeo).slice(0, 600)) {
-    const m = L.marker([+p.lat, +p.lon], { icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }) })
-      .on("click", () => pick(p.id, false)).addTo(layer);
+    const m = L.marker([+p.lat, +p.lon], { icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }), mo: monthly(p) })
+      .on("click", () => pick(p.id, false)).addTo(group);
     pins.set(p.id, m);
   }
   for (const it of extraPins) { // căn ITANDI chưa có trong app (từ ô tìm thẳng ITANDI)
     const p = it.prop, m = it.meta, mo = (+p.rent || 0) + (+p.kanri || 0);
-    L.marker([+m.lat, +m.lon], { icon: L.divIcon({ className: "near-pin it", html: `<span>${mo ? manTxt(mo) : "?"}</span>`, iconSize: null }) })
+    L.marker([+m.lat, +m.lon], { icon: L.divIcon({ className: "near-pin it", html: `<span>${mo ? manTxt(mo) : "?"}</span>`, iconSize: null }), mo })
       .bindPopup(`<b>${esc(p.title || "")}</b><br>${mo ? manTxt(mo) + " man/tháng" : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}<br><span class="muted">ITANDI · chưa có trong app</span><br><a href="${esc(p.source_url)}" target="_blank" rel="noopener">Mở trên ITANDI ↗</a>`)
-      .addTo(layer);
+      .addTo(group);
   }
+  pins.group = group;
   if (selId && list.some((p) => p.id === selId)) pick(selId, false, true);
   else { unpick(true); map.fitBounds(L.latLng(NEAR.lat, NEAR.lon).toBounds((NEAR.maxMin ? kmForMin(NEAR.maxMin) : NEAR.km) * 2000)); }
   setTimeout(() => map.invalidateSize(), 60);
@@ -149,7 +167,7 @@ function unpick(silent) {
 async function pick(id, fromList, keepView) {
   const p = lastList.find((x) => x.id === id); if (!p || !hasGeo(p) || !map) return;
   selId = id;
-  $$near(".near-pin.on").forEach((x) => x.classList.remove("on")); pins.get(id)?.getElement()?.classList.add("on");
+  $$near(".near-pin.on").forEach((x) => x.classList.remove("on")); { const mk = pins.get(id); if (mk && pins.group?.zoomToShowLayer && !mk.getElement()) pins.group.zoomToShowLayer(mk, () => mk.getElement()?.classList.add("on")); else mk?.getElement()?.classList.add("on"); }
   $$near(".near-item").forEach((x) => x.classList.toggle("on", x.dataset.nearPick === id));
   if (!fromList) $$near(`.near-item[data-near-pick="${id}"]`)[0]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   const d = distKm(p), t = travelMin(d, p);

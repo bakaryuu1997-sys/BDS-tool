@@ -12,6 +12,7 @@ const TABLES: Record<string, string[]> = {
   proposals: ["select", "insert", "update", "delete"],
   proposal_events: ["select", "delete"],
   fb_leads: ["select", "insert", "update", "delete"],
+  ext_jobs: ["select", "insert", "update"], // 19/12: AI nhờ tiện ích làm việc (VD lấy nhà Leo quanh 1 điểm), tiện ích nhận + trả kết quả
 };
 const FILTER_OPS = new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]);
 const COL = /^[a-z_][a-z0-9_]*$/;
