@@ -91,6 +91,7 @@ function renderBasket() {
   const keep = $("#near-client")?.value || "";
   bar.innerHTML = `<b>📤 Gửi khách: ${picked.size} căn</b>
     <select id="near-client" aria-label="Khách nhận"><option value="">— chọn khách —</option>${cl.map((c) => `<option value="${c.id}"${c.id === keep ? " selected" : ""}>${esc(c.name || "")}${c.area ? " · " + esc(c.area) : ""}</option>`).join("")}</select>
+    <input id="near-newname" type="text" placeholder="hoặc tên khách mới (VD: Daryll)" aria-label="Tên khách mới" style="max-width:14em">
     <button type="button" class="btn btn-primary sm" data-near-send>Tạo trang đề xuất (có bản đồ)</button>
     <button type="button" class="btn btn-ghost sm" data-near-unpick>Bỏ chọn</button>`;
 }
@@ -128,8 +129,11 @@ export async function drawMap(list, onOpen) {
       if (t) { const id = t.dataset.nearToggle; picked.has(id) ? picked.delete(id) : picked.add(id); pick(id, true, true); const side = $("#near-side"); if (side) side.innerHTML = sideHtml(lastList); renderBasket(); return; }
       if (e.target.closest("[data-near-unpick]")) { picked.clear(); const side = $("#near-side"); if (side) side.innerHTML = sideHtml(lastList); renderBasket(); if (selId) pick(selId, true, true); return; }
       if (e.target.closest("[data-near-send]")) {
-        const cid = $("#near-client")?.value;
-        if (!cid) { $("#near-client")?.focus(); return; }
+        let cid = $("#near-client")?.value;
+        const nn = ($("#near-newname")?.value || "").trim();
+        // 19/12 (phễu khách): chưa có thẻ khách → gõ tên là tạo luôn thẻ khách (khu vực + ngân sách + điều kiện đang lọc) rồi mở trang đề xuất
+        if (!cid && nn && hooks.onNewClient) { (async () => { cid = await hooks.onNewClient(nn, { lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label }); if (cid) { renderBasket(); hooks.onPropose?.(cid, [...picked], { lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label }); } })(); return; }
+        if (!cid) { $("#near-newname")?.focus(); return; }
         hooks.onPropose?.(cid, [...picked], { lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label });
         return;
       }

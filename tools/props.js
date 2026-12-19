@@ -927,6 +927,17 @@ function renderMatches(p) {
 }
 
 /* ═════════ Trang đề xuất ═════════ */
+// 19/12 (phễu khách): tạo nhanh thẻ khách từ lượt tìm trên bản đồ — điền sẵn khu vực, ngân sách, sơ đồ, ㎡ đang lọc; hẹn việc tiếp theo hôm nay
+async function quickClient(name, origin) {
+  const need = [PF2.lay && { "1k": "1R/1K", "1dk": "1DK/1LDK", "2": "2K trở lên" }[PF2.lay], PF2.size && `≥ ${PF2.size}㎡`, PF2.feats?.has("flat1") && "1 tầng"].filter(Boolean).join(", ");
+  const row = { name, stage: "new", need: "rent", area: origin?.label || null, budget: PF2.price ? `≤ ${PF2.price} man` : null, source: "facebook",
+    next_action: "Gửi trang đề xuất, hỏi khách thích căn nào để hẹn xem", next_action_at: today(),
+    notes: [`Tạo từ bản đồ ${today()} — tìm quanh ${origin?.label || "?"}.`, need && `Điều kiện: ${need}`].filter(Boolean).join("\n") };
+  const { data, error } = await sb.from("clients").insert(row).select("*").single();
+  if (error) { toast("Không tạo được khách: " + error.message); return null; }
+  state.clients.unshift(data); toast(`Đã tạo thẻ khách “${name}”.`);
+  return data.id;
+}
 function openProposal(clientId, preselect = [], origin = null) {
   const c = state.clients.find((x) => x.id === clientId);
   if (!c) { toast("Chọn khách trước."); return; }
@@ -1229,6 +1240,7 @@ export function initProps() {
   initNear({
     getClients: () => [...state.clients].filter((c) => !["lost", "done"].includes(c.stage)).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))),
     onPropose: (clientId, ids, origin) => openProposal(clientId, ids, origin),
+    onNewClient: (name, origin) => quickClient(name, origin),
     onParsed: (r) => { // ngân sách / số người đọc được từ tin nhắn khách → đặt sẵn bộ lọc (Long chỉnh lại được)
       if (r.budgetMan) PF2.price = (() => { const v = Math.max(5, Math.ceil(r.budgetMan)); return String([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 20, 25].find((x) => x >= v) || 25); })();
       if (r.people >= 3) PF2.lay = "2";

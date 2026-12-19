@@ -316,7 +316,8 @@ export function initLeads(opts) {
       case "open-client": api.goTab("clients"); api.openClient(l.client_id); break;
     }
   });
-  list.addEventListener("change", (e) => { const s = e.target.closest('select[data-act="status"]'); if (s) { const l = leadOf(s); if (l) setStatus(l, s.value); } });
+  // 19/12 (phễu khách): đổi trạng thái sang "converted" mà chưa có thẻ khách → tạo thẻ khách luôn (trước đây chỉ đổi chữ, CRM không có khách)
+  list.addEventListener("change", (e) => { const s = e.target.closest('select[data-act="status"]'); if (s) { const l = leadOf(s); if (!l) return; if (s.value === "converted" && !l.client_id) convert(l); else setStatus(l, s.value); } });
   list.addEventListener("focusout", (e) => { const t = e.target.closest('textarea[data-act="opener"]'); if (t) { const l = leadOf(t); if (l) saveOpener(l, t.value); } });
 }
 
