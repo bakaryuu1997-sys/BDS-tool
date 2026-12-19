@@ -93,6 +93,32 @@ async function fillStations(list) {
     } catch {}
   }
 }
+// 19/12: tìm quanh 1 điểm mà kho có < 8 căn → TỰ tìm thẳng ITANDI quanh đó (cả căn 外国籍可 lẫn căn không ghi), lưu căn AD ≥ 50% vào app
+// rồi tải lại — Long không phải bấm gì. Mỗi điểm chỉ tự tìm 1 lần / lần mở app.
+const autoTried = new Set();
+let autoMsg = "";
+let autoBusy = false;
+async function autoFillNear(n) {
+  const key = `${(+NEAR.lat).toFixed(3)},${(+NEAR.lon).toFixed(3)}`;
+  if (autoBusy || autoTried.has(key) || !NEAR.lat) return;
+  autoTried.add(key); autoBusy = true;
+  const note = (t) => { autoMsg = t; const el = $("#near-auto"); if (el) el.innerHTML = t; };
+  const lat = NEAR.lat, lon = NEAR.lon, km = Math.min(4, Math.max(2, NEAR.maxMin ? kmForMin(NEAR.maxMin) : NEAR.km || 2));
+  note(`⏳ Kho chỉ có ${n} căn quanh <b>${esc(NEAR.label)}</b> → đang tự tìm thêm trên ITANDI (${km} km)…`);
+  try {
+    const items = new Map();
+    for (const fg of [true, false]) for (const page of [1, 2]) {
+      const r = await ext({ type: "itandi-search", q: { lat, lon, km, maxMan: 25, page, foreigner: fg } }, 120000);
+      for (const it of r.items || []) if (!it.meta?.in_app && (+it.prop.ad_months || 0) >= 0.5 && !items.has(it.prop.source_url)) items.set(it.prop.source_url, it);
+      if ((r.total_buildings || 0) <= page * 100) break;
+    }
+    if (!items.size) { note(`✓ Đã tự tìm ITANDI quanh <b>${esc(NEAR.label)}</b>: không có căn AD mới. Thử nới bán kính / giá, hoặc bấm 🏠 Lấy nhà Leo.`); return; }
+    const res = await ext({ type: "save-items", items: [...items.values()], from: `tự tìm quanh ${NEAR.label}` }, 120000);
+    note(`✓ Đã tự lấy thêm <b>${res.added || 0}</b> căn ITANDI quanh <b>${esc(NEAR.label)}</b> vào app.`);
+    if (res.added) { await loadProps(); toast(`Đã tự thêm ${res.added} căn quanh ${NEAR.label} từ ITANDI.`); }
+  } catch (e) { note(`✕ Không tự tìm ITANDI được: ${esc(e.message || String(e))}. Mở ITANDI BB đăng nhập rồi bấm 🔎 Tìm thêm trên ITANDI.`); autoTried.delete(key); }
+  finally { autoBusy = false; }
+}
 export async function loadProps() {
   // 13/12: Supabase trả tối đa 1.000 dòng/lần → tải từng trang.
   // 18/12: kho > 7.000 căn. Đọc theo mã căn (khoá chính, có chỉ mục) chia 4 nhóm chạy song song, mỗi nhóm đọc nối tiếp
@@ -273,7 +299,7 @@ function renderFilters2(n, sc = {}) {
     </div>
     ${sc.fresh && !PF2.feats.has("fresh") ? `<p class="muted pf-note">🆕 <b>${sc.fresh} căn mới</b> tiện ích tự đưa lên trong 24 giờ (có AD, Kanto) — gọi 管理会社 xác nhận rồi đăng. <button type="button" class="link-btn" data-pft="fresh">Xem các căn này</button></p>` : ""}
     <div class="chips pf-feats">${Object.entries(FEATS).map(([k, [t]]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
-    ${nearOn() ? `<p class="muted pf-note">📍 Đang lọc căn trong <b>${NEAR.km} km</b> quanh <b>${esc(NEAR.label)}</b>${sc.noGeo ? ` · ${sc.noGeo} căn chưa có toạ độ nên chưa tính được khoảng cách` : ""}. <button type="button" class="link-btn" data-near-itandi>🔎 Tìm thêm trên ITANDI quanh đây</button> · <button type="button" class="link-btn" data-near-leo>🏠 Lấy nhà Leo quanh đây (◎/○)</button></p>` : ""}
+    ${nearOn() ? `<p class="muted pf-note">📍 Đang lọc căn trong <b>${NEAR.km} km</b> quanh <b>${esc(NEAR.label)}</b>${sc.noGeo ? ` · ${sc.noGeo} căn chưa có toạ độ nên chưa tính được khoảng cách` : ""}. <button type="button" class="link-btn" data-near-itandi>🔎 Tìm thêm trên ITANDI quanh đây</button> · <button type="button" class="link-btn" data-near-leo>🏠 Lấy nhà Leo quanh đây (◎/○)</button> <span id="near-auto">${autoMsg}</span></p>` : ""}
     <p class="muted pf-count"><b>${n}</b> căn${active ? ` · <button type="button" class="link-btn" data-pfreset>Xoá bộ lọc</button>` : ""}</p>`;
 }
 
@@ -362,6 +388,7 @@ function renderProps() {
   }).join("") + (list.length > shown.length ? `<li class="more-row"><button class="btn btn-ghost" type="button" id="prop-more">Xem thêm ${Math.min(150, list.length - shown.length)} căn (còn ${list.length - shown.length})</button></li>` : "");
   $("#prop-more")?.addEventListener("click", () => { propShow += 150; renderProps(); });
   fillStations(shown);
+  if (nearOn() && list.length < 8) autoFillNear(list.length);
   renderNearQuick(list.length);
   drawMap(list, openProp);
   $$("#prop-list [data-id]").forEach((b) => b.addEventListener("click", () => { if (selMode) toggleSel(b.dataset.id); else openProp(b.dataset.id); }));
