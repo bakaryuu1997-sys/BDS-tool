@@ -5,6 +5,7 @@ import { sb, $, $$, esc, man, state, toast, copyText } from "./core.js";
 import { STATIONS, initialCost, dealScore, dealCmp } from "./content.js";
 import { groupPost } from "./templates-post.js";
 import { geocodeText } from "./geo.js";
+import { nearSetPoint, setExtraPins } from "./near.js";
 
 const MAX_MAN = 25;
 const LAYS = { "1r": ["1R", "1K"], "1dk": ["1DK", "1LDK", "1SK", "1SLDK"], "2": ["2K", "2DK", "2LDK", "2SLDK", "3K", "3DK", "3LDK"] };
@@ -122,6 +123,7 @@ async function go() {
       walk: +$("#lv-walk").value || null, adOnly: $("#lv-ad").checked, foreigner: $("#lv-fg").checked, zero: $("#lv-zero").checked, pet: $("#lv-pet").checked };
     const r = await ext({ type: "itandi-search", q: lastQ });
     results = r.items || [];
+    setExtraPins(results); nearSetPoint(g, lastQ.km); // 19/12: hiện luôn trên bản đồ phía trên (ghim tím = căn ITANDI chưa có trong app)
     st.textContent = `${results.length} căn quanh ${g.label} (bán kính ${lastQ.km} km, ≤ ${lastQ.maxMan} man)${r.total_rooms > results.length ? ` · ITANDI có ${r.total_rooms} phòng khớp, đang hiện ${results.length} căn mới nhất — thu hẹp bán kính để xem hết` : ""}.`;
     render();
   } catch (e) { st.textContent = "✕ " + (e.message || e); }

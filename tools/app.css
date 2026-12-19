@@ -833,3 +833,4 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .badge.src-leo { background: #fde8e8; color: #9b1c1c; } .badge.src-other { background: #eee; color: #555; }
 .near-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
 .ext-health { margin: var(--s-3, 12px) 0; font-size: var(--t-xs, .8125rem); } .ext-health ul { margin: 4px 0 4px 18px; }
+.near-pin.it span { background: #7b3fb5; }

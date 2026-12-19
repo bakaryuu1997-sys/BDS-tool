@@ -72,7 +72,7 @@ async function drawProposalMap(items, og, lang) {
   }).catch(() => { sec.remove(); });
   const L = window.L; if (!L) return;
   const map = L.map("pmap", { scrollWheelZoom: false });
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+  L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "<a href=\"https://maps.gsi.go.jp/development/ichiran.html\" target=\"_blank\">地理院タイル</a>" }) /* 19/12: OSM chặn app (Access blocked) → bản đồ 国土地理院 */.addTo(map);
   const b = L.latLngBounds([[og.lat, og.lon]]);
   L.marker([og.lat, og.lon], { icon: L.divIcon({ className: "pmap-o", html: "<span>📍</span>", iconSize: [28, 28], iconAnchor: [14, 26] }) }).bindTooltip(og.label).addTo(map);
   items.forEach((p, i) => {

@@ -17,7 +17,7 @@ self.addEventListener("error", (e) => logErr("nền", e.error || e.message));
 self.addEventListener("unhandledrejection", (e) => logErr("nền (promise)", e.reason));
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type !== "ext-diag") return;
-  chrome.storage.local.get(["errLog", "itandiWatchStatus", "lastItandiWatch", "itandiCursor", "kantoStatus", "lastKantoAt", "kantoCursor", "freshStatus", "lastFreshAt", "leoStatus", "leoCursor", "lastLeoNear", "watchStatus", "newPropLast", "key"]).then((s) => {
+  chrome.storage.local.get(["errLog", "itandiWatchStatus", "lastItandiWatch", "itandiCursor", "kantoStatus", "lastKantoAt", "kantoCursor", "freshStatus", "lastFreshAt", "leoStatus", "leoCursor", "lastLeoNear", "leoAliveAt", "watchStatus", "newPropLast", "key"]).then((s) => {
     const { key, ...rest } = s;
     chrome.alarms.getAll((alarms) => reply({ ok: true, version: chrome.runtime.getManifest().version, hasKey: !!key, alarms: alarms.map((a) => ({ name: a.name, next: new Date(a.scheduledTime).toISOString(), every: a.periodInMinutes })), ...rest }));
   }).catch((e) => reply({ ok: false, error: String(e) }));
@@ -1246,3 +1246,30 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "leo-near") { leoNear(m.q || {}).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "leo-sweep-now") { runLeoSweep(true).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
 });
+
+// 1.9.10 (19/12): GIỮ PHIÊN trang đại lý Leo — 10 phút/lần (8:00–23:00) gọi nhẹ trang Leo như người đang dùng, phiên không tự hết sau ~30 phút.
+// Nếu phiên đã hết (tắt máy qua đêm…) → thông báo trên máy nhắc đăng nhập (tối đa 1 lần / 3 giờ). Không tự nhập mật khẩu.
+async function leoKeepAlive() {
+  const s = await chrome.storage.local.get(["key", "leoOn", "leoLoginAlertAt"]);
+  if (!s.key || s.leoOn === false || jstHour() < 8 || jstHour() >= 23) return;
+  try {
+    const tabId = await leoTab();
+    const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: async () => {
+      try {
+        const res = await fetch("/apps/tradeCondition/conditionAction.do", { credentials: "include" }); // GET nhẹ, không đổi trang Long đang xem
+        const html = new TextDecoder("shift_jis").decode(await res.arrayBuffer());
+        return { login: /type=["']?password/i.test(html) };
+      } catch (e) { return { error: String(e) }; }
+    } });
+    if (r?.result?.login) {
+      await chrome.storage.local.set({ leoStatus: "Trang Leo đã hết phiên đăng nhập — mở leopalace21.com/apps/tradeCondition đăng nhập lại để tiếp tục lấy nhà Leo." });
+      if (Date.now() - (s.leoLoginAlertAt || 0) > 3 * 3600e3) {
+        chrome.notifications.create("leo-login-" + Date.now(), { type: "basic", iconUrl: "icon.png", priority: 2, title: "🏠 Trang Leo cần đăng nhập lại", message: "Phiên trang đại lý Leo đã hết. Đăng nhập lại để tiện ích tiếp tục lấy nhà Leo ◎/○." });
+        await chrome.storage.local.set({ leoLoginAlertAt: Date.now() });
+      }
+    } else if (r?.result && !r.result.error) await chrome.storage.local.set({ leoAliveAt: Date.now() });
+  } catch { /* không mở được tab Leo: bỏ qua lượt này */ }
+}
+ensureAlarm("leo-keepalive", { periodInMinutes: 10 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "leo-keepalive") leoKeepAlive().catch(() => {}); });
+chrome.notifications.onClicked.addListener((id) => { if (String(id).startsWith("leo-login-")) chrome.tabs.create({ url: LEO_URL }); });

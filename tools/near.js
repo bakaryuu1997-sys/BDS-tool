@@ -75,6 +75,19 @@ function renderBasket() {
 }
 export function clearPicked() { picked.clear(); renderBasket(); $$near(".near-i-n.pk").forEach((x) => x.classList.remove("pk")); }
 
+// 19/12: tìm ở ô "🔎 Tìm thẳng trên ITANDI" → bản đồ cũng mở ở cùng điểm; căn ITANDI chưa có trong app = ghim tím
+let extraPins = [];
+export function setExtraPins(items) { extraPins = (items || []).filter((it) => +it.meta?.lat && +it.meta?.lon && !it.meta.in_app); }
+export function nearSetPoint(g, km) {
+  Object.assign(NEAR, { lat: g.lat, lon: g.lon, label: g.label, query: g.label });
+  if (km) { NEAR.km = km; const sel = $("#near-km"); if (sel && [...sel.options].some((o) => +o.value === km)) sel.value = String(km); }
+  const q = $("#near-q"); if (q && !q.value) q.value = g.label;
+  const c = $("#near-clear"); if (c) c.hidden = false;
+  const st = $("#near-status"); if (st) st.innerHTML = `📍 <b>${esc(g.label)}</b> — ghim vàng/xanh = căn trong app · ghim tím = căn ITANDI chưa có trong app.`;
+  hooks.onChange?.();
+  $("#near-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 export async function drawMap(list, onOpen) {
   const box = $("#near-map"); if (!box) return;
   openCb = onOpen; lastList = list;
@@ -86,7 +99,7 @@ export async function drawMap(list, onOpen) {
   try { await leaflet(); } catch { if (wrap) wrap.hidden = true; return; }
   if (!map) {
     map = L.map(box, { scrollWheelZoom: true });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+    L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "<a href=\"https://maps.gsi.go.jp/development/ichiran.html\" target=\"_blank\">地理院タイル</a>" }) /* 19/12: OSM chặn app (Access blocked) → bản đồ 国土地理院 */.addTo(map);
     wrap.addEventListener("click", (e) => {
       const o = e.target.closest("[data-near-open]"); if (o) { openCb?.(o.dataset.nearOpen); return; }
       const k = e.target.closest("[data-near-pick]"); if (k) { pick(k.dataset.nearPick, true); return; }
@@ -110,6 +123,12 @@ export async function drawMap(list, onOpen) {
     const m = L.marker([+p.lat, +p.lon], { icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }) })
       .on("click", () => pick(p.id, false)).addTo(layer);
     pins.set(p.id, m);
+  }
+  for (const it of extraPins) { // căn ITANDI chưa có trong app (từ ô tìm thẳng ITANDI)
+    const p = it.prop, m = it.meta, mo = (+p.rent || 0) + (+p.kanri || 0);
+    L.marker([+m.lat, +m.lon], { icon: L.divIcon({ className: "near-pin it", html: `<span>${mo ? manTxt(mo) : "?"}</span>`, iconSize: null }) })
+      .bindPopup(`<b>${esc(p.title || "")}</b><br>${mo ? manTxt(mo) + " man/tháng" : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}<br><span class="muted">ITANDI · chưa có trong app</span><br><a href="${esc(p.source_url)}" target="_blank" rel="noopener">Mở trên ITANDI ↗</a>`)
+      .addTo(layer);
   }
   if (selId && list.some((p) => p.id === selId)) pick(selId, false, true);
   else { unpick(true); map.fitBounds(L.latLng(NEAR.lat, NEAR.lon).toBounds(NEAR.km * 2000)); }
@@ -175,7 +194,7 @@ function renderSaved() {
   box.hidden = !box.innerHTML;
 }
 export function initNear({ onChange, onParsed, onPropose, getClients }) {
-  hooks = { onPropose, getClients };
+  hooks = { onPropose, getClients, onChange };
   const box = $("#near-box"); if (!box) return;
   box.classList.add("map-mode");
   box.innerHTML = `<div class="near-row">
