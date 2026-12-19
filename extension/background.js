@@ -633,7 +633,7 @@ function pushNewProps(items, site, from = "trang") {
 async function pushNewPropsNow(items, site, from = "trang") {
   const list = await existingProps(true);
   let added = 0, dup = 0, adFilled = 0, skipped = 0, linked = 0;
-  for (const { prop, meta = {} } of items.slice(0, 60)) {
+  for (const { prop, meta = {} } of items.slice(0, 400)) { // 19/12: trước 60 → tìm quanh ga lưu thiếu căn
     if (!prop || !keepNew(prop, meta)) { skipped++; continue; }
     const ad = adOf(prop, meta);
     const old = findExisting(list, prop, meta);
