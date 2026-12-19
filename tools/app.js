@@ -625,7 +625,12 @@ function startApp() {
 /* ─── Cập nhật realtime: căn tự đổi trạng thái (9:00 / 18:00), khách mới từ web, AI thêm căn → danh sách tự làm mới ───
    Mất kết nối / quay lại tab sau ≥ 1 phút → tải lại. Nút ⟳ ở tab Nhà để tải ngay. */
 let lastSync = Date.now(), liveT = {};
-const debounce = (k, fn) => { clearTimeout(liveT[k]); liveT[k] = setTimeout(() => { lastSync = Date.now(); fn(); renderSync(); }, 1200); };
+// 19/12: tiện ích ghi kho liên tục (quét ITANDI/ATBB/Leo) → mỗi thay đổi tải lại 10k căn là quá nặng. Kho căn: gom 45 giây; tab đang ẩn thì để lúc mở lại.
+const debounce = (k, fn) => {
+  if (k === "p" && document.hidden) { liveT.pDirty = true; return; }
+  if (k === "p" && liveT[k]) return; // đã hẹn tải lại → không dời mãi
+  clearTimeout(liveT[k]); liveT[k] = setTimeout(() => { liveT[k] = 0; if (k === "p") liveT.pDirty = false; lastSync = Date.now(); fn(); renderSync(); }, k === "p" ? 45000 : 1200);
+};
 function renderSync(state2) {
   const el = $("#sync-state"); if (!el) return;
   const t = new Date(lastSync).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
@@ -640,7 +645,7 @@ function startLive() {
     .on("postgres_changes", { event: "*", schema: "public", table: "fb_leads" }, () => debounce("l", loadLeads))
     .subscribe((st) => renderSync(st === "SUBSCRIBED" ? "on" : st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED" ? "off" : undefined));
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && Date.now() - lastSync > 60 * 1000) { lastSync = Date.now(); loadProps(); loadClients(); loadLeads(); renderSync(); }
+    if (document.visibilityState === "visible" && (liveT.pDirty || Date.now() - lastSync > 60 * 1000)) { liveT.pDirty = false; lastSync = Date.now(); loadProps(); loadClients(); loadLeads(); renderSync(); }
   });
   $("#sync-now")?.addEventListener("click", async () => {
     const b = $("#sync-now"); b.disabled = true; b.textContent = "Đang tải…";

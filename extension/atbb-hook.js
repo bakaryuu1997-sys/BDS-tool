@@ -16,7 +16,9 @@
   const keepHdr = (url, h) => {
     if (!h || !Object.keys(h).length || !API.test(url)) return;
     if (HEYA.test(url)) { window.__bdsAtbbHdr = h; window.__bdsAtbbUrl = url; return; }
-    if (!window.__bdsAtbbHdr && Object.keys(h).some((k) => /token|authorization/i.test(k))) { window.__bdsAtbbHdr = h; window.__bdsAtbbUrl = "https://api.atbb-r.athome.jp/api/bukken-list/heya-list/false"; }
+    const tk = Object.keys(h).find((k) => /^(token|authorization)$/i.test(k)); if (!tk) return;
+    if (!window.__bdsAtbbHdr) { window.__bdsAtbbHdr = { Accept: "application/json, text/plain, */*", [tk]: h[tk] }; window.__bdsAtbbUrl = "https://api.atbb-r.athome.jp/api/bukken-list/heya-list/false"; }
+    else window.__bdsAtbbHdr[tk] = h[tk]; // 1.9.19: trang đổi token → dùng token mới
   };
   const hdrObj = (h) => { const o = {}; try { if (h instanceof Headers) h.forEach((v, k) => { o[k] = v; }); else if (h) for (const [k, v] of Object.entries(h)) o[k] = String(v); } catch {} return o; };
   const origFetch = window.fetch;

@@ -393,7 +393,7 @@ function renderProps() {
   }).join("") + (list.length > shown.length ? `<li class="more-row"><button class="btn btn-ghost" type="button" id="prop-more">Xem thêm ${Math.min(150, list.length - shown.length)} căn (còn ${list.length - shown.length})</button></li>` : "");
   $("#prop-more")?.addEventListener("click", () => { propShow += 150; renderProps(); });
   fillStations(shown);
-  if (nearOn() && list.length < 8) autoFillNear(list.length);
+  if (nearOn()) { const inArea = state.properties.filter((p) => p.available && nearOk(p)).length; if (inArea < 8) autoFillNear(inArea); }
   renderNearQuick(list.length);
   drawMap(list, openProp);
   $$("#prop-list [data-id]").forEach((b) => b.addEventListener("click", () => { if (selMode) toggleSel(b.dataset.id); else openProp(b.dataset.id); }));

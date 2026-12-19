@@ -642,7 +642,8 @@ async function pushNewPropsNow(items, site, from = "trang") {
       // 1.9.4 (16/12): căn vẫn còn đăng trên ATBB/ITANDI → làm mới "thấy lần cuối" (checked_at) để app không cho hết hạn oan; tối đa 1 lần/20 giờ
       const seenOld = !old.checked_at || Date.now() - Date.parse(old.checked_at) > 20 * 36e5;
       const geo = +meta.lat && +meta.lon ? { lat: +meta.lat, lon: +meta.lon } : null;
-      const patch = { ...(!(+old.ad_months > 0) || ad > +old.ad_months ? { ad_months: ad } : {}), // trùng ITANDI ↔ ATBB → giữ AD cao hơn ...(geo && old.lat == null ? geo : {}),
+      // trùng ITANDI ↔ ATBB → giữ AD cao hơn; căn cũ thiếu toạ độ → bù toạ độ
+      const patch = { ...(!(+old.ad_months > 0) || ad > +old.ad_months ? { ad_months: ad } : {}), ...(geo && old.lat == null ? geo : {}),
         // 1.9.7: căn ATBB cũ lưu link trang danh sách → thay bằng link riêng của phòng (để kiểm tra lại được)
         ...(atbbIds(prop.source_url).length && !atbbIds(old.source_url).length ? { source_url: prop.source_url, source_title: prop.source_title } : {}),
         ...(old.available && seenOld ? { checked_at: new Date().toISOString(), check_note: `Thấy lại trên ${site === "atbb" ? "ATBB" : "ITANDI"} ${ddmm()}` } : {}) };
@@ -1348,13 +1349,14 @@ async function runAtbbReplay(force = false) {
             let body; try { body = JSON.parse(b); } catch { continue; }
             for (let page = 1; page <= 10; page++) {
               body.PaginationMetaData = { ...(body.PaginationMetaData || {}), HasData: false, Count: 0, TotalItems: 0, TotalPage: 0, IsSearched: false, GroupingItems: 0, SpecifyPage: page, DisplayPerPage: 100, CurrentPage: page, DisplayFrom: (page - 1) * 100 + 1 };
-              const res = await fetch(window.__bdsAtbbUrl, { method: "POST", headers: window.__bdsAtbbHdr, body: JSON.stringify(body) }); // ATBB xác thực bằng header token (không cookie) — gửi cookie sẽ lỗi CORS
+              const res = await fetch(window.__bdsAtbbUrl, { method: "POST", headers: { ...window.__bdsAtbbHdr, "Content-Type": "application/json" }, body: JSON.stringify(body) }); // ATBB xác thực bằng header token (không cookie) — gửi cookie sẽ lỗi CORS
               if (res.status === 401 || res.status === 403) return { login: true, out };
               if (!res.ok) break;
               const text = await res.text(); out.push(text);
               let total = 0; try { total = JSON.parse(text)?.PaginationMetaData?.TotalItems || 0; } catch {}
               let got = 0; try { got = (JSON.parse(text)?.Data || []).length; } catch {}
               if (got < 100 || (total && page * 100 >= total)) break; // 1.9.17: tìm tự dựng trả TotalItems = 0 → dừng khi trang thiếu
+              await new Promise((ok) => setTimeout(ok, 700)); // 1.9.19: nghỉ giữa các trang, không dồn dập phiên ATBB
               await new Promise((ok) => setTimeout(ok, 800));
             }
           }
@@ -1453,13 +1455,14 @@ async function atbbRunBodies(bodies) {
             let body; try { body = JSON.parse(b); } catch { continue; }
             for (let page = 1; page <= 10; page++) {
               body.PaginationMetaData = { ...(body.PaginationMetaData || {}), HasData: false, Count: 0, TotalItems: 0, TotalPage: 0, IsSearched: false, GroupingItems: 0, SpecifyPage: page, DisplayPerPage: 100, CurrentPage: page, DisplayFrom: (page - 1) * 100 + 1 };
-              const res = await fetch(window.__bdsAtbbUrl, { method: "POST", headers: window.__bdsAtbbHdr, body: JSON.stringify(body) });
+              const res = await fetch(window.__bdsAtbbUrl, { method: "POST", headers: { ...window.__bdsAtbbHdr, "Content-Type": "application/json" }, body: JSON.stringify(body) });
               if (res.status === 401 || res.status === 403) return { login: true, out };
               if (!res.ok) { out.push("ERR " + res.status); break; }
               const text = await res.text(); out.push(text);
               let total = 0; try { total = JSON.parse(text)?.PaginationMetaData?.TotalItems || 0; } catch {}
               let got = 0; try { got = (JSON.parse(text)?.Data || []).length; } catch {}
               if (got < 100 || (total && page * 100 >= total)) break; // 1.9.17: tìm tự dựng trả TotalItems = 0 → dừng khi trang thiếu
+              await new Promise((ok) => setTimeout(ok, 700)); // 1.9.19: nghỉ giữa các trang, không dồn dập phiên ATBB
             }
           }
         } finally { window.__bdsSilent = Math.max(0, window.__bdsSilent - 1); }

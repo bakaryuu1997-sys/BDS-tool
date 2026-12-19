@@ -98,7 +98,9 @@ server.registerTool("overview", {
   inputSchema: {}, annotations: { readOnlyHint: true },
 }, async () => {
   const t = today();
-  const [clients, props, channels, logs] = await Promise.all([sel("clients"), sel("properties"), sel("channels"), sel("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] })]);
+  // 19/12: kho > 10k căn — trước đọc 500 dòng nên báo sai số căn còn trống. Giờ đếm chính xác; "cần xác nhận" chỉ xét căn đã xác nhận tay (căn đang chạy).
+  const countAvail = api({ op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1 }).then((r) => r.count);
+  const [clients, props, channels, logs, availCount] = await Promise.all([sel("clients"), sel("properties", { filters: [{ col: "available", op: "eq", value: true }, { col: "confirmed_at", op: "gte", value: "2000-01-01" }], limit: 1000 }), sel("channels"), sel("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] }), countAvail]);
   const active = clients.filter((c) => ACTIVE.includes(c.stage));
   const postedIds = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
   const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src ? (SRC_NAME[c.src] || c.src) : undefined });
@@ -111,8 +113,8 @@ server.registerTool("overview", {
     renewal_90d: clients.filter((c) => c.contract_end && daysUntil(c.contract_end) >= -7 && daysUntil(c.contract_end) <= 90).map((c) => ({ ...brief(c), contract_end: c.contract_end })),
     // 16/12: chỉ nhắc căn đang chạy (đã xác nhận tay / có ảnh / lên web); căn quét hàng loạt về kho không nhắc
     stale_properties: props.filter((p) => isStale(p) && isRunning(p)).slice(0, 30).map(propSummary),
-    available_properties: props.filter((p) => p.available && !isExpired(p)).length,
-    expired_properties: props.filter(isExpired).length,
+    available_properties: availCount,
+    confirmed_running_properties: props.filter((p) => !isExpired(p)).length,
     groups_posted_today: postedIds.size, daily_group_limit: DAILY_GROUP_LIMIT,
     next_groups: rankChannels(channels).filter((c) => !postedIds.has(c.id) && c.url).slice(0, 10).map((c) => ({ id: c.id, name: c.name, url: c.url, score: chScore(c) })),
   });
@@ -602,7 +604,9 @@ server.registerTool("update_fb_lead", {
 function parseBudgetYen(b) {
   if (b == null || b === "") return null;
   if (typeof b === "number") return b > 0 && b < 1000 ? Math.round(b * 10000) : Math.round(b);
-  const s = String(b).replace(/,/g, "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  // 19/12: "5,5 man" = 5,5 man (phẩy thập phân), "53,550円" = 53.550 yên (phân cách nghìn) — trước đây bỏ hết dấu phẩy → 55 man
+  const s = String(b).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/(\d{1,3})[.,](\d{3})(?=\s*(?:円|yen|¥|$))/gi, "$1$2").replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2").replace(/,/g, "");
   const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
   if (!nums.length) return null;
   const v = Math.max(...nums);

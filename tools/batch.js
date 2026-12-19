@@ -8,7 +8,9 @@ let cur = null; // { clientId, batch, res }
 
 const budgetYen = (b) => {
   if (b == null || b === "") return null;
-  const s = String(b).replace(/,/g, "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  // 19/12: "5,5 man" = 5,5 man (phẩy thập phân), "53,550円" = 53.550 yên (phân cách nghìn) — trước đây bỏ hết dấu phẩy → 55 man
+  const s = String(b).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/(\d{1,3})[.,](\d{3})(?=\s*(?:円|yen|¥|$))/gi, "$1$2").replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2").replace(/,/g, "");
   const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number); if (!nums.length) return null;
   const v = Math.max(...nums); return /man|万|vạn|van/i.test(s) || v < 1000 ? Math.round(v * 10000) : Math.round(v);
 };
