@@ -92,7 +92,7 @@ async function main() {
 
   const L = T[data.lang] || T.vi;
   document.documentElement.lang = data.lang || "vi";
-  document.title = `${data.title || ""} · Nguyễn Thành Long`;
+  document.title = `${data.title || ""} · ST Housing`;
   $("#title").textContent = data.title || "";
   $("#msg").textContent = data.message || "";
   $("#t-role").textContent = L.role; $("#t-ask").textContent = L.ask; $("#t-call").textContent = L.call; $("#t-note").textContent = L.note;
