@@ -1492,7 +1492,17 @@ async function atbbRunBodies(bodies) {
    a) Quét nền 30 phút/lần (8:00–21:00): 20 quận/lượt, mỗi quận trang 1 (100 căn mới cập nhật nhất) → vòng hết Kanto ~6 giờ.
    b) Tìm quanh 1 điểm (app tự gọi khi kho ít căn, hoặc AI qua ext_jobs): các quận quanh điểm, tối đa 5 trang/quận. */
 const ATBB_PREFS = { 11: "埼玉県", 12: "千葉県", 13: "東京都", 14: "神奈川県" };
-async function atbbTab() { const t = await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" }); return t[0] || null; }
+async function atbbTab() {
+  const t = (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" })).sort((a, b) => (a.discarded ? 1 : 0) - (b.discarded ? 1 : 0) || (b.lastAccessed || 0) - (a.lastAccessed || 0));
+  const tab = t[0] || null;
+  // 20/12: trình duyệt cho tab nền "ngủ" (discard) → mất phiên trong trang, quét lỗi "Frame was removed". Giữ tab ATBB luôn thức.
+  if (tab && tab.autoDiscardable !== false) chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => {});
+  if (tab?.discarded) { // tab đã ngủ → đánh thức (tải lại, giữ phiên của tab) rồi đợi trang gọi API để tiện ích lấy phiên
+    await chrome.tabs.reload(tab.id).catch(() => {}); await new Promise((ok) => setTimeout(ok, 9000));
+    const [again] = await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" }); return again && !again.discarded ? again : null;
+  }
+  return tab;
+}
 async function atbbCities(tab) {
   const s = await chrome.storage.local.get("atbbCityList");
   if (s.atbbCityList?.at && Date.now() - s.atbbCityList.at < 7 * 864e5 && s.atbbCityList.list?.length) return s.atbbCityList.list;
@@ -1562,7 +1572,7 @@ async function atbbAreaRun(cities, maxPages) {
   return { ok: !res.login, login: !!res.login, pages: (res.out || []).length, added, hidden, dup, seen, error: res.err };
 }
 async function atbbSweep(force = false) {
-  const s = await chrome.storage.local.get(["key", "atbbAreaCursor", "lastAtbbArea", "atbbAreaRunning"]);
+  const s = await chrome.storage.local.get(["key", "atbbAreaCursor", "lastAtbbArea", "atbbAreaRunning", "atbbDeepDone"]);
   if (!s.key) return { ok: true, skipped: true };
   if (!force && (jstHour() < 8 || jstHour() >= 21 || Date.now() - (s.lastAtbbArea || 0) < 28 * 60e3)) return { ok: true, skipped: true };
   if (s.atbbAreaRunning && Date.now() - s.atbbAreaRunning < 15 * 60e3) return { ok: true, skipped: true };
@@ -1570,9 +1580,13 @@ async function atbbSweep(force = false) {
   await chrome.storage.local.set({ atbbAreaRunning: Date.now() });
   try {
     const all = (await atbbCities(tab)).filter((c) => c.cnt > 0).sort((a, b) => b.cnt - a.cnt);
-    const cur = (s.atbbAreaCursor || 0) % all.length, batch = all.slice(cur, cur + 20);
-    const r = await atbbAreaRun(batch, 1);
+    // 20/12: vòng đầu quét SÂU (5 trang = 500 căn/quận, 8 quận/lượt) để có đủ căn cũ; các vòng sau chỉ trang 1 (căn mới), 20 quận/lượt
+    const deep = !s.atbbDeepDone, size = deep ? 8 : 20;
+    const cur = (s.atbbAreaCursor || 0) % all.length, batch = all.slice(cur, cur + size);
+    const r = await atbbAreaRun(batch, deep ? 5 : 1);
+    if (r.error || (!r.pages && !r.login)) throw new Error(r.error || "ATBB không trả kết quả");
     const next = cur + batch.length >= all.length ? 0 : cur + batch.length;
+    if (deep && next === 0) await chrome.storage.local.set({ atbbDeepDone: Date.now() });
     const msg = `ATBB tự tìm ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: ${batch.map((c) => c.name).slice(0, 3).join("、")}… (${cur + batch.length}/${all.length} quận) → +${r.added} căn mới, trùng ${r.dup}, ẩn ${r.hidden} 申込`;
     await chrome.storage.local.set({ atbbAreaCursor: next, lastAtbbArea: Date.now(), atbbStatus: msg });
     atbbLog({ ok: true, sweep: true, ...r, cur, total: all.length });

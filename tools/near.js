@@ -9,7 +9,48 @@ export { kmBetween, travelMin, parseNear, geocodeText };
 
 export const NEAR = { lat: null, lon: null, label: "", km: 3, maxMin: 0, budgetMan: null, people: null, query: "" };
 // 19/12: thời gian đi (ước tính) từ căn tới điểm khách — dùng cho lọc "≤ N phút" và xếp hạng
-export const travelOf = (p) => { const d = distKm(p); return isFinite(d) ? travelMin(d, p) : null; };
+// 20/12: giờ đi thật (Google Maps, tàu/xe buýt, sáng ngày thường 8:30) — có thì dùng thay ước tính
+const REAL = new Map(); // `${lat},${lon}|${id}` → phút
+const realKey = (p) => `${(+NEAR.lat).toFixed(4)},${(+NEAR.lon).toFixed(4)}|${p.id}`;
+try { const o = JSON.parse(localStorage.getItem("bds-real-min") || "{}"); for (const [k, v] of Object.entries(o)) REAL.set(k, v); } catch {}
+export const realMinOf = (p) => (nearOn() ? REAL.get(realKey(p)) : undefined);
+export const travelOf = (p) => { const r = realMinOf(p); if (r != null) return { mode: "google", min: r }; const d = distKm(p); return isFinite(d) ? travelMin(d, p) : null; };
+const GKEY = "bds-gmaps-key";
+export const gmapsKey = () => { try { return localStorage.getItem(GKEY) || ""; } catch { return ""; } };
+let gmapsP = null;
+function loadGmaps() {
+  if (window.google?.maps?.DistanceMatrixService) return Promise.resolve();
+  if (gmapsP) return gmapsP;
+  gmapsP = new Promise((ok, no) => {
+    const s = document.createElement("script");
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(gmapsKey())}&language=ja&region=JP&loading=async&callback=__bdsGmapsReady`;
+    window.__bdsGmapsReady = ok; s.onerror = () => { gmapsP = null; no(new Error("Không tải được Google Maps (khoá sai hoặc chưa bật Maps JavaScript API)")); };
+    document.head.append(s);
+  });
+  return gmapsP;
+}
+function nextWeekday830() { const d = new Date(); d.setDate(d.getDate() + 1); while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() + 1); d.setHours(8, 30, 0, 0); return d; }
+// Tính giờ đi tàu thật từ từng căn → điểm khách (tối đa 50 căn đứng đầu danh sách, 25 căn / lượt hỏi)
+export async function realTimes(list, onProgress) {
+  if (!gmapsKey()) throw new Error("Chưa có khoá Google Maps");
+  await loadGmaps();
+  const svc = new google.maps.DistanceMatrixService();
+  const todo = list.filter((p) => hasGeo(p) && realMinOf(p) == null).slice(0, 50);
+  let done = 0;
+  for (let i = 0; i < todo.length; i += 25) {
+    const part = todo.slice(i, i + 25);
+    const res = await svc.getDistanceMatrix({ origins: part.map((p) => ({ lat: +p.lat, lng: +p.lon })), destinations: [{ lat: +NEAR.lat, lng: +NEAR.lon }],
+      travelMode: google.maps.TravelMode.TRANSIT, transitOptions: { departureTime: nextWeekday830() } });
+    part.forEach((p, j) => {
+      const el = res.rows?.[j]?.elements?.[0];
+      if (el?.status === "OK") { REAL.set(realKey(p), Math.round(el.duration.value / 60)); done++; }
+      else if (el?.status === "ZERO_RESULTS" && distKm(p) < 1.5) { REAL.set(realKey(p), Math.round((distKm(p) * 1.25 * 1000) / 80)); done++; } // gần quá → đi bộ
+    });
+    onProgress?.(Math.min(i + 25, todo.length), todo.length);
+  }
+  try { localStorage.setItem("bds-real-min", JSON.stringify(Object.fromEntries([...REAL].slice(-3000)))); } catch {}
+  return { done, asked: todo.length };
+}
 // bán kính tối thiểu cần đọc để không sót căn đi tàu ≤ N phút (tàu ~36 km/h, trừ đi bộ + chờ)
 export const kmForMin = (m) => Math.min(25, Math.max(2, ((m - 8) * 0.6) / 1.25));
 export const nearOn = () => NEAR.lat != null;
@@ -73,13 +114,13 @@ const $$near = (s) => [...document.querySelectorAll(`#near-mapwrap ${s}`)];
 function sideHtml(list) {
   const geo = list.filter(hasGeo), rows = geo.slice(0, 120);
   return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${geo.length > rows.length ? ` · danh sách hiện ${rows.length} căn hợp nhất` : ""}</p>` + rows.map((p, i) => {
-    const d = distKm(p), t = travelMin(d, p);
+    const d = distKm(p), t = travelOf(p) || travelMin(d, p);
     return `<button type="button" class="near-item${p.id === selId ? " on" : ""}" data-near-pick="${p.id}">
       <span class="near-i-n${picked.has(p.id) ? " pk" : ""}">${picked.has(p.id) ? "✓" : i + 1}</span>
       <span class="near-i-b"><b>${esc(p.title || "")}</b>
       <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}</span>
       ${p.station ? `<span class="near-i-st">🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : " (bus / chưa rõ)"}</span>` : ""}
-      <span class="near-i-d">📍 ${kmTxt(d)} tới điểm khách · ${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút</span></span></button>`;
+      <span class="near-i-d">📍 ${kmTxt(d)} tới điểm khách · ${t.mode === "google" ? `🚆 <b>${t.min} phút</b> (Google, tàu sáng ngày thường)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút (ước tính)`}</span></span></button>`;
   }).join("");
 }
 
@@ -237,6 +278,9 @@ export function initNear({ onChange, onParsed, onPropose, getClients }) {
       <span class="muted">Kho app chưa đủ quanh đây?</span>
       <button type="button" class="btn btn-ghost sm" data-near-leo title="Lấy ngay mọi phòng Leo ◎/○ ở các quận quanh điểm này từ trang đại lý Leo (cần đăng nhập trang Leo)">🏠 Lấy nhà Leo quanh đây</button>
       <button type="button" class="btn btn-ghost sm" data-near-itandi title="Tìm thẳng trên ITANDI quanh điểm này (căn chưa có trong app)">🔎 Tìm thêm trên ITANDI</button>
+      <button type="button" class="btn btn-ghost sm" data-near-atbb title="Tìm thẳng trên ATBB các quận quanh điểm này (cần tab ATBB đang mở + đăng nhập). Căn trùng với ITANDI tự gộp.">🏢 Tìm thêm trên ATBB</button>
+      <button type="button" class="btn btn-ghost sm" data-near-gmaps title="Giờ đi tàu thật từ từng căn tới điểm khách (Google Maps, sáng ngày thường 8:30) cho 50 căn đầu danh sách">🚆 Giờ tàu thật (Google)</button>
+      <button type="button" class="link-btn" data-near-gkey title="Dán khoá Google Maps API (lưu trên máy này)">🔑 Khoá Google</button>
     </div>
     <div class="chips near-saved" id="near-saved"></div>
     <p class="muted near-status" id="near-status">Dán xong là tự tìm. Bấm vào căn trên bản đồ để xem đường đi từ địa điểm khách.</p>

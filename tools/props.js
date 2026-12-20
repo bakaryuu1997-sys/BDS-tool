@@ -4,7 +4,7 @@ import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, 
 import { leoCampaign } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
-import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin } from "./near.js";
+import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey } from "./near.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 export { stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, isExpired, seenDays };
 const KIND = { rent: "Thuê", leo: "Nhà Leo (có đồ)", buy: "Bán", stay: "Homestay" };
@@ -329,11 +329,12 @@ const NQ = [
   ["src", "📦 Nguồn", [["itandi", "ITANDI"], ["atbb", "ATBB"], ["leo", "Leo"]]],
   ["feat", "🎁 Ưu đãi", [["cdbl", "ダブル割"], ["cfree1", "Miễn ≥ 1 tháng"], ["cfree2", "Miễn ≥ 2 tháng"], ["crei0", "礼金 0"]]],
   ["walk", "🚶 Ga", [["10", "≤ 10 phút"]]],
+  ["min", "🚆 Đi tới điểm khách", [["15", "≤ 15 phút"], ["20", "≤ 20"], ["30", "≤ 30"], ["45", "≤ 45"], ["60", "≤ 60"]]],
   ["fresh", "🆕 Căn mới", [["1", "24 giờ"], ["3", "3 ngày"], ["7", "7 ngày"]]],
 ];
 function renderNearQuick(n) {
   const box = $("#near-quick"); if (!box || !nearOn()) return;
-  const on = (k, v) => (k === "feat" ? PF2.feats.has(v) : k === "kind" ? propKind === v : PF2[k] === v);
+  const on = (k, v) => (k === "feat" ? PF2.feats.has(v) : k === "kind" ? propKind === v : k === "min" ? String(NEAR.maxMin || "") === v : PF2[k] === v);
   box.innerHTML = NQ.map(([k, label, opts]) => `<span class="nq-g"><span class="nq-l">${label}</span>${opts.map(([v, t]) => `<button type="button" data-nq="${k}" data-v="${v}" aria-pressed="${on(k, v)}">${esc(t)}</button>`).join("")}</span>`).join("")
     + `<span class="near-n"><b>${n}</b> căn hợp${PF2.price || PF2.lay || PF2.size || PF2.walk || PF2.fresh || PF2.src || PF2.feats.size || propKind ? ` · <button type="button" class="link-btn" data-nq="reset" data-v="">Bỏ lọc</button>` : ""}</span>`;
 }
@@ -342,6 +343,7 @@ function nearQuick(k, v) {
   if (k === "reset") { Object.assign(PF2, { price: "", lay: "", walk: "", size: "", fresh: "", src: "" }); PF2.feats.clear(); propKind = ""; $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === ""))); }
   else if (["price", "lay", "walk", "size", "fresh", "src"].includes(k)) { PF2[k] = PF2[k] === v ? "" : v; if (k === "fresh" && PF2.fresh && !NEAR_SORTS.includes(PF2.sort)) PF2.sort = "added"; }
   else if (k === "feat") PF2.feats.has(v) ? PF2.feats.delete(v) : PF2.feats.add(v);
+  else if (k === "min") { NEAR.maxMin = String(NEAR.maxMin || "") === v ? 0 : +v; const sel = $("#near-min"); if (sel) sel.value = String(NEAR.maxMin || 0); }
   else if (k === "kind") { propKind = propKind === v ? "" : v; $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === propKind))); }
   renderProps();
 }
@@ -1202,6 +1204,36 @@ export function findForClient(c) {
 }
 
 /* 18/12: lấy ngay mọi phòng Leo ◎/○ ở các quận quanh điểm khách từ trang đại lý Leo (tiện ích, phiên đăng nhập của Long) */
+// 20/12: tìm nhanh ATBB các quận quanh điểm (tiện ích chạy trong tab ATBB đang mở — đúng phiên Long, không đá phiên)
+async function atbbNearNow(btn) {
+  if (!nearOn()) return;
+  btn.disabled = true; const old = btn.textContent; btn.textContent = "⏳ Đang tìm ATBB quanh đây (1–3 phút)…";
+  try {
+    const r = await ext({ type: "atbb-near", q: { lat: NEAR.lat, lon: NEAR.lon, km: Math.min(NEAR.km || 2, 4) } }, 300000);
+    toast(`ATBB (${(r.cities || []).join("、") || "—"}): +${r.added || 0} căn mới${r.dup ? `, ${r.dup} căn đã có / trùng ITANDI` : ""}${r.hidden ? `, ẩn ${r.hidden} căn 申込` : ""}.`);
+    if (r.added || r.hidden) await loadProps();
+  } catch (err) { toast("Không tìm được ATBB: " + (err.message || err) + " — mở tab ATBB賃貸 và đăng nhập."); }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
+function askGmapsKey() {
+  const cur = gmapsKey();
+  const k = prompt("Dán khoá Google Maps API (bật Maps JavaScript API + Distance Matrix API, giới hạn khoá cho trang app.baryuu.com/*). Khoá chỉ lưu trên máy này. Để trống = xoá khoá.", cur);
+  if (k === null) return;
+  try { k.trim() ? localStorage.setItem("bds-gmaps-key", k.trim()) : localStorage.removeItem("bds-gmaps-key"); } catch {}
+  toast(k.trim() ? "Đã lưu khoá Google Maps. Bấm 🚆 Giờ tàu thật để tính." : "Đã xoá khoá Google Maps.");
+}
+async function realTimesNow(btn) {
+  if (!nearOn()) return;
+  if (!gmapsKey()) { askGmapsKey(); if (!gmapsKey()) return; }
+  btn.disabled = true; const old = btn.textContent;
+  try {
+    const list = [...$$("#near-side [data-near-pick]")].map((b) => state.properties.find((p) => p.id === b.dataset.nearPick)).filter(Boolean);
+    const r = await realTimes(list.length ? list : state.properties.filter((p) => p.available && hasGeo(p) && distKm(p) <= NEAR.km), (i, n) => { btn.textContent = `⏳ Google ${i}/${n}…`; });
+    toast(`Đã tính giờ tàu thật cho ${r.done}/${r.asked} căn (Google Maps). Lọc "🚆 Đi tới điểm khách" giờ dùng số thật.`);
+    renderProps();
+  } catch (err) { toast("Không tính được: " + (err.message || err)); }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
 async function leoNearNow(btn) {
   if (!nearOn()) return;
   btn.disabled = true; const old = btn.textContent; btn.textContent = "⏳ Đang lấy nhà Leo quanh đây (30–90 giây)…";
@@ -1236,6 +1268,9 @@ export function initProps() {
     const b = e.target.closest("[data-nq]"); if (b) nearQuick(b.dataset.nq, b.dataset.v);
     const lb = e.target.closest("[data-near-leo]"); if (lb) leoNearNow(lb);
     if (e.target.closest("[data-near-itandi]")) liveSearchAt({ lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label, km: NEAR.km });
+    const ab = e.target.closest("[data-near-atbb]"); if (ab) atbbNearNow(ab);
+    const gb = e.target.closest("[data-near-gmaps]"); if (gb) realTimesNow(gb);
+    if (e.target.closest("[data-near-gkey]")) askGmapsKey();
   });
   initNear({
     getClients: () => [...state.clients].filter((c) => !["lost", "done"].includes(c.stage)).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))),
