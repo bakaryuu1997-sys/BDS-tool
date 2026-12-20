@@ -195,7 +195,7 @@ export async function drawMap(list, onOpen) {
     const p = it.prop, m = it.meta, mo = (+p.rent || 0) + (+p.kanri || 0);
     L.marker([+m.lat, +m.lon], { icon: L.divIcon({ className: "near-pin it", html: `<span>${mo ? manTxt(mo) : "?"}</span>`, iconSize: null }), mo })
       .bindPopup(`<b>${esc(p.title || "")}</b><br>${mo ? manTxt(mo) + " man/tháng" : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}<br><span class="muted">ITANDI · chưa có trong app</span><br><a href="${esc(p.source_url)}" target="_blank" rel="noopener">Mở trên ITANDI ↗</a>`)
-      .addTo(group);
+      .addTo(layer); // 20/12: ghim tím ITANDI (chưa có trong app) để riêng, không cộng vào vòng gộp — số trên bản đồ khớp danh sách
   }
   pins.group = group;
   if (selId && list.some((p) => p.id === selId)) pick(selId, false, true);
@@ -296,6 +296,7 @@ export function initNear({ onChange, onParsed, onPropose, getClients }) {
   let timer = null, seq = 0;
   runRef = (text, opt = {}) => { q.value = text; if (opt.mapMode && !mapMode) $("#near-mode").click(); box.scrollIntoView({ behavior: "smooth", block: "start" }); run(); };
   const run = async () => {
+    extraPins = []; // 20/12: điểm mới → bỏ ghim tím của lần tìm ITANDI trước
     const text = q.value.trim(); if (!text) return;
     const my = ++seq; st.textContent = "Đang tìm địa điểm…";
     try {

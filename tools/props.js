@@ -122,6 +122,25 @@ async function autoFillNear(n) {
   } catch (e) { note(`✕ Không tự tìm ITANDI được: ${esc(e.message || String(e))}. Mở ITANDI BB đăng nhập rồi bấm 🔎 Tìm thêm trên ITANDI.`); autoTried.delete(key); }
   finally { autoBusy = false; }
 }
+// 20/12: căn đang hiện quanh điểm khách → hỏi ITANDI trạng thái thật ngay (≤ 60 căn đầu, căn chưa kiểm tra trong 6 giờ). Căn 申込 tự ẩn.
+const liveChecked = new Set(); let liveBusy = false;
+async function liveCheckShown(list) {
+  if (liveBusy) return;
+  const rows = list.filter((p) => /itandibb\.com\/rent_rooms\/\d+/.test(p.source_url || "") && !liveChecked.has(p.id)
+    && (!p.checked_at || Date.now() - Date.parse(p.checked_at) > 6 * 36e5 || !/còn 募集中/.test(p.check_note || ""))).slice(0, 60);
+  if (!rows.length) return;
+  rows.forEach((p) => liveChecked.add(p.id)); liveBusy = true;
+  try {
+    const r = await ext({ type: "itandi-check", rows: rows.map((p) => ({ id: p.id, rid: (p.source_url.match(/rent_rooms\/(\d+)/) || [])[1] })) }, 180000);
+    if (r.hidden) {
+      const now = new Date().toISOString();
+      // ẩn ngay trên màn hình, không đợi tải lại kho
+      state.properties.forEach((p) => { if (rows.some((x) => x.id === p.id)) p.checked_at = now; });
+      await loadProps();
+      toast(`Đã kiểm tra ITANDI ${r.checked} căn đang hiện: ẩn ${r.hidden} căn đã 申込 / ngừng đăng.`);
+    }
+  } catch {} finally { liveBusy = false; }
+}
 export async function loadProps() {
   // 13/12: Supabase trả tối đa 1.000 dòng/lần → tải từng trang.
   // 18/12: kho > 7.000 căn. Đọc theo mã căn (khoá chính, có chỉ mục) chia 4 nhóm chạy song song, mỗi nhóm đọc nối tiếp
@@ -396,6 +415,7 @@ function renderProps() {
   $("#prop-more")?.addEventListener("click", () => { propShow += 150; renderProps(); });
   fillStations(shown);
   if (nearOn()) { const inArea = state.properties.filter((p) => p.available && nearOk(p)).length; if (inArea < 8) autoFillNear(inArea); }
+  if (nearOn()) liveCheckShown(list);
   renderNearQuick(list.length);
   drawMap(list, openProp);
   $$("#prop-list [data-id]").forEach((b) => b.addEventListener("click", () => { if (selMode) toggleSel(b.dataset.id); else openProp(b.dataset.id); }));
