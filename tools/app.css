@@ -896,3 +896,22 @@ body.near-full-on { overflow: hidden; }
 .near-menu > summary::-webkit-details-marker { display: none; }
 .near-menu[open] .near-menu-b { position: absolute; z-index: 950; top: calc(100% + 4px); left: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; min-width: 240px; background: var(--c-card, #1f1f1f); border: 1px solid var(--c-line, #444); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
 .near-menu-b .btn, .near-menu-b .link-btn { text-align: left; }
+
+/* 20/12 v2: toàn màn hình kiểu Google Maps */
+.near-box.near-full { padding: 0; overflow: hidden; display: block; }
+.near-full .near-mapwrap { position: absolute; inset: 0; margin: 0; display: block; }
+.near-full .near-grid { position: absolute; inset: 0; display: block; }
+.near-full .near-mapcol { position: absolute; inset: 0; height: auto; }
+.near-box.near-full.map-mode .near-map, .near-full .near-map { position: absolute; inset: 0; height: 100% !important; margin: 0; border-radius: 0; border: 0; }
+.near-full .near-fbar { position: absolute; z-index: 1001; top: 10px; left: 56px; right: 12px; margin: 0; pointer-events: none; }
+.near-full .near-fbar > * { pointer-events: auto; box-shadow: 0 2px 8px rgba(0,0,0,.35); background: var(--c-card, #1f1f1f); }
+.near-full .near-fbar-n { margin-left: auto; padding: 4px 10px; border-radius: 999px; }
+.near-full .near-fpanel { position: absolute; z-index: 1002; top: 54px; left: 10px; width: min(820px, calc(100vw - 20px)); max-height: calc(100vh - 70px); overflow: auto; padding: 12px; background: var(--c-card, #1f1f1f); border: 1px solid var(--c-line, #444); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.near-full.hide-filters .near-fpanel { display: none; }
+.near-full .near-fpanel > * { display: revert; }
+.near-box.near-full.hide-filters .near-fpanel .near-row, .near-box.near-full.hide-filters .near-fpanel .near-actions { display: none !important; }
+.near-box.near-full.map-mode .near-side, .near-full .near-side { position: absolute; z-index: 1000; top: 54px; right: 10px; bottom: 10px; width: min(360px, 88vw); max-height: none; height: auto; display: flex; flex-direction: column; gap: 6px; overflow: auto; padding: 8px; background: var(--c-card, #1f1f1f); border: 1px solid var(--c-line, #444); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.near-full.hide-side .near-side { display: none !important; }
+.near-full .near-basket { position: absolute; z-index: 1003; left: 10px; bottom: 10px; max-width: calc(100vw - 400px); background: var(--c-card, #1f1f1f); padding: 8px 10px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+.near-full .near-detail { z-index: 1003; }
+.near-full .near-row { display: grid; }

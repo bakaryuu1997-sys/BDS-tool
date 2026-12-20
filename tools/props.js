@@ -142,6 +142,8 @@ async function liveCheckShown(list) {
   } catch {} finally { liveBusy = false; }
 }
 let loadAll = false, heavySeq = 0;
+let urlMemo = { arr: null, set: new Set() };
+const appUrls = () => { if (urlMemo.arr !== state.properties) urlMemo = { arr: state.properties, set: new Set(state.properties.map((x) => x.source_url)) }; return urlMemo.set; };
 // ─── 20/12: 📉 lịch sử giá (bảng price_history, trigger ghi mỗi lần tiền nhà / phí đổi) ───
 const priceDrop = new Map();
 async function loadPriceDrops() {
@@ -1428,6 +1430,10 @@ export function initProps() {
     onPropose: (clientId, ids, origin) => openProposal(clientId, ids, origin),
     onNewClient: (name, origin) => quickClient(name, origin),
     onCompare: (ids) => openCompare(ids),
+    // ghim tím (ITANDI chưa có trong app): áp cùng bộ lọc giá / sơ đồ / ㎡ / ga; căn đã có trong app thì không vẽ trùng
+    extraOk: (p, m) => (!PF2.price || (+p.rent || 0) + (+p.kanri || 0) <= +PF2.price * 10000) && (!PF2.lay || layOf(p) === PF2.lay)
+      && (!PF2.size || (+p.size_m2 || 0) >= +PF2.size) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))
+      && !appUrls().has(p.source_url) && inArea({ lat: m?.lat, lon: m?.lon }),
     onParsed: (r) => { // ngân sách / số người đọc được từ tin nhắn khách → đặt sẵn bộ lọc (Long chỉnh lại được)
       if (r.budgetMan) PF2.price = (() => { const v = Math.max(5, Math.ceil(r.budgetMan)); return String([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 20, 25].find((x) => x >= v) || 25); })();
       if (r.people >= 3) PF2.lay = "2";

@@ -246,7 +246,7 @@ export async function drawMap(list, onOpen) {
       .on("click", () => pick(p.id, false)).addTo(group);
     pins.set(p.id, m);
   }
-  for (const it of extraPins) { // căn ITANDI chưa có trong app (từ ô tìm thẳng ITANDI)
+  for (const it of extraPins.filter((it) => !hooks.extraOk || hooks.extraOk(it.prop, it.meta))) { // căn ITANDI chưa có trong app (từ ô tìm thẳng ITANDI) — 20/12: cũng theo bộ lọc giá / sơ đồ / ㎡
     const p = it.prop, m = it.meta, mo = (+p.rent || 0) + (+p.kanri || 0);
     L.marker([+m.lat, +m.lon], { icon: L.divIcon({ className: "near-pin it", html: `<span>${mo ? manTxt(mo) : "?"}</span>`, iconSize: null }), mo })
       .bindPopup(`<b>${esc(p.title || "")}</b><br>${mo ? manTxt(mo) + " man/tháng" : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}<br><span class="muted">ITANDI · chưa có trong app</span><br><a href="${esc(p.source_url)}" target="_blank" rel="noopener">Mở trên ITANDI ↗</a>`)
@@ -347,8 +347,8 @@ async function lineStations(name) {
   const st = ((await hrJson("method=getStations&line=" + encodeURIComponent(name))).station || []).map((s) => ({ name: s.name, lat: +s.y, lon: +s.x }));
   if (st.length) lsSet(k, st); return st;
 }
-export function initNear({ onChange, onParsed, onPropose, getClients, onCompare }) {
-  hooks = { onPropose, getClients, onChange, onCompare };
+export function initNear({ onChange, onParsed, onPropose, getClients, onCompare, extraOk }) {
+  hooks = { onPropose, getClients, onChange, onCompare, extraOk };
   const box = $("#near-box"); if (!box) return;
   box.classList.add("map-mode");
   box.innerHTML = `<div class="near-row">
@@ -447,16 +447,36 @@ export function initNear({ onChange, onParsed, onPropose, getClients, onCompare 
   $("#near-km").addEventListener("change", (e) => { NEAR.km = +e.target.value; if (nearOn()) onChange(); });
   $("#near-min").addEventListener("change", (e) => { NEAR.maxMin = +e.target.value; if (nearOn()) onChange(); });
   // ⛶ toàn màn hình + ẩn/hiện bộ lọc + danh sách
-  const setFull = (on) => {
+  // 20/12 (v2): TOÀN MÀN HÌNH KIỂU GOOGLE MAPS — bản đồ phủ kín; bộ lọc thành bảng nổi (bấm ⚙ mở / đóng), danh sách thành ngăn kéo bên phải (☰)
+  const FILTER_IDS = ["saved-search-box", "near-status", "near-actions", "near-line", "near-quick"];
+  const moved = [];
+  const keepView = (fn) => { const c = map?.getCenter(), z = map?.getZoom(); fn(); setTimeout(() => { if (!map) return; map.invalidateSize(); if (c) map.setView(c, z, { animate: false }); }, 150); };
+  const setFull = (on) => keepView(() => {
+    const wrap = $("#near-mapwrap");
+    if (on) {
+      let panel = $("#near-fpanel");
+      if (!panel) { panel = document.createElement("div"); panel.id = "near-fpanel"; panel.className = "near-fpanel"; }
+      wrap.prepend(panel);
+      const row = box.querySelector(".near-row");
+      for (const el of [row, ...FILTER_IDS.map((id) => $("#" + id))]) {
+        if (!el) continue;
+        const mark = document.createComment("near-slot"); el.before(mark); moved.push([el, mark]); panel.append(el);
+      }
+      box.classList.add("hide-filters"); $("#near-tog-f").setAttribute("aria-pressed", "false");
+      if (innerWidth < 900) { box.classList.add("hide-side"); $("#near-tog-s").setAttribute("aria-pressed", "false"); }
+    } else {
+      for (const [el, mark] of moved.splice(0)) { mark.replaceWith(el); }
+      $("#near-fpanel")?.remove();
+      box.classList.remove("hide-filters", "hide-side"); $("#near-tog-f").setAttribute("aria-pressed", "true"); $("#near-tog-s").setAttribute("aria-pressed", "true");
+    }
     box.classList.toggle("near-full", on); document.body.classList.toggle("near-full-on", on);
-    $("#near-full").setAttribute("aria-pressed", String(on)); $("#near-full").textContent = on ? "⤡ Thoát toàn màn hình" : "⛶ Toàn màn hình";
+    $("#near-full").setAttribute("aria-pressed", String(on)); $("#near-full").textContent = on ? "⤡ Thoát" : "⛶ Toàn màn hình";
     if (on && !mapMode) $("#near-mode").click();
-    setTimeout(() => map?.invalidateSize(), 120);
-  };
+  });
   $("#near-full").addEventListener("click", () => setFull(!box.classList.contains("near-full")));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && box.classList.contains("near-full") && !document.querySelector("dialog[open]")) setFull(false); });
-  $("#near-tog-f").addEventListener("click", (e) => { const hide = !box.classList.contains("hide-filters"); box.classList.toggle("hide-filters", hide); e.currentTarget.setAttribute("aria-pressed", String(!hide)); setTimeout(() => map?.invalidateSize(), 120); });
-  $("#near-tog-s").addEventListener("click", (e) => { const hide = !box.classList.contains("hide-side"); box.classList.toggle("hide-side", hide); e.currentTarget.setAttribute("aria-pressed", String(!hide)); setTimeout(() => map?.invalidateSize(), 120); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && box.classList.contains("near-full") && !document.querySelector("dialog[open]")) { if (!box.classList.contains("hide-filters")) $("#near-tog-f").click(); else setFull(false); } });
+  $("#near-tog-f").addEventListener("click", (e) => { const hide = !box.classList.contains("hide-filters"); box.classList.toggle("hide-filters", hide); e.currentTarget.setAttribute("aria-pressed", String(!hide)); if (!box.classList.contains("near-full")) keepView(() => {}); });
+  $("#near-tog-s").addEventListener("click", (e) => { const hide = !box.classList.contains("hide-side"); keepView(() => box.classList.toggle("hide-side", hide)); e.currentTarget.setAttribute("aria-pressed", String(!hide)); });
   // 🚃 tìm theo tuyến
   const nl = { line: $("#nl-line"), from: $("#nl-from"), to: $("#nl-to"), r: $("#nl-r"), dest: $("#nl-dest"), min: $("#nl-min") };
   $("#near-line").addEventListener("toggle", async () => { if (!$("#nl-lines").children.length) { try { $("#nl-lines").innerHTML = (await kantoLines()).map((l) => `<option value="${esc(l)}">`).join(""); } catch {} } });
