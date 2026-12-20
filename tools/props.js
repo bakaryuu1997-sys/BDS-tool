@@ -273,6 +273,7 @@ const addedDays = (p) => (p.created_at ? (Date.now() - Date.parse(p.created_at))
 const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], post: ["Đăng được hôm nay", canPost], noad: ["⛔ Cấm đăng", (p) => !p.ad_allowed], zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["🌏 外国籍可", (p) => fgOf(p) === "可"],
   fgsd: ["🌏 可 + 相談", (p) => fgOf(p) === "可" || fgOf(p) === "相談"], fgnone: ["🌏 Không ghi", (p) => !fgOf(p)],
   flat1: ["🏢 1 tầng (bỏ メゾネット / ロフト)", (p) => !p.multi_floor],
+  pet: ["🐈 Nuôi thú cưng (ペット可/相談)", (p) => p.pet_ok === true],
   adok: ["広告転載可", (p) => p.ad_allowed], ad1: ["AD ≥ 1 tháng", (p) => +p.ad_months >= 1],
   // 18/12: ưu đãi Leo (キャンペーン trên trang Leo)
   cdbl: ["🎁 ダブル割", (p) => leoCampaign(p).double], cfree1: ["🎁 Miễn ≥ 1 tháng nhà", (p) => leoCampaign(p).freeMonths >= 1],
@@ -341,7 +342,7 @@ const NQ = [
   ["price", "💴 Giá", [["6", "≤ 6 man"], ["8", "≤ 8"], ["10", "≤ 10"], ["12", "≤ 12"], ["15", "≤ 15"], ["20", "≤ 20"], ["25", "≤ 25"]]],
   ["lay", "🚪 Sơ đồ", [["1k", "1R · 1K"], ["1dk", "1DK · 1LDK"], ["2", "2K+"]]],
   ["size", "📐 Diện tích", [["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"], ["50", "≥ 50㎡"]]],
-  ["feat", "🏢 Kiểu phòng", [["flat1", "1 tầng (bỏ メゾネット/ロフト)"]]],
+  ["feat", "🏢 Kiểu phòng", [["flat1", "1 tầng (bỏ メゾネット/ロフト)"], ["pet", "🐈 Thú cưng"]]],
   ["feat", "💰 AD · đầu vào", [["ad1", "AD ≥ 1 tháng"], ["ad2", "AD ≥ 2"], ["ad3", "AD ≥ 3"], ["zero", "0 cọc 0 lễ"]]],
   ["feat", "🌏 Người nước ngoài", [["foreign", "外国籍可"], ["fgsd", "可 + 相談"], ["fgnone", "Không ghi"]]],
   ["kind", "🏠 Loại", [["rent", "Nhà thường"], ["leo", "Nhà Leo"]]],
