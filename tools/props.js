@@ -141,7 +141,7 @@ async function liveCheckShown(list) {
     }
   } catch {} finally { liveBusy = false; }
 }
-let loadAll = false;
+let loadAll = false, heavySeq = 0;
 // ─── 20/12: 📉 lịch sử giá (bảng price_history, trigger ghi mỗi lần tiền nhà / phí đổi) ───
 const priceDrop = new Map();
 async function loadPriceDrops() {
@@ -248,10 +248,13 @@ export async function loadProps() {
   // "sau mã cuối" — KHÔNG sắp xếp cả kho theo updated_at + bỏ qua N dòng (cách đó làm database quá tải → "statement timeout").
   // Thứ tự hiển thị do app tự sắp xếp (renderProps).
   const BOUNDS = ["00000000-0000-0000-0000-000000000000", "20000000-0000-0000-0000-000000000000", "40000000-0000-0000-0000-000000000000", "60000000-0000-0000-0000-000000000000", "80000000-0000-0000-0000-000000000000", "a0000000-0000-0000-0000-000000000000", "c0000000-0000-0000-0000-000000000000", "e0000000-0000-0000-0000-000000000000", null]; // 20/12: 8 nhóm song song
-  const bucket = async (lo, hi) => {
+  // 20/12: tải 2 lượt — lượt 1 chỉ các cột nhẹ (vẽ danh sách + bản đồ ngay), lượt 2 chạy nền lấy cột nặng (ghi chú, text gốc…) rồi ghép vào
+  const LEAN = "id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,furnished,pet_ok,photos,hazard_url,confirmed_at,available,created_at,updated_at,plan_photo,web_published,source_url,rented_at,checked_at,check_note,ad_months,ad_allowed,web_auto,web_optout,thumbs,landlord_zero_plan,broker_fee_rate,monthly_extra,station_roma,lat,lon,foreigner_note,multi_floor,card_text,highlights";
+  const HEAVY = "id,notes,source_text,source_title";
+  const bucket = async (lo, hi, cols = LEAN) => {
     const out = []; let last = lo, first = true;
     for (let i = 0; i < 30; i++) {
-      let q = sb.from("properties").select("*")[first ? "gte" : "gt"]("id", last);
+      let q = sb.from("properties").select(cols)[first ? "gte" : "gt"]("id", last);
       if (hi) q = q.lt("id", hi);
       if (!loadAll) q = q.or(`available.eq.true,updated_at.gte.${new Date(Date.now() - 3 * 864e5).toISOString()}`); // 20/12: không tải căn đã ẩn lâu
       let r = await q.order("id").limit(1000);
@@ -269,6 +272,13 @@ export async function loadProps() {
   data.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
   state.properties = data; renderProps(); state.onPropsChanged?.();
   loadPriceDrops();
+  const my = ++heavySeq;
+  Promise.all(BOUNDS.slice(0, -1).map((lo, i) => bucket(lo, BOUNDS[i + 1], HEAVY))).then((parts) => {
+    if (my !== heavySeq) return;
+    const byId = new Map(state.properties.map((p) => [p.id, p]));
+    for (const h of parts.flat()) { const p = byId.get(h.id); if (p) Object.assign(p, h); }
+    state.heavyLoaded = true; renderProps(); state.onPropsChanged?.();
+  }).catch(() => {});
 }
 // Bấm "Vẫn còn trống" (xác nhận hôm nay) hoặc "Đã cho thuê"
 async function quickStatus(p, patch, msg) {
@@ -571,6 +581,8 @@ const PB = ["foreigner_ok", "zero_initial", "landlord_zero_plan", "furnished", "
 let editing = null; // { id, isNew, photos: [] }
 export function openProp(id) {
   const p = state.properties.find((x) => x.id === id);
+  // 20/12: căn chưa có cột nặng (ghi chú, text gốc) → lấy đủ trước khi mở form, tránh lưu đè ghi chú thành trống
+  if (p && p.notes === undefined) { sb.from("properties").select("id,notes,source_text,source_title").eq("id", id).single().then(({ data }) => { if (data) { Object.assign(p, data); openProp(id); } else toast("Không tải được căn này, thử lại."); }); return; }
   contentLang = "vi";
   editing = p ? { id: p.id, isNew: false, photos: [...(p.photos || [])], orig: [...(p.photos || [])], plan: p.plan_photo || "", thumbs: { ...(p.thumbs || {}) } } : { id: crypto.randomUUID(), isNew: true, photos: [], orig: [], plan: "", thumbs: {} };
   const f = $("#prop-form");
@@ -1374,16 +1386,25 @@ async function leoNearNow(btn) {
 /* 19/12: tình trạng tiện ích ngay trên tab Nhà — gom ITANDI lỗi / kiểm tra 申込 lỗi / phiên trang Leo hết → Long biết ngay, không phải mở tiện ích */
 async function renderExtHealth() {
   const box = $("#ext-health"); if (!box) return;
-  let d; try { d = await ext({ type: "ext-diag" }, 6000); } catch { box.hidden = false; box.innerHTML = "⚠ Không thấy tiện ích BDS trên trình duyệt này — căn mới sẽ không tự lên app. Mở Cốc Cốc / Chrome có cài tiện ích, hoặc F5 nếu vừa cập nhật tiện ích."; return; }
-  const bad = [];
-  if (/lỗi/i.test(d.kantoStatus || "")) bad.push("Gom căn ITANDI: " + d.kantoStatus);
-  if (/^Lỗi/i.test(d.itandiWatchStatus || "")) bad.push("Kiểm tra 申込: " + d.itandiWatchStatus);
-  if (/đăng nhập/i.test(d.leoStatus || "")) bad.push("Nhà Leo: " + d.leoStatus);
-  if (/hết|đăng nhập lại/i.test(d.atbbStatus || "")) bad.push("ATBB: " + d.atbbStatus);
-  const info = [d.freshStatus, d.leoStatus && !/đăng nhập/i.test(d.leoStatus) ? d.leoStatus : "", d.atbbStatus && !/hết|đăng nhập lại/i.test(d.atbbStatus) ? d.atbbStatus : ""].filter(Boolean);
-  box.hidden = !bad.length && !info.length;
-  box.className = "box " + (bad.length ? "warn" : "ok") + " ext-health";
-  box.innerHTML = (bad.length ? `<b>⚠ Tiện ích cần xem:</b><ul>${bad.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p class="muted">Thường là hết phiên đăng nhập ITANDI / Leo: mở trang đó đăng nhập lại, lượt sau tiện ích tự chạy tiếp.</p>` : "") + (info.length ? `<p class="muted">🤖 ${info.map(esc).join(" · ")}</p>` : "");
+  let d; try { d = await ext({ type: "ext-diag" }, 6000); } catch {
+    box.hidden = false; box.className = "ext-health warn";
+    box.innerHTML = "⚠ Không thấy tiện ích BDS trên trình duyệt này — căn mới sẽ không tự lên app. Mở Cốc Cốc có cài tiện ích (bấm F5 nếu vừa cập nhật tiện ích)."; return;
+  }
+  // 20/12: gọn — 1 dòng trạng thái 3 nguồn; chỉ báo đỏ khi lỗi trong 3 giờ gần đây hoặc hết phiên đăng nhập
+  const fresh = (t) => t && Date.now() - t < 3 * 3600e3;
+  const errs = (d.errLog || []).filter((e) => Date.now() - Date.parse(e.at) < 3 * 3600e3);
+  const src = [
+    ["ITANDI", /đăng nhập|hết phiên/i.test(d.itandiWatchStatus || "") || errs.some((e) => /ITANDI/i.test(e.where + e.msg)) ? "bad" : fresh(d.lastFreshAt) || fresh(d.lastKantoAt) ? "ok" : "idle", [d.freshStatus, d.kantoStatus, d.itandiWatchStatus]],
+    ["ATBB", /hết|đăng nhập|chưa mở|chưa tìm|lỗi/i.test(d.atbbStatus || "") ? "bad" : fresh(d.lastAtbbArea) ? "ok" : "idle", [d.atbbStatus]],
+    ["Leo", /đăng nhập|dừng/i.test(d.leoStatus || "") ? "bad" : "ok", [d.leoStatus]],
+  ];
+  const icon = { ok: "🟢", idle: "⚪", bad: "🔴" }, word = { ok: "đang chạy", idle: "chờ lượt", bad: "cần xem" };
+  const anyBad = src.some((x) => x[1] === "bad");
+  box.hidden = false; box.className = "ext-health " + (anyBad ? "warn" : "ok");
+  box.innerHTML = `<details><summary>🧩 Tiện ích ${esc(d.version || "")} · ${src.map(([n, st]) => `${icon[st]} ${n} <span class="muted">${word[st]}</span>`).join(" · ")}</summary>
+    <ul class="eh-list">${src.map(([n, st, lines]) => `<li><b>${n}</b>: ${lines.filter(Boolean).map((l) => esc(l)).join(" · ") || "—"}</li>`).join("")}
+    ${errs.length ? `<li><b>Lỗi gần đây</b>: ${errs.slice(0, 3).map((e) => esc(`${e.where}: ${e.msg.slice(0, 120)}`)).join(" · ")}</li>` : ""}</ul>
+    ${anyBad ? `<p class="muted">🔴 thường là hết phiên đăng nhập (ITANDI / ATBB / trang Leo) hoặc chưa mở tab ATBB — đăng nhập lại, lượt sau tiện ích tự chạy tiếp.</p>` : ""}</details>`;
 }
 
 /* ═════════ Khởi tạo ═════════ */

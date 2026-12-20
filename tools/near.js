@@ -70,7 +70,7 @@ function lineHit(p) {
     if (d <= LINE.r && (!best || d < best.d)) best = { i, d, s };
   }
   if (!best) return null;
-  if (LINE.dest >= 0) { const walk = Math.round((best.d * 1.25 * 1000) / 80); best.min = Math.abs(best.i - LINE.dest) * 1.8 + 3 + walk; // 1,8 phút/ga (tàu nhanh bỏ ga) + 3 phút chờ best.min = Math.round(best.min); }
+  if (LINE.dest >= 0) { const walk = Math.round((best.d * 1.25 * 1000) / 80); best.min = Math.round(Math.abs(best.i - LINE.dest) * 1.8 + 3 + walk); } // 1,8 phút/ga (tàu nhanh bỏ ga) + 3 phút chờ
   return best;
 }
 export const lineInfo = (p) => (LINE.on ? lineHit(p) : null);
@@ -362,12 +362,15 @@ export function initNear({ onChange, onParsed, onPropose, getClients, onCompare 
       <button class="btn btn-ghost" type="button" id="near-clear" hidden>✕ Bỏ</button>
     </div>
     <div class="near-actions" id="near-actions" hidden>
-      <span class="muted">Kho app chưa đủ quanh đây?</span>
+      <details class="near-menu"><summary class="btn btn-ghost sm">＋ Tìm thêm căn ▾</summary><div class="near-menu-b">
       <button type="button" class="btn btn-ghost sm" data-near-leo title="Lấy ngay mọi phòng Leo ◎/○ ở các quận quanh điểm này từ trang đại lý Leo (cần đăng nhập trang Leo)">🏠 Lấy nhà Leo quanh đây</button>
       <button type="button" class="btn btn-ghost sm" data-near-itandi title="Tìm thẳng trên ITANDI quanh điểm này (căn chưa có trong app)">🔎 Tìm thêm trên ITANDI</button>
       <button type="button" class="btn btn-ghost sm" data-near-atbb title="Tìm thẳng trên ATBB các quận quanh điểm này (cần tab ATBB đang mở + đăng nhập). Căn trùng với ITANDI tự gộp.">🏢 Tìm thêm trên ATBB</button>
+      </div></details>
+      <details class="near-menu"><summary class="btn btn-ghost sm">🛠 Công cụ ▾</summary><div class="near-menu-b">
       <button type="button" class="btn btn-ghost sm" data-near-gmaps title="Giờ đi tàu thật từ từng căn tới điểm khách (Google Maps, sáng ngày thường 8:30) cho 50 căn đầu danh sách">🚆 Giờ tàu thật (Google)</button>
       <button type="button" class="link-btn" data-near-gkey title="Dán khoá Google Maps API (lưu trên máy này)">🔑 Khoá Google</button>
+      </div></details>
       <button type="button" class="btn btn-ghost sm" id="near-draw" title="Bấm từng điểm trên bản đồ để khoanh vùng (VD dọc tuyến 東上線), bấm ✓ Xong">✏️ Vẽ vùng</button>
       <button type="button" class="btn btn-ghost sm" data-save-search title="Lưu điều kiện + khu vực này (VD cho 1 khách). Có căn mới hợp → 🔔 báo">💾 Lưu tìm kiếm</button>
       <span id="near-drawbar"></span>

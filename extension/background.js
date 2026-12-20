@@ -899,6 +899,7 @@ function itandiItems(json, opt = {}) {
 // Bộ lọc gọn từ app → body API ITANDI
 function itandiBody(q) {
   const f = { "rent:lteq": Math.min(MAX_MONTHLY, Math.round((+q.maxMan || 25) * 10000)) };
+  if (+q.minMan > 0) f["rent:gteq"] = Math.round(+q.minMan * 10000); // 20/12: chia theo khoảng giá khi ITANDI báo "quá nhiều căn"
   if (q.lat && q.lon) f["address_coordinate_geo_point:distance"] = { distance: Math.round((+q.km || 2) * 1000), lat: +q.lat, lon: +q.lon };
   if (q.adOnly !== false) f["ad_exists:eq"] = true;
   const opts = []; if (q.foreigner !== false) opts.push(22045); if (q.pet) opts.push(22010);
@@ -907,6 +908,26 @@ function itandiBody(q) {
   if (q.layouts?.length) f["room_layout:in"] = q.layouts;
   if (q.walk) f["station_walk_minutes:lteq"] = +q.walk;
   return { aggregation: { bucket_size: 5, field: "building_id", next_bucket_existance_check: true }, filter: f, page: { limit: Math.min(100, q.limit || 100), page: q.page || 1 }, sort: [{ last_status_opened_at: "desc" }] };
+}
+// 20/12: khu đông (新宿, 練馬…) ITANDI báo "quá nhiều căn" kể cả 2,5 km → chia 4 khoảng giá (+ thu bán kính nếu vẫn quá), gộp kết quả
+const PRICE_BANDS = [[0, 7], [7, 10], [10, 14], [14, 25]];
+async function itandiSearchSplit(q) {
+  try { return await itandiSearch(q); }
+  catch (e) { if (!/Quá nhiều căn/.test(e.message)) throw e; }
+  const items = [], seen = new Set(); let maxTotal = 0, rooms = 0;
+  for (const [lo, hi] of PRICE_BANDS) {
+    if (lo >= (+q.maxMan || 25)) break;
+    let r = null;
+    for (const km of [q.km, 2.5, 1.5]) {
+      try { r = await itandiSearch({ ...q, km, minMan: lo, maxMan: Math.min(hi, +q.maxMan || 25) }); break; }
+      catch (e) { if (!/Quá nhiều căn/.test(e.message)) throw e; }
+    }
+    if (!r) continue;
+    for (const it of r.items) if (!seen.has(it.prop.source_url)) { seen.add(it.prop.source_url); items.push(it); }
+    maxTotal = Math.max(maxTotal, r.total_buildings || 0); rooms += r.total_rooms || 0;
+    await sleep(1200);
+  }
+  return { ok: true, total_rooms: rooms, total_buildings: maxTotal, items, split: true };
 }
 async function itandiSearch(q) {
   const j = await itandiApi(itandiBody(q));
@@ -947,7 +968,7 @@ async function runFreshSweep(force = false) {
     for (const [name, lat, lon] of KANTO_HUBS) {
       await chrome.storage.local.set({ freshRunning: Date.now(), freshStatus: `Đang xem căn mới quanh ${name}… +${added}` });
       let r;
-      try { r = await itandiSearch({ lat, lon, km: 4, maxMan: 25, page: 1, foreigner: false }).catch((e) => (/Quá nhiều căn/.test(e.message) ? itandiSearch({ lat, lon, km: 2.5, maxMan: 25, page: 1, foreigner: false }) : Promise.reject(e))); }
+      try { r = await itandiSearchSplit({ lat, lon, km: 4, maxMan: 25, page: 1, foreigner: false }); }
       catch (e) { if (/đăng nhập|host permission|itandi-accounts/i.test(e.message)) throw e; if (/429|too many requests/i.test(e.message)) { paused = true; break; } fErrs.push(`${name}: ${e.message}`); continue; }
       seen += r.items.length;
       const picks = r.items.filter((it) => !it.meta.in_app && isGood(it.prop) && !OUT_KANTO.test(it.prop.address || ""));
@@ -980,7 +1001,7 @@ async function runKantoDaily(force = false) {
       for (let page = h === (cur?.hub || 0) ? cur?.page || 1 : 1; page <= MAX_PAGES; page++) {
         await chrome.storage.local.set({ kantoRunning: Date.now(), kantoCursor: { hub: h, page, added, seen }, kantoStatus: `Đang gom quanh ${name} (khu ${h + 1}/${KANTO_HUBS.length}, trang ${page})… +${added} căn` });
         let r;
-        try { r = await itandiSearch({ lat, lon, km: 4, maxMan: 25, page, foreigner: false }).catch((e) => (/Quá nhiều căn/.test(e.message) ? itandiSearch({ lat, lon, km: 2.5, maxMan: 25, page, foreigner: false }) : Promise.reject(e))); } // 25 man: khu đông → thu bán kính
+        try { r = await itandiSearchSplit({ lat, lon, km: 4, maxMan: 25, page, foreigner: false }); } // 25 man: khu đông → thu bán kính
         catch (e) {
           if (/đăng nhập|host permission|itandi-accounts/i.test(e.message)) throw e;
           if (/429|too many requests/i.test(e.message)) { paused = true; break; }
@@ -1017,7 +1038,7 @@ async function runKantoDaily(force = false) {
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   const run = (p) => { p.then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; };
-  if (m?.type === "itandi-search") return run(itandiSearch(m.q || {}));
+  if (m?.type === "itandi-search") return run(itandiSearchSplit(m.q || {}));
   if (m?.type === "kanto-run-now") return run(runKantoDaily(true));
   if (m?.type === "fresh-run-now") return run(runFreshSweep(true));
   if (m?.type === "itandi-json-push") return run((async () => {
