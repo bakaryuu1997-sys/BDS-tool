@@ -1,11 +1,12 @@
 // BDS Tools — CRM, nhắc việc, tính chi phí, mẫu tin nhắn.
 // Dữ liệu lưu trên Supabase (dự án bds-tools, Tokyo). Mỗi dòng có khoá theo tài khoản (RLS).
-import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, isLeopalace, toast, copyText, state, downloadCsv } from "./core.js";
+import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, isLeopalace, toast, copyText, state, downloadCsv, confirmDialog } from "./core.js";
 import { initProps, loadProps, renderCare, renderClientProposals, staleProps, openProp } from "./props.js";
 import { initPosts, loadPosts, renderPosts, setDemoChannels, srcLabel } from "./posts.js";
 import { initAi } from "./ai.js";
 import { initGallery, renderGallery } from "./gallery.js";
 import { initManage } from "./manage.js";
+import { initDeals, loadDeals, renderDeals } from "./deals.js";
 import { initPalette } from "./palette.js";
 import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDemoLeads, newMatchesHtml } from "./leads.js";
 import { initBatch, renderClientBatch } from "./batch.js";
@@ -91,6 +92,7 @@ function goTab(name) {
   try { localStorage.setItem("bds-tab", name); } catch {}
   if (name === "cards") renderGallery();
   if (name === "leads") renderLeads();
+  if (name === "deals") loadDeals();
   window.scrollTo(0, 0);
 }
 $$(".tabs button").forEach((b) => b.addEventListener("click", () => goTab(b.dataset.tab)));
@@ -310,7 +312,7 @@ form.addEventListener("submit", async (e) => {
 });
 $("#client-del").addEventListener("click", async () => {
   const c = clients.find((x) => x.id === editingId);
-  if (!c || !confirm(`Xoá khách “${c.name}”?\n(Nếu chỉ dừng chăm sóc, chọn bước “Dừng” thay vì xoá.)`)) return;
+  if (!c || !(await confirmDialog(`Xoá khách “${c.name}”?\n(Nếu chỉ dừng chăm sóc, chọn bước “Dừng” thay vì xoá.)`, "Xoá"))) return;
   // Giữ bản sao (kèm trang đề xuất) để bấm Hoàn tác
   const { data: props } = await sb.from("proposals").select("*").eq("client_id", c.id);
   const { error } = await sb.from("clients").delete().eq("id", editingId);
@@ -643,7 +645,7 @@ function handleShortcut() {
 /* ═════════ Khởi động ═════════ */
 function startApp() {
   let tab = "today"; try { tab = localStorage.getItem("bds-tab") || "today"; } catch {}
-  initGallery(); initLeads({ goTab, openClient, loadClients }); goTab(tab); renderCost(); initProps(); initPosts(); initAi(); initManage(); initPalette({ goTab, openProp, openClient });
+  initGallery(); initLeads({ goTab, openClient, loadClients }); goTab(tab); renderCost(); initProps(); initPosts(); initAi(); initManage(); initDeals(); initPalette({ goTab, openProp, openClient });
   state.onLeadsChanged = renderToday;
   state.onPropsChanged = () => { renderToday(); renderPosts(); if (!$('[data-view="cards"]').hidden) renderGallery(); }; // ô "Căn cần xác nhận lại" + cảnh báo ở tab Đăng
   loadClients(); loadProps().then(loadPosts); loadTemplates(); loadLeads(); handleShortcut();
@@ -685,7 +687,7 @@ function startLive() {
 const DEMO_PLAN = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 420"><rect width="300" height="420" fill="#fff"/><g fill="none" stroke="#222" stroke-width="6"><rect x="20" y="20" width="260" height="380"/><path d="M20 150h150M170 20v130M200 150h80M110 150v-80M20 70h90"/></g><g fill="#f1e6cf"><rect x="23" y="153" width="254" height="244"/></g><g font-family="sans-serif" font-size="18" fill="#333" text-anchor="middle"><text x="150" y="280">洋室 8.2帖</text><text x="65" y="115">UB</text><text x="140" y="60">玄関</text><text x="235" y="90">K</text></g><path d="M20 400h260" stroke="#222" stroke-width="6"/><text x="150" y="415" font-family="sans-serif" font-size="14" text-anchor="middle">バルコニー</text></svg>`);
 // Xem thử giao diện trên máy (localhost/?preview) mà không cần đăng nhập — không ảnh hưởng bản thật.
 if (location.hostname === "localhost" && location.search.includes("preview")) {
-  authEl.hidden = true; appEl.hidden = false; initGallery(); initLeads({ goTab, openClient }); state.onLeadsChanged = renderToday; goTab("today"); renderCost(); initProps(); initPosts(); initManage(); initPalette({ goTab, openProp, openClient }); renderToday(); renderClients();
+  authEl.hidden = true; appEl.hidden = false; initGallery(); initLeads({ goTab, openClient }); state.onLeadsChanged = renderToday; goTab("today"); renderCost(); initProps(); initPosts(); initManage(); initDeals(); initPalette({ goTab, openProp, openClient }); renderToday(); renderClients(); renderDeals();
   // 1 căn mẫu để xem thử tab "Đăng" (chỉ trên máy, không ghi vào dữ liệu thật)
   state.properties = [{ id: "demo", title: "Leopalace Ikebukuro 1K", kind: "rent", available: true, rent: 58000, kanri: 6000, shiki: 0, rei: 0, layout: "1K", size_m2: 20.3,
     station: "池袋", walk_min: 8, furnished: true, zero_initial: true, foreigner_ok: true, pet_ok: false, built_year: 2006, address: "東京都豊島区", confirmed_at: today(), ad_months: 2, ad_allowed: true, lat: 35.7322, lon: 139.7076,

@@ -1,3 +1,4 @@
+importScripts("atbb-helpers.js");
 // BDS Tìm khách — nền của tiện ích.
 //  1. Nhận bài/comment content.js đọc được → gửi Edge Function fb-ingest (lọc bằng quy tắc, lưu vào Tìm khách).
 //  2. Có người mới → thông báo trên máy (bấm để mở tab Tìm khách) + ô nhỏ ngay trên trang Facebook.
@@ -1068,8 +1069,6 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 /* ─── 9. (1.9.7) ATBB賃貸: kết quả API trang danh sách (atbb-hook.js) → căn có link riêng từng phòng ───
    https://atbb-r.athome.jp/bukken/{Tateya.Id}/{Heya.Id}/readonly · Heya.BukkenStatus: 2 = 募集中, 3 = 申込対応中, khác = ngừng.
    Không tự quét nền ATBB (1 phiên / tài khoản → sẽ đá phiên của Long). Chỉ chạy khi Long tự mở trang danh sách. */
-const atbbIds = (u) => (String(u || "").match(/atbb-r\.athome\.jp\/bukken\/(\d+)\/(\d+)/) || []).slice(1);
-const ATBB_STATUS = { 3: "申込対応中" };
 function atbbItems(json, dom = []) {
   const out = [];
   (json?.Data || []).forEach((d, i) => {
@@ -1806,7 +1805,6 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
    Kiểm tra BukkenStatus (≠ 2 → ẩn), SonotaNyukyoJoken (外国籍 可/不可/相談) + PublishSite (転載可/不可).
    Dùng chung khoá với atbbSweep để tránh chạy đè trên cùng 1 phiên ATBB; tối đa 80 căn/lượt, nghỉ 0,3 giây/căn. */
 let atbbDetailRunning = false;
-const textOf = (v) => (v == null ? "" : Array.isArray(v) ? v.map(textOf).join(" ") : typeof v === "object" ? Object.values(v).map(textOf).join(" ") : String(v));
 async function atbbDetailCheck(limit = 80) {
   if (atbbDetailRunning) return { ok: true, skipped: true, reason: "busy" };
   const s = await chrome.storage.local.get(["key", "atbbAreaRunning"]);

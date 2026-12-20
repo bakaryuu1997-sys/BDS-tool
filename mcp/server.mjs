@@ -943,7 +943,7 @@ server.registerTool("save_batch_to_proposal", {
 
 /* ═════════ Truy cập dữ liệu trực tiếp ═════════ */
 const FILTER = z.object({ col: z.string(), op: z.enum(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]), value: z.any() });
-const TABLE = z.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules"]);
+const TABLE = z.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules", "deals", "screening_logs"]);
 server.registerTool("query_table", {
   title: "Đọc bảng (nâng cao)", description: "Đọc trực tiếp một bảng với bộ lọc, khi các công cụ trên chưa đủ. Chỉ dữ liệu của Long.",
   inputSchema: { table: TABLE, select: z.string().optional().describe("Nên chọn cột, VD 'id,title,rent'. Bỏ trống = mọi cột trừ cột dài (source_text, card_text; fb_leads.content cắt 300 chữ)"), filters: z.array(FILTER).optional(), order_by: z.string().optional(), ascending: z.boolean().optional(), limit: z.number().int().optional().describe("Mặc định 20, tối đa 1000") },

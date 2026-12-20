@@ -3,7 +3,7 @@
 // bản đồ ghim căn. Lọc giá / sơ đồ / AD… ở thanh lọc bên dưới vẫn chạy trực tiếp.
 // Toạ độ căn: cột properties.lat/lon (ITANDI trả sẵn; căn khác lấy từ địa chỉ qua 国土地理院). Không gửi dữ liệu khách ra ngoài:
 // chỉ gửi chữ địa điểm (ga / địa chỉ) cho dịch vụ tìm toạ độ công khai (HeartRails, GSI, OpenStreetMap).
-import { $, esc, man, initialCost } from "./core.js";
+import { $, esc, man, initialCost, promptDialog } from "./core.js";
 import { kmBetween, travelMin, parseNear, geocodeText } from "./geo.js";
 export { kmBetween, travelMin, parseNear, geocodeText };
 
@@ -428,7 +428,7 @@ export function initNear({ onChange, onParsed, onPropose, getClients, onCompare,
   q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 900); });
   $("#near-go").addEventListener("click", run);
   renderSaved();
-  $("#near-saved").addEventListener("click", (e) => {
+  $("#near-saved").addEventListener("click", async (e) => {
     const list = loadPlaces();
     const a = e.target.closest("[data-place]"), d = e.target.closest("[data-place-del]");
     if (d) { list.splice(+d.dataset.placeDel, 1); savePlaces(list); renderSaved(); return; }
@@ -440,7 +440,7 @@ export function initNear({ onChange, onParsed, onPropose, getClients, onCompare,
       onChange(); renderSaved(); return;
     }
     if (e.target.closest("[data-place-add]") && nearOn()) {
-      const name = (prompt("Tên ngắn cho địa điểm này (VD: Trường ISI Takadanobaba):", (NEAR.query || NEAR.label).slice(0, 40)) || "").trim();
+      const name = ((await promptDialog("Tên ngắn cho địa điểm này (VD: Trường ISI Takadanobaba):", (NEAR.query || NEAR.label).slice(0, 40))) || "").trim();
       if (!name) return;
       list.unshift({ name, label: NEAR.label, lat: NEAR.lat, lon: NEAR.lon }); savePlaces(list); renderSaved();
     }

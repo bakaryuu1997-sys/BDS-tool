@@ -581,7 +581,7 @@ function renderProps() {
 async function cleanJunk() {
   const ids = state.properties.filter(isJunk).map((p) => p.id);
   if (!ids.length) return;
-  if (!confirm(`Xoá hẳn ${ids.length} căn rác kho?\n\nĐây là căn tiện ích quét về hơn 30 ngày, chưa từng xác nhận, không có ảnh, không lên web. Xoá xong không khôi phục được; lần quét sau nếu căn còn trên ATBB / ITANDI sẽ tự về lại.`)) return;
+  if (!(await confirmDialog(`Xoá hẳn ${ids.length} căn rác kho?\n\nĐây là căn tiện ích quét về hơn 30 ngày, chưa từng xác nhận, không có ảnh, không lên web. Xoá xong không khôi phục được; lần quét sau nếu căn còn trên ATBB / ITANDI sẽ tự về lại.`, "Xoá hẳn"))) return;
   let done = 0;
   for (let i = 0; i < ids.length; i += 200) {
     const chunk = ids.slice(i, i + 200);
@@ -1710,9 +1710,9 @@ export function initProps() {
   ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, () => drop.classList.remove("over")));
   drop.addEventListener("drop", (e) => { e.preventDefault(); const fs = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/")); if (fs.length) uploadPhotos(fs); });
   // Trên baryuu.com
-  $("#web-toggle").addEventListener("click", () => { const p = curProp(); if (!p) return;
+  $("#web-toggle").addEventListener("click", async () => { const p = curProp(); if (!p) return;
     if (!p.web_published && !p.ad_allowed) { toast("Không thể đăng lên baryuu.com: căn chưa tích 広告転載可 (được phép quảng cáo)."); return; }
-    if (!p.web_published && isStale(p) && !confirm("Căn này quá 7 ngày chưa xác nhận còn trống nên web sẽ chưa hiện. Bấm \"Vẫn còn trống\" sau khi gọi 管理会社. Vẫn bật đăng web?")) return;
+    if (!p.web_published && isStale(p) && !(await confirmDialog("Căn này quá 7 ngày chưa xác nhận còn trống nên web sẽ chưa hiện. Bấm \"Vẫn còn trống\" sau khi gọi 管理会社. Vẫn bật đăng web?", "Vẫn bật"))) return;
     setWeb(p, p.web_published ? { web_published: false, web_optout: true, web_auto: false } : { web_published: true, web_optout: false }, p.web_published ? "Đã ẩn căn khỏi baryuu.com." : "Đã đăng lên baryuu.com (mục Nhà mẫu)."); });
   $$("#web-status button").forEach((b) => b.addEventListener("click", () => { const p = curProp(); if (!p) return;
     const av = b.dataset.av === "1"; if (av === !!p.available) return;
@@ -1771,7 +1771,7 @@ export function initProps() {
   }
   $("#prop-del").addEventListener("click", async () => {
     const p = state.properties.find((x) => x.id === editing.id);
-    if (!p || !confirm(`Xoá căn "${p.title}"?\n(Căn đã có người thuê thì chỉ cần bấm "Đã có người thuê".)`)) return;
+    if (!p || !(await confirmDialog(`Xoá căn "${p.title}"?\n(Căn đã có người thuê thì chỉ cần bấm "Đã có người thuê".)`, "Xoá"))) return;
     const { error } = await sb.from("properties").delete().eq("id", p.id);
     if (error) { $("#prop-err").textContent = error.message; return; }
     $("#prop-dlg").close(); loadProps();

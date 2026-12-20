@@ -1,5 +1,5 @@
 // "Kết nối AI": tạo / thu hồi khoá cho BDS MCP server (AI agent). Chỉ lưu SHA-256 của khoá trên Supabase.
-import { sb, $, esc, fmtDate, toast, copyText } from "./core.js";
+import { sb, $, esc, fmtDate, toast, copyText, confirmDialog } from "./core.js";
 
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 async function sha256(s) {
@@ -15,7 +15,7 @@ async function loadKeys() {
       <span class="mini-sub">Tạo ${fmtDate(k.created_at)} · ${k.revoked_at ? "Đã thu hồi " + fmtDate(k.revoked_at) : k.last_used_at ? "Dùng gần nhất " + fmtDate(k.last_used_at) : "Chưa dùng"}</span></div>
       ${k.revoked_at ? "" : `<button class="btn btn-ghost sm" type="button" data-revoke="${k.id}">Thu hồi</button>`}</li>`).join("") : `<li class="muted">Chưa có khoá nào.</li>`;
   $("#ai-keys").querySelectorAll("[data-revoke]").forEach((b) => b.addEventListener("click", async () => {
-    if (!confirm("Thu hồi khoá này? AI đang dùng khoá sẽ mất quyền ngay.")) return;
+    if (!(await confirmDialog("Thu hồi khoá này? AI đang dùng khoá sẽ mất quyền ngay.", "Thu hồi"))) return;
     const { error: e } = await sb.from("ai_keys").update({ revoked_at: new Date().toISOString() }).eq("id", b.dataset.revoke);
     if (e) { toast(e.message); return; }
     toast("Đã thu hồi khoá."); loadKeys();

@@ -19148,7 +19148,7 @@ server.registerTool("save_batch_to_proposal", {
   }, `\u0110\xE3 l\u01B0u ${savedProps.length} c\u0103n v\xE0 g\u1EAFn v\xE0o kh\xE1ch "${clientObj.name}" (${APP_URL}/p/${pz.slug}). Nh\u1EAFc Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi g\u1EEDi link.`);
 });
 var FILTER = external_exports.object({ col: external_exports.string(), op: external_exports.enum(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]), value: external_exports.any() });
-var TABLE = external_exports.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules"]);
+var TABLE = external_exports.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules", "deals", "screening_logs"]);
 server.registerTool("query_table", {
   title: "\u0110\u1ECDc b\u1EA3ng (n\xE2ng cao)",
   description: "\u0110\u1ECDc tr\u1EF1c ti\u1EBFp m\u1ED9t b\u1EA3ng v\u1EDBi b\u1ED9 l\u1ECDc, khi c\xE1c c\xF4ng c\u1EE5 tr\xEAn ch\u01B0a \u0111\u1EE7. Ch\u1EC9 d\u1EEF li\u1EC7u c\u1EE7a Long.",

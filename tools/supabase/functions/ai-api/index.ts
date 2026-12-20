@@ -17,6 +17,8 @@ const TABLES: Record<string, string[]> = {
   price_history: ["select"],
   web_rules: ["select", "update"],
   lead_rules: ["select", "update"],
+  deals: ["select", "insert", "update", "delete"],
+  screening_logs: ["select", "insert", "update", "delete"],
 };
 const FILTER_OPS = new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]);
 const COL = /^[a-z_][a-z0-9_]*$/;

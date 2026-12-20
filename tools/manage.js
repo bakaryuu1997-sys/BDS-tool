@@ -1,7 +1,7 @@
 // Tab "Nhà" → khung "Tự đăng web & dọn dung lượng":
 //  - Tiêu chí tự đăng lên mục Nhà mẫu (bảng web_rules; trigger trong database tự bật web_published khi lưu căn)
 //  - Dung lượng gói Supabase miễn phí (database 500 MB, kho ảnh 1 GB) và xoá vĩnh viễn: ảnh thừa, nhật ký cũ, căn đã thuê
-import { sb, $, $$, esc, fmtDate, state, toast } from "./core.js";
+import { sb, $, $$, esc, fmtDate, state, toast, confirmDialog } from "./core.js";
 import { loadProps, thumbsFor } from "./props.js";
 
 const MB = (b) => (b / 1048576).toFixed(b < 10 * 1048576 ? 1 : 0) + " MB";
@@ -71,12 +71,12 @@ async function removeFiles(paths) {
   }
 }
 async function delOrphans() {
-  if (!orphans.length || !confirm(`Xoá vĩnh viễn ${orphans.length} ảnh thừa (không thuộc căn nào)?\nKhông khôi phục được.`)) return;
+  if (!orphans.length || !(await confirmDialog(`Xoá vĩnh viễn ${orphans.length} ảnh thừa (không thuộc căn nào)?\nKhông khôi phục được.`, "Xoá"))) return;
   try { await removeFiles(orphans.map((f) => f.name)); toast(`Đã xoá ${orphans.length} ảnh thừa.`); } catch (e) { toast("Lỗi xoá ảnh: " + e.message); }
   loadUsage();
 }
 async function delOldLogs() {
-  if (!oldLogs || !confirm(`Xoá vĩnh viễn ${oldLogs} dòng nhật ký đăng bài cũ hơn 90 ngày?\n(Số khách theo nhóm vẫn giữ, vì lưu ở khách.)`)) return;
+  if (!oldLogs || !(await confirmDialog(`Xoá vĩnh viễn ${oldLogs} dòng nhật ký đăng bài cũ hơn 90 ngày?\n(Số khách theo nhóm vẫn giữ, vì lưu ở khách.)`, "Xoá"))) return;
   const since = new Date(Date.now() - 90 * 864e5).toISOString();
   const { error } = await sb.from("post_log").delete().lt("created_at", since);
   toast(error ? "Lỗi: " + error.message : "Đã xoá nhật ký cũ."); loadUsage();
@@ -86,7 +86,7 @@ async function delRented() {
   const ps = state.properties.filter((p) => ids.includes(p.id));
   if (!ps.length) { toast("Chọn căn muốn xoá trước."); return; }
   const nPhotos = ps.reduce((a, p) => a + (p.photos || []).length, 0);
-  if (!confirm(`Xoá vĩnh viễn ${ps.length} căn và ${nPhotos} ảnh của chúng?\nTrang đề xuất đã gửi khách sẽ không còn hiện các căn này. Không khôi phục được.`)) return;
+  if (!(await confirmDialog(`Xoá vĩnh viễn ${ps.length} căn và ${nPhotos} ảnh của chúng?\nTrang đề xuất đã gửi khách sẽ không còn hiện các căn này. Không khôi phục được.`, "Xoá"))) return;
   try {
     await removeFiles(ps.flatMap((p) => [...(p.photos || []), ...Object.values(p.thumbs || {})]));
     const { error } = await sb.from("properties").delete().in("id", ps.map((p) => p.id));

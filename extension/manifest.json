@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BDS Tìm khách (Facebook)",
-  "version": "1.9.28",
+  "version": "1.9.29",
   "description": "Tìm căn ITANDI quanh ga ngay trong BDS Tools, tự gom căn có AD ≥ 50% ở Kanto ≤ 25 man, tự ẩn căn 申込 (ITANDI + ATBB khi mở trang), tự đưa căn có AD lên app (không cần AI); thanh ⚡ và nút 🌏 kéo thả. Chỉ đọc, không nhắn tin, không đăng bài.",
   "permissions": [
     "storage",
