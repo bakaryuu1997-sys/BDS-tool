@@ -1730,3 +1730,32 @@ async function itandiCheckIds(rows) {
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "itandi-check") { itandiCheckIds(m.rows).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
 });
+
+/* ─── 17. (1.9.25, 20/12) Đối chiếu căn Leo cũ (lấy từ trang công khai) với trang ĐẠI LÝ ───
+   Trang công khai hay ghi giá "個人契約限定" (chỉ khi khách tự ký với Leo, rẻ hơn) — môi giới không dùng được giá đó.
+   Đọc trang đại lý theo AP番号 → giá đại lý + 推奨 (◎/○/trống) của từng phòng. write=false: chỉ báo, không sửa. */
+async function leoVerify({ write = false } = {}) {
+  const list = (await existingProps(true)).filter((p) => p.available && /leopalace21\.com\/properties\/chintai\//.test(p.source_url || "") && !/Leo đại lý/.test(p.source_title || ""));
+  const byAp = new Map();
+  for (const p of list) { const m = String(p.source_url).match(/-(\d+)\/(\w+)\/?$/); if (m) (byAp.get(m[1]) || byAp.set(m[1], []).get(m[1])).push(p); }
+  const out = [];
+  const aps = [...byAp.keys()];
+  for (let i = 0; i < aps.length; i += 10) {
+    const d = await leoCall("detail", { apnos: aps.slice(i, i + 10) });
+    for (const b of d.buildings || []) {
+      const rooms = leoRooms(b), olds = byAp.get(String(b.apno)) || [];
+      for (const p of olds) {
+        const r = rooms.find((x) => String(x.prop.source_url).replace(/\/$/, "") === String(p.source_url).replace(/\/$/, ""));
+        const row = { id: p.id, title: p.title, web: !!p.web_published, oldRent: p.rent, oldKanri: p.kanri, oldAd: p.ad_months, found: !!r };
+        if (r) Object.assign(row, { rent: r.prop.rent, kanri: r.prop.kanri, shiki: r.prop.shiki, rei: r.prop.rei, ad: r.ad, suisho: (b.suisho || "").trim() || "trống" });
+        out.push(row);
+        if (write && r) await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: p.id }], values: { rent: r.prop.rent, kanri: r.prop.kanri, shiki: r.prop.shiki, rei: r.prop.rei, ad_months: r.ad, checked_at: new Date().toISOString(), check_note: `Giá trang đại lý Leo ${ddmm()} (推奨 ${(b.suisho || "").trim() || "trống"})` } }).catch(() => {});
+      }
+    }
+    await sleep(600);
+  }
+  return { ok: true, checked: list.length, rows: out };
+}
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m?.type === "leo-verify") { leoVerify(m.q || {}).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
+});

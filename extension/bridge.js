@@ -20,7 +20,7 @@
         .catch(() => window.postMessage({ bdsExt: "last-batch-res", reqId: e.data.reqId, data: null }, location.origin));
     }
     // 1.9: app gọi tiện ích (tìm ITANDI quanh ga, lưu căn đã chọn) — chỉ các lệnh trong danh sách này
-    if (e.data.bdsApp === "ext-call" && ["itandi-search", "save-items", "kanto-run-now", "ext-diag", "leo-near", "leo-sweep-now", "fresh-run-now", "atbb-replay-now", "atbb-near", "atbb-sweep-now", "itandi-check"].includes(e.data.msg?.type)) {
+    if (e.data.bdsApp === "ext-call" && ["itandi-search", "save-items", "kanto-run-now", "ext-diag", "leo-near", "leo-sweep-now", "fresh-run-now", "atbb-replay-now", "atbb-near", "atbb-sweep-now", "itandi-check", "leo-verify"].includes(e.data.msg?.type)) {
       chrome.runtime.sendMessage(e.data.msg).then((data) => window.postMessage({ bdsExt: "ext-call-res", reqId: e.data.reqId, data }, location.origin))
         .catch((err) => window.postMessage({ bdsExt: "ext-call-res", reqId: e.data.reqId, data: { ok: false, error: String(err?.message || err) } }, location.origin));
     }
