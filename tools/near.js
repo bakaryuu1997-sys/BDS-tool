@@ -54,6 +54,25 @@ export async function realTimes(list, onProgress) {
 // bán kính tối thiểu cần đọc để không sót căn đi tàu ≤ N phút (tàu ~36 km/h, trừ đi bộ + chờ)
 export const kmForMin = (m) => Math.min(25, Math.max(2, ((m - 8) * 0.6) / 1.25));
 export const nearOn = () => NEAR.lat != null;
+// 20/12: LƯỚT BẢN ĐỒ (kiểu SUUMO 地図から探す) — kéo / phóng bản đồ tới đâu, danh sách + ghim là căn trong khung đang xem theo đúng bộ lọc.
+// VẼ VÙNG — bấm từng điểm trên bản đồ để khoanh vùng tự do (dọc tuyến tàu, quanh 2–3 ga…), chỉ lấy căn trong vùng.
+export const BROWSE = { on: false, b: null, poly: null };
+export const mapOn = () => nearOn() || BROWSE.on;
+const inPoly = (lat, lon, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [yi, xi] = poly[i], [yj, xj] = poly[j]; if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) c = !c; } return c; };
+export const inArea = (p) => {
+  if (BROWSE.poly?.length >= 3) return p.lat != null && inPoly(+p.lat, +p.lon, BROWSE.poly);
+  if (BROWSE.on && !nearOn() && BROWSE.b) { const [s, w, n, e] = BROWSE.b; return p.lat != null && +p.lat >= s && +p.lat <= n && +p.lon >= w && +p.lon <= e; }
+  return true;
+};
+export function fitTo(b) { if (map && b) map.fitBounds([[b[0], b[1]], [b[2], b[3]]]); }
+// điểm dùng cho các nút "tìm thêm" khi đang lướt: tâm khung bản đồ + bán kính theo khung
+export function searchPoint() {
+  if (nearOn()) return { lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label, km: NEAR.km };
+  if (!map) return null;
+  const c = map.getCenter(), b = map.getBounds();
+  const km = Math.min(4, Math.max(1, kmBetween(b.getSouth(), b.getWest(), b.getNorth(), b.getEast()) / 2.8));
+  return { lat: +c.lat.toFixed(5), lon: +c.lng.toFixed(5), label: "khu đang xem trên bản đồ", km: Math.round(km * 10) / 10 };
+}
 
 export const hasGeo = (p) => p.lat != null && p.lon != null;
 export const distKm = (p) => (nearOn() && hasGeo(p) ? kmBetween(NEAR.lat, NEAR.lon, +p.lat, +p.lon) : Infinity);
@@ -114,13 +133,13 @@ const $$near = (s) => [...document.querySelectorAll(`#near-mapwrap ${s}`)];
 function sideHtml(list) {
   const geo = list.filter(hasGeo), rows = geo.slice(0, 120);
   return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${geo.length > rows.length ? ` · danh sách hiện ${rows.length} căn hợp nhất` : ""}</p>` + rows.map((p, i) => {
-    const d = distKm(p), t = travelOf(p) || travelMin(d, p);
+    const d = distKm(p), t = nearOn() ? travelOf(p) || travelMin(d, p) : null;
     return `<button type="button" class="near-item${p.id === selId ? " on" : ""}" data-near-pick="${p.id}">
       <span class="near-i-n${picked.has(p.id) ? " pk" : ""}">${picked.has(p.id) ? "✓" : i + 1}</span>
       <span class="near-i-b"><b>${esc(p.title || "")}</b>
       <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}</span>
       ${p.station ? `<span class="near-i-st">🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : " (bus / chưa rõ)"}</span>` : ""}
-      <span class="near-i-d">📍 ${kmTxt(d)} tới điểm khách · ${t.mode === "google" ? `🚆 <b>${t.min} phút</b> (Google, tàu sáng ngày thường)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút (ước tính)`}</span></span></button>`;
+      ${t ? `<span class="near-i-d">📍 ${kmTxt(d)} tới điểm khách · ${t.mode === "google" ? `🚆 <b>${t.min} phút</b> (Google, tàu sáng ngày thường)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút (ước tính)`}</span>` : ""}</span></button>`;
   }).join("");
 }
 
@@ -134,6 +153,7 @@ function renderBasket() {
     <select id="near-client" aria-label="Khách nhận"><option value="">— chọn khách —</option>${cl.map((c) => `<option value="${c.id}"${c.id === keep ? " selected" : ""}>${esc(c.name || "")}${c.area ? " · " + esc(c.area) : ""}</option>`).join("")}</select>
     <input id="near-newname" type="text" placeholder="hoặc tên khách mới (VD: Daryll)" aria-label="Tên khách mới" style="max-width:14em">
     <button type="button" class="btn btn-primary sm" data-near-send>Tạo trang đề xuất (có bản đồ)</button>
+    <button type="button" class="btn btn-ghost sm" data-near-compare title="Đặt các căn đã chọn cạnh nhau: giá, ㎡, đầu vào, giờ đi, AD…">⚖ So sánh</button>
     <button type="button" class="btn btn-ghost sm" data-near-unpick>Bỏ chọn</button>`;
 }
 export function clearPicked() { picked.clear(); renderBasket(); $$near(".near-i-n.pk").forEach((x) => x.classList.remove("pk")); }
@@ -154,14 +174,18 @@ export function nearSetPoint(g, km) {
 export async function drawMap(list, onOpen) {
   const box = $("#near-map"); if (!box) return;
   openCb = onOpen; lastList = list;
-  const wrap = $("#near-mapwrap"); if (wrap) wrap.hidden = !nearOn();
-  const acts = $("#near-actions"); if (acts) acts.hidden = !nearOn();
-  if (!nearOn()) return;
+  const wrap = $("#near-mapwrap"); if (wrap) wrap.hidden = !mapOn();
+  const acts = $("#near-actions"); if (acts) acts.hidden = !mapOn();
+  if (!mapOn()) return;
   const side = $("#near-side"); if (side) side.innerHTML = sideHtml(list);
   renderBasket();
   try { await leaflet(); } catch { if (wrap) wrap.hidden = true; return; }
   if (!map) {
     map = L.map(box, { scrollWheelZoom: true });
+    if (!nearOn()) map.setView([35.69, 139.70], 12);
+    let mvT = 0; // lướt: kéo / phóng xong 0,4 giây → lọc lại theo khung mới
+    map.on("moveend", () => { if (!BROWSE.on || nearOn() || drawing) return; clearTimeout(mvT); mvT = setTimeout(() => { const b = map.getBounds(); BROWSE.b = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]; hooks.onChange?.(); }, 400); });
+    map.on("click", (e) => { if (!drawing) return; drawPts.push([e.latlng.lat, e.latlng.lng]); drawLine?.remove(); drawLine = L.polyline(drawPts, { color: "#7b4bd6", weight: 3, dashArray: "4 6" }).addTo(map); renderDrawBar(); });
     L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "<a href=\"https://maps.gsi.go.jp/development/ichiran.html\" target=\"_blank\">地理院タイル</a>" }) /* 19/12: OSM chặn app (Access blocked) → bản đồ 国土地理院 */.addTo(map);
     wrap.addEventListener("click", (e) => {
       const o = e.target.closest("[data-near-open]"); if (o) { openCb?.(o.dataset.nearOpen); return; }
@@ -178,15 +202,19 @@ export async function drawMap(list, onOpen) {
         hooks.onPropose?.(cid, [...picked], { lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label });
         return;
       }
+      if (e.target.closest("[data-near-compare]")) { hooks.onCompare?.([...picked]); return; }
       if (e.target.closest("[data-near-close]")) unpick();
     });
   }
   layer?.remove(); layer = L.layerGroup().addTo(map); pins = new Map();
   const group = pinGroup().addTo(layer);
-  L.circle([NEAR.lat, NEAR.lon], { radius: (NEAR.maxMin ? kmForMin(NEAR.maxMin) : NEAR.km) * 1000, color: "#b4532a", weight: 1, fillOpacity: 0.03, interactive: false }).addTo(layer);
-  L.marker([NEAR.lat, NEAR.lon], { zIndexOffset: 1000, icon: L.divIcon({ className: "near-origin", html: "<span>📍</span>", iconSize: [30, 30], iconAnchor: [15, 28] }) })
-    .bindTooltip(NEAR.label, { direction: "top", offset: [0, -24] }).addTo(layer);
-  for (const p of list.filter(hasGeo).slice(0, 600)) {
+  if (nearOn()) {
+    L.circle([NEAR.lat, NEAR.lon], { radius: (NEAR.maxMin ? kmForMin(NEAR.maxMin) : NEAR.km) * 1000, color: "#b4532a", weight: 1, fillOpacity: 0.03, interactive: false }).addTo(layer);
+    L.marker([NEAR.lat, NEAR.lon], { zIndexOffset: 1000, icon: L.divIcon({ className: "near-origin", html: "<span>📍</span>", iconSize: [30, 30], iconAnchor: [15, 28] }) })
+      .bindTooltip(NEAR.label, { direction: "top", offset: [0, -24] }).addTo(layer);
+  }
+  if (BROWSE.poly?.length >= 3) L.polygon(BROWSE.poly, { color: "#7b4bd6", weight: 2, fillOpacity: 0.06, interactive: false }).addTo(layer);
+  for (const p of list.filter(hasGeo).slice(0, 1500)) {
     const m = L.marker([+p.lat, +p.lon], { icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }), mo: monthly(p) })
       .on("click", () => pick(p.id, false)).addTo(group);
     pins.set(p.id, m);
@@ -199,7 +227,9 @@ export async function drawMap(list, onOpen) {
   }
   pins.group = group;
   if (selId && list.some((p) => p.id === selId)) pick(selId, false, true);
-  else { unpick(true); map.fitBounds(L.latLng(NEAR.lat, NEAR.lon).toBounds((NEAR.maxMin ? kmForMin(NEAR.maxMin) : NEAR.km) * 2000)); }
+  else if (nearOn() && !BROWSE.poly) { unpick(true); if (lastFit !== fitKey()) { lastFit = fitKey(); map.fitBounds(L.latLng(NEAR.lat, NEAR.lon).toBounds((NEAR.maxMin ? kmForMin(NEAR.maxMin) : NEAR.km) * 2000)); } }
+  else unpick(true);
+  renderDrawBar();
   setTimeout(() => map.invalidateSize(), 60);
 }
 
@@ -218,8 +248,9 @@ async function pick(id, fromList, keepView) {
   const d = distKm(p), t = travelMin(d, p);
   const a = [NEAR.lat, NEAR.lon], b = [+p.lat, +p.lon];
   routeLayer?.remove(); routeLayer = L.layerGroup().addTo(map);
-  const straight = L.polyline([a, b], { color: "#b4532a", weight: 3, dashArray: "6 8", opacity: 0.8 }).addTo(routeLayer);
-  if (!keepView) map.fitBounds(straight.getBounds().pad(0.6), { maxZoom: 16, paddingBottomRight: [0, 140] });
+  // 20/12: đang lướt bản đồ (chưa có điểm khách) → không vẽ đường, chỉ mở chi tiết căn
+  const straight = nearOn() ? L.polyline([a, b], { color: "#b4532a", weight: 3, dashArray: "6 8", opacity: 0.8 }).addTo(routeLayer) : null;
+  if (!keepView && straight) map.fitBounds(straight.getBounds().pad(0.6), { maxZoom: 16, paddingBottomRight: [0, 140] });
   const ic = +p.rent ? initialCost(p).total : 0;
   const det = $("#near-detail");
   const paint = (route) => {
@@ -228,7 +259,7 @@ async function pick(id, fromList, keepView) {
       <b class="near-d-t">${esc(p.title || "")}</b>
       <div class="near-d-m">${monthly(p) ? `<b>${manTxt(monthly(p))} man</b>/tháng (gồm phí)` : ""}${ic ? ` · đầu vào ≈ ${manTxt(ic)} man` : ""}${+p.ad_months ? ` · <b>AD ${Math.round(p.ad_months * 100)}%</b>` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}</div>
       <div class="near-d-m">${esc([p.layout, p.size_m2 && p.size_m2 + "㎡", p.station && `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`].filter(Boolean).join(" · "))}</div>
-      <div class="near-d-r">📍 Từ <b>${esc(NEAR.label)}</b>: đường thẳng ${kmTxt(d)} · ${route ? `<b>đi bộ ${route.min} phút</b> (${kmTxt(route.km)} theo đường thật)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${t.min} phút</b> (ước tính)`}</div>
+      ${!nearOn() ? `<div class="near-d-r">${p.station ? `🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : ""}` : ""}</div>` : `<div class="near-d-r">📍 Từ <b>${esc(NEAR.label)}</b>: đường thẳng ${kmTxt(d)} · ${route ? `<b>đi bộ ${route.min} phút</b> (${kmTxt(route.km)} theo đường thật)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${t.min} phút</b> (ước tính)`}</div>`}
       <div class="near-d-a"><button type="button" class="btn btn-primary sm" data-near-open="${p.id}">Mở căn</button>
         <button type="button" class="btn btn-ghost sm" data-near-toggle="${p.id}">${picked.has(p.id) ? "✓ Đã chọn gửi khách" : "＋ Chọn gửi khách"}</button>
         <a class="btn btn-ghost sm" href="${mapsDir(p)}" target="_blank" rel="noopener">🚃 Giờ tàu thật (Google Maps)</a>
@@ -261,8 +292,21 @@ function renderSaved() {
     + (cur ? `<button type="button" class="near-place-add" data-place-add>＋ Lưu địa điểm này (trường / ga hay dùng)</button>` : "");
   box.hidden = !box.innerHTML;
 }
-export function initNear({ onChange, onParsed, onPropose, getClients }) {
-  hooks = { onPropose, getClients, onChange };
+// ── vẽ vùng
+let drawing = false, drawPts = [], drawLine = null, lastFit = "";
+const fitKey = () => `${NEAR.lat},${NEAR.lon},${NEAR.km},${NEAR.maxMin}`;
+function renderDrawBar() {
+  const el = $("#near-drawbar"); if (!el) return;
+  el.innerHTML = drawing ? `<span class="muted">Bấm từng điểm trên bản đồ (${drawPts.length} điểm)</span> <button type="button" class="btn btn-primary sm" data-draw-done${drawPts.length < 3 ? " disabled" : ""}>✓ Xong</button> <button type="button" class="btn btn-ghost sm" data-draw-cancel>Huỷ</button>`
+    : BROWSE.poly ? `<span class="muted">✏️ Đang lọc trong vùng đã vẽ</span> <button type="button" class="link-btn" data-draw-clear>Bỏ vùng</button>` : "";
+}
+function finishDraw(ok) {
+  drawing = false; drawLine?.remove(); drawLine = null;
+  if (ok && drawPts.length >= 3) { BROWSE.poly = drawPts.slice(); if (!nearOn()) BROWSE.on = true; }
+  drawPts = []; map?.getContainer().classList.remove("drawing"); renderDrawBar(); hooks.onChange?.();
+}
+export function initNear({ onChange, onParsed, onPropose, getClients, onCompare }) {
+  hooks = { onPropose, getClients, onChange, onCompare };
   const box = $("#near-box"); if (!box) return;
   box.classList.add("map-mode");
   box.innerHTML = `<div class="near-row">
@@ -272,6 +316,7 @@ export function initNear({ onChange, onParsed, onPropose, getClients }) {
       <label class="pf-sel"><span>Bán kính</span><select id="near-km">${[1, 2, 3, 5, 10, 20].map((k) => `<option value="${k}"${k === NEAR.km ? " selected" : ""}>${k} km</option>`).join("")}</select></label>
       <button class="btn btn-primary" type="button" id="near-go">Tìm căn gần</button>
       <button class="btn btn-ghost" type="button" id="near-mode" aria-pressed="true" title="Bản đồ lớn + danh sách bên cạnh">🗺 Bản đồ lớn</button>
+      <button class="btn btn-ghost" type="button" id="near-browse" aria-pressed="false" title="Kéo / phóng bản đồ tới khu nào thì hiện căn khu đó theo đúng bộ lọc (không cần gõ ga)">🧭 Lướt bản đồ</button>
       <button class="btn btn-ghost" type="button" id="near-clear" hidden>✕ Bỏ</button>
     </div>
     <div class="near-actions" id="near-actions" hidden>
@@ -281,6 +326,9 @@ export function initNear({ onChange, onParsed, onPropose, getClients }) {
       <button type="button" class="btn btn-ghost sm" data-near-atbb title="Tìm thẳng trên ATBB các quận quanh điểm này (cần tab ATBB đang mở + đăng nhập). Căn trùng với ITANDI tự gộp.">🏢 Tìm thêm trên ATBB</button>
       <button type="button" class="btn btn-ghost sm" data-near-gmaps title="Giờ đi tàu thật từ từng căn tới điểm khách (Google Maps, sáng ngày thường 8:30) cho 50 căn đầu danh sách">🚆 Giờ tàu thật (Google)</button>
       <button type="button" class="link-btn" data-near-gkey title="Dán khoá Google Maps API (lưu trên máy này)">🔑 Khoá Google</button>
+      <button type="button" class="btn btn-ghost sm" id="near-draw" title="Bấm từng điểm trên bản đồ để khoanh vùng (VD dọc tuyến 東上線), bấm ✓ Xong">✏️ Vẽ vùng</button>
+      <button type="button" class="btn btn-ghost sm" data-save-search title="Lưu điều kiện + khu vực này (VD cho 1 khách). Có căn mới hợp → 🔔 báo">💾 Lưu tìm kiếm</button>
+      <span id="near-drawbar"></span>
     </div>
     <div class="chips near-saved" id="near-saved"></div>
     <p class="muted near-status" id="near-status">Dán xong là tự tìm. Bấm vào căn trên bản đồ để xem đường đi từ địa điểm khách.</p>
@@ -332,6 +380,25 @@ export function initNear({ onChange, onParsed, onPropose, getClients }) {
   });
   $("#near-km").addEventListener("change", (e) => { NEAR.km = +e.target.value; if (nearOn()) onChange(); });
   $("#near-min").addEventListener("change", (e) => { NEAR.maxMin = +e.target.value; if (nearOn()) onChange(); });
+  $("#near-browse").addEventListener("click", async (e) => {
+    BROWSE.on = !BROWSE.on; e.currentTarget.setAttribute("aria-pressed", String(BROWSE.on));
+    if (BROWSE.on) {
+      if (!mapMode) $("#near-mode").click();
+      if (nearOn()) $("#near-clear").click(); // lướt tự do: bỏ điểm khách (bộ lọc vẫn giữ)
+      $("#near-mapwrap").hidden = false;
+      await leaflet(); onChange();
+      setTimeout(() => { if (map) { map.invalidateSize(); const b = map.getBounds(); BROWSE.b = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]; onChange(); } }, 150);
+      st.textContent = "🧭 Kéo / phóng bản đồ tới khu muốn tìm — danh sách tự đổi theo khung đang xem và bộ lọc.";
+    } else { BROWSE.b = null; onChange(); }
+  });
+  box.addEventListener("click", (e) => {
+    if (e.target.closest("[data-draw-done]")) { finishDraw(true); return; }
+    if (e.target.closest("[data-draw-cancel]")) { finishDraw(false); return; }
+    if (e.target.closest("[data-draw-clear]")) { BROWSE.poly = null; hooks.onChange?.(); return; }
+    if (!e.target.closest("#near-draw")) return;
+    if (!map) { st.textContent = "Mở bản đồ trước (tìm 1 ga hoặc bấm 🧭 Lướt bản đồ)."; return; }
+    drawing = true; drawPts = []; map.getContainer().classList.add("drawing"); renderDrawBar();
+  });
   $("#near-mode").addEventListener("click", (e) => {
     mapMode = !mapMode; e.currentTarget.setAttribute("aria-pressed", String(mapMode)); box.classList.toggle("map-mode", mapMode);
     if (mapMode) { box.scrollIntoView({ behavior: "smooth", block: "start" }); if (!nearOn()) q.focus(); }

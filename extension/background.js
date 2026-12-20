@@ -594,7 +594,7 @@ async function existingProps(force = false) {
   // ai-api trả tối đa 1.000 dòng/lần → đọc từng trang theo id (13/12: thiếu bước này làm thêm trùng căn)
   const rows = []; let last = "00000000-0000-0000-0000-000000000000";
   for (let i = 0; i < 80; i++) { // 20/12: 20 → 80 trang (kho > 20k căn vẫn đọc đủ, không chèn trùng)
-    const j = await aiCall({ op: "select", table: "properties", select: "id,source_url,source_title,title,ad_months,rent,kind,furnished,available,checked_at,check_note,confirmed_at,web_published,created_at,photos,lat,foreigner_note,multi_floor,rent,pet_ok", filters: [{ col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1000 });
+    const j = await aiCall({ op: "select", table: "properties", select: "id,source_url,source_title,title,ad_months,rent,kind,furnished,available,checked_at,check_note,confirmed_at,web_published,created_at,photos,lat,foreigner_note,multi_floor,rent,pet_ok,kanri", filters: [{ col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1000 });
     rows.push(...(j.rows || []));
     if ((j.rows || []).length < 1000) break;
     last = j.rows[j.rows.length - 1].id;
@@ -648,7 +648,9 @@ async function pushNewPropsNow(items, site, from = "trang") {
       const seenOld = !old.checked_at || Date.now() - Date.parse(old.checked_at) > 20 * 36e5;
       const geo = +meta.lat && +meta.lon ? { lat: +meta.lat, lon: +meta.lon } : null;
       // trùng ITANDI ↔ ATBB → giữ AD cao hơn; căn cũ thiếu toạ độ → bù toạ độ
+      const priceChg = +prop.rent > 0 && +old.rent > 0 && site === (atbbIds(old.source_url).length ? "atbb" : "itandibb") && (+prop.rent !== +old.rent || (prop.kanri != null && +prop.kanri !== +(old.kanri || 0)));
       const patch = { ...(!(+old.ad_months > 0) || ad > +old.ad_months ? { ad_months: ad } : {}), ...(geo && old.lat == null ? geo : {}),
+        ...(priceChg ? { rent: +prop.rent, kanri: +prop.kanri || 0 } : {}), // 20/12: giá đổi → cập nhật (database tự ghi lịch sử giá → app báo 📉)
         // 1.9.7: căn ATBB cũ lưu link trang danh sách → thay bằng link riêng của phòng (để kiểm tra lại được)
         ...(atbbIds(prop.source_url).length && !atbbIds(old.source_url).length ? { source_url: prop.source_url, source_title: prop.source_title } : {}),
         ...(old.available && seenOld ? { checked_at: new Date().toISOString(), check_note: `Thấy lại trên ${site === "atbb" ? "ATBB" : "ITANDI"} ${ddmm()}` } : {}) };
