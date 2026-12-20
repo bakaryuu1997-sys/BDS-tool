@@ -863,3 +863,22 @@ table.cmp th, table.cmp td { border-bottom: 1px solid var(--c-line, #333); paddi
 table.cmp thead th { position: sticky; top: 0; background: var(--c-bg, #1b1b1b); }
 table.cmp td.best { background: color-mix(in srgb, #2e9d6b 20%, transparent); font-weight: 600; }
 .drawing .leaflet-marker-icon, .drawing .leaflet-marker-pane * { pointer-events: none !important; } /* 20/12: đang vẽ vùng → bấm xuyên qua ghim */
+
+/* 20/12: bản đồ toàn màn hình + ẩn/hiện bộ lọc, danh sách + tìm theo tuyến */
+.near-fbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.near-fbar-n { margin-left: auto; font-weight: 600; }
+.near-box.near-full { position: fixed; inset: 0; z-index: 900; margin: 0; border-radius: 0; background: var(--c-bg, #141414); overflow: auto; display: flex; flex-direction: column; padding: 8px 12px; }
+body.near-full-on { overflow: hidden; }
+.near-full .near-mapwrap { flex: 1; display: flex; flex-direction: column; min-height: 0; margin-top: 4px; }
+.near-full .near-grid { flex: 1; min-height: 0; }
+.near-box.near-full.map-mode .near-map, .near-full .near-map { height: 100% !important; min-height: 320px; }
+.near-full .near-mapcol { height: 100%; position: relative; }
+.near-box.near-full.map-mode .near-side { max-height: none; height: 100%; }
+.near-box.hide-filters .near-row, .near-box.hide-filters .near-actions, .near-box.hide-filters #near-quick, .near-box.hide-filters .saved-search-box, .near-box.hide-filters .near-line, .near-box.hide-filters #near-status { display: none !important; }
+.near-box.hide-side .near-grid { grid-template-columns: minmax(0, 1fr) !important; }
+.near-box.hide-side .near-side { display: none !important; }
+.near-line { margin: 8px 0; }
+.near-line summary { cursor: pointer; font-weight: 600; }
+.near-line-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 8px; }
+.near-line-row input { min-width: 14em; }
+.leaflet-tooltip.st-tip { font-size: 11px; padding: 1px 5px; }

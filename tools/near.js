@@ -57,9 +57,26 @@ export const nearOn = () => NEAR.lat != null;
 // 20/12: LƯỚT BẢN ĐỒ (kiểu SUUMO 地図から探す) — kéo / phóng bản đồ tới đâu, danh sách + ghim là căn trong khung đang xem theo đúng bộ lọc.
 // VẼ VÙNG — bấm từng điểm trên bản đồ để khoanh vùng tự do (dọc tuyến tàu, quanh 2–3 ga…), chỉ lấy căn trong vùng.
 export const BROWSE = { on: false, b: null, poly: null };
-export const mapOn = () => nearOn() || BROWSE.on;
+// 20/12: TÌM THEO TUYẾN — chọn tuyến + đoạn ga (VD 東武東上本線 池袋→志木), lấy căn cách 1 ga trong đoạn ≤ r km;
+// có "ga đến" thì ước tính phút đi: số ga × 1,8 phút + chờ 3 phút + đi bộ tới ga (dữ liệu ga/tuyến miễn phí của HeartRails Express)
+export const LINE = { on: false, name: "", st: [], from: 0, to: 0, r: 1, dest: -1, maxMin: 0 };
+export const mapOn = () => nearOn() || BROWSE.on || LINE.on;
+function lineHit(p) {
+  if (p.lat == null) return null;
+  let best = null;
+  for (let i = Math.min(LINE.from, LINE.to); i <= Math.max(LINE.from, LINE.to); i++) {
+    const s = LINE.st[i]; if (!s) continue;
+    const d = kmBetween(+p.lat, +p.lon, s.lat, s.lon);
+    if (d <= LINE.r && (!best || d < best.d)) best = { i, d, s };
+  }
+  if (!best) return null;
+  if (LINE.dest >= 0) { const walk = Math.round((best.d * 1.25 * 1000) / 80); best.min = Math.abs(best.i - LINE.dest) * 1.8 + 3 + walk; // 1,8 phút/ga (tàu nhanh bỏ ga) + 3 phút chờ best.min = Math.round(best.min); }
+  return best;
+}
+export const lineInfo = (p) => (LINE.on ? lineHit(p) : null);
 const inPoly = (lat, lon, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [yi, xi] = poly[i], [yj, xj] = poly[j]; if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) c = !c; } return c; };
 export const inArea = (p) => {
+  if (LINE.on) { const h = lineHit(p); if (!h) return false; if (LINE.dest >= 0 && LINE.maxMin && h.min > LINE.maxMin) return false; if (!(BROWSE.poly?.length >= 3)) return true; }
   if (BROWSE.poly?.length >= 3) return p.lat != null && inPoly(+p.lat, +p.lon, BROWSE.poly);
   if (BROWSE.on && !nearOn() && BROWSE.b) { const [s, w, n, e] = BROWSE.b; return p.lat != null && +p.lat >= s && +p.lat <= n && +p.lon >= w && +p.lon <= e; }
   return true;
@@ -138,6 +155,7 @@ function sideHtml(list) {
       <span class="near-i-n${picked.has(p.id) ? " pk" : ""}">${picked.has(p.id) ? "✓" : i + 1}</span>
       <span class="near-i-b"><b>${esc(p.title || "")}</b>
       <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}</span>
+      ${(() => { const h = lineInfo(p); return h ? `<span class="near-i-d">🚃 Gần ${esc(h.s.name)} (${h.d < 1 ? Math.round(h.d * 1000) + " m" : h.d.toFixed(1) + " km"})${h.min != null ? ` · ≈ <b>${h.min} phút</b> tới ${esc(LINE.st[LINE.dest].name)} (ước tính)` : ""}</span>` : ""; })()}
       ${p.station ? `<span class="near-i-st">🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : " (bus / chưa rõ)"}</span>` : ""}
       ${t ? `<span class="near-i-d">📍 ${kmTxt(d)} tới điểm khách · ${t.mode === "google" ? `🚆 <b>${t.min} phút</b> (Google, tàu sáng ngày thường)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút (ước tính)`}</span>` : ""}</span></button>`;
   }).join("");
@@ -214,6 +232,15 @@ export async function drawMap(list, onOpen) {
       .bindTooltip(NEAR.label, { direction: "top", offset: [0, -24] }).addTo(layer);
   }
   if (BROWSE.poly?.length >= 3) L.polygon(BROWSE.poly, { color: "#7b4bd6", weight: 2, fillOpacity: 0.06, interactive: false }).addTo(layer);
+  if (LINE.on && LINE.st.length) {
+    const a = Math.min(LINE.from, LINE.to), z = Math.max(LINE.from, LINE.to), seg = LINE.st.slice(a, z + 1);
+    L.polyline(LINE.st.map((s) => [s.lat, s.lon]), { color: "#999", weight: 2, opacity: 0.5, interactive: false }).addTo(layer);
+    L.polyline(seg.map((s) => [s.lat, s.lon]), { color: "#1e7d4f", weight: 5, opacity: 0.8, interactive: false }).addTo(layer);
+    seg.forEach((s) => L.circle([s.lat, s.lon], { radius: LINE.r * 1000, color: "#1e7d4f", weight: 1, fillOpacity: 0.04, interactive: false }).addTo(layer));
+    seg.forEach((s) => L.circleMarker([s.lat, s.lon], { radius: 5, color: "#fff", weight: 2, fillColor: "#1e7d4f", fillOpacity: 1 }).bindTooltip(s.name, { permanent: seg.length <= 14, direction: "top", className: "st-tip" }).addTo(layer));
+    if (LINE.dest >= 0 && LINE.st[LINE.dest]) { const d = LINE.st[LINE.dest]; L.marker([d.lat, d.lon], { icon: L.divIcon({ className: "near-origin", html: "<span>🏁</span>", iconSize: [30, 30], iconAnchor: [15, 28] }) }).bindTooltip("Ga đến: " + d.name, { direction: "top" }).addTo(layer); }
+    if (lastFit !== "line" + a + z + LINE.name) { lastFit = "line" + a + z + LINE.name; map.fitBounds(L.latLngBounds(seg.map((s) => [s.lat, s.lon])).pad(0.15)); }
+  }
   for (const p of list.filter(hasGeo).slice(0, 1500)) {
     const m = L.marker([+p.lat, +p.lon], { icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }), mo: monthly(p) })
       .on("click", () => pick(p.id, false)).addTo(group);
@@ -305,6 +332,21 @@ function finishDraw(ok) {
   if (ok && drawPts.length >= 3) { BROWSE.poly = drawPts.slice(); if (!nearOn()) BROWSE.on = true; }
   drawPts = []; map?.getContainer().classList.remove("drawing"); renderDrawBar(); hooks.onChange?.();
 }
+// ── tìm theo tuyến: danh sách tuyến Kanto + ga theo thứ tự (cache trên máy)
+const lsGet = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+async function hrJson(q) { return (await (await fetch("https://express.heartrails.com/api/json?" + q)).json())?.response || {}; }
+async function kantoLines() {
+  const c = lsGet("bds-hr-lines"); if (c?.at && Date.now() - c.at < 30 * 864e5) return c.list;
+  const set = new Set();
+  for (const pref of ["東京都", "神奈川県", "埼玉県", "千葉県"]) for (const l of (await hrJson("method=getLines&prefecture=" + encodeURIComponent(pref))).line || []) set.add(l);
+  const list = [...set].filter((l) => !/新幹線/.test(l)).sort(); lsSet("bds-hr-lines", { at: Date.now(), list }); return list;
+}
+async function lineStations(name) {
+  const k = "bds-hr-st-" + name, c = lsGet(k); if (c?.length) return c;
+  const st = ((await hrJson("method=getStations&line=" + encodeURIComponent(name))).station || []).map((s) => ({ name: s.name, lat: +s.y, lon: +s.x }));
+  if (st.length) lsSet(k, st); return st;
+}
 export function initNear({ onChange, onParsed, onPropose, getClients, onCompare }) {
   hooks = { onPropose, getClients, onChange, onCompare };
   const box = $("#near-box"); if (!box) return;
@@ -330,9 +372,30 @@ export function initNear({ onChange, onParsed, onPropose, getClients, onCompare 
       <button type="button" class="btn btn-ghost sm" data-save-search title="Lưu điều kiện + khu vực này (VD cho 1 khách). Có căn mới hợp → 🔔 báo">💾 Lưu tìm kiếm</button>
       <span id="near-drawbar"></span>
     </div>
+    <details class="near-line" id="near-line"><summary>🚃 Tìm theo tuyến tàu (đoạn ga + thời gian tới ga đến)</summary>
+      <div class="near-line-row">
+        <label class="pf-sel"><span>Tuyến</span><input id="nl-line" list="nl-lines" placeholder="VD 東武東上本線, JR京浜東北線" autocomplete="off"><datalist id="nl-lines"></datalist></label>
+        <label class="pf-sel"><span>Từ ga</span><select id="nl-from"></select></label>
+        <label class="pf-sel"><span>Đến ga</span><select id="nl-to"></select></label>
+        <label class="pf-sel"><span>Cách ga ≤</span><select id="nl-r"><option value="0.6">600 m (~8 phút đi bộ)</option><option value="1" selected>1 km (~13 phút)</option><option value="1.5">1,5 km (xe đạp)</option><option value="2.5">2,5 km (xe đạp / bus)</option></select></label>
+        <label class="pf-sel"><span>Ga đi làm (cùng tuyến)</span><select id="nl-dest"><option value="-1">— không —</option></select></label>
+        <label class="pf-sel"><span>Đi tới đó ≤</span><select id="nl-min"><option value="0">không giới hạn</option>${[20, 30, 40, 50, 60].map((m) => `<option value="${m}">${m} phút</option>`).join("")}</select></label>
+        <button type="button" class="btn btn-primary sm" id="nl-go">Tìm theo tuyến</button>
+        <button type="button" class="btn btn-ghost sm" id="nl-off" hidden>✕ Bỏ tuyến</button>
+      </div>
+      <p class="muted" id="nl-note">Dữ liệu ga miễn phí (HeartRails Express). Thời gian là ước tính: số ga × 1,8 phút + 3 phút chờ + đi bộ — kiểm lại bằng link Google Maps của từng căn. Tuyến khác (đổi tàu) chưa tính.</p>
+    </details>
+    <div hidden>
+    </div>
     <div class="chips near-saved" id="near-saved"></div>
     <p class="muted near-status" id="near-status">Dán xong là tự tìm. Bấm vào căn trên bản đồ để xem đường đi từ địa điểm khách.</p>
     <div class="near-mapwrap" id="near-mapwrap" hidden>
+      <div class="near-fbar">
+        <button type="button" class="btn btn-ghost sm" id="near-full" aria-pressed="false" title="Bản đồ toàn màn hình (Esc để thoát)">⛶ Toàn màn hình</button>
+        <button type="button" class="btn btn-ghost sm" id="near-tog-f" aria-pressed="true" title="Ẩn / hiện bộ lọc và ô tìm">⚙ Bộ lọc</button>
+        <button type="button" class="btn btn-ghost sm" id="near-tog-s" aria-pressed="true" title="Ẩn / hiện danh sách căn bên cạnh">☰ Danh sách</button>
+        <span class="near-fbar-n" id="near-fbar-n"></span>
+      </div>
       <div class="chips near-quick" id="near-quick"></div>
       <div class="near-basket" id="near-basket" hidden></div>
       <div class="near-grid">
@@ -380,6 +443,38 @@ export function initNear({ onChange, onParsed, onPropose, getClients, onCompare 
   });
   $("#near-km").addEventListener("change", (e) => { NEAR.km = +e.target.value; if (nearOn()) onChange(); });
   $("#near-min").addEventListener("change", (e) => { NEAR.maxMin = +e.target.value; if (nearOn()) onChange(); });
+  // ⛶ toàn màn hình + ẩn/hiện bộ lọc + danh sách
+  const setFull = (on) => {
+    box.classList.toggle("near-full", on); document.body.classList.toggle("near-full-on", on);
+    $("#near-full").setAttribute("aria-pressed", String(on)); $("#near-full").textContent = on ? "⤡ Thoát toàn màn hình" : "⛶ Toàn màn hình";
+    if (on && !mapMode) $("#near-mode").click();
+    setTimeout(() => map?.invalidateSize(), 120);
+  };
+  $("#near-full").addEventListener("click", () => setFull(!box.classList.contains("near-full")));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && box.classList.contains("near-full") && !document.querySelector("dialog[open]")) setFull(false); });
+  $("#near-tog-f").addEventListener("click", (e) => { const hide = !box.classList.contains("hide-filters"); box.classList.toggle("hide-filters", hide); e.currentTarget.setAttribute("aria-pressed", String(!hide)); setTimeout(() => map?.invalidateSize(), 120); });
+  $("#near-tog-s").addEventListener("click", (e) => { const hide = !box.classList.contains("hide-side"); box.classList.toggle("hide-side", hide); e.currentTarget.setAttribute("aria-pressed", String(!hide)); setTimeout(() => map?.invalidateSize(), 120); });
+  // 🚃 tìm theo tuyến
+  const nl = { line: $("#nl-line"), from: $("#nl-from"), to: $("#nl-to"), r: $("#nl-r"), dest: $("#nl-dest"), min: $("#nl-min") };
+  $("#near-line").addEventListener("toggle", async () => { if (!$("#nl-lines").children.length) { try { $("#nl-lines").innerHTML = (await kantoLines()).map((l) => `<option value="${esc(l)}">`).join(""); } catch {} } });
+  const fillSt = async () => {
+    const name = nl.line.value.trim(); if (!name) return;
+    let st = []; try { st = await lineStations(name); } catch {}
+    if (!st.length) { $("#nl-note").textContent = `Không thấy tuyến “${name}”. Chọn đúng tên trong danh sách gợi ý (VD 東武東上本線, JR京浜東北線).`; return; }
+    const opts = st.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join("");
+    nl.from.innerHTML = opts; nl.to.innerHTML = opts; nl.to.value = String(st.length - 1); nl.dest.innerHTML = `<option value="-1">— không —</option>` + opts;
+    LINE.st = st; LINE.name = name; $("#nl-note").textContent = `${name}: ${st.length} ga. Chọn đoạn ga rồi bấm Tìm theo tuyến.`;
+  };
+  nl.line.addEventListener("change", fillSt);
+  $("#nl-go").addEventListener("click", async () => {
+    if (!LINE.st.length || LINE.name !== nl.line.value.trim()) await fillSt();
+    if (!LINE.st.length) return;
+    Object.assign(LINE, { on: true, from: +nl.from.value, to: +nl.to.value, r: +nl.r.value, dest: +nl.dest.value, maxMin: +nl.min.value });
+    if (nearOn()) $("#near-clear").click();
+    if (!mapMode) $("#near-mode").click();
+    $("#near-mapwrap").hidden = false; $("#nl-off").hidden = false; await leaflet(); lastFit = ""; onChange();
+  });
+  $("#nl-off").addEventListener("click", () => { LINE.on = false; $("#nl-off").hidden = true; lastFit = ""; onChange(); });
   $("#near-browse").addEventListener("click", async (e) => {
     BROWSE.on = !BROWSE.on; e.currentTarget.setAttribute("aria-pressed", String(BROWSE.on));
     if (BROWSE.on) {

@@ -520,6 +520,7 @@ function renderProps() {
   fillStations(shown);
   if (nearOn()) { const inArea = state.properties.filter((p) => p.available && nearOk(p)).length; if (inArea < 8) autoFillNear(inArea); }
   if (mapOn()) liveCheckShown(list);
+  { const fb = $("#near-fbar-n"); if (fb) fb.textContent = mapOn() ? `${list.length} căn hợp` : ""; }
   renderSavedSearches();
   renderNearQuick(list.length);
   drawMap(list, openProp);
