@@ -71,10 +71,11 @@ async function save() {
   const btn = $("#cb-save"); btn.disabled = true; btn.textContent = "Đang lưu…";
   try {
     const pool = cur.res._scored_all, chosen = ranks.map((r) => pool[r - 1]).filter(Boolean);
-    const byUrl = new Map((state.properties || []).filter((p) => p.source_url).map((p) => [p.source_url.split("#")[0], p]));
+    const normUrl = (u) => String(u || "").split("#")[0].replace(/\/+$/, "");
+    const byUrl = new Map((state.properties || []).filter((p) => p.source_url).map((p) => [normUrl(p.source_url), p]));
     const items = [];
     for (const c of chosen) {
-      const raw = c._raw_prop || {}, url = (c.source_url || "").split("#")[0];
+      const raw = c._raw_prop || {}, url = normUrl(c.source_url);
       const notes = [c.atbb_keyword, c.ad_months ? `AD ${Math.round(c.ad_months * 100)}%` : "AD ?", `広告掲載: ${c.ad_allowed ? "可" : "不可/chưa rõ"}`, c.mgmt_company && `Quản lý: ${c.mgmt_company}${c.mgmt_tel ? " " + c.mgmt_tel : ""}`, raw.notes].filter(Boolean).join(" · ").slice(0, 1000);
       const row = Object.fromEntries(Object.entries({
         title: c.title, kind: raw.kind || "rent", station: c.station || null, walk_min: c.walk_min ?? null, address: c.address || null,

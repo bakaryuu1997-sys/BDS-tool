@@ -1,6 +1,6 @@
 // Tab "Nhà": lưu căn, đọc text REINS/ATBB, tạo bài đăng (không dùng AI), ảnh thẻ,
 // ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
-import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv } from "./core.js";
+import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv, confirmDialog, promptDialog } from "./core.js";
 import { leoCampaign } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
@@ -12,9 +12,13 @@ const KIND = { rent: "Thuê", leo: "Nhà Leo (có đồ)", buy: "Bán", stay: "H
 /* ═════════ Ga: chữ La-tinh ↔ chữ Nhật (để ghép khu vực khách viết tiếng Việt) ═════════ */
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/[\s\-_.,、・]/g, "");
 function areaTokens(area) {
-  const raw = String(area || "").toLowerCase().replace(/gần|gan|ga|khu|vực|vuc|station|駅|周辺|tuyến|tuyen|line|quanh|near/g, " ");
-  return raw.split(/[\s,、/／;・]+/).map((t) => t.trim()).filter((t) => t.length >= 2).flatMap((t) => { const n = norm(t); return STATIONS[n] ? [n, STATIONS[n]] : [n]; });
+  const raw = String(area || "").toLowerCase()
+    .replace(/\([^)]*(?:phút|đi\s*bộ|xe\s*đạp|gồm|vợ|chồng|linh\s*động)[^)]*\)/gi, " ")
+    .replace(/gần|gan|ga|khu|vực|vuc|station|駅|周辺|tuyến|tuyen|line|quanh|near|đi\s*bộ|xe\s*đạp|điện|≤|<=|\d+\s*[–\-~〜]\s*\d+\s*(?:phút|min|p)?|\d+\s*(?:phút|min|p\b)|phút|min|walk/gi, " ");
+  return raw.split(/[\s,、/／;・:()（）]+/).map((t) => t.trim()).filter((t) => t.length >= 2 && !/^\d+[–\-~〜]?$/.test(t)).flatMap((t) => { const n = norm(t); return STATIONS[n] ? [n, STATIONS[n]] : [n]; });
 }
+const allowsJpSpouse = (c) => /vợ.*nhật|chồng.*nhật|người nhật|japanese spouse/i.test(String(c?.notes || ""));
+const isFlaggedGone = (p) => /^⚠/.test(String(p?.check_note || "")) || /(申込あり|申込対応中|募集停止|募集終了|成約済|ngừng tuyển|không còn|gỡ tin)/i.test(String(p?.check_note || ""));
 
 /* ═════════ Ghép căn ↔ khách ═════════ */
 function budgetYen(b) {
@@ -30,27 +34,27 @@ function budgetYen(b) {
   return /man|万|vạn|van/i.test(s) || v < 1000 ? v * 10000 : v;
 }
 export function matchScore(c, p) {
-  const reasons = []; let score = 0;
+  const reasons = []; let score = 0, areaHit = false, budgetOk = true;
   const kindOk = c.need === "buy" ? p.kind === "buy" : c.need === "stay" ? p.kind === "stay" : ["rent", "leo"].includes(p.kind);
   if (!kindOk) return null;
   if (c.need === "leo") { if (p.furnished || p.kind === "leo") { score += 2; reasons.push("Có sẵn đồ"); } else { score -= 2; reasons.push("Không có đồ"); } }
-  if (p.foreigner_ok === false) { score -= 5; reasons.push("Không nhận người nước ngoài"); }
+  if (p.foreigner_ok === false && !allowsJpSpouse(c)) { score -= 5; reasons.push("Không nhận người nước ngoài"); }
   const budget = budgetYen(c.budget), monthly = monthlyRent(p);
   if (c.need !== "buy" && budget && monthly) {
     if (monthly <= budget) { score += 3; reasons.push("Trong ngân sách"); }
     else if (monthly <= budget * 1.1) { score += 1; reasons.push("Hơi vượt ngân sách"); }
-    else { score -= 3; reasons.push(`Vượt ngân sách (${man(monthly)})`); }
+    else { score -= 3; budgetOk = false; reasons.push(`Vượt ngân sách (${man(monthly)})`); }
   }
   const toks = areaTokens(c.area);
   if (toks.length) {
     const hay = norm([p.station, p.address, p.title].join(" ")) + " " + [p.station, p.address, p.title].join(" ");
-    if (toks.some((t) => hay.includes(t))) { score += 3; reasons.push("Đúng khu vực"); }
+    if (toks.some((t) => hay.includes(t))) { score += 3; areaHit = true; reasons.push("Đúng khu vực"); }
   }
   const rooms = parseInt(p.layout, 10) || 1, ppl = +c.people || 0;
   if (ppl >= 3 && rooms < 2) { score -= 2; reasons.push("Hơi chật cho " + ppl + " người"); }
   else if (ppl === 2 && rooms === 1 && /^1[RK]$/.test(p.layout || "") && (+p.size_m2 || 0) < 25) { score -= 1; reasons.push("Hơi chật cho 2 người"); }
   if (p.zero_initial) { score += 1; reasons.push("0 円 đầu vào"); }
-  return { score, reasons };
+  return { score, reasons, areaHit, budgetOk, hasAreaReq: toks.length > 0 };
 }
 const ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
 export const matchesFor = (p) => state.clients.filter((c) => ACTIVE.includes(c.stage)).map((c) => ({ c, m: matchScore(c, p) })).filter((x) => x.m && x.m.score >= 2).sort((a, b) => b.m.score - a.m.score);
@@ -223,7 +227,7 @@ async function saveSearchNow() {
   if (!mapOn()) { toast("Tìm 1 ga / địa chỉ hoặc bấm 🧭 Lướt bản đồ trước."); return; }
   const cid = $("#near-client")?.value || "";
   const c = cid ? state.clients.find((x) => x.id === cid) : null;
-  const name = prompt("Tên tìm kiếm (VD tên khách + khu):", c ? `${c.name} · ${NEAR.label || "khu vẽ"}` : NEAR.label || "Khu đang xem");
+  const name = await promptDialog("Tên tìm kiếm (VD tên khách + khu):", c ? `${c.name} · ${NEAR.label || "khu vẽ"}` : NEAR.label || "Khu đang xem");
   if (!name) return;
   const { data, error } = await sb.from("saved_searches").insert({ name: name.trim(), client_id: cid || null, crit: critNow() }).select("*").single();
   if (error) { toast("Không lưu được: " + error.message); return; }
@@ -241,7 +245,7 @@ async function openSavedSearch(id) {
   $("#near-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 async function deleteSavedSearch(id) {
-  const s = savedSearches.find((x) => x.id === id); if (!s || !confirm(`Xoá tìm kiếm “${s.name}”?`)) return;
+  const s = savedSearches.find((x) => x.id === id); if (!s || !(await confirmDialog(`Xoá tìm kiếm “${s.name}”?`, "Xoá"))) return;
   await sb.from("saved_searches").delete().eq("id", id); savedSearches = savedSearches.filter((x) => x.id !== id); renderSavedSearches();
 }
 export async function loadProps() {
@@ -305,11 +309,23 @@ function renderSelBar() {
   if ($("#sel-confirm")) $("#sel-confirm").disabled = !ps.length;
 }
 async function bulkConfirm() {
-  const ids = state.properties.filter((p) => selected.has(p.id)).map((p) => p.id);
-  if (!ids.length) return;
+  const ps = state.properties.filter((p) => selected.has(p.id));
+  if (!ps.length) return;
+  const expN = ps.filter(isExpired).length;
+  const b2bN = ps.filter((p) => isB2bLoginUrl(p.source_url)).length;
+  const warnN = ps.filter(isFlaggedGone).length;
+  const notes = [
+    expN && `${expN} căn đã quá hạn`,
+    warnN && `${warnN} căn từng báo 申込 / hết`,
+    b2bN && `${b2bN} căn nguồn B2B cần kiểm tra đăng nhập tay`,
+  ].filter(Boolean);
+  if (!(await confirmDialog(`Xác nhận VẪN CÒN TRỐNG hôm nay cho ${ps.length} căn?${notes.length ? `\n\n⚠ Lưu ý: ${notes.join(", ")}.\nChỉ xác nhận sau khi đã gọi 管理会社 hỏi thật để tránh おとり広告!` : ""}`, "Xác nhận còn trống"))) return;
   const d = today();
-  const { error } = await sb.from("properties").update({ available: true, confirmed_at: d, check_note: null }).in("id", ids);
+  const ids = ps.map((p) => p.id);
+  const { error } = await sb.from("properties").update({ available: true, confirmed_at: d }).in("id", ids);
   if (error) { toast("Không lưu được: " + error.message); return; }
+  const warnIds = ps.filter(isFlaggedGone).map((p) => p.id);
+  if (warnIds.length) await sb.from("properties").update({ check_note: `Đã gọi xác nhận còn trống ${d.slice(8, 10)}/${d.slice(5, 7)}` }).in("id", warnIds);
   toast(`Đã xác nhận còn trống hôm nay cho ${ids.length} căn.`);
   selected.clear(); selMode = false; await loadProps();
 }
@@ -436,7 +452,7 @@ function renderFilters2(n, sc = {}) {
       ${sel("walk", "Đi bộ tới ga", [["", "Không giới hạn"], ["5", "≤ 5 phút"], ["10", "≤ 10 phút"], ["15", "≤ 15 phút"]])}
       ${sel("sort", "Sắp xếp", Object.entries(SORTS).filter(([k]) => nearOn() || !NEAR_SORTS.includes(k)).map(([k, [t]]) => [k, t]))}
     </div>
-    <details class="pf-adv" id="pf-adv"${pfAdvOpen || advCnt ? " open" : ""}>
+    <details class="pf-adv" id="pf-adv"${pfAdvOpen ? " open" : ""}>
       <summary>⚙ Lọc nâng cao${advCnt ? ` <b>(${advCnt} đang bật)</b>` : ""} <span class="muted">· ${PF2.allArea ? "mọi khu vực" : "Kanto"} · ${PF2.withNoAd || PF2.leoNoAd ? "cả AD < 50%" : "AD ≥ 50%"} · ${PF2.over13 ? "mọi giá" : "≤ 25 man"}</span></summary>
       <div class="pf-sels pf-sels-adv">
         ${sel("src", "Nguồn", [["", "Mọi nguồn"], ["itandi", "ITANDI"], ["atbb", "ATBB"], ["leo", "Leo (trang Leo)"], ["other", "Khác"]])}
@@ -445,7 +461,7 @@ function renderFilters2(n, sc = {}) {
       </div>
       <div class="chips pf-scope" role="group" aria-label="Phạm vi danh sách">
         ${scopeBtn("allArea", "Cả ngoài Kanto", PF2.allArea ? 0 : sc.outArea, "Mặc định tắt: chỉ hiện căn ở Tokyo, Saitama, Chiba, Kanagawa")}
-        ${scopeBtn("withNoAd", "Cả căn AD < 100%", PF2.withNoAd ? 0 : sc.noAd, "Mặc định tắt: chỉ hiện căn có AD (広告料) từ 100% (1 tháng)")}
+        ${scopeBtn("withNoAd", "Cả căn AD < 50%", PF2.withNoAd ? 0 : sc.noAd, "Mặc định tắt: chỉ hiện căn có AD (広告料) từ 50% (0.5 tháng)")}
         ${scopeBtn("over13", "Cả căn > 25 man", PF2.over13 ? 0 : sc.over13, "Mặc định tắt: chỉ hiện căn ≤ 25 man/tháng (gồm phí quản lý)")}
         ${scopeBtn("withExpired", "⌛ Cả căn hết hạn", PF2.withExpired ? 0 : sc.expired, `Mặc định tắt: căn quá ${EXPIRE_DAYS} ngày không ai thấy lại (không xác nhận, tiện ích không quét lại) bị ẩn, không đăng, không gợi ý cho khách`)}
       </div>
@@ -1100,21 +1116,26 @@ async function quickClient(name, origin) {
 function openProposal(clientId, preselect = [], origin = null) {
   const c = state.clients.find((x) => x.id === clientId);
   if (!c) { toast("Chọn khách trước."); return; }
-  const props = state.properties.filter((p) => p.available);
-  // 18/12: > 3.000 căn → chỉ liệt kê căn đã chọn + 40 căn hợp nhất (trước đây vẽ cả kho vào hộp thoại)
   const pickSet = new Set(preselect);
-  const scoredAll = props.map((p) => ({ p, m: matchScore(c, p) })).sort((a, b) => (b.m?.score ?? -99) - (a.m?.score ?? -99) || dealCmp(a.p, b.p));
+  const props = state.properties.filter((p) => pickSet.has(p.id) || (p.available && !isExpired(p) && !isFlaggedGone(p) && (allowsJpSpouse(c) || p.foreigner_ok !== false)));
+  // 18/12: > 3.000 căn → chỉ liệt kê căn đã chọn + 40 căn hợp nhất (trước đây vẽ cả kho vào hộp thoại)
+  const scoredAll = props.map((p) => ({ p, m: matchScore(c, p) }))
+    .filter((x) => pickSet.has(x.p.id) || (x.m && (!x.m.hasAreaReq || x.m.areaHit)))
+    .sort((a, b) => (b.m?.score ?? -99) - (a.m?.score ?? -99) || dealCmp(a.p, b.p));
   const scored = [...scoredAll.filter((x) => pickSet.has(x.p.id)), ...scoredAll.filter((x) => !pickSet.has(x.p.id)).slice(0, 40)];
   $("#proposal-dlg").dataset.origin = origin ? JSON.stringify(origin) : "";
-  const pre = new Set(preselect.length ? preselect : scored.filter((x) => x.m && x.m.score >= 3).slice(0, 5).map((x) => x.p.id));
+  const pre = new Set(preselect.length ? preselect : scored.filter((x) => x.m && x.m.score >= 3 && x.m.budgetOk && (!x.m.hasAreaReq || x.m.areaHit) && !isStale(x.p)).slice(0, 5).map((x) => x.p.id));
   $("#pz-client").textContent = c.name;
   $("#pz-title").value = c.lang === "ja" ? `${c.name}様へのご提案` : c.lang === "en" ? `Homes for ${c.name}` : `Nhà đề xuất cho ${c.name}`;
   $("#pz-msg").value = c.lang === "en" ? `Hi ${c.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like and I'll arrange a viewing.` : c.lang === "ja" ? `${c.name}様、ご希望に合う物件をまとめました。気になる物件の「内見したい」を押してください。` : `Chào ${c.name}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem", mình sẽ hẹn lịch ngay.`;
   $("#pz-lang").value = c.lang || "vi";
-  $("#pz-items").innerHTML = scored.length ? scored.map(({ p, m }) => `<li>
-      <label><input type="checkbox" value="${p.id}"${pre.has(p.id) ? " checked" : ""}> <b>${esc(p.title)}</b> <span class="muted">${esc([p.rent && man(+p.rent + (+p.kanri || 0)), m ? `${m.score} điểm` : "không hợp nhu cầu"].filter(Boolean).join(" · "))}</span></label>
+  $("#pz-items").innerHTML = scored.length ? scored.map(({ p, m }) => {
+    const warn = !p.available ? "⛔ Đã thuê/申込" : isFlaggedGone(p) ? "⚠ Báo hết/申込" : isStale(p) ? "⚠ Chưa gọi check" : "";
+    return `<li>
+      <label><input type="checkbox" value="${p.id}"${pre.has(p.id) ? " checked" : ""}> <b>${esc(p.title)}</b> <span class="muted">${esc([p.rent && man(+p.rent + (+p.kanri || 0)), m ? `${m.score} điểm` : "không hợp nhu cầu", warn].filter(Boolean).join(" · "))}</span></label>
       <input type="text" data-note="${p.id}" placeholder="Ghi chú cho khách (VD: 25 phút tới công ty bạn)">
-    </li>`).join("") : `<li class="muted">Chưa có căn nào đang trống. Thêm căn ở tab Nhà trước.</li>`;
+    </li>`;
+  }).join("") : `<li class="muted">Không có căn còn trống khớp đúng khu vực khách cần. Kiểm tra lại cột Khu vực / ga hoặc tìm thêm trên ATBB/ITANDI.</li>`;
   $("#pz-result").hidden = true; $("#pz-err").textContent = "";
   $("#proposal-dlg").dataset.client = clientId;
   $("#proposal-dlg").showModal();
@@ -1124,6 +1145,8 @@ async function saveProposal(e) {
   const clientId = $("#proposal-dlg").dataset.client;
   const items = $$("#pz-items input[type=checkbox]:checked").map((cb) => ({ property_id: cb.value, note: ($(`#pz-items [data-note="${cb.value}"]`)?.value || "").trim() }));
   if (!items.length) { $("#pz-err").textContent = "Chọn ít nhất 1 căn."; return; }
+  const bad = items.map((it) => state.properties.find((p) => p.id === it.property_id)).filter((p) => p && (!p.available || isExpired(p) || isFlaggedGone(p)));
+  if (bad.length && !(await confirmDialog(`⚠ Có ${bad.length} căn đã thuê / báo 申込 / hết hạn:\n- ${bad.slice(0, 5).map((p) => p.title).join("\n- ")}\n\nVẫn đưa vào trang đề xuất cho khách?`, "Vẫn tạo đề xuất"))) return;
   let origin = null; try { origin = JSON.parse($("#proposal-dlg").dataset.origin || "null"); } catch { origin = null; }
   const row = { client_id: clientId, title: $("#pz-title").value.trim(), message: $("#pz-msg").value.trim(), lang: $("#pz-lang").value, items, ...(origin ? { origin } : {}) };
   const { data, error } = await sb.from("proposals").insert(row).select("slug").single();
@@ -1138,18 +1161,24 @@ async function saveProposal(e) {
 }
 const safeHttp = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : "");
 
-function renderClientMatchedList(clientId, proposals) {
+const CM_STEP = 20;
+let cmLimit = CM_STEP, cmCtx = { clientId: null, proposals: [] };
+function renderClientMatchedList(clientId, proposals, keepLimit = false) {
   const box = $("#client-matched-box"), listEl = $("#cm-list"), countEl = $("#cm-count");
   if (!box || !listEl) return;
   const c = state.clients.find((x) => x.id === clientId);
-  if (!clientId || !c) { box.hidden = true; return; }
+  if (!clientId || !c) { box.hidden = true; listEl.innerHTML = ""; return; }
+  if (!keepLimit || cmCtx.clientId !== clientId) cmLimit = CM_STEP;
+  cmCtx = { clientId, proposals };
 
   const byPid = new Map();
+  let hiddenGoneProposal = 0;
   // 1) Các căn đã gắn trong đề xuất (từ save_batch_to_proposal hoặc tạo tay)
   for (const pz of proposals || []) {
     for (const it of pz.items || []) {
       if (!it?.property_id || byPid.has(it.property_id)) continue;
       const p = state.properties.find((x) => x.id === it.property_id);
+      if (p && (!p.available || isFlaggedGone(p))) hiddenGoneProposal++;
       const ic = it.initial_items?.length
         ? { items: it.initial_items, total: it.initial_cost_est }
         : (p && p.kind !== "buy" && +p.rent ? initialCost(p) : { items: [], total: 0 });
@@ -1181,11 +1210,21 @@ function renderClientMatchedList(clientId, proposals) {
     }
   }
 
-  // 2) Bổ sung thêm các căn đang còn trống trong kho BDS Tools khớp điều kiện khách
+  // 2) Bổ sung căn còn trống, chưa hết hạn, đúng KHU VỰC & trong ngân sách (không đổ cả 6.000 căn rác vào dialog!)
+  const hasArea = areaTokens(c.area).length > 0;
+  const allowJp = allowsJpSpouse(c);
+  const warehouse = [];
   for (const p of state.properties) {
-    if (!p.available || byPid.has(p.id)) continue;
+    if (!p.available || isExpired(p) || isFlaggedGone(p) || byPid.has(p.id)) continue;
+    if (!allowJp && p.foreigner_ok === false) continue;
     const m = matchScore(c, p);
-    if (!m || m.score < 2) continue;
+    if (!m || !m.budgetOk) continue;
+    if (hasArea && !m.areaHit) continue;
+    if (m.score < (hasArea ? 4 : 3)) continue;
+    warehouse.push({ p, m });
+  }
+  warehouse.sort((a, b) => (b.m.score - a.m.score) || ((+b.p.ad_months || 0) - (+a.p.ad_months || 0)) || (monthlyRent(a.p) - monthlyRent(b.p)));
+  for (const { p, m } of warehouse.slice(0, 60)) {
     const ic = p.kind !== "buy" && +p.rent ? initialCost(p) : { items: [], total: 0 };
     const addrQ = p.address || (p.station ? `${p.station}` : p.title || "");
     byPid.set(p.id, {
@@ -1201,7 +1240,7 @@ function renderClientMatchedList(clientId, proposals) {
       icTotal: Math.round((ic.total || 0) / 1000) * 1000,
       icItems: ic.items || [],
       adMonths: p.ad_months ?? null,
-      score: m.score * 10 + 40, // quy đổi tương đối xếp sau căn đã chấm chi tiết từ batch cùng độ phù hợp
+      score: m.score * 10 + 40,
       rank: null,
       sourceUrl: safeHttp(p.source_url),
       mapUrl: addrQ ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addrQ)}` : "",
@@ -1219,16 +1258,22 @@ function renderClientMatchedList(clientId, proposals) {
     || ((b.adMonths || 0) - (a.adMonths || 0))
     || ((a.icTotal || 9e9) - (b.icTotal || 9e9))
   );
+  const shown = rows.slice(0, cmLimit);
 
   box.hidden = false;
-  countEl.textContent = rows.length ? `${rows.length} căn (xếp phù hợp nhất lên đầu)` : "Chưa có căn khớp";
-  listEl.innerHTML = rows.length ? rows.map((r) => {
+  const pzCount = rows.filter((r) => r.fromProposal).length;
+  const whCount = warehouse.length;
+  countEl.textContent = rows.length
+    ? `${pzCount} đề xuất · ${whCount} khớp kho${rows.length > shown.length ? ` (hiện ${shown.length})` : ""}${hiddenGoneProposal ? ` · ⚠ ${hiddenGoneProposal} căn đề xuất đã thuê/申込` : ""}`
+    : hasArea ? "Chưa có căn khớp đúng khu vực & ngân sách" : "Chưa có căn khớp";
+
+  const renderCard = (r) => {
     const p = r.prop;
     const adBadge = +r.adMonths > 0 ? `<span class="badge ad ad-lo">AD ${Math.round(+r.adMonths * 100)}%</span>` : "";
     const statusBadge = !p ? "" : !p.available
-      ? `<span class="badge s-lost">Đã thuê</span>`
-      : /^⚠/.test(p.check_note || "")
-        ? `<span class="badge warn" title="${esc(p.check_note)}">⚠ ITANDI báo hết</span>`
+      ? `<span class="badge s-lost">Đã thuê / 申込</span>`
+      : isFlaggedGone(p)
+        ? `<span class="badge warn" title="${esc(p.check_note)}">⚠ Báo hết / 申込</span>`
         : isStale(p)
           ? `<span class="badge stale">⚠ Chưa gọi check</span>`
           : `<span class="badge ok">✓ Còn trống (${fmtDate(p.confirmed_at)})</span>`;
@@ -1245,7 +1290,7 @@ function renderClientMatchedList(clientId, proposals) {
       r.mgmt ? `Quản lý: ${r.mgmt}` : "",
     ].filter(Boolean).join(" · ");
 
-    return `<li class="cm-card">
+    return `<li class="cm-card${p && (!p.available || isFlaggedGone(p)) ? " cm-gone" : ""}">
       <div class="cm-head">
         <span class="cm-title">${esc(r.title)}</span>
         <span class="badges">${scoreBadge}${adBadge}${statusBadge}</span>
@@ -1262,22 +1307,45 @@ function renderClientMatchedList(clientId, proposals) {
         ${r.sourceUrl ? `<a class="btn btn-ghost sm" href="${esc(r.sourceUrl)}" target="_blank" rel="noopener noreferrer">Mở tin gốc ↗</a>` : ""}
         ${r.mapUrl ? `<a class="btn btn-ghost sm" href="${esc(r.mapUrl)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>` : ""}
         ${p ? `<button type="button" class="btn btn-ghost sm" data-cm-open="${p.id}">Sửa căn</button>` : ""}
-        ${p && p.available && (isStale(p) || /^⚠/.test(p.check_note || "")) ? `<button type="button" class="btn btn-primary sm" data-cm-ok="${p.id}">✓ Đã gọi còn trống</button>` : ""}
+        ${p && p.available && (isStale(p) || isFlaggedGone(p)) ? `<button type="button" class="btn btn-primary sm" data-cm-ok="${p.id}">✓ Đã gọi còn trống</button>` : ""}
+        ${p && p.available ? `<button type="button" class="btn btn-ghost sm" data-cm-gone="${p.id}">Đã hết</button>` : ""}
       </div>
     </li>`;
-  }).join("") : `<li class="muted">Nhờ Claude/Antigravity chạy tìm căn + <code>save_batch_to_proposal</code> hoặc thêm căn phù hợp vào kho Nhà để hiện tại đây.</li>`;
+  };
 
-  $$("[data-cm-open]", listEl).forEach((b) => b.addEventListener("click", () => {
-    $("#client-dlg")?.close();
-    openProp(b.dataset.cmOpen);
-  }));
-  $$("[data-cm-ok]", listEl).forEach((b) => b.addEventListener("click", async () => {
-    const p = state.properties.find((x) => x.id === b.dataset.cmOk);
-    if (!p) return;
-    b.disabled = true;
-    await quickStatus(p, { available: true, confirmed_at: today(), check_note: null }, "Đã xác nhận còn trống hôm nay.");
-    renderClientMatchedList(clientId, proposals);
-  }));
+  listEl.innerHTML = shown.length
+    ? shown.map(renderCard).join("") + (rows.length > shown.length ? `<li class="cm-more"><button type="button" class="btn btn-ghost sm" data-cm-more>Xem thêm ${Math.min(CM_STEP, rows.length - shown.length)} căn (còn ${rows.length - shown.length})</button></li>` : "")
+    : `<li class="muted">Nhờ Claude/Antigravity chạy tìm căn + <code>save_batch_to_proposal</code> hoặc bấm 🔎 Tìm cho khách này để thêm căn đúng khu vực.</li>`;
+
+  if (!listEl.dataset.bound) {
+    listEl.dataset.bound = "1";
+    listEl.addEventListener("click", async (ev) => {
+      const openBtn = ev.target.closest("[data-cm-open]");
+      if (openBtn) { $("#client-dlg")?.close(); openProp(openBtn.dataset.cmOpen); return; }
+      const okBtn = ev.target.closest("[data-cm-ok]");
+      if (okBtn) {
+        const p = state.properties.find((x) => x.id === okBtn.dataset.cmOk);
+        if (!p) return;
+        okBtn.disabled = true;
+        await quickStatus(p, { available: true, confirmed_at: today(), check_note: isFlaggedGone(p) ? `Đã gọi xác nhận còn trống ${today().slice(8, 10)}/${today().slice(5, 7)}` : p.check_note }, "Đã xác nhận còn trống hôm nay.");
+        renderClientMatchedList(cmCtx.clientId, cmCtx.proposals, true);
+        return;
+      }
+      const goneBtn = ev.target.closest("[data-cm-gone]");
+      if (goneBtn) {
+        const p = state.properties.find((x) => x.id === goneBtn.dataset.cmGone);
+        if (!p) return;
+        goneBtn.disabled = true;
+        await quickStatus(p, { available: false, web_published: false, confirmed_at: today(), check_note: `Đánh dấu hết ${today().slice(8, 10)}/${today().slice(5, 7)}` }, `Đã ẩn "${p.title}".`);
+        renderClientMatchedList(cmCtx.clientId, cmCtx.proposals, true);
+        return;
+      }
+      if (ev.target.closest("[data-cm-more]")) {
+        cmLimit += CM_STEP;
+        renderClientMatchedList(cmCtx.clientId, cmCtx.proposals, true);
+      }
+    });
+  }
 }
 
 export async function renderClientProposals(clientId) {
@@ -1372,9 +1440,9 @@ async function atbbNearNow(btn) {
   } catch (err) { toast("Không tìm được ATBB: " + (err.message || err) + " — mở tab ATBB賃貸 và đăng nhập."); }
   finally { btn.disabled = false; btn.textContent = old; }
 }
-function askGmapsKey() {
+async function askGmapsKey() {
   const cur = gmapsKey();
-  const k = prompt("Dán khoá Google Maps API (bật Maps JavaScript API + Distance Matrix API, giới hạn khoá cho trang app.baryuu.com/*). Khoá chỉ lưu trên máy này. Để trống = xoá khoá.", cur);
+  const k = await promptDialog("Dán khoá Google Maps API (bật Maps JavaScript API + Distance Matrix API, giới hạn khoá cho trang app.baryuu.com/*). Để trống = xoá khoá.", cur);
   if (k === null) return;
   try { k.trim() ? localStorage.setItem("bds-gmaps-key", k.trim()) : localStorage.removeItem("bds-gmaps-key"); } catch {}
   toast(k.trim() ? "Đã lưu khoá Google Maps. Bấm 🚆 Giờ tàu thật để tính." : "Đã xoá khoá Google Maps.");

@@ -160,7 +160,7 @@ function renderToday() {
     <section class="box ${l.cls}">
       <h3>${l.title}<span class="count">${l.items.length}</span></h3>
       ${l.items.length ? `<ul class="mini">${l.items.slice(0, 12).map((c) => i === 0
-        ? `<li class="mini-item"><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button><span class="mini-acts"><button type="button" class="btn btn-ghost sm" data-today-act="done" data-cid="${c.id}" title="Đặt hẹn lại +7 ngày">✓ Xong</button><button type="button" class="btn btn-ghost sm" data-today-act="snooze" data-cid="${c.id}" title="Dời hẹn +2 ngày">+2 ngày</button></span></li>`
+        ? `<li class="mini-item"><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button><span class="mini-acts"><button type="button" class="btn btn-ghost sm" data-today-act="done" data-cid="${c.id}" title="Đã xử lý, đặt hẹn lại +7 ngày">↻ +7 ngày</button><button type="button" class="btn btn-ghost sm" data-today-act="snooze" data-cid="${c.id}" title="Dời hẹn +2 ngày">+2 ngày</button></span></li>`
         : `<li><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button></li>`).join("")}</ul>` : `<p class="none">Không có.</p>`}
     </section>`).join("");
   $("#today-lists").insertAdjacentHTML("afterbegin", newMatchesHtml() + leadsTodayHtml()); // 18/12: 🔔 căn mới hợp với khách lên đầu // người tìm nhà trên Facebook: việc đầu tiên mỗi ngày
@@ -260,7 +260,8 @@ function renderClientSummary(c) {
 }
 function openClient(id) {
   editingId = id || null;
-  const c = clients.find((x) => x.id === id) || { need: "rent", stage: "new", source: "", next_action_at: today() };
+  const t = today();
+  const c = clients.find((x) => x.id === id) || { need: "rent", stage: "new", source: "", next_action_at: t };
   FIELDS.forEach((f) => { form.elements[f].value = c[f] ?? ""; });
   $("#client-dlg-title").textContent = id ? c.name : "Thêm khách";
   dlg.dataset.id = id || "";

@@ -58,13 +58,30 @@ Deno.serve(async (req) => {
   if (!o || !ALLOWED.includes(o)) return json({ ok: false, error: "origin" }, 403, o);
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json({ ok: false }, 400, o); }
-  if (!slugOk(b.s) || !["view", "want_view"].includes(String(b.action))) return json({ ok: false }, 400, o);
+  if (!slugOk(b.s) || !["view", "want_view", "pass_view"].includes(String(b.action))) return json({ ok: false }, 400, o);
   const p = await load(b.s);
   if (!p) return json({ ok: false, error: "notfound" }, 404, o);
 
   const items = (Array.isArray(p.items) ? p.items : []) as { property_id: string }[];
   const propId = typeof b.property_id === "string" && items.some((i) => i.property_id === b.property_id) ? b.property_id : null;
-  if (b.action === "want_view" && !propId) return json({ ok: false }, 400, o);
+  if (["want_view", "pass_view"].includes(String(b.action)) && !propId) return json({ ok: false }, 400, o);
+
+  if (b.action === "pass_view" && propId) {
+    const reason = typeof b.note === "string" ? b.note.trim().slice(0, 80) : "";
+    const [{ data: prop }, { data: client }] = await Promise.all([
+      sb.from("properties").select("title").eq("id", propId).maybeSingle(),
+      sb.from("clients").select("id,notes").eq("id", p.client_id).maybeSingle(),
+    ]);
+    if (client) {
+      const dd = new Date(Date.now() + 9 * 3600_000).toISOString().slice(5, 10).replace("-", "/");
+      const line = `[${dd} Khách bỏ qua] ${prop?.title ?? propId}${reason ? ` — ${reason}` : ""}`;
+      const prevNotes = String(client.notes || "").trim();
+      if (!prevNotes.includes(line)) {
+        await sb.from("clients").update({ notes: (prevNotes ? prevNotes + "\n" : "") + line }).eq("id", client.id);
+      }
+    }
+    return json({ ok: true }, 200, o);
+  }
 
   // Chống bấm lặp: cùng hành động cùng căn trong 10 phút thì bỏ qua
   const since = new Date(Date.now() - 10 * 60_000).toISOString();
@@ -85,10 +102,15 @@ Deno.serve(async (req) => {
     const viewNote = typeof b.note === "string" ? b.note.trim().slice(0, 80) : "";
     const [{ data: prop }, { data: client }] = await Promise.all([
       sb.from("properties").select("title,station,rent").eq("id", propId).single(),
-      sb.from("clients").select("id,name,contact,stage").eq("id", p.client_id).single(),
+      sb.from("clients").select("id,name,contact,stage,next_action").eq("id", p.client_id).single(),
     ]);
     if (client) {
-      const upd: Record<string, unknown> = { next_action: `Khách muốn đi xem: ${prop?.title ?? ""}${viewNote ? ` (${viewNote})` : ""}`.slice(0, 200), next_action_at: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) };
+      const item = `${prop?.title ?? ""}${viewNote ? ` (${viewNote})` : ""}`.trim();
+      const prev = String(client.next_action || "");
+      const nextAct = prev.startsWith("Khách muốn đi xem:") && !prev.includes(prop?.title ?? "___")
+        ? `${prev} · ${item}`.slice(0, 200)
+        : `Khách muốn đi xem: ${item}`.slice(0, 200);
+      const upd: Record<string, unknown> = { next_action: nextAct, next_action_at: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) };
       if (["new", "proposed"].includes(client.stage)) upd.stage = "viewing";
       await sb.from("clients").update(upd).eq("id", client.id);
     }

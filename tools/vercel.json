@@ -1,9 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/p.mjs": {
+      "includeFiles": "p.html"
+    }
+  },
   "rewrites": [
     {
       "source": "/p/:slug",
-      "destination": "/p.html"
+      "destination": "/api/p?s=:slug"
     },
     {
       "source": "/f",

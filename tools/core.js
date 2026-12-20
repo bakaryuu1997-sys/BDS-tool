@@ -29,6 +29,43 @@ export const toast = (msg, action) => {
   }
   toastT = setTimeout(() => (t.hidden = true), action ? 6000 : 2600);
 };
+/* ─── Hộp thoại confirm / prompt dùng <dialog> (thay hộp thoại native chặn luồng) ─── */
+function ensureModal() {
+  let d = document.getElementById("bds-ui-dlg");
+  if (d) return d;
+  d = document.createElement("dialog");
+  d.id = "bds-ui-dlg";
+  d.className = "sheet";
+  d.style.maxWidth = "28rem";
+  document.body.appendChild(d);
+  return d;
+}
+export function confirmDialog(message, okLabel = "Xác nhận", cancelLabel = "Huỷ") {
+  return new Promise((resolve) => {
+    const d = ensureModal();
+    d.innerHTML = `<form method="dialog" style="display:grid;gap:12px;padding:18px"><p style="margin:0;white-space:pre-line">${esc(message)}</p><div class="sheet-foot" style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn btn-ghost sm" data-no>${esc(cancelLabel)}</button><button type="submit" class="btn btn-primary sm" data-ok>${esc(okLabel)}</button></div></form>`;
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; d.close(); resolve(v); };
+    d.querySelector("[data-no]").addEventListener("click", () => finish(false));
+    d.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); finish(true); });
+    d.addEventListener("cancel", (e) => { e.preventDefault(); finish(false); }, { once: true });
+    d.showModal();
+  });
+}
+export function promptDialog(message, defVal = "", okLabel = "Lưu", cancelLabel = "Huỷ") {
+  return new Promise((resolve) => {
+    const d = ensureModal();
+    d.innerHTML = `<form method="dialog" style="display:grid;gap:12px;padding:18px"><label style="display:grid;gap:6px"><span>${esc(message)}</span><input type="text" id="bds-ui-inp" value="${esc(defVal)}" style="width:100%"></label><div class="sheet-foot" style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn btn-ghost sm" data-no>${esc(cancelLabel)}</button><button type="submit" class="btn btn-primary sm" data-ok>${esc(okLabel)}</button></div></form>`;
+    let done = false;
+    const inp = d.querySelector("#bds-ui-inp");
+    const finish = (v) => { if (done) return; done = true; d.close(); resolve(v); };
+    d.querySelector("[data-no]").addEventListener("click", () => finish(null));
+    d.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); finish(inp.value); });
+    d.addEventListener("cancel", (e) => { e.preventDefault(); finish(null); }, { once: true });
+    d.showModal();
+    setTimeout(() => { inp.focus(); inp.select(); }, 20);
+  });
+}
 // Xuất CSV mở đúng tiếng Việt / tiếng Nhật trong Excel (có BOM)
 export function downloadCsv(name, rows) {
   const cell = (v) => { const s = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };

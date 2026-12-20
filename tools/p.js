@@ -11,21 +11,24 @@ const T = {
         confirmed: "Thông tin xác nhận ngày", gone: "Trang này đã hết hạn hoặc không tồn tại. Nhắn Long để nhận danh sách mới nhé.", fail: "Không gửi được, bạn nhắn Long qua Zalo/Messenger nhé.",
         ask: "Có câu hỏi? Nhắn mình bất cứ lúc nào:", call: "Gọi điện", note: "Giá và tình trạng có thể thay đổi; căn có thể đã có người đặt. Chi phí vào nhà là ước tính.", sold: "Đã có người đặt",
         rows: ["Tiền cọc 敷金", "Tiền lễ 礼金", "Phí môi giới 仲介手数料", "Tiền nhà tháng đầu 前家賃", "Bảo lãnh 保証会社 (~50%)", "Bảo hiểm + thay khoá"], price: "Giá bán", locale: "vi-VN",
-        cmpTitle: "So sánh nhanh", cmpCols: ["Căn", "Tháng", "Đầu vào ≈", "Diện tích", "Ga"], prefLabel: "Ngày giờ muốn xem (tuỳ chọn)", prefPh: "VD: Thứ 7 14:00 hoặc sau 18:00", formCta: "Gửi điều kiện tìm căn khác" },
+        cmpTitle: "So sánh nhanh", cmpCols: ["Căn", "Tháng", "Đầu vào ≈", "Diện tích", "Ga"], prefLabel: "Ngày giờ muốn xem (tuỳ chọn)", prefPh: "VD: Thứ 7 14:00 hoặc sau 18:00", formCta: "Gửi điều kiện tìm căn khác",
+        pass: "Chưa hợp", passed: "Đã ghi nhận phản hồi", passWhy: ["Giá cao", "Xa / vị trí", "Sơ đồ", "Khác"] },
   en: { role: "· Real estate in Japan", walk: "min walk", station: "", month: "/ month", kanri: "management fee", initial: "Move-in cost approx.", detail: "See cost breakdown", total: "Estimated total",
         want: "I'd like to view this", wanted: "Sent! Long will contact you to arrange a viewing", map: "Map", hazard: "Hazard map", photos: "photos · swipe to see more", noimg: "No photos yet",
         tags: { foreigner_ok: "Foreigners welcome", zero_initial: "¥0 move-in", furnished: "Furnished", pet_ok: "Pets OK" }, built: "Built", floor: "Floor",
         confirmed: "Information checked on", gone: "This page has expired or doesn't exist. Message Long for an updated list.", fail: "Couldn't send. Please message Long on Zalo/Messenger.",
         ask: "Questions? Message me any time:", call: "Call", note: "Prices and availability may change; a place may already be taken. Move-in costs are estimates.", sold: "Already taken",
         rows: ["Deposit 敷金", "Key money 礼金", "Agency fee 仲介手数料", "First month's rent 前家賃", "Guarantor 保証会社 (~50%)", "Insurance + lock change"], price: "Price", locale: "en-GB",
-        cmpTitle: "Quick comparison", cmpCols: ["Home", "Monthly", "Move-in ≈", "Size", "Station"], prefLabel: "Preferred viewing date/time (optional)", prefPh: "e.g. Sat 14:00 or weekday evenings", formCta: "Send new search conditions" },
+        cmpTitle: "Quick comparison", cmpCols: ["Home", "Monthly", "Move-in ≈", "Size", "Station"], prefLabel: "Preferred viewing date/time (optional)", prefPh: "e.g. Sat 14:00 or weekday evenings", formCta: "Send new search conditions",
+        pass: "Not a fit", passed: "Feedback sent", passWhy: ["Price too high", "Too far", "Layout", "Other"] },
   ja: { role: "· 外国人向け不動産サポート", walk: "分", station: "", month: "／月", kanri: "管理費", initial: "初期費用の目安", detail: "初期費用の内訳", total: "合計（目安）",
         want: "この物件を内見したい", wanted: "担当者に通知しました。日程をご連絡します", map: "地図", hazard: "ハザードマップ", photos: "枚 · 横にスワイプ", noimg: "写真準備中",
         tags: { foreigner_ok: "外国籍可", zero_initial: "初期費用0円", furnished: "家具家電付き", pet_ok: "ペット可" }, built: "築", floor: "階",
         confirmed: "情報確認日", gone: "このページは有効期限切れか、存在しません。担当者までご連絡ください。", fail: "送信できませんでした。Zalo・Messengerでご連絡ください。",
         ask: "ご質問はお気軽にどうぞ：", call: "電話", note: "価格・空室状況は変わる場合があります。初期費用は目安です。", sold: "成約済み",
         rows: ["敷金", "礼金", "仲介手数料", "前家賃", "保証会社（目安50%）", "火災保険・鍵交換"], price: "価格", locale: "ja-JP",
-        cmpTitle: "比較表", cmpCols: ["物件", "月額", "初期費用目安", "広さ", "最寄駅"], prefLabel: "内見希望日時（任意）", prefPh: "例：土曜14時、平日18時以降", formCta: "新しい希望条件を送る" },
+        cmpTitle: "比較表", cmpCols: ["物件", "月額", "初期費用目安", "広さ", "最寄駅"], prefLabel: "内見希望日時（任意）", prefPh: "例：土曜14時、平日18時以降", formCta: "新しい希望条件を送る",
+        pass: "見送る", passed: "フィードバック送信済み", passWhy: ["家賃が高い", "場所が遠い", "間取り", "その他"] },
 };
 
 const yen = (n) => Math.round(n).toLocaleString("ja-JP") + "円";
@@ -130,7 +133,7 @@ async function main() {
         ${p.kind !== "buy" ? `<details><summary>${L.detail}</summary><table><tbody>${c.v.map((v, k) => v ? `<tr><th>${L.rows[k]}</th><td>${yen(v)}</td></tr>` : "").join("")}</tbody><tfoot><tr><th>${L.total}</th><td>${yen(c.total)}</td></tr></tfoot></table></details>` : ""}
         <p class="links"><a href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">${L.map}</a>
           <a href="${esc(p.hazard_url || "https://disaportal.gsi.go.jp/")}" target="_blank" rel="noopener">${L.hazard}</a></p>
-        ${p.available ? `<div class="want-box"><input class="pref-time" type="text" maxlength="80" placeholder="${esc(L.prefPh)}" aria-label="${esc(L.prefLabel)}"><button class="btn primary" type="button" data-want="${p.id}">${L.want}</button></div>` : ""}
+        ${p.available ? `<div class="want-box"><input class="pref-time" type="text" maxlength="80" placeholder="${esc(L.prefPh)}" aria-label="${esc(L.prefLabel)}"><div class="want-acts"><button class="btn primary" type="button" data-want="${p.id}">${L.want}</button><button class="btn pass-btn" type="button" data-pass-open="${p.id}">${L.pass}</button></div><div class="pass-reasons" hidden>${L.passWhy.map((w) => `<button type="button" class="pass-chip" data-pass="${p.id}" data-reason="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>` : ""}
         <p class="confirmed">${L.confirmed} ${fmtDate(p.confirmed_at, L)}</p>
       </div></article>`;
   }).join("") || `<p class="empty">—</p>`;
@@ -149,12 +152,31 @@ async function main() {
   drawProposalMap(data.items, data.origin, data.lang);
 
   document.querySelectorAll("[data-want]").forEach((b) => b.addEventListener("click", async () => {
-    const inp = b.parentElement?.querySelector(".pref-time");
+    const box = b.closest(".want-box");
+    const inp = box?.querySelector(".pref-time");
     const note = (inp?.value || "").trim().slice(0, 80);
     b.disabled = true; if (inp) inp.disabled = true;
     const ok = await send("want_view", b.dataset.want, note);
     b.textContent = ok ? (note ? `${L.wanted} (${note})` : L.wanted) : L.fail;
     if (!ok) { b.disabled = false; if (inp) inp.disabled = false; }
+    else box?.querySelector(".pass-reasons")?.setAttribute("hidden", "");
+  }));
+
+  document.querySelectorAll("[data-pass-open]").forEach((b) => b.addEventListener("click", () => {
+    const box = b.closest(".want-box")?.querySelector(".pass-reasons");
+    if (box) box.hidden = !box.hidden;
+  }));
+
+  document.querySelectorAll("[data-pass]").forEach((b) => b.addEventListener("click", async () => {
+    const box = b.closest(".want-box"), openBtn = box?.querySelector("[data-pass-open]");
+    const reason = b.dataset.reason || "";
+    b.disabled = true; if (openBtn) openBtn.disabled = true;
+    const ok = await send("pass_view", b.dataset.pass, reason);
+    if (openBtn) openBtn.textContent = ok ? `${L.passed}: ${reason}` : L.fail;
+    if (ok) {
+      box?.querySelector(".pass-reasons")?.setAttribute("hidden", "");
+      b.closest(".home")?.classList.add("passed");
+    } else { b.disabled = false; if (openBtn) openBtn.disabled = false; }
   }));
 
   try { if (!sessionStorage.getItem("pv-" + slug)) { sessionStorage.setItem("pv-" + slug, "1"); send("view"); } } catch { send("view"); }

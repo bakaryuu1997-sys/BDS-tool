@@ -724,6 +724,8 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .cm-ic td { text-align: right; font-variant-numeric: tabular-nums; padding: 2px 0; }
 .cm-warn { font-size: var(--t-xs); color: oklch(45% 0.13 45); }
 .cm-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.cm-gone { opacity: .62; border-style: dashed; }
+.cm-more { text-align: center; padding-top: 4px; }
 
 /* Tab Nhà: căn tốt nhất (10/12) */
 .badge.deal-hot { background: var(--c-gold); color: var(--c-gold-ink); font-weight: 700; }

@@ -61,6 +61,12 @@ tfoot th, tfoot td { font-weight: 700; color: var(--ink); border-top: 2px solid 
 .want-box { display: grid; gap: 6px; margin-top: 0.4rem; }
 .want-box .pref-time { width: 100%; min-height: 2.4rem; padding: 0.45rem 0.7rem; font: inherit; font-size: 0.9rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--ink); }
 .want-box .btn.primary { margin-top: 0; }
+.want-acts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.pass-btn { font-size: 0.9rem; padding-inline: 0.9rem; }
+.pass-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.pass-chip { min-height: 2rem; padding: 0.25rem 0.7rem; border-radius: 999px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink2); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.pass-chip:hover { border-color: var(--indigo); color: var(--ink); }
+.home.passed { opacity: 0.65; }
 .cmp-card { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 0.85rem 1rem; margin: 1.25rem 0 0; box-shadow: 0 2px 12px oklch(20% 0.04 264 / 0.05); }
 .cmp-h { margin: 0 0 0.5rem; font-weight: 700; font-size: 0.95rem; }
 .cmp-scroll { overflow-x: auto; }

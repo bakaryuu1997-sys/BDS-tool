@@ -18143,7 +18143,18 @@ server.registerTool("overview", {
 }, async () => {
   const t = today();
   const countAvail = api({ op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1 }).then((r) => r.count);
-  const [clients, props, channels, logs, availCount] = await Promise.all([sel("clients"), sel("properties", { filters: [{ col: "available", op: "eq", value: true }, { col: "confirmed_at", op: "gte", value: "2000-01-01" }], limit: 1e3 }), sel("channels"), sel("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] }), countAvail]);
+  const fetchConfirmedAll = async () => {
+    const out = [];
+    let last = "00000000-0000-0000-0000-000000000000";
+    for (let i = 0; i < 20; i++) {
+      const page = await sel("properties", { select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "confirmed_at", op: "gte", value: "2000-01-01" }, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1e3 });
+      out.push(...page);
+      if (page.length < 1e3) break;
+      last = page[page.length - 1].id;
+    }
+    return out;
+  };
+  const [clients, props, channels, logs, availCount] = await Promise.all([sel("clients"), fetchConfirmedAll(), sel("channels"), sel("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] }), countAvail]);
   const active = clients.filter((c) => ACTIVE.includes(c.stage));
   const postedIds = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
   const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src ? SRC_NAME[c.src] || c.src : void 0 });
@@ -18235,7 +18246,21 @@ server.registerTool("list_properties", {
   const pickMode = sort === "best" || !!postable;
   kanto_only ??= pickMode;
   ad_only ??= pickMode;
-  let rows = await sel("properties", { select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", order: { col: "updated_at", asc: false }, limit: 1e3 });
+  const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at";
+  const baseFilters = status === "available" ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
+  let rows = [];
+  if (sort === "new" && !query && !postable && !kanto_only && !ad_only && status !== "stale") {
+    rows = await sel("properties", { select: PROP_COLS, filters: baseFilters, order: { col: "updated_at", asc: false }, limit: Math.min(1e3, Math.max(limit, 50)) });
+  } else {
+    let last = "00000000-0000-0000-0000-000000000000";
+    for (let i = 0; i < 25; i++) {
+      const page = await sel("properties", { select: PROP_COLS, filters: [...baseFilters, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1e3 });
+      rows.push(...page);
+      if (page.length < 1e3) break;
+      last = page[page.length - 1].id;
+    }
+    if (sort === "new") rows.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+  }
   if (status === "available") rows = rows.filter((p) => p.available);
   if (status === "stale") rows = rows.filter(isStale);
   if (status === "rented") rows = rows.filter((p) => !p.available);
@@ -18966,20 +18991,23 @@ server.registerTool("save_batch_to_proposal", {
   if (!pool.length) throw new Error("Kh\xF4ng c\xF3 c\u0103n n\xE0o \u0111\u1EA1t \u0111i\u1EC1u ki\u1EC7n trong batch \u0111\u1EC3 l\u01B0u.");
   const chosen = indices?.length ? indices.map((n) => pool[n - 1]).filter(Boolean) : pool.slice(0, criteria.top_n || 5);
   if (!chosen.length) throw new Error("C\xE1c s\u1ED1 th\u1EE9 t\u1EF1 indices ch\u1ECDn kh\xF4ng h\u1EE3p l\u1EC7.");
-  const urlKeys = [...new Set(chosen.map((c) => (c.source_url || "").split("#")[0]).filter(Boolean))];
+  const normUrl = (u) => String(u || "").split("#")[0].replace(/\/+$/, "");
+  const urlKeys = [...new Set(chosen.map((c) => normUrl(c.source_url)).filter(Boolean))];
   const existing = [];
   for (let i = 0; i < urlKeys.length; i += 100) {
-    const rows = await sel("properties", { select: "id,source_url,photos,plan_photo,confirmed_at,ad_allowed", filters: [{ col: "source_url", op: "in", value: urlKeys.slice(i, i + 100) }], limit: 200 });
+    const chunk = urlKeys.slice(i, i + 100);
+    const withSlash = [...new Set(chunk.flatMap((u) => [u, u + "/"]))];
+    const rows = await sel("properties", { select: "id,source_url,photos,plan_photo,confirmed_at,ad_allowed,web_published,web_optout", filters: [{ col: "source_url", op: "in", value: withSlash }], limit: 200 });
     existing.push(...rows);
   }
-  const byUrl = new Map(existing.filter((p) => p.source_url).map((p) => [p.source_url.split("#")[0], p]));
+  const byUrl = new Map(existing.filter((p) => p.source_url).map((p) => [normUrl(p.source_url), p]));
   const savedProps = [];
   const propItems = [];
   for (let i = 0; i < chosen.length; i++) {
     const c = chosen[i];
     const rankNum = c.rank ?? (indices?.length ? indices[i] : i + 1);
     const raw = c._raw_prop || {};
-    const urlKey = (c.source_url || "").split("#")[0];
+    const urlKey = normUrl(c.source_url);
     const match = urlKey ? byUrl.get(urlKey) : null;
     const internalNotes = [
       c.atbb_keyword || "",
@@ -19009,15 +19037,13 @@ server.registerTool("save_batch_to_proposal", {
       ad_allowed: !!c.ad_allowed,
       source_url: urlKey || void 0,
       source_title: raw.source_title || c.title,
-      notes: internalNotes,
-      web_published: false,
-      web_optout: true
+      notes: internalNotes
     });
     let saved;
     if (match) {
       saved = await upd("properties", match.id, row);
     } else {
-      saved = (await ins("properties", { ...row, available: true, confirmed_at: null, photos: [] }))[0];
+      saved = (await ins("properties", { ...row, web_published: false, web_optout: true, available: true, confirmed_at: null, photos: [] }))[0];
       if (urlKey) byUrl.set(urlKey, saved);
     }
     if (c.ad_allowed && c.plan_url && !saved.plan_photo && /^https?:\/\//i.test(c.plan_url)) {
@@ -19032,7 +19058,8 @@ server.registerTool("save_batch_to_proposal", {
             await upd("properties", saved.id, { photos: [...saved.photos || [], up.path], plan_photo: up.path });
           }
         }
-      } catch {
+      } catch (e2) {
+        console.error("[bds-tools] L\u1ED7i t\u1EA3i s\u01A1 \u0111\u1ED3", saved.id, e2?.message || e2);
       }
     }
     savedProps.push({ rank: c.rank, property_id: saved.id, title: saved.title, link: urlKey || void 0, map: c.google_maps_url || void 0, matched_existing: !!match || void 0 });
@@ -19079,6 +19106,36 @@ server.registerTool("save_batch_to_proposal", {
   const clientPatch = { next_action: `G\u1ECDi x\xE1c nh\u1EADn tr\u1ED1ng ${savedProps.length} c\u0103n cho ${clientObj.name}`, next_action_at: today() };
   if (mark_sent && clientObj.stage === "new") clientPatch.stage = "proposed";
   await upd("clients", cid, clientPatch);
+  let savedSearchId = null;
+  try {
+    const firstGeo = chosen.find((c) => +c._raw_prop?.lat && +c._raw_prop?.lon);
+    const maxPriceMan = criteria.max_rent_total ? Math.round(criteria.max_rent_total / 1e4) : "";
+    const crit = {
+      near: firstGeo ? { lat: +firstGeo._raw_prop.lat, lon: +firstGeo._raw_prop.lon, km: 3, maxMin: criteria.max_commute_min || 0, label: (criteria.preferred_stations || [])[0] || firstGeo.station || clientObj.area || "" } : null,
+      b: null,
+      poly: null,
+      f: {
+        price: maxPriceMan ? String(maxPriceMan) : "",
+        lay: "",
+        size: criteria.min_size_m2 ? String(criteria.min_size_m2) : "",
+        walk: criteria.max_walk_min ? String(criteria.max_walk_min) : "",
+        src: "",
+        feats: [...criteria.pet_required || criteria.pet_cat_required ? ["pet"] : []],
+        kind: ""
+      }
+    };
+    const ssName = `${clientObj.name}${criteria.preferred_stations?.length ? " \xB7 " + criteria.preferred_stations.slice(0, 2).join("\u30FB") : ""}`.slice(0, 80);
+    const existingSs = await sel("saved_searches", { select: "id", filters: [{ col: "client_id", op: "eq", value: cid }], limit: 1 });
+    if (existingSs.length) {
+      await upd("saved_searches", existingSs[0].id, { name: ssName, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() });
+      savedSearchId = existingSs[0].id;
+    } else if (crit.near || crit.f.price) {
+      const [created] = await ins("saved_searches", { client_id: cid, name: ssName, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() });
+      savedSearchId = created?.id || null;
+    }
+  } catch (e2) {
+    console.error("[bds-tools] saved_searches sync:", e2?.message || e2);
+  }
   return ok({
     client_id: cid,
     client_name: clientObj.name,
@@ -19086,11 +19143,12 @@ server.registerTool("save_batch_to_proposal", {
     slug: pz.slug,
     link: `${APP_URL}/p/${pz.slug}`,
     saved_count: savedProps.length,
+    saved_search_id: savedSearchId,
     saved_properties: savedProps
   }, `\u0110\xE3 l\u01B0u ${savedProps.length} c\u0103n v\xE0 g\u1EAFn v\xE0o kh\xE1ch "${clientObj.name}" (${APP_URL}/p/${pz.slug}). Nh\u1EAFc Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi g\u1EEDi link.`);
 });
 var FILTER = external_exports.object({ col: external_exports.string(), op: external_exports.enum(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]), value: external_exports.any() });
-var TABLE = external_exports.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads"]);
+var TABLE = external_exports.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules"]);
 server.registerTool("query_table", {
   title: "\u0110\u1ECDc b\u1EA3ng (n\xE2ng cao)",
   description: "\u0110\u1ECDc tr\u1EF1c ti\u1EBFp m\u1ED9t b\u1EA3ng v\u1EDBi b\u1ED9 l\u1ECDc, khi c\xE1c c\xF4ng c\u1EE5 tr\xEAn ch\u01B0a \u0111\u1EE7. Ch\u1EC9 d\u1EEF li\u1EC7u c\u1EE7a Long.",
