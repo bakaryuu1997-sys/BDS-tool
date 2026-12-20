@@ -28,7 +28,7 @@ export function ext(msg, ms = 60000) {
     const on = (e) => {
       if (e.source !== window || e.origin !== location.origin || e.data?.bdsExt !== "ext-call-res" || e.data.reqId !== reqId) return;
       clearTimeout(timer); window.removeEventListener("message", on);
-      const d = e.data.data; d?.ok === false ? reject(new Error(d.error || "Lỗi")) : resolve(d);
+      const d = e.data.data; !d || d.ok === false ? reject(new Error(d?.error || "Không nhận được phản hồi từ tiện ích.")) : resolve(d);
     };
     window.addEventListener("message", on);
     window.postMessage({ bdsApp: "ext-call", reqId, msg }, location.origin);

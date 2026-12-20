@@ -756,7 +756,12 @@ server.registerTool("save_batch_to_proposal", {
     : pool.slice(0, criteria.top_n || 5);
   if (!chosen.length) throw new Error("Các số thứ tự indices chọn không hợp lệ.");
 
-  const existing = await sel("properties", { select: "id,source_url,photos,plan_photo,confirmed_at,ad_allowed", limit: 1000 });
+  const urlKeys = [...new Set(chosen.map((c) => (c.source_url || "").split("#")[0]).filter(Boolean))];
+  const existing = [];
+  for (let i = 0; i < urlKeys.length; i += 100) {
+    const rows = await sel("properties", { select: "id,source_url,photos,plan_photo,confirmed_at,ad_allowed", filters: [{ col: "source_url", op: "in", value: urlKeys.slice(i, i + 100) }], limit: 200 });
+    existing.push(...rows);
+  }
   const byUrl = new Map(existing.filter((p) => p.source_url).map((p) => [p.source_url.split("#")[0], p]));
 
   const savedProps = [];

@@ -121,6 +121,14 @@ input[aria-invalid="true"] { border-color: var(--c-danger); }
 .mini li + li { border-top: 1px solid var(--c-rule); }
 .mini button { width: 100%; display: grid; gap: 2px; padding: var(--s-2) 0; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .mini button:hover .mini-name { text-decoration: underline; }
+.mini-item { display: flex; align-items: center; gap: var(--s-2); justify-content: space-between; padding: var(--s-2) 0; }
+.mini-item > button:first-child { flex: 1; min-width: 0; padding: 0; }
+.mini-acts { display: flex; gap: 4px; flex: none; }
+.mini-acts .btn { width: auto; padding: 0 8px; min-height: 1.75rem; font-size: var(--t-xs); border: 1px solid var(--c-rule); }
+.pf-adv { margin-top: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--c-rule); border-radius: var(--r); background: var(--c-card); }
+.pf-adv > summary { cursor: pointer; font-size: var(--t-sm); font-weight: 600; color: var(--c-ink-2); }
+.pf-adv[open] > summary { margin-bottom: var(--s-2); }
+.pf-sels-adv { margin-bottom: var(--s-2); }
 .mini-name { font-weight: 600; }
 .mini-sub { font-size: var(--t-xs); color: var(--c-ink-3); }
 .box .none { font-size: var(--t-sm); color: var(--c-ink-3); }

@@ -302,6 +302,16 @@ function renderSelBar() {
   $("#sel-count").textContent = `Đã chọn ${ps.length} căn` + (ps.length ? ` · ${toPub.length} căn sẽ lên web` : "");
   $("#sel-pub").disabled = !toPub.length;
   $("#sel-hide").disabled = !ps.some((p) => p.web_published);
+  if ($("#sel-confirm")) $("#sel-confirm").disabled = !ps.length;
+}
+async function bulkConfirm() {
+  const ids = state.properties.filter((p) => selected.has(p.id)).map((p) => p.id);
+  if (!ids.length) return;
+  const d = today();
+  const { error } = await sb.from("properties").update({ available: true, confirmed_at: d, check_note: null }).in("id", ids);
+  if (error) { toast("Không lưu được: " + error.message); return; }
+  toast(`Đã xác nhận còn trống hôm nay cho ${ids.length} căn.`);
+  selected.clear(); selMode = false; await loadProps();
 }
 // Căn sẽ được đưa lên web: còn trống, có 広告転載可, chưa có trên web, không trùng (cùng link nguồn với căn đã có / đã chọn thì chỉ lấy 1)
 function webTargets(ps) {
@@ -406,6 +416,7 @@ const pass2 = (p) => (!PF2.pref || areaOf(p) === PF2.pref) && (!PF2.city || city
   && (!PF2.src || srcOf(p) === PF2.src) // 18/12: căn mới thêm vào app trong N ngày
   && (!nearOn() || p.foreigner_ok !== false) // 18/12: tìm cho khách → bỏ căn ghi rõ không nhận người nước ngoài
   && [...PF2.feats].every((k) => FEATS[k][1](p));
+let pfAdvOpen = false;
 function renderFilters2(n, sc = {}) {
   const box = $("#prop-filters"); if (!box) return;
   // Đang lọc Kanto: dropdown chỉ 4 tỉnh Kanto theo thứ tự cố định; bật "Cả ngoài Kanto" mới liệt kê tỉnh khác
@@ -413,31 +424,37 @@ function renderFilters2(n, sc = {}) {
   const prefs = PF2.allArea ? [...KANTO, ...others] : KANTO;
   const cities = PF2.pref ? [...new Set(state.properties.filter((p) => areaOf(p) === PF2.pref).map(cityOf).filter(Boolean))] : [];
   const sel = (k, label, opts) => `<label class="pf-sel"><span>${label}</span><select data-pf="${k}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(PF2[k]) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
-  const active = PF2.pref || PF2.price || PF2.lay || PF2.walk || PF2.size || PF2.fresh || PF2.src || PF2.feats.size || PF2.leoNoAd || PF2.allArea || PF2.withNoAd || PF2.over13 || PF2.withExpired;
+  const advCnt = (PF2.src ? 1 : 0) + (PF2.fresh ? 1 : 0) + (PF2.size ? 1 : 0) + PF2.feats.size + (PF2.allArea ? 1 : 0) + (PF2.withNoAd ? 1 : 0) + (PF2.leoNoAd ? 1 : 0) + (PF2.over13 ? 1 : 0) + (PF2.withExpired ? 1 : 0);
+  const active = PF2.pref || PF2.price || PF2.lay || PF2.walk || advCnt;
   const scopeBtn = (k, t, extra, tip) => `<button type="button" data-pfscope="${k}" aria-pressed="${PF2[k]}" title="${esc(tip)}">${esc(t)}${extra ? ` <span class="muted">(+${extra})</span>` : ""}</button>`;
-  box.innerHTML = `<div class="chips pf-scope" role="group" aria-label="Phạm vi danh sách">
-      <span class="muted">Đang hiện: <b>${PF2.allArea ? "mọi khu vực" : "Kanto (Tokyo · Saitama · Chiba · Kanagawa)"}</b> · <b>${PF2.withNoAd || PF2.leoNoAd ? "cả căn AD < 50%" : "chỉ AD ≥ 50%"}</b> · <b>${PF2.over13 ? "mọi giá" : "≤ 25 man/tháng"}</b></span>
-      ${scopeBtn("allArea", "Cả ngoài Kanto", PF2.allArea ? 0 : sc.outArea, "Mặc định tắt: chỉ hiện căn ở Tokyo, Saitama, Chiba, Kanagawa")}
-      ${scopeBtn("withNoAd", "Cả căn AD < 100%", PF2.withNoAd ? 0 : sc.noAd, "Mặc định tắt: chỉ hiện căn có AD (広告料) từ 100% (1 tháng)")}
-      ${scopeBtn("over13", "Cả căn > 25 man", PF2.over13 ? 0 : sc.over13, "Mặc định tắt: chỉ hiện căn ≤ 25 man/tháng (gồm phí quản lý)")}
-      ${scopeBtn("withExpired", "⌛ Cả căn hết hạn", PF2.withExpired ? 0 : sc.expired, `Mặc định tắt: căn quá ${EXPIRE_DAYS} ngày không ai thấy lại (không xác nhận, tiện ích không quét lại) bị ẩn, không đăng, không gợi ý cho khách`)}
-    </div>
-    ${sc.junk ? `<p class="muted pf-note">🧹 <b>${sc.junk} căn rác kho</b>: quét về hơn 30 ngày, chưa từng xác nhận, không ảnh, không lên web. <button type="button" class="link-btn" data-pfjunk>Dọn kho (xoá hẳn)</button></p>` : ""}
-    ${!PF2.allArea && sc.unknown ? `<p class="muted pf-note">${sc.unknown} căn chưa rõ khu vực (không có địa chỉ, không đoán được từ ga/tên) đang bị ẩn — mở căn, nhập địa chỉ để hiện.</p>` : ""}
-    ${sc.leoNoAd || PF2.leoNoAd ? `<p class="muted pf-note">${PF2.leoNoAd ? `Đang lọc <b>${sc.leoNoAd || 0} căn Leo chưa nhập AD</b> — mở từng căn, nhập AD để hiện trong danh sách. <button type="button" class="link-btn" data-pfleo>Thoát lọc</button>` : `${sc.leoNoAd} căn Leo chưa nhập AD — mở căn, nhập AD để hiện trong danh sách. <button type="button" class="link-btn" data-pfleo>Xem các căn này</button>`}</p>` : ""}
-    <div class="pf-sels">
+  const wasOpen = $("#pf-adv")?.open; if (wasOpen !== undefined) pfAdvOpen = wasOpen;
+  box.innerHTML = `<div class="pf-sels">
       ${sel("pref", "Khu vực", [["", PF2.allArea ? "Tất cả" : "Cả 4 tỉnh Kanto"], ...prefs.map((x) => [x, PREF_VI[x] ? `${PREF_VI[x]} (${x})` : x])])}
       ${cities.length > 1 ? sel("city", "Quận / TP", [["", "Tất cả"], ...cities.map((x) => [x, x])]) : ""}
       ${sel("price", "Giá/tháng (gồm phí QL)", [["", "Mọi giá"], ...["5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "18", "20", "25"].map((v) => [v, `Dưới ${v} man`]), ["10+", "Từ 10 man"]])}
       ${sel("lay", "Sơ đồ", [["", "Mọi sơ đồ"], ["1k", "1R · 1K"], ["1dk", "1DK · 1LDK"], ["2", "2K trở lên"]])}
       ${sel("walk", "Đi bộ tới ga", [["", "Không giới hạn"], ["5", "≤ 5 phút"], ["10", "≤ 10 phút"], ["15", "≤ 15 phút"]])}
-      ${sel("src", "Nguồn", [["", "Mọi nguồn"], ["itandi", "ITANDI"], ["atbb", "ATBB"], ["leo", "Leo (trang Leo)"], ["other", "Khác"]])}
-      ${sel("fresh", "Căn mới thêm", [["", "Mọi lúc"], ["1", "🆕 24 giờ qua"], ["3", "🆕 3 ngày qua"], ["7", "🆕 7 ngày qua"]])}
-      ${sel("size", "Diện tích tối thiểu", [["", "Mọi diện tích"], ["15", "≥ 15㎡"], ["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"], ["50", "≥ 50㎡"]])}
       ${sel("sort", "Sắp xếp", Object.entries(SORTS).filter(([k]) => nearOn() || !NEAR_SORTS.includes(k)).map(([k, [t]]) => [k, t]))}
     </div>
+    <details class="pf-adv" id="pf-adv"${pfAdvOpen || advCnt ? " open" : ""}>
+      <summary>⚙ Lọc nâng cao${advCnt ? ` <b>(${advCnt} đang bật)</b>` : ""} <span class="muted">· ${PF2.allArea ? "mọi khu vực" : "Kanto"} · ${PF2.withNoAd || PF2.leoNoAd ? "cả AD < 50%" : "AD ≥ 50%"} · ${PF2.over13 ? "mọi giá" : "≤ 25 man"}</span></summary>
+      <div class="pf-sels pf-sels-adv">
+        ${sel("src", "Nguồn", [["", "Mọi nguồn"], ["itandi", "ITANDI"], ["atbb", "ATBB"], ["leo", "Leo (trang Leo)"], ["other", "Khác"]])}
+        ${sel("fresh", "Căn mới thêm", [["", "Mọi lúc"], ["1", "🆕 24 giờ qua"], ["3", "🆕 3 ngày qua"], ["7", "🆕 7 ngày qua"]])}
+        ${sel("size", "Diện tích tối thiểu", [["", "Mọi diện tích"], ["15", "≥ 15㎡"], ["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"], ["50", "≥ 50㎡"]])}
+      </div>
+      <div class="chips pf-scope" role="group" aria-label="Phạm vi danh sách">
+        ${scopeBtn("allArea", "Cả ngoài Kanto", PF2.allArea ? 0 : sc.outArea, "Mặc định tắt: chỉ hiện căn ở Tokyo, Saitama, Chiba, Kanagawa")}
+        ${scopeBtn("withNoAd", "Cả căn AD < 100%", PF2.withNoAd ? 0 : sc.noAd, "Mặc định tắt: chỉ hiện căn có AD (広告料) từ 100% (1 tháng)")}
+        ${scopeBtn("over13", "Cả căn > 25 man", PF2.over13 ? 0 : sc.over13, "Mặc định tắt: chỉ hiện căn ≤ 25 man/tháng (gồm phí quản lý)")}
+        ${scopeBtn("withExpired", "⌛ Cả căn hết hạn", PF2.withExpired ? 0 : sc.expired, `Mặc định tắt: căn quá ${EXPIRE_DAYS} ngày không ai thấy lại (không xác nhận, tiện ích không quét lại) bị ẩn, không đăng, không gợi ý cho khách`)}
+      </div>
+      <div class="chips pf-feats">${Object.entries(FEATS).map(([k, [t]]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
+      ${sc.junk ? `<p class="muted pf-note">🧹 <b>${sc.junk} căn rác kho</b>: quét về hơn 30 ngày, chưa từng xác nhận, không ảnh, không lên web. <button type="button" class="link-btn" data-pfjunk>Dọn kho (xoá hẳn)</button></p>` : ""}
+      ${!PF2.allArea && sc.unknown ? `<p class="muted pf-note">${sc.unknown} căn chưa rõ khu vực (không có địa chỉ, không đoán được từ ga/tên) đang bị ẩn — mở căn, nhập địa chỉ để hiện.</p>` : ""}
+      ${sc.leoNoAd || PF2.leoNoAd ? `<p class="muted pf-note">${PF2.leoNoAd ? `Đang lọc <b>${sc.leoNoAd || 0} căn Leo chưa nhập AD</b> — mở từng căn, nhập AD để hiện trong danh sách. <button type="button" class="link-btn" data-pfleo>Thoát lọc</button>` : `${sc.leoNoAd} căn Leo chưa nhập AD — mở căn, nhập AD để hiện trong danh sách. <button type="button" class="link-btn" data-pfleo>Xem các căn này</button>`}</p>` : ""}
+    </details>
     ${sc.fresh && !PF2.feats.has("fresh") ? `<p class="muted pf-note">🆕 <b>${sc.fresh} căn mới</b> tiện ích tự đưa lên trong 24 giờ (có AD, Kanto) — gọi 管理会社 xác nhận rồi đăng. <button type="button" class="link-btn" data-pft="fresh">Xem các căn này</button></p>` : ""}
-    <div class="chips pf-feats">${Object.entries(FEATS).map(([k, [t]]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
     ${nearOn() ? `<p class="muted pf-note">📍 Đang lọc căn trong <b>${NEAR.km} km</b> quanh <b>${esc(NEAR.label)}</b>${sc.noGeo ? ` · ${sc.noGeo} căn chưa có toạ độ nên chưa tính được khoảng cách` : ""}. <button type="button" class="link-btn" data-near-itandi>🔎 Tìm thêm trên ITANDI quanh đây</button> · <button type="button" class="link-btn" data-near-leo>🏠 Lấy nhà Leo quanh đây (◎/○)</button> <span id="near-auto">${autoMsg}</span></p>` : ""}
     <p class="muted pf-count"><b>${n}</b> căn${active ? ` · <button type="button" class="link-btn" data-pfreset>Xoá bộ lọc</button>` : ""}</p>`;
 }
@@ -532,7 +549,7 @@ function renderProps() {
   fillStations(shown);
   if (nearOn()) { const inArea = state.properties.filter((p) => p.available && nearOk(p)).length; if (inArea < 8) autoFillNear(inArea); }
   if (mapOn()) liveCheckShown(list);
-  { const fb = $("#near-fbar-n"); if (fb) fb.textContent = mapOn() ? `${list.length} căn hợp` : ""; }
+  { const fb = $("#near-fbar-n"); if (fb) { const geoN = list.filter(hasGeo).length; fb.textContent = mapOn() ? (geoN > 1500 ? `⚠ Hiện 1.500/${geoN} căn (lọc thêm để xem hết)` : `${list.length} căn hợp`) : ""; } }
   renderSavedSearches();
   renderNearQuick(list.length);
   drawMap(list, openProp);
@@ -1388,7 +1405,8 @@ async function leoNearNow(btn) {
 /* 19/12: tình trạng tiện ích ngay trên tab Nhà — gom ITANDI lỗi / kiểm tra 申込 lỗi / phiên trang Leo hết → Long biết ngay, không phải mở tiện ích */
 async function renderExtHealth() {
   const box = $("#ext-health"); if (!box) return;
-  let d; try { d = await ext({ type: "ext-diag" }, 6000); } catch {
+  let d; try { d = await ext({ type: "ext-diag" }, 6000); } catch { d = null; }
+  if (!d || typeof d !== "object" || d.ok === false) {
     box.hidden = false; box.className = "ext-health warn";
     box.innerHTML = "⚠ Không thấy tiện ích BDS trên trình duyệt này — căn mới sẽ không tự lên app. Mở Cốc Cốc có cài tiện ích (bấm F5 nếu vừa cập nhật tiện ích)."; return;
   }
@@ -1463,7 +1481,7 @@ export function initProps() {
     if (f) { const k = f.dataset.pft; PF2.feats.has(k) ? PF2.feats.delete(k) : PF2.feats.add(k); renderProps(); }
     else if (s) { const k = s.dataset.pfscope; PF2[k] = !PF2[k]; renderProps(); }
     else if (l) { PF2.leoNoAd = !PF2.leoNoAd; renderProps(); }
-    else if (r) { Object.assign(PF2, { pref: "", city: "", price: "", lay: "", walk: "", size: "", fresh: "", src: "", allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false }); PF2.feats.clear(); renderProps(); }
+    else if (r) { pfAdvOpen = false; Object.assign(PF2, { pref: "", city: "", price: "", lay: "", walk: "", size: "", fresh: "", src: "", allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false }); PF2.feats.clear(); renderProps(); }
     else if (e.target.closest("[data-pfjunk]")) cleanJunk();
     else if (e.target.closest("[data-near-itandi]")) liveSearchAt({ lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label, km: NEAR.km });
     else if (e.target.closest("[data-near-leo]")) leoNearNow(e.target.closest("[data-near-leo]"));
@@ -1473,6 +1491,7 @@ export function initProps() {
   $("#sel-none").addEventListener("click", () => { selected.clear(); renderProps(); });
   $("#sel-pub").addEventListener("click", () => bulkWeb(true));
   $("#sel-hide").addEventListener("click", () => bulkWeb(false));
+  $("#sel-confirm")?.addEventListener("click", bulkConfirm);
   // Điền form từ text tin (dùng chung cho dán text và lấy từ link)
   const fillFrom = (text, extraNote = "") => {
     const got = parseListing(text), f = $("#prop-form");

@@ -159,11 +159,27 @@ function renderToday() {
   $("#today-lists").innerHTML = lists.map((l, i) => `
     <section class="box ${l.cls}">
       <h3>${l.title}<span class="count">${l.items.length}</span></h3>
-      ${l.items.length ? `<ul class="mini">${l.items.slice(0, 12).map((c) => `<li><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button></li>`).join("")}</ul>` : `<p class="none">Không có.</p>`}
+      ${l.items.length ? `<ul class="mini">${l.items.slice(0, 12).map((c) => i === 0
+        ? `<li class="mini-item"><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button><span class="mini-acts"><button type="button" class="btn btn-ghost sm" data-today-act="done" data-cid="${c.id}" title="Đặt hẹn lại +7 ngày">✓ Xong</button><button type="button" class="btn btn-ghost sm" data-today-act="snooze" data-cid="${c.id}" title="Dời hẹn +2 ngày">+2 ngày</button></span></li>`
+        : `<li><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button></li>`).join("")}</ul>` : `<p class="none">Không có.</p>`}
     </section>`).join("");
   $("#today-lists").insertAdjacentHTML("afterbegin", newMatchesHtml() + leadsTodayHtml()); // 18/12: 🔔 căn mới hợp với khách lên đầu // người tìm nhà trên Facebook: việc đầu tiên mỗi ngày
   $$("#today-lists [data-lead]").forEach((b) => b.addEventListener("click", () => openLeadsTab(b.dataset.lead, b.dataset.follow ? "messaged" : "new")));
   $$("#today-lists [data-id]").forEach((b) => b.addEventListener("click", () => openClient(b.dataset.id)));
+  $$("#today-lists [data-today-act]").forEach((b) => b.addEventListener("click", async () => {
+    const c = clients.find((x) => x.id === b.dataset.cid); if (!c) return;
+    const prevAt = c.next_action_at, prevAct = c.next_action;
+    const days = b.dataset.todayAct === "done" ? 7 : 2;
+    const nextAt = addDays(days);
+    b.disabled = true;
+    const { error } = await sb.from("clients").update({ next_action_at: nextAt }).eq("id", c.id);
+    if (error) { b.disabled = false; toast("Không cập nhật được: " + error.message); return; }
+    c.next_action_at = nextAt; renderToday(); renderClients();
+    toast(`${c.name}: dời sang ${fmtDate(nextAt)}`, { label: "Hoàn tác", run: async () => {
+      await sb.from("clients").update({ next_action_at: prevAt, next_action: prevAct }).eq("id", c.id);
+      c.next_action_at = prevAt; renderToday(); renderClients();
+    } });
+  }));
   // Căn đang "còn trống" nhưng quá 7 ngày chưa xác nhận lại → dễ thành おとり広告
   const stale = staleProps();
   $("#today-lists").insertAdjacentHTML("beforeend", `
@@ -578,7 +594,17 @@ $("#tpl-del").addEventListener("click", async () => {
 });
 
 /* ═════════ Cài như app (PWA) + giao diện sáng/tối ═════════ */
-if ("serviceWorker" in navigator && location.hostname !== "localhost") navigator.serviceWorker.register("/sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.hostname !== "localhost") {
+  navigator.serviceWorker.register("/sw.js").then((reg) => {
+    reg.update().catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+  }).catch(() => {});
+  let swWarned = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (swWarned) return; swWarned = true;
+    toast("⚡ Đã có bản cập nhật mới — bấm Tải lại để dùng tính năng mới nhất.", { label: "Tải lại", run: () => location.reload() });
+  });
+}
 let installEvt = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; $("#install-btn").hidden = false; });
 window.addEventListener("appinstalled", () => { $("#install-btn").hidden = true; toast("Đã cài BDS Tools. Mở từ màn hình chính nhé."); });

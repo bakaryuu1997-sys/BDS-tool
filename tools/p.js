@@ -10,19 +10,22 @@ const T = {
         tags: { foreigner_ok: "Nhận người nước ngoài", zero_initial: "0 円 đầu vào", furnished: "Có sẵn đồ", pet_ok: "Thú cưng OK" }, built: "Xây năm", floor: "Tầng",
         confirmed: "Thông tin xác nhận ngày", gone: "Trang này đã hết hạn hoặc không tồn tại. Nhắn Long để nhận danh sách mới nhé.", fail: "Không gửi được, bạn nhắn Long qua Zalo/Messenger nhé.",
         ask: "Có câu hỏi? Nhắn mình bất cứ lúc nào:", call: "Gọi điện", note: "Giá và tình trạng có thể thay đổi; căn có thể đã có người đặt. Chi phí vào nhà là ước tính.", sold: "Đã có người đặt",
-        rows: ["Tiền cọc 敷金", "Tiền lễ 礼金", "Phí môi giới 仲介手数料", "Tiền nhà tháng đầu 前家賃", "Bảo lãnh 保証会社 (~50%)", "Bảo hiểm + thay khoá"], price: "Giá bán", locale: "vi-VN" },
+        rows: ["Tiền cọc 敷金", "Tiền lễ 礼金", "Phí môi giới 仲介手数料", "Tiền nhà tháng đầu 前家賃", "Bảo lãnh 保証会社 (~50%)", "Bảo hiểm + thay khoá"], price: "Giá bán", locale: "vi-VN",
+        cmpTitle: "So sánh nhanh", cmpCols: ["Căn", "Tháng", "Đầu vào ≈", "Diện tích", "Ga"], prefLabel: "Ngày giờ muốn xem (tuỳ chọn)", prefPh: "VD: Thứ 7 14:00 hoặc sau 18:00", formCta: "Gửi điều kiện tìm căn khác" },
   en: { role: "· Real estate in Japan", walk: "min walk", station: "", month: "/ month", kanri: "management fee", initial: "Move-in cost approx.", detail: "See cost breakdown", total: "Estimated total",
         want: "I'd like to view this", wanted: "Sent! Long will contact you to arrange a viewing", map: "Map", hazard: "Hazard map", photos: "photos · swipe to see more", noimg: "No photos yet",
         tags: { foreigner_ok: "Foreigners welcome", zero_initial: "¥0 move-in", furnished: "Furnished", pet_ok: "Pets OK" }, built: "Built", floor: "Floor",
         confirmed: "Information checked on", gone: "This page has expired or doesn't exist. Message Long for an updated list.", fail: "Couldn't send. Please message Long on Zalo/Messenger.",
         ask: "Questions? Message me any time:", call: "Call", note: "Prices and availability may change; a place may already be taken. Move-in costs are estimates.", sold: "Already taken",
-        rows: ["Deposit 敷金", "Key money 礼金", "Agency fee 仲介手数料", "First month's rent 前家賃", "Guarantor 保証会社 (~50%)", "Insurance + lock change"], price: "Price", locale: "en-GB" },
+        rows: ["Deposit 敷金", "Key money 礼金", "Agency fee 仲介手数料", "First month's rent 前家賃", "Guarantor 保証会社 (~50%)", "Insurance + lock change"], price: "Price", locale: "en-GB",
+        cmpTitle: "Quick comparison", cmpCols: ["Home", "Monthly", "Move-in ≈", "Size", "Station"], prefLabel: "Preferred viewing date/time (optional)", prefPh: "e.g. Sat 14:00 or weekday evenings", formCta: "Send new search conditions" },
   ja: { role: "· 外国人向け不動産サポート", walk: "分", station: "", month: "／月", kanri: "管理費", initial: "初期費用の目安", detail: "初期費用の内訳", total: "合計（目安）",
         want: "この物件を内見したい", wanted: "担当者に通知しました。日程をご連絡します", map: "地図", hazard: "ハザードマップ", photos: "枚 · 横にスワイプ", noimg: "写真準備中",
         tags: { foreigner_ok: "外国籍可", zero_initial: "初期費用0円", furnished: "家具家電付き", pet_ok: "ペット可" }, built: "築", floor: "階",
         confirmed: "情報確認日", gone: "このページは有効期限切れか、存在しません。担当者までご連絡ください。", fail: "送信できませんでした。Zalo・Messengerでご連絡ください。",
         ask: "ご質問はお気軽にどうぞ：", call: "電話", note: "価格・空室状況は変わる場合があります。初期費用は目安です。", sold: "成約済み",
-        rows: ["敷金", "礼金", "仲介手数料", "前家賃", "保証会社（目安50%）", "火災保険・鍵交換"], price: "価格", locale: "ja-JP" },
+        rows: ["敷金", "礼金", "仲介手数料", "前家賃", "保証会社（目安50%）", "火災保険・鍵交換"], price: "価格", locale: "ja-JP",
+        cmpTitle: "比較表", cmpCols: ["物件", "月額", "初期費用目安", "広さ", "最寄駅"], prefLabel: "内見希望日時（任意）", prefPh: "例：土曜14時、平日18時以降", formCta: "新しい希望条件を送る" },
 };
 
 const yen = (n) => Math.round(n).toLocaleString("ja-JP") + "円";
@@ -36,9 +39,9 @@ function cost(p) {
   return { v, total: v.reduce((a, b) => a + b, 0) };
 }
 
-async function send(action, property_id) {
+async function send(action, property_id, note = "") {
   try {
-    const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ s: slug, action, property_id }) });
+    const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ s: slug, action, property_id, ...(note ? { note } : {}) }) });
     return r.ok;
   } catch { return false; }
 }
@@ -85,10 +88,17 @@ async function drawProposalMap(items, og, lang) {
 }
 
 async function main() {
-  if (!slug) { $("#loading").textContent = T.vi.gone; return; }
+  const qLang = new URLSearchParams(location.search).get("lang");
+  const fbLang = T[qLang] ? qLang : /^ja/.test(navigator.language) ? "ja" : /^vi/.test(navigator.language) ? "vi" : "en";
+  const showGone = () => {
+    const L = T[fbLang];
+    $("#title").textContent = "ST Housing";
+    $("#list").innerHTML = `<div class="gone-box"><p class="loading">${esc(L.gone)}</p><p class="gone-cta"><a class="btn gold" href="https://app.baryuu.com/f?lang=${fbLang}">${esc(L.formCta)}</a></p></div>`;
+  };
+  if (!slug) { showGone(); return; }
   let data;
   try { const r = await fetch(`${API}?s=${slug}`); data = await r.json(); if (!r.ok || !data.ok) throw 0; }
-  catch { $("#title").textContent = "—"; $("#loading").textContent = T.vi.gone; return; }
+  catch { showGone(); return; }
 
   const L = T[data.lang] || T.vi;
   document.documentElement.lang = data.lang || "vi";
@@ -120,18 +130,31 @@ async function main() {
         ${p.kind !== "buy" ? `<details><summary>${L.detail}</summary><table><tbody>${c.v.map((v, k) => v ? `<tr><th>${L.rows[k]}</th><td>${yen(v)}</td></tr>` : "").join("")}</tbody><tfoot><tr><th>${L.total}</th><td>${yen(c.total)}</td></tr></tfoot></table></details>` : ""}
         <p class="links"><a href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">${L.map}</a>
           <a href="${esc(p.hazard_url || "https://disaportal.gsi.go.jp/")}" target="_blank" rel="noopener">${L.hazard}</a></p>
-        ${p.available ? `<button class="btn primary" type="button" data-want="${p.id}">${L.want}</button>` : ""}
+        ${p.available ? `<div class="want-box"><input class="pref-time" type="text" maxlength="80" placeholder="${esc(L.prefPh)}" aria-label="${esc(L.prefLabel)}"><button class="btn primary" type="button" data-want="${p.id}">${L.want}</button></div>` : ""}
         <p class="confirmed">${L.confirmed} ${fmtDate(p.confirmed_at, L)}</p>
       </div></article>`;
   }).join("") || `<p class="empty">—</p>`;
 
+  if (data.items.length >= 2) {
+    const cmp = document.createElement("section");
+    cmp.className = "cmp-card";
+    cmp.innerHTML = `<p class="cmp-h">${esc(L.cmpTitle)}</p><div class="cmp-scroll"><table class="cmp-tbl"><thead><tr>${L.cmpCols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${data.items.map((p, i) => {
+      const c = cost(p), m = (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
+      return `<tr data-jump="h${i}"><td><b>${i + 1}.</b> ${esc(String(p.title || "").split(" · ").pop())}</td><td>${p.kind === "buy" ? man(p.price || 0, L) : man(m, L)}</td><td>${p.kind === "buy" ? "—" : man(c.total, L)}</td><td>${esc([p.layout, p.size_m2 && `${p.size_m2}㎡`].filter(Boolean).join(" · ") || "—")}</td><td>${esc(p.station ? `${p.station}${p.walk_min ? ` ${p.walk_min}${L === T.ja ? "分" : "m"}` : ""}` : "—")}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+    $("#list").prepend(cmp);
+    cmp.querySelectorAll("[data-jump]").forEach((tr) => tr.addEventListener("click", () => document.getElementById(tr.dataset.jump)?.scrollIntoView({ behavior: "smooth", block: "start" })));
+  }
+
   drawProposalMap(data.items, data.origin, data.lang);
 
   document.querySelectorAll("[data-want]").forEach((b) => b.addEventListener("click", async () => {
-    b.disabled = true;
-    const ok = await send("want_view", b.dataset.want);
-    b.textContent = ok ? L.wanted : L.fail;
-    if (!ok) b.disabled = false;
+    const inp = b.parentElement?.querySelector(".pref-time");
+    const note = (inp?.value || "").trim().slice(0, 80);
+    b.disabled = true; if (inp) inp.disabled = true;
+    const ok = await send("want_view", b.dataset.want, note);
+    b.textContent = ok ? (note ? `${L.wanted} (${note})` : L.wanted) : L.fail;
+    if (!ok) { b.disabled = false; if (inp) inp.disabled = false; }
   }));
 
   try { if (!sessionStorage.getItem("pv-" + slug)) { sessionStorage.setItem("pv-" + slug, "1"); send("view"); } } catch { send("view"); }

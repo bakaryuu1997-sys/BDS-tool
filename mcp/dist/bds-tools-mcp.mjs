@@ -18966,7 +18966,12 @@ server.registerTool("save_batch_to_proposal", {
   if (!pool.length) throw new Error("Kh\xF4ng c\xF3 c\u0103n n\xE0o \u0111\u1EA1t \u0111i\u1EC1u ki\u1EC7n trong batch \u0111\u1EC3 l\u01B0u.");
   const chosen = indices?.length ? indices.map((n) => pool[n - 1]).filter(Boolean) : pool.slice(0, criteria.top_n || 5);
   if (!chosen.length) throw new Error("C\xE1c s\u1ED1 th\u1EE9 t\u1EF1 indices ch\u1ECDn kh\xF4ng h\u1EE3p l\u1EC7.");
-  const existing = await sel("properties", { select: "id,source_url,photos,plan_photo,confirmed_at,ad_allowed", limit: 1e3 });
+  const urlKeys = [...new Set(chosen.map((c) => (c.source_url || "").split("#")[0]).filter(Boolean))];
+  const existing = [];
+  for (let i = 0; i < urlKeys.length; i += 100) {
+    const rows = await sel("properties", { select: "id,source_url,photos,plan_photo,confirmed_at,ad_allowed", filters: [{ col: "source_url", op: "in", value: urlKeys.slice(i, i + 100) }], limit: 200 });
+    existing.push(...rows);
+  }
   const byUrl = new Map(existing.filter((p) => p.source_url).map((p) => [p.source_url.split("#")[0], p]));
   const savedProps = [];
   const propItems = [];

@@ -82,12 +82,13 @@ Deno.serve(async (req) => {
   }
 
   if (b.action === "want_view" && propId) {
+    const viewNote = typeof b.note === "string" ? b.note.trim().slice(0, 80) : "";
     const [{ data: prop }, { data: client }] = await Promise.all([
       sb.from("properties").select("title,station,rent").eq("id", propId).single(),
       sb.from("clients").select("id,name,contact,stage").eq("id", p.client_id).single(),
     ]);
     if (client) {
-      const upd: Record<string, unknown> = { next_action: `Khách muốn đi xem: ${prop?.title ?? ""}`.slice(0, 200), next_action_at: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) };
+      const upd: Record<string, unknown> = { next_action: `Khách muốn đi xem: ${prop?.title ?? ""}${viewNote ? ` (${viewNote})` : ""}`.slice(0, 200), next_action_at: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) };
       if (["new", "proposed"].includes(client.stage)) upd.stage = "viewing";
       await sb.from("clients").update(upd).eq("id", client.id);
     }
@@ -96,6 +97,7 @@ Deno.serve(async (req) => {
       const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5">
         <h2 style="margin:0 0 8px">${esc(client.name)} muốn đi xem nhà</h2>
         <p>Căn: <b>${esc(prop?.title ?? "")}</b>${prop?.station ? " · " + esc(prop.station) : ""}</p>
+        ${viewNote ? `<p>Thời gian khách mong muốn: <b>${esc(viewNote)}</b></p>` : ""}
         <p>Liên hệ khách: <b>${esc(client.contact ?? "")}</b></p>
         <p><a href="${APP_URL}/#c=${client.id}" style="background:#161c38;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Mở thẻ khách</a></p>
         <p style="color:#889;font-size:13px">Gọi hoặc nhắn ngay để hẹn lịch 内見.</p></div>`;

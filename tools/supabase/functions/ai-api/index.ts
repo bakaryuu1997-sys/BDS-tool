@@ -13,6 +13,10 @@ const TABLES: Record<string, string[]> = {
   proposal_events: ["select", "delete"],
   fb_leads: ["select", "insert", "update", "delete"],
   ext_jobs: ["select", "insert", "update"], // 19/12: AI nhờ tiện ích làm việc (VD lấy nhà Leo quanh 1 điểm), tiện ích nhận + trả kết quả
+  saved_searches: ["select", "insert", "update", "delete"],
+  price_history: ["select"],
+  web_rules: ["select", "update"],
+  lead_rules: ["select", "update"],
 };
 const FILTER_OPS = new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]);
 const COL = /^[a-z_][a-z0-9_]*$/;

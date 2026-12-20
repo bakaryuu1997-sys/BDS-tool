@@ -58,3 +58,16 @@ tfoot th, tfoot td { font-weight: 700; color: var(--ink); border-top: 2px solid 
 .pmap-o span { font-size: 26px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
 .home .near { margin: 4px 0; font-size: 14px; color: #1e6b45; }
 .home .near a { color: inherit; }
+.want-box { display: grid; gap: 6px; margin-top: 0.4rem; }
+.want-box .pref-time { width: 100%; min-height: 2.4rem; padding: 0.45rem 0.7rem; font: inherit; font-size: 0.9rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.want-box .btn.primary { margin-top: 0; }
+.cmp-card { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 0.85rem 1rem; margin: 1.25rem 0 0; box-shadow: 0 2px 12px oklch(20% 0.04 264 / 0.05); }
+.cmp-h { margin: 0 0 0.5rem; font-weight: 700; font-size: 0.95rem; }
+.cmp-scroll { overflow-x: auto; }
+.cmp-tbl { margin: 0; font-size: 0.85rem; }
+.cmp-tbl th { font-weight: 600; color: var(--ink3); border-bottom: 1px solid var(--rule); padding: 0.3rem 0.5rem 0.3rem 0; }
+.cmp-tbl td { text-align: left; padding: 0.45rem 0.5rem 0.45rem 0; cursor: pointer; }
+.cmp-tbl tbody tr:hover td { background: oklch(95% 0.02 84); }
+.gone-box { text-align: center; padding-block: 1rem 2rem; }
+.gone-box .loading { padding: 1.5rem 0 0.8rem; }
+.gone-cta { margin: 0; }

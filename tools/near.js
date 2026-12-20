@@ -149,7 +149,8 @@ const $$near = (s) => [...document.querySelectorAll(`#near-mapwrap ${s}`)];
 
 function sideHtml(list) {
   const geo = list.filter(hasGeo), rows = geo.slice(0, 120);
-  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${geo.length > rows.length ? ` · danh sách hiện ${rows.length} căn hợp nhất` : ""}</p>` + rows.map((p, i) => {
+  const capNote = geo.length > 1500 ? ` · bản đồ hiện 1.500/${geo.length} căn tốt nhất (lọc thêm để xem hết)` : geo.length > rows.length ? ` · danh sách hiện ${rows.length} căn hợp nhất` : "";
+  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${capNote}</p>` + rows.map((p, i) => {
     const d = distKm(p), t = nearOn() ? travelOf(p) || travelMin(d, p) : null;
     return `<button type="button" class="near-item${p.id === selId ? " on" : ""}" data-near-pick="${p.id}">
       <span class="near-i-n${picked.has(p.id) ? " pk" : ""}">${picked.has(p.id) ? "✓" : i + 1}</span>
@@ -517,9 +518,16 @@ export function initNear({ onChange, onParsed, onPropose, getClients, onCompare,
     if (!map) { st.textContent = "Mở bản đồ trước (tìm 1 ga hoặc bấm 🧭 Lướt bản đồ)."; return; }
     drawing = true; drawPts = []; map.getContainer().classList.add("drawing"); renderDrawBar();
   });
-  $("#near-mode").addEventListener("click", (e) => {
-    mapMode = !mapMode; e.currentTarget.setAttribute("aria-pressed", String(mapMode)); box.classList.toggle("map-mode", mapMode);
-    if (mapMode) { box.scrollIntoView({ behavior: "smooth", block: "start" }); if (!nearOn()) q.focus(); }
+  $("#near-mode").addEventListener("click", async (e) => {
+    mapMode = !mapOn() ? true : !mapMode; e.currentTarget.setAttribute("aria-pressed", String(mapMode)); box.classList.toggle("map-mode", mapMode);
+    if (mapMode) {
+      if (!mapOn()) {
+        BROWSE.on = true; $("#near-browse")?.setAttribute("aria-pressed", "true");
+        $("#near-mapwrap").hidden = false; await leaflet(); onChange();
+        setTimeout(() => { if (map) { map.invalidateSize(); const b = map.getBounds(); BROWSE.b = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]; onChange(); } }, 150);
+      }
+      box.scrollIntoView({ behavior: "smooth", block: "start" }); if (!nearOn() && !BROWSE.on) q.focus();
+    }
     setTimeout(() => map?.invalidateSize(), 80);
   });
   $("#near-clear").addEventListener("click", () => {

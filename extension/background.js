@@ -591,15 +591,23 @@ const OUT_KANTO = /^(?!東京都|神奈川県|埼玉県|千葉県)(北海道|(?:
 let propCache = null, propCacheAt = 0;
 async function existingProps(force = false) {
   if (!force && propCache && Date.now() - propCacheAt < 120e3) return propCache;
-  // ai-api trả tối đa 1.000 dòng/lần → đọc từng trang theo id (13/12: thiếu bước này làm thêm trùng căn)
-  const rows = []; let last = "00000000-0000-0000-0000-000000000000";
-  for (let i = 0; i < 80; i++) { // 20/12: 20 → 80 trang (kho > 20k căn vẫn đọc đủ, không chèn trùng)
-    const j = await aiCall({ op: "select", table: "properties", select: "id,source_url,source_title,title,ad_months,rent,kind,furnished,available,checked_at,check_note,confirmed_at,web_published,created_at,photos,lat,foreigner_note,multi_floor,rent,pet_ok,kanri", filters: [{ col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1000 });
-    rows.push(...(j.rows || []));
-    if ((j.rows || []).length < 1000) break;
-    last = j.rows[j.rows.length - 1].id;
-  }
-  propCache = rows; propCacheAt = Date.now();
+  // 21/12: đọc 4 nhóm mã căn song song (giống app) để Service Worker MV3 thức dậy đọc kho >12k căn nhanh ~3.5x
+  const COLS = "id,source_url,source_title,title,ad_months,rent,kanri,kind,furnished,available,checked_at,check_note,confirmed_at,web_published,created_at,photos,lat,foreigner_note,multi_floor,pet_ok,detail_checked_at";
+  const BOUNDS = ["00000000-0000-0000-0000-000000000000", "40000000-0000-0000-0000-000000000000", "80000000-0000-0000-0000-000000000000", "c0000000-0000-0000-0000-000000000000", null];
+  const bucket = async (lo, hi) => {
+    const out = []; let last = lo, first = true;
+    for (let i = 0; i < 30; i++) {
+      const filters = [{ col: "id", op: first ? "gte" : "gt", value: last }, ...(hi ? [{ col: "id", op: "lt", value: hi }] : [])];
+      const j = await aiCall({ op: "select", table: "properties", select: COLS, filters, order: { col: "id", asc: true }, limit: 1000 });
+      const part = j.rows || [];
+      out.push(...part); first = false;
+      if (part.length < 1000) break;
+      last = part[part.length - 1].id;
+    }
+    return out;
+  };
+  propCache = (await Promise.all(BOUNDS.slice(0, -1).map((lo, i) => bucket(lo, BOUNDS[i + 1])))).flat();
+  propCacheAt = Date.now();
   return propCache;
 }
 const itandiIdOf = (u) => (String(u || "").match(/itandibb\.com\/rent_rooms\/(\d+)/) || [])[1] || "";
@@ -1759,3 +1767,53 @@ async function leoVerify({ write = false } = {}) {
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "leo-verify") { leoVerify(m.q || {}).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
 });
+
+
+/* ─── 18. (1.9.27, 21/12) ATBB: đọc TRANG CHI TIẾT từng căn (api/bukken-readonly) ───
+   Danh sách ATBB không có "その他入居条件" → căn ghi "外国籍：不可" vẫn lọt vào app. Chi tiết có:
+   SonotaNyukyoJoken (外国籍 可/不可/相談) + PublishSite (転載可/不可). 外国籍不可 → ẩn ngay; 転載可 → được đăng (ad_allowed).
+   Chạy sau mỗi lượt quét ATBB (căn mới trước) + dần dần cho căn cũ, tối đa 80 căn/lượt, nghỉ 0,3 giây/căn. */
+async function atbbDetailCheck(limit = 80) {
+  const tab = await atbbTab(); if (!tab) return { ok: false, error: "Chưa mở tab ATBB" };
+  const rows = (await existingProps()).filter((p) => p.available && atbbIds(p.source_url).length === 2 && !p.detail_checked_at)
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, limit);
+  if (!rows.length) return { ok: true, checked: 0 };
+  const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", args: [rows.map((p) => atbbIds(p.source_url)[1])], func: async (ids) => {
+    if (!window.__bdsAtbbHdr) return { need: true };
+    const out = {}; let deny = 0;
+    for (const id of ids) {
+      try {
+        const res = await fetch("https://api.atbb-r.athome.jp/api/bukken-readonly/" + id, { headers: window.__bdsAtbbHdr });
+        if (res.status === 401 || res.status === 403) { if (++deny >= 3) return { login: true, out }; continue; } // 1 căn lẻ báo 401 ≠ hết phiên
+        deny = 0;
+        if (res.status === 404) { out[id] = { gone: true }; continue; }
+        if (res.ok) { const j = await res.json(); out[id] = { cond: String(j.SonotaNyukyoJoken || "") + " " + String(j.SonotaNyukyoJokenFree || "") + " " + String(j.KaiinMessage || ""), pub: String(j.PublishSite || "") }; }
+      } catch {}
+      await new Promise((ok) => setTimeout(ok, 300));
+    }
+    return { out };
+  } }).catch(() => [null]);
+  const res = r?.result || {};
+  if (res.need) return { ok: false, error: "Tab ATBB chưa sẵn phiên" };
+  if (res.login) { sessionAlert("atbb"); return { ok: false, error: "ATBB hết phiên" }; }
+  const NG = /外国(?:籍|人)(?:の方)?\s*[:：は]?\s*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定)/;
+  const now = new Date().toISOString(); let hidden = 0, checked = 0;
+  for (const p of rows) {
+    const d = res.out?.[atbbIds(p.source_url)[1]]; if (!d) continue;
+    checked++;
+    const t = String(d.cond || "").normalize("NFKC");
+    const fg = NG.test(t) ? "不可" : /外国(?:籍|人)\s*[:：]?\s*(?:可|OK|歓迎)/.test(t) ? "可" : /外国(?:籍|人)[^\n]{0,10}相談/.test(t) ? "相談" : null;
+    const v = { detail_checked_at: now };
+    if (fg) { v.foreigner_note = fg; v.foreigner_ok = fg === "可" ? true : fg === "不可" ? false : null; }
+    if (/転載可/.test(d.pub) && !/不可/.test(d.pub)) v.ad_allowed = true; else if (/転載不可/.test(d.pub)) { v.ad_allowed = false; v.web_published = false; }
+    if (fg === "不可" || d.gone) { Object.assign(v, { available: false, web_published: false, checked_at: now, check_note: `Tự đánh dấu ${ddmm()}: ATBB ${d.gone ? "không còn" : "外国籍 不可 (その他入居条件)"} → đã ẩn` }); hidden++; p.available = false; }
+    p.detail_checked_at = now;
+    await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: p.id }], values: v }).catch(() => {});
+  }
+  return { ok: true, checked, hidden };
+}
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m?.type === "atbb-detail-now") { atbbDetailCheck(m.limit || 80).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
+});
+ensureAlarm("atbb-detail", { periodInMinutes: 10 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "atbb-detail" && jstHour() >= 8 && jstHour() < 22) atbbDetailCheck(150).catch((e) => logErr("atbb-detail", e)); });
