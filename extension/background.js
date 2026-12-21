@@ -1650,7 +1650,7 @@ async function atbbAreaRun(cities, maxPages) {
   } }).catch((e) => [{ result: { err: String(e?.message || e) } }]);
   const res = r?.result || {};
   if (res.need) throw new Error("Tab ATBB chưa sẵn phiên — F5 tab ATBB");
-  if (res.login) sessionAlert("atbb");
+  if (res.login && !(res.out || []).length) { await atbbStale(tab, "theo quận"); throw new Error("ATBB: token cũ — đã tải lại tab, lượt sau chạy tiếp"); }
   let added = 0, hidden = 0, seen = 0, dup = 0;
   for (const text of res.out || []) {
     try { const p = await atbbPush(text, []); added += p.added || 0; hidden += p.hidden || 0; dup += p.dup || 0; seen += (p.added || 0) + (p.dup || 0); } catch {}
@@ -1827,7 +1827,8 @@ async function atbbDetailCheck(limit = 80) {
           if (res.status === 404) { out[id] = { gone: true }; continue; }
           if (res.ok) {
             const j = await res.json();
-            const st = +(j.BukkenStatus ?? j.Heya?.BukkenStatus ?? 2);
+            // 21/12: trang chi tiết ghi BukkenStatus = "募集中" (chữ); mã số nằm ở BukkenStatusDiv (2 = 募集中, 3 = 申込対応中)
+            const st = +(j.BukkenStatusDiv ?? j.Heya?.BukkenStatus ?? 2) || (/募集中/.test(String(j.BukkenStatus || "")) ? 2 : /申込/.test(String(j.BukkenStatus || "")) ? 3 : 2);
             out[id] = { st, cond: [j.SonotaNyukyoJoken, j.SonotaNyukyoJokenFree, j.KaiinMessage].filter((x) => x != null), pub: j.PublishSite ?? null };
           }
         } catch {}
@@ -1837,7 +1838,7 @@ async function atbbDetailCheck(limit = 80) {
     } }).catch(() => [null]);
     const res = r?.result || {};
     if (res.need) return { ok: false, error: "Tab ATBB chưa sẵn phiên" };
-    if (res.login) { sessionAlert("atbb"); return { ok: false, error: "ATBB hết phiên" }; }
+    if (res.login) return await atbbStale(tab, "chi tiết");
     const NG = /外国(?:籍|人)(?:の方)?\s*[:：は]?\s*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定)/;
     const now = new Date().toISOString(); let hidden = 0, checked = 0, failed = 0;
     for (const p of rows) {
@@ -1864,6 +1865,7 @@ async function atbbDetailCheck(limit = 80) {
       }
     }
     if (failed) logErr("atbb-detail", `${failed}/${checked} căn cập nhật thất bại`);
+    if (checked) chrome.storage.local.set({ atbb401: 0 }).catch(() => {});
     return { ok: failed === 0, checked, hidden, failed };
   } finally {
     atbbDetailRunning = false;
@@ -1872,3 +1874,16 @@ async function atbbDetailCheck(limit = 80) {
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "atbb-detail-now") { atbbDetailCheck(Math.min(100, m.limit || 80)).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
 });
+
+
+// 21/12: token ATBB hết hạn khi tab để yên lâu (401) nhưng phiên đăng nhập vẫn còn → tải lại tab là có token mới.
+// Chỉ báo "hết phiên" khi đã tải lại mà 2 lượt liền vẫn 401.
+async function atbbStale(tab, where) {
+  const { atbb401 = 0 } = await chrome.storage.local.get("atbb401");
+  if (atbb401 >= 2) { sessionAlert("atbb"); await chrome.storage.local.set({ atbb401: 0, atbbStatus: "ATBB: phiên đã hết — đăng nhập lại ATBB賃貸." }); return { ok: false, error: "ATBB hết phiên" }; }
+  await chrome.storage.local.set({ atbb401: atbb401 + 1, atbbStatus: `ATBB (${where}): token cũ → tự tải lại tab ATBB, lượt sau chạy tiếp` });
+  await chrome.tabs.reload(tab.id).catch(() => {});
+  return { ok: false, error: "token cũ — đã tải lại tab ATBB" };
+}
+// lượt nào ATBB trả kết quả bình thường → xoá bộ đếm 401
+chrome.runtime.onMessage.addListener((m) => { if (m?.type === "atbb-json-push") chrome.storage.local.set({ atbb401: 0 }).catch(() => {}); });

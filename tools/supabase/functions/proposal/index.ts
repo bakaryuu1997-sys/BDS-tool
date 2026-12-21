@@ -78,6 +78,8 @@ Deno.serve(async (req) => {
       const prevNotes = String(client.notes || "").trim();
       if (!prevNotes.includes(line)) {
         await sb.from("clients").update({ notes: (prevNotes ? prevNotes + "\n" : "") + line }).eq("id", client.id);
+        // 21/12: ghi cả sự kiện (có lý do) để app thấy khách bỏ căn nào
+        await sb.from("proposal_events").insert({ user_id: p.user_id, proposal_id: p.id, property_id: propId, action: "pass_view", note: reason || null });
       }
     }
     return json({ ok: true }, 200, o);
@@ -90,7 +92,7 @@ Deno.serve(async (req) => {
   const { count } = await q;
   if ((count ?? 0) > 0) return json({ ok: true, dup: true }, 200, o);
 
-  await sb.from("proposal_events").insert({ user_id: p.user_id, proposal_id: p.id, property_id: propId, action: b.action });
+  await sb.from("proposal_events").insert({ user_id: p.user_id, proposal_id: p.id, property_id: propId, action: b.action, note: typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 80) : null });
 
   // T5: Khi khách mở trang đề xuất lần đầu → chuyển từ "Mới" sang "Đã gửi nhà"
   if (b.action === "view") {
