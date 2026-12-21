@@ -1849,7 +1849,10 @@ async function atbbDetailCheck(limit = 80) {
       const fg = NG.test(t) ? "不可" : /外国(?:籍|人)\s*[:：]?\s*(?:可|OK|歓迎)/.test(t) ? "可" : /外国(?:籍|人)[^\n]{0,10}相談/.test(t) ? "相談" : null;
       const v = { detail_checked_at: now };
       if (fg) { v.foreigner_note = fg; v.foreigner_ok = fg === "可" ? true : fg === "不可" ? false : null; }
-      if (/転載可/.test(pub) && !/不可/.test(pub)) v.ad_allowed = true; else if (/転載不可/.test(pub)) { v.ad_allowed = false; v.web_published = false; }
+      // 21/12: PublishSite = danh sách nơi được đăng (VD "アットホームサイト　SUUMO　客付会社HP …"); căn cấm ghi "転載不可".
+      // Có "客付会社HP" (trang của công ty môi giới) → được đăng trên web mình → ad_allowed.
+      if (/転載不可/.test(pub)) { v.ad_allowed = false; v.web_published = false; }
+      else if (/客付会社HP|転載可/.test(pub)) v.ad_allowed = true;
       const statusGone = d.st && d.st !== 2;
       if (fg === "不可" || d.gone || statusGone) {
         const why = d.gone ? "không còn" : statusGone ? (ATBB_STATUS[d.st] || "ngừng tuyển") : "外国籍 不可 (その他入居条件)";
