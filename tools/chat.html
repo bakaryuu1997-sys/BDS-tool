@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#121110">
+  <meta name="color-scheme" content="light dark">
+  <meta name="darkreader-lock">
+  <title>Trợ lý AI · BDS Tools</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script>try{var t=localStorage.getItem("bds-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="chat-standalone-body">
+
+<section class="auth" id="chat-auth" hidden>
+  <form class="auth-card" id="chat-auth-form" novalidate>
+    <p class="brand">BDS Tools · Trợ lý AI</p>
+    <h1>Đăng nhập</h1>
+    <p class="muted">Dùng chung tài khoản với BDS Tools để tra cứu nhà, khách và gửi tin nhắn.</p>
+    <label for="ca-email">Email</label>
+    <input id="ca-email" type="email" autocomplete="username" inputmode="email" value="longhomejp124@gmail.com" required>
+    <label for="ca-pass">Mật khẩu</label>
+    <input id="ca-pass" type="password" autocomplete="current-password">
+    <p class="err" id="ca-err" role="alert"></p>
+    <button class="btn btn-primary" type="submit" id="ca-submit">Đăng nhập</button>
+    <a class="btn btn-ghost" href="/">Mở trang BDS Tools chính</a>
+  </form>
+</section>
+
+<main class="chat-standalone-root" id="chat-root" hidden></main>
+<p class="toast" id="toast" role="status" hidden></p>
+
+<script type="module">
+  import { sb, $, OWNER_EMAIL } from "./core.js";
+  import { mountChat } from "./chat-ui.js";
+
+  const authEl = $("#chat-auth");
+  const rootEl = $("#chat-root");
+  let chatCtrl = null;
+
+  function applySession(session) {
+    if (session && (session.user.email || "").toLowerCase() !== OWNER_EMAIL) {
+      sb.auth.signOut();
+      session = null;
+      $("#ca-err").textContent = "Tài khoản này không có quyền dùng công cụ.";
+    }
+    authEl.hidden = !!session;
+    rootEl.hidden = !session;
+    if (session && !chatCtrl) {
+      chatCtrl = mountChat(rootEl, { mode: "standalone" });
+      setTimeout(() => chatCtrl.focus(), 40);
+    } else if (session && chatCtrl) {
+      chatCtrl.refresh();
+    }
+  }
+
+  $("#chat-auth-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errEl = $("#ca-err");
+    errEl.textContent = "";
+    const email = $("#ca-email").value.trim().toLowerCase();
+    const password = $("#ca-pass").value;
+    if (email !== OWNER_EMAIL) { errEl.textContent = "Email này không có quyền dùng công cụ."; return; }
+    if (!password) { errEl.textContent = "Nhập mật khẩu để đăng nhập."; $("#ca-pass").focus(); return; }
+    const btn = $("#ca-submit");
+    btn.disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    btn.disabled = false;
+    if (error) errEl.textContent = error.message;
+  });
+
+  const { data: { session } } = await sb.auth.getSession();
+  applySession(session);
+  sb.auth.onAuthStateChange((_e, s) => applySession(s));
+</script>
+</body>
+</html>

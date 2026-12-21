@@ -1,0 +1,253 @@
+// Vercel Serverless Function: /api/chat — Trợ lý Gemini AI dùng trực tiếp 13 công cụ BDS Tools cho Long.
+// Xác thực bằng Supabase JWT của phiên đăng nhập app.baryuu.com (chỉ OWNER_EMAIL).
+// Gemini API key lấy từ process.env.GEMINI_API_KEY (ưu tiên) hoặc header X-Gemini-Key từ máy người dùng.
+import { today } from "../content.js";
+import { BDS_INSTRUCTIONS, TOOLS, setCors, verifySupabaseJwt, runTool } from "./_bds.mjs";
+
+const DEFAULT_MODEL = "gemini-2.5-flash";
+const ALLOWED_MODELS = [
+  { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash (Nhanh · Khuyên dùng)" },
+  { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite (Siêu nhanh)" },
+  { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro (Phân tích sâu)" },
+  { id: "gemini-3-flash-preview", label: "Gemini 3 Flash Preview" },
+];
+const MODEL_IDS = new Set(ALLOWED_MODELS.map((m) => m.id));
+const MAX_BODY_BYTES = 5 * 1024 * 1024;
+const MAX_ROUNDS = 6;
+
+const GEMINI_TOOLS = [{
+  functionDeclarations: TOOLS.map((t) => {
+    const hasProps = Object.keys(t.parameters?.properties || {}).length > 0;
+    const decl = { name: t.name, description: t.description };
+    if (hasProps) decl.parameters = t.parameters;
+    return decl;
+  }),
+}];
+
+function buildSystemPrompt() {
+  return `${BDS_INSTRUCTIONS}
+
+Ngày hiện tại (giờ Nhật): ${today()}.
+Bạn đang chạy trực tiếp trong khung chat của BDS Tools để hỗ trợ Nguyễn Thành Long làm việc nhanh trên điện thoại & máy tính.
+Nguyên tắc trả lời:
+1. Khi Long hỏi về khách, căn nhà, việc hôm nay, khách Facebook hoặc nhờ soạn tin từ dữ liệu trong kho: LUÔN gọi công cụ phù hợp trước (không đoán mò).
+2. Khi tìm căn theo kibo bằng find_homes: truyền đủ các lọc cứng (kind, layout, size_min, budget_man, ad_min, foreigner_strict, two_people, children, pet/pet_type, parking, washlet, bath_toilet_separate, built_year_min, floor_min, one_floor, move_in, max_initial_man, client_id). Nếu khách đi làm 2 nơi (vợ + chồng), truyền cả place và place2 để tính tổng phút đi làm.
+3. Khi find_homes trả 0 hoặc ít căn và có diagnostics: báo rõ lý do từng bộ lọc loại bao nhiêu căn + gợi ý nới điều kiện ít thiệt nhất từ relaxation_suggestions và near_misses.
+4. Khi trình bày căn nhà: nêu rõ tên căn, ga (đi bộ mấy phút), diện tích/layout, tiền/tháng (man), tổng đầu vào + tách từng khoản (cọc, lễ, môi giới, tháng đầu, bảo lãnh %, bảo hiểm, đổi khoá — không gọi nhầm 敷金0/礼金0 là 0 yên tổng đầu vào), tình trạng người nước ngoài/2 người/thú cưng, số ảnh + link ảnh + mã căn (room_code) + link nguồn sâu (deep_link) + Google Maps.
+5. Chỉ hiện AD (ad_months) trong phần tóm tắt nội bộ cho Long xem; KHÔNG đưa AD vào mẫu tin nhắn gửi khách (bỏ trong block \`\`\`...\`\`\` để Long bấm Copy 1 chạm). Dùng proposal_package khi Long muốn tạo link đề xuất + gom ảnh + tin nhắn hoàn chỉnh gửi khách.
+6. Khi Long muốn kiểm tra kỹ 1 hoặc vài căn trước khi gửi khách, dùng verify_property (có thể bật live_check=true cho Leopalace) để kiểm tra moshikomi, điều kiện & xuất kịch bản gọi 管理会社.
+7. Trả lời ngắn gọn, súc tích bằng tiếng Việt (trừ khi Long bảo soạn bằng tiếng Anh hoặc tiếng Nhật).`;
+}
+
+async function readLargeJson(req) {
+  if (req.body !== undefined) {
+    if (typeof req.body === "string") return req.body.trim() ? JSON.parse(req.body) : {};
+    if (typeof req.body === "object" && req.body !== null) return req.body;
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const ch of req) {
+    size += ch.length;
+    if (size > MAX_BODY_BYTES) throw Object.assign(new Error("Dữ liệu gửi lên quá lớn (> 5 MB)."), { status: 413 });
+    chunks.push(ch);
+  }
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  return raw ? JSON.parse(raw) : {};
+}
+
+function extractBearer(req) {
+  const h = req?.headers || {};
+  const auth = String(h.authorization || h.Authorization || "");
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : "";
+}
+
+function toGeminiContents(messages) {
+  const list = Array.isArray(messages) ? messages.slice(-16) : [];
+  const contents = [];
+  for (const m of list) {
+    if (!m || typeof m !== "object") continue;
+    const role = m.role === "assistant" || m.role === "model" ? "model" : "user";
+    const parts = [];
+    const text = String(m.text || "").trim();
+    if (text) parts.push({ text: text.slice(0, 32000) });
+    if (role === "user" && m.image && typeof m.image === "object") {
+      const mimeType = String(m.image.mimeType || "");
+      const data = String(m.image.data || "");
+      if (/^image\/(jpeg|png|webp|gif)$/.test(mimeType) && data.length > 20 && data.length < 4 * 1024 * 1024) {
+        parts.push({ inlineData: { mimeType, data } });
+      }
+    }
+    if (!parts.length) continue;
+    // Gộp 2 tin liên tiếp cùng role nếu có (tránh lỗi xen kẽ role của Gemini)
+    const prev = contents[contents.length - 1];
+    if (prev && prev.role === role) prev.parts.push(...parts);
+    else contents.push({ role, parts });
+  }
+  if (!contents.length || contents[contents.length - 1].role !== "user") {
+    throw Object.assign(new Error("Tin nhắn cuối cùng phải là nội dung của bạn."), { status: 400 });
+  }
+  return contents;
+}
+
+async function callGemini(geminiKey, model, payload) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 28000);
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": geminiKey,
+      },
+      body: JSON.stringify(payload),
+      signal: ctl.signal,
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) {
+      const rawMsg = j?.error?.message || `Gemini HTTP ${r.status}`;
+      if (r.status === 401 || r.status === 403 || /API[_ ]key/i.test(rawMsg)) {
+        throw Object.assign(new Error("Gemini API key không hợp lệ hoặc chưa bật quyền Generative Language API."), { status: 400, bad_key: true });
+      }
+      if (r.status === 429) {
+        throw Object.assign(new Error("Gemini đang chạm giới hạn lượt/phút (429). Đợi khoảng 20–30 giây rồi gửi lại hoặc đổi sang Flash Lite trong ⚙."), { status: 429 });
+      }
+      throw Object.assign(new Error(rawMsg), { status: r.status >= 400 ? r.status : 502 });
+    }
+    return j;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+function summarizeToolResult(name, res, err) {
+  if (err) return { name, ok: false, summary: "lỗi" };
+  if (name === "find_homes") return { name, ok: true, summary: `${res?.count ?? 0} căn` };
+  if (name === "list_properties" || name === "list_clients" || name === "list_fb_leads" || name === "query_table") {
+    return { name, ok: true, summary: `${res?.count ?? res?.rows?.length ?? 0} mục` };
+  }
+  return { name, ok: true, summary: "xong" };
+}
+
+export default async function handler(req, res) {
+  setCors(res);
+  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, X-Gemini-Key");
+  res.setHeader("Cache-Control", "no-store");
+
+  if (req.method === "OPTIONS") {
+    res.status(204).end();
+    return;
+  }
+
+  let auth;
+  try {
+    auth = await verifySupabaseJwt(extractBearer(req));
+  } catch (e) {
+    res.status(e.status || 401).json({ ok: false, error: e.message });
+    return;
+  }
+
+  if (req.method === "GET") {
+    res.status(200).json({
+      ok: true,
+      email: auth.email,
+      hasServerKey: Boolean(String(process.env.GEMINI_API_KEY || "").trim()),
+      defaultModel: DEFAULT_MODEL,
+      models: ALLOWED_MODELS,
+    });
+    return;
+  }
+
+  if (req.method !== "POST") {
+    res.status(405).json({ ok: false, error: "Chỉ hỗ trợ GET và POST /api/chat." });
+    return;
+  }
+
+  const headerKey = String(req.headers["x-gemini-key"] || "").trim();
+  const serverKey = String(process.env.GEMINI_API_KEY || "").trim();
+  const geminiKey = headerKey || serverKey;
+  if (!geminiKey) {
+    res.status(428).json({
+      ok: false,
+      need_key: true,
+      error: "Chưa có Gemini API key. Dán key vào ⚙ Cài đặt trong hộp chat hoặc thêm biến GEMINI_API_KEY trên Vercel.",
+    });
+    return;
+  }
+
+  try {
+    const body = await readLargeJson(req);
+    const model = MODEL_IDS.has(body.model) ? body.model : DEFAULT_MODEL;
+    const contents = toGeminiContents(body.messages);
+    const systemInstruction = { parts: [{ text: buildSystemPrompt() }] };
+    const generationConfig = model === "gemini-2.5-pro"
+      ? { temperature: 0.35 }
+      : { temperature: 0.35, thinkingConfig: { thinkingBudget: 0 } };
+
+    const toolsUsed = [];
+    let reply = "";
+
+    for (let step = 0; step < MAX_ROUNDS; step++) {
+      const resp = await callGemini(geminiKey, model, {
+        systemInstruction,
+        contents,
+        tools: GEMINI_TOOLS,
+        generationConfig,
+      });
+
+      const cand = resp?.candidates?.[0];
+      const modelContent = cand?.content;
+      if (!modelContent?.parts?.length) {
+        const blockReason = resp?.promptFeedback?.blockReason || cand?.finishReason || "";
+        throw Object.assign(new Error(blockReason ? `Gemini không trả lời (${blockReason}).` : "Gemini trả về rỗng."), { status: 502 });
+      }
+
+      const fnCalls = modelContent.parts.filter((p) => p.functionCall);
+      if (!fnCalls.length) {
+        reply = modelContent.parts.map((p) => p.text || "").join("").trim();
+        break;
+      }
+
+      contents.push(modelContent);
+      const fnParts = await Promise.all(fnCalls.map(async (part) => {
+        const fc = part.functionCall;
+        try {
+          const result = await runTool(auth, fc.name, fc.args || {});
+          toolsUsed.push(summarizeToolResult(fc.name, result));
+          return {
+            functionResponse: {
+              name: fc.name,
+              ...(fc.id ? { id: fc.id } : {}),
+              response: { result },
+            },
+          };
+        } catch (err) {
+          toolsUsed.push(summarizeToolResult(fc.name, null, err));
+          return {
+            functionResponse: {
+              name: fc.name,
+              ...(fc.id ? { id: fc.id } : {}),
+              response: { error: err?.message || String(err) },
+            },
+          };
+        }
+      }));
+
+      contents.push({ role: "user", parts: fnParts });
+    }
+
+    if (!reply) {
+      reply = "Mình đã chạy các bước tra cứu nhưng câu trả lời bị ngắt giữa chừng. Bạn nhắn rõ hơn hoặc thử lại nhé.";
+    }
+
+    res.status(200).json({ ok: true, reply, model, tools_used: toolsUsed });
+  } catch (e) {
+    const status = Number(e?.status) >= 400 ? Number(e.status) : 400;
+    res.status(status).json({
+      ok: false,
+      error: e?.message || String(e),
+      ...(e?.need_key ? { need_key: true } : {}),
+      ...(e?.bad_key ? { bad_key: true } : {}),
+    });
+  }
+}

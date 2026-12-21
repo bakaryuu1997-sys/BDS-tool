@@ -17,6 +17,8 @@ export const WEB = "https://baryuu.com";
 export const PAGE_URL = "https://www.facebook.com/japanhomesupport.jp";
 export const GROUP_URL = "https://www.facebook.com/groups/thuenhanhatban.jhs"; // nhóm công khai của Page (chỉ admin đăng)
 export const SUPABASE_URL = "https://tuonjcaakedziblemgas.supabase.co";
+export const SUPABASE_KEY = "sb_publishable_F7RPOCtZvNXkbcmaK8r75Q_dTHXxOGS";
+export const OWNER_EMAIL = "longhomejp124@gmail.com";
 export const APP_URL = "https://app.baryuu.com";
 export const photoUrl = (path) => (/^(https?:|data:)/.test(path) ? path :`${SUPABASE_URL}/storage/v1/object/public/photos/${path}`);
 
@@ -61,6 +63,119 @@ export function initialCost(p) {
     ["Bảo hiểm + thay khoá", plan0 ? 0 : 40000],
   ].filter((i) => i[1] > 0);
   return { items, total: items.reduce((a, i) => a + i[1], 0) };
+}
+export function detailedInitialCost(p) {
+  if (!p || p.kind === "buy") return null;
+  const r = +p.rent || 0, m = monthlyRent(p);
+  const zero = !!p.zero_initial, plan0 = !!p.landlord_zero_plan, leo = isLeopalace(p);
+  const src = String(p.source_text || "").normalize("NFKC").replace(/　/g, " ");
+  const parseYen = (valStr, unit) => {
+    const v = parseFloat(String(valStr).replace(/,/g, ""));
+    if (!Number.isFinite(v)) return 0;
+    return /万/.test(unit) ? Math.round(v * 10000) : Math.round(v);
+  };
+  const matchMoney = (re) => {
+    const hit = src.match(re);
+    return hit ? parseYen(hit[1], hit[2] || "円") : null;
+  };
+
+  const shiki_yen = zero || plan0 ? 0 : Math.round(r * (+p.shiki || 0));
+  const rei_yen = zero || plan0 ? 0 : Math.round(r * (+p.rei || 0));
+  const brokerRate = leo ? 0 : (p.broker_fee_rate == null || p.broker_fee_rate === "" ? 1.1 : Math.max(0, +p.broker_fee_rate));
+  const broker_fee_yen = Math.round(r * brokerRate);
+
+  const camp = leoCampaign(p);
+  const freeM = camp.freeMonths || (+((src.match(/フリーレント[\s:：]*([1-9])\s*[ヶヵカケか]?月/) || [])[1] || 0)) || (/フリーレント\s*1/.test(src) ? 1 : 0);
+  const first_month_yen = plan0 || freeM >= 1 ? 0 : Math.round(m);
+
+  let guarantor_pct = p.guarantor_rate != null && p.guarantor_rate !== "" ? +p.guarantor_rate : null;
+  if (guarantor_pct == null) {
+    const gp = src.match(/(?:初回保証料|家賃保証|保証会社)[^\n\d%％]{0,35}?(\d{2,3})\s*[%％]/);
+    if (gp) guarantor_pct = +gp[1];
+  }
+  let guarantor_yen = 0;
+  let guarantor_estimated = false;
+  if (!plan0) {
+    if (guarantor_pct != null) {
+      guarantor_yen = Math.round(m * (guarantor_pct / 100));
+    } else {
+      const gy = matchMoney(/(?:初回保証料|保証委託料)[^\n\d]{0,18}?([\d.,]+)\s*(万円|円)/);
+      if (gy != null && gy >= 5000) guarantor_yen = gy;
+      else { guarantor_pct = 50; guarantor_yen = Math.round(m * 0.5); guarantor_estimated = true; }
+    }
+  }
+
+  let fire_insurance_yen = p.fire_insurance_yen != null ? Math.round(+p.fire_insurance_yen) : null;
+  let fire_estimated = false;
+  if (fire_insurance_yen == null) {
+    const fy = matchMoney(/(?:火災保険|住宅総合保険|家財保険|少額短期保険)[^\n\d]{0,28}?([\d.,]+)\s*(万円|円)/);
+    if (fy != null && fy >= 3000 && fy <= 60000) fire_insurance_yen = fy;
+    else { fire_insurance_yen = plan0 ? 0 : 20000; fire_estimated = !plan0; }
+  }
+
+  let key_exchange_yen = p.key_exchange_yen != null ? Math.round(+p.key_exchange_yen) : null;
+  let key_estimated = false;
+  if (key_exchange_yen == null) {
+    if (/鍵交換(?:代費|費用)?[\s:：]*(?:なし|不要|0円)/.test(src)) key_exchange_yen = 0;
+    else {
+      const ky = matchMoney(/(?:鍵交換|カギ交換|カードキー)[^\n\d]{0,24}?([\d.,]+)\s*(万円|円)/);
+      if (ky != null && ky >= 3000 && ky <= 80000) key_exchange_yen = ky;
+      else { key_exchange_yen = plan0 ? 0 : 20000; key_estimated = !plan0; }
+    }
+  }
+
+  const cleaning_upfront_yen = p.cleaning_upfront_yen != null ? Math.round(+p.cleaning_upfront_yen) : 0;
+  const other_upfront_items = [];
+  if (!plan0) {
+    const ONE_TIME = [
+      ["Khử trùng / vệ sinh đầu vào", /(?:除菌|消毒|消臭|室内除菌|抗菌)[^\n\d]{0,16}?([\d.,]+)\s*(万円|円)/],
+      ["Hỗ trợ 24h / Khẩn cấp", /(?:緊急対応サービス費|安心トラブルサポート|トラブルサポート|24時間サポート)[^\n\d\/／]{0,16}?([\d.,]+)\s*(万円|円)(?!\s*\/\s*月)/],
+      ["Phí hồ sơ / cài app / diệt khuẩn", /(?:書類作成費用|入居者アプリ設定費|サニタリーパック)[^\n\d]{0,16}?([\d.,]+)\s*(万円|円)/],
+      ["Bình chữa cháy", /消火剤[^\n\d]{0,12}?([\d.,]+)\s*(万円|円)/],
+    ];
+    for (const [label, re] of ONE_TIME) {
+      const hit = src.match(re);
+      if (hit) {
+        const amt = parseYen(hit[1], hit[2]);
+        if (amt > 0 && amt <= 100000) other_upfront_items.push({ label, yen: amt });
+      }
+    }
+  }
+  const other_upfront_yen = other_upfront_items.reduce((s, x) => s + x.yen, 0);
+  const total_yen = shiki_yen + rei_yen + broker_fee_yen + first_month_yen + guarantor_yen + fire_insurance_yen + key_exchange_yen + cleaning_upfront_yen + other_upfront_yen;
+
+  const warnings = [];
+  if (/定期借家/.test(`${p.notes || ""} ${src}`)) warnings.push("Hợp đồng cố định (定期借家 — không tự gia hạn)");
+  if (/短期解約違約金/.test(src)) warnings.push("Có phạt huỷ hợp đồng sớm (短期解約違約金)");
+  if (/退去時.*?(?:清掃|クリーニング)/.test(src)) warnings.push("Có phí vệ sinh phòng khi trả nhà (退去時クリーニング)");
+
+  return {
+    total_yen,
+    total_man: +(total_yen / 10000).toFixed(1),
+    monthly_yen: m,
+    monthly_man: +(m / 10000).toFixed(1),
+    free_rent_months: freeM || 0,
+    estimated_parts: [guarantor_estimated && "bảo lãnh", fire_estimated && "bảo hiểm", key_estimated && "đổi khoá"].filter(Boolean),
+    zero_note: plan0
+      ? "Gói 0円 đầu vào trọn gói của chủ nhà"
+      : zero
+        ? "0 cọc 0 lễ (vẫn gồm tháng đầu, môi giới, bảo lãnh, bảo hiểm, đổi khoá)"
+        : undefined,
+    breakdown: {
+      shiki_yen,
+      rei_yen,
+      broker_fee_yen,
+      first_month_yen,
+      guarantor_yen,
+      guarantor_pct: guarantor_pct ?? undefined,
+      fire_insurance_yen,
+      key_exchange_yen,
+      cleaning_upfront_yen,
+      other_upfront_yen,
+    },
+    other_upfront_items,
+    warnings,
+  };
 }
 // 21/12: Tạo báo giá đầu vào đầy đủ (LUÔN gồm tiền nhà tháng đầu + cảnh báo rõ chi phí phát sinh)
 export function fullQuoteText(p, lang = "en") {
@@ -165,7 +280,7 @@ export const propOptionLabel = (p) => {
 };
 
 /* ─── Ga: chữ La-tinh ↔ chữ Nhật ─── */
-export const STATIONS = { ikebukuro: "池袋", shinjuku: "新宿", shibuya: "渋谷", ueno: "上野", akihabara: "秋葉原", takadanobaba: "高田馬場", shinokubo: "新大久保", okubo: "大久保", nakano: "中野", kichijoji: "吉祥寺", ogikubo: "荻窪", koenji: "高円寺", oji: "王子", akabane: "赤羽", itabashi: "板橋", nerima: "練馬", kitasenju: "北千住", kinshicho: "錦糸町", kameido: "亀戸", kasai: "葛西", nishikasai: "西葛西", funabashi: "船橋", nishifunabashi: "西船橋", ichikawa: "市川", matsudo: "松戸", kawaguchi: "川口", warabi: "蕨", omiya: "大宮", urawa: "浦和", kawagoe: "川越", tokorozawa: "所沢", shintokorozawa: "新所沢", higashikurume: "東久留米", hibarigaoka: "ひばりヶ丘", kiyose: "清瀬", akitsu: "秋津", tanashi: "田無", shakujikoen: "石神井公園", oizumigakuen: "大泉学園", kawasaki: "川崎", yokohama: "横浜", shinagawa: "品川", gotanda: "五反田", meguro: "目黒", ebisu: "恵比寿", tamachi: "田町", tokyo: "東京", kanda: "神田", asakusa: "浅草", ryogoku: "両国", oshiage: "押上", machida: "町田", hachioji: "八王子", tachikawa: "立川", kokubunji: "国分寺", mitaka: "三鷹", chiba: "千葉", gyotoku: "行徳", urayasu: "浦安", toda: "戸田", todakoen: "戸田公園", sugamo: "巣鴨", komagome: "駒込", nippori: "日暮里", otsuka: "大塚", mejiro: "目白", ichigaya: "市ヶ谷", iidabashi: "飯田橋", kamata: "蒲田", omori: "大森", oimachi: "大井町", kitaakabane: "北赤羽", jujo: "十条", tabata: "田端", minamisenju: "南千住", kitasando: "北参道", nishinippori: "西日暮里", higashijujo: "東十条", saitama: "埼玉", kanagawa: "神奈川", osaka: "大阪", nagoya: "名古屋" };
+export const STATIONS = { ikebukuro: "池袋", shinjuku: "新宿", shibuya: "渋谷", ueno: "上野", akihabara: "秋葉原", takadanobaba: "高田馬場", shinokubo: "新大久保", okubo: "大久保", nakano: "中野", kichijoji: "吉祥寺", ogikubo: "荻窪", nishiogikubo: "西荻窪", asagaya: "阿佐ヶ谷", koenji: "高円寺", oji: "王子", akabane: "赤羽", itabashi: "板橋", nerima: "練馬", kitasenju: "北千住", kinshicho: "錦糸町", kameido: "亀戸", kasai: "葛西", nishikasai: "西葛西", funabashi: "船橋", nishifunabashi: "西船橋", ichikawa: "市川", matsudo: "松戸", kashiwa: "柏", kawaguchi: "川口", nishikawaguchi: "西川口", warabi: "蕨", omiya: "大宮", urawa: "浦和", kawagoe: "川越", tokorozawa: "所沢", shintokorozawa: "新所沢", higashikurume: "東久留米", hibarigaoka: "ひばりヶ丘", kiyose: "清瀬", akitsu: "秋津", tanashi: "田無", shakujikoen: "石神井公園", oizumigakuen: "大泉学園", kawasaki: "川崎", yokohama: "横浜", shinagawa: "品川", gotanda: "五反田", meguro: "目黒", ebisu: "恵比寿", tamachi: "田町", tokyo: "東京", kanda: "神田", asakusa: "浅草", ryogoku: "両国", oshiage: "押上", machida: "町田", hachioji: "八王子", tachikawa: "立川", kokubunji: "国分寺", mitaka: "三鷹", chiba: "千葉", gyotoku: "行徳", urayasu: "浦安", toda: "戸田", todakoen: "戸田公園", kitatoda: "北戸田", sugamo: "巣鴨", komagome: "駒込", nippori: "日暮里", otsuka: "大塚", mejiro: "目白", ichigaya: "市ヶ谷", iidabashi: "飯田橋", kamata: "蒲田", omori: "大森", oimachi: "大井町", kitaakabane: "北赤羽", jujo: "十条", tabata: "田端", minamisenju: "南千住", kitasando: "北参道", nishinippori: "西日暮里", higashijujo: "東十条", ogiohashi: "扇大橋", koya: "高野", keiseitakasago: "京成高砂", aoto: "青砥", keiseitateishi: "京成立石", ayase: "綾瀬", kitaayase: "北綾瀬", takenotsuka: "竹ノ塚", soka: "草加", yashio: "八潮", misato: "三郷", hatogaya: "鳩ヶ谷", minamihatogaya: "南鳩ヶ谷", rokucho: "六町", seijogakuenmae: "成城学園前", noborito: "登戸", hiyoshi: "日吉", tsunashima: "綱島", motosumiyoshi: "元住吉", chikatetsuakatsuka: "地下鉄赤塚", narimasu: "成増", saitama: "埼玉", kanagawa: "神奈川", osaka: "大阪", nagoya: "名古屋" };
 const STATION_ROMA = Object.fromEntries(Object.entries(STATIONS).map(([r, k]) => [k, r]));
 // "池袋" → "Ikebukuro (池袋)" để người Việt đọc được; ga chưa có trong danh sách thì dùng station_roma hoặc giữ nguyên
 export const stationVi = (p) => {

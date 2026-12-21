@@ -55,6 +55,7 @@
     <button class="btn btn-ghost sm" type="button" id="install-btn" hidden>⤓ Cài app</button>
     <button class="btn btn-ghost sm icon-btn" type="button" id="palette-btn" aria-label="Tìm nhanh (Ctrl+K)" title="Tìm nhanh khách, căn, thao tác (Ctrl+K)">⌕</button>
     <button class="btn btn-ghost sm icon-btn" type="button" id="theme-btn" aria-label="Đổi giao diện sáng / tối" title="Đổi giao diện sáng / tối">◐</button>
+    <button class="btn btn-ghost sm" type="button" id="ai-chat-btn" aria-pressed="false" title="Trợ lý AI tìm nhà · có thể tách cửa sổ (Ctrl+J)">💬 AI</button>
     <button class="btn btn-ghost sm" type="button" id="ai-btn">Kết nối AI</button>
     <button class="btn btn-ghost sm" type="button" id="set-pass-btn">Mật khẩu</button>
     <button class="btn btn-ghost sm" type="button" id="logout">Đăng xuất</button>
@@ -459,8 +460,9 @@
     <p><b>Khoá mới (chỉ hiện một lần, hãy copy ngay):</b></p>
     <code id="ai-key"></code>
     <div class="row-actions"><button class="btn btn-primary sm" type="button" id="ai-copy">Copy khoá</button></div>
-    <p class="muted"><b>Bản web / điện thoại (không cần cài máy):</b><br>
-      · <b>ChatGPT (Custom GPT Actions):</b> Import URL <code>https://app.baryuu.com/gpt/openapi.json</code> · Auth: <code>API Key (Bearer)</code>.<br>
+    <p class="muted"><b>Dùng ngay không cần ChatGPT Plus:</b> bấm nút <b>💬 AI</b> ở thanh trên (hoặc mở <code>https://app.baryuu.com/chat</code> để tách thành cửa sổ riêng / dùng trên điện thoại).<br>
+      <b>Kết nối công cụ ngoài (nếu có):</b><br>
+      · <b>ChatGPT (Custom GPT Actions · cần Plus):</b> Import URL <code>https://app.baryuu.com/gpt/openapi.json</code> · Auth: <code>API Key (Bearer)</code>.<br>
       · <b>Muse / Claude Web (Remote MCP):</b> URL <code>https://app.baryuu.com/mcp</code> · Header <code>Authorization: Bearer &lt;khoá trên&gt;</code>.</p>
     <p class="muted">Cài trên máy (một lần): mở thư mục <code>BDS\mcp</code>, chạy:</p>
     <pre id="ai-cmd"></pre>
@@ -688,6 +690,7 @@
   </form>
 </dialog>
 
+<aside class="chat-dock" id="ai-chat-panel" aria-label="Trợ lý AI" hidden></aside>
 <p class="toast" id="toast" role="status" hidden></p>
 
 <script type="module" src="app.js"></script>

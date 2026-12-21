@@ -19,6 +19,26 @@ export function travelMin(d, p) {
 
 /* ─── Đọc chữ khách dán → địa điểm + ngân sách + số người ─── */
 const JP_ADDR = /((?:東京都|北海道|(?:大阪|京都)府|[^\s、。,]{2,3}県)?[^\s、。,]{1,8}?[市区町村郡][^\s、。,]{0,24})/;
+function matchStationsLongest(raw) {
+  const flat = String(raw || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+  const words = flat.split(/[^a-z0-9]+/).filter(Boolean);
+  const used = new Array(words.length).fill(false);
+  const matched = [];
+  for (const n of [3, 2, 1]) {
+    for (let i = 0; i <= words.length - n; i++) {
+      let overlap = false;
+      for (let k = i; k < i + n; k++) if (used[k]) { overlap = true; break; }
+      if (overlap) continue;
+      const joined = words.slice(i, i + n).join("");
+      const st = STATIONS[joined];
+      if (st) {
+        for (let k = i; k < i + n; k++) used[k] = true;
+        if (!matched.includes(st)) matched.push(st);
+      }
+    }
+  }
+  return matched;
+}
 export function parseNear(text) {
   const raw = String(text || "").trim();
   const x = extract(raw);
@@ -26,10 +46,18 @@ export function parseNear(text) {
   const cands = [];
   const zip = raw.match(/〒?\s*(\d{3})[-－ー]?(\d{4})(?!\d)/); if (zip) cands.push({ zip: zip[1] + zip[2] });
   for (const m of raw.matchAll(/([^\s、。,()（）「」]{1,10})駅/g)) cands.push({ station: m[1] });
+  // Ưu tiên tên ga dài ghép nhiều từ trước (VD: "Toda-Koen" → 戸田公園, không bị bắt nhầm thành "Toda" → 戸田)
+  for (const st of matchStationsLongest(raw)) {
+    if (!cands.some((c) => c.station === st)) cands.push({ station: st });
+  }
   const ad = raw.match(JP_ADDR); if (ad && /[都道府県市区町村]/.test(ad[1])) cands.push({ addr: ad[1] });
-  // tên ga La-tinh / tên khu trong tin nhắn tiếng Việt / Anh (VD "gần ga Ikebukuro", "near Kawaguchi station")
-  for (const w of String(x.area || "").split(/,\s*/).filter(Boolean)) { const k = w.toLowerCase().replace(/[^a-z]/g, ""); cands.push(STATIONS[k] ? { station: STATIONS[k] } : /駅$/.test(w) ? { station: w.replace(/駅$/, "") } : { free: w }); }
-  for (const w of raw.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^a-z]+/)) if (STATIONS[w] && !cands.some((c) => c.station === STATIONS[w])) cands.push({ station: STATIONS[w] });
+  // tên khu vực khác nếu chưa khớp ga ở trên
+  for (const w of String(x.area || "").split(/,\s*/).filter(Boolean)) {
+    const k = w.toLowerCase().replace(/[^a-z]/g, "");
+    const st = STATIONS[k];
+    if (st) { if (!cands.some((c) => c.station === st)) cands.push({ station: st }); }
+    else cands.push(/駅$/.test(w) ? { station: w.replace(/駅$/, "") } : { free: w });
+  }
   if (!cands.length || raw.length <= 40) cands.push({ free: raw.replace(/駅$/, "") }); // dán ngắn (tên trường, địa chỉ La-tinh…) → thử nguyên văn
   return { cands, budgetMan, people: x.people || null };
 }
@@ -42,7 +70,10 @@ const getJson = async (u) => { const r = await fetch(u, NODE ? { headers: { "Use
 async function byStation(name) {
   const j = await getJson(`https://express.heartrails.com/api/json?method=getStations&name=${encodeURIComponent(name)}`);
   const list = j.response?.station || []; if (!list.length) return null;
-  const st = list.find((s) => KANTO(+s.y, +s.x)) || list[0];
+  const st = list.find((s) => s.name === name && KANTO(+s.y, +s.x))
+    || list.find((s) => KANTO(+s.y, +s.x))
+    || list.find((s) => s.name === name)
+    || list[0];
   return { lat: +st.y, lon: +st.x, label: `${st.name}駅 (${st.prefecture} · ${st.line})` };
 }
 async function byGsi(q) {

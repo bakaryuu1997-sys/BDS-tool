@@ -3,6 +3,9 @@
   "functions": {
     "api/p.mjs": {
       "includeFiles": "p.html"
+    },
+    "api/chat.mjs": {
+      "maxDuration": 60
     }
   },
   "rewrites": [
@@ -13,6 +16,10 @@
     {
       "source": "/f",
       "destination": "/f.html"
+    },
+    {
+      "source": "/chat",
+      "destination": "/chat.html"
     },
     {
       "source": "/mcp",

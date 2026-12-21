@@ -1,14 +1,13 @@
 // Dùng chung cho app.js (CRM) và props.js (Nhà, đề xuất, bài đăng).
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
 
-import { SUPABASE_URL } from "./content.js";
-const SUPABASE_KEY = "sb_publishable_F7RPOCtZvNXkbcmaK8r75Q_dTHXxOGS"; // khoá công khai, an toàn khi để ở trình duyệt
+import { SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL } from "./content.js";
 // Giữ đăng nhập trên máy: phiên lưu trong trình duyệt và tự gia hạn, chỉ mất khi bấm Đăng xuất hoặc xoá dữ liệu trình duyệt.
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "bds-tools-auth" },
 });
 
-export { SUPABASE_URL, APP_URL, LEGAL, AGENT, pad, iso, today, addDays, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, isLeopalace } from "./content.js";
+export { SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, LEGAL, AGENT, pad, iso, today, addDays, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, isLeopalace } from "./content.js";
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];

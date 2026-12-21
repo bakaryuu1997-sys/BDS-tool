@@ -4,6 +4,7 @@ import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, isLe
 import { initProps, loadProps, renderCare, renderClientProposals, staleProps, openProp } from "./props.js";
 import { initPosts, loadPosts, renderPosts, setDemoChannels, srcLabel } from "./posts.js";
 import { initAi } from "./ai.js";
+import { initChatWidget, openDetachedChat } from "./chat-ui.js";
 import { initGallery, renderGallery } from "./gallery.js";
 import { initManage } from "./manage.js";
 import { initDeals, loadDeals, renderDeals } from "./deals.js";
@@ -645,7 +646,8 @@ function handleShortcut() {
 /* ═════════ Khởi động ═════════ */
 function startApp() {
   let tab = "today"; try { tab = localStorage.getItem("bds-tab") || "today"; } catch {}
-  initGallery(); initLeads({ goTab, openClient, loadClients }); goTab(tab); renderCost(); initProps(); initPosts(); initAi(); initManage(); initDeals(); initPalette({ goTab, openProp, openClient });
+  const chat = initChatWidget();
+  initGallery(); initLeads({ goTab, openClient, loadClients }); goTab(tab); renderCost(); initProps(); initPosts(); initAi(); initManage(); initDeals(); initPalette({ goTab, openProp, openClient, openChat: () => chat?.open(), popoutChat: openDetachedChat });
   state.onLeadsChanged = renderToday;
   state.onPropsChanged = () => { renderToday(); renderPosts(); if (!$('[data-view="cards"]').hidden) renderGallery(); }; // ô "Căn cần xác nhận lại" + cảnh báo ở tab Đăng
   loadClients(); loadProps().then(loadPosts); loadTemplates(); loadLeads(); handleShortcut();

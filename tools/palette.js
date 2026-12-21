@@ -6,6 +6,8 @@ const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-
 let dlg, input, list, items = [], sel = 0, api = {};
 
 const ACTIONS = () => [
+  { icon: "💬", label: "Mở trợ lý AI", sub: "Tìm nhà, hỏi việc hôm nay (Ctrl+J)", run: () => api.openChat?.() },
+  { icon: "⬈", label: "Tách cửa sổ Trợ lý AI", sub: "Mở cửa sổ riêng (/chat)", run: () => api.popoutChat?.() },
   { icon: "＋", label: "Thêm căn", sub: "Tab Nhà", run: () => { api.goTab("props"); $("#add-prop").click(); } },
   { icon: "⚡", label: "Thêm căn từ link", sub: "SUUMO, Leopalace, HOME'S…", run: () => { api.goTab("props"); $("#add-prop-url").click(); } },
   { icon: "＋", label: "Thêm khách", sub: "Tab Khách", run: () => { api.goTab("clients"); $("#add-client")?.click(); } },
