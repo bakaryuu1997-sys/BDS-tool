@@ -13,6 +13,18 @@
     {
       "source": "/f",
       "destination": "/f.html"
+    },
+    {
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    },
+    {
+      "source": "/gpt/openapi.json",
+      "destination": "/api/gpt?spec=1"
+    },
+    {
+      "source": "/gpt/:op",
+      "destination": "/api/gpt?op=:op"
     }
   ],
   "headers": [
