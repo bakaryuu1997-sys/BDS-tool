@@ -153,6 +153,8 @@ input[aria-invalid="true"] { border-color: var(--c-danger); }
 .badge.fg-no { opacity: .7; }
 .badge.pet-ok { background: color-mix(in srgb, #e07b39 18%, transparent); color: #c7621f; }
 .badge.pet-no { opacity: .65; }
+.badge.fixed-b { background: color-mix(in srgb, #b85d1a 18%, transparent); color: #a84f10; }
+.badge.anom-b { background: color-mix(in srgb, #c93b3b 18%, transparent); color: #b52b2b; }
 .badge.mz-b { background: color-mix(in srgb, #8a5cc2 20%, transparent); color: #9b6fd6; }
 .pf-quick { margin-top: var(--s-2); flex-wrap: wrap; }
 .card-loc b { color: var(--c-ink); font-weight: 600; }

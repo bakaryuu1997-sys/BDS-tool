@@ -909,6 +909,7 @@ function itandiItems(json, opt = {}) {
           foreigner_ok: opt.foreigner ? true : null, foreigner_note: opt.foreigner ? "可" : null, pet_ok: opt.pet ? true : pt.ok, multi_floor: multiFloor, furnished: false, monthly_extra: 0,
           notes: [`ITANDI · ${b.management_company_name || ""}`, `AD ${r.kokokuhi_text || "?"}`, `広告転載: ${r.advertisement_reprint_available_type || "chưa rõ"}`,
             pt.ok === true && pt.note && `🐾 ${pt.note}`,
+            /定期借家/.test(rOpt) && `🏷 定期借家`,
             r.property_transfer_period_text && `入居: ${r.property_transfer_period_text}`, r.status_changed_to_available_at?.value && `募集開始 ${r.status_changed_to_available_at.value}`, r.deal_type].filter(Boolean).join(" · "),
         },
         meta: { room_id: r.property_id, building: b.name, room: r.room_number, image: r.madori_image_url || b.image_url || "", photo: b.image_url || "",
@@ -1098,7 +1099,7 @@ function atbbItems(json, dom = []) {
         rent, kanri, shiki, rei, zero_initial: shiki === 0 && rei === 0, layout: H.Madori || null, size_m2: parseFloat(String(H.SenyuMenseki || "").normalize("NFKC")) || null,
         station, walk_min: walk, address: T.Address || null, built_year: +(String(T.ChikuNengetsu || "").match(/(\d{4})/) || [])[1] || null,
         ad_months: ad || null, ad_allowed: sameCard ? !dm.reprintNg : false, foreigner_ok: fgA === "可" ? true : fgA === "不可" ? false : null, foreigner_note: fgA, pet_ok: pt.ok, multi_floor: /メゾネット/.test(tx) ? "メゾネット" : /ロフト/.test(tx) ? "ロフト" : null, furnished: false, monthly_extra: 0,
-        notes: [`ATBB · ${H.ChukaiMotozukeName || ""}`, `AD ${H.Kokokuryo || "?"}`, `転載: ${sameCard ? (dm.reprintNg ? "不可" : "可") : "chưa rõ"}`, pt.ok === true && pt.note && `🐾 ${pt.note}`, H.NyukyoKanobi && `入居: ${H.NyukyoKanobi}`, H.RyutsuDate && `流通 ${H.RyutsuDate}`].filter(Boolean).join(" · "),
+        notes: [`ATBB · ${H.ChukaiMotozukeName || ""}`, `AD ${H.Kokokuryo || "?"}`, `転載: ${sameCard ? (dm.reprintNg ? "不可" : "可") : "chưa rõ"}`, pt.ok === true && pt.note && `🐾 ${pt.note}`, /定期借家/.test(tx) && `🏷 定期借家`, H.NyukyoKanobi && `入居: ${H.NyukyoKanobi}`, H.RyutsuDate && `流通 ${H.RyutsuDate}`].filter(Boolean).join(" · "),
       },
       meta: { building: squash(T.Name), room: squash(H.HeyaNo), atbb_keyword: `ATBB「${T.Name || "?"}」｜${H.HeyaNo || ""}` },
     });
@@ -1225,6 +1226,8 @@ function leoRooms(b) {
     const [sk, rk] = String(r.shikirei || "").split("/");
     const shiki = monthsOf(sk === "不要" ? "なし" : sk, rent), rei = monthsOf(rk === "不要" ? "なし" : rk, rent);
     const room = String(r.room || "").trim(); if (!room || !rent || !pub) continue; // không có link công khai thì bỏ (máy chủ không tự kiểm tra được)
+    const pt = parsePet(b.setsubi || "");
+    const multiFloor = /メゾネット/.test(b.setsubi || "") ? "メゾネット" : /ロフト/.test(b.setsubi || "") ? "ロフト" : null;
     out.push({
       ad, monthly: rent + kanri,
       prop: {
@@ -1232,8 +1235,8 @@ function leoRooms(b) {
         source_title: `${b.name} ${room}号室 | Leo đại lý`, title: [r.layout, `${b.name} ${room}号室`].filter(Boolean).join(" · "),
         rent, kanri, shiki, rei, zero_initial: shiki === 0 && rei === 0, layout: r.layout || null, size_m2: parseFloat(String(r.m2).normalize("NFKC")) || null,
         station: stM ? stM[1] : null, walk_min: !bus && wM ? +wM[1] : null, address: b.address || b.addr || null, built_year: built,
-        ad_months: ad, ad_allowed: false, foreigner_ok: true, foreigner_note: "可", monthly_extra: 0, confirmed_at: today(),
-        notes: [`Leo đại lý · AP ${b.apno} · 推奨${b.suisho} (AD ${ad} tháng)`, k && `交通: ${k}`, r.move && `入居可能日 ${r.move}`, r.camp && `キャンペーン: ${r.camp}`, (b.setsubi || "").slice(0, 120)].filter(Boolean).join(" · ").slice(0, 1000),
+        ad_months: ad, ad_allowed: false, foreigner_ok: true, foreigner_note: "可", pet_ok: pt.ok, multi_floor: multiFloor, monthly_extra: 0, confirmed_at: today(),
+        notes: [`Leo đại lý · AP ${b.apno} · 推奨${b.suisho} (AD ${ad} tháng)`, pt.ok === true && pt.note && `🐾 ${pt.note}`, k && `交通: ${k}`, r.move && `入居可能日 ${r.move}`, r.camp && `キャンペーン: ${r.camp}`, (b.setsubi || "").slice(0, 120)].filter(Boolean).join(" · ").slice(0, 1000),
         source_text: r.camp ? `キャンペーン ${r.camp} お申し込み` : null,
       },
     });
@@ -1827,8 +1830,10 @@ async function atbbDetailCheck(limit = 80) {
   const tab = await atbbTab(); if (!tab) return { ok: false, error: "Chưa mở tab ATBB" };
   atbbDetailRunning = true;
   try {
+    // 21/12: ưu tiên căn đã xác nhận → căn giá ≤ 10 man (phục vụ khách thật trước) → căn mới nhất
+    const isLow = (p) => (+p.rent || 0) + (+p.kanri || 0) <= 100000 ? 1 : 0;
     const rows = (await existingProps()).filter((p) => p.available && atbbIds(p.source_url).length === 2 && !p.detail_checked_at)
-      .sort((a, b) => (+!!b.confirmed_at - +!!a.confirmed_at) || String(b.created_at).localeCompare(String(a.created_at))).slice(0, limit);
+      .sort((a, b) => (+!!b.confirmed_at - +!!a.confirmed_at) || (isLow(b) - isLow(a)) || String(b.created_at).localeCompare(String(a.created_at))).slice(0, limit);
     if (!rows.length) return { ok: true, checked: 0 };
     const now = new Date().toISOString(); let hidden = 0, checked = 0, failed = 0, lastSt = 0;
     const NG = /外国(?:籍|人)(?:の方)?\s*[:：は]?\s*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定)/;

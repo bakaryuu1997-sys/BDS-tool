@@ -62,6 +62,49 @@ export function initialCost(p) {
   ].filter((i) => i[1] > 0);
   return { items, total: items.reduce((a, i) => a + i[1], 0) };
 }
+// 21/12: Tạo báo giá đầu vào đầy đủ (LUÔN gồm tiền nhà tháng đầu + cảnh báo rõ chi phí phát sinh)
+export function fullQuoteText(p, lang = "en") {
+  const ic = initialCost(p);
+  const yen = (n) => "¥" + Math.round(+n || 0).toLocaleString("ja-JP");
+  const isFixed = /定期借家/.test(`${p.notes || ""} ${p.source_text || ""}`);
+  const monthly = monthlyRent(p);
+  const petM = String(p.notes || "").match(/🐾\s*([^·\n]{1,20})/);
+  const name = String(p.title || "").split(" · ").pop() || p.title || "";
+  if (lang === "vi") {
+    const lines = [
+      `🏠 ${name}`,
+      [p.station && `${p.station}${p.walk_min ? ` (đi bộ ${p.walk_min}p)` : ""}`, p.layout, p.size_m2 && `${p.size_m2}㎡`, p.built_year && `xây ${p.built_year}`].filter(Boolean).join(" · "),
+      `💴 Tiền tháng: ${yen(monthly)} (nhà ${yen(p.rent)} + QL ${yen(p.kanri)}${+p.monthly_extra ? ` + khác ${yen(p.monthly_extra)}` : ""})`,
+      `📋 Ước tính TỔNG tiền đầu vào (ĐÃ gồm tháng đầu):`,
+      ...ic.items.map(([k, v]) => `  - ${k}: ${yen(v)}`),
+      `👉 Tổng ước tính: ~${yen(ic.total)}`,
+      isFixed ? `⚠ Hợp đồng cố định (定期借家 — không tự gia hạn)` : null,
+      p.pet_ok === true ? `🐾 Thú cưng: ${petM ? petM[1].trim() : "ペット可/相談"} (xác nhận lại loại/phí nuôi khi nộp đơn)` : null,
+      `※ Chưa gồm: tiền nhà lẻ theo ngày vào ở, phí vệ sinh nếu thu trước, và phí bảo lãnh có thể là 80–100% tuỳ hồ sơ.`,
+    ];
+    return lines.filter(Boolean).join("\n");
+  }
+  const enLabel = (k) => k
+    .replace("Tiền cọc 敷金", "Deposit (敷金)")
+    .replace("Tiền lễ 礼金", "Key money (礼金)")
+    .replace("Phí môi giới 仲介手数料", "Agency fee")
+    .replace("Tiền nhà tháng đầu 前家賃", "1st month rent (incl. mgmt fee)")
+    .replace("Bảo lãnh 保証会社 (~50%)", "Guarantor fee (est. ~50%)")
+    .replace("Bảo hiểm + thay khoá", "Fire insurance + key exchange (est.)");
+  const lines = [
+    `🏠 ${name}`,
+    [p.station && `${p.station}${p.walk_min ? ` (${p.walk_min} min walk)` : ""}`, p.layout, p.size_m2 && `${p.size_m2}㎡`, p.built_year && `built ${p.built_year}`].filter(Boolean).join(" · "),
+    `Monthly cost: ${yen(monthly)} (${yen(p.rent)} rent + ${yen(p.kanri)} mgmt${+p.monthly_extra ? ` + ${yen(p.monthly_extra)} extra` : ""})`,
+    ``,
+    `Estimated Total Move-in Cost (incl. 1st month's rent):`,
+    ...ic.items.map(([k, v]) => `- ${enLabel(k)}: ${yen(v)}`),
+    `Total: ~${yen(ic.total)}`,
+    isFixed ? `Note: Fixed-term lease (定期借家 — does not auto-renew).` : null,
+    p.pet_ok === true ? `Pets: ${petM ? petM[1].trim() : "Allowed / Negotiable"} (confirm breed/size & extra deposit with management).` : null,
+    `Not included yet: prorated rent for exact move-in days, upfront cleaning fee (if required), and guarantor fee adjustment (may be 80–100% for foreign applicants).`,
+  ];
+  return lines.filter((x) => x !== null).join("\n");
+}
 
 /* ─── Căn "tốt nhất" (10/12): AD cao + đầu vào thấp / 0円 + nhận người nước ngoài → xếp lên đầu tab Nhà để chọn đăng mỗi ngày ─── */
 // AD chỉ dùng nội bộ để xếp hạng, không bao giờ in ra bài đăng / web.

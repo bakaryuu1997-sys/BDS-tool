@@ -121,10 +121,11 @@ Deno.serve(async (req) => {
       const ord = b.order as { col?: string; asc?: boolean } | undefined;
       if (ord?.col && COL.test(ord.col)) q = q.order(ord.col, { ascending: !!ord.asc });
       const limit = Math.min(Math.max(Number(b.limit) || 100, 1), 1000);
-      q = q.limit(limit);
+      const offset = Math.max(Math.floor(Number(b.offset) || 0), 0);
+      q = offset > 0 ? q.range(offset, offset + limit - 1) : q.limit(limit);
       const { data, error, count } = await q;
       if (error) return fail(error.message, 500);
-      return json({ ok: true, count, rows: data });
+      return json({ ok: true, count, offset, limit, rows: data });
     }
     if (op === "insert") {
       const vals = (Array.isArray(b.values) ? b.values : [b.values]).filter((v) => v && typeof v === "object") as Record<string, unknown>[];
