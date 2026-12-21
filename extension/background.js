@@ -528,7 +528,7 @@ async function runItandiWatch(force = false) {
                 const t = JSON.stringify(j);
                 const ot = (j.all_options || []).map((o) => o?.text || "").join(" ") + " " + (j.room_layout_detail_text || "");
                 mz[id] = /メゾネット/.test(ot) ? "メゾネット" : /ロフト/.test(ot) ? "ロフト" : ""; // 19/12: căn 2 tầng / có gác
-                pt[id] = /ペット(可|相談|対応)|猫\s*可|小型犬\s*可/.test(ot) ? true : /ペット不可/.test(ot) ? false : null; // 20/12: nuôi thú cưng
+                pt[id] = `${ot} ${j.remarks || ""}`; // 21/12: parsePet() chạy ở background (hỗ trợ cả ペット可, ペット相談, 猫可, 小型犬可)
                 fg[id] = NG.test(t) ? "不可" : (j.all_options || []).some((o) => /外国(?:籍|人)可/.test(o?.text || "")) ? "可" : /外国(?:籍|人)[^"]{0,15}相談/.test(t) ? "相談" : "";
               }
               else out[id] = res.status === 404 ? "gone" : "error";
@@ -551,8 +551,9 @@ async function runItandiWatch(force = false) {
           const g = r?.result?.geo?.[id]; // 1.9.5: căn chưa có toạ độ → lấy toạ độ ITANDI (để tính khoảng cách cho khách)
           if (g && p.lat == null) await aiCall({ op: "update", table: "properties", filters: [{ col: "source_url", op: "like", value: `%rent_rooms/${id}` }], values: { lat: g[0], lon: g[1] } }).then(() => { p.lat = g[0]; }).catch(() => {});
           if (!p.checked_at || Date.now() - Date.parse(p.checked_at) > 5 * 864e5 || !/còn 募集中/.test(p.check_note || "")) seen.push(p.id);
-          const pv = r?.result?.pt?.[id];
-          if (pv !== undefined && pv !== null && pv !== p.pet_ok) { (ptUpd[pv ? "y" : "n"] ||= []).push(p.id); p.pet_ok = pv; }
+          const pvRaw = r?.result?.pt?.[id];
+          const pv = pvRaw == null ? null : typeof pvRaw === "boolean" ? pvRaw : parsePet(pvRaw).ok;
+          if (pv !== null && pv !== p.pet_ok) { (ptUpd[pv ? "y" : "n"] ||= []).push(p.id); p.pet_ok = pv; }
           const mv = r?.result?.mz?.[id];
           if (mv !== undefined && (mv || null) !== (p.multi_floor || null)) { (mzUpd[mv || "none"] ||= []).push(p.id); p.multi_floor = mv || null; }
           const fv = r?.result?.fg?.[id];
@@ -894,6 +895,9 @@ function itandiItems(json, opt = {}) {
       const built = +(String(b.construction_date_text || "").match(/(\d{4})年/) || [])[1] || null;
       const station = stM ? stM[1].replace(/〈.*?〉/g, "") + "駅" : null, walk = stM ? +stM[2] : null;
       const adAllowed = r.advertisement_reprint_available_type === "可" || r.advertisable_type === "available";
+      const rOpt = [...(r.all_options || []).map((o) => o?.text || o || ""), r.room_layout_detail_text || "", r.remarks || "", r.pet_type_text || ""].join(" ");
+      const pt = parsePet(rOpt);
+      const multiFloor = /メゾネット/.test(rOpt) ? "メゾネット" : /ロフト/.test(rOpt) ? "ロフト" : null;
       const url = `https://itandibb.com/rent_rooms/${r.property_id}`;
       const name = r.full_name || `${b.name || ""} ${r.room_number || ""}`.trim();
       out.push({
@@ -902,8 +906,9 @@ function itandiItems(json, opt = {}) {
           title: [r.layout_text, station && `${station}${walk ? ` 徒歩${walk}分` : ""}`, name].filter(Boolean).join(" · "),
           rent, kanri, shiki, rei, zero_initial: shiki === 0 && rei === 0, layout: r.layout_text || null, size_m2: size,
           station, walk_min: walk, address: b.address_text || null, built_year: built, ad_months: ad || null, ad_allowed: adAllowed,
-          foreigner_ok: opt.foreigner ? true : null, foreigner_note: opt.foreigner ? "可" : null, pet_ok: opt.pet ? true : null, furnished: false, monthly_extra: 0,
+          foreigner_ok: opt.foreigner ? true : null, foreigner_note: opt.foreigner ? "可" : null, pet_ok: opt.pet ? true : pt.ok, multi_floor: multiFloor, furnished: false, monthly_extra: 0,
           notes: [`ITANDI · ${b.management_company_name || ""}`, `AD ${r.kokokuhi_text || "?"}`, `広告転載: ${r.advertisement_reprint_available_type || "chưa rõ"}`,
+            pt.ok === true && pt.note && `🐾 ${pt.note}`,
             r.property_transfer_period_text && `入居: ${r.property_transfer_period_text}`, r.status_changed_to_available_at?.value && `募集開始 ${r.status_changed_to_available_at.value}`, r.deal_type].filter(Boolean).join(" · "),
         },
         meta: { room_id: r.property_id, building: b.name, room: r.room_number, image: r.madori_image_url || b.image_url || "", photo: b.image_url || "",
@@ -1082,8 +1087,9 @@ function atbbItems(json, dom = []) {
     const sameCard = dm && squash(dm.name) && squash(T.Name).startsWith(squash(dm.name).slice(0, 6));
     const ad = monthsOf(H.Kokokuryo, rent), shiki = monthsOf(H.Shikikin, rent), rei = monthsOf(H.Reikin, rent);
     const url = `https://atbb-r.athome.jp/bukken/${T.Id || H.TateyaId}/${H.Id || H.HeyaId}/readonly`;
-    const tx = JSON.stringify(d); // 19/12: người nước ngoài
+    const tx = JSON.stringify(d); // 19/12: người nước ngoài · 21/12: thú cưng (ペット可/相談/猫/小型犬)
     const fgA = /外国(?:籍|人)(?:の方)?(?:は|:|：)?\s*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定)/.test(tx) ? "不可" : /外国(?:籍|人)(?:可|OK|歓迎)/.test(tx) ? "可" : /外国(?:籍|人)[^"]{0,15}相談/.test(tx) ? "相談" : null;
+    const pt = parsePet(tx);
     out.push({
       status: +H.BukkenStatus || 0,
       prop: {
@@ -1091,8 +1097,8 @@ function atbbItems(json, dom = []) {
         title: [H.Madori, station && `${station}${walk ? ` 徒歩${walk}分` : ""}`, name].filter(Boolean).join(" · "),
         rent, kanri, shiki, rei, zero_initial: shiki === 0 && rei === 0, layout: H.Madori || null, size_m2: parseFloat(String(H.SenyuMenseki || "").normalize("NFKC")) || null,
         station, walk_min: walk, address: T.Address || null, built_year: +(String(T.ChikuNengetsu || "").match(/(\d{4})/) || [])[1] || null,
-        ad_months: ad || null, ad_allowed: sameCard ? !dm.reprintNg : false, foreigner_ok: fgA === "可" ? true : fgA === "不可" ? false : null, foreigner_note: fgA, multi_floor: /メゾネット/.test(tx) ? "メゾネット" : /ロフト/.test(tx) ? "ロフト" : null, furnished: false, monthly_extra: 0,
-        notes: [`ATBB · ${H.ChukaiMotozukeName || ""}`, `AD ${H.Kokokuryo || "?"}`, `転載: ${sameCard ? (dm.reprintNg ? "不可" : "可") : "chưa rõ"}`, H.NyukyoKanobi && `入居: ${H.NyukyoKanobi}`, H.RyutsuDate && `流通 ${H.RyutsuDate}`].filter(Boolean).join(" · "),
+        ad_months: ad || null, ad_allowed: sameCard ? !dm.reprintNg : false, foreigner_ok: fgA === "可" ? true : fgA === "不可" ? false : null, foreigner_note: fgA, pet_ok: pt.ok, multi_floor: /メゾネット/.test(tx) ? "メゾネット" : /ロフト/.test(tx) ? "ロフト" : null, furnished: false, monthly_extra: 0,
+        notes: [`ATBB · ${H.ChukaiMotozukeName || ""}`, `AD ${H.Kokokuryo || "?"}`, `転載: ${sameCard ? (dm.reprintNg ? "不可" : "可") : "chưa rõ"}`, pt.ok === true && pt.note && `🐾 ${pt.note}`, H.NyukyoKanobi && `入居: ${H.NyukyoKanobi}`, H.RyutsuDate && `流通 ${H.RyutsuDate}`].filter(Boolean).join(" · "),
       },
       meta: { building: squash(T.Name), room: squash(H.HeyaNo), atbb_keyword: `ATBB「${T.Name || "?"}」｜${H.HeyaNo || ""}` },
     });
@@ -1843,7 +1849,7 @@ async function atbbDetailCheck(limit = 80) {
             if (res.ok) {
               const j = await res.json();
               const st = +(j.BukkenStatusDiv ?? j.Heya?.BukkenStatus ?? 2) || (/募集中/.test(String(j.BukkenStatus || "")) ? 2 : /申込/.test(String(j.BukkenStatus || "")) ? 3 : 2);
-              out[id] = { st, cond: [j.SonotaNyukyoJoken, j.SonotaNyukyoJokenFree, j.KaiinMessage].filter((x) => x != null), pub: j.PublishSite ?? null };
+              out[id] = { st, cond: [j.SonotaNyukyoJoken, j.SonotaNyukyoJokenFree, j.KaiinMessage, j.Pet, j.PetJoken, j.PetFuka, j.Biko].filter((x) => x != null), pub: j.PublishSite ?? null };
             } else { errSt = res.status; }
           } catch {}
         }
@@ -1859,8 +1865,10 @@ async function atbbDetailCheck(limit = 80) {
         const t = textOf(d.cond).normalize("NFKC");
         const pub = textOf(d.pub).normalize("NFKC");
         const fg = NG.test(t) ? "不可" : /外国(?:籍|人)\s*[:：]?\s*(?:可|OK|歓迎)/.test(t) ? "可" : /外国(?:籍|人)[^\n]{0,10}相談/.test(t) ? "相談" : null;
+        const pt = parsePet(t);
         const v = { detail_checked_at: now };
         if (fg) { v.foreigner_note = fg; v.foreigner_ok = fg === "可" ? true : fg === "不可" ? false : null; }
+        if (pt.ok !== null) v.pet_ok = pt.ok;
         if (/転載不可/.test(pub)) { v.ad_allowed = false; v.web_published = false; }
         else if (/客付会社HP|転載可/.test(pub)) v.ad_allowed = true;
         const statusGone = d.st && d.st !== 2;

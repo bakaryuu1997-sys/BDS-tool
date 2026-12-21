@@ -99,10 +99,12 @@
     else if (/外国人可|外国籍可|外国人相談|外国籍相談|外国籍ポジティブ/.test(text)) foreigner_ok = true;
 
     const cat_ok = /猫可|猫相談|猫飼育可|猫または|または猫|猫1匹|猫２匹|猫2匹/.test(text);
+    const dog_ok = /(?:小型犬|中型犬|大型犬|犬)\s*(?:1匹|２匹|2匹|のみ|限定)?\s*(?:可|相談)/.test(text);
     const dog_only = /(?:小型犬|犬)\s*(?:1匹|のみ|限定)?\s*可/.test(text) && !cat_ok && !/ペット相談/.test(text)
       || /小型犬のみ|犬のみ可/.test(text);
-    // Không ghi gì về thú cưng (VD chỉ đọc được thẻ danh sách) = CHƯA RÕ (null), không phải "không nhận" — 12/12 cả batch ATBB bị loại oan
-    const pet_ok = cat_ok || (/ペット可|ペット相談/.test(text) && !dog_only) ? true : /ペット不可|ペット飼育不可|ペット禁止/.test(text) || dog_only ? false : null;
+    // 21/12: giữ nguyên cờ dog_only ở meta cho bộ chấm mèo (Clément), nhưng KHÔNG đánh pet_ok = false cho căn nhận chó nhỏ
+    // Không ghi gì về thú cưng (VD chỉ đọc được thẻ danh sách) = CHƯA RÕ (null), không phải "không nhận"
+    const pet_ok = (cat_ok || dog_ok || /ペット\s*(?:飼育)?\s*(?:可|OK|相談|応相談|対応)(?!否|能)/.test(text)) ? true : /ペット\s*(?:飼育)?\s*(?:不可|禁止|NG|お断り|ご遠慮)/.test(text) ? false : null;
 
     const two_ok = /二人入居可|2人入居可|ルームシェア可/.test(text);
     const single_only = /単身者限定|単身限定|1人入居限定/.test(text);

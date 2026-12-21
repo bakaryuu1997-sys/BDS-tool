@@ -151,7 +151,10 @@ input[aria-invalid="true"] { border-color: var(--c-danger); }
 .badge.fg-ok { background: color-mix(in srgb, #2e9d6b 18%, transparent); color: #2e9d6b; }
 .badge.fg-sd { background: color-mix(in srgb, #d08a1e 18%, transparent); color: #c27f12; }
 .badge.fg-no { opacity: .7; }
+.badge.pet-ok { background: color-mix(in srgb, #e07b39 18%, transparent); color: #c7621f; }
+.badge.pet-no { opacity: .65; }
 .badge.mz-b { background: color-mix(in srgb, #8a5cc2 20%, transparent); color: #9b6fd6; }
+.pf-quick { margin-top: var(--s-2); flex-wrap: wrap; }
 .card-loc b { color: var(--c-ink); font-weight: 600; }
 .card-next { font-size: var(--t-xs); color: var(--c-ink-3); }
 .card-next.due { color: var(--c-danger); font-weight: 600; }
