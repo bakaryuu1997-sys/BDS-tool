@@ -36,7 +36,7 @@ export function suggestFor(l, opt = {}) {
     if (since && !(Date.parse(p.created_at || 0) >= since)) continue;
     const m = matchScore(c, p); if (!m || m.reasons.some((r) => /^Vượt ngân sách|Không nhận người nước ngoài/.test(r))) continue;
     const d = g && hasGeo(p) ? kmBetween(g.lat, g.lon, +p.lat, +p.lon) : null;
-    if (g ? d == null || d > NEAR_KM : l.area && !m.reasons.includes("Đúng khu vực")) continue; // đã ghi khu → chỉ căn gần / đúng khu
+    if (g ? d == null || d > NEAR_KM : l.area && !m.areaHit) continue; // đã ghi khu → chỉ căn gần / đúng ga
     const rank = m.score + (d != null ? 3 - d * 0.8 : 0) + Math.min(+p.ad_months || 0, 4) * 0.6 + (isStale(p) ? 0 : 0.5);
     if (!l.area && m.score < 3) continue;
     out.push({ p, m, d, rank, check: isStale(p) });
@@ -181,7 +181,7 @@ function suggestHtml(l) {
   const findBtn = l.area ? `<button class="btn btn-ghost sm" type="button" data-act="find-near" title="Mở bản đồ tab Nhà: mọi căn quanh khu của người này, lọc sẵn ngân sách">🔎 Tìm trên bản đồ</button>` : "";
   if (!sug.length) return findBtn ? `<div class="lc-sug"><div class="lc-sug-head"><span class="muted">Chưa có căn hợp sẵn</span>${findBtn}</div></div>` : "";
   return `<div class="lc-sug"><div class="lc-sug-head"><b>🏠 ${sug.length} căn hợp</b><span>${findBtn} <button class="btn btn-ghost sm" type="button" data-act="add-props">Chèn vào tin nhắn</button></span></div>
-    <ul>${sug.map(({ p, m, d, check }) => `<li><button type="button" class="link-btn" data-act="open-prop" data-pid="${p.id}">${esc(p.title)}</button> <span class="muted">· ${d != null ? `📍 ${d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1).replace(".", ",") + " km"} · ` : ""}${esc(propMeta(p))}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""} · ${esc(m.reasons.filter((r) => r !== "Đúng khu vực").slice(0, 2).join(", "))}</span>${check ? ` <span class="badge stale" title="Căn tiện ích quét về, chưa gọi 管理会社 trong 7 ngày: gọi xác nhận còn trống trước khi gửi khách">⚠ gọi xác nhận</span>` : ""}</li>`).join("")}</ul></div>`;
+    <ul>${sug.map(({ p, m, d, check }) => `<li><button type="button" class="link-btn" data-act="open-prop" data-pid="${p.id}">${esc(p.title)}</button> <span class="muted">· ${d != null ? `📍 ${d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1).replace(".", ",") + " km"} · ` : ""}${esc(propMeta(p))}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""} · ${esc(m.reasons.filter((r) => r !== "Đúng ga" && r !== "Đúng khu vực").slice(0, 2).join(", "))}</span>${check ? ` <span class="badge stale" title="Căn tiện ích quét về, chưa gọi 管理会社 trong 7 ngày: gọi xác nhận còn trống trước khi gửi khách">⚠ gọi xác nhận</span>` : ""}</li>`).join("")}</ul></div>`;
 }
 
 function cardHtml(l) {

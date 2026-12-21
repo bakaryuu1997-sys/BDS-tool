@@ -123,17 +123,29 @@ function getDlg() {
   return d;
 }
 const clientOpts = (sel) => `<option value="">— chọn khách —</option>` + state.clients.map((c) => `<option value="${c.id}"${c.id === sel ? " selected" : ""}>${esc(c.name)}</option>`).join("");
-const propOpts = (sel) => `<option value="">— chọn căn (có thể bỏ trống) —</option>` + state.properties.slice(0, 300).map((p) => `<option value="${p.id}"${p.id === sel ? " selected" : ""}>${esc(p.title)}</option>`).join("");
+const findPropsForDeal = (q = "") => {
+  const s = String(q || "").trim().toLowerCase();
+  const base = state.properties;
+  const hit = s
+    ? base.filter((p) => [p.title, p.station, p.address].some((x) => String(x || "").toLowerCase().includes(s)))
+    : [...base].sort((a, b) => (+!!b.confirmed_at - +!!a.confirmed_at) || (+!!b.web_published - +!!a.web_published));
+  return hit.slice(0, 40);
+};
+const propLabel = (p) => `${p.title}${p.rent ? ` · ${yen((+p.rent || 0) + (+p.kanri || 0))}` : ""}`;
 
 function openDealForm(row) {
   const r = row || { stage: "applied" };
+  const curProp = r.property_id ? state.properties.find((p) => p.id === r.property_id) : null;
   const d = getDlg();
   d.innerHTML = `<form id="df-form" method="dialog" novalidate>
     <div class="sheet-head"><h3>${row ? "Sửa giao dịch" : "Thêm giao dịch"}</h3><button type="button" class="btn btn-ghost sm" data-x>Đóng</button></div>
     <div class="grid">
       <div class="f"><label>Khách</label><select name="client_id">${clientOpts(r.client_id)}</select></div>
       <div class="f"><label>Bước</label><select name="stage">${DEAL_STAGES.map(([k, l]) => `<option value="${k}"${k === r.stage ? " selected" : ""}>${l}</option>`).join("")}</select></div>
-      <div class="f wide"><label>Căn nhà</label><select name="property_id">${propOpts(r.property_id)}</select></div>
+      <div class="f wide"><label>Căn nhà (gõ tên toà / ga để tìm trong ${state.properties.length.toLocaleString("en-US")} căn)</label>
+        <input name="property_search" list="deal-props-dl" value="${esc(curProp ? propLabel(curProp) : "")}" placeholder="Gõ tên toà, ga hoặc để trống…" autocomplete="off">
+        <input type="hidden" name="property_id" value="${esc(r.property_id || "")}">
+        <datalist id="deal-props-dl"></datalist></div>
       <div class="f"><label>Tiền nhà (円)</label><input name="rent" type="number" value="${r.rent ?? ""}"></div>
       <div class="f"><label>AD (số tháng)</label><input name="ad_months" type="number" step="0.1" value="${r.ad_months ?? ""}"></div>
       <div class="f"><label>AD dự kiến (円)</label><input name="ad_expected_yen" type="number" value="${r.ad_expected_yen ?? ""}"></div>
@@ -146,6 +158,18 @@ function openDealForm(row) {
     <div class="sheet-foot"><button type="button" class="btn btn-ghost" data-x>Huỷ</button><button type="submit" class="btn btn-primary">Lưu</button></div>
   </form>`;
   d.querySelectorAll("[data-x]").forEach((b) => b.addEventListener("click", () => d.close()));
+  const pInp = d.querySelector('[name="property_search"]');
+  const pHid = d.querySelector('[name="property_id"]');
+  const pDl = d.querySelector("#deal-props-dl");
+  const syncPropList = () => {
+    const matches = findPropsForDeal(pInp.value);
+    pDl.innerHTML = matches.map((p) => `<option value="${esc(propLabel(p))}" data-id="${p.id}"></option>`).join("");
+    const exact = matches.find((p) => propLabel(p) === pInp.value.trim());
+    if (exact) pHid.value = exact.id;
+    else if (!pInp.value.trim()) pHid.value = "";
+  };
+  syncPropList();
+  pInp.addEventListener("input", syncPropList);
   d.querySelector("#df-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, num = (k) => (f.elements[k].value === "" ? null : Number(f.elements[k].value));

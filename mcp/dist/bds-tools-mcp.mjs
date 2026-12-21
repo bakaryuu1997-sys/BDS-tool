@@ -18253,7 +18253,7 @@ server.registerTool("list_properties", {
     rows = await sel("properties", { select: PROP_COLS, filters: baseFilters, order: { col: "updated_at", asc: false }, limit: Math.min(1e3, Math.max(limit, 50)) });
   } else {
     let last = "00000000-0000-0000-0000-000000000000";
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 60; i++) {
       const page = await sel("properties", { select: PROP_COLS, filters: [...baseFilters, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1e3 });
       rows.push(...page);
       if (page.length < 1e3) break;

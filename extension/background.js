@@ -1824,60 +1824,67 @@ async function atbbDetailCheck(limit = 80) {
     const rows = (await existingProps()).filter((p) => p.available && atbbIds(p.source_url).length === 2 && !p.detail_checked_at)
       .sort((a, b) => (+!!b.confirmed_at - +!!a.confirmed_at) || String(b.created_at).localeCompare(String(a.created_at))).slice(0, limit);
     if (!rows.length) return { ok: true, checked: 0 };
-    const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", args: [rows.map((p) => atbbIds(p.source_url)[1])], func: async (ids) => {
-      if (!window.__bdsAtbbHdr) return { need: true };
-      const out = {}; let deny = 0;
-      for (const id of ids) {
-        try {
-          const res = await fetch("https://api.atbb-r.athome.jp/api/bukken-readonly/" + id, { headers: window.__bdsAtbbHdr });
-          if (res.status === 401 || res.status === 403) { if (++deny >= 3) return { login: true, out }; continue; } // 1 căn lẻ báo 401 ≠ hết phiên
-          deny = 0;
-          if (res.status === 404) { out[id] = { gone: true }; continue; }
-          if (res.ok) {
-            const j = await res.json();
-            // 21/12: trang chi tiết ghi BukkenStatus = "募集中" (chữ); mã số nằm ở BukkenStatusDiv (2 = 募集中, 3 = 申込対応中)
-            const st = +(j.BukkenStatusDiv ?? j.Heya?.BukkenStatus ?? 2) || (/募集中/.test(String(j.BukkenStatus || "")) ? 2 : /申込/.test(String(j.BukkenStatus || "")) ? 3 : 2);
-            out[id] = { st, cond: [j.SonotaNyukyoJoken, j.SonotaNyukyoJokenFree, j.KaiinMessage].filter((x) => x != null), pub: j.PublishSite ?? null };
-          }
-        } catch {}
-        await new Promise((ok) => setTimeout(ok, 300));
-      }
-      return { out };
-    } }).catch(() => [null]);
-    const res = r?.result || {};
-    if (res.need) return { ok: false, error: "Tab ATBB chưa sẵn phiên" };
-    if (res.login) return await atbbStale(tab, "chi tiết");
+    const now = new Date().toISOString(); let hidden = 0, checked = 0, failed = 0, lastSt = 0;
     const NG = /外国(?:籍|人)(?:の方)?\s*[:：は]?\s*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定)/;
-    const now = new Date().toISOString(); let hidden = 0, checked = 0, failed = 0;
-    for (const p of rows) {
-      const d = res.out?.[atbbIds(p.source_url)[1]]; if (!d) continue;
-      checked++;
-      const t = textOf(d.cond).normalize("NFKC");
-      const pub = textOf(d.pub).normalize("NFKC");
-      const fg = NG.test(t) ? "不可" : /外国(?:籍|人)\s*[:：]?\s*(?:可|OK|歓迎)/.test(t) ? "可" : /外国(?:籍|人)[^\n]{0,10}相談/.test(t) ? "相談" : null;
-      const v = { detail_checked_at: now };
-      if (fg) { v.foreigner_note = fg; v.foreigner_ok = fg === "可" ? true : fg === "不可" ? false : null; }
-      // 21/12: PublishSite = danh sách nơi được đăng (VD "アットホームサイト　SUUMO　客付会社HP …"); căn cấm ghi "転載不可".
-      // Có "客付会社HP" (trang của công ty môi giới) → được đăng trên web mình → ad_allowed.
-      if (/転載不可/.test(pub)) { v.ad_allowed = false; v.web_published = false; }
-      else if (/客付会社HP|転載可/.test(pub)) v.ad_allowed = true;
-      const statusGone = d.st && d.st !== 2;
-      if (fg === "不可" || d.gone || statusGone) {
-        const why = d.gone ? "không còn" : statusGone ? (ATBB_STATUS[d.st] || "ngừng tuyển") : "外国籍 不可 (その他入居条件)";
-        Object.assign(v, { available: false, web_published: false, checked_at: now, check_note: `Tự đánh dấu ${ddmm()}: ATBB ${why} → đã ẩn` });
+    // 21/12: chia cụm 10 phòng (nghỉ ở background, không dùng setTimeout trong tab nền bị Chrome làm chậm)
+    const CHUNK = 10;
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      const part = rows.slice(i, i + CHUNK);
+      const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", args: [part.map((p) => atbbIds(p.source_url)[1])], func: async (ids) => {
+        if (!window.__bdsAtbbHdr) return { need: true };
+        const out = {}; let deny = 0, errSt = 0;
+        for (const id of ids) {
+          try {
+            const res = await fetch("https://api.atbb-r.athome.jp/api/bukken-readonly/" + id, { headers: window.__bdsAtbbHdr });
+            if (res.status === 401 || res.status === 403) { errSt = res.status; if (++deny >= 3) return { login: true, out, errSt }; continue; }
+            deny = 0;
+            if (res.status === 404) { out[id] = { gone: true }; continue; }
+            if (res.status === 429) return { rateLimit: true, out, errSt: 429 };
+            if (res.ok) {
+              const j = await res.json();
+              const st = +(j.BukkenStatusDiv ?? j.Heya?.BukkenStatus ?? 2) || (/募集中/.test(String(j.BukkenStatus || "")) ? 2 : /申込/.test(String(j.BukkenStatus || "")) ? 3 : 2);
+              out[id] = { st, cond: [j.SonotaNyukyoJoken, j.SonotaNyukyoJokenFree, j.KaiinMessage].filter((x) => x != null), pub: j.PublishSite ?? null };
+            } else { errSt = res.status; }
+          } catch {}
+        }
+        return { out, errSt };
+      } }).catch(() => [null]);
+      const res = r?.result || {};
+      if (res.errSt) lastSt = res.errSt;
+      if (res.need) { await chrome.storage.local.set({ atbbDetailStatus: "ATBB chi tiết: tab chưa sẵn phiên" }); return { ok: false, error: "Tab ATBB chưa sẵn phiên" }; }
+      if (res.login) { await chrome.storage.local.set({ atbbDetailStatus: `ATBB chi tiết: lỗi ${res.errSt || 401} (đã kiểm ${checked})` }); return await atbbStale(tab, "chi tiết"); }
+      for (const p of part) {
+        const d = res.out?.[atbbIds(p.source_url)[1]]; if (!d) continue;
+        checked++;
+        const t = textOf(d.cond).normalize("NFKC");
+        const pub = textOf(d.pub).normalize("NFKC");
+        const fg = NG.test(t) ? "不可" : /外国(?:籍|人)\s*[:：]?\s*(?:可|OK|歓迎)/.test(t) ? "可" : /外国(?:籍|人)[^\n]{0,10}相談/.test(t) ? "相談" : null;
+        const v = { detail_checked_at: now };
+        if (fg) { v.foreigner_note = fg; v.foreigner_ok = fg === "可" ? true : fg === "不可" ? false : null; }
+        if (/転載不可/.test(pub)) { v.ad_allowed = false; v.web_published = false; }
+        else if (/客付会社HP|転載可/.test(pub)) v.ad_allowed = true;
+        const statusGone = d.st && d.st !== 2;
+        if (fg === "不可" || d.gone || statusGone) {
+          const why = d.gone ? "không còn" : statusGone ? (ATBB_STATUS[d.st] || "ngừng tuyển") : "外国籍 不可 (その他入居条件)";
+          Object.assign(v, { available: false, web_published: false, checked_at: now, check_note: `Tự đánh dấu ${ddmm()}: ATBB ${why} → đã ẩn` });
+        }
+        try {
+          await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: p.id }], values: v });
+          p.detail_checked_at = now;
+          if (v.available === false) { p.available = false; hidden++; }
+        } catch (e) {
+          failed++;
+          if (failed === 1) logErr("atbb-detail-save", e);
+        }
       }
-      try {
-        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: p.id }], values: v });
-        p.detail_checked_at = now;
-        if (v.available === false) { p.available = false; hidden++; }
-      } catch (e) {
-        failed++;
-        if (failed === 1) logErr("atbb-detail-save", e);
-      }
+      if (res.rateLimit) break;
+      if (i + CHUNK < rows.length) await sleep(800);
     }
+    const statusMsg = `ATBB chi tiết ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: ${checked}/${rows.length} căn, ẩn ${hidden}${failed ? `, lỗi lưu ${failed}` : ""}${lastSt ? `, HTTP ${lastSt}` : ""}`;
+    await chrome.storage.local.set({ atbbDetailStatus: statusMsg, ...(checked ? { atbb401: 0 } : {}) });
+    if (checked || failed || lastSt) aiCall({ op: "insert", table: "ext_jobs", values: { kind: "atbb-detail-log", status: failed ? "error" : "done", result: { checked, hidden, failed, lastSt, v: chrome.runtime.getManifest().version } } }).catch(() => {});
     if (failed) logErr("atbb-detail", `${failed}/${checked} căn cập nhật thất bại`);
-    if (checked) chrome.storage.local.set({ atbb401: 0 }).catch(() => {});
-    return { ok: failed === 0, checked, hidden, failed };
+    return { ok: failed === 0, checked, hidden, failed, lastSt };
   } finally {
     atbbDetailRunning = false;
   }

@@ -191,7 +191,7 @@ server.registerTool("list_properties", {
     rows = await sel("properties", { select: PROP_COLS, filters: baseFilters, order: { col: "updated_at", asc: false }, limit: Math.min(1000, Math.max(limit, 50)) });
   } else {
     let last = "00000000-0000-0000-0000-000000000000";
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 60; i++) {
       const page = await sel("properties", { select: PROP_COLS, filters: [...baseFilters, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1000 });
       rows.push(...page); if (page.length < 1000) break; last = page[page.length - 1].id;
     }
@@ -219,7 +219,7 @@ async function allHomes(box) {
   if (!box && homesCache && Date.now() - homesAt < 120e3) return homesCache;
   const rows = []; let last = "00000000-0000-0000-0000-000000000000";
   const geo = box ? [{ col: "lat", op: "gte", value: box.s }, { col: "lat", op: "lte", value: box.n }, { col: "lon", op: "gte", value: box.w }, { col: "lon", op: "lte", value: box.e }] : [];
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 60; i++) {
     const page = await sel("properties", { select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,ad_months,confirmed_at,checked_at,check_note,created_at,source_url,lat,lon,source_text", filters: [{ col: "available", op: "eq", value: true }, ...geo, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1000 });
     rows.push(...page); if (page.length < 1000) break; last = page[page.length - 1].id;
   }
