@@ -288,7 +288,8 @@ export async function loadProps() {
   const BOUNDS = ["00000000-0000-0000-0000-000000000000", "20000000-0000-0000-0000-000000000000", "40000000-0000-0000-0000-000000000000", "60000000-0000-0000-0000-000000000000", "80000000-0000-0000-0000-000000000000", "a0000000-0000-0000-0000-000000000000", "c0000000-0000-0000-0000-000000000000", "e0000000-0000-0000-0000-000000000000", null]; // 20/12: 8 nhóm song song
   // 20/12: tải 2 lượt — lượt 1 chỉ các cột nhẹ (vẽ danh sách + bản đồ ngay), lượt 2 chạy nền lấy cột nặng (ghi chú, text gốc…) rồi ghép vào
   const LEAN = "id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,furnished,pet_ok,photos,hazard_url,confirmed_at,available,created_at,updated_at,plan_photo,web_published,source_url,rented_at,checked_at,check_note,ad_months,ad_allowed,web_auto,web_optout,thumbs,landlord_zero_plan,broker_fee_rate,monthly_extra,station_roma,lat,lon,foreigner_note,multi_floor,card_text,highlights";
-  const HEAVY = "id,notes,source_text,source_title";
+  // 21/12: bỏ source_text khỏi lượt tải nền 22k+ căn (chỉ lấy notes, source_title) để giảm RAM trình duyệt; mở căn sẽ tải source_text nếu thiếu.
+  const HEAVY = "id,notes,source_title";
   const bucket = async (lo, hi, cols = LEAN) => {
     const out = []; let last = lo, first = true;
     for (let i = 0; i < 30; i++) {
@@ -649,7 +650,7 @@ let editing = null; // { id, isNew, photos: [] }
 export function openProp(id) {
   const p = state.properties.find((x) => x.id === id);
   // 20/12: căn chưa có cột nặng (ghi chú, text gốc) → lấy đủ trước khi mở form, tránh lưu đè ghi chú thành trống
-  if (p && p.notes === undefined) { sb.from("properties").select("id,notes,source_text,source_title").eq("id", id).single().then(({ data }) => { if (data) { Object.assign(p, data); openProp(id); } else toast("Không tải được căn này, thử lại."); }); return; }
+  if (p && (p.notes === undefined || p.source_text === undefined)) { sb.from("properties").select("id,notes,source_text,source_title").eq("id", id).single().then(({ data }) => { if (data) { Object.assign(p, data); openProp(id); } else toast("Không tải được căn này, thử lại."); }); return; }
   contentLang = "vi";
   editing = p ? { id: p.id, isNew: false, photos: [...(p.photos || [])], orig: [...(p.photos || [])], plan: p.plan_photo || "", thumbs: { ...(p.thumbs || {}) } } : { id: crypto.randomUUID(), isNew: true, photos: [], orig: [], plan: "", thumbs: {} };
   const f = $("#prop-form");

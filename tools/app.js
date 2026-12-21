@@ -654,11 +654,11 @@ function startApp() {
 /* ─── Cập nhật realtime: căn tự đổi trạng thái (9:00 / 18:00), khách mới từ web, AI thêm căn → danh sách tự làm mới ───
    Mất kết nối / quay lại tab sau ≥ 1 phút → tải lại. Nút ⟳ ở tab Nhà để tải ngay. */
 let lastSync = Date.now(), liveT = {};
-// 19/12: tiện ích ghi kho liên tục (quét ITANDI/ATBB/Leo) → mỗi thay đổi tải lại 10k căn là quá nặng. Kho căn: gom 45 giây; tab đang ẩn thì để lúc mở lại.
+// 21/12: kho > 22k căn → realtime gom 120 giây (nút ⟳ Cập nhật vẫn tải ngay), tab ẩn thì hoãn tới lúc mở lại.
 const debounce = (k, fn) => {
   if (k === "p" && document.hidden) { liveT.pDirty = true; return; }
   if (k === "p" && liveT[k]) return; // đã hẹn tải lại → không dời mãi
-  clearTimeout(liveT[k]); liveT[k] = setTimeout(() => { liveT[k] = 0; if (k === "p") liveT.pDirty = false; lastSync = Date.now(); fn(); renderSync(); }, k === "p" ? 45000 : 1200);
+  clearTimeout(liveT[k]); liveT[k] = setTimeout(() => { liveT[k] = 0; if (k === "p") liveT.pDirty = false; lastSync = Date.now(); fn(); renderSync(); }, k === "p" ? 120000 : 1200);
 };
 function renderSync(state2) {
   const el = $("#sync-state"); if (!el) return;
