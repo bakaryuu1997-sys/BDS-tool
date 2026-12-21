@@ -642,8 +642,8 @@ function findExisting(list, prop, meta = {}) {
 }
 const adOf = (prop, meta = {}) => (+prop.ad_months > 0 ? +prop.ad_months : meta.ad_yen > 0 && prop.rent ? Math.round((meta.ad_yen / prop.rent) * 100) / 100 : 0);
 const MIN_AD = 0.5; // Long 18/12: AD ≥ 50% (13/12 là 100%)
-const keepNew = (prop, meta) => adOf(prop, meta) >= MIN_AD && prop.foreigner_ok !== false && !OUT_KANTO.test(prop.address || "")
-  && (!prop.rent || (+prop.rent || 0) + (+prop.kanri || 0) <= 250000); // Long 18/12: quá 25 man/tháng không cần
+const keepNew = (prop, meta) => adOf(prop, meta) >= MIN_AD && prop.foreigner_ok !== false && !OUT_KANTO.test(String(prop.address || "").replace(/^〒\d{3}-?\d{4}\s*/, ""))
+  && (!prop.rent || (+prop.rent || 0) + (+prop.kanri || 0) + (+prop.monthly_extra || 0) <= 250000); // Long 18/12: quá 25 man/tháng không cần
 const ddmm = () => today().slice(8, 10) + "/" + today().slice(5, 7);
 
 // 1.9.8: các lần đưa căn lên app chạy lần lượt — 2 lần chạy cùng lúc từng lưu cùng 1 phòng thành 2 dòng
@@ -1122,7 +1122,7 @@ async function gsiLatLon(address) {
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type !== "atbb-json-push") return;
-  atbbPush(m.text, m.dom || []).then((r) => { atbbLog({ ok: true, ...r }); reply(r); }).catch((e) => { atbbLog({ ok: false, error: e.message || String(e) }); reply({ ok: false, error: e.message || String(e) }); });
+  atbbPush(m.text, m.dom || []).then((r) => { chrome.storage.local.remove("sessAlert_atbb").catch(() => {}); atbbLog({ ok: true, ...r }); reply(r); }).catch((e) => { atbbLog({ ok: false, error: e.message || String(e) }); reply({ ok: false, error: e.message || String(e) }); });
   return true;
 });
 
@@ -1367,7 +1367,7 @@ async function leoKeepAlive() {
         chrome.notifications.create("leo-login-" + Date.now(), { type: "basic", iconUrl: "icon.png", priority: 2, title: "🏠 Trang Leo cần đăng nhập lại", message: "Phiên trang đại lý Leo đã hết. Đăng nhập lại để tiện ích tiếp tục lấy nhà Leo ◎/○." });
         await chrome.storage.local.set({ leoLoginAlertAt: Date.now() });
       }
-    } else if (r?.result && !r.result.error) await chrome.storage.local.set({ leoAliveAt: Date.now() });
+    } else if (r?.result && !r.result.error) await chrome.storage.local.set({ leoAliveAt: Date.now(), leoLoginAlertAt: 0 });
   } catch { /* không mở được tab Leo: bỏ qua lượt này */ }
 }
 ensureAlarm("leo-keepalive", { periodInMinutes: 10 });
@@ -1386,7 +1386,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     const key = JSON.stringify(cond);
     const { atbbSearches = [] } = await chrome.storage.local.get("atbbSearches");
     const list = [{ body: m.body, key, at: Date.now() }, ...atbbSearches.filter((x) => x.key !== key)].slice(0, 8);
-    await chrome.storage.local.set({ atbbSearches: list });
+    await chrome.storage.local.set({ atbbSearches: list, sessAlert_atbb: 0 });
     // 1.9.15: gửi ĐIỀU KIỆN tìm (không có mã đăng nhập) lên app → Claude đọc được dù Long dùng ATBB ở trình duyệt nào
     aiCall({ op: "insert", table: "ext_jobs", values: { kind: "atbb-cond", status: "done", args: cond, result: { browser: navigator.userAgent.match(/CocCoc|Edg|Chrome/)?.[0] || "?" } } }).catch(() => {});
   })().catch(() => {});
@@ -1717,12 +1717,20 @@ async function ensureWorkTabs() {
     if (t) chrome.tabs.update(t.id, { autoDiscardable: false }).catch(() => {});
   }
 }
-chrome.runtime.onStartup.addListener(() => { ensureWorkTabs().catch(() => {}); chrome.alarms.create("startup-scan", { delayInMinutes: 3 }); });
+chrome.runtime.onStartup.addListener(() => {
+  // Xoá cờ khoá còn sót nếu tắt máy / crash đột ngột giữa lượt quét
+  chrome.storage.local.set({ leoRunning: 0, itandiWatching: 0, freshRunning: 0, kantoRunning: 0, atbbAreaRunning: 0 }).catch(() => {});
+  ensureWorkTabs().catch(() => {});
+  chrome.alarms.create("startup-scan", { delayInMinutes: 3 });
+});
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name !== "startup-scan") return;
   (async () => {
-    await runFreshSweep(true).catch(() => {});
-    await atbbSweep(true).catch(() => {});
+    await leoKeepAlive().catch(() => {});
+    await runLeoSweep(false).catch(() => {});
+    await runFreshSweep(false).catch(() => {});
+    await runItandiWatch(false).catch(() => {});
+    await runAtbbScheduler().catch(() => {});
     await runKantoDaily(false).catch(() => {});
   })();
 });
