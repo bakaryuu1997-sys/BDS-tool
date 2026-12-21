@@ -33,28 +33,60 @@ function budgetYen(b) {
   const v = Math.max(...nums);
   return /man|万|vạn|van/i.test(s) || v < 1000 ? v * 10000 : v;
 }
+function condFromClient(c) {
+  const txt = `${c?.notes || ""}`;
+  const sizeM = txt.match(/(?:≥|>=|>|từ|trên|tối\s*thiểu)\s*(\d{2,3}(?:\.\d+)?)\s*(?:㎡|m2|m²)/i);
+  const minSize = sizeM ? +sizeM[1] : 0;
+  const needPet = /(?:^|[^\p{L}])(mèo|cat|chó|dog|pet|ペット|猫|犬)(?:$|[^\p{L}])/iu.test(txt) && !/không\s*(?:có\s*)?(?:thú\s*cưng|mèo|chó|pet)/i.test(txt);
+  const flat1 = /1\s*tầng|không\s*メゾネット|no\s*loft|no\s*maisonette/i.test(txt);
+  // Sơ đồ: 2LDK/3DK/3LDK -> tối thiểu 2 phòng; ≥ 1LDK -> cần 1LDK trở lên; 1K -> không lấy ワンルーム/1R nhỏ hơn nếu ghi rõ ≥ 20㎡
+  let minRooms = 0, needLdk = false;
+  if (/(?:2LDK|2DK|2K|3DK|3LDK|3K)/i.test(txt) && !/1(?:R|K|DK|LDK)/i.test(txt)) minRooms = 2;
+  else if (/(?:≥|>=|từ)\s*1\s*LDK/i.test(txt)) needLdk = true;
+  else if (/1LDK/i.test(txt) && !/1[RK]\b/i.test(txt)) needLdk = true;
+  return { minSize, needPet, flat1, minRooms, needLdk };
+}
+const roomsOfLayout = (lay) => {
+  const s = String(lay || "").normalize("NFKC").toUpperCase();
+  if (/ワンルーム/.test(s)) return 1;
+  return parseInt(s, 10) || 1;
+};
+const isLdkOrBigger = (lay) => {
+  const s = String(lay || "").normalize("NFKC").toUpperCase();
+  return roomsOfLayout(s) >= 2 || /LDK/.test(s);
+};
 export function matchScore(c, p) {
-  const reasons = []; let score = 0, areaHit = false, budgetOk = true;
+  const reasons = []; let score = 0, areaHit = false, budgetOk = true, condOk = true;
   const kindOk = c.need === "buy" ? p.kind === "buy" : c.need === "stay" ? p.kind === "stay" : ["rent", "leo"].includes(p.kind);
   if (!kindOk) return null;
-  if (c.need === "leo") { if (p.furnished || p.kind === "leo") { score += 2; reasons.push("Có sẵn đồ"); } else { score -= 2; reasons.push("Không có đồ"); } }
-  if (p.foreigner_ok === false && !allowsJpSpouse(c)) { score -= 5; reasons.push("Không nhận người nước ngoài"); }
+  if (c.need === "leo") { if (p.furnished || p.kind === "leo") { score += 2; reasons.push("Có sẵn đồ"); } else { score -= 2; condOk = false; reasons.push("Không có đồ"); } }
+  if (p.foreigner_ok === false && !allowsJpSpouse(c)) { score -= 5; condOk = false; reasons.push("Không nhận người nước ngoài"); }
   const budget = budgetYen(c.budget), monthly = monthlyRent(p);
   if (c.need !== "buy" && budget && monthly) {
     if (monthly <= budget) { score += 3; reasons.push("Trong ngân sách"); }
     else if (monthly <= budget * 1.1) { score += 1; reasons.push("Hơi vượt ngân sách"); }
-    else { score -= 3; budgetOk = false; reasons.push(`Vượt ngân sách (${man(monthly)})`); }
+    else { score -= 3; budgetOk = false; condOk = false; reasons.push(`Vượt ngân sách (${man(monthly)})`); }
   }
   const toks = areaTokens(c.area);
   if (toks.length) {
-    const hay = norm([p.station, p.address, p.title].join(" ")) + " " + [p.station, p.address, p.title].join(" ");
-    if (toks.some((t) => hay.includes(t))) { score += 3; areaHit = true; reasons.push("Đúng khu vực"); }
+    // Khớp theo TÊN GA trước (tránh "川崎" khớp cả "川崎市" ở xa như 読売ランド前駅!); thiếu ga mới rơi về address
+    const stNorm = norm(String(p.station || "").replace(/駅$/, ""));
+    const target = stNorm || norm([p.address, p.title].join(" "));
+    if (toks.some((t) => t && target.includes(norm(t)))) { score += 3; areaHit = true; reasons.push("Đúng ga"); }
   }
-  const rooms = parseInt(p.layout, 10) || 1, ppl = +c.people || 0;
+  const cd = condFromClient(c);
+  const layStr = String(p.layout || "").normalize("NFKC").toUpperCase();
+  const rooms = roomsOfLayout(layStr);
+  if (cd.minSize && (+p.size_m2 || 0) < cd.minSize) { score -= 4; condOk = false; reasons.push(`Nhỏ (${p.size_m2 || "?"}㎡ < ${cd.minSize}㎡)`); }
+  if (cd.minRooms && rooms < cd.minRooms) { score -= 4; condOk = false; reasons.push(`Sai sơ đồ (${p.layout || "?"})`); }
+  if (cd.needLdk && !isLdkOrBigger(layStr)) { score -= 4; condOk = false; reasons.push(`Cần ≥ 1LDK (${p.layout || "?"})`); }
+  if (cd.needPet && p.pet_ok !== true) { score -= 5; condOk = false; reasons.push("Chưa ghi nhận thú cưng"); }
+  if (cd.flat1 && p.multi_floor) { score -= 4; condOk = false; reasons.push(`Có ${p.multi_floor}`); }
+  const ppl = +c.people || 0;
   if (ppl >= 3 && rooms < 2) { score -= 2; reasons.push("Hơi chật cho " + ppl + " người"); }
-  else if (ppl === 2 && rooms === 1 && /^1[RK]$/.test(p.layout || "") && (+p.size_m2 || 0) < 25) { score -= 1; reasons.push("Hơi chật cho 2 người"); }
+  else if (ppl === 2 && rooms === 1 && (/ワンルーム/.test(layStr) || /^1[RK]$/.test(layStr)) && (+p.size_m2 || 0) < 25) { score -= 1; reasons.push("Hơi chật cho 2 người"); }
   if (p.zero_initial) { score += 1; reasons.push("0 円 đầu vào"); }
-  return { score, reasons, areaHit, budgetOk, hasAreaReq: toks.length > 0 };
+  return { score, reasons, areaHit, budgetOk, condOk, cond: cd, hasAreaReq: toks.length > 0 };
 }
 const ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
 export const matchesFor = (p) => state.clients.filter((c) => ACTIVE.includes(c.stage)).map((c) => ({ c, m: matchScore(c, p) })).filter((x) => x.m && x.m.score >= 2).sort((a, b) => b.m.score - a.m.score);
@@ -1163,6 +1195,7 @@ const safeHttp = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : "")
 
 const CM_STEP = 20;
 let cmLimit = CM_STEP, cmCtx = { clientId: null, proposals: [] };
+const cmExtraProps = new Map();
 function renderClientMatchedList(clientId, proposals, keepLimit = false) {
   const box = $("#client-matched-box"), listEl = $("#cm-list"), countEl = $("#cm-count");
   if (!box || !listEl) return;
@@ -1177,7 +1210,8 @@ function renderClientMatchedList(clientId, proposals, keepLimit = false) {
   for (const pz of proposals || []) {
     for (const it of pz.items || []) {
       if (!it?.property_id || byPid.has(it.property_id)) continue;
-      const p = state.properties.find((x) => x.id === it.property_id);
+      const p = state.properties.find((x) => x.id === it.property_id) || cmExtraProps.get(it.property_id);
+      const deleted = !p;
       if (p && (!p.available || isFlaggedGone(p))) hiddenGoneProposal++;
       const ic = it.initial_items?.length
         ? { items: it.initial_items, total: it.initial_cost_est }
@@ -1187,7 +1221,8 @@ function renderClientMatchedList(clientId, proposals, keepLimit = false) {
       byPid.set(it.property_id, {
         pid: it.property_id,
         prop: p,
-        title: p?.title || it.atbb_keyword || "Căn đã lưu",
+        deleted,
+        title: p?.title || it.atbb_keyword || (it.note ? String(it.note).split("·")[0].trim().slice(0, 60) : "Căn cũ đã xoá khỏi kho"),
         station: p?.station || "",
         walk_min: it.walk_min ?? p?.walk_min ?? null,
         commute_label: it.commute_label || "",
@@ -1203,22 +1238,24 @@ function renderClientMatchedList(clientId, proposals, keepLimit = false) {
         mapUrl,
         atbbKeyword: it.atbb_keyword || "",
         mgmt: [it.mgmt_company, it.mgmt_tel].filter(Boolean).join(" "),
-        warnings: it.warnings || [],
-        reasons: it.reasons || [],
+        warnings: deleted ? ["Căn này không còn trong bảng properties (đã bị xoá khỏi kho)"] : (it.warnings || []),
+        reasons: deleted && it.note ? [String(it.note)] : (it.reasons || (it.note ? [String(it.note)] : [])),
         fromProposal: true,
       });
     }
   }
 
-  // 2) Bổ sung căn còn trống, chưa hết hạn, đúng KHU VỰC & trong ngân sách (không đổ cả 6.000 căn rác vào dialog!)
-  const hasArea = areaTokens(c.area).length > 0;
+  // 2) Bổ sung căn còn trống, chưa hết hạn, đúng KHU VỰC (theo GA) + đủ điều kiện từ ghi chú (diện tích, sơ đồ, thú cưng, 1 tầng)
+  const toks = areaTokens(c.area);
+  const hasArea = toks.length > 0;
+  const cd = condFromClient(c);
   const allowJp = allowsJpSpouse(c);
   const warehouse = [];
   for (const p of state.properties) {
     if (!p.available || isExpired(p) || isFlaggedGone(p) || byPid.has(p.id)) continue;
     if (!allowJp && p.foreigner_ok === false) continue;
     const m = matchScore(c, p);
-    if (!m || !m.budgetOk) continue;
+    if (!m || !m.budgetOk || !m.condOk) continue;
     if (hasArea && !m.areaHit) continue;
     if (m.score < (hasArea ? 4 : 3)) continue;
     warehouse.push({ p, m });
@@ -1230,6 +1267,7 @@ function renderClientMatchedList(clientId, proposals, keepLimit = false) {
     byPid.set(p.id, {
       pid: p.id,
       prop: p,
+      deleted: false,
       title: p.title,
       station: p.station || "",
       walk_min: p.walk_min ?? null,
@@ -1254,30 +1292,43 @@ function renderClientMatchedList(clientId, proposals, keepLimit = false) {
 
   const rows = [...byPid.values()].sort((a, b) =>
     (b.fromProposal - a.fromProposal)
+    || (a.deleted - b.deleted)
     || ((b.score || 0) - (a.score || 0))
     || ((b.adMonths || 0) - (a.adMonths || 0))
     || ((a.icTotal || 9e9) - (b.icTotal || 9e9))
   );
   const shown = rows.slice(0, cmLimit);
 
+  const condChips = [
+    budgetYen(c.budget) && `≤ ${man(budgetYen(c.budget))}`,
+    cd.minSize && `≥ ${cd.minSize}㎡`,
+    cd.minRooms && `≥ ${cd.minRooms} phòng`,
+    cd.needLdk && "≥ 1LDK",
+    cd.needPet && "thú cưng",
+    cd.flat1 && "1 tầng",
+    hasArea && `${toks.length} ga`,
+  ].filter(Boolean).join(" · ");
+
   box.hidden = false;
   const pzCount = rows.filter((r) => r.fromProposal).length;
   const whCount = warehouse.length;
   countEl.textContent = rows.length
-    ? `${pzCount} đề xuất · ${whCount} khớp kho${rows.length > shown.length ? ` (hiện ${shown.length})` : ""}${hiddenGoneProposal ? ` · ⚠ ${hiddenGoneProposal} căn đề xuất đã thuê/申込` : ""}`
-    : hasArea ? "Chưa có căn khớp đúng khu vực & ngân sách" : "Chưa có căn khớp";
+    ? `${pzCount} đề xuất · ${whCount} khớp kho${rows.length > shown.length ? ` (hiện ${shown.length})` : ""}${hiddenGoneProposal ? ` · ⚠ ${hiddenGoneProposal} căn đã thuê/申込` : ""}`
+    : "Chưa có căn khớp đúng điều kiện";
 
   const renderCard = (r) => {
     const p = r.prop;
     const adBadge = +r.adMonths > 0 ? `<span class="badge ad ad-lo">AD ${Math.round(+r.adMonths * 100)}%</span>` : "";
-    const statusBadge = !p ? "" : !p.available
+    const statusBadge = r.deleted
+      ? `<span class="badge s-lost">⛔ Đã xoá khỏi kho</span>`
+      : !p.available
       ? `<span class="badge s-lost">Đã thuê / 申込</span>`
       : isFlaggedGone(p)
         ? `<span class="badge warn" title="${esc(p.check_note)}">⚠ Báo hết / 申込</span>`
         : isStale(p)
           ? `<span class="badge stale">⚠ Chưa gọi check</span>`
           : `<span class="badge ok">✓ Còn trống (${fmtDate(p.confirmed_at)})</span>`;
-    const scoreBadge = `<span class="badge ${r.fromProposal ? "pin" : ""}">${r.rank ? `#${r.rank} · ` : ""}${r.score != null ? `Hợp ${r.score}đ` : "Đề xuất"}</span>`;
+    const scoreBadge = `<span class="badge ${r.fromProposal ? "pin" : ""}">${r.rank ? `#${r.rank} · ` : ""}${r.score != null ? `Hợp ${r.score}đ` : "Đề xuất cũ"}</span>`;
     const meta = [
       r.station && `${r.station}${r.walk_min != null ? ` ${r.walk_min}分` : ""}`,
       r.commute_label,
@@ -1290,7 +1341,7 @@ function renderClientMatchedList(clientId, proposals, keepLimit = false) {
       r.mgmt ? `Quản lý: ${r.mgmt}` : "",
     ].filter(Boolean).join(" · ");
 
-    return `<li class="cm-card${p && (!p.available || isFlaggedGone(p)) ? " cm-gone" : ""}">
+    return `<li class="cm-card${r.deleted || (p && (!p.available || isFlaggedGone(p))) ? " cm-gone" : ""}">
       <div class="cm-head">
         <span class="cm-title">${esc(r.title)}</span>
         <span class="badges">${scoreBadge}${adBadge}${statusBadge}</span>
@@ -1313,9 +1364,9 @@ function renderClientMatchedList(clientId, proposals, keepLimit = false) {
     </li>`;
   };
 
-  listEl.innerHTML = shown.length
+  listEl.innerHTML = (condChips ? `<li class="muted" style="font-size:.82em;padding:2px 0">Điều kiện lọc kho: <b>${esc(condChips)}</b></li>` : "") + (shown.length
     ? shown.map(renderCard).join("") + (rows.length > shown.length ? `<li class="cm-more"><button type="button" class="btn btn-ghost sm" data-cm-more>Xem thêm ${Math.min(CM_STEP, rows.length - shown.length)} căn (còn ${rows.length - shown.length})</button></li>` : "")
-    : `<li class="muted">Nhờ Claude/Antigravity chạy tìm căn + <code>save_batch_to_proposal</code> hoặc bấm 🔎 Tìm cho khách này để thêm căn đúng khu vực.</li>`;
+    : `<li class="muted">Không có căn nào trong kho khớp đủ điều kiện (ga + ngân sách + diện tích/sơ đồ/thú cưng). Bấm 🔎 Tìm cho khách này để tìm thêm trên ATBB/ITANDI.</li>`);
 
   if (!listEl.dataset.bound) {
     listEl.dataset.bound = "1";
@@ -1353,6 +1404,13 @@ export async function renderClientProposals(clientId) {
   if (!clientId) { box.hidden = true; renderClientMatchedList(null, []); return; }
   box.hidden = false;
   const { data: list } = await sb.from("proposals").select("id,slug,title,created_at,items,active").eq("client_id", clientId).order("created_at", { ascending: false });
+  // Tải bù các căn đề xuất cũ không còn trong state.properties (VD đã thuê > 3 ngày trước)
+  const have = new Set(state.properties.map((p) => p.id));
+  const missing = [...new Set((list || []).flatMap((pz) => (pz.items || []).map((it) => it?.property_id)).filter((id) => id && !have.has(id) && !cmExtraProps.has(id)))];
+  if (missing.length) {
+    const { data: extra } = await sb.from("properties").select("id,title,address,station,walk_min,rent,kanri,monthly_extra,shiki,rei,layout,size_m2,available,confirmed_at,check_note,ad_months,source_url,zero_initial,landlord_zero_plan,broker_fee_rate,kind").in("id", missing);
+    for (const p of extra || []) cmExtraProps.set(p.id, p);
+  }
   renderClientMatchedList(clientId, list || []);
   const ids = (list || []).map((x) => x.id);
   const { data: ev } = ids.length ? await sb.from("proposal_events").select("proposal_id,property_id,action,created_at").in("proposal_id", ids).order("created_at", { ascending: false }) : { data: [] };
