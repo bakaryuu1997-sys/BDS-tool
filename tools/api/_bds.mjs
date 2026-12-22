@@ -95,7 +95,8 @@ function buildRestParams({ select, filters = [], order, limit, offset } = {}) {
     if (!f || !COL.test(f.col) || !FILTER_OPS.has(f.op)) throw Object.assign(new Error(`Bộ lọc không hợp lệ: ${JSON.stringify(f)}`), { status: 400 });
     if (f.op === "in") {
       if (!Array.isArray(f.value)) throw Object.assign(new Error("'in' cần mảng"), { status: 400 });
-      qs.append(f.col, `in.(${f.value.join(",")})`);
+      const vals = f.value.map((v) => (/[,\s()"']/.test(String(v)) ? `"${String(v).replace(/"/g, '\\"')}"` : String(v)));
+      qs.append(f.col, `in.(${vals.join(",")})`);
     } else if (f.op === "is") {
       qs.append(f.col, `is.${f.value === null || f.value === "null" ? "null" : f.value}`);
     } else if (f.op === "contains") {
@@ -303,6 +304,9 @@ function buildingKeyOf(p) {
   return `${t || p.id}|${st}`;
 }
 
+const asBool = (v) => v === true || v === "true" || v === 1 || v === "1";
+const addDaysStr = (delta) => new Date(Date.now() + delta * 864e5).toISOString().slice(0, 10);
+
 async function fastGeocode(place) {
   if (!place) return null;
   const st = resolveRailStation(place);
@@ -311,7 +315,7 @@ async function fastGeocode(place) {
   const nearSt = nearestRailStation(g.lat, g.lon);
   return {
     ...g,
-    stationName: nearSt && nearSt.dist_km <= 0.6 ? nearSt.name : undefined,
+    stationName: nearSt && nearSt.dist_km <= 1.2 ? nearSt.name : undefined,
     finalWalkMin: nearSt && nearSt.dist_km > 0.25 ? Math.max(3, Math.round((nearSt.dist_km * 1.3 * 1000) / 80)) : 4,
   };
 }
@@ -749,6 +753,7 @@ export const TOOLS = [
         loadActiveDealPropIds(key),
       ]);
       const destCommute = commuteOrigin || (commutePlace ? origin : null);
+      const searchOrigin = origin || destCommute;
 
       // Giải mã chế độ theo tuyến (line + station_from + station_to) hoặc nhiều ga (stations[])
       let lineInfo = null;
@@ -771,11 +776,22 @@ export const TOOLS = [
       const stationRadiusKm = Math.min(5, Math.max(0.3, Number(args.station_radius_km) || (args.walk_max ? Math.max(0.5, (Number(args.walk_max) * 80) / 1000 / 1.3) : 1.5)));
 
       // Bộ định tuyến tàu thật nếu có commute_to hoặc place+place2
+      const directOnly = asBool(args.direct_only);
+      const foreignerStrict = asBool(args.foreigner_strict);
+      const twoPeople = asBool(args.two_people);
+      const strictTwoPeople = asBool(args.strict_two_people);
+      const childrenFlag = asBool(args.children);
+      const zeroInitial = asBool(args.zero_initial);
+      const parkingFlag = asBool(args.parking);
+      const washletFlag = asBool(args.washlet);
+      const btSeparateFlag = asBool(args.bath_toilet_separate);
+      const oneFloorFlag = asBool(args.one_floor);
+      const hasPhotos = asBool(args.has_photos);
       let transitLookup = null;
       if (destCommute?.stationName || destCommute) {
         const destName = destCommute.stationName || nearestRailStation(destCommute.lat, destCommute.lon)?.name;
         if (destName) {
-          transitLookup = buildTransitLookup(destName, { maxTransfers: args.max_transfers, directOnly: !!args.direct_only });
+          transitLookup = buildTransitLookup(destName, { maxTransfers: args.max_transfers, directOnly });
         }
       }
       const transit1 = origin?.stationName ? buildTransitLookup(origin.stationName, { maxTransfers: 2 }) : null;
@@ -788,10 +804,13 @@ export const TOOLS = [
       const kind = args.kind || "any";
       const explicitKm = args.km != null && args.km !== "";
       const requestedKm = explicitKm ? Math.min(25, Math.max(0.5, Number(args.km))) : 3;
-      const includeStale = args.include_stale === true;
-      const excludeMoshikomi = args.include_moshikomi !== true;
+      const includeStale = asBool(args.include_stale);
+      const excludeMoshikomi = !asBool(args.include_moshikomi);
       const excludeSent = args.client_id ? args.exclude_sent !== false : false;
       const maxPerBuilding = args.max_per_building === 0 ? 0 : Math.min(10, Math.max(1, Number(args.max_per_building) || 1));
+      const effectiveMaxMin2 = args.max_min_2 != null && args.max_min_2 !== ""
+        ? Number(args.max_min_2)
+        : (origin && origin2 && maxMinutes && !args.max_total_min ? maxMinutes : undefined);
 
       const HOME_COLS = SAFE_HOME_COLS;
       const want = 160;
@@ -800,24 +819,16 @@ export const TOOLS = [
       let fetchCircles = [];
       let midLat = null, midLon = null, pairKm = null;
       if (targetStations.length) {
-        // Chia 1 hoặc 2 cụm nếu tuyến dài > 20 km
-        const lats = targetStations.map((s) => s.lat), lons = targetStations.map((s) => s.lon);
-        const span = kmBetween(Math.min(...lats), Math.min(...lons), Math.max(...lats), Math.max(...lons));
-        if (span <= 22 || targetStations.length <= 2) {
-          const cLat = lats.reduce((a, b) => a + b, 0) / lats.length;
-          const cLon = lons.reduce((a, b) => a + b, 0) / lons.length;
-          fetchCircles.push({ lat: cLat, lon: cLon, km: Math.min(25, Math.max(3, span / 2 + stationRadiusKm + 1)) });
-        } else {
-          const mid = Math.ceil(targetStations.length / 2);
-          for (const grp of [targetStations.slice(0, mid), targetStations.slice(mid)]) {
-            const gl = grp.map((s) => s.lat), gn = grp.map((s) => s.lon);
-            const sp = kmBetween(Math.min(...gl), Math.min(...gn), Math.max(...gl), Math.max(...gn));
-            fetchCircles.push({
-              lat: gl.reduce((a, b) => a + b, 0) / gl.length,
-              lon: gn.reduce((a, b) => a + b, 0) / gn.length,
-              km: Math.min(25, Math.max(3, sp / 2 + stationRadiusKm + 1)),
-            });
-          }
+        // Chia cụm nhỏ (<=4 ga/cụm) để tránh 1 vòng tròn lớn bị lấp đầy bởi căn ngoài tuyến
+        for (let i = 0; i < targetStations.length; i += 4) {
+          const grp = targetStations.slice(i, i + 4);
+          const gl = grp.map((s) => s.lat), gn = grp.map((s) => s.lon);
+          const sp = kmBetween(Math.min(...gl), Math.min(...gn), Math.max(...gl), Math.max(...gn));
+          fetchCircles.push({
+            lat: gl.reduce((a, b) => a + b, 0) / gl.length,
+            lon: gn.reduce((a, b) => a + b, 0) / gn.length,
+            km: Math.min(25, Math.max(stationRadiusKm + 1, sp / 2 + stationRadiusKm + 0.5)),
+          });
         }
       } else if (origin && origin2) {
         pairKm = kmBetween(origin.lat, origin.lon, origin2.lat, origin2.lon);
@@ -825,32 +836,74 @@ export const TOOLS = [
         midLon = (origin.lon + origin2.lon) / 2;
         const corridorKm = Math.min(25, Math.max(requestedKm, pairKm / 2 + 2));
         fetchCircles.push({ lat: midLat, lon: midLon, km: corridorKm });
-      } else if (transitLookup && origin) {
-        const reachKm = Math.min(25, Math.max(4, (maxMinutes ? maxMinutes - 10 : 30) * 0.68));
-        fetchCircles.push({ lat: origin.lat, lon: origin.lon, km: explicitKm ? requestedKm : reachKm });
+        if (pairKm > 8) {
+          const endKm = Math.min(15, Math.max(requestedKm, 8));
+          fetchCircles.push({ lat: origin.lat, lon: origin.lon, km: endKm });
+          fetchCircles.push({ lat: origin2.lat, lon: origin2.lon, km: endKm });
+        }
+      } else if (transitLookup && searchOrigin) {
+        const reachKm = Math.min(25, Math.max(5, (maxMinutes ? maxMinutes - 6 : 30) * 0.72));
+        const outerKm = explicitKm ? requestedKm : reachKm;
+        if (outerKm > 7) fetchCircles.push({ lat: searchOrigin.lat, lon: searchOrigin.lon, km: 7 });
+        fetchCircles.push({ lat: searchOrigin.lat, lon: searchOrigin.lon, km: outerKm });
       } else {
         let initialR = requestedKm;
-        if (maxMinutes && origin && !explicitKm) initialR = Math.min(25, Math.max(2, ((maxMinutes - 8) * 0.6) / 1.25));
-        fetchCircles.push({ lat: origin?.lat ?? null, lon: origin?.lon ?? null, km: initialR });
+        if (maxMinutes && searchOrigin && !explicitKm) initialR = Math.min(25, Math.max(2, ((maxMinutes - 8) * 0.6) / 1.25));
+        fetchCircles.push({ lat: searchOrigin?.lat ?? null, lon: searchOrigin?.lon ?? null, km: initialR });
       }
 
       const rpcBase = {
         budget, ad_min: adMin, layout: lay, size_min: args.size_min,
-        kind, zero: !!args.zero_initial, walk_max: args.walk_max, campaign: args.campaign, limit: want,
+        kind, zero: zeroInitial, walk_max: args.walk_max, campaign: args.campaign, limit: want,
       };
 
-      const fetchByCircles = async (circles, overrideRpc = {}) => {
-        const batches = await Promise.all(circles.map((c) =>
+      const stationFilterValues = targetStations.length
+        ? [...new Set(targetStations.flatMap((s) => [s.name, `${s.name}駅`]))]
+        : [];
+      const weekAgo = addDaysStr(-7);
+
+      const fetchByCircles = async (circles, overrideRpc = {}, poolOpts = {}) => {
+        const useBudget = overrideRpc.budget ?? budget;
+        const useIncludeStale = poolOpts.includeStale ?? includeStale;
+        const tasks = circles.map((c) =>
           apiCall(key, { op: "find_homes", args: { ...rpcBase, ...overrideRpc, lat: c.lat, lon: c.lon, km: c.km }, select: HOME_COLS })
             .then((r) => r.rows || []),
-        ));
+        );
+        // Lọc trực tiếp tuyến/ga hoặc căn đã xác nhận trong SQL trước khi bị trần 200 dòng RPC làm sót
+        if (stationFilterValues.length) {
+          const stFilters = [
+            { col: "available", op: "eq", value: true },
+            { col: "station", op: "in", value: stationFilterValues },
+            ...(useBudget < 250000 ? [{ col: "rent", op: "lte", value: useBudget }] : []),
+            ...(!useIncludeStale ? [{ col: "confirmed_at", op: "gte", value: weekAgo }] : []),
+          ];
+          tasks.push(
+            sel(key, "properties", { select: HOME_COLS, filters: stFilters, limit: 1000 })
+              .then((rows) => rows.filter((p) => p.kind !== "buy"))
+              .catch(() => []),
+          );
+        } else if (!useIncludeStale) {
+          const confFilters = [
+            { col: "available", op: "eq", value: true },
+            { col: "confirmed_at", op: "gte", value: weekAgo },
+            ...(useBudget < 250000 ? [{ col: "rent", op: "lte", value: useBudget }] : []),
+          ];
+          tasks.push(
+            sel(key, "properties", { select: HOME_COLS, filters: confFilters, limit: 1000 })
+              .then((rows) => rows.filter((p) => p.kind !== "buy" && circles.some((c) =>
+                c.lat == null || c.lon == null || (p.lat != null && p.lon != null && kmBetween(c.lat, c.lon, +p.lat, +p.lon) <= c.km),
+              )))
+              .catch(() => []),
+          );
+        }
+        const batches = await Promise.all(tasks);
         const byId = new Map();
         for (const list of batches) for (const p of list) if (!byId.has(p.id)) byId.set(p.id, p);
         return [...byId.values()];
       };
 
       const attachGeo = (list) => list.map((p) => {
-        const d1 = origin && p.lat != null ? kmBetween(origin.lat, origin.lon, +p.lat, +p.lon) : p._d ?? null;
+        const d1 = searchOrigin && p.lat != null ? kmBetween(searchOrigin.lat, searchOrigin.lon, +p.lat, +p.lon) : p._d ?? null;
         const d2 = origin2 && p.lat != null ? kmBetween(origin2.lat, origin2.lon, +p.lat, +p.lon) : null;
         const dMid = midLat != null && p.lat != null ? kmBetween(midLat, midLon, +p.lat, +p.lon) : null;
         const commute = transitLookup ? transitLookup.lookup(p, destCommute?.finalWalkMin ?? 4) : null;
@@ -867,7 +920,7 @@ export const TOOLS = [
           let bestSt = null, bestD = Infinity;
           for (const st of targetStations) {
             const d = p.lat != null ? kmBetween(+p.lat, +p.lon, st.lat, st.lon) : Infinity;
-            const exactName = pSt && pSt === st.name && d <= Math.max(stationRadiusKm, 3.5);
+            const exactName = pSt && pSt === st.name && (!Number.isFinite(d) || d <= Math.max(stationRadiusKm, 3.5));
             const closeEnough = d <= stationRadiusKm && (!pStKnown || targetStationNames.has(pSt) || d <= 0.6 || d < distToOwnSt);
             if (exactName || closeEnough) {
               if (d < bestD) { bestD = d; bestSt = st; }
@@ -890,26 +943,26 @@ export const TOOLS = [
         };
       });
 
-      const strictCorridorKm = origin && origin2 && explicitKm && !maxMinutes && !args.max_min_2 && !args.max_total_min ? requestedKm : null;
+      const strictCorridorKm = origin && origin2 && explicitKm && !maxMinutes && effectiveMaxMin2 == null && !args.max_total_min ? requestedKm : null;
 
       const filterOpts = {
-        origin, origin2, budget, layout: lay, ad_min: adMin, kind,
-        size_min: args.size_min, zero_initial: !!args.zero_initial, walk_max: args.walk_max,
-        foreigner_strict: !!args.foreigner_strict, two_people: !!args.two_people || (ppl >= 2),
-        strict_two_people: !!args.strict_two_people, children: !!args.children,
-        pet: !!args.pet || (args.pet_type && args.pet_type !== "any"), pet_type: args.pet_type,
-        move_in: args.move_in, parking: !!args.parking, washlet: !!args.washlet,
-        bath_toilet_separate: !!args.bath_toilet_separate, built_year_min: args.built_year_min,
-        floor_min: args.floor_min, one_floor: !!args.one_floor,
+        origin: searchOrigin, origin2, budget, layout: lay, ad_min: adMin, kind,
+        size_min: args.size_min, zero_initial: zeroInitial, walk_max: args.walk_max,
+        foreigner_strict: foreignerStrict, two_people: twoPeople || (ppl >= 2),
+        strict_two_people: strictTwoPeople, children: childrenFlag,
+        pet: asBool(args.pet) || (args.pet_type && args.pet_type !== "any"), pet_type: args.pet_type,
+        move_in: args.move_in, parking: parkingFlag, washlet: washletFlag,
+        bath_toilet_separate: btSeparateFlag, built_year_min: args.built_year_min,
+        floor_min: args.floor_min, one_floor: oneFloorFlag,
         max_initial_man: args.max_initial_man, max_guarantor_pct: args.max_guarantor_pct,
-        has_photos: !!args.has_photos, include_stale: includeStale,
+        has_photos: hasPhotos, include_stale: includeStale,
         strictCorridorKm,
         targetStations,
         transitLookup,
-        direct_only: !!args.direct_only,
+        direct_only: directOnly,
         max_transfers: args.max_transfers,
         maxMinutes: maxMinutes || null,
-        max_min_2: args.max_min_2,
+        max_min_2: effectiveMaxMin2,
         max_total_min: args.max_total_min,
         excludeMoshikomi,
         sentSet: excludeSent ? clientState.sentSet : new Set(),
@@ -919,7 +972,7 @@ export const TOOLS = [
       let radiusExpanded = false;
       let hits = attachGeo(await fetchByCircles(fetchCircles));
       const canAutoExpand = !explicitKm && !origin2 && !maxMinutes && !targetStations.length && !transitLookup && args.auto_expand_km !== false;
-      while (origin && canAutoExpand && hits.length < 5 && radius < 6) {
+      while (searchOrigin && canAutoExpand && hits.length < 5 && radius < 6) {
         radius = Math.min(6, radius + 1.5);
         radiusExpanded = radius > requestedKm;
         fetchCircles[0].km = radius;
@@ -990,14 +1043,21 @@ export const TOOLS = [
         passed.push({ ...item, otherRoomsInBuilding: maxPerBuilding === 1 && others > 0 ? others : undefined });
       }
 
-      // Chẩn đoán khi < 3 căn: tận dụng widePool thông minh, hạn chế thêm vòng lặp khi đã đủ dữ liệu
+      // Chẩn đoán khi < 3 căn trong MỌI chế độ (kể cả commute_to, tuyến tàu, stations[], 2 nơi đi làm)
       let diagnostics;
-      if (passed.length < 3 && (origin || targetStations.length)) {
-        const needWideFetch = hits.length < 25 || budget < 250000 || adMin > 0 || kind !== "any" || !!lay || !!args.size_min;
+      if (passed.length < 3) {
+        const needWideFetch = hits.length < 25 || budget < 250000 || adMin > 0 || kind !== "any" || !!lay || !!args.size_min || !includeStale;
         let widePool;
         if (needWideFetch) {
-          const wideCircles = fetchCircles.map((c) => ({ ...c, km: Math.max(c.km, explicitKm ? c.km : 8) }));
-          const wideRaw = await fetchByCircles(wideCircles, { budget: 250000, ad_min: 0, kind: "any", layout: null, size_min: null, zero: false, walk_max: null, limit: 200 });
+          const wideCircles = fetchCircles.map((c) => ({
+            ...c,
+            km: c.lat == null ? c.km : Math.max(c.km, explicitKm ? c.km : 8),
+          }));
+          const wideRaw = await fetchByCircles(
+            wideCircles,
+            { budget: 250000, ad_min: 0, kind: "any", layout: null, size_min: null, zero: false, walk_max: null, limit: 200 },
+            { includeStale: true },
+          );
           widePool = attachGeo(wideRaw)
             .map((p) => ({ p, meta: extractPropMeta(p, activeDealPropIds) }))
             .filter(({ meta }) => !excludeMoshikomi || !meta.moshikomi);
@@ -1007,7 +1067,10 @@ export const TOOLS = [
             .filter(({ meta }) => !excludeMoshikomi || !meta.moshikomi);
         }
 
-        const inRadius = widePool.filter(({ p }) => (origin && !origin2 && !targetStations.length && !transitLookup ? (p._d1 ?? 999) <= (explicitKm ? requestedKm : radius) : true));
+        const onTarget = targetStations.length ? widePool.filter(({ p }) => !!p._matchedStation) : [];
+        const inRadius = targetStations.length
+          ? (onTarget.length ? onTarget : widePool)
+          : widePool.filter(({ p }) => (searchOrigin && !origin2 && !transitLookup ? (p._d1 ?? 999) <= (explicitKm ? requestedKm : radius) : true));
         const failCounts = {};
         for (const { p, meta } of inRadius) {
           for (const f of evaluatePropertyFilters(p, meta, filterOpts)) failCounts[f] = (failCounts[f] || 0) + 1;
@@ -1015,18 +1078,25 @@ export const TOOLS = [
         const countMatching = (optsOverride, pool = inRadius) =>
           pool.filter(({ p, meta }) => evaluatePropertyFilters(p, meta, { ...filterOpts, ...optsOverride }).length === 0).length;
 
-        const baseCount = passedAll.length;
+        const baseCount = countMatching({});
         const relaxTests = [
           !includeStale && { change: "Bao gồm căn chưa xác nhận lại trong 7 ngày (include_stale=true)", delta: countMatching({ include_stale: true }) - baseCount },
           kind !== "any" && { change: "Cho thêm nhà thường ngoài Leo (kind='any')", delta: countMatching({ kind: "any" }) - baseCount },
           budget < 250000 && { change: `Nới ngân sách +1 man (lên ${+(budget / 10000 + 1).toFixed(1)} man)`, delta: countMatching({ budget: budget + 10000 }) - baseCount },
           budget < 250000 && { change: `Nới ngân sách +2 man (lên ${+(budget / 10000 + 2).toFixed(1)} man)`, delta: countMatching({ budget: budget + 20000 }) - baseCount },
+          maxMinutes && {
+            change: `Nới thời gian đi làm lên ≤${maxMinutes + 10} phút`,
+            delta: countMatching({
+              maxMinutes: maxMinutes + 10,
+              ...(effectiveMaxMin2 != null ? { max_min_2: Number(effectiveMaxMin2) + 10 } : {}),
+            }) - baseCount,
+          },
           args.size_min && { change: `Giảm diện tích tối thiểu xuống ≥${Math.max(15, Number(args.size_min) - 5)}㎡`, delta: countMatching({ size_min: Math.max(15, Number(args.size_min) - 5) }) - baseCount },
           adMin >= 1 && { change: "Hạ AD tối thiểu xuống 50% (0.5 tháng)", delta: countMatching({ ad_min: 0.5 }) - baseCount },
           adMin > 0 && { change: "Cho xem cả căn chưa rõ AD (ad_min=0)", delta: countMatching({ ad_min: 0 }) - baseCount },
-          args.foreigner_strict && { change: "Gộp cả căn chưa ghi rõ người nước ngoài (gọi hỏi 管理会社)", delta: countMatching({ foreigner_strict: false }) - baseCount },
-          args.direct_only && { change: "Cho phép tối đa 1 lần chuyển tàu (direct_only=false, max_transfers=1)", delta: countMatching({ direct_only: false, max_transfers: 1 }) - baseCount },
-          args.zero_initial && { change: "Bỏ lọc bắt buộc 0 cọc 0 lễ", delta: countMatching({ zero_initial: false }) - baseCount },
+          foreignerStrict && { change: "Gộp cả căn chưa ghi rõ người nước ngoài (gọi hỏi 管理会社)", delta: countMatching({ foreigner_strict: false }) - baseCount },
+          directOnly && { change: "Cho phép tối đa 1 lần chuyển tàu (direct_only=false, max_transfers=1)", delta: countMatching({ direct_only: false, max_transfers: 1 }) - baseCount },
+          zeroInitial && { change: "Bỏ lọc bắt buộc 0 cọc 0 lễ", delta: countMatching({ zero_initial: false }) - baseCount },
         ].filter((x) => x && x.delta > 0).sort((a, b) => b.delta - a.delta);
 
         // Chỉ gợi ý căn gần nhất (vượt ngân sách tối đa ~20% hoặc +1.5 man, diện tích >= 80% yêu cầu)
@@ -1104,10 +1174,10 @@ export const TOOLS = [
         room_code: meta.room_code,
         deep_link: p.source_url || undefined,
         app_link: `${APP_URL}/?go=prop&id=${p.id}`,
-        ...(p._t1 && origin ? {
-          km: +p._d1.toFixed(2),
-          travel: p._t1.detail ? `${p._t1.detail.summary}` : `${p._t1.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t1.min} phút`,
-          route: `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${p.lat},${p.lon}&travelmode=transit`,
+        ...(p._t1 && searchOrigin && p.lat != null ? {
+          km: p._d1 != null ? +p._d1.toFixed(2) : undefined,
+          travel: origin ? (p._t1.detail ? `${p._t1.detail.summary}` : `${p._t1.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t1.min} phút`) : undefined,
+          route: `https://www.google.com/maps/dir/?api=1&origin=${searchOrigin.lat},${searchOrigin.lon}&destination=${p.lat},${p.lon}&travelmode=transit`,
         } : {}),
         ...(p._t2 && origin2 ? {
           km_2: +p._d2.toFixed(2),

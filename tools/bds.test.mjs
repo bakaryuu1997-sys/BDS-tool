@@ -336,3 +336,96 @@ test("find_homes: 2 nơi đi làm (Ogikubo + Tameike-sanno) giữ đúng radius_
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
 });
+
+test("find_homes regression: Takadanobaba 40m, Chuo include_stale (bool/string + SQL pool), Haneda+Takadanobaba 40m, Futako-Tamagawa 30m + diagnostics", async () => {
+  const STALE_DAY = new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10);
+  const rpcRows = [
+    // Căn cách Takadanobaba ~15 phút (đi bộ 5p + chờ 3p + tàu 3p + đi bộ cuối 4p = 15p)
+    {
+      id: "30000000-0000-0000-0000-000000000001", title: "Takadanobaba 15m 201", kind: "rent", available: true,
+      station: "目白", walk_min: 5, layout: "1K", size_m2: 23, rent: 64000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+      lat: 35.7212, lon: 139.7066, created_at: NOW_ISO, _score: 9,
+    },
+    // Căn quanh Futako-Tamagawa ~15 phút
+    {
+      id: "30000000-0000-0000-0000-000000000002", title: "Futako Mizonokuchi 302", kind: "rent", available: true,
+      station: "溝の口", walk_min: 4, layout: "1K", size_m2: 25, rent: 65000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+      lat: 35.5998, lon: 139.6104, created_at: NOW_ISO, _score: 8,
+    },
+    // Căn cũ > 7 ngày trên tuyến Chuo (chỉ có trong pool select khi bị RPC 200 dòng đẩy ra)
+  ];
+  const chuoStaleRoom = {
+    id: "30000000-0000-0000-0000-000000000003", title: "Koenji Stale 105", kind: "rent", available: true,
+    station: "高円寺駅", walk_min: 6, layout: "1K", size_m2: 22, rent: 65000, kanri: 3000,
+    shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: STALE_DAY,
+    lat: 35.7053, lon: 139.6497, created_at: NOW_ISO,
+  };
+
+  let capturedRpcCenters = [];
+  await withMockFetch(async () => {
+    // 1. Takadanobaba trong 40 phút (KHÔNG truyền place): phòng 15 phút PHẢI xuất hiện + fetch đúng tâm 高田馬場 (không phải lat: null)
+    capturedRpcCenters = [];
+    const taka = await runTool(FAKE_KEY, "find_homes", {
+      commute_to: "Takadanobaba", max_minutes: 40, budget_man: 7, ad_min: 1,
+    });
+    assert.ok(capturedRpcCenters.every((c) => c.lat != null && Math.abs(c.lat - 35.7122) < 0.05));
+    assert.equal(taka.count, 1);
+    assert.equal(taka.homes[0].title, "Takadanobaba 15m 201");
+    assert.ok(taka.homes[0].commute_min <= 40);
+    assert.ok(taka.diagnostics); // < 3 căn phải có chẩn đoán
+
+    // 2. Chuo Koenji–Tachikawa với include_stale="true" và include_stale=true: lấy được căn stale từ SQL pool & gắn need_check
+    const chuo = await runTool(FAKE_KEY, "find_homes", {
+      line: "Chuo", station_from: "Koenji", station_to: "Tachikawa", budget_man: 7, include_stale: "true",
+    });
+    assert.equal(chuo.count, 1);
+    assert.equal(chuo.homes[0].title, "Koenji Stale 105");
+    assert.equal(chuo.homes[0].need_check, true);
+    assert.equal(chuo.excluded_stale, undefined);
+    assert.equal((chuo.diagnostics?.blockers || []).some((b) => /stale/.test(b.rule)), false);
+    assert.equal((chuo.diagnostics?.relaxation_suggestions || []).some((s) => /include_stale/.test(s)), false);
+
+    // 3. Haneda + Takadanobaba cả hai dưới 40 phút: giải đúng Haneda, khi 0 căn phải trả diagnostics có gợi ý nới phút
+    const hanedaTaka = await runTool(FAKE_KEY, "find_homes", {
+      place: "Haneda", place2: "Takadanobaba", max_minutes: 40, budget_man: 7,
+    });
+    assert.match(hanedaTaka.origin, /羽田空港/);
+    assert.match(hanedaTaka.origin_2, /高田馬場/);
+    assert.equal(hanedaTaka.count, 0);
+    assert.ok(hanedaTaka.diagnostics);
+    assert.ok(Array.isArray(hanedaTaka.diagnostics.blockers));
+
+    // 4. Futako-Tamagawa trong 30 phút (có căn và trường hợp 0 căn đều có diagnostics)
+    const futakoOk = await runTool(FAKE_KEY, "find_homes", {
+      commute_to: "Futako-Tamagawa", max_minutes: 30, budget_man: 7,
+    });
+    assert.equal(futakoOk.count, 1);
+    assert.equal(futakoOk.homes[0].nearest_station, "溝の口");
+    assert.ok(futakoOk.homes[0].commute_min <= 30);
+    assert.ok(futakoOk.diagnostics);
+
+    const futakoZero = await runTool(FAKE_KEY, "find_homes", {
+      commute_to: "Futako-Tamagawa", max_minutes: 30, budget_man: 4,
+    });
+    assert.equal(futakoZero.count, 0);
+    assert.ok(futakoZero.diagnostics);
+    assert.ok(futakoZero.diagnostics.blockers.some((b) => /ngân sách/i.test(b.rule)));
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") {
+      capturedRpcCenters.push({ lat: body.args?.lat, lon: body.args?.lon, km: body.args?.km });
+      return new Response(JSON.stringify({ ok: true, rows: rpcRows }), { status: 200 });
+    }
+    if (body.op === "select" && body.table === "properties") {
+      const hasStationIn = (body.filters || []).some((f) => f.col === "station" && f.op === "in");
+      const hasConfirmedFilter = (body.filters || []).some((f) => f.col === "confirmed_at");
+      if (hasStationIn && !hasConfirmedFilter) {
+        return new Response(JSON.stringify({ ok: true, rows: [chuoStaleRoom] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});

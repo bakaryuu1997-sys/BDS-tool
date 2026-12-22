@@ -89,6 +89,7 @@ export function resolveRailStation(raw) {
   if (!s) return null;
   const cleaned = s.replace(/駅$/, "").trim();
   if (stationMap.has(cleaned)) return stationMap.get(cleaned);
+  if (/^羽田(?:空港)?$/.test(cleaned)) return stationMap.get("羽田空港第1・第2ターミナル") || stationMap.get("羽田空港第3ターミナル") || null;
   // Thử biến thể ケ/ヶ (VD: 阿佐ヶ谷 vs 阿佐ケ谷)
   const keSwap = cleaned.includes("ヶ") ? cleaned.replace(/ヶ/g, "ケ") : cleaned.replace(/ケ/g, "ヶ");
   if (stationMap.has(keSwap)) return stationMap.get(keSwap);
@@ -154,7 +155,9 @@ export function resolveRailLine(lineQuery, fromQuery, toQuery) {
 
 export function nearestRailStation(lat, lon, stationHint) {
   if (stationHint) {
-    const hinted = resolveRailStation(stationHint);
+    const rawHint = String(stationHint).trim();
+    const parts = rawHint.split(/[\s・/]+/).filter(Boolean);
+    const hinted = resolveRailStation(rawHint) || (parts.length > 1 ? resolveRailStation(parts[parts.length - 1]) : null);
     if (hinted && (lat == null || kmBetween(lat, lon, hinted.lat, hinted.lon) <= 3.5)) {
       return {
         ...hinted,
