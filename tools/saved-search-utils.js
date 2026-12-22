@@ -1,0 +1,45 @@
+// Module thuần cho Tìm kiếm đã lưu (tách từ props.js): khớp layout chuẩn, cảnh báo vùng/trần giá.
+export function matchMcpLayout(p, lay) {
+  if (!lay) return true;
+  if (Array.isArray(lay)) return lay.length ? lay.some((one) => matchMcpLayout(p, one)) : true;
+  const s = String(p?.layout || "").normalize("NFKC").replace(/\s+/g, "").toUpperCase();
+  const k = String(lay).normalize("NFKC").trim().toLowerCase();
+  if (k === "1r") return /^1R$|ワンルーム/.test(s);
+  if (k === "1k_only") return /^1K$/.test(s);
+  if (k === "1k") return /^1[RK]$|ワンルーム/.test(s);
+  if (k === "1dk_only") return /^1S?DK$/.test(s);
+  if (k === "1ldk") return /^1S?LDK(?:\+S)?$/.test(s);
+  if (k === "1ldk_2ldk") return /^(?:1|2)S?LDK(?:\+S)?$/.test(s);
+  if (k === "1dk" || k === "1dk_1ldk") return /^1(S?L?DK|LDK|SK)(?:\+S)?$/.test(s);
+  if (k === "2k") return /^2S?K$/.test(s);
+  if (k === "2dk") return /^2S?DK(?:\+S)?$/.test(s);
+  if (k === "2ldk") return /^2S?LDK(?:\+S)?$/.test(s);
+  if (k === "3k") return /^3S?K$/.test(s);
+  if (k === "3dk") return /^3S?DK(?:\+S)?$/.test(s);
+  if (k === "3ldk") return /^3S?LDK(?:\+S)?$/.test(s);
+  if (k === "2") return (parseInt(s, 10) || 1) >= 2;
+  return s === k.toUpperCase();
+}
+
+export function savedSearchWarnings(crit = {}, name = "") {
+  const out = [];
+  const near = crit?.near;
+  const label = `${name || ""} ${near?.label || ""} ${crit?.mcp?.place || ""}`;
+  const outGeo = near?.lat != null && near?.lon != null
+    && (+near.lat < 34.8 || +near.lat > 36.6 || +near.lon < 138.8 || +near.lon > 140.95);
+  const outTxt = /(?:kyoto|osaka|hokkaido|sapporo|fukuoka|nagoya|sendai|hiroshima|kobe|京都|大阪|北海道|札幌|福岡|名古屋|仙台|広島|神戸)/i.test(label);
+  if (outGeo || outTxt) {
+    out.push({
+      cls: "out",
+      text: "⚠ Ngoài Kanto",
+      tip: "Baryuu chỉ tự thu thập khu Kanto (Tokyo/Saitama/Chiba/Kanagawa) — số 0 có thể do ngoài vùng thu thập.",
+    });
+  }
+  const bMan = crit?.mcp?.budget_man != null ? +crit.mcp.budget_man : (crit?.f?.price ? +crit.f.price : 0);
+  if (bMan > 25) {
+    out.push({ cls: "cap", text: "⚠ >25 man", tip: "Vượt trần thu thập 25 man/tháng — kho không có căn trên 25 man." });
+  } else if (bMan > 13) {
+    out.push({ cls: "cap", text: "⚠ >13 man", tip: "Kho tự quét phủ dày nhất ≤ 13 man (tối đa 25 man trên ITANDI) — ngân sách >13 man chỉ thấy một phần." });
+  }
+  return out;
+}

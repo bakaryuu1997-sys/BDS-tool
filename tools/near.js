@@ -171,7 +171,18 @@ function ageHtml(p) {
   return `<span class="near-age${isNew ? " is-new" : ""}">${isNew ? `<b>🆕 MỚI</b> · ` : ""}🕒 ${esc(ago)}</span>`;
 }
 function sideHtml(list) {
-  const geo = list.filter(hasGeo), rows = geo.slice(0, 120);
+  const geoRaw = list.filter(hasGeo);
+  // 22/12: Khi chip có căn mới (+N), luôn ghim toàn bộ căn mới lên đầu danh sách (#1, #2...) theo mới nhất trước để thấy ngay
+  const geo = newSinceTs > 0
+    ? [...geoRaw].sort((a, b) => {
+        const an = Date.parse(a.created_at || 0) > newSinceTs ? 1 : 0;
+        const bn = Date.parse(b.created_at || 0) > newSinceTs ? 1 : 0;
+        if (an !== bn) return bn - an;
+        if (an && bn) return Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0);
+        return 0;
+      })
+    : geoRaw;
+  const rows = geo.slice(0, 120);
   const capNote = geo.length > 1500 ? ` · bản đồ hiện 1.500/${geo.length} căn tốt nhất (lọc thêm để xem hết)` : geo.length > rows.length ? ` · danh sách hiện ${rows.length} căn hợp nhất` : "";
   const newCnt = newSinceTs > 0 ? geo.filter((p) => Date.parse(p.created_at || 0) > newSinceTs).length : 0;
   const allowExcl = !!hooks.canExclude?.();
@@ -186,14 +197,14 @@ function sideHtml(list) {
       </div>
     </div>`;
   }
-  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${newCnt ? ` · <span class="near-new-cnt">🆕 +${newCnt} căn mới</span>` : ""}${outerNote}${capNote}</p>` + rows.map((p, i) => {
+  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${newCnt ? ` · <span class="near-new-cnt">🆕 +${newCnt} căn mới (ở đầu danh sách)</span>` : ""}${outerNote}${capNote}</p>` + rows.map((p, i) => {
     const d = distKm(p), t = nearOn() ? travelOf(p) || travelMin(d, p) : null;
     const isNew = newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
     const isSent = !!hooks.isSent?.(p.id);
     return `<div class="near-item-wrap${isNew ? " is-new" : ""}${isSent ? " is-sent" : ""}">
       <button type="button" class="near-item${p.id === selId ? " on" : ""}${isNew ? " is-new" : ""}${isSent ? " is-sent" : ""}" data-near-pick="${p.id}">
-        <span class="near-i-n${picked.has(p.id) ? " pk" : ""}">${picked.has(p.id) ? "✓" : i + 1}</span>
-        <span class="near-i-b"><b>${isSent ? `<span class="near-sent-tag">✓ Đã gửi</span> ` : ""}${esc(p.title || "")}</b>
+        <span class="near-i-n${picked.has(p.id) ? " pk" : ""}${isNew ? " nw" : ""}">${picked.has(p.id) ? "✓" : i + 1}</span>
+        <span class="near-i-b"><b>${isNew ? `<span class="near-fresh-pill">🆕 MỚI</span> ` : ""}${isSent ? `<span class="near-sent-tag">✓ Đã gửi</span> ` : ""}${esc(p.title || "")}</b>
         <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}</span>
         ${ageHtml(p)}
         ${(() => { const h = lineInfo(p); return h ? `<span class="near-i-d">🚃 Gần ${esc(h.s.name)} (${h.d < 1 ? Math.round(h.d * 1000) + " m" : h.d.toFixed(1) + " km"})${h.min != null ? ` · ≈ <b>${h.min} phút</b> tới ${esc(LINE.st[LINE.dest].name)} (ước tính)` : ""}</span>` : ""; })()}
@@ -292,7 +303,8 @@ export async function drawMap(list, onOpen, outerList = []) {
     if (lastFit !== "line" + a + z + LINE.name) { lastFit = "line" + a + z + LINE.name; map.fitBounds(L.latLngBounds(seg.map((s) => [s.lat, s.lon])).pad(0.15)); }
   }
   for (const p of list.filter(hasGeo).slice(0, 1500)) {
-    const m = L.marker([+p.lat, +p.lon], { icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }), mo: monthly(p) })
+    const isFreshPin = newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
+    const m = L.marker([+p.lat, +p.lon], { zIndexOffset: isFreshPin ? 400 : 0, icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${isFreshPin ? " is-fresh-ss" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${isFreshPin ? "🆕 " : ""}${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }), mo: monthly(p) })
       .on("click", () => pick(p.id, false)).addTo(group);
     pins.set(p.id, m);
   }

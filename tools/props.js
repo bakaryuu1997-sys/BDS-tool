@@ -6,6 +6,7 @@ import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
 import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi } from "./near.js";
 import { travelMin } from "./geo.js";
+import { matchMcpLayout, savedSearchWarnings } from "./saved-search-utils.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 export { stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, isExpired, seenDays };
 const KIND = { rent: "Thuê", leo: "Nhà Leo (có đồ)", buy: "Bán", stay: "Homestay" };
@@ -229,39 +230,6 @@ let activeSavedSearchPrevSeen = 0;
 const critNow = () => ({ near: nearOn() ? { lat: NEAR.lat, lon: NEAR.lon, km: NEAR.km, maxMin: NEAR.maxMin || 0, label: NEAR.label } : null,
   b: !nearOn() && BROWSE.on ? BROWSE.b : null, poly: BROWSE.poly || null,
   f: { price: PF2.price, lay: PF2.lay, size: PF2.size, walk: PF2.walk, src: PF2.src, feats: [...PF2.feats], kind: propKind } });
-function matchMcpLayout(p, lay) {
-  if (!lay) return true;
-  if (Array.isArray(lay)) return lay.length ? lay.some((one) => matchMcpLayout(p, one)) : true;
-  const s = String(p.layout || "").normalize("NFKC").replace(/\s+/g, "").toUpperCase();
-  const k = String(lay).normalize("NFKC").trim().toLowerCase();
-  if (k === "1r") return /^1R$|ワンルーム/.test(s);
-  if (k === "1k_only") return /^1K$/.test(s);
-  if (k === "1k") return /^1[RK]$|ワンルーム/.test(s);
-  if (k === "1dk_only") return /^1S?DK$/.test(s);
-  if (k === "1ldk") return /^1S?LDK(?:\+S)?$/.test(s);
-  if (k === "1ldk_2ldk") return /^(?:1|2)S?LDK(?:\+S)?$/.test(s);
-  if (k === "1dk" || k === "1dk_1ldk") return /^1(S?L?DK|LDK|SK)(?:\+S)?$/.test(s);
-  if (k === "2k") return /^2S?K$/.test(s);
-  if (k === "2dk") return /^2S?DK(?:\+S)?$/.test(s);
-  if (k === "2ldk") return /^2S?LDK(?:\+S)?$/.test(s);
-  if (k === "3k") return /^3S?K$/.test(s);
-  if (k === "3dk") return /^3S?DK(?:\+S)?$/.test(s);
-  if (k === "3ldk") return /^3S?LDK(?:\+S)?$/.test(s);
-  if (k === "2") return (parseInt(s, 10) || 1) >= 2;
-  return s === k.toUpperCase();
-}
-function savedSearchWarnings(crit = {}, name = "") {
-  const out = [];
-  const near = crit?.near;
-  const label = `${name || ""} ${near?.label || ""} ${crit?.mcp?.place || ""}`;
-  const outGeo = near?.lat != null && near?.lon != null && (+near.lat < 34.8 || +near.lat > 36.6 || +near.lon < 138.8 || +near.lon > 140.95);
-  const outTxt = /(?:kyoto|osaka|hokkaido|sapporo|fukuoka|nagoya|sendai|hiroshima|kobe|京都|大阪|北海道|札幌|福岡|名古屋|仙台|広島|神戸)/i.test(label);
-  if (outGeo || outTxt) out.push({ cls: "out", text: "⚠ Ngoài Kanto", tip: "Baryuu chỉ tự thu thập khu Kanto (Tokyo/Saitama/Chiba/Kanagawa) — số 0 có thể do ngoài vùng thu thập." });
-  const bMan = crit?.mcp?.budget_man != null ? +crit.mcp.budget_man : (crit?.f?.price ? +crit.f.price : 0);
-  if (bMan > 25) out.push({ cls: "cap", text: "⚠ >25 man", tip: "Vượt trần thu thập 25 man/tháng — kho không có căn trên 25 man." });
-  else if (bMan > 13) out.push({ cls: "cap", text: "⚠ >13 man", tip: "Kho tự quét phủ dày nhất ≤ 13 man (tối đa 25 man trên ITANDI) — ngân sách >13 man chỉ thấy một phần." });
-  return out;
-}
 function matchCrit(p, c) {
   if (!p.available || p.kind === "buy") return false;
   const f = c.f || {}, m = c.mcp || {};
@@ -306,6 +274,24 @@ async function refreshSavedStats() {
     }
   } catch { /* fallback local count */ }
 }
+let savedStatsTimer = null;
+let realtimeStarted = false;
+function startSavedRealtime() {
+  if (realtimeStarted) return;
+  realtimeStarted = true;
+  const bump = () => {
+    clearTimeout(savedStatsTimer);
+    savedStatsTimer = setTimeout(() => { if (document.visibilityState === "visible") refreshSavedStats(); }, 3500);
+  };
+  try {
+    sb.channel("bds-saved-live")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "properties" }, bump)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "properties" }, bump)
+      .on("postgres_changes", { event: "*", schema: "public", table: "saved_searches" }, () => loadSavedSearches())
+      .subscribe();
+  } catch { /* fallback polling */ }
+  setInterval(() => { if (document.visibilityState === "visible") refreshSavedStats(); }, 45_000);
+}
 async function loadSavedSearches() {
   const [{ data }, { data: pzs }] = await Promise.all([
     sb.from("saved_searches").select("*").order("created_at", { ascending: false }),
@@ -321,11 +307,32 @@ async function loadSavedSearches() {
   }
   renderSavedSearches();
   refreshSavedStats();
+  startSavedRealtime();
 }
-async function fetchPoolForSavedCrit(c) {
-  if (loadAll || !c) return 0;
+async function fetchPoolForSavedSearch(s) {
+  if (loadAll || !s?.id) return 0;
   try {
+    // 1. Lấy ĐÚNG toàn bộ property_id khớp 100% logic saved_search_stats (không bị cắt bởi limit vùng rộng như Setagaya)
+    const { data: idRows, error: rpcErr } = await sb.rpc("saved_search_matching_ids", { p_search_id: s.id, p_limit: 500 });
+    const byId = new Map(state.properties.map((p) => [p.id, p]));
+    let added = 0;
+    if (!rpcErr && Array.isArray(idRows)) {
+      const missing = idRows.map((r) => r.property_id).filter((pid) => pid && !byId.has(pid));
+      for (let i = 0; i < missing.length; i += 100) {
+        const chunk = missing.slice(i, i + 100);
+        const { data } = await sb.from("properties").select(LEAN_PROP_COLS).in("id", chunk);
+        for (const p of (data || [])) {
+          if (!byId.has(p.id)) { byId.set(p.id, p); added++; }
+        }
+      }
+      if (added > 0) state.properties = [...byId.values()];
+      return added;
+    }
+    // Fallback bounding-box nếu RPC tạm lỗi
+    const c = s.crit || {};
     let q = sb.from("properties").select(LEAN_PROP_COLS).eq("available", true);
+    const bMan = c.mcp?.budget_man != null ? +c.mcp.budget_man : (c.f?.price ? +c.f.price : 0);
+    if (bMan) q = q.lte("rent", bMan * 10000);
     if (c.near?.lat != null && c.near?.lon != null) {
       const km = Math.min(22, Math.max(2, c.near.maxMin ? kmForMin(c.near.maxMin) : (c.near.km || 3))) + 0.5;
       const dLat = km / 111;
@@ -333,17 +340,9 @@ async function fetchPoolForSavedCrit(c) {
       q = q.gte("lat", +c.near.lat - dLat).lte("lat", +c.near.lat + dLat).gte("lon", +c.near.lon - dLon).lte("lon", +c.near.lon + dLon);
     } else if (Array.isArray(c.b) && c.b.length === 4) {
       q = q.gte("lat", c.b[0]).lte("lat", c.b[2]).gte("lon", c.b[1]).lte("lon", c.b[3]);
-    } else if (Array.isArray(c.mcp?.stations) && c.mcp.stations.length) {
-      const sts = [...new Set(c.mcp.stations.flatMap((s) => [s, `${s}駅`]))];
-      q = q.in("station", sts);
-    } else {
-      return 0;
-    }
-    const { data, error } = await q.order("updated_at", { ascending: false }).limit(500);
-    if (error || !Array.isArray(data) || !data.length) return 0;
-    const byId = new Map(state.properties.map((p) => [p.id, p]));
-    let added = 0;
-    for (const p of data) {
+    } else return 0;
+    const { data } = await q.order("updated_at", { ascending: false }).limit(500);
+    for (const p of (data || [])) {
       if (!byId.has(p.id)) { byId.set(p.id, p); added++; }
     }
     if (added > 0) state.properties = [...byId.values()];
@@ -381,12 +380,12 @@ function renderSavedSearches() {
   box.hidden = false;
   const chipsHtml = `<span class="muted">💾 Tìm kiếm đã lưu:</span> ` + savedSearches.map((s) => {
     const isActive = s.id === activeSavedSearchId;
-    const refSeen = isActive ? activeSavedSearchPrevSeen : Date.parse(s.last_seen_at || 0);
+    const refSeen = Date.parse(s.last_seen_at || 0);
     const localAll = state.properties.filter((p) => matchCrit(p, s.crit));
-    const localFresh = localAll.filter((p) => Date.parse(p.created_at || 0) > refSeen).length;
+    const localFresh = isActive ? 0 : localAll.filter((p) => Date.parse(p.created_at || 0) > refSeen).length;
     const dbStat = savedStats.get(s.id);
     const totalN = (!loadAll && dbStat && !isActive) ? Math.max(dbStat.total, localAll.length) : localAll.length;
-    const freshN = (!loadAll && dbStat && !isActive) ? Math.max(dbStat.fresh, localFresh) : localFresh;
+    const freshN = isActive ? 0 : ((!loadAll && dbStat) ? Math.max(dbStat.fresh, localFresh) : localFresh);
     const exclCnt = Array.isArray(s.crit?.excluded_ids) ? s.crit.excluded_ids.length : 0;
     const sentCnt = (Array.isArray(s.crit?.sent_ids) ? s.crit.sent_ids.length : 0) + (s.client_id && proposalSentByClient.has(s.client_id) ? proposalSentByClient.get(s.client_id).size : 0);
     const warns = savedSearchWarnings(s.crit, s.name);
@@ -478,22 +477,23 @@ async function openSavedSearch(id) {
   activeSavedSearchId = id;
   activeSavedSearchPrevSeen = Date.parse(s.last_seen_at || 0);
   setNewSince(activeSavedSearchPrevSeen);
-  Object.assign(PF2, { price: f.price || "", lay: f.lay || "", size: f.size || "", walk: f.walk || "", src: f.src || "" }); PF2.feats = new Set(f.feats || []); propKind = f.kind || "";
+  Object.assign(PF2, { pref: "", city: "", fresh: "", price: f.price || "", lay: f.lay || "", size: f.size || "", walk: f.walk || "", src: f.src || "" }); PF2.feats = new Set(f.feats || []); propKind = f.kind || "";
   BROWSE.poly = c.poly || null;
   if (c.near) { Object.assign(NEAR, { lat: c.near.lat, lon: c.near.lon, km: c.near.km, maxMin: c.near.maxMin || 0, label: c.near.label }); BROWSE.on = false; }
   else if (c.b) { Object.assign(NEAR, { lat: null, lon: null }); BROWSE.on = true; BROWSE.b = c.b; }
   const stEl = $("#near-status");
   if (!loadAll && stEl) stEl.innerHTML = `⏳ Đang tải toàn bộ căn khu <b>${esc(s.name)}</b> từ kho 33k căn…`;
-  await fetchPoolForSavedCrit(c);
+  await fetchPoolForSavedSearch(s);
   const matched = state.properties.filter((p) => matchCrit(p, c));
   const freshCnt = matched.filter((p) => Date.parse(p.created_at || 0) > activeSavedSearchPrevSeen).length;
   exclOpen = false;
   sentFilter = "all";
-  if (stEl) stEl.innerHTML = `💾 Đang mở: <b>${esc(s.name)}</b> · <b>${matched.length}</b> căn hợp toàn kho${freshCnt ? ` · <b class="near-new-cnt">🆕 +${freshCnt} căn mới từ lần xem trước</b>` : " · chưa có căn mới từ lần xem trước"}`;
-  renderProps(); if (c.b) setTimeout(() => fitTo(c.b), 300);
+  if (stEl) stEl.innerHTML = `💾 Đang mở: <b>${esc(s.name)}</b> · <b>${matched.length}</b> căn hợp toàn kho${freshCnt ? ` · <b class="near-new-cnt">🆕 +${freshCnt} căn mới (ghim lên đầu danh sách!)</b>` : " · chưa có căn mới từ lần xem trước"}`;
   const nowIso = new Date().toISOString();
-  await sb.from("saved_searches").update({ last_seen_at: nowIso }).eq("id", id); s.last_seen_at = nowIso;
+  s.last_seen_at = nowIso;
   savedStats.set(id, { total: matched.length, fresh: 0 });
+  renderProps(); if (c.b) setTimeout(() => fitTo(c.b), 300);
+  await sb.from("saved_searches").update({ last_seen_at: nowIso }).eq("id", id);
   renderSavedSearches();
   $("#near-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }

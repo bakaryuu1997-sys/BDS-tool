@@ -904,7 +904,10 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .near-empty-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .near-age.is-new, .card-age.is-new { color: #2ecc71; font-weight: 600; }
 .near-new-cnt { color: #2ecc71; font-weight: 700; }
-.near-item.is-new { border-left: 3px solid #2ecc71; }
+.near-item.is-new { border-left: 3px solid #2ecc71; background: color-mix(in srgb, #2ecc71 10%, transparent); }
+.near-i-n.nw { background: #1e9e5a !important; color: #fff !important; }
+.near-fresh-pill { display: inline-block; padding: 1px 6px; border-radius: 6px; background: #1e9e5a; color: #fff; font-size: .76em; font-weight: 800; vertical-align: 1px; }
+.near-pin.is-fresh-ss span { background: #1e9e5a !important; color: #fff !important; border: 2px solid #a7f3d0 !important; box-shadow: 0 0 0 4px rgba(46, 204, 113, .35) !important; font-weight: 800; }
 .badge.drop-b { background: color-mix(in srgb, #2e9d6b 22%, transparent); color: #2e9d6b; }
 .compare-dlg { max-width: min(1100px, 96vw); width: 96vw; }
 .compare-dlg .dlg-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
