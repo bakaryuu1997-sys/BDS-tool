@@ -383,6 +383,8 @@ test("find_homes regression: Takadanobaba 40m, Chuo include_stale (bool/string +
     assert.equal(chuo.count, 1);
     assert.equal(chuo.homes[0].title, "Koenji Stale 105");
     assert.equal(chuo.homes[0].need_check, true);
+    assert.equal(chuo.homes[0].stale, true);
+    assert.match(chuo.homes[0].stale_warning, /STALE/);
     assert.equal(chuo.excluded_stale, undefined);
     assert.equal((chuo.diagnostics?.blockers || []).some((b) => /stale/.test(b.rule)), false);
     assert.equal((chuo.diagnostics?.relaxation_suggestions || []).some((s) => /include_stale/.test(s)), false);
@@ -425,6 +427,76 @@ test("find_homes regression: Takadanobaba 40m, Chuo include_stale (bool/string +
         return new Response(JSON.stringify({ ok: true, rows: [chuoStaleRoom] }), { status: 200 });
       }
       return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
+
+test("find_homes precision: tách rõ 1ldk vs 1dk, gộp trùng tên toà khác nhau, lọc sạch 'バス10分駅' và near_misses hiện số phút", async () => {
+  const rooms = [
+    {
+      id: "40000000-0000-0000-0000-000000000001", title: "1DK · 二子玉川駅 · Futako Compact 201", kind: "rent", available: true,
+      station: "二子玉川", walk_min: 6, layout: "1DK", size_m2: 28, rent: 68000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+      address: "東京都世田谷区玉川2-1-1", lat: 35.6117, lon: 139.6267, created_at: NOW_ISO, _score: 9,
+    },
+    // Hai bản trùng của cùng phòng 301 ở 2 tên toà khác nhau ("ウイング古屋Ⅱ" vs "ウイング古屋パートII")
+    {
+      id: "40000000-0000-0000-0000-000000000002", title: "1LDK · 二子玉川駅 · ウイング古屋Ⅱ 301", kind: "rent", available: true,
+      station: "二子玉川", walk_min: 8, layout: "1LDK", size_m2: 40.5, rent: 75000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY, photos: [],
+      address: "神奈川県川崎市高津区久地2丁目10番5号", lat: 35.605, lon: 139.618, created_at: NOW_ISO, _score: 8,
+    },
+    {
+      id: "40000000-0000-0000-0000-000000000003", title: "1LDK · 溝の口駅 · ウイング古屋パートII 301", kind: "rent", available: true,
+      station: "溝の口", walk_min: 10, layout: "1LDK", size_m2: 40.5, rent: 75000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1.5, confirmed_at: TODAY, photos: ["p1.jpg"],
+      address: "神奈川県川崎市高津区久地2-10-5", lat: 35.605, lon: 139.618, created_at: NOW_ISO, _score: 7,
+    },
+    // Căn có tên ga lỗi "バス10分駅" gần 高円寺 (vượt trần 25p tới Haneda+Takadanobaba nhưng lọt near_misses)
+    {
+      id: "40000000-0000-0000-0000-000000000004", title: "1LDK · Koenji Bus Heights 101", kind: "rent", available: true,
+      station: "バス10分駅", walk_min: null, layout: "1LDK", size_m2: 42, rent: 64000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+      address: "東京都杉並区高円寺南3-5-1", lat: 35.704, lon: 139.650, created_at: NOW_ISO, _score: 6,
+    },
+  ];
+
+  await withMockFetch(async () => {
+    // 1. layout='1ldk' chỉ lấy 1LDK (KHÔNG lẫn 1DK) + gộp trùng ウイング古屋Ⅱ 301 vs ウイング古屋パートII 301, ưu tiên bản có ảnh
+    const futakoLdk = await runTool(FAKE_KEY, "find_homes", {
+      commute_to: "Futako-Tamagawa", max_minutes: 30, layout: "1ldk", budget_man: 9,
+    });
+    assert.equal(futakoLdk.count, 1);
+    assert.equal(futakoLdk.homes[0].layout, "1LDK");
+    assert.equal(futakoLdk.homes[0].title, "1LDK · 溝の口駅 · ウイング古屋パートII 301");
+    assert.equal(futakoLdk.homes[0].photos_count, 1);
+    assert.equal(futakoLdk.homes[0].room_code, "ATBB-777888"); // enrich từ top-N source_text
+    assert.equal(futakoLdk.homes.some((h) => h.layout === "1DK"), false);
+
+    // 2. Chuo Koenji–Tachikawa: làm sạch ga lỗi "バス10分駅" thành ga thật từ toạ độ + ghi chú bus
+    const chuoClean = await runTool(FAKE_KEY, "find_homes", {
+      line: "Chuo", station_from: "Koenji", station_to: "Tachikawa", budget_man: 7,
+    });
+    assert.equal(chuoClean.count, 1);
+    assert.equal(chuoClean.homes[0].station.includes("バス10分駅"), false);
+    assert.match(chuoClean.homes[0].station, /高円寺駅.*bus 10分/);
+
+    // 3. Haneda + Takadanobaba max 25p (0 căn đạt) -> near_misses phải có số phút thực tế travel, travel_2, total_commute_min
+    const htMiss = await runTool(FAKE_KEY, "find_homes", {
+      place: "Haneda", place2: "Takadanobaba", max_minutes: 25, budget_man: 7,
+    });
+    assert.equal(htMiss.count, 0);
+    assert.ok(htMiss.diagnostics?.near_misses?.length > 0);
+    const nm = htMiss.diagnostics.near_misses[0];
+    assert.ok(nm.travel);
+    assert.ok(nm.travel_2);
+    assert.ok(nm.total_commute_min > 0);
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows: rooms }), { status: 200 });
+    if (body.op === "select" && body.table === "properties" && body.select === "id,source_text") {
+      return new Response(JSON.stringify({ ok: true, rows: [{ id: "40000000-0000-0000-0000-000000000003", source_text: "物件番号 777888\n温水洗浄便座 バス・トイレ別" }] }), { status: 200 });
     }
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });

@@ -320,9 +320,9 @@ export function parseListing(t) {
   if (lay) out.layout = lay[1].replace(/\s/g, "").toUpperCase();
   const size = text.match(/([\d.]+)\s*(?:㎡|m²|m\s?2(?!\d)|平米|平方メートル)/);
   if (size) out.size_m2 = num(size[1]);
-  // "大塚駅 徒歩12分", "山手線「大塚駅」徒歩12分" (Leopalace)
+  // "大塚駅 徒歩12分", "山手線「大塚駅」徒歩12分" (bỏ qua "バス10分 徒歩3分" để không nhầm tên ga)
   const st = text.match(/([^\s「」『』、,，。・/／()（）]{1,12}?)[」』]?駅[」』]?\s*(?:から|より)?\s*(?:徒歩|歩)\s*(\d{1,2})\s*分/);
-  if (st) { out.station = st[1].replace(/^.*線/, "") + "駅"; out.walk_min = +st[2]; }
+  if (st && !/^(?:バス|徒歩|停歩|車)/.test(st[1])) { out.station = st[1].replace(/^.*線/, "") + "駅"; out.walk_min = +st[2]; }
   const built = text.match(/築年月[\s:：]*(\d{4})\s*年/) || text.match(/(\d{4})\s*年\s*\d{1,2}\s*月\s*(?:築|建築|新築)/);
   const age = text.match(/築\s*(\d{1,2})\s*年/);
   if (built && +built[1] >= 1950 && +built[1] <= new Date().getFullYear() + 1) out.built_year = +built[1];

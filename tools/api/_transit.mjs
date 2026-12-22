@@ -156,13 +156,15 @@ export function resolveRailLine(lineQuery, fromQuery, toQuery) {
 export function nearestRailStation(lat, lon, stationHint) {
   if (stationHint) {
     const rawHint = String(stationHint).trim();
-    const parts = rawHint.split(/[\s・/]+/).filter(Boolean);
-    const hinted = resolveRailStation(rawHint) || (parts.length > 1 ? resolveRailStation(parts[parts.length - 1]) : null);
-    if (hinted && (lat == null || kmBetween(lat, lon, hinted.lat, hinted.lon) <= 3.5)) {
-      return {
-        ...hinted,
-        dist_km: lat != null ? kmBetween(lat, lon, hinted.lat, hinted.lon) : null,
-      };
+    if (!/^(?:バス|徒歩|停歩|車|自転車)|^\d+\s*分|バス\d+分/i.test(rawHint)) {
+      const parts = rawHint.split(/[\s・/]+/).filter(Boolean);
+      const hinted = resolveRailStation(rawHint) || (parts.length > 1 ? resolveRailStation(parts[parts.length - 1]) : null);
+      if (hinted && (lat == null || kmBetween(lat, lon, hinted.lat, hinted.lon) <= 3.5)) {
+        return {
+          ...hinted,
+          dist_km: lat != null ? kmBetween(lat, lon, hinted.lat, hinted.lon) : null,
+        };
+      }
     }
   }
   if (lat == null || lon == null) return null;

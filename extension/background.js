@@ -661,27 +661,32 @@ async function pushNewPropsNow(items, site, from = "trang") {
     if (!prop || !keepNew(prop, meta)) { skipped++; continue; }
     const ad = adOf(prop, meta);
     const old = findExisting(list, prop, meta);
+    const extPhotos = [...new Set([meta.photo, meta.image].map((u) => String(u || "").trim()).filter((u) => /^https?:\/\//.test(u)))];
+    const extPlan = /^https?:\/\//.test(String(meta.image || "")) ? String(meta.image).trim() : null;
     if (old) {
       dup++;
       // 1.9.4 (16/12): căn vẫn còn đăng trên ATBB/ITANDI → làm mới "thấy lần cuối" (checked_at) để app không cho hết hạn oan; tối đa 1 lần/20 giờ
       const seenOld = !old.checked_at || Date.now() - Date.parse(old.checked_at) > 20 * 36e5;
       const geo = +meta.lat && +meta.lon ? { lat: +meta.lat, lon: +meta.lon } : null;
-      // trùng ITANDI ↔ ATBB → giữ AD cao hơn; căn cũ thiếu toạ độ → bù toạ độ
+      // trùng ITANDI ↔ ATBB → giữ AD cao hơn; căn cũ thiếu toạ độ → bù toạ độ; thiếu ảnh → bù URL ảnh ITANDI
       const priceChg = +prop.rent > 0 && +old.rent > 0 && site === (atbbIds(old.source_url).length ? "atbb" : "itandibb") && (+prop.rent !== +old.rent || (prop.kanri != null && +prop.kanri !== +(old.kanri || 0)));
       const patch = { ...(!(+old.ad_months > 0) || ad > +old.ad_months ? { ad_months: ad } : {}), ...(geo && old.lat == null ? geo : {}),
+        ...(extPhotos.length && !(old.photos || []).length ? { photos: extPhotos } : {}),
+        ...(extPlan && !old.plan_photo ? { plan_photo: extPlan } : {}),
         ...(priceChg ? { rent: +prop.rent, kanri: +prop.kanri || 0 } : {}), // 20/12: giá đổi → cập nhật (database tự ghi lịch sử giá → app báo 📉)
         // 1.9.7: căn ATBB cũ lưu link trang danh sách → thay bằng link riêng của phòng (để kiểm tra lại được)
         ...(atbbIds(prop.source_url).length && !atbbIds(old.source_url).length ? { source_url: prop.source_url, source_title: prop.source_title } : {}),
         ...(old.available && seenOld ? { checked_at: new Date().toISOString(), check_note: `Thấy lại trên ${site === "atbb" ? "ATBB" : "ITANDI"} ${ddmm()}` } : {}) };
       if (Object.keys(patch).length) {
-        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: old.id }], values: patch }).then(() => { if (patch.ad_months) { adFilled++; old.ad_months = ad; } if (patch.checked_at) old.checked_at = patch.checked_at; if (patch.lat) old.lat = patch.lat; if (patch.source_url) { old.source_url = patch.source_url; linked++; } }).catch(() => {});
+        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: old.id }], values: patch }).then(() => { if (patch.ad_months) { adFilled++; old.ad_months = ad; } if (patch.checked_at) old.checked_at = patch.checked_at; if (patch.lat) old.lat = patch.lat; if (patch.photos) old.photos = patch.photos; if (patch.source_url) { old.source_url = patch.source_url; linked++; } }).catch(() => {});
       }
       continue;
     }
     const { source_text, ...clean } = prop;
     if (site === "atbb" && clean.lat == null && !(+meta.lat) && clean.address) { const g = await gsiLatLon(clean.address); if (g) Object.assign(clean, g); } // 1.9.7: ATBB không có toạ độ → lấy từ địa chỉ (GSI)
     const row = {
-      ...clean, ...(+meta.lat && +meta.lon ? { lat: +meta.lat, lon: +meta.lon } : {}), ad_months: ad, available: true, confirmed_at: null, web_published: false, web_optout: true, photos: [],
+      ...clean, ...(+meta.lat && +meta.lon ? { lat: +meta.lat, lon: +meta.lon } : {}), ad_months: ad, available: true, confirmed_at: null, web_published: false, web_optout: true,
+      photos: extPhotos, ...(extPlan ? { plan_photo: extPlan } : {}),
       notes: `🆕 Tự quét ${ddmm()} (${site === "atbb" ? "ATBB" : "ITANDI"}, ${from}) · ${prop.notes || ""}`.slice(0, 1000),
       ...(source_text ? { source_text: String(source_text).slice(0, 20000) } : {}),
     };
@@ -1081,8 +1086,11 @@ function atbbItems(json, dom = []) {
     const T = d.Tateya || {}, H = d.Heya || {};
     const rent = yenOf(H.Chinryo), kanri = yenOf(H.KyoekihiKanrihiZappi);
     const kotsu = String(T.KotsuList || (T.Kotsu || [])[0] || "").normalize("NFKC");
-    const stM = kotsu.match(/([^\s]+?)(?:駅)?\s+(?:徒歩|歩)\s*(\d+)\s*分/);
-    const station = stM ? stM[1].replace(/駅$/, "") + "駅" : null, walk = stM ? +stM[2] : null;
+    const stM = kotsu.match(/([^\s\/／]+?)駅(?:\s*(?:徒歩|歩)\s*(\d+)\s*分)?/) || kotsu.match(/([^\s\/／]+?)\s+(?:徒歩|歩)\s*(\d+)\s*分/);
+    const bus = /バス/.test(kotsu);
+    const stRaw = stM ? stM[1].replace(/駅$/, "") : "";
+    const station = stRaw && !/^(?:バス|徒歩|停歩|車|\d+分)/.test(stRaw) ? `${stRaw}駅` : null;
+    const walk = station && !bus && stM?.[2] ? +stM[2] : null;
     const name = `${T.Name || ""} ${H.HeyaNo || ""}`.trim();
     const dm = dom[i];
     const sameCard = dm && squash(dm.name) && squash(T.Name).startsWith(squash(dm.name).slice(0, 6));

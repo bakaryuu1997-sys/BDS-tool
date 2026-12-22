@@ -78,8 +78,9 @@
 
     const st = text.match(/([^\s「」『』、,，。・/／()（）\n]{1,14}?)[」』]?駅[」』]?\s*(?:から|より)?\s*(?:徒歩|歩)\s*(\d{1,2})\s*分/)
       || text.match(/(?:線|鉄道)\s+([^\s「」『』\n]{1,14})\s+(?:徒歩|歩)\s*(\d{1,2})\s*分/);
-    const station = st ? st[1].replace(/^.*線/, "").replace(/駅$/, "") + "駅" : undefined;
-    const walk_min = st ? +st[2] : undefined;
+    const stClean = st ? st[1].replace(/^.*線/, "").replace(/駅$/, "") : "";
+    const station = stClean && !/^(?:バス|徒歩|停歩|車|\d+分)/.test(stClean) ? `${stClean}駅` : undefined;
+    const walk_min = station && st ? +st[2] : undefined;
 
     const addr = text.match(/(?:所在地|住所)[\s:：\n]*([^\n]+)/)
       || text.match(/((?:東京都|神奈川県|埼玉県|千葉県|大阪府|愛知県|京都府|兵庫県|福岡県|[^\s]{2,3}県)[^\s\n]{3,45})/);
