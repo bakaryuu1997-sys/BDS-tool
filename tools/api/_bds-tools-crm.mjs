@@ -1,0 +1,664 @@
+// CRM clients, proposals, saved searches, messaging & FB leads tools (split from _bds.mjs).
+import {
+  SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
+  DAILY_GROUP_LIMIT, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
+  dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
+} from "../content.js";
+import { geocodeText, travelMin, kmBetween } from "../geo.js";
+import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
+import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, LEAD_VIA, commentFor, messengerUrl } from "../fbleads.js";
+import {
+  API_URL, apiCall, sel, one, ins, upd, del, clean, slim, STAGES, ACTIVE, dropLong,
+  SAFE_HOME_COLS, HOME_COLS_LITE, isLeoHome,
+} from "./_bds-http.mjs";
+import {
+  isMoshikomiOrGone, cleanStationName, extractBusInfo, cleanStationLabel, cleanTitle,
+  normAddressBase, extractRoomNum, normBuildingTitle, buildingKeyOf, roomDedupKeys,
+  fastGeocode, loadBuildingIntelIndex, matchBuildingIntel, loadActiveDealPropIds,
+  extractPropMeta, layoutMatches, toRpcLayout, evaluatePropertyFilters,
+  getClientSentAndSkipped, liveCheckPublicListing, toUiLayoutBucket,
+  savedSearchWarnings, buildSavedSearchCrit, matchPropWithSavedCrit,
+  asBool, addDaysStr, FAIL_LABEL, propSummary,
+} from "./_bds-meta.mjs";
+
+export const CRM_TOOLS = [
+  {
+    name: "list_clients",
+    title: "Danh sách khách",
+    description: "Xem danh sách khách trong CRM. stage: active (mặc định), all, hoặc mã bước (new, proposed, viewing, applied, screening, contract, moved_in, lost).",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        stage: { type: "string", description: "active, all, hoặc tên giai đoạn" },
+        query: { type: "string", description: "Tìm theo tên, khu vực, liên hệ, visa" },
+        limit: { type: "integer", description: "Mặc định 20" },
+      },
+    },
+    handler: async (key, { stage = "active", query, limit = 20 } = {}) => {
+      let rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1000 });
+      if (stage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage));
+      else if (stage !== "all") rows = rows.filter((c) => c.stage === stage);
+      if (query) {
+        const q = String(query).toLowerCase();
+        rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
+      }
+      const lim = Math.min(100, Math.max(1, Number(limit) || 20));
+      return slim({
+        count: rows.length,
+        rows: rows.slice(0, lim).map((c) => ({
+          id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget,
+          move_in: c.move_in, people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang,
+        })),
+      });
+    },
+  },
+  {
+    name: "get_client",
+    title: "Chi tiết một khách",
+    description: "Xem đầy đủ hồ sơ khách và các trang đề xuất (/p/...) đã tạo cho khách đó.",
+    readOnly: true,
+    parameters: { type: "object", required: ["id"], properties: { id: { type: "string" } } },
+    handler: async (key, { id }) => {
+      const [c, props] = await Promise.all([
+        one(key, "clients", id),
+        sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: id }] }),
+      ]);
+      return slim({
+        ...c,
+        stage_label: STAGES[c.stage],
+        proposals: props.map((p) => ({ title: p.title, link: `${APP_URL}/p/${p.slug}`, created_at: p.created_at, items: (p.items || []).length })),
+      });
+    },
+  },
+  {
+    name: "save_client",
+    title: "Thêm hoặc cập nhật khách",
+    description: "Không truyền id = thêm khách mới (bắt buộc có name). Có id = chỉ cập nhật các trường được gửi.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        name: { type: "string" },
+        channel: { type: "string", enum: ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"] },
+        contact: { type: "string" },
+        need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
+        stage: { type: "string", enum: Object.keys(STAGES) },
+        area: { type: "string" },
+        budget: { type: "string" },
+        move_in: { type: "string", description: "YYYY-MM-DD" },
+        people: { type: "integer" },
+        visa: { type: "string" },
+        visa_expiry: { type: "string" },
+        next_action: { type: "string" },
+        next_action_at: { type: "string", description: "YYYY-MM-DD" },
+        notes: { type: "string" },
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        allow_duplicate: { type: "boolean", description: "Mặc định false (tự phát hiện khách trùng tên/contact và cập nhật thay vì tạo bản sao)" },
+      },
+    },
+    handler: async (key, { id, allow_duplicate = false, ...fields }) => {
+      const v = clean(fields);
+      if (v.channel) {
+        const ch = String(v.channel).toLowerCase().trim();
+        v.channel = ch === "fb" ? "facebook" : (["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other");
+      }
+      const brief = (c, extra = {}) => ({
+        id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget,
+        move_in: c.move_in, people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at,
+        ...extra,
+      });
+      if (id) return slim(brief(await upd(key, "clients", id, v)));
+      if (!v.name) throw Object.assign(new Error("Cần name khi thêm khách mới."), { status: 400 });
+      if (!allow_duplicate) {
+        const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+        const wantName = normKey(v.name);
+        const wantContact = normKey(v.contact);
+        const existingList = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 200 }).catch(() => []);
+        const dup = existingList.find((c) => (wantName && normKey(c.name) === wantName) || (wantContact && wantContact.length >= 5 && normKey(c.contact) === wantContact));
+        if (dup) {
+          const updated = await upd(key, "clients", dup.id, v);
+          return slim(brief(updated || dup, { deduped: true, note: "Đã phát hiện khách trùng tên/liên hệ → tự cập nhật hồ sơ có sẵn thay vì tạo bản sao." }));
+        }
+      }
+      const [created] = await ins(key, "clients", { need: "rent", stage: "new", next_action_at: today(), ...v });
+      return slim(brief(created));
+    },
+  },
+  {
+    name: "create_proposal",
+    title: "Tạo trang đề xuất nhà (/p/...)",
+    description: "Tạo link đề xuất công khai app.baryuu.com/p/<slug> gồm các căn đã chọn cho khách.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["client_id", "property_ids"],
+      properties: {
+        client_id: { type: "string" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Danh sách UUID các căn" },
+        title: { type: "string" },
+        message: { type: "string" },
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        mark_sent: { type: "boolean", description: "true để chuyển khách từ Mới sang Đã gửi nhà ngay" },
+      },
+    },
+    handler: async (key, { client_id, property_ids, title, message, lang, mark_sent = false }) => {
+      if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("Cần ít nhất 1 property_id."), { status: 400 });
+      const c = await one(key, "clients", client_id);
+      const L = lang || c.lang || "vi";
+      const [pz] = await ins(key, "proposals", {
+        client_id,
+        lang: L,
+        items: property_ids.map((pid) => ({ property_id: pid, note: "" })),
+        title: title || (L === "ja" ? `${c.name}様へのご提案` : L === "en" ? `Homes for ${c.name}` : `Nhà đề xuất cho ${c.name}`),
+        message: message || (L === "en"
+          ? `Hi ${c.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.`
+          : L === "ja" ? `${c.name}様、ご希望に合う物件をまとめました。`
+          : `Chào ${c.name}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem" nhé.`),
+      });
+      if (mark_sent && c.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
+      return { link: `${APP_URL}/p/${pz.slug}`, proposal_id: pz.id, client_name: c.name, count: property_ids.length };
+    },
+  },
+  {
+    name: "proposal_package",
+    title: "Tạo gói đề xuất trọn bộ gửi khách (link + ảnh + đầu vào tách khoản + tin nhắn)",
+    description: "Tạo trang đề xuất /p/<slug> cho khách, tự kiểm tra trùng căn đã gửi trước đó & căn nghi 申込, gom toàn bộ link ảnh + sơ đồ, bảng đầu vào tách từng khoản và soạn sẵn tin nhắn ngắn theo ngôn ngữ khách (vi/en/ja, không lộ AD).",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["client_id", "property_ids"],
+      properties: {
+        client_id: { type: "string", description: "UUID khách hàng" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Danh sách UUID các căn muốn gửi" },
+        lang: { type: "string", enum: ["vi", "en", "ja"], description: "Ngôn ngữ tin nhắn & trang đề xuất (mặc định theo khách)" },
+        origin_label: { type: "string", description: "Tên ga / nơi làm của khách để ghi chú trên trang đề xuất" },
+        mark_sent: { type: "boolean", description: "true để chuyển khách từ Mới sang Đã gửi nhà" },
+        allow_duplicate: { type: "boolean", description: "Mặc định false (tự loại căn đã gửi trước đó cho khách này)" },
+      },
+    },
+    handler: async (key, { client_id, property_ids, lang, origin_label, mark_sent = true, allow_duplicate = false } = {}) => {
+      if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("Cần ít nhất 1 property_id."), { status: 400 });
+      const uniqueIds = [...new Set(property_ids.filter(Boolean))].slice(0, 10);
+      const [{ client, sentSet }, props] = await Promise.all([
+        getClientSentAndSkipped(key, client_id),
+        sel(key, "properties", { filters: [{ col: "id", op: "in", value: uniqueIds }], limit: 10 }),
+      ]);
+      if (!client) throw Object.assign(new Error(`Không tìm thấy khách ${client_id}`), { status: 404 });
+
+      const byId = new Map(props.map((p) => [p.id, p]));
+      const skipped = [];
+      const chosen = [];
+      for (const pid of uniqueIds) {
+        const p = byId.get(pid);
+        if (!p) { skipped.push({ id: pid, reason: "Không tìm thấy căn" }); continue; }
+        const meta = extractPropMeta(p);
+        if (meta.moshikomi) { skipped.push({ id: pid, title: p.title, reason: meta.moshikomi_reason || "Nghi 申込 / hết phòng" }); continue; }
+        if (!allow_duplicate && sentSet.has(pid)) { skipped.push({ id: pid, title: p.title, reason: "Đã gửi cho khách này trước đó" }); continue; }
+        chosen.push({ p, meta });
+      }
+      if (!chosen.length) {
+        return slim({
+          created: false,
+          client_name: client.name,
+          skipped,
+          error: "Không còn căn hợp lệ nào để tạo gói (tất cả đã gửi trước đó hoặc nghi 申込).",
+        });
+      }
+
+      const L = lang || client.lang || "vi";
+      let origin = null;
+      if (origin_label) origin = await geocodeText(origin_label).catch(() => null);
+      const [pz] = await ins(key, "proposals", {
+        client_id,
+        lang: L,
+        ...(origin ? { origin: { lat: origin.lat, lon: origin.lon, label: origin.label } } : {}),
+        items: chosen.map(({ p }) => ({ property_id: p.id, note: "" })),
+        title: L === "ja" ? `${client.name}様へのご提案` : L === "en" ? `Homes for ${client.name}` : `Nhà đề xuất cho ${client.name}`,
+        message: L === "en"
+          ? `Hi ${client.name}, here are ${chosen.length} selected homes matching your criteria. Tap "I'd like to view" on any you like.`
+          : L === "ja"
+            ? `${client.name}様、条件に合う物件を${chosen.length}件まとめました。内見したい物件がありましたらお知らせください。`
+            : `Chào ${client.name}, đây là ${chosen.length} căn phù hợp điều kiện của bạn. Căn nào bạn ưng thì bấm "Muốn đi xem" nhé.`,
+      });
+      if (mark_sent && client.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
+
+      const link = `${APP_URL}/p/${pz.slug}`;
+      const yenStr = (n) => `¥${Math.round(+n || 0).toLocaleString("ja-JP")}`;
+      const bundles = chosen.map(({ p, meta }) => {
+        const photos = (p.photos || []).map(photoUrl);
+        const plan = p.plan_photo ? photoUrl(p.plan_photo) : null;
+        return slim({
+          id: p.id,
+          title: p.title,
+          station: p.station ? `${p.station}${p.walk_min ? ` (${p.walk_min}p)` : ""}` : undefined,
+          monthly_yen: monthlyRent(p),
+          initial_breakdown: meta.ic,
+          photo_urls: photos,
+          plan_url: plan || undefined,
+          photos_count: photos.length,
+          room_code: meta.room_code,
+          deep_link: p.source_url || undefined,
+          need_check: isStale(p) || undefined,
+        });
+      });
+      const allPhotos = [...new Set(bundles.flatMap((b) => [...(b.photo_urls || []), ...(b.plan_url ? [b.plan_url] : [])]))];
+
+      const summaryLines = chosen.map(({ p, meta }, i) => {
+        const m = yenStr(monthlyRent(p));
+        const ic = meta.ic ? yenStr(meta.ic.total_yen) : "—";
+        const st = p.station ? `${p.station}${p.walk_min ? ` ${p.walk_min}分` : ""}` : "";
+        if (L === "en") return `${i + 1}. ${p.title} (${p.layout || ""} · ${p.size_m2 || "?"}㎡ · ${st})\n   Monthly: ${m} · Est. Move-in: ~${ic}`;
+        if (L === "ja") return `${i + 1}. ${p.title}（${p.layout || ""}・${p.size_m2 || "?"}㎡・${st}）\n   月額: ${m} ／ 初期費用目安: 約${ic}`;
+        return `${i + 1}. ${p.title} (${p.layout || ""} · ${p.size_m2 || "?"}㎡ · ${st})\n   Hàng tháng: ${m} · Đầu vào dự kiến: ~${ic}`;
+      });
+      const customerMessage = L === "en"
+        ? `Hi ${client.name}, I found ${chosen.length} option(s) matching your criteria:\n\n${summaryLines.join("\n")}\n\nFull photos, map & move-in breakdown:\n${link}\n\nLet me know which one you like so I can confirm availability and book a viewing!`
+        : L === "ja"
+          ? `${client.name}様、条件に合う物件を${chosen.length}件お送りします。\n\n${summaryLines.join("\n")}\n\n写真・地図・初期費用の詳細はこちら：\n${link}\n\n気になるお部屋がございましたら、最新の空室状況を確認いたします。`
+          : `Chào ${client.name}, mình gửi bạn ${chosen.length} căn hợp điều kiện nhé:\n\n${summaryLines.join("\n")}\n\nXem ảnh, bản đồ & chi phí đầu vào từng khoản tại đây:\n${link}\n\nBạn ưng căn nào nhắn mình để mình gọi xác nhận trống và đặt lịch xem nha!`;
+
+      return slim({
+        created: true,
+        proposal_link: link,
+        proposal_id: pz.id,
+        client_name: client.name,
+        lang: L,
+        count: chosen.length,
+        skipped: skipped.length ? skipped : undefined,
+        all_photos: allPhotos,
+        items: bundles,
+        customer_message: customerMessage,
+        warning: bundles.some((b) => b.need_check) ? "Có căn chưa xác nhận trong 7 ngày (need_check=true) — nhớ gọi 管理会社 trước khi gửi." : undefined,
+      });
+    },
+  },
+  {
+    name: "save_search",
+    title: "Lưu / cập nhật Tìm kiếm đã lưu (hiện chip 💾 trên app.baryuu.com)",
+    description: "Tạo mới hoặc cập nhật bộ lọc có cấu trúc vào bảng saved_searches dùng chung 100% với giao diện app.baryuu.com (chip 💾 Tìm kiếm đã lưu). Hỗ trợ ga/tuyến/nhiều ga, layout chuẩn (1ldk/2ldk...), diện tích, đi bộ, AD, người nước ngoài, 2 người, thú cưng, 1 tầng, trần đầu vào và gắn với client_id.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "UUID tìm kiếm đã lưu cần cập nhật (bỏ trống = tạo mới)" },
+        name: { type: "string", description: "Tên chip hiển thị trên app.baryuu.com (VD: 'Clément · 戸田公園/戸田 ≤9 man')" },
+        client_id: { type: "string", description: "UUID khách trong CRM để liên kết và quét căn mới tự động" },
+        place: { type: "string", description: "Ga / khu vực trung tâm (VD: 'Toda-Koen', 'Ogikubo')" },
+        commute_to: { type: "string", description: "Ga đích đi làm (nếu lọc theo thời gian tàu)" },
+        max_minutes: { type: "integer", description: "Thời gian di chuyển tối đa (phút)" },
+        direct_only: { type: "boolean", description: "Chỉ đi tàu thẳng" },
+        max_transfers: { type: "integer", description: "Số lần chuyển tàu tối đa" },
+        line: { type: "string", description: "Tuyến tàu (VD: 'Chuo', 'Saikyo')" },
+        station_from: { type: "string", description: "Ga bắt đầu trên tuyến" },
+        station_to: { type: "string", description: "Ga kết thúc trên tuyến" },
+        stations: { type: "array", items: { type: "string" }, description: "Danh sách nhiều ga chấp nhận cùng lúc" },
+        km: { type: "number", description: "Bán kính quanh place (km, mặc định 3)" },
+        budget_man: { type: "number", description: "Ngân sách tối đa mỗi tháng gồm phí (man)" },
+        layout: { type: "string", enum: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1ldk_2ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"] },
+        layouts: { type: "array", items: { type: "string" }, description: "Danh sách sơ đồ chấp nhận (VD: ['1LDK','2LDK'])" },
+        size_min: { type: "number", description: "Diện tích tối thiểu (㎡)" },
+        walk_max: { type: "integer", description: "Đi bộ tối đa ra ga (phút)" },
+        ad_min: { type: "number", description: "AD tối thiểu (tháng, VD 1 = 100%, 2 = 200%, 3 = 300%)" },
+        kind: { type: "string", enum: ["any", "rent", "leo"] },
+        src: { type: "string", enum: ["", "itandi", "atbb", "leo"] },
+        zero_initial: { type: "boolean" },
+        foreigner_strict: { type: "boolean" },
+        two_people: { type: "boolean" },
+        people: { type: "integer" },
+        children: { type: "boolean" },
+        pet: { type: "boolean" },
+        pet_type: { type: "string", enum: ["any", "cat", "dog"] },
+        one_floor: { type: "boolean", description: "Chỉ nhà 1 tầng (loại maisonette/loft)" },
+        parking: { type: "boolean" },
+        washlet: { type: "boolean" },
+        bath_toilet_separate: { type: "boolean" },
+        built_year_min: { type: "integer" },
+        floor_min: { type: "integer" },
+        max_initial_man: { type: "number", description: "Trần tổng đầu vào (man)" },
+        move_in: { type: "string", description: "Ngày vào ở YYYY-MM-DD" },
+      },
+    },
+    handler: async (key, args = {}) => {
+      const { id, name, client_id, ...cond } = args;
+      const hasCond = Object.values(cond).some((v) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length));
+      if (!id && !name) throw Object.assign(new Error("Cần name khi tạo Tìm kiếm đã lưu mới."), { status: 400 });
+      const crit = hasCond ? await buildSavedSearchCrit(cond) : undefined;
+      if (id) {
+        const patch = clean({
+          name: name ? String(name).trim() : undefined,
+          client_id: client_id !== undefined ? (client_id || null) : undefined,
+          crit,
+        });
+        const updated = await upd(key, "saved_searches", id, patch);
+        return slim({
+          saved: true,
+          action: "updated",
+          id: updated?.id || id,
+          name: updated?.name || name,
+          client_id: updated?.client_id || null,
+          crit: updated?.crit || crit,
+          note: "Đã cập nhật chip 💾 Tìm kiếm đã lưu — bấm F5 trên app.baryuu.com sẽ hiện ngay.",
+        });
+      }
+      const row = {
+        name: String(name).trim(),
+        client_id: client_id || null,
+        crit: crit || { near: null, b: null, poly: null, f: { price: "", lay: "", size: "", walk: "", src: "", kind: "", feats: [] }, mcp: {} },
+        last_seen_at: new Date().toISOString(),
+      };
+      const [created] = await ins(key, "saved_searches", row);
+      return slim({
+        saved: true,
+        action: "created",
+        id: created.id,
+        name: created.name,
+        client_id: created.client_id || null,
+        crit: created.crit,
+        note: "Đã tạo chip 💾 Tìm kiếm đã lưu dùng chung với giao diện app.baryuu.com.",
+      });
+    },
+  },
+  {
+    name: "list_saved_searches",
+    title: "Danh sách Tìm kiếm đã lưu (chip 💾 trên app.baryuu.com)",
+    description: "Xem toàn bộ Tìm kiếm đã lưu trong bảng saved_searches (có thể lọc theo client_id), gồm điều kiện có cấu trúc (ga, ngân sách, layout, diện tích, thú cưng, AD...).",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        client_id: { type: "string", description: "Lọc theo UUID khách cụ thể (tuỳ chọn)" },
+        limit: { type: "integer", description: "Mặc định 50" },
+      },
+    },
+    handler: async (key, { client_id, limit = 50 } = {}) => {
+      const filters = client_id ? [{ col: "client_id", op: "eq", value: client_id }] : [];
+      const rows = await sel(key, "saved_searches", {
+        filters,
+        order: { col: "created_at", asc: false },
+        limit: Math.min(200, Math.max(1, Number(limit) || 50)),
+      });
+      return slim({
+        count: rows.length,
+        saved_searches: rows.map((s) => {
+          const warnings = savedSearchWarnings(s.crit, s.name);
+          return slim({
+            id: s.id,
+            name: s.name,
+            client_id: s.client_id || undefined,
+            near: s.crit?.near || undefined,
+            filters: s.crit?.f || undefined,
+            mcp: s.crit?.mcp || undefined,
+            warnings: warnings.length ? warnings : undefined,
+            last_seen_at: s.last_seen_at,
+            created_at: s.created_at,
+          });
+        }),
+      });
+    },
+  },
+  {
+    name: "delete_saved_search",
+    title: "Xoá 1 Tìm kiếm đã lưu",
+    description: "Xoá một chip 💾 Tìm kiếm đã lưu khỏi bảng saved_searches theo id.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["id"],
+      properties: {
+        id: { type: "string", description: "UUID tìm kiếm đã lưu cần xoá" },
+      },
+    },
+    handler: async (key, { id }) => {
+      const n = await del(key, "saved_searches", id);
+      return { deleted: n > 0, count: n, id };
+    },
+  },
+  {
+    name: "check_new_matches",
+    title: "Theo dõi khách: tìm căn mới khớp kibo / Tìm kiếm đã lưu (không trùng căn đã gửi)",
+    description: "Quét các căn mới cập nhật trong N ngày gần đây khớp điều kiện có cấu trúc từ Tìm kiếm đã lưu (saved_searches) và hồ sơ khách đang active, tự loại căn đã gửi trước đó hoặc nghi 申込.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        client_id: { type: "string", description: "UUID 1 khách cụ thể (bỏ trống = kiểm tra tất cả khách đang active + tìm kiếm đã lưu)" },
+        saved_search_id: { type: "string", description: "UUID 1 tìm kiếm đã lưu cụ thể (tuỳ chọn)" },
+        days: { type: "integer", description: "Số ngày gần đây coi là căn mới (mặc định 3)" },
+        limit_per_client: { type: "integer", description: "Số căn tối đa mỗi khách / mỗi tìm kiếm (mặc định 5)" },
+      },
+    },
+    handler: async (key, { client_id, saved_search_id, days = 3, limit_per_client = 5 } = {}) => {
+      const since = new Date(Date.now() - Math.max(1, Math.min(14, Number(days) || 3)) * 864e5).toISOString();
+      const lim = Math.min(15, Math.max(1, Number(limit_per_client) || 5));
+      const [clients, recentProps, proposals, savedSearches] = await Promise.all([
+        client_id
+          ? one(key, "clients", client_id).then((c) => [c])
+          : sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 150 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
+        sel(key, "properties", {
+          select: SAFE_HOME_COLS,
+          filters: [{ col: "available", op: "eq", value: true }, { col: "updated_at", op: "gte", value: since }],
+          order: { col: "updated_at", asc: false },
+          limit: 500,
+        }),
+        sel(key, "proposals", { limit: 300 }),
+        sel(key, "saved_searches", {
+          filters: saved_search_id ? [{ col: "id", op: "eq", value: saved_search_id }] : (client_id ? [{ col: "client_id", op: "eq", value: client_id }] : []),
+          order: { col: "created_at", asc: false },
+          limit: 100,
+        }).catch(() => []),
+      ]);
+
+      const sentByClient = new Map();
+      for (const pz of proposals) {
+        if (!pz.client_id) continue;
+        if (!sentByClient.has(pz.client_id)) sentByClient.set(pz.client_id, new Set());
+        for (const it of (pz.items || [])) if (it?.property_id) sentByClient.get(pz.client_id).add(it.property_id);
+      }
+      const ssByClient = new Map();
+      const standaloneSearches = [];
+      const activeClientIds = new Set(clients.map((c) => c.id));
+      for (const s of savedSearches) {
+        if (s.client_id && activeClientIds.has(s.client_id)) {
+          if (!ssByClient.has(s.client_id)) ssByClient.set(s.client_id, []);
+          ssByClient.get(s.client_id).push(s);
+        } else if (!client_id || s.id === saved_search_id) {
+          standaloneSearches.push(s);
+        }
+      }
+
+      const cleanProps = recentProps
+        .map((p) => ({ p, meta: extractPropMeta(p) }))
+        .filter(({ p, meta }) => p.kind !== "buy" && !meta.moshikomi && meta.foreigner !== "ng");
+
+      const toHit = ({ p, meta }) => slim({
+        id: p.id,
+        title: cleanTitle(p),
+        station: cleanStationLabel(p),
+        layout: p.layout,
+        m2: p.size_m2,
+        monthly_man: +(monthlyRent(p) / 10000).toFixed(1),
+        initial_man: meta.ic?.total_man,
+        ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
+        foreigner: meta.foreigner,
+        photos_count: (p.photos || []).length,
+        deep_link: p.source_url || undefined,
+      });
+
+      const normTxt = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[\s\-_.,、・]/g, "");
+      const parseBudget = (b) => {
+        if (!b) return null;
+        const m = String(b).replace(",", ".").match(/(\d+(?:\.\d+)?)/);
+        if (!m) return null;
+        const v = +m[1];
+        return /man|万|m/i.test(String(b)) || v < 1000 ? v * 10000 : v;
+      };
+
+      const matchesByClient = [];
+      if (!saved_search_id) {
+        for (const c of clients) {
+          if (c.need === "buy" || c.need === "stay") continue;
+          const sentSet = sentByClient.get(c.id) || new Set();
+          const clientSearches = ssByClient.get(c.id) || [];
+          const hits = [];
+
+          if (clientSearches.length) {
+            for (const { p, meta } of cleanProps) {
+              if (sentSet.has(p.id)) continue;
+              if (clientSearches.some((s) => matchPropWithSavedCrit(p, meta, s.crit))) {
+                hits.push(toHit({ p, meta }));
+                if (hits.length >= lim) break;
+              }
+            }
+          } else {
+            const budget = parseBudget(c.budget);
+            const notes = `${c.area || ""} ${c.notes || ""}`;
+            const needPet = /(mèo|cat|chó|dog|pet|猫|犬|ペット)/i.test(notes) && !/không.*(?:mèo|chó|pet)/i.test(notes);
+            const sizeM = notes.match(/(?:≥|>=|từ|trên)\s*(\d{2,3})\s*(?:㎡|m2|m²)/i);
+            const minSize = sizeM ? +sizeM[1] : 0;
+            const areaTerms = String(c.area || "")
+              .split(/[,/、;]+/)
+              .map((t) => normTxt(t.replace(/ga|station|駅|khu|vực|quanh|near/gi, "")))
+              .filter((t) => t.length >= 2)
+              .flatMap((t) => [t, ...(STATIONS[t] ? [STATIONS[t]] : []), ...placeAlias(t)]);
+
+            for (const { p, meta } of cleanProps) {
+              if (sentSet.has(p.id)) continue;
+              if (c.need === "leo" && !isLeoHome(p)) continue;
+              const m = monthlyRent(p);
+              if (budget && (!m || m > budget)) continue;
+              if (minSize && (+p.size_m2 || 0) < minSize) continue;
+              if (needPet && meta.pet !== "ok") continue;
+              if ((+c.people || 0) >= 2 && meta.two_people === "ng") continue;
+              if (areaTerms.length) {
+                const hay = normTxt(`${p.station || ""} ${p.address || ""} ${p.title || ""}`);
+                if (!areaTerms.some((t) => t && hay.includes(normTxt(t)))) continue;
+              }
+              hits.push(toHit({ p, meta }));
+              if (hits.length >= lim) break;
+            }
+          }
+
+          if (hits.length) {
+            matchesByClient.push(slim({
+              client_id: c.id,
+              client_name: c.name,
+              matched_by: clientSearches.length ? "saved_search" : "crm_text",
+              saved_searches: clientSearches.length ? clientSearches.map((s) => s.name) : undefined,
+              area: c.area,
+              budget: c.budget,
+              already_sent_count: sentSet.size,
+              new_matches: hits,
+            }));
+          }
+        }
+      }
+
+      const matchesBySavedSearch = [];
+      for (const s of standaloneSearches) {
+        const sentSet = s.client_id ? (sentByClient.get(s.client_id) || new Set()) : new Set();
+        const hits = [];
+        for (const { p, meta } of cleanProps) {
+          if (sentSet.has(p.id)) continue;
+          if (matchPropWithSavedCrit(p, meta, s.crit)) {
+            hits.push(toHit({ p, meta }));
+            if (hits.length >= lim) break;
+          }
+        }
+        if (hits.length) {
+          matchesBySavedSearch.push(slim({
+            saved_search_id: s.id,
+            name: s.name,
+            client_id: s.client_id || undefined,
+            new_matches: hits,
+          }));
+        }
+      }
+
+      return slim({
+        since_days: days,
+        recent_pool: cleanProps.length,
+        saved_searches_checked: savedSearches.length,
+        clients_with_new_matches: matchesByClient.length,
+        matches_by_client: matchesByClient,
+        matches_by_saved_search: matchesBySavedSearch.length ? matchesBySavedSearch : undefined,
+      });
+    },
+  },
+  {
+    name: "property_message",
+    title: "Soạn tin nhắn theo căn",
+    description: "Sinh tin nhắn mẫu cho 1 căn: zalo (gửi khách), ja (hỏi 管理会社 tiếng Nhật), fb (bài đăng Facebook).",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      required: ["property_id", "type"],
+      properties: {
+        property_id: { type: "string" },
+        type: { type: "string", enum: ["zalo", "ja", "fb"] },
+        client_name: { type: "string" },
+        lang: { type: "string", enum: ["vi", "ja", "en"] },
+      },
+    },
+    handler: async (key, { property_id, type, client_name, lang = "vi" }) => {
+      const p = await one(key, "properties", property_id);
+      return { property_id: p.id, title: p.title, text: contentFor(p, type, client_name || "bạn", lang) };
+    },
+  },
+  {
+    name: "list_fb_leads",
+    title: "Người tìm nhà trên Facebook",
+    description: "Xem danh sách người đang tìm nhà trên Facebook (tab Tìm khách). status: new (mặc định), messaged, replied, unfit, converted, all.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        status: { type: "string", enum: ["new", "messaged", "replied", "unfit", "converted", "all"] },
+        kind: { type: "string", enum: LEAD_KINDS.map(([k]) => k) },
+        days: { type: "integer", description: "Chỉ lấy trong N ngày gần đây" },
+        limit: { type: "integer", description: "Mặc định 20" },
+      },
+    },
+    handler: async (key, { status = "new", kind, days, limit = 20 } = {}) => {
+      const filters = [];
+      if (status !== "all") filters.push({ col: "status", op: "eq", value: status });
+      if (kind) filters.push({ col: "kind", op: "eq", value: kind });
+      if (days) filters.push({ col: "found_at", op: "gte", value: new Date(Date.now() - Number(days) * 864e5).toISOString() });
+      const rows = await sel(key, "fb_leads", { filters, order: { col: "found_at", asc: false }, limit: Math.min(100, Math.max(1, Number(limit) || 20)) });
+      return slim({
+        count: rows.length,
+        rows: rows.map((l) => ({
+          id: l.id, name: l.name, kind: LEAD_KIND[l.kind], status: LEAD_STATUS[l.status], via: LEAD_VIA[l.via],
+          group: l.group_name, area: l.area, budget: l.budget, people: l.people, move_in: l.move_in,
+          posted_at: l.posted_at, found_at: l.found_at, profile_url: l.profile_url, post_url: l.comment_url || l.post_url,
+          messenger: messengerUrl(l.profile_url), opener: l.opener, comment: commentFor(l),
+          content: String(l.content || "").length > 300 ? `${String(l.content).slice(0, 300)}…` : l.content,
+        })),
+      });
+    },
+  },
+  {
+    name: "update_fb_lead",
+    title: "Cập nhật trạng thái người tìm nhà FB",
+    description: "Đổi trạng thái (new/messaged/replied/unfit/converted), loại nhu cầu, ghi chú hoặc tin mở đầu cho fb_lead.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["id"],
+      properties: {
+        id: { type: "string" },
+        status: { type: "string", enum: ["new", "messaged", "replied", "unfit", "converted"] },
+        kind: { type: "string", enum: LEAD_KINDS.map(([k]) => k) },
+        notes: { type: "string" },
+        opener: { type: "string" },
+      },
+    },
+    handler: async (key, { id, ...fields }) => {
+      const v = clean(fields);
+      if (v.status) v.status_at = new Date().toISOString();
+      const r = await upd(key, "fb_leads", id, v);
+      return slim({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id });
+    },
+  },
+];
