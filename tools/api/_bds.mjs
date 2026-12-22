@@ -310,12 +310,17 @@ export function cleanStationName(p) {
   return near ? `${near}駅` : "";
 }
 
+function extractBusInfo(p) {
+  const raw = `${p?.station || ""} ${p?.title || ""}`.normalize("NFKC");
+  const m = raw.match(/バス\s*(\d+)\s*分(?:\s*(?:停歩|徒歩|歩)\s*(\d+)\s*分)?/);
+  if (!m) return undefined;
+  return m[2] ? `バス${m[1]}分・停歩${m[2]}分` : `バス${m[1]}分`;
+}
+
 function cleanStationLabel(p) {
   const name = cleanStationName(p);
   if (!name) return undefined;
-  const raw = String(p?.station || "").trim();
-  const busM = raw.match(/バス\s*(\d+)\s*分/);
-  if (busM) return `${name} (bus ${busM[1]}分)`;
+  if (extractBusInfo(p)) return name;
   return `${name}${p?.walk_min ? ` 徒歩${p.walk_min}分` : ""}`;
 }
 
@@ -356,7 +361,7 @@ function normBuildingTitle(p) {
   return t
     .replace(/\s*[（(][^）)]*[）)]\s*$/g, "")
     .replace(/[\s\-_]*[A-Za-z]?\d{1,4}(?:号室?|階)?$/i, "")
-    .replace(/パート|part/gi, "")
+    .replace(/パ[ー－-]ト|part|棟|号館/gi, "")
     .replace(/Ⅰ/g, "1").replace(/Ⅱ/g, "2").replace(/Ⅲ/g, "3").replace(/Ⅳ/g, "4").replace(/Ⅴ/g, "5")
     .replace(/(?:iii|ii|iv)(?=$|[\s\-_0-9])/gi, (m) => ({ ii: "2", iii: "3", iv: "4" }[m.toLowerCase()]))
     .replace(/[\s\-_・.]/g, "")
@@ -379,6 +384,7 @@ function roomDedupKeys(p) {
   const addr = normAddressBase(p?.address);
   if (addr.length >= 6 && /\d/.test(addr) && roomNo && rent > 0) {
     keys.push(`addr:${addr}|${roomNo}|${Math.round((+p.size_m2 || 0) * 2)}|${rent}`);
+    keys.push(`addrfuzzy:${addr}|${roomNo}|${Math.round(+p.size_m2 || 0)}|${Math.round(rent / 1000)}`);
   }
   return keys;
 }
@@ -518,6 +524,7 @@ function matchOneLayout(s, lay) {
   if (k === "1k") return /^1[RK]$|^1SK$/.test(s) || /ワンルーム/.test(s);
   if (k === "1dk_only") return /^1S?DK(?:\+S)?$/.test(s);
   if (k === "1ldk") return /^1S?LDK(?:\+S)?$/.test(s);
+  if (k === "1ldk_2ldk") return /^(?:1|2)S?LDK(?:\+S)?$/.test(s);
   if (k === "1dk" || k === "1dk_1ldk") return /^1(?:S?L?DK|LDK|SK)(?:\+S)?$/.test(s);
   if (k === "2k") return /^2S?K$/.test(s);
   if (k === "2dk") return /^2S?DK(?:\+S)?$/.test(s);
@@ -746,11 +753,49 @@ const propSummary = (p) => {
 
 function toUiLayoutBucket(lay) {
   if (!lay) return "";
+  if (Array.isArray(lay)) {
+    const low = lay.map((x) => String(x).toLowerCase());
+    if (low.every((x) => x.startsWith("1r") || x.startsWith("1k"))) return "1k";
+    if (low.every((x) => x.startsWith("1"))) return "1dk";
+    if (low.every((x) => /^[23]/.test(x))) return "2";
+    return "";
+  }
   const k = String(lay).normalize("NFKC").trim().toLowerCase();
   if (["1r", "1k", "1k_only"].includes(k)) return "1k";
   if (["1dk", "1dk_only", "1ldk", "1dk_1ldk"].includes(k)) return "1dk";
   if (["2", "2k", "2dk", "2ldk", "3k", "3dk", "3ldk"].includes(k)) return "2";
   return "";
+}
+
+function savedSearchWarnings(crit = {}, name = "") {
+  const warnings = [];
+  const near = crit?.near;
+  const label = `${name || ""} ${near?.label || ""} ${crit?.mcp?.place || ""}`;
+  const outLatLon = near?.lat != null && near?.lon != null
+    && (+near.lat < 34.8 || +near.lat > 36.6 || +near.lon < 138.8 || +near.lon > 140.95);
+  const outName = /(?:kyoto|osaka|hokkaido|sapporo|fukuoka|nagoya|sendai|hiroshima|kobe|京都|大阪|北海道|札幌|福岡|名古屋|仙台|広島|神戸)/i.test(label);
+  if (outLatLon || outName) {
+    warnings.push({
+      code: "out_of_kanto",
+      label: "⚠ Ngoài vùng Kanto",
+      detail: "Baryuu chỉ tự thu thập khu Kanto (Tokyo/Saitama/Chiba/Kanagawa) — số 0 có thể do ngoài vùng thu thập.",
+    });
+  }
+  const budgetMan = crit?.mcp?.budget_man != null ? Number(crit.mcp.budget_man) : (crit?.f?.price ? Number(crit.f.price) : null);
+  if (budgetMan != null && budgetMan > 25) {
+    warnings.push({
+      code: "above_max_price_25",
+      label: "⚠ Vượt trần thu thập >25 man",
+      detail: "Hệ thống chỉ tự thu thập căn ≤ 25 man/tháng — các căn cao hơn sẽ không có trong kho.",
+    });
+  } else if (budgetMan != null && budgetMan > 13) {
+    warnings.push({
+      code: "partial_price_over_13",
+      label: "⚠ >13 man (thu thập 1 phần)",
+      detail: "Kho tự quét phủ dày nhất ở mức ≤ 13 man (mở rộng tối đa 25 man trên ITANDI) — căn >13 man có thể chỉ thấy một phần thị trường.",
+    });
+  }
+  return warnings;
 }
 
 async function buildSavedSearchCrit(args = {}) {
@@ -808,9 +853,12 @@ async function buildSavedSearchCrit(args = {}) {
   }
 
   const kind = args.kind === "leo" ? "leo" : args.kind === "rent" ? "rent" : "";
+  const layoutsArr = Array.isArray(args.layouts) && args.layouts.length
+    ? args.layouts.map((x) => String(x).normalize("NFKC").trim().toUpperCase()).filter(Boolean)
+    : undefined;
   const f = {
     price: args.budget_man != null && args.budget_man !== "" ? String(args.budget_man) : "",
-    lay: toUiLayoutBucket(args.layout),
+    lay: toUiLayoutBucket(layoutsArr || args.layout),
     size: args.size_min != null && args.size_min !== "" ? String(args.size_min) : "",
     walk: args.walk_max != null && args.walk_max !== "" ? String(args.walk_max) : "",
     src: ["itandi", "atbb", "leo"].includes(String(args.src || "")) ? String(args.src) : "",
@@ -831,6 +879,7 @@ async function buildSavedSearchCrit(args = {}) {
     km: args.km != null && args.km !== "" ? Number(args.km) : undefined,
     budget_man: args.budget_man != null && args.budget_man !== "" ? Number(args.budget_man) : undefined,
     layout: args.layout || undefined,
+    layouts: layoutsArr,
     size_min: args.size_min != null && args.size_min !== "" ? Number(args.size_min) : undefined,
     walk_max: args.walk_max != null && args.walk_max !== "" ? Number(args.walk_max) : undefined,
     ad_min: adMin != null ? adMin : undefined,
@@ -864,7 +913,7 @@ function matchPropWithSavedCrit(p, meta, crit = {}) {
   const budgetMan = mcp.budget_man != null ? Number(mcp.budget_man) : (f.price ? Number(f.price) : null);
   if (budgetMan && (!m || m > budgetMan * 10000)) return false;
 
-  const lay = mcp.layout || f.lay;
+  const lay = (Array.isArray(mcp.layouts) && mcp.layouts.length) ? mcp.layouts : (mcp.layout || f.lay);
   if (lay && !layoutMatches(p, lay)) return false;
 
   const sizeMin = mcp.size_min != null ? Number(mcp.size_min) : (f.size ? Number(f.size) : 0);
@@ -993,7 +1042,8 @@ export const TOOLS = [
         stations: { type: "array", items: { type: "string" }, description: "Danh sách nhiều ga khách chấp nhận cùng lúc (VD: ['Koenji','Asagaya','Ogikubo'])" },
         station_radius_km: { type: "number", description: "Bán kính quanh mỗi ga khi tìm theo tuyến/stations[] (mặc định 1.5 km)" },
         budget_man: { type: "number", description: "Ngân sách tối đa mỗi tháng gồm phí (đơn vị man, VD 8.5). Mặc định 25." },
-        layout: { type: "string", enum: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"], description: "1ldk = chỉ 1LDK/1SLDK; 1dk_only = chỉ 1DK; 1dk = 1DK/1LDK; 1r = chỉ 1R; 1k = 1R/1K; 2k/2dk/2ldk/3dk/3ldk = đúng loại đó; 2 = mọi căn ≥2 phòng" },
+        layout: { type: "string", enum: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1ldk_2ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"], description: "1ldk = chỉ 1LDK/1SLDK; 1ldk_2ldk = chỉ 1LDK/2LDK (không lấy 1DK); 1dk_only = chỉ 1DK; 1dk = 1DK/1LDK; 2k/2dk/2ldk/3dk/3ldk; 2 = ≥2 phòng" },
+        layouts: { type: "array", items: { type: "string" }, description: "Danh sách sơ đồ chấp nhận (VD: ['1LDK','2LDK']), ưu tiên hơn layout đơn" },
         people: { type: "integer", description: "Số người ở" },
         km: { type: "number", description: "Bán kính tìm quanh place (km). Nếu truyền rõ số km sẽ khóa đúng bán kính đó (không tự nới ngầm)." },
         auto_expand_km: { type: "boolean", description: "Chỉ dùng khi không truyền km (mặc định true: tự nới 3→6 km nếu ít căn và báo rõ)." },
@@ -1091,7 +1141,7 @@ export const TOOLS = [
 
       const budget = Math.min(25, Number(args.budget_man) || origin?.budgetMan || 25) * 10000;
       const ppl = Number(args.people) || origin?.people || null;
-      const lay = args.layout || (ppl >= 3 ? "2" : null);
+      const lay = (Array.isArray(args.layouts) && args.layouts.length) ? args.layouts : (args.layout || (ppl >= 3 ? "2" : null));
       const adMin = args.ad_min ?? 0.5;
       const kind = args.kind || "any";
       const explicitKm = args.km != null && args.km !== "";
@@ -1516,7 +1566,8 @@ export const TOOLS = [
         floor: p.floor || undefined,
         address: p.address,
         station: cleanStationLabel(p),
-        nearest_station: p._commute?.nearest_station || p._matchedStation?.name || undefined,
+        bus_info: extractBusInfo(p),
+        nearest_station: p._commute?.nearest_station || p._matchedStation?.name || cleanStationName(p).replace(/駅$/, "") || undefined,
         commute_line: p._commute?.line || lineInfo?.line || undefined,
         transfers: p._commute?.transfers,
         commute_min: p._commute?.total_min,
@@ -1540,6 +1591,8 @@ export const TOOLS = [
         campaign: leoCampaign(p).text || undefined,
         can_post: !!p.ad_allowed,
         confirmed_at: p.confirmed_at || undefined,
+        updated_at: p.updated_at || undefined,
+        is_stale: isStale(p),
         stale: isStale(p) || undefined,
         need_check: isStale(p) || undefined,
         stale_warning: isStale(p) ? "⚠ STALE (>7 ngày chưa xác nhận lại — gọi 管理会社 trước khi gửi khách)" : undefined,
@@ -1631,8 +1684,8 @@ export const TOOLS = [
           }
         }
         const meta = extractPropMeta(p, activeDealPropIds);
-        const stLabel = p.station ? `${p.station}駅` : "";
-        const jaScript = `お世話になっております。株式会社STハウジングのグエンと申します。${meta.room_code ? `物件番号「${meta.room_code}」の` : ""}「${p.title || ""}${stLabel ? `（${stLabel}）` : ""}」について、①現在まだ募集中（申込なし）か、②外国籍の方の入居可否、③入居条件（人数・初期費用）を確認させていただけますでしょうか。`;
+        const stLabel = cleanStationName(p);
+        const jaScript = `お世話になっております。株式会社ATSTのグエンと申します。${meta.room_code ? `物件番号「${meta.room_code}」の` : ""}「${cleanTitle(p) || ""}${stLabel ? `（${stLabel}）` : ""}」について、①現在まだ募集中（申込なし）か、②外国籍の方の入居可否、③入居条件（人数・初期費用）を確認させていただけますでしょうか。`;
 
         results.push(slim({
           id: p.id,
@@ -1676,9 +1729,10 @@ export const TOOLS = [
       properties: {
         property_id: { type: "string", description: "UUID 1 căn" },
         property_ids: { type: "array", items: { type: "string" }, description: "Danh sách tối đa 10 UUID căn đã chốt" },
+        wait_sec: { type: "integer", description: "Số giây chờ tiện ích Cốc Cốc trả ảnh ngay (0–20, mặc định 0)" },
       },
     },
-    handler: async (key, { property_id, property_ids } = {}) => {
+    handler: async (key, { property_id, property_ids, wait_sec = 0 } = {}) => {
       const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
       const props = await sel(key, "properties", {
@@ -1691,13 +1745,13 @@ export const TOOLS = [
       const needExt = [];
       await Promise.all(props.map(async (p) => {
         if ((p.photos || []).length) {
-          alreadyHave.push(slim({ id: p.id, title: cleanTitle(p), photos_count: p.photos.length, photo_urls: p.photos.slice(0, 8).map(photoUrl) }));
+          alreadyHave.push(slim({ id: p.id, title: cleanTitle(p), photos_count: p.photos.length, photo_urls: p.photos.slice(0, 12).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined }));
           return;
         }
         const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
         if (live.checked && !live.gone && live.photos?.length) {
           await upd(key, "properties", p.id, { photos: live.photos }).catch(() => {});
-          fetchedPublic.push(slim({ id: p.id, title: cleanTitle(p), photos_count: live.photos.length, photo_urls: live.photos.map(photoUrl) }));
+          fetchedPublic.push(slim({ id: p.id, title: cleanTitle(p), photos_count: live.photos.length, photo_urls: live.photos.map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined }));
           return;
         }
         needExt.push(p);
@@ -1737,12 +1791,35 @@ export const TOOLS = [
         }
         if (!job && !queueError) queueError = "Insert ext_jobs không trả về bản ghi.";
       }
-      const status = !needExt.length ? "done" : (job ? "queued" : "queue_failed");
+      const waitMax = Math.min(20, Math.max(0, Number(wait_sec) || 0));
+      let fetchedExt = [];
+      if (job && waitMax > 0) {
+        const deadline = Date.now() + waitMax * 1000;
+        while (Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 2000));
+          const [jRow] = await sel(key, "ext_jobs", { select: "id,status,result", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 }).catch(() => []);
+          if (jRow && jRow.status !== "queued" && jRow.status !== "running") {
+            const refreshed = await sel(key, "properties", {
+              select: "id,title,station,walk_min,photos,plan_photo",
+              filters: [{ col: "id", op: "in", value: needExt.map((p) => p.id) }],
+              limit: 10,
+            }).catch(() => []);
+            fetchedExt = refreshed.filter((p) => (p.photos || []).length).map((p) => slim({
+              id: p.id, title: cleanTitle(p), photos_count: p.photos.length,
+              photo_urls: p.photos.slice(0, 12).map(photoUrl),
+              plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined,
+            }));
+            break;
+          }
+        }
+      }
+      const status = !needExt.length || fetchedExt.length === needExt.length ? "done" : (job ? "queued" : "queue_failed");
       const needExtBrief = needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url }));
       return slim({
         requested: ids.length,
         already_have: alreadyHave,
         fetched_public: fetchedPublic,
+        fetched_extension: fetchedExt.length ? fetchedExt : undefined,
         queued_for_extension: status === "queued" ? needExtBrief : undefined,
         failed_to_queue: status === "queue_failed" ? needExtBrief : undefined,
         job_id: job?.id,
@@ -2211,7 +2288,8 @@ export const TOOLS = [
         stations: { type: "array", items: { type: "string" }, description: "Danh sách nhiều ga chấp nhận cùng lúc" },
         km: { type: "number", description: "Bán kính quanh place (km, mặc định 3)" },
         budget_man: { type: "number", description: "Ngân sách tối đa mỗi tháng gồm phí (man)" },
-        layout: { type: "string", enum: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"] },
+        layout: { type: "string", enum: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1ldk_2ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"] },
+        layouts: { type: "array", items: { type: "string" }, description: "Danh sách sơ đồ chấp nhận (VD: ['1LDK','2LDK'])" },
         size_min: { type: "number", description: "Diện tích tối thiểu (㎡)" },
         walk_max: { type: "integer", description: "Đi bộ tối đa ra ga (phút)" },
         ad_min: { type: "number", description: "AD tối thiểu (tháng, VD 1 = 100%, 2 = 200%, 3 = 300%)" },
@@ -2295,16 +2373,20 @@ export const TOOLS = [
       });
       return slim({
         count: rows.length,
-        saved_searches: rows.map((s) => slim({
-          id: s.id,
-          name: s.name,
-          client_id: s.client_id || undefined,
-          near: s.crit?.near || undefined,
-          filters: s.crit?.f || undefined,
-          mcp: s.crit?.mcp || undefined,
-          last_seen_at: s.last_seen_at,
-          created_at: s.created_at,
-        })),
+        saved_searches: rows.map((s) => {
+          const warnings = savedSearchWarnings(s.crit, s.name);
+          return slim({
+            id: s.id,
+            name: s.name,
+            client_id: s.client_id || undefined,
+            near: s.crit?.near || undefined,
+            filters: s.crit?.f || undefined,
+            mcp: s.crit?.mcp || undefined,
+            warnings: warnings.length ? warnings : undefined,
+            last_seen_at: s.last_seen_at,
+            created_at: s.created_at,
+          });
+        }),
       });
     },
   },

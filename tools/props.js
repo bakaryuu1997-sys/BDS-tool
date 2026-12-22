@@ -231,6 +231,7 @@ const critNow = () => ({ near: nearOn() ? { lat: NEAR.lat, lon: NEAR.lon, km: NE
   f: { price: PF2.price, lay: PF2.lay, size: PF2.size, walk: PF2.walk, src: PF2.src, feats: [...PF2.feats], kind: propKind } });
 function matchMcpLayout(p, lay) {
   if (!lay) return true;
+  if (Array.isArray(lay)) return lay.length ? lay.some((one) => matchMcpLayout(p, one)) : true;
   const s = String(p.layout || "").normalize("NFKC").replace(/\s+/g, "").toUpperCase();
   const k = String(lay).normalize("NFKC").trim().toLowerCase();
   if (k === "1r") return /^1R$|ワンルーム/.test(s);
@@ -238,6 +239,7 @@ function matchMcpLayout(p, lay) {
   if (k === "1k") return /^1[RK]$|ワンルーム/.test(s);
   if (k === "1dk_only") return /^1S?DK$/.test(s);
   if (k === "1ldk") return /^1S?LDK(?:\+S)?$/.test(s);
+  if (k === "1ldk_2ldk") return /^(?:1|2)S?LDK(?:\+S)?$/.test(s);
   if (k === "1dk" || k === "1dk_1ldk") return /^1(S?L?DK|LDK|SK)(?:\+S)?$/.test(s);
   if (k === "2k") return /^2S?K$/.test(s);
   if (k === "2dk") return /^2S?DK(?:\+S)?$/.test(s);
@@ -248,12 +250,25 @@ function matchMcpLayout(p, lay) {
   if (k === "2") return (parseInt(s, 10) || 1) >= 2;
   return s === k.toUpperCase();
 }
+function savedSearchWarnings(crit = {}, name = "") {
+  const out = [];
+  const near = crit?.near;
+  const label = `${name || ""} ${near?.label || ""} ${crit?.mcp?.place || ""}`;
+  const outGeo = near?.lat != null && near?.lon != null && (+near.lat < 34.8 || +near.lat > 36.6 || +near.lon < 138.8 || +near.lon > 140.95);
+  const outTxt = /(?:kyoto|osaka|hokkaido|sapporo|fukuoka|nagoya|sendai|hiroshima|kobe|京都|大阪|北海道|札幌|福岡|名古屋|仙台|広島|神戸)/i.test(label);
+  if (outGeo || outTxt) out.push({ cls: "out", text: "⚠ Ngoài Kanto", tip: "Baryuu chỉ tự thu thập khu Kanto (Tokyo/Saitama/Chiba/Kanagawa) — số 0 có thể do ngoài vùng thu thập." });
+  const bMan = crit?.mcp?.budget_man != null ? +crit.mcp.budget_man : (crit?.f?.price ? +crit.f.price : 0);
+  if (bMan > 25) out.push({ cls: "cap", text: "⚠ >25 man", tip: "Vượt trần thu thập 25 man/tháng — kho không có căn trên 25 man." });
+  else if (bMan > 13) out.push({ cls: "cap", text: "⚠ >13 man", tip: "Kho tự quét phủ dày nhất ≤ 13 man (tối đa 25 man trên ITANDI) — ngân sách >13 man chỉ thấy một phần." });
+  return out;
+}
 function matchCrit(p, c) {
   if (!p.available || p.kind === "buy") return false;
   const f = c.f || {}, m = c.mcp || {};
   const budgetMan = m.budget_man != null ? +m.budget_man : (f.price ? +f.price : 0);
   if (budgetMan && monthlyOf(p) > budgetMan * 10000) return false;
-  if (m.layout) { if (!matchMcpLayout(p, m.layout)) return false; }
+  const exactLay = (Array.isArray(m.layouts) && m.layouts.length) ? m.layouts : m.layout;
+  if (exactLay) { if (!matchMcpLayout(p, exactLay)) return false; }
   else if (f.lay && layOf(p) !== f.lay) return false;
   const minSize = m.size_min != null ? +m.size_min : (f.size ? +f.size : 0);
   if (minSize && (+p.size_m2 || 0) < minSize) return false;
@@ -374,9 +389,12 @@ function renderSavedSearches() {
     const freshN = (!loadAll && dbStat && !isActive) ? Math.max(dbStat.fresh, localFresh) : localFresh;
     const exclCnt = Array.isArray(s.crit?.excluded_ids) ? s.crit.excluded_ids.length : 0;
     const sentCnt = (Array.isArray(s.crit?.sent_ids) ? s.crit.sent_ids.length : 0) + (s.client_id && proposalSentByClient.has(s.client_id) ? proposalSentByClient.get(s.client_id).size : 0);
-    const cls = ["ss-chip", isActive ? "is-active" : "", freshN && !isActive ? "has-new" : ""].filter(Boolean).join(" ");
+    const warns = savedSearchWarnings(s.crit, s.name);
+    const warnHtml = warns.map((w) => `<span class="ss-warn ss-warn-${w.cls}" title="${esc(w.tip)}">${esc(w.text)}</span>`).join("");
+    const warnTip = warns.length ? ` · ${warns.map((w) => w.tip).join(" ")}` : "";
+    const cls = ["ss-chip", isActive ? "is-active" : "", freshN && !isActive ? "has-new" : "", warns.length ? "has-warn" : ""].filter(Boolean).join(" ");
     const openCls = ["ss-open", freshN ? "has-new" : "", isActive ? "is-active" : ""].filter(Boolean).join(" ");
-    return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${totalN} căn hợp toàn kho${freshN ? ` · +${freshN} căn mới` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${esc(s.name)} <span class="muted">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}</button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button></span>`;
+    return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${totalN} căn hợp toàn kho${freshN ? ` · +${freshN} căn mới` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""}${warnTip} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${esc(s.name)} <span class="muted">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${warnHtml}</button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button></span>`;
   }).join(" ");
   const active = activeSaved();
   const exclIds = Array.isArray(active?.crit?.excluded_ids) ? active.crit.excluded_ids : [];
@@ -803,7 +821,10 @@ function renderProps() {
   const base = base0.filter((p) => nearOk(p) && inArea(p)); // 20/12: + khung bản đồ đang lướt / vùng đã vẽ
   const exclSet = activeExclSet();
   const sentSet = activeSentSet();
+  const activeMcp = activeSaved()?.crit?.mcp || null;
+  const activeExactLay = activeMcp ? ((Array.isArray(activeMcp.layouts) && activeMcp.layouts.length) ? activeMcp.layouts : activeMcp.layout) : null;
   const list = base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)
+    && (!activeExactLay || matchMcpLayout(p, activeExactLay))
     && (!exclSet.size || !exclSet.has(p.id))
     && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : !sentSet.has(p.id)))
   ).sort((SORTS[PF2.sort] || SORTS.new)[1]);

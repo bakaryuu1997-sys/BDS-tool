@@ -483,7 +483,8 @@ test("find_homes precision: tách rõ 1ldk vs 1dk, gộp trùng tên toà khác 
     assert.equal(chuoClean.count, 1);
     assert.equal(chuoClean.homes[0].station.includes("バス10分駅"), false);
     assert.equal(chuoClean.homes[0].title.includes("バス10分駅"), false);
-    assert.match(chuoClean.homes[0].station, /高円寺駅.*bus 10分/);
+    assert.equal(chuoClean.homes[0].station, "高円寺駅");
+    assert.equal(chuoClean.homes[0].bus_info, "バス10分");
 
     // 3. Haneda + Takadanobaba max 25p (0 căn đạt) -> near_misses phải rõ commute_min_1, commute_min_2, total_commute_min
     const htMiss = await runTool(FAKE_KEY, "find_homes", {
@@ -778,6 +779,106 @@ test("save_search / list_saved_searches / delete_saved_search & structured check
             shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
             lat: 35.8079, lon: 139.6782, created_at: NOW_ISO, updated_at: NOW_ISO,
           },
+        ],
+      }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
+
+test("Muse 22/12 acceptance tests: 1ldk_2ldk/layouts[], channel=messenger, ウイング古屋Ⅱ/パートII dedupe, is_stale+bus_info, P3 chip warnings", async () => {
+  const STALE_DAY = new Date(Date.now() - 12 * 864e5).toISOString().slice(0, 10);
+  const rooms = [
+    {
+      id: "m-clement-1ldk", title: "Leo Toda 1LDK 201", kind: "leo", furnished: true, available: true,
+      station: "戸田公園駅", walk_min: 10, layout: "1LDK", size_m2: 42, rent: 82000, kanri: 5000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY, updated_at: NOW_ISO,
+      lat: 35.8079, lon: 139.6782, created_at: NOW_ISO, _score: 9,
+    },
+    {
+      id: "m-clement-2ldk", title: "Leo Toda 2LDK 302", kind: "leo", furnished: true, available: true,
+      station: "戸田駅", walk_min: 12, layout: "2LDK", size_m2: 48, rent: 84000, kanri: 5000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY, updated_at: NOW_ISO,
+      lat: 35.8174, lon: 139.6696, created_at: NOW_ISO, _score: 8,
+    },
+    {
+      id: "m-clement-1dk", title: "Leo Toda 1DK 101", kind: "leo", furnished: true, available: true,
+      station: "戸田公園駅", walk_min: 8, layout: "1DK", size_m2: 41, rent: 78000, kanri: 4000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY, updated_at: NOW_ISO,
+      lat: 35.8079, lon: 139.6782, created_at: NOW_ISO, _score: 10,
+    },
+    {
+      id: "m-dup-itandi", title: "1LDK · 二子玉川駅 徒歩10分 · ウイング古屋Ⅱ 301", kind: "rent", available: true,
+      station: "二子玉川駅", walk_min: 10, address: "東京都世田谷区玉川1-2-3", layout: "1LDK", size_m2: 38.2,
+      rent: 92000, kanri: 5000, shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+      updated_at: NOW_ISO, source_url: "https://itandibb.com/rent_rooms/888001", photos: ["https://example.com/a.jpg"],
+      lat: 35.6118, lon: 139.6267, created_at: NOW_ISO, _score: 9,
+    },
+    {
+      id: "m-dup-atbb", title: "1LDK · 二子玉川駅 徒歩10分 · ウイング古屋パートII 301", kind: "rent", available: true,
+      station: "二子玉川駅", walk_min: 10, address: "東京都世田谷区玉川１丁目２番３号", layout: "1LDK", size_m2: 38.0,
+      rent: 92000, kanri: 5000, shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+      updated_at: NOW_ISO, source_url: "https://atbb-r.athome.jp/bukken/111/222/readonly", photos: [],
+      lat: 35.6118, lon: 139.6267, created_at: NOW_ISO, _score: 8,
+    },
+    {
+      id: "m-chuo-bus", title: "1K · バス10分駅 徒歩2分 · Chuo Bus Room 202", kind: "rent", available: true,
+      station: "バス10分駅", walk_min: 2, address: "東京都小金井市本町1-1-1", layout: "1K", size_m2: 24,
+      rent: 60000, kanri: 3000, shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: STALE_DAY,
+      updated_at: NOW_ISO, notes: "JR中央線 武蔵小金井駅 バス10分", lat: 35.7011, lon: 139.5063, created_at: NOW_ISO, _score: 7,
+    },
+  ];
+  let savedClientBody = null;
+  await withMockFetch(async () => {
+    const r1 = await runTool(FAKE_KEY, "find_homes", { place: "Toda-Koen", km: 5, kind: "leo", layout: "1ldk_2ldk", size_min: 40, budget_man: 9, ad_min: 1 });
+    assert.equal(r1.count, 2);
+    assert.equal(r1.homes.some((h) => h.layout === "1DK"), false);
+    const r1b = await runTool(FAKE_KEY, "find_homes", { place: "Toda-Koen", km: 5, kind: "leo", layouts: ["1LDK", "2LDK"], size_min: 40, budget_man: 9, ad_min: 1 });
+    assert.equal(r1b.count, 2);
+    assert.equal(r1b.homes.some((h) => h.layout === "1DK"), false);
+
+    const cl = await runTool(FAKE_KEY, "save_client", { name: "Test Messenger Client", channel: "messenger", area: "Ogikubo", budget: "8 man" });
+    assert.equal(savedClientBody.channel, "messenger");
+    assert.equal(cl.name, "Test Messenger Client");
+
+    const r2 = await runTool(FAKE_KEY, "find_homes", { place: "Futako-Tamagawa", km: 3, layout: "1ldk", budget_man: 10 });
+    assert.equal(r2.count, 1);
+    assert.equal(r2.homes[0].id, "m-dup-itandi");
+
+    const r3 = await runTool(FAKE_KEY, "find_homes", { line: "Chuo", station_from: "Koenji", station_to: "Tachikawa", budget_man: 7, include_stale: true });
+    const busRoom = r3.homes.find((h) => h.id === "m-chuo-bus");
+    assert.ok(busRoom);
+    assert.equal(busRoom.is_stale, true);
+    assert.equal(busRoom.updated_at, NOW_ISO);
+    assert.equal(busRoom.bus_info, "バス10分");
+    assert.equal(/バス\d+分駅/.test(busRoom.station || ""), false);
+    assert.equal(/バス\d+分駅/.test(busRoom.title || ""), false);
+
+    const ss = await runTool(FAKE_KEY, "list_saved_searches", {});
+    const meg = ss.saved_searches.find((x) => x.name.includes("Kyoto"));
+    const gui = ss.saved_searches.find((x) => x.name.includes("Guillermo"));
+    assert.ok(meg.warnings.some((w) => w.code === "out_of_kanto"));
+    assert.ok(gui.warnings.some((w) => w.code === "partial_price_over_13"));
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") {
+      const a = body.args || {};
+      const filtered = (a.lat != null && a.lon != null && a.km)
+        ? rooms.filter((r) => Math.hypot((r.lat - a.lat) * 111, (r.lon - a.lon) * 90) <= a.km + 1)
+        : rooms;
+      return new Response(JSON.stringify({ ok: true, rows: filtered }), { status: 200 });
+    }
+    if (body.table === "properties" && body.op === "select") return new Response(JSON.stringify({ ok: true, rows: rooms }), { status: 200 });
+    if (body.table === "clients" && body.op === "insert") {
+      savedClientBody = body.values;
+      return new Response(JSON.stringify({ ok: true, rows: [{ id: "cl-msg-1", ...body.values }] }), { status: 200 });
+    }
+    if (body.table === "saved_searches" && body.op === "select") {
+      return new Response(JSON.stringify({
+        ok: true,
+        rows: [
+          { id: "s-meg", name: "Meg · Kyoto ≤6 man Leo", crit: { near: { lat: 35.01, lon: 135.76, km: 3, label: "京都市" }, f: { price: "6" }, mcp: { budget_man: 6 } } },
+          { id: "s-gui", name: "Guillermo · 代々木公園 1LDK >35㎡", crit: { near: { lat: 35.669, lon: 139.689, km: 2, label: "代々木公園駅" }, f: { price: "22" }, mcp: { budget_man: 22 } } },
         ],
       }), { status: 200 });
     }
