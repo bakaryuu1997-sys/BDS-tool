@@ -779,10 +779,16 @@ async function liveCheckPublicListing(p) {
 
 const propSummary = (p) => {
   const meta = extractPropMeta(p);
+  const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+  const effExtra = (+p.monthly_extra || 0) || (isLeo ? 550 : 0);
+  const monthlyTotal = p.kind === "buy" ? null : (+p.rent || 0) + (+p.kanri || 0) + effExtra;
   return {
     id: p.id, title: cleanTitle(p), kind: p.kind, available: p.available, station: cleanStationName(p) || p.station, station_roma: p.station_roma,
     walk_min: p.walk_min, layout: p.layout, size_m2: p.size_m2, built_year: p.built_year, floor: p.floor,
-    rent: p.rent, kanri: p.kanri, monthly_extra: p.monthly_extra, price: p.price,
+    rent: p.rent, kanri: p.kanri, monthly_extra: effExtra,
+    monthly_extra_note: isLeo && !(+p.monthly_extra) ? "環境維持費 ¥550/月（レオパレス必須）" : undefined,
+    monthly_total: monthlyTotal,
+    price: p.price,
     zero_initial: p.zero_initial, landlord_zero_plan: p.landlord_zero_plan, broker_fee_rate: p.broker_fee_rate,
     furnished: p.furnished, foreigner_ok: p.foreigner_ok, foreigner_status: meta.foreigner,
     pet_ok: p.pet_ok, two_people: meta.two_people, moshikomi: meta.moshikomi || undefined,
@@ -2002,10 +2008,15 @@ export const TOOLS = [
     handler: async (key, { id, include_source_text }) => {
       const p = await one(key, "properties", id);
       const meta = extractPropMeta(p);
+      const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+      const effExtra = (+p.monthly_extra || 0) || (isLeo ? 550 : 0);
       const out = {
         ...p,
         title: cleanTitle(p),
         station: cleanStationName(p) || p.station,
+        monthly_extra: effExtra,
+        monthly_extra_note: isLeo && !(+p.monthly_extra) ? "環境維持費 ¥550/月（レオパレス必須）" : undefined,
+        monthly_total: p.kind === "buy" ? null : (+p.rent || 0) + (+p.kanri || 0) + effExtra,
         photo_urls: (p.photos || []).map(photoUrl),
         photos_count: (p.photos || []).length,
         plan_url: p.plan_photo ? photoUrl(p.plan_photo) : null,
@@ -2745,8 +2756,8 @@ export const TOOLS = [
   },
   {
     name: "tanuki_video_spec",
-    title: "Tạo kịch bản & dựng video Tanuki Boss (6 phong cách vui/trend)",
-    description: "Tạo spec JSON chuẩn Japan Home Support / Tanuki Boss (タヌキ社長) đồng nhất thương hiệu & giọng đọc khoá (avocado_v2:vd7409_ja_jp_80feffae tốc độ 112 / clone Qwen3-TTS), xoay vòng 6 phong cách không lặp (nidomi, quiz_price, honest_roast, budget_challenge, suitcase_pov, vs_debate), nhận custom_beats và station_kana. Khi render=true, tự đẩy lệnh dựng MP4 1080×1920 + kiểm tra [audio-check] PASS cho GPU RTX 2050 trên máy Long (kiểm tra kết quả bằng tanuki_render_status).",
+    title: "Tạo kịch bản & dựng video Tanuki Boss (giọng gốc avocado_v2 + 6 phong cách)",
+    description: "Tạo spec JSON & dựng video MP4 1080×1920 Tanuki Boss (タヌキ社長). QUY TẮC GIỌNG CHÍNH THỨC: Mặc định voice_backend='avocado_v2' — BẮT BUỘC truyền audio gốc (tạo từ avocado_v2:vd7409_ja_jp_80feffae tốc độ 112) qua custom_beats[i].audio_url hoặc audio_base64; TUYỆT ĐỐI KHÔNG dùng giọng clone (qwen3-tts) cho video chính thức (chỉ dùng qwen3-tts cho nháp nội bộ). QUY TẮC ẢNH: xem photo_urls trước rồi truyền đúng photo (URL hoặc chỉ số 0..N) & photos ([[url_or_index, nhãn đúng cảnh]]) vào custom_beats để không lệch nhãn (bếp/phòng/ngoại thất) và không dính sơ đồ vào lưới phòng.",
     readOnly: false,
     parameters: {
       type: "object",
@@ -2754,31 +2765,40 @@ export const TOOLS = [
       properties: {
         property_id: { type: "string", description: "UUID của căn trong BDS Tools (lấy từ list_properties postable=true)" },
         style: { type: "string", enum: ["auto", "nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"], description: "auto = tự xoay vòng không trùng 2 video gần nhất" },
-        station_kana: { type: "string", description: "Hiragana của tên ga khó đọc (VD: 'こたけむかいはら') để giọng đọc chuẩn 100%" },
+        station_kana: { type: "string", description: "Hiragana của tên ga khó đọc (VD: 'こたけむかいはら') để đọc chuẩn 100%" },
         level: { type: "string", enum: ["1", "2", "3"], description: "Mặc định 2" },
-        voice_backend: { type: "string", enum: ["qwen3-tts", "avocado_v2", "auto", "custom_audio", "voicevox", "edge-tts"], description: "Mặc định qwen3-tts (clone giọng mẫu avocado_v2 trên RTX 2050)" },
+        voice_backend: { type: "string", enum: ["avocado_v2", "custom_audio", "qwen3-tts"], description: "Mặc định avocado_v2 (CHÍNH THỨC: bắt buộc có audio_url hoặc audio_base64 từng nhịp từ giọng gốc avocado_v2:vd7409_ja_jp_80feffae tốc độ 112; cấm fallback clone). Chỉ dùng qwen3-tts cho bản nháp nội bộ." },
         custom_beats: {
           type: "array",
-          description: "Mảng 6 nhịp thoại vui/bắt trend AI tự sáng tạo ghi đè (giữ nguyên ảnh phòng, lưới 2×2, mặt bằng, Tanuki rig, giọng khoá)",
+          description: "Mảng 6 nhịp thoại + ảnh đúng cảnh + audio gốc từng nhịp. Truyền photo (URL hoặc chỉ số ảnh 0..N), photos ([[url_or_index, 'nhãn đúng cảnh']]), và audio_url hoặc audio_base64 (mp3/wav giọng gốc avocado_v2 tốc độ 112).",
           items: {
             type: "object",
             properties: {
               beat: { type: "string" },
               pose: { type: "string", enum: ["shock", "point", "happy", "hmm", "approve", "wave"] },
               chip: { type: "string" },
+              photo: { description: "URL ảnh hoặc chỉ số nguyên (0..N) trong photo_urls của căn — để gắn đúng cảnh (phòng/bếp/tắm/ngoại thất)" },
+              photos: {
+                type: "array",
+                description: "Lưới 2×2 hoặc 2×1: mỗi phần tử là [url_hoặc_index, 'nhãn đúng ảnh']",
+                items: { type: "array" },
+              },
+              is_plan: { type: "boolean", description: "true nếu beat này hiển thị sơ đồ mặt bằng 間取り kèm checklist" },
               photo_tag: { type: "string" },
               sub_ja: { type: "string" },
               sub_en: { type: "string" },
               voice_ja: { type: "string" },
-              audio_url: { type: "string", description: "Tuỳ chọn: URL mp3/wav giọng thật tạo trực tiếp bằng avocado_v2:vd7409_ja_jp_80feffae" },
+              audio_url: { type: "string", description: "URL HTTPS tới file mp3/wav giọng gốc avocado_v2:vd7409_ja_jp_80feffae tốc độ 112" },
+              audio_base64: { type: "string", description: "Nội dung base64 (hoặc data:audio/mpeg;base64,...) của file mp3/wav giọng gốc avocado_v2:vd7409_ja_jp_80feffae tốc độ 112 (dùng khi không có host URL công khai)" },
+              audio_path: { type: "string", description: "Đường dẫn file audio cục bộ trên máy Long (nếu có)" },
             },
           },
         },
-        render: { type: "boolean", description: "true = đẩy lệnh dựng MP4 1080×1920 + kiểm tra [audio-check] PASS tới worker GPU cục bộ trên máy Long" },
+        render: { type: "boolean", description: "true = đẩy lệnh dựng MP4 1080×1920 + kiểm tra [audio-check] PASS tới worker cục bộ trên máy Long" },
         wait_sec: { type: "integer", description: "Tuỳ chọn: chờ tối đa N giây (0–25) xem worker đã xong chưa; mặc định 0" },
       },
     },
-    handler: async (key, { property_id, style = "auto", station_kana, level = "2", voice_backend = "qwen3-tts", custom_beats, render = false, wait_sec = 0 } = {}) => {
+    handler: async (key, { property_id, style = "auto", station_kana, level = "2", voice_backend = "avocado_v2", custom_beats, render = false, wait_sec = 0 } = {}) => {
       const p = await one(key, "properties", property_id);
       const meta = extractPropMeta(p);
       const postableOk = canPost(p) && !meta.moshikomi && p.foreigner_ok === true;
@@ -2796,9 +2816,10 @@ export const TOOLS = [
         chosenStyle = pool[Math.floor(Math.random() * pool.length)] || STYLES[0];
       }
 
-      const envFee = /leopalace21\.com/.test(p.source_url || "") && !(+p.monthly_extra) ? 550 : (+p.monthly_extra || 0);
-      const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
       const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+      const envFee = (+p.monthly_extra || 0) || (isLeo ? 550 : 0);
+      const envFeeNote = isLeo && !(+p.monthly_extra) ? "環境維持費 ¥550/月（レオパレス必須）" : (envFee ? `月額その他 ¥${envFee}` : undefined);
+      const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
       const isRei0 = +p.rei === 0 || /礼金ゼロ/.test(p.notes || "");
       const isShiki0 = +p.shiki === 0 || !!p.zero_initial;
       const shortName = cleanTitle(p).split(" · ").pop() || cleanTitle(p) || "Apartment";
@@ -2817,12 +2838,21 @@ export const TOOLS = [
       const honestMinus = walk >= 13 ? `駅まで徒歩${walk}分` : ((+p.size_m2 || 99) < 18 ? `コンパクト ${p.size_m2}㎡` : ((+p.built_year || 9999) < 2008 ? `築${p.built_year}年` : `駅まで徒歩${walk}分`));
 
       const rawPhotos = Array.isArray(p.photos) ? p.photos.filter(Boolean) : [];
+      const allPhotoUrls = rawPhotos.map((k) => (/^https?:\/\//i.test(k) ? k : photoUrl(k)));
       const planKey = p.plan_photo || "";
-      const roomUrls = rawPhotos.filter((k) => k !== planKey).slice(0, 6).map((k) => (/^https?:\/\//i.test(k) ? k : photoUrl(k)));
+      const roomUrls = rawPhotos.filter((k) => k !== planKey).slice(0, 8).map((k) => (/^https?:\/\//i.test(k) ? k : photoUrl(k)));
       const planUrl = planKey ? (/^https?:\/\//i.test(planKey) ? planKey : photoUrl(planKey)) : "";
+      const resolvePhotoRef = (ref) => {
+        if (typeof ref === "number" && Number.isInteger(ref) && allPhotoUrls[ref]) return allPhotoUrls[ref];
+        if (typeof ref === "string" && /^\d+$/.test(ref) && allPhotoUrls[Number(ref)]) return allPhotoUrls[Number(ref)];
+        if (typeof ref === "string" && ref) return /^https?:\/\//i.test(ref) ? ref : photoUrl(ref);
+        return "";
+      };
       const p0 = roomUrls[0] || "", p1 = roomUrls[1] || p0, p2 = roomUrls[2] || p0, p3 = roomUrls[3] || p0, p4 = roomUrls[4] || p1, p5 = roomUrls[5] || p2;
-      const grid4 = roomUrls.length >= 4 ? [[roomUrls[0], "メインのお部屋"], [roomUrls[1], "室内・設備"], [roomUrls[2], "キッチン・水まわり"], [roomUrls[3], "お風呂・収納"]] : undefined;
-      const grid2 = roomUrls.length >= 6 ? [[roomUrls[4], "トイレ・設備"], [roomUrls[5], "外観・共用部"]] : undefined;
+      // Neutral accurate default labels so un-inspected photos never get mislabeled as kitchen/exterior;
+      // tanuki_video.py also auto-strips B&W room maps (配置図) from non-plan room beats & grids!
+      const grid4 = roomUrls.length >= 4 ? [[roomUrls[0], "写真①"], [roomUrls[1], "写真②"], [roomUrls[2], "写真③"], [roomUrls[3], "写真④"]] : undefined;
+      const grid2 = roomUrls.length >= 6 ? [[roomUrls[4], "設備①"], [roomUrls[5], "設備②"]] : undefined;
       const planPoints = [
         ["〇", `${p.layout || "1K"}・${p.size_m2 || ""}㎡`],
         ["〇", p.furnished ? "家具家電つき・すぐ住める" : "バストイレ別・きれい"],
@@ -2833,7 +2863,7 @@ export const TOOLS = [
       const costLines = [
         ["敷金 / 礼金", `${isShiki0 ? "¥0" : `${p.shiki || 0}ヶ月`} / ${isRei0 ? "¥0" : `${p.rei || 0}ヶ月`}`],
         ["仲介手数料", isLeo ? "¥0（レオパレス）" : "要確認"],
-        ["月額合計", yen(monthly)],
+        [envFee ? `月額合計（環境維持費¥${envFee}込）` : "月額合計", yen(monthly)],
       ];
       const furnJa = p.furnished ? "家具家電つき" : "設備ばっちり";
       const zeroJa = isShiki0 && isRei0 ? "敷金も礼金もゼロ" : isRei0 ? "礼金ゼロ" : isShiki0 ? "敷金ゼロ" : "外国人オッケー";
@@ -2894,8 +2924,33 @@ export const TOOLS = [
       if (Array.isArray(custom_beats) && custom_beats.length) {
         beats = beats.map((b, i) => {
           const ov = custom_beats[i] || custom_beats.find((x) => x.beat && x.beat === b.beat);
-          return ov ? { ...b, ...clean(ov) } : b;
+          if (!ov) return b;
+          const next = { ...b, ...clean(ov) };
+          if (ov.photo !== undefined) {
+            next.photo = resolvePhotoRef(ov.photo);
+            if (!ov.photos) delete next.photos;
+          }
+          if (Array.isArray(ov.photos)) {
+            next.photos = ov.photos.map((item) => Array.isArray(item)
+              ? [resolvePhotoRef(item[0]), item[1] || ""]
+              : [resolvePhotoRef(item), ""]).filter((x) => x[0]);
+            delete next.photo;
+          }
+          return next;
         });
+      }
+
+      // STRICT OFFICIAL VOICE GUARD: never silently fall back to voice cloning when official avocado_v2 is requested!
+      if (render && (voice_backend === "avocado_v2" || voice_backend === "custom_audio")) {
+        const missingIdx = beats
+          .map((b, i) => ((b.voice_ja || "").trim() && !b.audio_url && !b.audio_base64 && !b.audio_path ? i : -1))
+          .filter((i) => i >= 0);
+        if (missingIdx.length) {
+          throw Object.assign(new Error(
+            `Từ chối render bản chính thức (${voice_backend}): thiếu audio gốc avocado_v2:vd7409_ja_jp_80feffae (tốc độ 112) ở nhịp ${missingIdx.join(", ")}. `
+            + `Hãy tạo audio gốc từng nhịp rồi truyền audio_url hoặc audio_base64 vào custom_beats[i]. KHÔNG dùng clone cho video chính thức (chỉ dùng voice_backend="qwen3-tts" khi làm nháp nội bộ).`
+          ), { status: 400 });
+        }
       }
 
       const specId = `tanuki-${String(p.id).slice(0, 8)}-${chosenStyle}`;
@@ -2917,15 +2972,19 @@ export const TOOLS = [
           persona: "young cheerful clear male (no older/deeper voice, no female voice)",
           speed: 112,
           backend: voice_backend,
+          strict_native_voice: voice_backend === "avocado_v2" || voice_backend === "custom_audio",
           verify_audio_before_publish: true,
         },
         property: {
           id: p.id, building_short: shortName, station: st, walk_min: walk,
           layout: p.layout || "", size_m2: p.size_m2 || 0, built_year: p.built_year || "",
+          rent: +p.rent || 0, kanri: +p.kanri || 0, monthly_extra: envFee, monthly_extra_note: envFeeNote,
           monthly_total: monthly, badge,
+          all_photo_urls: allPhotoUrls,
+          plan_photo_url: planUrl || undefined,
         },
         beats,
-        caption: `🏠 ${areaShort} ${p.furnished ? "Furnished " : ""}${p.layout || ""} (${p.size_m2 || ""}㎡) — ${yen(monthly)}/mo\n🚃 ${walk} min walk to ${st}\n✅ ${badge} · Foreigners OK · Online contract\n\nWould you live here? Comment YES or NO — or drop your station!\n住みたい駅をコメントしてね（EN / 日本語 / VI OK）`,
+        caption: `🏠 ${areaShort} ${p.furnished ? "Furnished " : ""}${p.layout || ""} (${p.size_m2 || ""}㎡) — ${yen(monthly)}/mo${envFee ? ` (incl. ¥${envFee} env. fee)` : ""}\n🚃 ${walk} min walk to ${st}\n✅ ${badge} · Foreigners OK · Online contract\n\nWould you live here? Comment YES or NO — or drop your station!\n住みたい駅をコメントしてね（EN / 日本語 / VI OK）`,
       };
 
       const warnings = [];

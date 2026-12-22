@@ -71,14 +71,21 @@ const dropLong = (table, row) => {
 const pickFields = (o, fields) => (fields?.length ? Object.fromEntries(fields.filter((k) => k in o).map((k) => [k, o[k]])) : o);
 const STAGES = { new: "Mới", proposed: "Đã gửi nhà", viewing: "Đi xem (内見)", applied: "Nộp hồ sơ (申込)", screening: "Thẩm định (審査)", contract: "Ký hợp đồng", moved_in: "Đã nhận nhà", lost: "Dừng" };
 const ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
-const propSummary = (p) => ({
-  id: p.id, title: p.title, kind: p.kind, available: p.available, station: p.station, station_roma: p.station_roma, walk_min: p.walk_min, layout: p.layout, size_m2: p.size_m2,
-  rent: p.rent, kanri: p.kanri, monthly_extra: p.monthly_extra, price: p.price, zero_initial: p.zero_initial, landlord_zero_plan: p.landlord_zero_plan, broker_fee_rate: p.broker_fee_rate,
-  furnished: p.furnished, foreigner_ok: p.foreigner_ok, ad_allowed: p.ad_allowed, web_published: p.web_published,
-  confirmed_at: p.confirmed_at, stale: isStale(p), days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p), expired: isExpired(p) || undefined,
-  photos: (p.photos || []).length, has_plan: !!p.plan_photo, initial_cost_est: p.kind === "buy" ? null : Math.round(initialCost(p).total),
-  ad_months: p.ad_months, deal: dealScore(p).tier || undefined, deal_score: dealScore(p).score, can_post: canPost(p),
-});
+const propSummary = (p) => {
+  const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+  const effExtra = (+p.monthly_extra || 0) || (isLeo ? 550 : 0);
+  return {
+    id: p.id, title: p.title, kind: p.kind, available: p.available, station: p.station, station_roma: p.station_roma, walk_min: p.walk_min, layout: p.layout, size_m2: p.size_m2,
+    rent: p.rent, kanri: p.kanri, monthly_extra: effExtra,
+    monthly_extra_note: isLeo && !(+p.monthly_extra) ? "環境維持費 ¥550/月（レオパレス必須）" : undefined,
+    monthly_total: p.kind === "buy" ? null : (+p.rent || 0) + (+p.kanri || 0) + effExtra,
+    price: p.price, zero_initial: p.zero_initial, landlord_zero_plan: p.landlord_zero_plan, broker_fee_rate: p.broker_fee_rate,
+    furnished: p.furnished, foreigner_ok: p.foreigner_ok, ad_allowed: p.ad_allowed, web_published: p.web_published,
+    confirmed_at: p.confirmed_at, stale: isStale(p), days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p), expired: isExpired(p) || undefined,
+    photos: (p.photos || []).length, has_plan: !!p.plan_photo, initial_cost_est: p.kind === "buy" ? null : Math.round(initialCost(p).total),
+    ad_months: p.ad_months, deal: dealScore(p).tier || undefined, deal_score: dealScore(p).score, can_post: canPost(p),
+  };
+};
 
 const server = new McpServer({ name: "bds-tools", version: "1.0.0" }, {
   instructions: `BDS Tools của Nguyễn Thành Long (Japan Home Support, môi giới nhà ở Tokyo cho người Việt và người nước ngoài).
@@ -1121,14 +1128,14 @@ function buildStyledBeats({ style, p, monthly, yen, badge, st, stSpoken, walk, a
   const p4 = localPhotos[4] || p1;
   const p5 = localPhotos[5] || p2;
   const grid4 = localPhotos.length >= 4 ? [
-    [localPhotos[0], "メインのお部屋"],
-    [localPhotos[1], "室内・設備"],
-    [localPhotos[2], "キッチン・水まわり"],
-    [localPhotos[3], "お風呂・収納"],
+    [localPhotos[0], "写真①"],
+    [localPhotos[1], "写真②"],
+    [localPhotos[2], "写真③"],
+    [localPhotos[3], "写真④"],
   ] : undefined;
   const grid2 = localPhotos.length >= 6 ? [
-    [localPhotos[4], "トイレ・設備"],
-    [localPhotos[5], "外観・共用部"],
+    [localPhotos[4], "設備①"],
+    [localPhotos[5], "設備②"],
   ] : undefined;
   const planPoints = [
     ["〇", `${p.layout || "1K"}・${p.size_m2 || ""}㎡`],

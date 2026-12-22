@@ -19210,6 +19210,9 @@ async function liveCheckPublicListing(p) {
 }
 var propSummary = (p) => {
   const meta = extractPropMeta(p);
+  const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+  const effExtra = +p.monthly_extra || 0 || (isLeo ? 550 : 0);
+  const monthlyTotal = p.kind === "buy" ? null : (+p.rent || 0) + (+p.kanri || 0) + effExtra;
   return {
     id: p.id,
     title: cleanTitle(p),
@@ -19224,7 +19227,9 @@ var propSummary = (p) => {
     floor: p.floor,
     rent: p.rent,
     kanri: p.kanri,
-    monthly_extra: p.monthly_extra,
+    monthly_extra: effExtra,
+    monthly_extra_note: isLeo && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : void 0,
+    monthly_total: monthlyTotal,
     price: p.price,
     zero_initial: p.zero_initial,
     landlord_zero_plan: p.landlord_zero_plan,
@@ -20393,10 +20398,15 @@ var TOOLS = [
     handler: async (key, { id, include_source_text }) => {
       const p = await one(key, "properties", id);
       const meta = extractPropMeta(p);
+      const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+      const effExtra = +p.monthly_extra || 0 || (isLeo ? 550 : 0);
       const out = {
         ...p,
         title: cleanTitle(p),
         station: cleanStationName(p) || p.station,
+        monthly_extra: effExtra,
+        monthly_extra_note: isLeo && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : void 0,
+        monthly_total: p.kind === "buy" ? null : (+p.rent || 0) + (+p.kanri || 0) + effExtra,
         photo_urls: (p.photos || []).map(photoUrl),
         photos_count: (p.photos || []).length,
         plan_url: p.plan_photo ? photoUrl(p.plan_photo) : null,
@@ -21163,8 +21173,8 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
   },
   {
     name: "tanuki_video_spec",
-    title: "T\u1EA1o k\u1ECBch b\u1EA3n & d\u1EF1ng video Tanuki Boss (6 phong c\xE1ch vui/trend)",
-    description: "T\u1EA1o spec JSON chu\u1EA9n Japan Home Support / Tanuki Boss (\u30BF\u30CC\u30AD\u793E\u9577) \u0111\u1ED3ng nh\u1EA5t th\u01B0\u01A1ng hi\u1EC7u & gi\u1ECDng \u0111\u1ECDc kho\xE1 (avocado_v2:vd7409_ja_jp_80feffae t\u1ED1c \u0111\u1ED9 112 / clone Qwen3-TTS), xoay v\xF2ng 6 phong c\xE1ch kh\xF4ng l\u1EB7p (nidomi, quiz_price, honest_roast, budget_challenge, suitcase_pov, vs_debate), nh\u1EADn custom_beats v\xE0 station_kana. Khi render=true, t\u1EF1 \u0111\u1EA9y l\u1EC7nh d\u1EF1ng MP4 1080\xD71920 + ki\u1EC3m tra [audio-check] PASS cho GPU RTX 2050 tr\xEAn m\xE1y Long (ki\u1EC3m tra k\u1EBFt qu\u1EA3 b\u1EB1ng tanuki_render_status).",
+    title: "T\u1EA1o k\u1ECBch b\u1EA3n & d\u1EF1ng video Tanuki Boss (gi\u1ECDng g\u1ED1c avocado_v2 + 6 phong c\xE1ch)",
+    description: "T\u1EA1o spec JSON & d\u1EF1ng video MP4 1080\xD71920 Tanuki Boss (\u30BF\u30CC\u30AD\u793E\u9577). QUY T\u1EAEC GI\u1ECCNG CH\xCDNH TH\u1EE8C: M\u1EB7c \u0111\u1ECBnh voice_backend='avocado_v2' \u2014 B\u1EAET BU\u1ED8C truy\u1EC1n audio g\u1ED1c (t\u1EA1o t\u1EEB avocado_v2:vd7409_ja_jp_80feffae t\u1ED1c \u0111\u1ED9 112) qua custom_beats[i].audio_url ho\u1EB7c audio_base64; TUY\u1EC6T \u0110\u1ED0I KH\xD4NG d\xF9ng gi\u1ECDng clone (qwen3-tts) cho video ch\xEDnh th\u1EE9c (ch\u1EC9 d\xF9ng qwen3-tts cho nh\xE1p n\u1ED9i b\u1ED9). QUY T\u1EAEC \u1EA2NH: xem photo_urls tr\u01B0\u1EDBc r\u1ED3i truy\u1EC1n \u0111\xFAng photo (URL ho\u1EB7c ch\u1EC9 s\u1ED1 0..N) & photos ([[url_or_index, nh\xE3n \u0111\xFAng c\u1EA3nh]]) v\xE0o custom_beats \u0111\u1EC3 kh\xF4ng l\u1EC7ch nh\xE3n (b\u1EBFp/ph\xF2ng/ngo\u1EA1i th\u1EA5t) v\xE0 kh\xF4ng d\xEDnh s\u01A1 \u0111\u1ED3 v\xE0o l\u01B0\u1EDBi ph\xF2ng.",
     readOnly: false,
     parameters: {
       type: "object",
@@ -21172,31 +21182,40 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       properties: {
         property_id: { type: "string", description: "UUID c\u1EE7a c\u0103n trong BDS Tools (l\u1EA5y t\u1EEB list_properties postable=true)" },
         style: { type: "string", enum: ["auto", "nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"], description: "auto = t\u1EF1 xoay v\xF2ng kh\xF4ng tr\xF9ng 2 video g\u1EA7n nh\u1EA5t" },
-        station_kana: { type: "string", description: "Hiragana c\u1EE7a t\xEAn ga kh\xF3 \u0111\u1ECDc (VD: '\u3053\u305F\u3051\u3080\u304B\u3044\u306F\u3089') \u0111\u1EC3 gi\u1ECDng \u0111\u1ECDc chu\u1EA9n 100%" },
+        station_kana: { type: "string", description: "Hiragana c\u1EE7a t\xEAn ga kh\xF3 \u0111\u1ECDc (VD: '\u3053\u305F\u3051\u3080\u304B\u3044\u306F\u3089') \u0111\u1EC3 \u0111\u1ECDc chu\u1EA9n 100%" },
         level: { type: "string", enum: ["1", "2", "3"], description: "M\u1EB7c \u0111\u1ECBnh 2" },
-        voice_backend: { type: "string", enum: ["qwen3-tts", "avocado_v2", "auto", "custom_audio", "voicevox", "edge-tts"], description: "M\u1EB7c \u0111\u1ECBnh qwen3-tts (clone gi\u1ECDng m\u1EABu avocado_v2 tr\xEAn RTX 2050)" },
+        voice_backend: { type: "string", enum: ["avocado_v2", "custom_audio", "qwen3-tts"], description: "M\u1EB7c \u0111\u1ECBnh avocado_v2 (CH\xCDNH TH\u1EE8C: b\u1EAFt bu\u1ED9c c\xF3 audio_url ho\u1EB7c audio_base64 t\u1EEBng nh\u1ECBp t\u1EEB gi\u1ECDng g\u1ED1c avocado_v2:vd7409_ja_jp_80feffae t\u1ED1c \u0111\u1ED9 112; c\u1EA5m fallback clone). Ch\u1EC9 d\xF9ng qwen3-tts cho b\u1EA3n nh\xE1p n\u1ED9i b\u1ED9." },
         custom_beats: {
           type: "array",
-          description: "M\u1EA3ng 6 nh\u1ECBp tho\u1EA1i vui/b\u1EAFt trend AI t\u1EF1 s\xE1ng t\u1EA1o ghi \u0111\xE8 (gi\u1EEF nguy\xEAn \u1EA3nh ph\xF2ng, l\u01B0\u1EDBi 2\xD72, m\u1EB7t b\u1EB1ng, Tanuki rig, gi\u1ECDng kho\xE1)",
+          description: "M\u1EA3ng 6 nh\u1ECBp tho\u1EA1i + \u1EA3nh \u0111\xFAng c\u1EA3nh + audio g\u1ED1c t\u1EEBng nh\u1ECBp. Truy\u1EC1n photo (URL ho\u1EB7c ch\u1EC9 s\u1ED1 \u1EA3nh 0..N), photos ([[url_or_index, 'nh\xE3n \u0111\xFAng c\u1EA3nh']]), v\xE0 audio_url ho\u1EB7c audio_base64 (mp3/wav gi\u1ECDng g\u1ED1c avocado_v2 t\u1ED1c \u0111\u1ED9 112).",
           items: {
             type: "object",
             properties: {
               beat: { type: "string" },
               pose: { type: "string", enum: ["shock", "point", "happy", "hmm", "approve", "wave"] },
               chip: { type: "string" },
+              photo: { description: "URL \u1EA3nh ho\u1EB7c ch\u1EC9 s\u1ED1 nguy\xEAn (0..N) trong photo_urls c\u1EE7a c\u0103n \u2014 \u0111\u1EC3 g\u1EAFn \u0111\xFAng c\u1EA3nh (ph\xF2ng/b\u1EBFp/t\u1EAFm/ngo\u1EA1i th\u1EA5t)" },
+              photos: {
+                type: "array",
+                description: "L\u01B0\u1EDBi 2\xD72 ho\u1EB7c 2\xD71: m\u1ED7i ph\u1EA7n t\u1EED l\xE0 [url_ho\u1EB7c_index, 'nh\xE3n \u0111\xFAng \u1EA3nh']",
+                items: { type: "array" }
+              },
+              is_plan: { type: "boolean", description: "true n\u1EBFu beat n\xE0y hi\u1EC3n th\u1ECB s\u01A1 \u0111\u1ED3 m\u1EB7t b\u1EB1ng \u9593\u53D6\u308A k\xE8m checklist" },
               photo_tag: { type: "string" },
               sub_ja: { type: "string" },
               sub_en: { type: "string" },
               voice_ja: { type: "string" },
-              audio_url: { type: "string", description: "Tu\u1EF3 ch\u1ECDn: URL mp3/wav gi\u1ECDng th\u1EADt t\u1EA1o tr\u1EF1c ti\u1EBFp b\u1EB1ng avocado_v2:vd7409_ja_jp_80feffae" }
+              audio_url: { type: "string", description: "URL HTTPS t\u1EDBi file mp3/wav gi\u1ECDng g\u1ED1c avocado_v2:vd7409_ja_jp_80feffae t\u1ED1c \u0111\u1ED9 112" },
+              audio_base64: { type: "string", description: "N\u1ED9i dung base64 (ho\u1EB7c data:audio/mpeg;base64,...) c\u1EE7a file mp3/wav gi\u1ECDng g\u1ED1c avocado_v2:vd7409_ja_jp_80feffae t\u1ED1c \u0111\u1ED9 112 (d\xF9ng khi kh\xF4ng c\xF3 host URL c\xF4ng khai)" },
+              audio_path: { type: "string", description: "\u0110\u01B0\u1EDDng d\u1EABn file audio c\u1EE5c b\u1ED9 tr\xEAn m\xE1y Long (n\u1EBFu c\xF3)" }
             }
           }
         },
-        render: { type: "boolean", description: "true = \u0111\u1EA9y l\u1EC7nh d\u1EF1ng MP4 1080\xD71920 + ki\u1EC3m tra [audio-check] PASS t\u1EDBi worker GPU c\u1EE5c b\u1ED9 tr\xEAn m\xE1y Long" },
+        render: { type: "boolean", description: "true = \u0111\u1EA9y l\u1EC7nh d\u1EF1ng MP4 1080\xD71920 + ki\u1EC3m tra [audio-check] PASS t\u1EDBi worker c\u1EE5c b\u1ED9 tr\xEAn m\xE1y Long" },
         wait_sec: { type: "integer", description: "Tu\u1EF3 ch\u1ECDn: ch\u1EDD t\u1ED1i \u0111a N gi\xE2y (0\u201325) xem worker \u0111\xE3 xong ch\u01B0a; m\u1EB7c \u0111\u1ECBnh 0" }
       }
     },
-    handler: async (key, { property_id, style = "auto", station_kana, level = "2", voice_backend = "qwen3-tts", custom_beats, render = false, wait_sec = 0 } = {}) => {
+    handler: async (key, { property_id, style = "auto", station_kana, level = "2", voice_backend = "avocado_v2", custom_beats, render = false, wait_sec = 0 } = {}) => {
       const p = await one(key, "properties", property_id);
       const meta = extractPropMeta(p);
       const postableOk = canPost(p) && !meta.moshikomi && p.foreigner_ok === true;
@@ -21213,9 +21232,10 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         const pool = STYLES.filter((s) => !recent.has(s));
         chosenStyle = pool[Math.floor(Math.random() * pool.length)] || STYLES[0];
       }
-      const envFee = /leopalace21\.com/.test(p.source_url || "") && !+p.monthly_extra ? 550 : +p.monthly_extra || 0;
-      const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
       const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+      const envFee = +p.monthly_extra || 0 || (isLeo ? 550 : 0);
+      const envFeeNote = isLeo && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : envFee ? `\u6708\u984D\u305D\u306E\u4ED6 \xA5${envFee}` : void 0;
+      const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
       const isRei0 = +p.rei === 0 || /礼金ゼロ/.test(p.notes || "");
       const isShiki0 = +p.shiki === 0 || !!p.zero_initial;
       const shortName = cleanTitle(p).split(" \xB7 ").pop() || cleanTitle(p) || "Apartment";
@@ -21236,12 +21256,19 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       const badge = isRei0 && isShiki0 ? "\u6577\u793C0\u5186" : isRei0 ? "\u793C\u91D10\u5186" : isShiki0 ? "\u6577\u91D10\u5186" : p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u4ED8" : "\u6CE8\u76EE\u7269\u4EF6";
       const honestMinus = walk >= 13 ? `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206` : (+p.size_m2 || 99) < 18 ? `\u30B3\u30F3\u30D1\u30AF\u30C8 ${p.size_m2}\u33A1` : (+p.built_year || 9999) < 2008 ? `\u7BC9${p.built_year}\u5E74` : `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206`;
       const rawPhotos = Array.isArray(p.photos) ? p.photos.filter(Boolean) : [];
+      const allPhotoUrls = rawPhotos.map((k) => /^https?:\/\//i.test(k) ? k : photoUrl(k));
       const planKey = p.plan_photo || "";
-      const roomUrls = rawPhotos.filter((k) => k !== planKey).slice(0, 6).map((k) => /^https?:\/\//i.test(k) ? k : photoUrl(k));
+      const roomUrls = rawPhotos.filter((k) => k !== planKey).slice(0, 8).map((k) => /^https?:\/\//i.test(k) ? k : photoUrl(k));
       const planUrl = planKey ? /^https?:\/\//i.test(planKey) ? planKey : photoUrl(planKey) : "";
+      const resolvePhotoRef = (ref) => {
+        if (typeof ref === "number" && Number.isInteger(ref) && allPhotoUrls[ref]) return allPhotoUrls[ref];
+        if (typeof ref === "string" && /^\d+$/.test(ref) && allPhotoUrls[Number(ref)]) return allPhotoUrls[Number(ref)];
+        if (typeof ref === "string" && ref) return /^https?:\/\//i.test(ref) ? ref : photoUrl(ref);
+        return "";
+      };
       const p0 = roomUrls[0] || "", p1 = roomUrls[1] || p0, p2 = roomUrls[2] || p0, p3 = roomUrls[3] || p0, p4 = roomUrls[4] || p1, p5 = roomUrls[5] || p2;
-      const grid4 = roomUrls.length >= 4 ? [[roomUrls[0], "\u30E1\u30A4\u30F3\u306E\u304A\u90E8\u5C4B"], [roomUrls[1], "\u5BA4\u5185\u30FB\u8A2D\u5099"], [roomUrls[2], "\u30AD\u30C3\u30C1\u30F3\u30FB\u6C34\u307E\u308F\u308A"], [roomUrls[3], "\u304A\u98A8\u5442\u30FB\u53CE\u7D0D"]] : void 0;
-      const grid2 = roomUrls.length >= 6 ? [[roomUrls[4], "\u30C8\u30A4\u30EC\u30FB\u8A2D\u5099"], [roomUrls[5], "\u5916\u89B3\u30FB\u5171\u7528\u90E8"]] : void 0;
+      const grid4 = roomUrls.length >= 4 ? [[roomUrls[0], "\u5199\u771F\u2460"], [roomUrls[1], "\u5199\u771F\u2461"], [roomUrls[2], "\u5199\u771F\u2462"], [roomUrls[3], "\u5199\u771F\u2463"]] : void 0;
+      const grid2 = roomUrls.length >= 6 ? [[roomUrls[4], "\u8A2D\u5099\u2460"], [roomUrls[5], "\u8A2D\u5099\u2461"]] : void 0;
       const planPoints = [
         ["\u3007", `${p.layout || "1K"}\u30FB${p.size_m2 || ""}\u33A1`],
         ["\u3007", p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D\u30FB\u3059\u3050\u4F4F\u3081\u308B" : "\u30D0\u30B9\u30C8\u30A4\u30EC\u5225\u30FB\u304D\u308C\u3044"],
@@ -21252,7 +21279,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       const costLines = [
         ["\u6577\u91D1 / \u793C\u91D1", `${isShiki0 ? "\xA50" : `${p.shiki || 0}\u30F6\u6708`} / ${isRei0 ? "\xA50" : `${p.rei || 0}\u30F6\u6708`}`],
         ["\u4EF2\u4ECB\u624B\u6570\u6599", isLeo ? "\xA50\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\uFF09" : "\u8981\u78BA\u8A8D"],
-        ["\u6708\u984D\u5408\u8A08", yen2(monthly)]
+        [envFee ? `\u6708\u984D\u5408\u8A08\uFF08\u74B0\u5883\u7DAD\u6301\u8CBB\xA5${envFee}\u8FBC\uFF09` : "\u6708\u984D\u5408\u8A08", yen2(monthly)]
       ];
       const furnJa = p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D" : "\u8A2D\u5099\u3070\u3063\u3061\u308A";
       const zeroJa = isShiki0 && isRei0 ? "\u6577\u91D1\u3082\u793C\u91D1\u3082\u30BC\u30ED" : isRei0 ? "\u793C\u91D1\u30BC\u30ED" : isShiki0 ? "\u6577\u91D1\u30BC\u30ED" : "\u5916\u56FD\u4EBA\u30AA\u30C3\u30B1\u30FC";
@@ -21311,8 +21338,26 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       if (Array.isArray(custom_beats) && custom_beats.length) {
         beats = beats.map((b, i) => {
           const ov = custom_beats[i] || custom_beats.find((x) => x.beat && x.beat === b.beat);
-          return ov ? { ...b, ...clean(ov) } : b;
+          if (!ov) return b;
+          const next = { ...b, ...clean(ov) };
+          if (ov.photo !== void 0) {
+            next.photo = resolvePhotoRef(ov.photo);
+            if (!ov.photos) delete next.photos;
+          }
+          if (Array.isArray(ov.photos)) {
+            next.photos = ov.photos.map((item) => Array.isArray(item) ? [resolvePhotoRef(item[0]), item[1] || ""] : [resolvePhotoRef(item), ""]).filter((x) => x[0]);
+            delete next.photo;
+          }
+          return next;
         });
+      }
+      if (render && (voice_backend === "avocado_v2" || voice_backend === "custom_audio")) {
+        const missingIdx = beats.map((b, i) => (b.voice_ja || "").trim() && !b.audio_url && !b.audio_base64 && !b.audio_path ? i : -1).filter((i) => i >= 0);
+        if (missingIdx.length) {
+          throw Object.assign(new Error(
+            `T\u1EEB ch\u1ED1i render b\u1EA3n ch\xEDnh th\u1EE9c (${voice_backend}): thi\u1EBFu audio g\u1ED1c avocado_v2:vd7409_ja_jp_80feffae (t\u1ED1c \u0111\u1ED9 112) \u1EDF nh\u1ECBp ${missingIdx.join(", ")}. H\xE3y t\u1EA1o audio g\u1ED1c t\u1EEBng nh\u1ECBp r\u1ED3i truy\u1EC1n audio_url ho\u1EB7c audio_base64 v\xE0o custom_beats[i]. KH\xD4NG d\xF9ng clone cho video ch\xEDnh th\u1EE9c (ch\u1EC9 d\xF9ng voice_backend="qwen3-tts" khi l\xE0m nh\xE1p n\u1ED9i b\u1ED9).`
+          ), { status: 400 });
+        }
       }
       const specId = `tanuki-${String(p.id).slice(0, 8)}-${chosenStyle}`;
       const spec = {
@@ -21333,6 +21378,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
           persona: "young cheerful clear male (no older/deeper voice, no female voice)",
           speed: 112,
           backend: voice_backend,
+          strict_native_voice: voice_backend === "avocado_v2" || voice_backend === "custom_audio",
           verify_audio_before_publish: true
         },
         property: {
@@ -21343,11 +21389,17 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
           layout: p.layout || "",
           size_m2: p.size_m2 || 0,
           built_year: p.built_year || "",
+          rent: +p.rent || 0,
+          kanri: +p.kanri || 0,
+          monthly_extra: envFee,
+          monthly_extra_note: envFeeNote,
           monthly_total: monthly,
-          badge
+          badge,
+          all_photo_urls: allPhotoUrls,
+          plan_photo_url: planUrl || void 0
         },
         beats,
-        caption: `\u{1F3E0} ${areaShort} ${p.furnished ? "Furnished " : ""}${p.layout || ""} (${p.size_m2 || ""}\u33A1) \u2014 ${yen2(monthly)}/mo
+        caption: `\u{1F3E0} ${areaShort} ${p.furnished ? "Furnished " : ""}${p.layout || ""} (${p.size_m2 || ""}\u33A1) \u2014 ${yen2(monthly)}/mo${envFee ? ` (incl. \xA5${envFee} env. fee)` : ""}
 \u{1F683} ${walk} min walk to ${st}
 \u2705 ${badge} \xB7 Foreigners OK \xB7 Online contract
 
@@ -21611,39 +21663,45 @@ var dropLong2 = (table, row) => {
 var pickFields = (o, fields) => fields?.length ? Object.fromEntries(fields.filter((k) => k in o).map((k) => [k, o[k]])) : o;
 var STAGES2 = { new: "M\u1EDBi", proposed: "\u0110\xE3 g\u1EEDi nh\xE0", viewing: "\u0110i xem (\u5185\u898B)", applied: "N\u1ED9p h\u1ED3 s\u01A1 (\u7533\u8FBC)", screening: "Th\u1EA9m \u0111\u1ECBnh (\u5BE9\u67FB)", contract: "K\xFD h\u1EE3p \u0111\u1ED3ng", moved_in: "\u0110\xE3 nh\u1EADn nh\xE0", lost: "D\u1EEBng" };
 var ACTIVE2 = ["new", "proposed", "viewing", "applied", "screening", "contract"];
-var propSummary2 = (p) => ({
-  id: p.id,
-  title: p.title,
-  kind: p.kind,
-  available: p.available,
-  station: p.station,
-  station_roma: p.station_roma,
-  walk_min: p.walk_min,
-  layout: p.layout,
-  size_m2: p.size_m2,
-  rent: p.rent,
-  kanri: p.kanri,
-  monthly_extra: p.monthly_extra,
-  price: p.price,
-  zero_initial: p.zero_initial,
-  landlord_zero_plan: p.landlord_zero_plan,
-  broker_fee_rate: p.broker_fee_rate,
-  furnished: p.furnished,
-  foreigner_ok: p.foreigner_ok,
-  ad_allowed: p.ad_allowed,
-  web_published: p.web_published,
-  confirmed_at: p.confirmed_at,
-  stale: isStale(p),
-  days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p),
-  expired: isExpired(p) || void 0,
-  photos: (p.photos || []).length,
-  has_plan: !!p.plan_photo,
-  initial_cost_est: p.kind === "buy" ? null : Math.round(initialCost(p).total),
-  ad_months: p.ad_months,
-  deal: dealScore(p).tier || void 0,
-  deal_score: dealScore(p).score,
-  can_post: canPost(p)
-});
+var propSummary2 = (p) => {
+  const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+  const effExtra = +p.monthly_extra || 0 || (isLeo ? 550 : 0);
+  return {
+    id: p.id,
+    title: p.title,
+    kind: p.kind,
+    available: p.available,
+    station: p.station,
+    station_roma: p.station_roma,
+    walk_min: p.walk_min,
+    layout: p.layout,
+    size_m2: p.size_m2,
+    rent: p.rent,
+    kanri: p.kanri,
+    monthly_extra: effExtra,
+    monthly_extra_note: isLeo && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : void 0,
+    monthly_total: p.kind === "buy" ? null : (+p.rent || 0) + (+p.kanri || 0) + effExtra,
+    price: p.price,
+    zero_initial: p.zero_initial,
+    landlord_zero_plan: p.landlord_zero_plan,
+    broker_fee_rate: p.broker_fee_rate,
+    furnished: p.furnished,
+    foreigner_ok: p.foreigner_ok,
+    ad_allowed: p.ad_allowed,
+    web_published: p.web_published,
+    confirmed_at: p.confirmed_at,
+    stale: isStale(p),
+    days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p),
+    expired: isExpired(p) || void 0,
+    photos: (p.photos || []).length,
+    has_plan: !!p.plan_photo,
+    initial_cost_est: p.kind === "buy" ? null : Math.round(initialCost(p).total),
+    ad_months: p.ad_months,
+    deal: dealScore(p).tier || void 0,
+    deal_score: dealScore(p).score,
+    can_post: canPost(p)
+  };
+};
 var server = new McpServer({ name: "bds-tools", version: "1.0.0" }, {
   instructions: `BDS Tools c\u1EE7a Nguy\u1EC5n Th\xE0nh Long (Japan Home Support, m\xF4i gi\u1EDBi nh\xE0 \u1EDF Tokyo cho ng\u01B0\u1EDDi Vi\u1EC7t v\xE0 ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i).
 D\u1EEF li\u1EC7u: properties (c\u0103n nh\xE0), clients (kh\xE1ch), channels (nh\xF3m Facebook/Zalo \u0111\u1EC3 \u0111\u0103ng), post_log (nh\u1EADt k\xFD \u0111\xE3 \u0111\u0103ng), templates (m\u1EABu tin), proposals (trang \u0111\u1EC1 xu\u1EA5t nh\xE0 cho kh\xE1ch), fb_leads (ng\u01B0\u1EDDi \u0111ang t\xECm nh\xE0 tr\xEAn Facebook, Long t\u1EF1 nh\u1EAFn).
@@ -22813,14 +22871,14 @@ function buildStyledBeats({ style, p, monthly, yen: yen2, badge, st, stSpoken, w
   const p4 = localPhotos[4] || p1;
   const p5 = localPhotos[5] || p2;
   const grid4 = localPhotos.length >= 4 ? [
-    [localPhotos[0], "\u30E1\u30A4\u30F3\u306E\u304A\u90E8\u5C4B"],
-    [localPhotos[1], "\u5BA4\u5185\u30FB\u8A2D\u5099"],
-    [localPhotos[2], "\u30AD\u30C3\u30C1\u30F3\u30FB\u6C34\u307E\u308F\u308A"],
-    [localPhotos[3], "\u304A\u98A8\u5442\u30FB\u53CE\u7D0D"]
+    [localPhotos[0], "\u5199\u771F\u2460"],
+    [localPhotos[1], "\u5199\u771F\u2461"],
+    [localPhotos[2], "\u5199\u771F\u2462"],
+    [localPhotos[3], "\u5199\u771F\u2463"]
   ] : void 0;
   const grid2 = localPhotos.length >= 6 ? [
-    [localPhotos[4], "\u30C8\u30A4\u30EC\u30FB\u8A2D\u5099"],
-    [localPhotos[5], "\u5916\u89B3\u30FB\u5171\u7528\u90E8"]
+    [localPhotos[4], "\u8A2D\u5099\u2460"],
+    [localPhotos[5], "\u8A2D\u5099\u2461"]
   ] : void 0;
   const planPoints = [
     ["\u3007", `${p.layout || "1K"}\u30FB${p.size_m2 || ""}\u33A1`],

@@ -208,6 +208,11 @@ def synth_voice_wav(text, out_wav, voice_cfg, custom_audio=None):
             return read_wav_f32(out_wav)
 
     backend = voice_cfg.get("backend", "auto")
+    if backend in ("avocado_v2", "custom_audio") or voice_cfg.get("strict_native_voice"):
+        raise RuntimeError(
+            f"STRICT NATIVE VOICE ERROR: beat lacks audio_path for locked voice {LOCKED_VOICE_ID} "
+            f"(speed {LOCKED_VOICE_SPEED}). Never fallback to clone/edge-tts for official videos!"
+        )
     ok = False
 
     # 1) VOICEVOX local mascot voice (auto-used if running at 127.0.0.1:50021 or backend=='voicevox')
@@ -247,9 +252,9 @@ def synth_voice_wav(text, out_wav, voice_cfg, custom_audio=None):
         except Exception as e:
             print(f"[tts] openai fallback ({e})", flush=True)
 
-    # 3) Microsoft Edge Neural TTS — LOCKED young cheerful MALE fallback (ja-JP-KeitaNeural, +12%, +0Hz — NEVER female, NEVER deeper/older!)
+    # 3) Microsoft Edge Neural TTS — preview fallback ONLY (never when avocado_v2/custom_audio is strict)
     tmp_mp3 = out_wav.with_suffix(".mp3")
-    if not ok and text and backend in ("auto", "edge-tts", "voicevox", "avocado_v2"):
+    if not ok and text and backend in ("auto", "edge-tts", "voicevox"):
         try:
             v_name = voice_cfg.get("edge_tts_voice", "ja-JP-KeitaNeural")
             v_rate = voice_cfg.get("edge_tts_rate", "+12%")
@@ -608,6 +613,19 @@ def verify_audio_non_silent(mp4_path):
     return info
 
 
+def is_diagram_image(path):
+    """Detect B&W room maps / floorplans (配置図・各階平面図) so they NEVER pollute room photo grids."""
+    try:
+        im = Image.open(path).convert("RGB")
+        im.thumbnail((240, 240))
+        arr = np.array(im, dtype=np.int16)
+        white_ratio = float(np.mean((arr[:, :, 0] > 235) & (arr[:, :, 1] > 235) & (arr[:, :, 2] > 235)))
+        sat = float(np.mean(np.max(arr, axis=2) - np.min(arr, axis=2)))
+        return white_ratio > 0.62 and sat < 9.0
+    except Exception:
+        return False
+
+
 def render_video(spec_path):
     spec_path = Path(spec_path).resolve()
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
@@ -619,16 +637,65 @@ def render_video(spec_path):
     out_base.parent.mkdir(parents=True, exist_ok=True)
     voice_cfg = spec.get("voice", {})
 
+    # 0. Auto-clean non-plan room beats & grids so B&W building room maps (配置図) NEVER appear in room grids!
+    real_room_pool = []
+    for cand in (prop.get("all_photo_locals") or []):
+        cp = Path(cand) if Path(cand).is_absolute() else ROOT / cand
+        if cp.exists() and not is_diagram_image(cp) and str(cp) not in real_room_pool:
+            real_room_pool.append(str(cp))
+    for b in beats:
+        if b.get("is_plan"):
+            continue
+        if b.get("photo"):
+            cp = Path(b["photo"]) if Path(b["photo"]).is_absolute() else ROOT / b["photo"]
+            if cp.exists() and not is_diagram_image(cp) and str(cp) not in real_room_pool:
+                real_room_pool.append(str(cp))
+        for item in (b.get("photos") or []):
+            fp = item[0] if isinstance(item, (list, tuple)) else item
+            if fp:
+                cp = Path(fp) if Path(fp).is_absolute() else ROOT / fp
+                if cp.exists() and not is_diagram_image(cp) and str(cp) not in real_room_pool:
+                    real_room_pool.append(str(cp))
+    if real_room_pool:
+        ri = 0
+        for b in beats:
+            if b.get("is_plan"):
+                continue
+            if b.get("photo"):
+                cp = Path(b["photo"]) if Path(b["photo"]).is_absolute() else ROOT / b["photo"]
+                if cp.exists() and is_diagram_image(cp):
+                    b["photo"] = real_room_pool[ri % len(real_room_pool)]
+                    ri += 1
+            if isinstance(b.get("photos"), list) and b["photos"]:
+                cleaned = []
+                used = set()
+                for item in b["photos"]:
+                    fp = item[0] if isinstance(item, (list, tuple)) else item
+                    lbl = item[1] if isinstance(item, (list, tuple)) and len(item) > 1 else ""
+                    cp = Path(fp) if Path(fp).is_absolute() else ROOT / fp
+                    if cp.exists() and not is_diagram_image(cp):
+                        cleaned.append([str(cp), lbl])
+                        used.add(str(cp))
+                for cand in real_room_pool:
+                    if len(cleaned) >= len(b["photos"]):
+                        break
+                    if cand not in used:
+                        cleaned.append([cand, ""])
+                        used.add(cand)
+                if cleaned:
+                    b["photos"] = cleaned
+
     work = Path(tempfile.mkdtemp(prefix="tanuki_build_"))
     print(f"[tanuki] Building {spec.get('id')} -> {out_base}.mp4")
 
     # 1. Generate narration WAV per beat + measure timeline
-    # 1a. Automatic local zero-shot voice clone (Qwen3-TTS 0.6B from locked avocado_v2 reference sample)
+    # 1a. Local Qwen3-TTS voice clone ONLY when explicitly selected for draft/preview (NEVER when official avocado_v2/custom_audio!)
     cloned_map = {}
     qwen_py = ROOT / ".venv-qwen-tts" / "Scripts" / "python.exe"
     qwen_script = ROOT / "marketing" / "tanuki_voice_clone.py"
     v_backend = voice_cfg.get("backend", "auto")
-    if qwen_py.exists() and qwen_script.exists() and v_backend in ("auto", "qwen3-tts", "avocado_v2"):
+    is_strict_native = v_backend in ("avocado_v2", "custom_audio") or bool(voice_cfg.get("strict_native_voice"))
+    if (not is_strict_native) and qwen_py.exists() and qwen_script.exists() and v_backend in ("auto", "qwen3-tts"):
         cloned_dir = work / "cloned"
         try:
             print("[tanuki] Cloning locked Tanuki voice locally via Qwen3-TTS 0.6B...", flush=True)

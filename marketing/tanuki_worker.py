@@ -11,6 +11,7 @@ Usage:
   python marketing/tanuki_worker.py --once   # process 1 queued job and exit
 """
 import argparse
+import base64
 import json
 import os
 import re
@@ -66,12 +67,39 @@ def download_if_http(url_or_path: str, dst_dir: Path, prefix: str) -> str:
     return str(dst)
 
 
+def save_base64_audio(b64_str: str, dst_dir: Path, prefix: str) -> str:
+    s = str(b64_str or "").strip()
+    ext = ".mp3"
+    m = re.match(r"^data:audio/([a-zA-Z0-9.+-]+);base64,(.*)$", s, re.S)
+    if m:
+        subtype = m.group(1).lower()
+        s = m.group(2)
+        if "wav" in subtype:
+            ext = ".wav"
+        elif "ogg" in subtype:
+            ext = ".ogg"
+        elif "m4a" in subtype or "mp4" in subtype:
+            ext = ".m4a"
+    raw = base64.b64decode(s)
+    if raw[:4] == b"RIFF":
+        ext = ".wav"
+    dst = dst_dir / f"{prefix}{ext}"
+    dst.write_bytes(raw)
+    return str(dst)
+
+
 def localize_spec(spec: dict, job_dir: Path) -> Path:
     media_dir = job_dir / "media"
     media_dir.mkdir(parents=True, exist_ok=True)
     spec = json.loads(json.dumps(spec))
     spec_id = spec.get("id") or f"tanuki-{int(time.time())}"
     spec["output_base"] = str(OUT_DIR / spec_id)
+    prop = spec.get("property") or {}
+    if isinstance(prop.get("all_photo_urls"), list):
+        prop["all_photo_locals"] = [
+            download_if_http(u, media_dir, f"pool_{i:02d}")
+            for i, u in enumerate(prop["all_photo_urls"][:12]) if u
+        ]
     for idx, b in enumerate(spec.get("beats", [])):
         if b.get("photo"):
             b["photo"] = download_if_http(b["photo"], media_dir, f"b{idx:02d}_main")
@@ -84,7 +112,10 @@ def localize_spec(spec: dict, job_dir: Path) -> Path:
                 elif isinstance(item, str):
                     new_grid.append(download_if_http(item, media_dir, f"b{idx:02d}_g{gi}"))
             b["photos"] = new_grid
-        if b.get("audio_url"):
+        if b.get("audio_base64"):
+            b["audio_path"] = save_base64_audio(b["audio_base64"], media_dir, f"b{idx:02d}_aud")
+            b.pop("audio_base64", None)
+        elif b.get("audio_url"):
             b["audio_path"] = download_if_http(b["audio_url"], media_dir, f"b{idx:02d}_aud")
     spec_file = job_dir / f"{spec_id}.json"
     spec_file.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -128,6 +159,8 @@ def process_job(api_key: str, api_url: str, job: dict):
         cover_local = str(OUT_DIR / f"{spec_id}-cover.jpg")
         caption_local = str(OUT_DIR / f"{spec_id}-caption.txt")
 
+        v_backend = (spec.get("voice") or {}).get("backend", "avocado_v2")
+        all_custom = all(bool(b.get("audio_url") or b.get("audio_base64") or b.get("audio_path")) for b in spec.get("beats", []) if (b.get("voice_ja") or "").strip())
         result = {
             "mp4_local": mp4_local,
             "cover_local": cover_local,
@@ -139,6 +172,7 @@ def process_job(api_key: str, api_url: str, job: dict):
             "max_db": float(m_audio.group(1)),
             "mean_db": float(m_audio.group(2)),
             "voice_id": (spec.get("voice") or {}).get("voice_id", "avocado_v2:vd7409_ja_jp_80feffae"),
+            "voice_mode": "native_avocado_v2" if all_custom else f"draft_{v_backend}",
             "log_tail": out_log.strip()[-500:],
         }
         ai_api(api_key, api_url, {
