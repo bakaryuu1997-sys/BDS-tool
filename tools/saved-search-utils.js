@@ -17,6 +17,7 @@ export function matchMcpLayout(p, lay) {
   if (k === "3k") return /^3S?K$/.test(s);
   if (k === "3dk") return /^3S?DK(?:\+S)?$/.test(s);
   if (k === "3ldk") return /^3S?LDK(?:\+S)?$/.test(s);
+  if (k === "4+") return (parseInt(s, 10) || 0) >= 4;
   if (k === "2") return (parseInt(s, 10) || 1) >= 2;
   return s === k.toUpperCase();
 }

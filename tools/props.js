@@ -229,13 +229,18 @@ let activeSavedSearchId = null;
 let activeSavedSearchPrevSeen = 0;
 const critNow = () => ({ near: nearOn() ? { lat: NEAR.lat, lon: NEAR.lon, km: NEAR.km, maxMin: NEAR.maxMin || 0, label: NEAR.label } : null,
   b: !nearOn() && BROWSE.on ? BROWSE.b : null, poly: BROWSE.poly || null,
-  f: { price: PF2.price, lay: PF2.lay, size: PF2.size, walk: PF2.walk, src: PF2.src, feats: [...PF2.feats], kind: propKind } });
+  f: { priceMin: PF2.priceMin, price: PF2.price, lay: PF2.lay, lays: [...PF2.lays], size: PF2.size, walk: PF2.walk, src: PF2.src, feats: [...PF2.feats], kind: propKind },
+  mcp: { ...(PF2.lays.size ? { layouts: [...PF2.lays] } : {}), ...(PF2.priceMin ? { budget_min_man: +PF2.priceMin } : {}), ...(PF2.price ? { budget_man: +PF2.price } : {}) } });
 function matchCrit(p, c) {
   if (!p.available || p.kind === "buy") return false;
   const f = c.f || {}, m = c.mcp || {};
+  const budgetMinMan = m.budget_min_man != null ? +m.budget_min_man : (f.priceMin ? +f.priceMin : 0);
+  if (budgetMinMan && monthlyOf(p) < budgetMinMan * 10000) return false;
   const budgetMan = m.budget_man != null ? +m.budget_man : (f.price ? +f.price : 0);
   if (budgetMan && monthlyOf(p) > budgetMan * 10000) return false;
-  const exactLay = (Array.isArray(m.layouts) && m.layouts.length) ? m.layouts : m.layout;
+  const exactLay = (Array.isArray(m.layouts) && m.layouts.length) ? m.layouts
+    : (Array.isArray(f.lays) && f.lays.length) ? f.lays
+    : m.layout;
   if (exactLay) { if (!matchMcpLayout(p, exactLay)) return false; }
   else if (f.lay && layOf(p) !== f.lay) return false;
   const minSize = m.size_min != null ? +m.size_min : (f.size ? +f.size : 0);
@@ -509,7 +514,10 @@ async function openSavedSearch(id) {
   activeSavedSearchId = id;
   activeSavedSearchPrevSeen = Date.parse(s.last_seen_at || 0);
   setNewSince(activeSavedSearchPrevSeen);
-  Object.assign(PF2, { pref: "", city: "", fresh: "", price: f.price || "", lay: f.lay || "", size: f.size || "", walk: f.walk || "", src: f.src || "" }); PF2.feats = new Set(f.feats || []); propKind = f.kind || "";
+  Object.assign(PF2, { pref: "", city: "", fresh: "", priceMin: f.priceMin || (c.mcp?.budget_min_man ? String(c.mcp.budget_min_man) : ""), price: f.price || "", lay: f.lay || "", size: f.size || "", walk: f.walk || "", src: f.src || "" });
+  const initLays = Array.isArray(c.mcp?.layouts) && c.mcp.layouts.length ? c.mcp.layouts : (Array.isArray(f.lays) && f.lays.length ? f.lays : []);
+  PF2.lays = new Set(initLays.map((x) => { const k = String(x).toLowerCase(); return k === "1k" ? "1k_only" : k === "1dk" ? "1dk_only" : k; }));
+  PF2.feats = new Set(f.feats || []); propKind = f.kind || "";
   BROWSE.poly = c.poly || null;
   if (c.near) { Object.assign(NEAR, { lat: c.near.lat, lon: c.near.lon, km: c.near.km, maxMin: c.near.maxMin || 0, label: c.near.label }); BROWSE.on = false; }
   else if (c.b) { Object.assign(NEAR, { lat: null, lon: null }); BROWSE.on = true; BROWSE.b = c.b; }
@@ -669,11 +677,11 @@ async function bulkWeb(publish) {
 const isB2bLoginUrl = (u) => /(itandibb\.com|itandi\.co\.jp|athome\.jp|reins\.or\.jp|reins\.jp|es-square\.net)/i.test(String(u || ""));
 // allArea / withNoAd: mặc định TẮT → chỉ hiện căn Kanto có AD. leoNoAd: lọc nhanh căn Leo chưa nhập AD.
 let propShow = 48;
-const PF2 = { pref: "", city: "", price: "", lay: "", walk: "", size: "", fresh: "", src: "", sort: "best", feats: new Set(), allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false };
+const PF2 = { pref: "", city: "", priceMin: "", price: "", lay: "", lays: new Set(), walk: "", size: "", fresh: "", src: "", sort: "best", feats: new Set(), allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false };
 const expOk = (p) => PF2.withExpired || !isExpired(p);
 // Long 18/12: căn quá 25 man/tháng (gồm phí) không cần → mặc định ẩn (13/12 là 13 man)
 const MAX13 = 250000;
-const priceOk = (p) => PF2.over13 || p.kind === "buy" || !+p.rent || monthlyRent(p) <= MAX13;
+const priceOk = (p) => PF2.over13 || (+PF2.price > 25) || (+PF2.priceMin > 25) || p.kind === "buy" || !+p.rent || monthlyRent(p) <= MAX13;
 export const prefOf = (p) => (String(p.address || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/) || [])[1] || "";
 const cityOf = (p) => (String(p.address || "").match(/^(?:東京都|北海道|(?:大阪|京都)府|.{2,3}県)(.+?[市区町村])/) || [])[1] || "";
 
@@ -737,8 +745,9 @@ const SORTS = { best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", dealCmp]
   fit: ["🎯 Hợp nhất với khách (gần + AD + đầu vào)", (a, b) => fitScore(b) - fitScore(a)], dist: ["📍 Gần địa điểm khách nhất", (a, b) => distKm(a) - distKm(b)], time: ["🚃 Đi tới điểm khách nhanh nhất (ước tính)", (a, b) => (travelOf(a)?.min ?? 999) - (travelOf(b)?.min ?? 999)] };
 const NEAR_SORTS = ["fit", "dist", "time"];
 const pass2 = (p) => (!PF2.pref || areaOf(p) === PF2.pref) && (!PF2.city || cityOf(p) === PF2.city)
+  && (!PF2.priceMin || monthlyOf(p) >= +PF2.priceMin * 10000)
   && (!PF2.price || (PF2.price === "10+" ? monthlyOf(p) >= 100000 : monthlyOf(p) <= +PF2.price * 10000))
-  && (!PF2.lay || layOf(p) === PF2.lay) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))
+  && (PF2.lays.size ? matchMcpLayout(p, [...PF2.lays]) : (!PF2.lay || layOf(p) === PF2.lay)) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))
   && (!PF2.size || (+p.size_m2 || 0) >= +PF2.size) // 18/12: diện tích tối thiểu
   && (!PF2.fresh || addedDays(p) < +PF2.fresh)
   && (!PF2.src || srcOf(p) === PF2.src) // 18/12: căn mới thêm vào app trong N ngày
@@ -753,7 +762,7 @@ function renderFilters2(n, sc = {}) {
   const cities = PF2.pref ? [...new Set(state.properties.filter((p) => areaOf(p) === PF2.pref).map(cityOf).filter(Boolean))] : [];
   const sel = (k, label, opts) => `<label class="pf-sel"><span>${label}</span><select data-pf="${k}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(PF2[k]) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
   const advCnt = (PF2.src ? 1 : 0) + (PF2.fresh ? 1 : 0) + (PF2.size ? 1 : 0) + PF2.feats.size + (PF2.allArea ? 1 : 0) + (PF2.withNoAd ? 1 : 0) + (PF2.leoNoAd ? 1 : 0) + (PF2.over13 ? 1 : 0) + (PF2.withExpired ? 1 : 0);
-  const active = PF2.pref || PF2.price || PF2.lay || PF2.walk || advCnt;
+  const active = PF2.pref || PF2.priceMin || PF2.price || PF2.lay || PF2.lays.size || PF2.walk || advCnt;
   const scopeBtn = (k, t, extra, tip) => `<button type="button" data-pfscope="${k}" aria-pressed="${PF2[k]}" title="${esc(tip)}">${esc(t)}${extra ? ` <span class="muted">(+${extra})</span>` : ""}</button>`;
   const wasOpen = $("#pf-adv")?.open; if (wasOpen !== undefined) pfAdvOpen = wasOpen;
   box.innerHTML = `<div class="pf-sels">
@@ -818,7 +827,7 @@ function anomBadge(p) {
 }
 const NQ = [
   ["price", "💴 Giá", [["6", "≤ 6 man"], ["8", "≤ 8"], ["10", "≤ 10"], ["12", "≤ 12"], ["15", "≤ 15"], ["20", "≤ 20"], ["25", "≤ 25"]]],
-  ["lay", "🚪 Sơ đồ", [["1k", "1R · 1K"], ["1dk", "1DK · 1LDK"], ["2", "2K+"]]],
+  ["lays", "🚪 Sơ đồ (chọn nhiều)", [["1r", "1R"], ["1k_only", "1K"], ["1dk_only", "1DK"], ["1ldk", "1LDK"], ["2k", "2K"], ["2dk", "2DK"], ["2ldk", "2LDK"], ["3dk", "3DK"], ["3ldk", "3LDK"], ["4+", "4LDK+"]]],
   ["size", "📐 Diện tích", [["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"], ["50", "≥ 50㎡"]]],
   ["feat", "🏢 Kiểu phòng", [["flat1", "1 tầng"], ["maisonette", "🪜 メゾネット"], ["loft", "ロフト"], ["pet", "🐾 ペット可/相談"]]],
   ["feat", "💰 AD · đầu vào", [["ad1", "AD ≥ 1 tháng"], ["ad2", "AD ≥ 2"], ["ad3", "AD ≥ 3"], ["zero", "0 cọc 0 lễ"]]],
@@ -832,13 +841,20 @@ const NQ = [
 ];
 function renderNearQuick(n) {
   const box = $("#near-quick"); if (!box || !mapOn()) return;
-  const on = (k, v) => (k === "feat" ? PF2.feats.has(v) : k === "kind" ? propKind === v : k === "min" ? String(NEAR.maxMin || "") === v : PF2[k] === v);
-  box.innerHTML = NQ.map(([k, label, opts]) => `<span class="nq-g"><span class="nq-l">${label}</span>${opts.map(([v, t]) => `<button type="button" data-nq="${k}" data-v="${v}" aria-pressed="${on(k, v)}">${esc(t)}</button>`).join("")}</span>`).join("")
-    + `<span class="near-n"><b>${n}</b> căn hợp${PF2.price || PF2.lay || PF2.size || PF2.walk || PF2.fresh || PF2.src || PF2.feats.size || propKind ? ` · <button type="button" class="link-btn" data-nq="reset" data-v="">Bỏ lọc</button>` : ""}</span>`;
+  const on = (k, v) => (k === "feat" ? PF2.feats.has(v) : k === "lays" ? PF2.lays.has(v) : k === "kind" ? propKind === v : k === "min" ? String(NEAR.maxMin || "") === v : PF2[k] === v);
+  const hasAny = PF2.priceMin || PF2.price || PF2.lay || PF2.lays.size || PF2.size || PF2.walk || PF2.fresh || PF2.src || PF2.feats.size || propKind;
+  box.innerHTML = NQ.map(([k, label, opts]) => {
+    const extra = k === "price"
+      ? `<span class="nq-range" title="Nhập khoảng giá chính xác (VD: 18 đến 23 man)"><input type="number" step="0.5" min="0" max="50" inputmode="decimal" id="nq-pmin" placeholder="Từ" value="${esc(PF2.priceMin || "")}" aria-label="Giá tối thiểu (man)">–<input type="number" step="0.5" min="0" max="50" inputmode="decimal" id="nq-pmax" placeholder="Đến" value="${esc(PF2.price || "")}" aria-label="Giá tối đa (man)"><span>man</span></span>`
+      : "";
+    return `<span class="nq-g"><span class="nq-l">${label}</span>${opts.map(([v, t]) => `<button type="button" data-nq="${k}" data-v="${v}" aria-pressed="${on(k, v)}">${esc(t)}</button>`).join("")}${extra}</span>`;
+  }).join("")
+    + `<span class="near-n"><b>${n}</b> căn hợp${hasAny ? ` · <button type="button" class="link-btn" data-nq="reset" data-v="">Bỏ lọc</button>` : ""}</span>`;
 }
 function nearQuick(k, v) {
   propShow = 48;
-  if (k === "reset") { Object.assign(PF2, { price: "", lay: "", walk: "", size: "", fresh: "", src: "" }); PF2.feats.clear(); propKind = ""; $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === ""))); }
+  if (k === "reset") { Object.assign(PF2, { priceMin: "", price: "", lay: "", walk: "", size: "", fresh: "", src: "" }); PF2.lays.clear(); PF2.feats.clear(); propKind = ""; $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === ""))); }
+  else if (k === "lays") { PF2.lay = ""; PF2.lays.has(v) ? PF2.lays.delete(v) : PF2.lays.add(v); }
   else if (["price", "lay", "walk", "size", "fresh", "src"].includes(k)) { PF2[k] = PF2[k] === v ? "" : v; if (k === "fresh" && PF2.fresh && !NEAR_SORTS.includes(PF2.sort)) PF2.sort = "added"; }
   else if (k === "feat") PF2.feats.has(v) ? PF2.feats.delete(v) : PF2.feats.add(v);
   else if (k === "min") { NEAR.maxMin = String(NEAR.maxMin || "") === v ? 0 : +v; const sel = $("#near-min"); if (sel) sel.value = String(NEAR.maxMin || 0); }
@@ -855,7 +871,7 @@ function renderProps() {
   const exclSet = activeExclSet();
   const sentSet = activeSentSet();
   const activeMcp = activeSaved()?.crit?.mcp || null;
-  const activeExactLay = activeMcp ? ((Array.isArray(activeMcp.layouts) && activeMcp.layouts.length) ? activeMcp.layouts : activeMcp.layout) : null;
+  const activeExactLay = (!PF2.lays.size && activeMcp) ? ((Array.isArray(activeMcp.layouts) && activeMcp.layouts.length) ? activeMcp.layouts : activeMcp.layout) : null;
   const list = base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)
     && (!activeExactLay || matchMcpLayout(p, activeExactLay))
     && (!exclSet.size || !exclSet.has(p.id))
@@ -1879,6 +1895,27 @@ export function initProps() {
   $("#near-box")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-nq]"); if (b) { if (b.dataset.nq === "reset" && activeSavedSearchId) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); } nearQuick(b.dataset.nq, b.dataset.v); }
     if (e.target.closest("#near-clear")) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); }
+  });
+  let priceInputT = null;
+  $("#near-box")?.addEventListener("input", (e) => {
+    const inp = e.target.closest("#nq-pmin, #nq-pmax");
+    if (!inp) return;
+    clearTimeout(priceInputT);
+    const id = inp.id, val = inp.value.trim();
+    priceInputT = setTimeout(() => {
+      if (id === "nq-pmin") PF2.priceMin = val;
+      if (id === "nq-pmax") PF2.price = val;
+      propShow = 48;
+      const focusId = document.activeElement?.id;
+      const selStart = document.activeElement?.selectionStart;
+      renderProps();
+      if (focusId === "nq-pmin" || focusId === "nq-pmax") {
+        const el = $("#" + focusId);
+        if (el) { el.focus(); try { if (selStart != null) el.setSelectionRange(selStart, selStart); } catch {} }
+      }
+    }, 280);
+  });
+  $("#near-box")?.addEventListener("click", (e) => {
     const lb = e.target.closest("[data-near-leo]"); if (lb) leoNearNow(lb);
     if (e.target.closest("[data-near-itandi]")) { const sp = searchPoint(); if (sp) liveSearchAt(sp); }
     const ab = e.target.closest("[data-near-atbb]"); if (ab) atbbNearNow(ab);
@@ -1973,7 +2010,7 @@ export function initProps() {
     if (f) { const k = f.dataset.pft; PF2.feats.has(k) ? PF2.feats.delete(k) : PF2.feats.add(k); renderProps(); }
     else if (s) { const k = s.dataset.pfscope; PF2[k] = !PF2[k]; renderProps(); }
     else if (l) { PF2.leoNoAd = !PF2.leoNoAd; renderProps(); }
-    else if (r) { pfAdvOpen = false; Object.assign(PF2, { pref: "", city: "", price: "", lay: "", walk: "", size: "", fresh: "", src: "", allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false }); PF2.feats.clear(); renderProps(); }
+    else if (r) { pfAdvOpen = false; Object.assign(PF2, { pref: "", city: "", priceMin: "", price: "", lay: "", walk: "", size: "", fresh: "", src: "", allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false }); PF2.lays.clear(); PF2.feats.clear(); renderProps(); }
     else if (e.target.closest("[data-pfjunk]")) cleanJunk();
     else if (e.target.closest("[data-near-itandi]")) liveSearchAt({ lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label, km: NEAR.km });
     else if (e.target.closest("[data-near-leo]")) leoNearNow(e.target.closest("[data-near-leo]"));

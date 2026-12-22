@@ -904,6 +904,10 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .near-empty-smart { padding: 14px 12px; border-radius: 12px; border: 1px dashed var(--c-line, #444); background: color-mix(in srgb, #e8c37a 6%, transparent); text-align: left; }
 .near-empty-smart p { margin: 0 0 10px; font-size: .92em; line-height: 1.45; }
 .near-empty-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.nq-range { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding: 1px 6px; border: 1px solid var(--c-line, #444); border-radius: 999px; background: color-mix(in srgb, var(--c-bg, #111) 60%, transparent); font-size: .85em; }
+.nq-range input { width: 3.4em; background: transparent; border: 0; color: inherit; font: inherit; text-align: center; padding: 2px 0; outline: none; }
+.nq-range input::-webkit-outer-spin-button, .nq-range input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.nq-range span { color: var(--c-muted, #9aa0a6); font-size: .9em; }
 .near-age.is-new, .card-age.is-new { color: #2ecc71; font-weight: 600; }
 .near-new-cnt { color: #2ecc71; font-weight: 700; }
 .near-item.is-new { border-left: 3px solid #2ecc71; background: color-mix(in srgb, #2ecc71 10%, transparent); }

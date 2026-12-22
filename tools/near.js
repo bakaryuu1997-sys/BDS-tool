@@ -260,7 +260,7 @@ export async function drawMap(list, onOpen, outerList = []) {
     if (!nearOn()) map.setView([35.69, 139.70], 12);
     let mvT = 0; // lướt: kéo / phóng xong 0,4 giây → lọc lại theo khung mới
     map.on("moveend", () => { if (!BROWSE.on || nearOn() || drawing) return; clearTimeout(mvT); mvT = setTimeout(() => { const b = map.getBounds(); BROWSE.b = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]; hooks.onChange?.(); }, 400); });
-    map.on("click", (e) => { if (!drawing) return; drawPts.push([e.latlng.lat, e.latlng.lng]); drawLine?.remove(); drawLine = L.polyline(drawPts, { color: "#7b4bd6", weight: 3, dashArray: "4 6" }).addTo(map); renderDrawBar(); });
+    map.on("click", (e) => { if (!drawing) return; drawPts.push([e.latlng.lat, e.latlng.lng]); redrawDraft(); renderDrawBar(); });
     L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "<a href=\"https://maps.gsi.go.jp/development/ichiran.html\" target=\"_blank\">地理院タイル</a>" }) /* 19/12: OSM chặn app (Access blocked) → bản đồ 国土地理院 */.addTo(map);
     wrap.addEventListener("click", (e) => {
       const o = e.target.closest("[data-near-open]"); if (o) { openCb?.(o.dataset.nearOpen); return; }
@@ -392,17 +392,31 @@ function renderSaved() {
     + (cur ? `<button type="button" class="near-place-add" data-place-add>＋ Lưu địa điểm này (trường / ga hay dùng)</button>` : "");
   box.hidden = !box.innerHTML;
 }
-// ── vẽ vùng
-let drawing = false, drawPts = [], drawLine = null, lastFit = "";
+// ── vẽ vùng (có Hoàn tác từng điểm + Ctrl+Z + Khôi phục vùng vừa xoá)
+let drawing = false, drawPts = [], drawLine = null, drawDots = null, lastClearedPoly = null, lastFit = "";
 const fitKey = () => `${NEAR.lat},${NEAR.lon},${NEAR.km},${NEAR.maxMin}`;
+function redrawDraft() {
+  drawLine?.remove(); drawLine = null;
+  drawDots?.remove(); drawDots = null;
+  if (!map || !drawPts.length) return;
+  drawLine = L.polyline(drawPts, { color: "#7b4bd6", weight: 3, dashArray: "4 6" }).addTo(map);
+  drawDots = L.layerGroup(drawPts.map((pt, i) => L.circleMarker(pt, { radius: i === drawPts.length - 1 ? 6 : 4, color: "#fff", weight: 2, fillColor: "#7b4bd6", fillOpacity: 1 }))).addTo(map);
+}
+function undoDrawPoint() {
+  if (!drawing || !drawPts.length) return;
+  drawPts.pop();
+  redrawDraft();
+  renderDrawBar();
+}
 function renderDrawBar() {
   const el = $("#near-drawbar"); if (!el) return;
-  el.innerHTML = drawing ? `<span class="muted">Bấm từng điểm trên bản đồ (${drawPts.length} điểm)</span> <button type="button" class="btn btn-primary sm" data-draw-done${drawPts.length < 3 ? " disabled" : ""}>✓ Xong</button> <button type="button" class="btn btn-ghost sm" data-draw-cancel>Huỷ</button>`
-    : BROWSE.poly ? `<span class="muted">✏️ Đang lọc trong vùng đã vẽ</span> <button type="button" class="link-btn" data-draw-clear>Bỏ vùng</button>` : "";
+  el.innerHTML = drawing ? `<span class="muted">Bấm từng điểm trên bản đồ (${drawPts.length} điểm)</span> <button type="button" class="btn btn-ghost sm" data-draw-undo${!drawPts.length ? " disabled" : ""} title="Hoàn tác điểm vừa chấm (Ctrl+Z)">↩ Lùi 1 điểm</button> <button type="button" class="btn btn-primary sm" data-draw-done${drawPts.length < 3 ? " disabled" : ""}>✓ Xong</button> <button type="button" class="btn btn-ghost sm" data-draw-cancel>Huỷ</button>`
+    : BROWSE.poly ? `<span class="muted">✏️ Đang lọc trong vùng đã vẽ (${BROWSE.poly.length} điểm)</span> <button type="button" class="link-btn" data-draw-clear>Bỏ vùng</button>`
+    : lastClearedPoly ? `<span class="muted">Đã bỏ vùng vẽ</span> <button type="button" class="link-btn" data-draw-restore>↩ Hoàn tác (khôi phục vùng)</button>` : "";
 }
 function finishDraw(ok) {
-  drawing = false; drawLine?.remove(); drawLine = null;
-  if (ok && drawPts.length >= 3) { BROWSE.poly = drawPts.slice(); if (!nearOn()) BROWSE.on = true; }
+  drawing = false; drawLine?.remove(); drawLine = null; drawDots?.remove(); drawDots = null;
+  if (ok && drawPts.length >= 3) { BROWSE.poly = drawPts.slice(); lastClearedPoly = null; if (!nearOn()) BROWSE.on = true; }
   drawPts = []; map?.getContainer().classList.remove("drawing"); renderDrawBar(); hooks.onChange?.();
 }
 // ── tìm theo tuyến: danh sách tuyến Kanto + ga theo thứ tự (cache trên máy)
@@ -583,12 +597,23 @@ export function initNear({ onChange, onParsed, onPropose, getClients, onCompare,
     } else { BROWSE.b = null; onChange(); }
   });
   box.addEventListener("click", (e) => {
+    if (e.target.closest("[data-draw-undo]")) { undoDrawPoint(); return; }
     if (e.target.closest("[data-draw-done]")) { finishDraw(true); return; }
     if (e.target.closest("[data-draw-cancel]")) { finishDraw(false); return; }
-    if (e.target.closest("[data-draw-clear]")) { BROWSE.poly = null; hooks.onChange?.(); return; }
+    if (e.target.closest("[data-draw-clear]")) { lastClearedPoly = BROWSE.poly; BROWSE.poly = null; renderDrawBar(); hooks.onChange?.(); return; }
+    if (e.target.closest("[data-draw-restore]")) { if (lastClearedPoly) { BROWSE.poly = lastClearedPoly; lastClearedPoly = null; renderDrawBar(); hooks.onChange?.(); } return; }
     if (!e.target.closest("#near-draw")) return;
     if (!map) { st.textContent = "Mở bản đồ trước (tìm 1 ga hoặc bấm 🧭 Lướt bản đồ)."; return; }
-    drawing = true; drawPts = []; map.getContainer().classList.add("drawing"); renderDrawBar();
+    drawing = true; drawPts = []; lastClearedPoly = null; map.getContainer().classList.add("drawing"); renderDrawBar();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!drawing) return;
+    if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") || e.key === "Backspace") {
+      if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+      e.preventDefault(); undoDrawPoint();
+    } else if (e.key === "Escape") {
+      e.preventDefault(); finishDraw(false);
+    }
   });
   $("#near-mode").addEventListener("click", async (e) => {
     mapMode = !mapOn() ? true : !mapMode; e.currentTarget.setAttribute("aria-pressed", String(mapMode)); box.classList.toggle("map-mode", mapMode);
