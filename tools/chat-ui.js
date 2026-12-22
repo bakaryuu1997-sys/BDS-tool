@@ -121,6 +121,86 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
   let pendingImage = null;
   let sending = false;
   let hasServerKey = false;
+  let cloudSynced = false;
+  let cloudUserId = null;
+
+  const newMsgId = (suffix = "") => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}${suffix}`;
+
+  async function ensureCloudUser() {
+    if (cloudUserId) return cloudUserId;
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      cloudUserId = session?.user?.id || null;
+      return cloudUserId;
+    } catch {
+      return null;
+    }
+  }
+
+  async function syncMsgsFromCloud() {
+    try {
+      const uid = await ensureCloudUser();
+      if (!uid) return;
+      const { data, error } = await sb
+        .from("ai_chat_messages")
+        .select("client_msg_id,role,text,has_image,tools,is_error,created_at")
+        .order("created_at", { ascending: false })
+        .limit(MAX_SAVED);
+      if (error || !Array.isArray(data)) return;
+      cloudSynced = true;
+      if (sending) return;
+      if (data.length) {
+        messages = data.reverse().map((r) => ({
+          id: r.client_msg_id,
+          role: r.role,
+          text: r.text || "",
+          hasImage: !!r.has_image,
+          tools: Array.isArray(r.tools) ? r.tools : [],
+          error: !!r.is_error,
+        }));
+        saveMsgs(messages);
+        renderMessages();
+      } else if (messages.length) {
+        // Lần đầu nâng cấp: đẩy lịch sử đang có trên máy này lên Supabase để điện thoại thấy luôn
+        const rows = messages.slice(-MAX_SAVED).map((m, i) => ({
+          user_id: uid,
+          client_msg_id: String(m.id || `legacy-${i}-${Date.now().toString(36)}`),
+          role: m.role === "assistant" ? "assistant" : "user",
+          text: String(m.text || "").slice(0, 16000),
+          has_image: !!m.hasImage,
+          tools: Array.isArray(m.tools) ? m.tools : [],
+          is_error: !!m.error,
+        }));
+        await sb.from("ai_chat_messages").upsert(rows, { onConflict: "user_id,client_msg_id" });
+      }
+      refreshKeyUi();
+    } catch { /* fallback localStorage khi mất mạng */ }
+  }
+
+  async function pushMsgToCloud(msg) {
+    if (!msg || msg.error) return;
+    try {
+      const uid = await ensureCloudUser();
+      if (!uid) return;
+      await sb.from("ai_chat_messages").upsert({
+        user_id: uid,
+        client_msg_id: String(msg.id || newMsgId()),
+        role: msg.role === "assistant" ? "assistant" : "user",
+        text: String(msg.text || "").slice(0, 16000),
+        has_image: !!msg.hasImage,
+        tools: Array.isArray(msg.tools) ? msg.tools : [],
+        is_error: false,
+      }, { onConflict: "user_id,client_msg_id" });
+    } catch { /* bỏ qua nếu offline */ }
+  }
+
+  async function clearCloudMsgs() {
+    try {
+      const uid = await ensureCloudUser();
+      if (!uid) return;
+      await sb.from("ai_chat_messages").delete().eq("user_id", uid);
+    } catch { /* bỏ qua nếu offline */ }
+  }
   let models = [
     { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash (Nhanh · Khuyên dùng)" },
     { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite (Siêu nhanh)" },
@@ -203,12 +283,13 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
   function refreshKeyUi() {
     const local = getLocalKey();
     keyInp.value = local;
+    const syncTag = cloudSynced ? " · Đồng bộ ✓" : "";
     if (local) {
       keySt.textContent = "(đang dùng key lưu trên máy này)";
-      subEl.textContent = `${modelSel.value} · Key riêng trên máy`;
+      subEl.textContent = `${modelSel.value} · Key riêng trên máy${syncTag}`;
     } else if (hasServerKey) {
       keySt.textContent = "(đã có sẵn trên server Vercel ✓)";
-      subEl.textContent = `${modelSel.value} · Kết nối sẵn`;
+      subEl.textContent = `${modelSel.value} · Kết nối sẵn${syncTag}`;
     } else {
       keySt.textContent = "(chưa có — cần dán key để dùng)";
       subEl.textContent = "Chưa có Gemini Key — bấm ⚙ để dán";
@@ -334,7 +415,7 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
     }
 
     const userMsg = {
-      id: Date.now().toString(36),
+      id: newMsgId("-u"),
       role: "user",
       text: text || "(Xem ảnh đính kèm)",
       hasImage: !!pendingImage,
@@ -351,6 +432,7 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
 
     messages.push(userMsg);
     saveMsgs(messages);
+    pushMsgToCloud(userMsg);
     if (overrideText === undefined) {
       inputEl.value = "";
       autoResize();
@@ -378,12 +460,14 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
           q("[data-chat-cfg]")?.setAttribute("aria-expanded", "true");
           keyInp.focus();
         }
-        messages.push({ id: Date.now().toString(36) + "e", role: "assistant", text: j.error || "Không gọi được AI.", error: true });
+        messages.push({ id: newMsgId("-e"), role: "assistant", text: j.error || "Không gọi được AI.", error: true });
       } else {
-        messages.push({ id: Date.now().toString(36) + "a", role: "assistant", text: j.reply || "", tools: j.tools_used || [] });
+        const aiMsg = { id: newMsgId("-a"), role: "assistant", text: j.reply || "", tools: j.tools_used || [] };
+        messages.push(aiMsg);
+        pushMsgToCloud(aiMsg);
       }
     } catch (e) {
-      messages.push({ id: Date.now().toString(36) + "e", role: "assistant", text: "Lỗi kết nối mạng: " + (e.message || String(e)), error: true });
+      messages.push({ id: newMsgId("-e"), role: "assistant", text: "Lỗi kết nối mạng: " + (e.message || String(e)), error: true });
     } finally {
       sending = false;
       sendBtn.disabled = false;
@@ -400,6 +484,7 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
   q("[data-chat-new]").addEventListener("click", () => {
     messages = [];
     saveMsgs(messages);
+    clearCloudMsgs();
     renderMessages();
     inputEl.focus();
   });
@@ -487,6 +572,7 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
   refreshKeyUi();
   renderMessages();
   checkServerStatus();
+  syncMsgsFromCloud();
 
   return {
     focus: () => inputEl.focus(),
