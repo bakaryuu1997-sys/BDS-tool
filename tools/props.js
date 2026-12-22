@@ -280,6 +280,10 @@ function matchCrit(p, c) {
 }
 async function loadSavedSearches() { const { data } = await sb.from("saved_searches").select("*").order("created_at", { ascending: false }); savedSearches = data || []; renderSavedSearches(); }
 let exclOpen = false;
+let sentFilter = "all"; // "all" | "unsent" | "sent"
+const activeSaved = () => (activeSavedSearchId ? savedSearches.find((x) => x.id === activeSavedSearchId) : null);
+const activeSentSet = () => new Set(Array.isArray(activeSaved()?.crit?.sent_ids) ? activeSaved().crit.sent_ids : []);
+const activeExclSet = () => new Set(Array.isArray(activeSaved()?.crit?.excluded_ids) ? activeSaved().crit.excluded_ids : []);
 function renderSavedSearches() {
   let box = $("#saved-search-box");
   const host = $("#near-box"); if (!host) return;
@@ -291,26 +295,48 @@ function renderSavedSearches() {
     const refSeen = isActive ? activeSavedSearchPrevSeen : Date.parse(s.last_seen_at || 0);
     const all = state.properties.filter((p) => matchCrit(p, s.crit)), fresh = all.filter((p) => Date.parse(p.created_at || 0) > refSeen);
     const exclCnt = Array.isArray(s.crit?.excluded_ids) ? s.crit.excluded_ids.length : 0;
+    const sentCnt = Array.isArray(s.crit?.sent_ids) ? s.crit.sent_ids.length : 0;
     const cls = ["ss-chip", isActive ? "is-active" : "", fresh.length && !isActive ? "has-new" : ""].filter(Boolean).join(" ");
     const openCls = ["ss-open", fresh.length ? "has-new" : "", isActive ? "is-active" : ""].filter(Boolean).join(" ");
-    return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${all.length} căn hợp${fresh.length ? ` · +${fresh.length} căn mới` : ""}${exclCnt ? ` · đã loại ${exclCnt} căn` : ""} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${esc(s.name)} <span class="muted">(${all.length})</span>${fresh.length ? `<span class="ss-plus">+${fresh.length}</span>` : ""}</button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button></span>`;
+    return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${all.length} căn hợp${fresh.length ? ` · +${fresh.length} căn mới` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${esc(s.name)} <span class="muted">(${all.length})</span>${fresh.length ? `<span class="ss-plus">+${fresh.length}</span>` : ""}</button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button></span>`;
   }).join(" ");
-  const active = activeSavedSearchId ? savedSearches.find((x) => x.id === activeSavedSearchId) : null;
+  const active = activeSaved();
   const exclIds = Array.isArray(active?.crit?.excluded_ids) ? active.crit.excluded_ids : [];
-  let exclHtml = "";
-  if (active && exclIds.length) {
-    const byId = new Map(state.properties.map((p) => [p.id, p]));
-    exclHtml = `<div class="ss-excl-bar">
-      <button type="button" class="btn btn-ghost sm" data-ss-excl-toggle>${exclOpen ? "▾" : "▸"} 🚫 Đã loại ${exclIds.length} căn · Xem / Hoàn tác</button>
-      <button type="button" class="btn btn-ghost sm" data-ss-undo-all>↩ Hoàn tác tất cả</button>
-      ${exclOpen ? `<div class="ss-excl-list">${exclIds.map((pid) => {
+  const sentIds = Array.isArray(active?.crit?.sent_ids) ? active.crit.sent_ids : [];
+  let toolsHtml = "";
+  if (active) {
+    const allMatched = state.properties.filter((p) => matchCrit(p, active.crit));
+    const sentInMatched = allMatched.filter((p) => sentIds.includes(p.id)).length;
+    const unsentInMatched = allMatched.length - sentInMatched;
+    const byId = exclIds.length ? new Map(state.properties.map((p) => [p.id, p])) : null;
+    toolsHtml = `<div class="ss-excl-bar">
+      <span class="ss-sent-tabs" role="group" aria-label="Lọc trạng thái gửi khách">
+        <button type="button" class="btn btn-ghost sm${sentFilter === "all" ? " is-on" : ""}" data-ss-sent-f="all">Tất cả (${allMatched.length})</button>
+        <button type="button" class="btn btn-ghost sm${sentFilter === "unsent" ? " is-on" : ""}" data-ss-sent-f="unsent">Chưa gửi (${unsentInMatched})</button>
+        <button type="button" class="btn btn-ghost sm${sentFilter === "sent" ? " is-on" : ""}" data-ss-sent-f="sent">✓ Đã gửi (${sentInMatched})</button>
+      </span>
+      ${exclIds.length ? `<button type="button" class="btn btn-ghost sm" data-ss-excl-toggle>${exclOpen ? "▾" : "▸"} 🚫 Đã loại ${exclIds.length} căn · Xem / Hoàn tác</button><button type="button" class="btn btn-ghost sm" data-ss-undo-all>↩ Hoàn tác tất cả</button>` : ""}
+      ${exclOpen && exclIds.length ? `<div class="ss-excl-list">${exclIds.map((pid) => {
         const p = byId.get(pid);
         const label = p ? `${p.title || "Căn"}${p.rent ? ` · ${man(monthlyOf(p))}` : ""}` : `Căn ${pid.slice(0, 8)}…`;
         return `<span class="ss-excl-item"><span>${esc(label)}</span><button type="button" class="btn btn-ghost sm" data-ss-undo="${pid}">↩ Hoàn tác</button></span>`;
       }).join("")}</div>` : ""}
     </div>`;
   }
-  box.innerHTML = chipsHtml + exclHtml;
+  box.innerHTML = chipsHtml + toolsHtml;
+}
+async function toggleSentInActiveSearch(pid) {
+  const s = activeSaved();
+  if (!s) { toast("Hãy bấm chọn 1 chip khách trong Tìm kiếm đã lưu trước để đánh dấu đã gửi."); return; }
+  s.crit = s.crit || {};
+  const list = Array.isArray(s.crit.sent_ids) ? [...s.crit.sent_ids] : [];
+  const has = list.includes(pid);
+  s.crit.sent_ids = has ? list.filter((x) => x !== pid) : [...list, pid];
+  renderProps();
+  await persistSavedCrit(s);
+  const p = state.properties.find((x) => x.id === pid);
+  const name = p ? (p.title || "căn này") : "căn này";
+  toast(has ? `Đã bỏ dấu đã gửi cho “${name}”.` : `Đã đánh dấu ✓ Đã gửi “${name}” cho ${s.name}.`);
 }
 async function persistSavedCrit(s) {
   const { error } = await sb.from("saved_searches").update({ crit: s.crit }).eq("id", s.id);
@@ -362,6 +388,7 @@ async function openSavedSearch(id) {
   const matched = state.properties.filter((p) => matchCrit(p, c));
   const freshCnt = matched.filter((p) => Date.parse(p.created_at || 0) > activeSavedSearchPrevSeen).length;
   exclOpen = false;
+  sentFilter = "all";
   const stEl = $("#near-status");
   if (stEl) stEl.innerHTML = `💾 Đang mở: <b>${esc(s.name)}</b> · <b>${matched.length}</b> căn hợp${freshCnt ? ` · <b class="near-new-cnt">🆕 +${freshCnt} căn mới từ lần xem trước</b>` : " · chưa có căn mới từ lần xem trước"}${!loadAll ? ` <span class="muted">(chế độ tải nhanh — bấm “Tải toàn kho” nếu muốn quét cả 33k căn)</span>` : ""}`;
   renderProps(); if (c.b) setTimeout(() => fitTo(c.b), 300);
@@ -692,7 +719,12 @@ function renderProps() {
   // base = qua mọi bộ lọc trừ phạm vi Kanto / AD → đếm số căn đang bị ẩn để hiện trên nút bật tắt
   const base0 = state.properties.filter((p) => (propFilter === "all" || p.available) && kindOk(p) && pass2(p) && (!q || hit(p)));
   const base = base0.filter((p) => nearOk(p) && inArea(p)); // 20/12: + khung bản đồ đang lướt / vùng đã vẽ
-  const list = base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)).sort((SORTS[PF2.sort] || SORTS.new)[1]);
+  const exclSet = activeExclSet();
+  const sentSet = activeSentSet();
+  const list = base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)
+    && (!exclSet.size || !exclSet.has(p.id))
+    && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : !sentSet.has(p.id)))
+  ).sort((SORTS[PF2.sort] || SORTS.new)[1]);
   const sc = {
     outArea: base.filter((p) => !isKanto(p) && adOk(p) && leoNoAdOk(p)).length,
     noAd: base.filter((p) => areaOk(p) && !hasAd(p) && p.kind !== "buy" && leoNoAdOk(p)).length,
@@ -1709,6 +1741,7 @@ export function initProps() {
     if (e.target.closest("[data-ss-excl-toggle]")) { exclOpen = !exclOpen; renderSavedSearches(); }
     if (e.target.closest("[data-ss-undo-all]")) undoExcludeFromActiveSearch("__all__");
     const su = e.target.closest("[data-ss-undo]"); if (su) undoExcludeFromActiveSearch(su.dataset.ssUndo);
+    const sf = e.target.closest("[data-ss-sent-f]"); if (sf) { sentFilter = sf.dataset.ssSentF; renderProps(); }
     const gb = e.target.closest("[data-near-gmaps]"); if (gb) realTimesNow(gb);
     if (e.target.closest("[data-near-gkey]")) askGmapsKey();
   });
@@ -1719,6 +1752,8 @@ export function initProps() {
     onCompare: (ids) => openCompare(ids),
     onExclude: (pid) => excludeFromActiveSearch(pid),
     canExclude: () => !!activeSavedSearchId,
+    onToggleSent: (pid) => toggleSentInActiveSearch(pid),
+    isSent: (pid) => activeSentSet().has(pid),
     // ghim tím (ITANDI chưa có trong app): áp cùng bộ lọc giá / sơ đồ / ㎡ / ga; căn đã có trong app thì không vẽ trùng
     extraOk: (p, m) => (!PF2.price || (+p.rent || 0) + (+p.kanri || 0) <= +PF2.price * 10000) && (!PF2.lay || layOf(p) === PF2.lay)
       && (!PF2.size || (+p.size_m2 || 0) >= +PF2.size) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))
