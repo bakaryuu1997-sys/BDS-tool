@@ -247,12 +247,12 @@ def synth_voice_wav(text, out_wav, voice_cfg, custom_audio=None):
         except Exception as e:
             print(f"[tts] openai fallback ({e})", flush=True)
 
-    # 3) Microsoft Edge Neural TTS — ALWAYS default pitch="+0Hz" (zero robotic pitch warp!)
+    # 3) Microsoft Edge Neural TTS — LOCKED young cheerful MALE fallback (ja-JP-KeitaNeural, +12%, +0Hz — NEVER female, NEVER deeper/older!)
     tmp_mp3 = out_wav.with_suffix(".mp3")
-    if not ok and text and backend in ("auto", "edge-tts", "voicevox"):
+    if not ok and text and backend in ("auto", "edge-tts", "voicevox", "avocado_v2"):
         try:
-            v_name = voice_cfg.get("edge_tts_voice", "ja-JP-NanamiNeural")
-            v_rate = voice_cfg.get("edge_tts_rate", "+6%")
+            v_name = voice_cfg.get("edge_tts_voice", "ja-JP-KeitaNeural")
+            v_rate = voice_cfg.get("edge_tts_rate", "+12%")
             v_pitch = voice_cfg.get("edge_tts_pitch", "+0Hz")
             asyncio.run(_edge_tts_to_file(text, tmp_mp3, voice=v_name, rate=v_rate, pitch=v_pitch))
             if tmp_mp3.exists() and tmp_mp3.stat().st_size > 200:
@@ -636,8 +636,8 @@ def render_video(spec_path):
         else:
             audio = np.zeros(0, dtype=np.float32)
             aud_dur = 0.0
-        min_dur = float(b.get("min_sec", 2.2))
-        pad_tail = 0.25 if idx < len(beats) - 1 else 0.75
+        min_dur = float(b.get("min_sec", 1.8))
+        pad_tail = 0.18 if idx < len(beats) - 1 else 0.55
         dur = max(min_dur, aud_dur + pad_tail)
         beat_data.append({
             **b, "idx": idx, "start": cur_t, "dur": dur, "audio": audio,

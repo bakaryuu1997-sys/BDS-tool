@@ -6,8 +6,9 @@
   "voice": {
     "locked": true,
     "voice_id": "avocado_v2:vd7409_ja_jp_80feffae",
+    "reference_sample": "marketing/tanuki/voice-pack/tanuki-voice-for-antigravity/tanuki-voice-sample-ja-young.mp3",
     "language": "ja-JP",
-    "persona": "young cheerful clear male (no deeper/older voice)",
+    "persona": "young cheerful clear male (no deeper/older voice, no female voice)",
     "speed": 112,
     "backend": "auto",
     "verify_audio_before_publish": true,
@@ -34,9 +35,9 @@
       "sfx": "oh",
       "chip": "部屋チェック",
       "photo_tag": "築2017 · 1K 20.29㎡",
-      "sub_ja": "板橋区で月8万円、礼金ゼロ!?",
+      "sub_ja": "東京板橋区で月80,050円、礼金ゼロ!?",
       "sub_en": "Tokyo ¥80,050/mo all-in · ¥0 key money!",
-      "voice_ja": "板橋区で礼金ゼロ、月八万円台のお部屋見つけたよ！"
+      "voice_ja": "家賃を聞いて、タヌキ社長が二度見しました。えっ、板橋区で80,050円？しかも礼金ゼロ？"
     },
     {
       "beat": "check_1",
@@ -50,9 +51,9 @@
       "sfx": "ding",
       "chip": "室内ぜんぶ見せ",
       "photo_tag": "〇 室内をまとめてチェック！",
-      "sub_ja": "お部屋・IHキッチン・お風呂・洗面台！",
+      "sub_ja": "洋室・IHキッチン・お風呂・独立洗面台！",
       "sub_en": "Full look: room, IH kitchen, bath & vanity",
-      "voice_ja": "洋室にIHキッチン、お風呂も独立洗面台もすごくきれい！"
+      "voice_ja": "家具家電つきのワンケーです。IHキッチン、合格。独立洗面台も、合格。"
     },
     {
       "beat": "check_2",
@@ -64,9 +65,9 @@
       "sfx": "pop",
       "chip": "水まわり＆安心",
       "photo_tag": "〇 バストイレ別・オートロック",
-      "sub_ja": "玄関もスッキリ、トイレ別で快適！",
-      "sub_en": "Separate toilet + intercom + auto-lock",
-      "voice_ja": "バストイレ別でモニターホンつきだから、ひとり暮らしも安心！"
+      "sub_ja": "お風呂とトイレ別＋オートロックで合格！",
+      "sub_en": "Separate bath/toilet + intercom + auto-lock",
+      "voice_ja": "お風呂とトイレは別々で、オートロックつき。ここも合格です。"
     },
     {
       "beat": "honest_minus",
@@ -81,11 +82,11 @@
       ],
       "pose": "hmm",
       "sfx": "pop",
-      "chip": "間取り＆注意点",
+      "chip": "正直に言います",
       "photo_tag": "△ 駅まで徒歩16分",
-      "sub_ja": "正直、小竹向原駅から少し歩きます！",
+      "sub_ja": "でも正直に言います。駅まで徒歩16分！",
       "sub_en": "Honest note: 16 min walk to Kotake-Mukaihara",
-      "voice_ja": "ただ正直、駅まで徒歩十六分。自転車があると便利だよ。"
+      "voice_ja": "でも、正直に言います。小竹向原駅まで徒歩16分です。"
     },
     {
       "beat": "verdict_cost",
@@ -102,9 +103,9 @@
         ["仲介手数料", "¥0（レオパレス）"],
         ["月額合計（環境維持費込）", "¥80,050"]
       ],
-      "sub_ja": "判定は合格！初期費用を抑えやすい！",
-      "sub_en": "Verdict: PASS · Low upfront, ¥0 deposit & key money",
-      "voice_ja": "判定は合格！敷金礼金ゼロで初期費用を抑えやすいよ！"
+      "sub_ja": "ひとり暮らしなら、あり？なし？",
+      "sub_en": "Would you live here? Yes or No?",
+      "voice_ja": "ひとり暮らしなら、あり？なし？敷金礼金ゼロで初期費用も抑えやすいです。"
     },
     {
       "beat": "cta",
@@ -115,7 +116,7 @@
       "photo_tag": "外国人OK · オンライン可",
       "sub_ja": "住みたい駅名をコメントしてね！",
       "sub_en": "Comment your station · EN / JP / VI OK",
-      "voice_ja": "住みたい駅をコメントで教えてね！"
+      "voice_ja": "コメントで教えてくださいね。あ、家賃をもう一度言います。80,050円です。"
     }
   ],
   "caption": "¥80,050/mo all-in · ¥0 deposit & ¥0 key money campaign! 🏠 Built 2017, furnished 1K (20.29㎡) in Itabashi, Tokyo — 16 min walk to Kotake-Mukaihara Sta.\n東京・板橋区 築2017年 家具家電つき1K｜敷金0・礼金0キャンペーン・バストイレ別・オートロック\nHonest note: 16 min walk to the station (great with a bicycle!).\n\nWhich station do you want to live near? Comment below!\n住みたい駅をコメントしてね（English / やさしい日本語 / Tiếng Việt OK）\n#RentInJapan #TokyoApartment #FurnishedApartment #ForeignerFriendly #Leopalace #外国人OK #賃貸 #一人暮らし #小竹向原 #板橋区"

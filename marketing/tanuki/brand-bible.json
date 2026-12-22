@@ -55,6 +55,7 @@
   "voice": {
     "LOCKED": true,
     "voice_id": "avocado_v2:vd7409_ja_jp_80feffae",
+    "reference_sample": "marketing/tanuki/voice-pack/tanuki-voice-for-antigravity/tanuki-voice-sample-ja-young.mp3",
     "language": "ja-JP",
     "persona": "Giọng nam thanh niên trẻ, vui vẻ, rõ ràng (TUYỆT ĐỐI KHÔNG dùng giọng nam già / trầm hơn)",
     "speed": 112,
