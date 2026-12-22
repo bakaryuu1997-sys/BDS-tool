@@ -47,16 +47,19 @@ export function parseNear(text) {
   const zip = raw.match(/〒?\s*(\d{3})[-－ー]?(\d{4})(?!\d)/); if (zip) cands.push({ zip: zip[1] + zip[2] });
   for (const m of raw.matchAll(/([^\s、。,()（）「」]{1,10})駅/g)) cands.push({ station: m[1] });
   // Ưu tiên tên ga dài ghép nhiều từ trước (VD: "Toda-Koen" → 戸田公園, không bị bắt nhầm thành "Toda" → 戸田)
-  for (const st of matchStationsLongest(raw)) {
+  const matchedStations = matchStationsLongest(raw);
+  for (const st of matchedStations) {
     if (!cands.some((c) => c.station === st)) cands.push({ station: st });
   }
   const ad = raw.match(JP_ADDR); if (ad && /[都道府県市区町村]/.test(ad[1])) cands.push({ addr: ad[1] });
-  // tên khu vực khác nếu chưa khớp ga ở trên
-  for (const w of String(x.area || "").split(/,\s*/).filter(Boolean)) {
-    const k = w.toLowerCase().replace(/[^a-z]/g, "");
-    const st = STATIONS[k];
-    if (st) { if (!cands.some((c) => c.station === st)) cands.push({ station: st }); }
-    else cands.push(/駅$/.test(w) ? { station: w.replace(/駅$/, "") } : { free: w });
+  // tên khu vực khác (tỉnh/quận/ga chưa nằm trong matchedStations)
+  if (!matchedStations.length) {
+    for (const w of String(x.area || "").split(/,\s*/).filter(Boolean)) {
+      const k = w.toLowerCase().replace(/[^a-z]/g, "");
+      const st = STATIONS[k];
+      if (st) { if (!cands.some((c) => c.station === st)) cands.push({ station: st }); }
+      else cands.push(/駅$/.test(w) ? { station: w.replace(/駅$/, "") } : { free: w });
+    }
   }
   if (!cands.length || raw.length <= 40) cands.push({ free: raw.replace(/駅$/, "") }); // dán ngắn (tên trường, địa chỉ La-tinh…) → thử nguyên văn
   return { cands, budgetMan, people: x.people || null };

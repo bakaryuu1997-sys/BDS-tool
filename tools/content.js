@@ -101,7 +101,7 @@ export function detailedInitialCost(p) {
     } else {
       const gy = matchMoney(/(?:初回保証料|保証委託料)[^\n\d]{0,18}?([\d.,]+)\s*(万円|円)/);
       if (gy != null && gy >= 5000) guarantor_yen = gy;
-      else { guarantor_pct = 50; guarantor_yen = Math.round(m * 0.5); guarantor_estimated = true; }
+      else { guarantor_yen = Math.round(m * 0.5); guarantor_estimated = true; }
     }
   }
 
@@ -167,7 +167,8 @@ export function detailedInitialCost(p) {
       broker_fee_yen,
       first_month_yen,
       guarantor_yen,
-      guarantor_pct: guarantor_pct ?? undefined,
+      guarantor_pct: guarantor_pct ?? null,
+      guarantor_status: plan0 ? "gồm trong gói 0円" : guarantor_estimated ? "chưa xác nhận (tạm tính ~50%)" : "đã xác nhận",
       fire_insurance_yen,
       key_exchange_yen,
       cleaning_upfront_yen,

@@ -258,6 +258,10 @@ const dropLong = (table, row) => {
   if (table === "fb_leads" && typeof r.content === "string" && r.content.length > 300) r.content = r.content.slice(0, 300) + "…";
   return r;
 };
+// Danh sách cột đã xác nhận tồn tại trên live Supabase properties (khớp với LEAN + notes/source_title/source_text của props.js).
+// Không đưa cột từ migration chưa chạy (guarantor_rate, pet_detail, lease_type, cleaning_upfront_yen, key_exchange_yen, fire_insurance_yen, detail_checked_at).
+export const SAFE_HOME_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,pet_ok,ad_allowed,ad_months,confirmed_at,checked_at,check_note,notes,source_title,source_url,source_text,highlights,photos,plan_photo,lat,lon,created_at,updated_at";
+
 const isLeoHome = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
 
 /* ─── Phân tích chi tiết trạng thái căn, lọc cứng & chống moshikomi ─── */
@@ -419,7 +423,7 @@ function evaluatePropertyFilters(p, meta, opts) {
     fails.push("move_in");
   }
   if (opts.max_initial_man && meta.ic && meta.ic.total_man > Number(opts.max_initial_man)) fails.push("max_initial");
-  if (opts.max_guarantor_pct && meta.ic?.breakdown?.guarantor_pct > Number(opts.max_guarantor_pct)) fails.push("guarantor_pct");
+  if (opts.max_guarantor_pct && meta.ic?.breakdown?.guarantor_pct != null && meta.ic.breakdown.guarantor_pct > Number(opts.max_guarantor_pct)) fails.push("guarantor_pct");
   if (opts.max_min && opts.origin && (p._t1 == null || p._t1.min > Number(opts.max_min))) fails.push("max_min");
   if (opts.max_min_2 && opts.origin2 && (p._t2 == null || p._t2.min > Number(opts.max_min_2))) fails.push("max_min_2");
   if (opts.max_total_min && opts.origin && opts.origin2 && (p._totalMin == null || p._totalMin > Number(opts.max_total_min))) {
@@ -669,7 +673,7 @@ export const TOOLS = [
       const excludeMoshikomi = args.include_moshikomi !== true;
       const excludeSent = args.client_id ? args.exclude_sent !== false : false;
 
-      const HOME_COLS = "id,title,kind,available,station,walk_min,address,layout,size_m2,built_year,floor,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,guarantor_rate,cleaning_upfront_yen,key_exchange_yen,fire_insurance_yen,furnished,foreigner_ok,foreigner_note,pet_ok,pet_detail,lease_type,ad_allowed,ad_months,confirmed_at,checked_at,detail_checked_at,check_note,notes,source_url,source_text,photos,plan_photo,lat,lon,created_at,updated_at";
+      const HOME_COLS = SAFE_HOME_COLS;
 
       const hasExtraJsFilter = Boolean(
         args.foreigner_strict || args.two_people || args.strict_two_people || args.children || args.pet ||
@@ -1321,7 +1325,7 @@ export const TOOLS = [
           ? one(key, "clients", client_id).then((c) => [c])
           : sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 150 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
         sel(key, "properties", {
-          select: "id,title,kind,available,station,walk_min,address,layout,size_m2,built_year,floor,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,guarantor_rate,furnished,foreigner_ok,foreigner_note,pet_ok,pet_detail,ad_allowed,ad_months,confirmed_at,checked_at,check_note,notes,source_url,source_text,photos,plan_photo,created_at,updated_at",
+          select: SAFE_HOME_COLS,
           filters: [{ col: "available", op: "eq", value: true }, { col: "updated_at", op: "gte", value: since }],
           order: { col: "updated_at", asc: false },
           limit: 400,
