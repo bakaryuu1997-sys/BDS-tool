@@ -45,11 +45,11 @@ export const EXTRA_TOOLS = [
               beat: { type: "string" },
               pose: { type: "string", enum: ["shock", "point", "happy", "hmm", "approve", "wave"] },
               chip: { type: "string" },
-              photo: { description: "URL ảnh hoặc chỉ số nguyên (0..N) trong photo_urls của căn — để gắn đúng cảnh (phòng/bếp/tắm/ngoại thất)" },
+              photo: { type: "string", description: "URL ảnh hoặc chỉ số (0..N) trong photo_urls của căn — để gắn đúng cảnh (phòng/bếp/tắm/ngoại thất)" },
               photos: {
                 type: "array",
                 description: "Lưới 2×2 hoặc 2×1: mỗi phần tử là [url_hoặc_index, 'nhãn đúng ảnh']",
-                items: { type: "array" },
+                items: { type: "array", items: { type: "string" } },
               },
               is_plan: { type: "boolean", description: "true nếu beat này hiển thị sơ đồ mặt bằng 間取り kèm checklist" },
               photo_tag: { type: "string" },

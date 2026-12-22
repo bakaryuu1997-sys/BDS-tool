@@ -302,7 +302,7 @@ export const CRM_TOOLS = [
         walk_max: { type: "integer", description: "Đi bộ tối đa ra ga (phút)" },
         ad_min: { type: "number", description: "AD tối thiểu (tháng, VD 1 = 100%, 2 = 200%, 3 = 300%)" },
         kind: { type: "string", enum: ["any", "rent", "leo"] },
-        src: { type: "string", enum: ["", "itandi", "atbb", "leo"] },
+        src: { type: "string", enum: ["itandi", "atbb", "leo"] },
         zero_initial: { type: "boolean" },
         foreigner_strict: { type: "boolean" },
         two_people: { type: "boolean" },

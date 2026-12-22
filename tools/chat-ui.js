@@ -102,6 +102,10 @@ function renderMarkdown(raw) {
 }
 
 export function openDetachedChat() {
+  if (window.innerWidth <= 720) {
+    window.location.href = "/chat";
+    return null;
+  }
   const w = Math.min(500, Math.max(380, window.screen?.availWidth ? Math.round(window.screen.availWidth * 0.34) : 460));
   const h = Math.min(820, Math.max(620, window.screen?.availHeight ? Math.round(window.screen.availHeight * 0.85) : 760));
   const left = Math.max(20, (window.screen?.availWidth || 1200) - w - 24);

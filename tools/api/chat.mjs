@@ -15,11 +15,32 @@ const MODEL_IDS = new Set(ALLOWED_MODELS.map((m) => m.id));
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_ROUNDS = 6;
 
-const GEMINI_TOOLS = [{
+export function sanitizeGeminiSchema(node) {
+  if (!node || typeof node !== "object") return { type: "string" };
+  const out = {};
+  const t = node.type || (node.properties ? "object" : node.items ? "array" : "string");
+  out.type = t;
+  if (typeof node.description === "string" && node.description.trim()) out.description = node.description;
+  if (Array.isArray(node.enum)) {
+    const cleanEnum = node.enum.map((v) => String(v)).filter((v) => v.length > 0);
+    if (cleanEnum.length) out.enum = cleanEnum;
+  }
+  if (t === "object") {
+    const props = {};
+    for (const [k, v] of Object.entries(node.properties || {})) props[k] = sanitizeGeminiSchema(v);
+    out.properties = props;
+    if (Array.isArray(node.required) && node.required.length) out.required = node.required.filter((k) => k in props);
+  } else if (t === "array") {
+    out.items = sanitizeGeminiSchema(node.items || { type: "string" });
+  }
+  return out;
+}
+
+export const GEMINI_TOOLS = [{
   functionDeclarations: TOOLS.map((t) => {
     const hasProps = Object.keys(t.parameters?.properties || {}).length > 0;
     const decl = { name: t.name, description: t.description };
-    if (hasProps) decl.parameters = t.parameters;
+    if (hasProps) decl.parameters = sanitizeGeminiSchema(t.parameters);
     return decl;
   }),
 }];
