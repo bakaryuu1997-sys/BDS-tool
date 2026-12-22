@@ -2,7 +2,7 @@
 // Tool chỉ soạn sẵn tin nhắn — Long tự mở Facebook và tự gửi. Không tự nhắn, không kết bạn, không comment.
 import { sb, $, $$, esc, state, toast, copyText, today, fmtDate, initialCost, monthlyRent } from "./core.js";
 import { LEAD_KINDS, LEAD_KIND, LEAD_STATUSES, LEAD_STATUS, LEAD_TO_NEED, LEAD_VIA, openerFor, commentFor, messengerUrl, guessKind } from "./fbleads.js";
-import { matchScore, isStale, isExpired, seenDays, openProp, isLeo, findForClient } from "./props.js";
+import { matchScore, isStale, isExpired, seenDays, openProp, isLeo, findForClient, areaOf } from "./props.js";
 import { stationVi, isKanto } from "./content.js";
 import { geocodeText, kmBetween, hasGeo } from "./near.js";
 
@@ -14,8 +14,31 @@ import { geocodeText, kmBetween, hasGeo } from "./near.js";
 const manS = (y) => (Math.round(y / 1000) / 10).toLocaleString("vi-VN");
 const NEAR_KM = 5;
 const geoCache = new Map(); let geoTimer = null;
+const BROAD_PREFS = {
+  tokyo: "東京都", "東京都": "東京都", "東京": "東京都",
+  saitama: "埼玉県", "埼玉県": "埼玉県", "埼玉": "埼玉県",
+  chiba: "千葉県", "千葉県": "千葉県", "千葉": "千葉県",
+  kanagawa: "神奈川県", "神奈川県": "神奈川県", "神奈川": "神奈川県",
+};
+function extractLeadPlace(l) {
+  const rawArea = String(l.area || "").trim();
+  const first = rawArea.split(/[,、/／]\s*/)[0].trim();
+  const isBroad = !first || !!BROAD_PREFS[first.toLowerCase()];
+  if (!isBroad) return { query: first, pref: BROAD_PREFS[first.toLowerCase()] || "", broad: false };
+  // Khi area chỉ là tên tỉnh rộng ("Saitama", "Tokyo"), trích tên ga / thành phố cụ thể từ need + content
+  const txt = `${l.need || ""} ${l.content || ""}`;
+  const m = txt.match(/(?:gần\s+ga|ga|station|tại|near|quanh)\s+([A-Za-zÀ-ỹ0-9\-]+(?:\s+[A-Za-zÀ-ỹ0-9\-]+)?)/i)
+    || txt.match(/([\u3040-\u30ff\u4e00-\u9faf]{2,8})駅/);
+  if (m) {
+    const hit = m[1].replace(/\b(saitama|tokyo|chiba|kanagawa|ai|có|cần|tìm|nhà|phòng|thuê|cho|hỗ|trợ|ở|được|không)\b/gi, "").trim();
+    if (hit.length >= 3 && !BROAD_PREFS[hit.toLowerCase()]) return { query: hit, pref: BROAD_PREFS[first.toLowerCase()] || "", broad: false };
+  }
+  return { query: first, pref: BROAD_PREFS[first.toLowerCase()] || "", broad: true };
+}
 function leadGeo(l) {
-  const a = String(l.area || "").split(/,\s*/)[0].trim(); if (!a) return null;
+  const pl = extractLeadPlace(l);
+  if (!pl.query || pl.broad) return null; // Không geocode tên tỉnh rộng ("Tokyo" -> Tokyo Station 5km!)
+  const a = pl.query;
   const c = geoCache.get(a);
   if (c !== undefined) return c === "pending" ? null : c;
   geoCache.set(a, "pending");
@@ -27,18 +50,28 @@ function leadGeo(l) {
 const atbbOld = (p) => /athome\.jp/i.test(p.source_url || "") && isStale(p) && seenDays(p) > 3;
 const sugPool = (p) => p.available && !isExpired(p) && !atbbOld(p) && (isLeo(p) || +p.ad_months >= 0.5) && (!+p.rent || monthlyRent(p) <= 250000) && (isKanto(p) || isLeo(p));
 export function suggestFor(l, opt = {}) {
-  const c = { need: l.need || LEAD_TO_NEED[l.kind] || "rent", area: l.area, budget: l.budget, people: l.people };
+  const pl = extractLeadPlace(l);
+  const c = {
+    need: LEAD_TO_NEED[l.kind] || "rent",
+    area: pl.broad ? "" : pl.query || l.area,
+    budget: l.budget,
+    people: l.people,
+    notes: [l.need, l.content, l.notes].filter(Boolean).join("\n"),
+  };
   const since = opt.newHours ? Date.now() - opt.newHours * 3600e3 : 0;
   const g = leadGeo(l);
   const out = [];
   for (const p of state.properties || []) {
     if (!sugPool(p)) continue;
     if (since && !(Date.parse(p.created_at || 0) >= since)) continue;
-    const m = matchScore(c, p); if (!m || m.reasons.some((r) => /^Vượt ngân sách|Không nhận người nước ngoài/.test(r))) continue;
+    const m = matchScore(c, p);
+    // Loại cứng mọi căn sai điều kiện cốt lõi (vượt ngân sách, không nhận người nước ngoài, sai sơ đồ, quá chật, thiếu pet/㎡)
+    if (!m || !m.condOk || !m.budgetOk) continue;
+    if (pl.broad && pl.pref && areaOf(p) !== pl.pref) continue;
     const d = g && hasGeo(p) ? kmBetween(g.lat, g.lon, +p.lat, +p.lon) : null;
-    if (g ? d == null || d > NEAR_KM : l.area && !m.areaHit) continue; // đã ghi khu → chỉ căn gần / đúng ga
+    if (!pl.broad && (g ? d == null || d > NEAR_KM : c.area && !m.areaHit)) continue;
     const rank = m.score + (d != null ? 3 - d * 0.8 : 0) + Math.min(+p.ad_months || 0, 4) * 0.6 + (isStale(p) ? 0 : 0.5);
-    if (!l.area && m.score < 3) continue;
+    if (!pl.query && m.score < 3) continue;
     out.push({ p, m, d, rank, check: isStale(p) });
   }
   return out.sort((a, b) => b.rank - a.rank || (+a.p.rent || 0) - (+b.p.rent || 0)).slice(0, opt.max || 3);
@@ -290,7 +323,12 @@ export function initLeads(opts) {
     const msg = () => $(`#lo-${l.id}`).value;
     switch (b.dataset.act) {
       case "raw": openRaw.has(l.id) ? openRaw.delete(l.id) : openRaw.add(l.id); renderLeads(); break;
-      case "find-near": findForClient({ area: l.area, budget: l.budget, people: l.people }); break;
+      case "find-near": {
+        const pl = extractLeadPlace(l);
+        const layM = `${l.need || ""} ${l.content || ""}`.match(/([1-5]\s*S?(?:LDK|DK|K)|1R)/i);
+        findForClient({ area: pl.query || l.area, budget: l.budget, people: l.people, need_layout: layM ? layM[1] : "" });
+        break;
+      }
       case "copy": toast((await copyText(msg())) ? "Đã copy tin nhắn. Mở Facebook, dán và tự bấm gửi." : "Không copy được."); break;
       case "copy-open": {
         await saveOpener(l, msg());

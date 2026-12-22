@@ -27,16 +27,24 @@ function budgetYen(b) {
   return /man|万|vạn|van/i.test(s) || v < 1000 ? v * 10000 : v;
 }
 function condFromClient(c) {
-  const txt = `${c?.notes || ""}`;
+  const txt = `${c?.notes || ""} ${c?.need_text || ""}`;
   const sizeM = txt.match(/(?:≥|>=|>|từ|trên|tối\s*thiểu)\s*(\d{2,3}(?:\.\d+)?)\s*(?:㎡|m2|m²)/i);
   const minSize = sizeM ? +sizeM[1] : 0;
   const needPet = /(?:^|[^\p{L}])(mèo|cat|chó|dog|pet|ペット|猫|犬)(?:$|[^\p{L}])/iu.test(txt) && !/không\s*(?:có\s*)?(?:thú\s*cưng|mèo|chó|pet)/i.test(txt);
   const flat1 = /1\s*tầng|không\s*メゾネット|no\s*loft|no\s*maisonette/i.test(txt);
-  // Sơ đồ: 2LDK/3DK/3LDK -> tối thiểu 2 phòng; ≥ 1LDK -> cần 1LDK trở lên; 1K -> không lấy ワンルーム/1R nhỏ hơn nếu ghi rõ ≥ 20㎡
+  // Sơ đồ: đọc chính xác số phòng yêu cầu (4-5LDK → 4, 3LDK/3DK → 3, 2LDK/2DK/2K → 2, ≥ 1LDK → LDK)
   let minRooms = 0, needLdk = false;
-  if (/(?:2LDK|2DK|2K|3DK|3LDK|3K)/i.test(txt) && !/1(?:R|K|DK|LDK)/i.test(txt)) minRooms = 2;
-  else if (/(?:≥|>=|từ)\s*1\s*LDK/i.test(txt)) needLdk = true;
-  else if (/1LDK/i.test(txt) && !/1[RK]\b/i.test(txt)) needLdk = true;
+  if (/(?:5\s*S?(?:LDK|DK|K)|4\s*[-–~〜]\s*5\s*S?(?:LDK|DK|K)|4\s*S?(?:LDK|DK|K))/i.test(txt) && !/[123]\s*(?:R|K|DK|LDK)/i.test(txt)) {
+    minRooms = /(?<![0-9])5\s*S?(?:LDK|DK|K)/i.test(txt) && !/4/i.test(txt) ? 5 : 4;
+  } else if (/(?:3\s*S?(?:LDK|DK|K))/i.test(txt) && !/[12]\s*(?:R|K|DK|LDK)/i.test(txt)) {
+    minRooms = 3;
+  } else if (/(?:2\s*S?(?:LDK|DK|K)|3\s*S?(?:LDK|DK|K))/i.test(txt) && !/1\s*(?:R|K|DK|LDK)/i.test(txt)) {
+    minRooms = 2;
+  } else if (/(?:≥|>=|từ)\s*1\s*LDK/i.test(txt)) {
+    needLdk = true;
+  } else if (/1\s*LDK/i.test(txt) && !/1\s*[RK]\b/i.test(txt)) {
+    needLdk = true;
+  }
   return { minSize, needPet, flat1, minRooms, needLdk };
 }
 const roomsOfLayout = (lay) => {
@@ -50,7 +58,8 @@ const isLdkOrBigger = (lay) => {
 };
 export function matchScore(c, p) {
   const reasons = []; let score = 0, areaHit = false, budgetOk = true, condOk = true;
-    if (!kindOk) return null;
+  const kindOk = c.need === "buy" ? p.kind === "buy" : c.need === "stay" ? p.kind === "stay" : ["rent", "leo"].includes(p.kind);
+  if (!kindOk) return null;
   if (c.need === "leo") { if (p.furnished || p.kind === "leo") { score += 2; reasons.push("Có sẵn đồ"); } else { score -= 2; condOk = false; reasons.push("Không có đồ"); } }
   if (p.foreigner_ok === false && !allowsJpSpouse(c)) { score -= 5; condOk = false; reasons.push("Không nhận người nước ngoài"); }
   const budget = budgetYen(c.budget), monthly = monthlyRent(p);
@@ -69,14 +78,17 @@ export function matchScore(c, p) {
   const cd = condFromClient(c);
   const layStr = String(p.layout || "").normalize("NFKC").toUpperCase();
   const rooms = roomsOfLayout(layStr);
-  if (cd.minSize && (+p.size_m2 || 0) < cd.minSize) { score -= 4; condOk = false; reasons.push(`Nhỏ (${p.size_m2 || "?"}㎡ < ${cd.minSize}㎡)`); }
-  if (cd.minRooms && rooms < cd.minRooms) { score -= 4; condOk = false; reasons.push(`Sai sơ đồ (${p.layout || "?"})`); }
+  const sz = +p.size_m2 || 0;
+  if (cd.minSize && sz < cd.minSize) { score -= 4; condOk = false; reasons.push(`Nhỏ (${p.size_m2 || "?"}㎡ < ${cd.minSize}㎡)`); }
+  if (cd.minRooms && rooms < cd.minRooms) { score -= 6; condOk = false; reasons.push(`Sai sơ đồ (cần ≥${cd.minRooms} phòng, căn ${p.layout || "?"})`); }
   if (cd.needLdk && !isLdkOrBigger(layStr)) { score -= 4; condOk = false; reasons.push(`Cần ≥ 1LDK (${p.layout || "?"})`); }
   if (cd.needPet && p.pet_ok !== true) { score -= 5; condOk = false; reasons.push("Chưa ghi nhận thú cưng"); }
   if (cd.flat1 && p.multi_floor) { score -= 4; condOk = false; reasons.push(`Có ${p.multi_floor}`); }
   const ppl = +c.people || 0;
-  if (ppl >= 3 && rooms < 2) { score -= 2; reasons.push("Hơi chật cho " + ppl + " người"); }
-  else if (ppl === 2 && rooms === 1 && (/ワンルーム/.test(layStr) || /^1[RK]$/.test(layStr)) && (+p.size_m2 || 0) < 25) { score -= 1; reasons.push("Hơi chật cho 2 người"); }
+  if (ppl >= 5 && (rooms < 3 || (sz > 0 && sz < 50))) { score -= 6; condOk = false; reasons.push(`Quá chật cho ${ppl} người (${p.layout || "?"})`); }
+  else if (ppl === 4 && (rooms < 2 || (sz > 0 && sz < 45))) { score -= 5; condOk = false; reasons.push(`Quá chật cho 4 người (${p.layout || "?"})`); }
+  else if (ppl === 3 && (rooms < 2 || (sz > 0 && sz < 35))) { score -= 4; condOk = false; reasons.push(`Quá chật cho 3 người (${p.layout || "?"})`); }
+  else if (ppl === 2 && rooms === 1 && (/ワンルーム/.test(layStr) || /^1[RK]$/.test(layStr)) && sz < 25) { score -= 3; condOk = false; reasons.push("Quá chật cho 2 người"); }
   if (p.zero_initial) { score += 1; reasons.push("0 円 đầu vào"); }
   return { score, reasons, areaHit, budgetOk, condOk, cond: cd, hasAreaReq: toks.length > 0 };
 }
@@ -89,7 +101,6 @@ export const matchesFor = (p) => state.clients.filter((c) => ACTIVE.includes(c.s
 export const staleProps = () => state.properties.filter((p) => isStale(p) && isRunning(p)).map((p) => ({ p, days: ageDays(p) })).sort((a, b) => b.days - a.days);
 // Nhà Leo = loại "Nhà Leo" hoặc căn thuê có sẵn đồ; nhà thường = căn thuê không có đồ
 export const isLeo = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
-const kindOk = (p) => !propKind || (propKind === "web" ? p.web_published : propKind === "rent" ? p.kind === "rent" && !p.furnished : propKind === "leo" ? isLeo(p) : p.kind === propKind);
 // 19/12: Long muốn thẻ căn ghi rõ tỉnh + quận/thành phố + ga (để biết căn ở đâu)
 const PREF_RE = /^(東京都|北海道|京都府|大阪府|.{2,3}県)\s*([^0-9０-９−\-－]+?(?:市[^0-9０-９−\-－]+?区|市|区|郡[^0-9０-９−\-－]+?[町村]|町|村))?/;
 export function placeOf(p) { const m = String(p?.address || "").trim().match(PREF_RE); return m ? { pref: m[1], city: m[2] || "" } : null; }
