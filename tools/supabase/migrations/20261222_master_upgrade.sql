@@ -326,7 +326,7 @@ exception when others then null;
 end $$;
 do $$
 begin
-  perform cron.schedule('enforce-db-budget', '15 */6 * * *', $$select public.enforce_db_budget(380, 340)$$);
+  perform cron.schedule('enforce-db-budget', '15 */6 * * *', $job$select public.enforce_db_budget(380, 340)$job$);
 exception when others then null;
 end $$;
 do $$
@@ -336,6 +336,6 @@ exception when others then null;
 end $$;
 do $$
 begin
-  perform cron.schedule('purge-hidden-properties', '0 18 * * *', $$select public.purge_hidden_properties(1)$$);
+  perform cron.schedule('purge-hidden-properties', '0 18 * * *', $job$select public.purge_hidden_properties(1)$job$);
 exception when others then null;
 end $$;

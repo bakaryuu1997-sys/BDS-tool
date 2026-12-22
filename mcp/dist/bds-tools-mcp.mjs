@@ -18637,7 +18637,7 @@ async function restCall(auth, body) {
         p_km: num(a.km) ?? 3,
         p_budget: Math.round(num(a.budget) ?? 25e4),
         p_ad_min: num(a.ad_min) ?? 0.5,
-        p_layout: ["1k", "1dk", "2"].includes(String(a.layout)) ? String(a.layout) : null,
+        p_layout: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1dk_1ldk", "2", "2k", "2dk", "2ldk", "3dk", "3ldk"].includes(String(a.layout)) ? String(a.layout) : null,
         p_size_min: num(a.size_min),
         p_kind: ["any", "rent", "leo"].includes(String(a.kind)) ? String(a.kind) : "any",
         p_zero: a.zero === true,
@@ -18683,6 +18683,12 @@ async function restCall(auth, body) {
     const { data } = await restFetch(auth, `${table}?${qs}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: v });
     return { ok: true, rows: data || [] };
   }
+  if (op === "delete") {
+    if (!Array.isArray(body.filters) || !body.filters.length) throw Object.assign(new Error("delete c\u1EA7n filters"), { status: 400 });
+    const qs = buildRestParams({ filters: body.filters });
+    const { data } = await restFetch(auth, `${table}?${qs}`, { method: "DELETE", headers: { Prefer: "return=representation" } });
+    return { ok: true, deleted: Array.isArray(data) ? data.length : 0, rows: data || [] };
+  }
   throw Object.assign(new Error(`op kh\xF4ng h\u1ED7 tr\u1EE3: ${op}`), { status: 400 });
 }
 async function apiCall(auth, body) {
@@ -18713,6 +18719,7 @@ var one = async (key, table, id) => {
 };
 var ins = async (key, table, values) => (await apiCall(key, { op: "insert", table, values })).rows || [];
 var upd = async (key, table, id, values) => (await apiCall(key, { op: "update", table, values, filters: [{ col: "id", op: "eq", value: id }] })).rows?.[0];
+var del = async (key, table, id) => (await apiCall(key, { op: "delete", table, filters: [{ col: "id", op: "eq", value: id }] })).deleted || 0;
 var clean = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== void 0));
 var slim = (v) => {
   if (Array.isArray(v)) return v.map(slim);
@@ -18746,7 +18753,7 @@ var dropLong = (table, row) => {
   if (table === "fb_leads" && typeof r.content === "string" && r.content.length > 300) r.content = r.content.slice(0, 300) + "\u2026";
   return r;
 };
-var SAFE_HOME_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,pet_ok,ad_allowed,ad_months,confirmed_at,checked_at,check_note,notes,source_title,source_url,source_text,highlights,photos,plan_photo,lat,lon,created_at,updated_at";
+var SAFE_HOME_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,pet_ok,pet_detail,lease_type,guarantor_rate,cleaning_upfront_yen,key_exchange_yen,fire_insurance_yen,detail_checked_at,ad_allowed,ad_months,confirmed_at,checked_at,check_note,notes,source_title,source_url,source_text,highlights,photos,plan_photo,lat,lon,created_at,updated_at";
 var HOME_COLS_LITE = SAFE_HOME_COLS.replace(",source_text,", ",");
 var isLeoHome = (p) => p.kind === "leo" || p.kind === "rent" && !!p.furnished;
 var MOSHIKOMI_NOTE_RE = /^⚠|(申込あり|申込対応中|先行申込|ただいま申込|申込中|申込済|一番手|二番手|2番手|商談中|募集停止|募集終了|成約済|ご成約|契約済|掲載終了|ngừng tuyển|không còn|gỡ tin|đã thuê|đã có người (?:nộp|đặt|thuê))/i;
@@ -18973,9 +18980,7 @@ function layoutMatches(p, lay) {
 function toRpcLayout(lay) {
   if (!lay || Array.isArray(lay)) return null;
   const k = String(lay).normalize("NFKC").trim().toLowerCase();
-  if (["1r", "1k", "1k_only"].includes(k)) return "1k";
-  if (["1dk", "1dk_only", "1ldk", "1dk_1ldk"].includes(k)) return "1dk";
-  if (["2", "2k", "2dk", "2ldk", "3k", "3dk", "3ldk"].includes(k)) return "2";
+  if (["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1dk_1ldk", "2", "2k", "2dk", "2ldk", "3dk", "3ldk"].includes(k)) return k;
   return null;
 }
 function evaluatePropertyFilters(p, meta, opts) {
@@ -19200,6 +19205,160 @@ var propSummary = (p) => {
     can_post: canPost(p)
   };
 };
+function toUiLayoutBucket(lay) {
+  if (!lay) return "";
+  const k = String(lay).normalize("NFKC").trim().toLowerCase();
+  if (["1r", "1k", "1k_only"].includes(k)) return "1k";
+  if (["1dk", "1dk_only", "1ldk", "1dk_1ldk"].includes(k)) return "1dk";
+  if (["2", "2k", "2dk", "2ldk", "3k", "3dk", "3ldk"].includes(k)) return "2";
+  return "";
+}
+async function buildSavedSearchCrit(args = {}) {
+  let near = null;
+  let resolvedStations = [];
+  let lineLabel = "";
+  if (args.line) {
+    const info = resolveRailLine(args.line, args.station_from, args.station_to);
+    if (!info) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y tuy\u1EBFn "${args.line}". Th\u1EED Chuo, Yamanote, Saikyo, Tozai, ho\u1EB7c JR\u4E2D\u592E\u7DDA.`), { status: 400 });
+    resolvedStations = info.stations;
+    lineLabel = `${info.line}${args.station_from || args.station_to ? ` (${args.station_from || ""}\u2013${args.station_to || ""})` : ""}`;
+  } else if (Array.isArray(args.stations) && args.stations.length) {
+    const res = await Promise.all(args.stations.slice(0, 25).map(async (s) => {
+      const st = resolveRailStation(s);
+      if (st) return { name: st.name, lat: st.lat, lon: st.lon };
+      const g = await fastGeocode(s).catch(() => null);
+      return g ? { name: g.stationName || String(s).replace(/駅$/, ""), lat: g.lat, lon: g.lon } : null;
+    }));
+    resolvedStations = res.filter(Boolean);
+    if (!resolvedStations.length) throw Object.assign(new Error("Kh\xF4ng t\xECm ra ga n\xE0o trong danh s\xE1ch stations[]."), { status: 400 });
+  }
+  const placeText = args.place || args.commute_to;
+  if (placeText) {
+    const g = await fastGeocode(placeText);
+    if (!g) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y to\u1EA1 \u0111\u1ED9 cho "${placeText}".`), { status: 400 });
+    const maxMin = Number(args.max_minutes) || 0;
+    const km = args.km != null && args.km !== "" ? Math.min(25, Math.max(0.5, Number(args.km))) : maxMin ? Math.min(18, Math.max(2, +(maxMin * 0.45).toFixed(1))) : 3;
+    near = { lat: +Number(g.lat).toFixed(5), lon: +Number(g.lon).toFixed(5), km, maxMin, label: g.label || placeText };
+  } else if (resolvedStations.length) {
+    const lats = resolvedStations.map((s) => s.lat);
+    const lons = resolvedStations.map((s) => s.lon);
+    const span2 = kmBetween(Math.min(...lats), Math.min(...lons), Math.max(...lats), Math.max(...lons));
+    const avgLat = lats.reduce((a, b) => a + b, 0) / lats.length;
+    const avgLon = lons.reduce((a, b) => a + b, 0) / lons.length;
+    const stRad = Math.min(5, Math.max(0.5, Number(args.km) || 1.5));
+    const km = Math.min(20, Math.max(stRad, +(span2 / 2 + stRad).toFixed(1)));
+    const label = lineLabel || resolvedStations.slice(0, 3).map((s) => s.name).join("/");
+    near = { lat: +avgLat.toFixed(5), lon: +avgLon.toFixed(5), km, maxMin: Number(args.max_minutes) || 0, label };
+  }
+  const feats = [];
+  if (asBool(args.zero_initial)) feats.push("zero");
+  if (asBool(args.foreigner_strict)) feats.push("foreign");
+  if (asBool(args.one_floor)) feats.push("flat1");
+  if (asBool(args.pet) || args.pet_type && args.pet_type !== "any") feats.push("pet");
+  const adMin = args.ad_min != null && args.ad_min !== "" ? Number(args.ad_min) : null;
+  if (adMin != null) {
+    if (adMin >= 3) feats.push("ad3");
+    else if (adMin >= 2) feats.push("ad2");
+    else if (adMin >= 1) feats.push("ad1");
+  }
+  const kind = args.kind === "leo" ? "leo" : args.kind === "rent" ? "rent" : "";
+  const f = {
+    price: args.budget_man != null && args.budget_man !== "" ? String(args.budget_man) : "",
+    lay: toUiLayoutBucket(args.layout),
+    size: args.size_min != null && args.size_min !== "" ? String(args.size_min) : "",
+    walk: args.walk_max != null && args.walk_max !== "" ? String(args.walk_max) : "",
+    src: ["itandi", "atbb", "leo"].includes(String(args.src || "")) ? String(args.src) : "",
+    kind,
+    feats
+  };
+  const mcp = clean({
+    place: args.place,
+    commute_to: args.commute_to,
+    max_minutes: args.max_minutes != null ? Number(args.max_minutes) : void 0,
+    direct_only: asBool(args.direct_only) || void 0,
+    max_transfers: args.max_transfers != null ? Number(args.max_transfers) : void 0,
+    line: args.line,
+    station_from: args.station_from,
+    station_to: args.station_to,
+    stations: resolvedStations.length ? resolvedStations.map((s) => s.name) : void 0,
+    km: args.km != null && args.km !== "" ? Number(args.km) : void 0,
+    budget_man: args.budget_man != null && args.budget_man !== "" ? Number(args.budget_man) : void 0,
+    layout: args.layout || void 0,
+    size_min: args.size_min != null && args.size_min !== "" ? Number(args.size_min) : void 0,
+    walk_max: args.walk_max != null && args.walk_max !== "" ? Number(args.walk_max) : void 0,
+    ad_min: adMin != null ? adMin : void 0,
+    kind: kind || void 0,
+    zero_initial: asBool(args.zero_initial) || void 0,
+    foreigner_strict: asBool(args.foreigner_strict) || void 0,
+    two_people: asBool(args.two_people) || (Number(args.people) >= 2 ? true : void 0),
+    people: args.people != null ? Number(args.people) : void 0,
+    children: asBool(args.children) || void 0,
+    pet: asBool(args.pet) || args.pet_type && args.pet_type !== "any" || void 0,
+    pet_type: args.pet_type && args.pet_type !== "any" ? args.pet_type : void 0,
+    one_floor: asBool(args.one_floor) || void 0,
+    parking: asBool(args.parking) || void 0,
+    washlet: asBool(args.washlet) || void 0,
+    bath_toilet_separate: asBool(args.bath_toilet_separate) || void 0,
+    built_year_min: args.built_year_min != null ? Number(args.built_year_min) : void 0,
+    floor_min: args.floor_min != null ? Number(args.floor_min) : void 0,
+    max_initial_man: args.max_initial_man != null ? Number(args.max_initial_man) : void 0,
+    move_in: args.move_in || void 0
+  });
+  return { near, b: null, poly: null, f, mcp };
+}
+function matchPropWithSavedCrit(p, meta, crit = {}) {
+  const f = crit?.f || {};
+  const mcp = crit?.mcp || {};
+  const m = monthlyRent(p);
+  const budgetMan = mcp.budget_man != null ? Number(mcp.budget_man) : f.price ? Number(f.price) : null;
+  if (budgetMan && (!m || m > budgetMan * 1e4)) return false;
+  const lay = mcp.layout || f.lay;
+  if (lay && !layoutMatches(p, lay)) return false;
+  const sizeMin = mcp.size_min != null ? Number(mcp.size_min) : f.size ? Number(f.size) : 0;
+  if (sizeMin && (+p.size_m2 || 0) < sizeMin) return false;
+  const walkMax = mcp.walk_max != null ? Number(mcp.walk_max) : f.walk ? Number(f.walk) : 0;
+  if (walkMax && (!p.walk_min || +p.walk_min > walkMax)) return false;
+  const kind = mcp.kind || f.kind || "";
+  if (kind === "leo" && !isLeoHome(p)) return false;
+  if (kind === "rent" && isLeoHome(p)) return false;
+  const feats = new Set(f.feats || []);
+  const adMin = mcp.ad_min != null ? Number(mcp.ad_min) : feats.has("ad3") ? 3 : feats.has("ad2") ? 2 : feats.has("ad1") ? 1 : !isLeoHome(p) ? 0.5 : 0;
+  if (adMin > 0 && (+p.ad_months || 0) < adMin) return false;
+  if ((mcp.zero_initial || feats.has("zero")) && !p.zero_initial && !p.landlord_zero_plan) return false;
+  if ((mcp.foreigner_strict || feats.has("foreign")) && meta.foreigner !== "ok" && meta.foreigner !== "negotiable") return false;
+  if ((mcp.one_floor || feats.has("flat1")) && p.multi_floor) return false;
+  if ((mcp.pet || feats.has("pet")) && meta.pet !== "ok") return false;
+  if (mcp.pet_type === "cat" && !meta.cat_ok) return false;
+  if (mcp.two_people && meta.two_people === "ng") return false;
+  if (mcp.children && meta.children === "ng") return false;
+  if (mcp.parking && meta.parking !== "ok") return false;
+  if (mcp.washlet && !meta.washlet) return false;
+  if (mcp.bath_toilet_separate && meta.bt_separate !== true) return false;
+  if (mcp.built_year_min && (!p.built_year || +p.built_year < Number(mcp.built_year_min))) return false;
+  if (mcp.floor_min && (!meta.floor_num || meta.floor_num < Number(mcp.floor_min))) return false;
+  if (mcp.max_initial_man && meta.ic && meta.ic.total_man > Number(mcp.max_initial_man)) return false;
+  if (Array.isArray(mcp.stations) && mcp.stations.length) {
+    const st = String(p.station || "").replace(/駅$/, "");
+    const stHit = mcp.stations.some((name) => st && (st === name || st.includes(name) || name.includes(st)));
+    if (!stHit) {
+      if (crit.near && p.lat != null && p.lon != null) {
+        const limKm = crit.near.km || 3;
+        if (kmBetween(crit.near.lat, crit.near.lon, +p.lat, +p.lon) > limKm) return false;
+      } else {
+        return false;
+      }
+    }
+  } else if (crit.near) {
+    if (p.lat == null || p.lon == null) return false;
+    const limKm = crit.near.maxMin ? Math.min(20, Math.max(2, crit.near.maxMin * 0.45)) : crit.near.km || 3;
+    if (kmBetween(crit.near.lat, crit.near.lon, +p.lat, +p.lon) > limKm) return false;
+  } else if (Array.isArray(crit.b) && crit.b.length === 4) {
+    if (p.lat == null || p.lon == null) return false;
+    const [s, w, n, e2] = crit.b;
+    if (+p.lat < s || +p.lat > n || +p.lon < w || +p.lon > e2) return false;
+  }
+  return true;
+}
 var TOOLS = [
   {
     name: "check_connection",
@@ -20445,30 +20604,172 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
     }
   },
   {
-    name: "check_new_matches",
-    title: "Theo d\xF5i kh\xE1ch: t\xECm c\u0103n m\u1EDBi kh\u1EDBp kibo (kh\xF4ng tr\xF9ng c\u0103n \u0111\xE3 g\u1EEDi)",
-    description: "Qu\xE9t c\xE1c c\u0103n m\u1EDBi c\u1EADp nh\u1EADt trong N ng\xE0y g\u1EA7n \u0111\xE2y kh\u1EDBp \u0111i\u1EC1u ki\u1EC7n kh\xE1ch (1 kh\xE1ch c\u1EE5 th\u1EC3 ho\u1EB7c to\xE0n b\u1ED9 kh\xE1ch \u0111ang active), t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 ho\u1EB7c nghi \u7533\u8FBC.",
+    name: "save_search",
+    title: "L\u01B0u / c\u1EADp nh\u1EADt T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (hi\u1EC7n chip \u{1F4BE} tr\xEAn app.baryuu.com)",
+    description: "T\u1EA1o m\u1EDBi ho\u1EB7c c\u1EADp nh\u1EADt b\u1ED9 l\u1ECDc c\xF3 c\u1EA5u tr\xFAc v\xE0o b\u1EA3ng saved_searches d\xF9ng chung 100% v\u1EDBi giao di\u1EC7n app.baryuu.com (chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u). H\u1ED7 tr\u1EE3 ga/tuy\u1EBFn/nhi\u1EC1u ga, layout chu\u1EA9n (1ldk/2ldk...), di\u1EC7n t\xEDch, \u0111i b\u1ED9, AD, ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, 2 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, 1 t\u1EA7ng, tr\u1EA7n \u0111\u1EA7u v\xE0o v\xE0 g\u1EAFn v\u1EDBi client_id.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EA7n c\u1EADp nh\u1EADt (b\u1ECF tr\u1ED1ng = t\u1EA1o m\u1EDBi)" },
+        name: { type: "string", description: "T\xEAn chip hi\u1EC3n th\u1ECB tr\xEAn app.baryuu.com (VD: 'Cl\xE9ment \xB7 \u6238\u7530\u516C\u5712/\u6238\u7530 \u22649 man')" },
+        client_id: { type: "string", description: "UUID kh\xE1ch trong CRM \u0111\u1EC3 li\xEAn k\u1EBFt v\xE0 qu\xE9t c\u0103n m\u1EDBi t\u1EF1 \u0111\u1ED9ng" },
+        place: { type: "string", description: "Ga / khu v\u1EF1c trung t\xE2m (VD: 'Toda-Koen', 'Ogikubo')" },
+        commute_to: { type: "string", description: "Ga \u0111\xEDch \u0111i l\xE0m (n\u1EBFu l\u1ECDc theo th\u1EDDi gian t\xE0u)" },
+        max_minutes: { type: "integer", description: "Th\u1EDDi gian di chuy\u1EC3n t\u1ED1i \u0111a (ph\xFAt)" },
+        direct_only: { type: "boolean", description: "Ch\u1EC9 \u0111i t\xE0u th\u1EB3ng" },
+        max_transfers: { type: "integer", description: "S\u1ED1 l\u1EA7n chuy\u1EC3n t\xE0u t\u1ED1i \u0111a" },
+        line: { type: "string", description: "Tuy\u1EBFn t\xE0u (VD: 'Chuo', 'Saikyo')" },
+        station_from: { type: "string", description: "Ga b\u1EAFt \u0111\u1EA7u tr\xEAn tuy\u1EBFn" },
+        station_to: { type: "string", description: "Ga k\u1EBFt th\xFAc tr\xEAn tuy\u1EBFn" },
+        stations: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch nhi\u1EC1u ga ch\u1EA5p nh\u1EADn c\xF9ng l\xFAc" },
+        km: { type: "number", description: "B\xE1n k\xEDnh quanh place (km, m\u1EB7c \u0111\u1ECBnh 3)" },
+        budget_man: { type: "number", description: "Ng\xE2n s\xE1ch t\u1ED1i \u0111a m\u1ED7i th\xE1ng g\u1ED3m ph\xED (man)" },
+        layout: { type: "string", enum: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"] },
+        size_min: { type: "number", description: "Di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u (\u33A1)" },
+        walk_max: { type: "integer", description: "\u0110i b\u1ED9 t\u1ED1i \u0111a ra ga (ph\xFAt)" },
+        ad_min: { type: "number", description: "AD t\u1ED1i thi\u1EC3u (th\xE1ng, VD 1 = 100%, 2 = 200%, 3 = 300%)" },
+        kind: { type: "string", enum: ["any", "rent", "leo"] },
+        src: { type: "string", enum: ["", "itandi", "atbb", "leo"] },
+        zero_initial: { type: "boolean" },
+        foreigner_strict: { type: "boolean" },
+        two_people: { type: "boolean" },
+        people: { type: "integer" },
+        children: { type: "boolean" },
+        pet: { type: "boolean" },
+        pet_type: { type: "string", enum: ["any", "cat", "dog"] },
+        one_floor: { type: "boolean", description: "Ch\u1EC9 nh\xE0 1 t\u1EA7ng (lo\u1EA1i maisonette/loft)" },
+        parking: { type: "boolean" },
+        washlet: { type: "boolean" },
+        bath_toilet_separate: { type: "boolean" },
+        built_year_min: { type: "integer" },
+        floor_min: { type: "integer" },
+        max_initial_man: { type: "number", description: "Tr\u1EA7n t\u1ED5ng \u0111\u1EA7u v\xE0o (man)" },
+        move_in: { type: "string", description: "Ng\xE0y v\xE0o \u1EDF YYYY-MM-DD" }
+      }
+    },
+    handler: async (key, args = {}) => {
+      const { id, name, client_id, ...cond } = args;
+      const hasCond = Object.values(cond).some((v) => v !== void 0 && v !== null && v !== "" && !(Array.isArray(v) && !v.length));
+      if (!id && !name) throw Object.assign(new Error("C\u1EA7n name khi t\u1EA1o T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u m\u1EDBi."), { status: 400 });
+      const crit = hasCond ? await buildSavedSearchCrit(cond) : void 0;
+      if (id) {
+        const patch = clean({
+          name: name ? String(name).trim() : void 0,
+          client_id: client_id !== void 0 ? client_id || null : void 0,
+          crit
+        });
+        const updated = await upd(key, "saved_searches", id, patch);
+        return slim({
+          saved: true,
+          action: "updated",
+          id: updated?.id || id,
+          name: updated?.name || name,
+          client_id: updated?.client_id || null,
+          crit: updated?.crit || crit,
+          note: "\u0110\xE3 c\u1EADp nh\u1EADt chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u \u2014 b\u1EA5m F5 tr\xEAn app.baryuu.com s\u1EBD hi\u1EC7n ngay."
+        });
+      }
+      const row = {
+        name: String(name).trim(),
+        client_id: client_id || null,
+        crit: crit || { near: null, b: null, poly: null, f: { price: "", lay: "", size: "", walk: "", src: "", kind: "", feats: [] }, mcp: {} },
+        last_seen_at: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      const [created] = await ins(key, "saved_searches", row);
+      return slim({
+        saved: true,
+        action: "created",
+        id: created.id,
+        name: created.name,
+        client_id: created.client_id || null,
+        crit: created.crit,
+        note: "\u0110\xE3 t\u1EA1o chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u d\xF9ng chung v\u1EDBi giao di\u1EC7n app.baryuu.com."
+      });
+    }
+  },
+  {
+    name: "list_saved_searches",
+    title: "Danh s\xE1ch T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (chip \u{1F4BE} tr\xEAn app.baryuu.com)",
+    description: "Xem to\xE0n b\u1ED9 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u trong b\u1EA3ng saved_searches (c\xF3 th\u1EC3 l\u1ECDc theo client_id), g\u1ED3m \u0111i\u1EC1u ki\u1EC7n c\xF3 c\u1EA5u tr\xFAc (ga, ng\xE2n s\xE1ch, layout, di\u1EC7n t\xEDch, th\xFA c\u01B0ng, AD...).",
     readOnly: true,
     parameters: {
       type: "object",
       properties: {
-        client_id: { type: "string", description: "UUID 1 kh\xE1ch c\u1EE5 th\u1EC3 (b\u1ECF tr\u1ED1ng = ki\u1EC3m tra t\u1EA5t c\u1EA3 kh\xE1ch \u0111ang active)" },
-        days: { type: "integer", description: "S\u1ED1 ng\xE0y g\u1EA7n \u0111\xE2y coi l\xE0 c\u0103n m\u1EDBi (m\u1EB7c \u0111\u1ECBnh 3)" },
-        limit_per_client: { type: "integer", description: "S\u1ED1 c\u0103n t\u1ED1i \u0111a m\u1ED7i kh\xE1ch (m\u1EB7c \u0111\u1ECBnh 5)" }
+        client_id: { type: "string", description: "L\u1ECDc theo UUID kh\xE1ch c\u1EE5 th\u1EC3 (tu\u1EF3 ch\u1ECDn)" },
+        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 50" }
       }
     },
-    handler: async (key, { client_id, days = 3, limit_per_client = 5 } = {}) => {
+    handler: async (key, { client_id, limit = 50 } = {}) => {
+      const filters = client_id ? [{ col: "client_id", op: "eq", value: client_id }] : [];
+      const rows = await sel(key, "saved_searches", {
+        filters,
+        order: { col: "created_at", asc: false },
+        limit: Math.min(200, Math.max(1, Number(limit) || 50))
+      });
+      return slim({
+        count: rows.length,
+        saved_searches: rows.map((s) => slim({
+          id: s.id,
+          name: s.name,
+          client_id: s.client_id || void 0,
+          near: s.crit?.near || void 0,
+          filters: s.crit?.f || void 0,
+          mcp: s.crit?.mcp || void 0,
+          last_seen_at: s.last_seen_at,
+          created_at: s.created_at
+        }))
+      });
+    }
+  },
+  {
+    name: "delete_saved_search",
+    title: "Xo\xE1 1 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u",
+    description: "Xo\xE1 m\u1ED9t chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u kh\u1ECFi b\u1EA3ng saved_searches theo id.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["id"],
+      properties: {
+        id: { type: "string", description: "UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EA7n xo\xE1" }
+      }
+    },
+    handler: async (key, { id }) => {
+      const n = await del(key, "saved_searches", id);
+      return { deleted: n > 0, count: n, id };
+    }
+  },
+  {
+    name: "check_new_matches",
+    title: "Theo d\xF5i kh\xE1ch: t\xECm c\u0103n m\u1EDBi kh\u1EDBp kibo / T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (kh\xF4ng tr\xF9ng c\u0103n \u0111\xE3 g\u1EEDi)",
+    description: "Qu\xE9t c\xE1c c\u0103n m\u1EDBi c\u1EADp nh\u1EADt trong N ng\xE0y g\u1EA7n \u0111\xE2y kh\u1EDBp \u0111i\u1EC1u ki\u1EC7n c\xF3 c\u1EA5u tr\xFAc t\u1EEB T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (saved_searches) v\xE0 h\u1ED3 s\u01A1 kh\xE1ch \u0111ang active, t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 ho\u1EB7c nghi \u7533\u8FBC.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        client_id: { type: "string", description: "UUID 1 kh\xE1ch c\u1EE5 th\u1EC3 (b\u1ECF tr\u1ED1ng = ki\u1EC3m tra t\u1EA5t c\u1EA3 kh\xE1ch \u0111ang active + t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u)" },
+        saved_search_id: { type: "string", description: "UUID 1 t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE5 th\u1EC3 (tu\u1EF3 ch\u1ECDn)" },
+        days: { type: "integer", description: "S\u1ED1 ng\xE0y g\u1EA7n \u0111\xE2y coi l\xE0 c\u0103n m\u1EDBi (m\u1EB7c \u0111\u1ECBnh 3)" },
+        limit_per_client: { type: "integer", description: "S\u1ED1 c\u0103n t\u1ED1i \u0111a m\u1ED7i kh\xE1ch / m\u1ED7i t\xECm ki\u1EBFm (m\u1EB7c \u0111\u1ECBnh 5)" }
+      }
+    },
+    handler: async (key, { client_id, saved_search_id, days = 3, limit_per_client = 5 } = {}) => {
       const since = new Date(Date.now() - Math.max(1, Math.min(14, Number(days) || 3)) * 864e5).toISOString();
       const lim = Math.min(15, Math.max(1, Number(limit_per_client) || 5));
-      const [clients, recentProps, proposals] = await Promise.all([
+      const [clients, recentProps, proposals, savedSearches] = await Promise.all([
         client_id ? one(key, "clients", client_id).then((c) => [c]) : sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 150 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
         sel(key, "properties", {
           select: SAFE_HOME_COLS,
           filters: [{ col: "available", op: "eq", value: true }, { col: "updated_at", op: "gte", value: since }],
           order: { col: "updated_at", asc: false },
-          limit: 400
+          limit: 500
         }),
-        sel(key, "proposals", { limit: 300 })
+        sel(key, "proposals", { limit: 300 }),
+        sel(key, "saved_searches", {
+          filters: saved_search_id ? [{ col: "id", op: "eq", value: saved_search_id }] : client_id ? [{ col: "client_id", op: "eq", value: client_id }] : [],
+          order: { col: "created_at", asc: false },
+          limit: 100
+        }).catch(() => [])
       ]);
       const sentByClient = /* @__PURE__ */ new Map();
       for (const pz of proposals) {
@@ -20476,7 +20777,31 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         if (!sentByClient.has(pz.client_id)) sentByClient.set(pz.client_id, /* @__PURE__ */ new Set());
         for (const it of pz.items || []) if (it?.property_id) sentByClient.get(pz.client_id).add(it.property_id);
       }
+      const ssByClient = /* @__PURE__ */ new Map();
+      const standaloneSearches = [];
+      const activeClientIds = new Set(clients.map((c) => c.id));
+      for (const s of savedSearches) {
+        if (s.client_id && activeClientIds.has(s.client_id)) {
+          if (!ssByClient.has(s.client_id)) ssByClient.set(s.client_id, []);
+          ssByClient.get(s.client_id).push(s);
+        } else if (!client_id || s.id === saved_search_id) {
+          standaloneSearches.push(s);
+        }
+      }
       const cleanProps = recentProps.map((p) => ({ p, meta: extractPropMeta(p) })).filter(({ p, meta }) => p.kind !== "buy" && !meta.moshikomi && meta.foreigner !== "ng");
+      const toHit = ({ p, meta }) => slim({
+        id: p.id,
+        title: cleanTitle(p),
+        station: cleanStationLabel(p),
+        layout: p.layout,
+        m2: p.size_m2,
+        monthly_man: +(monthlyRent(p) / 1e4).toFixed(1),
+        initial_man: meta.ic?.total_man,
+        ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
+        foreigner: meta.foreigner,
+        photos_count: (p.photos || []).length,
+        deep_link: p.source_url || void 0
+      });
       const normTxt = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[\s\-_.,、・]/g, "");
       const parseBudget = (b) => {
         if (!b) return null;
@@ -20486,50 +20811,73 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         return /man|万|m/i.test(String(b)) || v < 1e3 ? v * 1e4 : v;
       };
       const matchesByClient = [];
-      for (const c of clients) {
-        if (c.need === "buy" || c.need === "stay") continue;
-        const sentSet = sentByClient.get(c.id) || /* @__PURE__ */ new Set();
-        const budget = parseBudget(c.budget);
-        const notes = `${c.area || ""} ${c.notes || ""}`;
-        const needPet = /(mèo|cat|chó|dog|pet|猫|犬|ペット)/i.test(notes) && !/không.*(?:mèo|chó|pet)/i.test(notes);
-        const sizeM = notes.match(/(?:≥|>=|từ|trên)\s*(\d{2,3})\s*(?:㎡|m2|m²)/i);
-        const minSize = sizeM ? +sizeM[1] : 0;
-        const areaTerms = String(c.area || "").split(/[,/、;]+/).map((t) => normTxt(t.replace(/ga|station|駅|khu|vực|quanh|near/gi, ""))).filter((t) => t.length >= 2).flatMap((t) => [t, ...STATIONS[t] ? [STATIONS[t]] : [], ...placeAlias(t)]);
+      if (!saved_search_id) {
+        for (const c of clients) {
+          if (c.need === "buy" || c.need === "stay") continue;
+          const sentSet = sentByClient.get(c.id) || /* @__PURE__ */ new Set();
+          const clientSearches = ssByClient.get(c.id) || [];
+          const hits = [];
+          if (clientSearches.length) {
+            for (const { p, meta } of cleanProps) {
+              if (sentSet.has(p.id)) continue;
+              if (clientSearches.some((s) => matchPropWithSavedCrit(p, meta, s.crit))) {
+                hits.push(toHit({ p, meta }));
+                if (hits.length >= lim) break;
+              }
+            }
+          } else {
+            const budget = parseBudget(c.budget);
+            const notes = `${c.area || ""} ${c.notes || ""}`;
+            const needPet = /(mèo|cat|chó|dog|pet|猫|犬|ペット)/i.test(notes) && !/không.*(?:mèo|chó|pet)/i.test(notes);
+            const sizeM = notes.match(/(?:≥|>=|từ|trên)\s*(\d{2,3})\s*(?:㎡|m2|m²)/i);
+            const minSize = sizeM ? +sizeM[1] : 0;
+            const areaTerms = String(c.area || "").split(/[,/、;]+/).map((t) => normTxt(t.replace(/ga|station|駅|khu|vực|quanh|near/gi, ""))).filter((t) => t.length >= 2).flatMap((t) => [t, ...STATIONS[t] ? [STATIONS[t]] : [], ...placeAlias(t)]);
+            for (const { p, meta } of cleanProps) {
+              if (sentSet.has(p.id)) continue;
+              if (c.need === "leo" && !isLeoHome(p)) continue;
+              const m = monthlyRent(p);
+              if (budget && (!m || m > budget)) continue;
+              if (minSize && (+p.size_m2 || 0) < minSize) continue;
+              if (needPet && meta.pet !== "ok") continue;
+              if ((+c.people || 0) >= 2 && meta.two_people === "ng") continue;
+              if (areaTerms.length) {
+                const hay = normTxt(`${p.station || ""} ${p.address || ""} ${p.title || ""}`);
+                if (!areaTerms.some((t) => t && hay.includes(normTxt(t)))) continue;
+              }
+              hits.push(toHit({ p, meta }));
+              if (hits.length >= lim) break;
+            }
+          }
+          if (hits.length) {
+            matchesByClient.push(slim({
+              client_id: c.id,
+              client_name: c.name,
+              matched_by: clientSearches.length ? "saved_search" : "crm_text",
+              saved_searches: clientSearches.length ? clientSearches.map((s) => s.name) : void 0,
+              area: c.area,
+              budget: c.budget,
+              already_sent_count: sentSet.size,
+              new_matches: hits
+            }));
+          }
+        }
+      }
+      const matchesBySavedSearch = [];
+      for (const s of standaloneSearches) {
+        const sentSet = s.client_id ? sentByClient.get(s.client_id) || /* @__PURE__ */ new Set() : /* @__PURE__ */ new Set();
         const hits = [];
         for (const { p, meta } of cleanProps) {
           if (sentSet.has(p.id)) continue;
-          if (c.need === "leo" && !isLeoHome(p)) continue;
-          const m = monthlyRent(p);
-          if (budget && (!m || m > budget)) continue;
-          if (minSize && (+p.size_m2 || 0) < minSize) continue;
-          if (needPet && meta.pet !== "ok") continue;
-          if ((+c.people || 0) >= 2 && meta.two_people === "ng") continue;
-          if (areaTerms.length) {
-            const hay = normTxt(`${p.station || ""} ${p.address || ""} ${p.title || ""}`);
-            if (!areaTerms.some((t) => t && hay.includes(normTxt(t)))) continue;
+          if (matchPropWithSavedCrit(p, meta, s.crit)) {
+            hits.push(toHit({ p, meta }));
+            if (hits.length >= lim) break;
           }
-          hits.push(slim({
-            id: p.id,
-            title: p.title,
-            station: p.station,
-            layout: p.layout,
-            m2: p.size_m2,
-            monthly_man: +(m / 1e4).toFixed(1),
-            initial_man: meta.ic?.total_man,
-            ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
-            foreigner: meta.foreigner,
-            photos_count: (p.photos || []).length,
-            deep_link: p.source_url || void 0
-          }));
-          if (hits.length >= lim) break;
         }
         if (hits.length) {
-          matchesByClient.push(slim({
-            client_id: c.id,
-            client_name: c.name,
-            area: c.area,
-            budget: c.budget,
-            already_sent_count: sentSet.size,
+          matchesBySavedSearch.push(slim({
+            saved_search_id: s.id,
+            name: s.name,
+            client_id: s.client_id || void 0,
             new_matches: hits
           }));
         }
@@ -20537,8 +20885,10 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       return slim({
         since_days: days,
         recent_pool: cleanProps.length,
+        saved_searches_checked: savedSearches.length,
         clients_with_new_matches: matchesByClient.length,
-        matches_by_client: matchesByClient
+        matches_by_client: matchesByClient,
+        matches_by_saved_search: matchesBySavedSearch.length ? matchesBySavedSearch : void 0
       });
     }
   },
@@ -20702,7 +21052,7 @@ var one2 = async (table, id) => {
 };
 var ins2 = async (table, values) => (await api({ op: "insert", table, values })).rows;
 var upd2 = async (table, id, values) => (await api({ op: "update", table, values, filters: [{ col: "id", op: "eq", value: id }] })).rows[0];
-var del = async (table, id) => (await api({ op: "delete", table, filters: [{ col: "id", op: "eq", value: id }] })).deleted;
+var del2 = async (table, id) => (await api({ op: "delete", table, filters: [{ col: "id", op: "eq", value: id }] })).deleted;
 var slim2 = (v) => {
   if (Array.isArray(v)) return v.map(slim2);
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && x !== void 0 && x !== "" && !(Array.isArray(x) && !x.length)).map(([k, x]) => [k, slim2(x)]));
@@ -21011,12 +21361,70 @@ server.registerTool("proposal_package", {
     allow_duplicate: external_exports.boolean().optional()
   }
 }, async (args) => ok(await runTool(API_KEY, "proposal_package", args)));
+server.registerTool("save_search", {
+  title: "L\u01B0u / c\u1EADp nh\u1EADt T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (chip \u{1F4BE} tr\xEAn app.baryuu.com)",
+  description: "T\u1EA1o m\u1EDBi ho\u1EB7c c\u1EADp nh\u1EADt b\u1ED9 l\u1ECDc c\xF3 c\u1EA5u tr\xFAc v\xE0o b\u1EA3ng saved_searches d\xF9ng chung v\u1EDBi giao di\u1EC7n app.baryuu.com (hi\u1EC7n chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u v\xE0 \u0111\u1EBFm t\u1EF1 \u0111\u1ED9ng).",
+  inputSchema: {
+    id: external_exports.string().optional().describe("UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EA7n c\u1EADp nh\u1EADt (b\u1ECF tr\u1ED1ng = t\u1EA1o m\u1EDBi)"),
+    name: external_exports.string().optional().describe("T\xEAn chip hi\u1EC3n th\u1ECB (VD: 'Cl\xE9ment \xB7 \u6238\u7530\u516C\u5712/\u6238\u7530 \u22649 man')"),
+    client_id: external_exports.string().optional().describe("UUID kh\xE1ch trong CRM \u0111\u1EC3 g\u1EAFn li\xEAn k\u1EBFt"),
+    place: external_exports.string().optional(),
+    commute_to: external_exports.string().optional(),
+    max_minutes: external_exports.number().int().optional(),
+    direct_only: external_exports.boolean().optional(),
+    max_transfers: external_exports.number().int().optional(),
+    line: external_exports.string().optional(),
+    station_from: external_exports.string().optional(),
+    station_to: external_exports.string().optional(),
+    stations: external_exports.array(external_exports.string()).optional(),
+    km: external_exports.number().optional(),
+    budget_man: external_exports.number().optional(),
+    layout: external_exports.enum(["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"]).optional(),
+    size_min: external_exports.number().optional(),
+    walk_max: external_exports.number().int().optional(),
+    ad_min: external_exports.number().optional(),
+    kind: external_exports.enum(["any", "rent", "leo"]).optional(),
+    src: external_exports.enum(["", "itandi", "atbb", "leo"]).optional(),
+    zero_initial: external_exports.boolean().optional(),
+    foreigner_strict: external_exports.boolean().optional(),
+    two_people: external_exports.boolean().optional(),
+    people: external_exports.number().int().optional(),
+    children: external_exports.boolean().optional(),
+    pet: external_exports.boolean().optional(),
+    pet_type: external_exports.enum(["any", "cat", "dog"]).optional(),
+    one_floor: external_exports.boolean().optional(),
+    parking: external_exports.boolean().optional(),
+    washlet: external_exports.boolean().optional(),
+    bath_toilet_separate: external_exports.boolean().optional(),
+    built_year_min: external_exports.number().int().optional(),
+    floor_min: external_exports.number().int().optional(),
+    max_initial_man: external_exports.number().optional(),
+    move_in: external_exports.string().optional()
+  }
+}, async (args) => ok(await runTool(API_KEY, "save_search", args)));
+server.registerTool("list_saved_searches", {
+  title: "Danh s\xE1ch T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (chip \u{1F4BE} tr\xEAn app.baryuu.com)",
+  description: "Xem to\xE0n b\u1ED9 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u trong b\u1EA3ng saved_searches (l\u1ECDc \u0111\u01B0\u1EE3c theo client_id).",
+  inputSchema: {
+    client_id: external_exports.string().optional(),
+    limit: external_exports.number().int().optional()
+  },
+  annotations: { readOnlyHint: true }
+}, async (args) => ok(await runTool(API_KEY, "list_saved_searches", args)));
+server.registerTool("delete_saved_search", {
+  title: "Xo\xE1 1 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u",
+  description: "Xo\xE1 chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u kh\u1ECFi saved_searches theo id.",
+  inputSchema: {
+    id: external_exports.string()
+  }
+}, async (args) => ok(await runTool(API_KEY, "delete_saved_search", args)));
 server.registerTool("check_new_matches", {
-  title: "Qu\xE9t c\u0103n m\u1EDBi kh\u1EDBp kibo kh\xE1ch \u0111ang theo d\xF5i",
-  description: "T\u1EF1 \u0111\u1ED1i chi\u1EBFu c\u0103n m\u1EDBi trong N ng\xE0y qua v\u1EDBi t\u1EEBng kh\xE1ch \u0111ang ho\u1EA1t \u0111\u1ED9ng, b\u1ECF qua c\u0103n \u0111\xE3 t\u1EEBng g\u1EEDi.",
+  title: "Qu\xE9t c\u0103n m\u1EDBi kh\u1EDBp kibo & T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u",
+  description: "T\u1EF1 \u0111\u1ED1i chi\u1EBFu c\u0103n m\u1EDBi trong N ng\xE0y qua v\u1EDBi T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (saved_searches) v\xE0 t\u1EEBng kh\xE1ch \u0111ang ho\u1EA1t \u0111\u1ED9ng, b\u1ECF qua c\u0103n \u0111\xE3 t\u1EEBng g\u1EEDi.",
   inputSchema: {
     days: external_exports.number().int().optional(),
     client_id: external_exports.string().optional(),
+    saved_search_id: external_exports.string().optional(),
     limit_per_client: external_exports.number().int().optional()
   },
   annotations: { readOnlyHint: true }
@@ -21088,7 +21496,7 @@ server.registerTool("delete_property", {
   annotations: { destructiveHint: true }
 }, async ({ id }) => {
   const p = await one2("properties", id);
-  await del("properties", id);
+  await del2("properties", id);
   if (p.photos?.length) await api({ op: "remove_files", paths: p.photos.filter((x) => !/^https?:|^data:/.test(x)) }).catch(() => {
   });
   return ok(`\u0110\xE3 xo\xE1 c\u0103n "${p.title}".`);
@@ -21177,7 +21585,7 @@ server.registerTool(
   { title: "Xo\xE1 kh\xE1ch", description: "Xo\xE1 h\u1EB3n kh\xE1ch. Kh\xF4ng kh\xF4i ph\u1EE5c \u0111\u01B0\u1EE3c. H\u1ECFi Long tr\u01B0\u1EDBc.", inputSchema: { id: external_exports.string() }, annotations: { destructiveHint: true } },
   async ({ id }) => {
     const c = await one2("clients", id);
-    await del("clients", id);
+    await del2("clients", id);
     return ok(`\u0110\xE3 xo\xE1 kh\xE1ch "${c.name}".`);
   }
 );
@@ -21238,7 +21646,7 @@ server.registerTool(
   "delete_channel",
   { title: "Xo\xE1 nh\xF3m", description: "B\u1ECF nh\xF3m kh\u1ECFi danh s\xE1ch.", inputSchema: { id: external_exports.string() }, annotations: { destructiveHint: true } },
   async ({ id }) => {
-    await del("channels", id);
+    await del2("channels", id);
     return ok("\u0110\xE3 xo\xE1 nh\xF3m.");
   }
 );
@@ -21353,7 +21761,7 @@ server.registerTool(
   "delete_message_template",
   { title: "Xo\xE1 m\u1EABu tin", description: "Xo\xE1 m\u1EABu tin.", inputSchema: { id: external_exports.string() }, annotations: { destructiveHint: true } },
   async ({ id }) => {
-    await del("templates", id);
+    await del2("templates", id);
     return ok("\u0110\xE3 xo\xE1 m\u1EABu.");
   }
 );

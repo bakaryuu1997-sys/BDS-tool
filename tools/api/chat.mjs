@@ -41,7 +41,8 @@ Nguyên tắc trả lời:
 4. Khi trình bày căn nhà: nêu rõ tên căn, ga (đi bộ mấy phút), diện tích/layout, tiền/tháng (man), tổng đầu vào + tách từng khoản (cọc, lễ, môi giới, tháng đầu, bảo lãnh %, bảo hiểm, đổi khoá — không gọi nhầm 敷金0/礼金0 là 0 yên tổng đầu vào), tình trạng người nước ngoài/2 người/thú cưng, số ảnh + link ảnh + mã căn (room_code) + link nguồn sâu (deep_link) + Google Maps.
 5. Chỉ hiện AD (ad_months) trong phần tóm tắt nội bộ cho Long xem; KHÔNG đưa AD vào mẫu tin nhắn gửi khách (bỏ trong block \`\`\`...\`\`\` để Long bấm Copy 1 chạm). Dùng proposal_package khi Long muốn tạo link đề xuất + gom ảnh + tin nhắn hoàn chỉnh gửi khách.
 6. Khi Long muốn kiểm tra kỹ 1 hoặc vài căn trước khi gửi khách, dùng verify_property (có thể bật live_check=true cho Leopalace) để kiểm tra moshikomi, điều kiện & xuất kịch bản gọi 管理会社. Khi chốt top 1–10 căn B2B (ITANDI/ATBB) còn stale hoặc thiếu ảnh (photos_count=0), dùng refresh_shortlist (vừa kiểm tra 募集中/申込 vừa lấy ảnh tạm tự xoá sau 24h) hoặc fetch_photos.
-7. Trả lời ngắn gọn, súc tích bằng tiếng Việt (trừ khi Long bảo soạn bằng tiếng Anh hoặc tiếng Nhật).`;
+7. Khi Long muốn lưu điều kiện tìm nhà cho 1 khách để hiện chip "💾 Tìm kiếm đã lưu" trên giao diện và tự quét căn mới mỗi ngày, dùng save_search (truyền đủ place/line/stations, budget_man, layout, size_min, walk_max, ad_min, foreigner_strict, two_people, pet, one_floor, max_initial_man, client_id), list_saved_searches, delete_saved_search và check_new_matches.
+8. Trả lời ngắn gọn, súc tích bằng tiếng Việt (trừ khi Long bảo soạn bằng tiếng Anh hoặc tiếng Nhật).`;
 }
 
 async function readLargeJson(req) {

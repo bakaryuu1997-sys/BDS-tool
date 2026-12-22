@@ -326,12 +326,73 @@ server.registerTool("proposal_package", {
   },
 }, async (args) => ok(await runSharedTool(API_KEY, "proposal_package", args)));
 
+server.registerTool("save_search", {
+  title: "Lưu / cập nhật Tìm kiếm đã lưu (chip 💾 trên app.baryuu.com)",
+  description: "Tạo mới hoặc cập nhật bộ lọc có cấu trúc vào bảng saved_searches dùng chung với giao diện app.baryuu.com (hiện chip 💾 Tìm kiếm đã lưu và đếm tự động).",
+  inputSchema: {
+    id: z.string().optional().describe("UUID tìm kiếm đã lưu cần cập nhật (bỏ trống = tạo mới)"),
+    name: z.string().optional().describe("Tên chip hiển thị (VD: 'Clément · 戸田公園/戸田 ≤9 man')"),
+    client_id: z.string().optional().describe("UUID khách trong CRM để gắn liên kết"),
+    place: z.string().optional(),
+    commute_to: z.string().optional(),
+    max_minutes: z.number().int().optional(),
+    direct_only: z.boolean().optional(),
+    max_transfers: z.number().int().optional(),
+    line: z.string().optional(),
+    station_from: z.string().optional(),
+    station_to: z.string().optional(),
+    stations: z.array(z.string()).optional(),
+    km: z.number().optional(),
+    budget_man: z.number().optional(),
+    layout: z.enum(["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"]).optional(),
+    size_min: z.number().optional(),
+    walk_max: z.number().int().optional(),
+    ad_min: z.number().optional(),
+    kind: z.enum(["any", "rent", "leo"]).optional(),
+    src: z.enum(["", "itandi", "atbb", "leo"]).optional(),
+    zero_initial: z.boolean().optional(),
+    foreigner_strict: z.boolean().optional(),
+    two_people: z.boolean().optional(),
+    people: z.number().int().optional(),
+    children: z.boolean().optional(),
+    pet: z.boolean().optional(),
+    pet_type: z.enum(["any", "cat", "dog"]).optional(),
+    one_floor: z.boolean().optional(),
+    parking: z.boolean().optional(),
+    washlet: z.boolean().optional(),
+    bath_toilet_separate: z.boolean().optional(),
+    built_year_min: z.number().int().optional(),
+    floor_min: z.number().int().optional(),
+    max_initial_man: z.number().optional(),
+    move_in: z.string().optional(),
+  },
+}, async (args) => ok(await runSharedTool(API_KEY, "save_search", args)));
+
+server.registerTool("list_saved_searches", {
+  title: "Danh sách Tìm kiếm đã lưu (chip 💾 trên app.baryuu.com)",
+  description: "Xem toàn bộ Tìm kiếm đã lưu trong bảng saved_searches (lọc được theo client_id).",
+  inputSchema: {
+    client_id: z.string().optional(),
+    limit: z.number().int().optional(),
+  },
+  annotations: { readOnlyHint: true },
+}, async (args) => ok(await runSharedTool(API_KEY, "list_saved_searches", args)));
+
+server.registerTool("delete_saved_search", {
+  title: "Xoá 1 Tìm kiếm đã lưu",
+  description: "Xoá chip 💾 Tìm kiếm đã lưu khỏi saved_searches theo id.",
+  inputSchema: {
+    id: z.string(),
+  },
+}, async (args) => ok(await runSharedTool(API_KEY, "delete_saved_search", args)));
+
 server.registerTool("check_new_matches", {
-  title: "Quét căn mới khớp kibo khách đang theo dõi",
-  description: "Tự đối chiếu căn mới trong N ngày qua với từng khách đang hoạt động, bỏ qua căn đã từng gửi.",
+  title: "Quét căn mới khớp kibo & Tìm kiếm đã lưu",
+  description: "Tự đối chiếu căn mới trong N ngày qua với Tìm kiếm đã lưu (saved_searches) và từng khách đang hoạt động, bỏ qua căn đã từng gửi.",
   inputSchema: {
     days: z.number().int().optional(),
     client_id: z.string().optional(),
+    saved_search_id: z.string().optional(),
     limit_per_client: z.number().int().optional(),
   },
   annotations: { readOnlyHint: true },

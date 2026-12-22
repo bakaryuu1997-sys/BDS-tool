@@ -6,7 +6,7 @@ import { parseNear, geocodeText } from "./geo.js";
 import { detailedInitialCost } from "./content.js";
 import { SAFE_HOME_COLS, isMoshikomiOrGone, extractPropMeta, runTool } from "./api/_bds.mjs";
 
-const UNAPPLIED_COLS = [
+const MIGRATED_QUOTE_COLS = [
   "guarantor_rate", "pet_detail", "lease_type",
   "cleaning_upfront_yen", "key_exchange_yen", "fire_insurance_yen", "detail_checked_at",
 ];
@@ -22,10 +22,10 @@ function withMockFetch(fn, impl) {
   return Promise.resolve().then(fn).finally(() => { globalThis.fetch = orig; });
 }
 
-test("SAFE_HOME_COLS không chứa các cột từ migration chưa chạy", () => {
+test("SAFE_HOME_COLS chứa đủ các cột báo giá thật & pet/lease đã migrate trên Supabase", () => {
   const cols = SAFE_HOME_COLS.split(",").map((s) => s.trim());
-  for (const bad of UNAPPLIED_COLS) {
-    assert.equal(cols.includes(bad), false, `Không được đưa cột chưa chạy migration "${bad}" vào SAFE_HOME_COLS`);
+  for (const col of MIGRATED_QUOTE_COLS) {
+    assert.equal(cols.includes(col), true, `SAFE_HOME_COLS phải có cột đã migrate "${col}"`);
   }
 });
 
@@ -97,8 +97,10 @@ test("find_homes (Toda-Koen · Clément): khóa đúng ga, khóa đúng km=5, b�
     assert.equal(seenKm[0], 5);
     assert.equal(res.count, 0);
     assert.ok(res.diagnostics?.relaxation_suggestions?.length > 0, "Phải có gợi ý nới điều kiện khi ra 0 căn");
-    for (const sel of seenSelects) {
-      for (const bad of UNAPPLIED_COLS) assert.equal(sel.includes(bad), false);
+    const propSelects = seenSelects.filter((s) => s.includes("title"));
+    assert.ok(propSelects.length > 0);
+    for (const sel of propSelects) {
+      assert.equal(sel.includes("guarantor_rate"), true);
     }
   }, async (url, init) => {
     const u = String(url);
@@ -181,8 +183,8 @@ test("find_homes (Ogikubo · 2 người + tìm đơn giản): loại moshikomi, 
     }
     if (u.includes("/functions/v1/ai-api")) {
       const body = JSON.parse(init.body);
-      if (body.select) {
-        for (const bad of UNAPPLIED_COLS) assert.equal(body.select.includes(bad), false);
+      if (body.select && body.op === "find_homes") {
+        assert.equal(body.select.includes("guarantor_rate"), true);
       }
       if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows: ogiRows }), { status: 200 });
       return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
@@ -663,6 +665,121 @@ test("fetch_photos: tự fallback compat-queue khi vướng ext_jobs_kind_check,
         return new Response(JSON.stringify({ ok: false, error: 'violates check constraint "ext_jobs_kind_check"' }), { status: 500 });
       }
       return new Response(JSON.stringify({ ok: true, rows: [{ id: "job-refresh-1", ...body.values }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
+
+test("save_search / list_saved_searches / delete_saved_search & structured check_new_matches", async () => {
+  const store = [];
+  await withMockFetch(async () => {
+    // 1. Tạo Tìm kiếm đã lưu dùng chung định dạng crit của app.baryuu.com
+    const created = await runTool(FAKE_KEY, "save_search", {
+      name: "Clément · 戸田公園/戸田 ≤9 man",
+      client_id: "8b7ee406-7039-4cdd-b8d5-faf6863e6781",
+      stations: ["Toda-Koen", "Toda"],
+      km: 5,
+      budget_man: 9,
+      layout: "1ldk",
+      size_min: 35,
+      walk_max: 15,
+      ad_min: 1,
+      foreigner_strict: true,
+      one_floor: true,
+      max_initial_man: 35,
+    });
+    assert.equal(created.saved, true);
+    assert.equal(created.action, "created");
+    assert.equal(created.crit.f.price, "9");
+    assert.equal(created.crit.f.lay, "1dk");
+    assert.equal(created.crit.mcp.layout, "1ldk");
+    assert.deepEqual(created.crit.mcp.stations, ["戸田公園", "戸田"]);
+    assert.ok(created.crit.f.feats.includes("foreign"));
+    assert.ok(created.crit.f.feats.includes("flat1"));
+    assert.ok(created.crit.f.feats.includes("ad1"));
+    assert.ok(created.crit.near.lat > 35.75 && created.crit.near.lon > 139.6);
+
+    // 2. Liệt kê Tìm kiếm đã lưu
+    const listed = await runTool(FAKE_KEY, "list_saved_searches", { client_id: "8b7ee406-7039-4cdd-b8d5-faf6863e6781" });
+    assert.equal(listed.count, 1);
+    assert.equal(listed.saved_searches[0].name, "Clément · 戸田公園/戸田 ≤9 man");
+
+    // 3. check_new_matches ưu tiên dùng saved_searches có cấu trúc (1LDK ok, loại 1DK & loại căn > 9 man)
+    const checked = await runTool(FAKE_KEY, "check_new_matches", { days: 3 });
+    assert.equal(checked.saved_searches_checked, 1);
+    assert.equal(checked.clients_with_new_matches, 1);
+    assert.equal(checked.matches_by_client[0].matched_by, "saved_search");
+    assert.equal(checked.matches_by_client[0].new_matches.length, 1);
+    assert.equal(checked.matches_by_client[0].new_matches[0].id, "ss-prop-ok");
+
+    // 4. Cập nhật + Xoá Tìm kiếm đã lưu
+    const updated = await runTool(FAKE_KEY, "save_search", { id: created.id, name: "Clément Updated", budget_man: 8.5, place: "Toda-Koen", km: 4 });
+    assert.equal(updated.action, "updated");
+    assert.equal(updated.crit.f.price, "8.5");
+
+    const deleted = await runTool(FAKE_KEY, "delete_saved_search", { id: created.id });
+    assert.equal(deleted.deleted, true);
+    assert.equal(store.length, 0);
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.table === "saved_searches") {
+      if (body.op === "insert") {
+        const row = { id: "ss-1", created_at: NOW_ISO, ...body.values };
+        store.push(row);
+        return new Response(JSON.stringify({ ok: true, rows: [row] }), { status: 200 });
+      }
+      if (body.op === "update") {
+        const idx = store.findIndex((r) => r.id === body.filters[0].value);
+        if (idx >= 0) store[idx] = { ...store[idx], ...body.values };
+        return new Response(JSON.stringify({ ok: true, rows: idx >= 0 ? [store[idx]] : [] }), { status: 200 });
+      }
+      if (body.op === "delete") {
+        const idx = store.findIndex((r) => r.id === body.filters[0].value);
+        const delRow = idx >= 0 ? store.splice(idx, 1) : [];
+        return new Response(JSON.stringify({ ok: true, deleted: delRow.length, rows: delRow }), { status: 200 });
+      }
+      if (body.op === "select") {
+        return new Response(JSON.stringify({ ok: true, rows: store }), { status: 200 });
+      }
+    }
+    if (body.table === "clients" && body.op === "select") {
+      return new Response(JSON.stringify({
+        ok: true,
+        rows: [{
+          id: "8b7ee406-7039-4cdd-b8d5-faf6863e6781",
+          name: "Clément Mengès",
+          stage: "proposed",
+          need: "rent",
+          area: "Toda-Koen",
+          budget: "≤ 9 man",
+          people: 1,
+        }],
+      }), { status: 200 });
+    }
+    if (body.table === "properties" && body.op === "select") {
+      return new Response(JSON.stringify({
+        ok: true,
+        rows: [
+          {
+            id: "ss-prop-ok", title: "Toda Park 1LDK 201", kind: "rent", available: true,
+            station: "戸田公園駅", walk_min: 10, layout: "1LDK", size_m2: 40, rent: 82000, kanri: 5000,
+            shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+            lat: 35.8079, lon: 139.6782, created_at: NOW_ISO, updated_at: NOW_ISO,
+          },
+          {
+            id: "ss-prop-wrong-lay", title: "Toda Park 1DK 102", kind: "rent", available: true,
+            station: "戸田公園駅", walk_min: 8, layout: "1DK", size_m2: 38, rent: 80000, kanri: 3000,
+            shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+            lat: 35.8079, lon: 139.6782, created_at: NOW_ISO, updated_at: NOW_ISO,
+          },
+          {
+            id: "ss-prop-over-budget", title: "Toda Park 1LDK 303", kind: "rent", available: true,
+            station: "戸田公園駅", walk_min: 8, layout: "1LDK", size_m2: 42, rent: 95000, kanri: 5000,
+            shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+            lat: 35.8079, lon: 139.6782, created_at: NOW_ISO, updated_at: NOW_ISO,
+          },
+        ],
+      }), { status: 200 });
     }
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
