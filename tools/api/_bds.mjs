@@ -2945,7 +2945,7 @@ export const TOOLS = [
           const deadline = Date.now() + waitMax * 1000;
           while (Date.now() < deadline) {
             await new Promise((r) => setTimeout(r, 2500));
-            const [cur] = await sel(key, "ext_jobs", { select: "id,status,result,error", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 }).catch(() => []);
+            const [cur] = await sel(key, "ext_jobs", { select: "id,status,result,done_at", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 }).catch(() => []);
             if (cur) job = cur;
             if (cur && cur.status !== "queued" && cur.status !== "running") break;
           }
@@ -2964,7 +2964,8 @@ export const TOOLS = [
           job_id: job.id,
           status: job.status,
           result: job.result,
-          error: job.error,
+          error: job.result?.error,
+          done_at: job.done_at,
           note: job.status === "done"
             ? "Đã dựng xong MP4 kèm [audio-check] PASS!"
             : "Đã xếp hàng tới worker GPU RTX 2050 trên máy Long (~3–4 phút xong). Gọi tanuki_render_status({ job_id }) để lấy file MP4 và log [audio-check] PASS.",
@@ -2988,7 +2989,7 @@ export const TOOLS = [
         ? [{ col: "id", op: "eq", value: job_id }]
         : [{ col: "kind", op: "eq", value: "tanuki-render" }];
       const [j] = await sel(key, "ext_jobs", {
-        select: "id,kind,status,args,result,error,created_at,updated_at",
+        select: "id,kind,status,args,result,created_at,done_at",
         filters,
         order: { col: "created_at", asc: false },
         limit: 1,
@@ -3000,9 +3001,9 @@ export const TOOLS = [
         style: j.args?.style,
         property_id: j.args?.property_id,
         created_at: j.created_at,
-        updated_at: j.updated_at,
+        done_at: j.done_at,
         result: j.result,
-        error: j.error,
+        error: j.result?.error,
       });
     },
   },

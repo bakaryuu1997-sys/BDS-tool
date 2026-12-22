@@ -21370,7 +21370,7 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
           const deadline = Date.now() + waitMax * 1e3;
           while (Date.now() < deadline) {
             await new Promise((r) => setTimeout(r, 2500));
-            const [cur] = await sel(key, "ext_jobs", { select: "id,status,result,error", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 }).catch(() => []);
+            const [cur] = await sel(key, "ext_jobs", { select: "id,status,result,done_at", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 }).catch(() => []);
             if (cur) job = cur;
             if (cur && cur.status !== "queued" && cur.status !== "running") break;
           }
@@ -21388,7 +21388,8 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
           job_id: job.id,
           status: job.status,
           result: job.result,
-          error: job.error,
+          error: job.result?.error,
+          done_at: job.done_at,
           note: job.status === "done" ? "\u0110\xE3 d\u1EF1ng xong MP4 k\xE8m [audio-check] PASS!" : "\u0110\xE3 x\u1EBFp h\xE0ng t\u1EDBi worker GPU RTX 2050 tr\xEAn m\xE1y Long (~3\u20134 ph\xFAt xong). G\u1ECDi tanuki_render_status({ job_id }) \u0111\u1EC3 l\u1EA5y file MP4 v\xE0 log [audio-check] PASS."
         } : void 0
       });
@@ -21408,7 +21409,7 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
     handler: async (key, { job_id } = {}) => {
       const filters = job_id ? [{ col: "id", op: "eq", value: job_id }] : [{ col: "kind", op: "eq", value: "tanuki-render" }];
       const [j] = await sel(key, "ext_jobs", {
-        select: "id,kind,status,args,result,error,created_at,updated_at",
+        select: "id,kind,status,args,result,created_at,done_at",
         filters,
         order: { col: "created_at", asc: false },
         limit: 1
@@ -21420,9 +21421,9 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
         style: j.args?.style,
         property_id: j.args?.property_id,
         created_at: j.created_at,
-        updated_at: j.updated_at,
+        done_at: j.done_at,
         result: j.result,
-        error: j.error
+        error: j.result?.error
       });
     }
   },

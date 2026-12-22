@@ -18,6 +18,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -97,7 +98,7 @@ def process_job(api_key: str, api_url: str, job: dict):
         ai_api(api_key, api_url, {
             "op": "update", "table": "ext_jobs",
             "filters": [{"col": "id", "op": "eq", "value": job_id}],
-            "values": {"status": "error", "error": "Missing args.spec in tanuki-render job"},
+            "values": {"status": "error", "result": {"error": "Missing args.spec in tanuki-render job"}, "done_at": datetime.now(timezone.utc).isoformat()},
         })
         return
 
@@ -143,7 +144,7 @@ def process_job(api_key: str, api_url: str, job: dict):
         ai_api(api_key, api_url, {
             "op": "update", "table": "ext_jobs",
             "filters": [{"col": "id", "op": "eq", "value": job_id}],
-            "values": {"status": "done", "result": result, "error": None},
+            "values": {"status": "done", "result": result, "done_at": datetime.now(timezone.utc).isoformat()},
         })
         print(f"[tanuki-worker] DONE job {job_id}: {mp4_local} (PASS max={result['max_db']}dB)", flush=True)
     except Exception as e:
@@ -151,7 +152,7 @@ def process_job(api_key: str, api_url: str, job: dict):
         ai_api(api_key, api_url, {
             "op": "update", "table": "ext_jobs",
             "filters": [{"col": "id", "op": "eq", "value": job_id}],
-            "values": {"status": "error", "error": str(e)[:1000]},
+            "values": {"status": "error", "result": {"error": str(e)[:1000]}, "done_at": datetime.now(timezone.utc).isoformat()},
         })
 
 
