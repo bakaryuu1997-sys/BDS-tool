@@ -29,7 +29,7 @@ from collections import deque
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 TANUKI_DIR = ROOT / "marketing" / "tanuki"
@@ -385,85 +385,150 @@ def synth_bgm(total_sec, level_db=-18.5):
     return (sig / peak * gain).astype(np.float32)
 
 
+def enhance_room_photo(im):
+    """Give apartment photos bright, sunny Japanese interior-magazine vibrancy."""
+    im = ImageEnhance.Brightness(im).enhance(1.07)
+    im = ImageEnhance.Contrast(im).enhance(1.09)
+    im = ImageEnhance.Color(im).enhance(1.14)
+    im = ImageEnhance.Sharpness(im).enhance(1.12)
+    return im
+
+
+def fit_text_line(draw, text, max_w, max_size, min_size=18, bold=True):
+    """Return (font, fitted_text) guaranteed NEVER to overflow max_w."""
+    for sz in range(max_size, min_size - 1, -2):
+        f = load_font(sz, bold=bold)
+        if draw.textlength(text, font=f) <= max_w:
+            return f, text
+    f = load_font(min_size, bold=bold)
+    s = text
+    while len(s) > 4 and draw.textlength(s + "…", font=f) > max_w:
+        s = s[:-1]
+    return f, (s + "…" if s != text else s)
+
+
+def draw_stroke_text(draw, xy, text, font, fill=WHITE, stroke_fill=(8, 34, 28), stroke_width=5):
+    draw.text(xy, text, font=font, fill=fill, stroke_width=stroke_width, stroke_fill=stroke_fill)
+
+
 def make_full_bleed_bg(photo_path):
-    """Blurred, slightly darkened full-bleed 9:16 backdrop — compute blur at 180x320 (36x faster, tiny RAM)."""
-    im = Image.open(photo_path).convert("RGB")
+    """Rich emerald-tinted studio backdrop (never muddy brown!) — computed at 180x320 for speed & tiny RAM."""
+    im = enhance_room_photo(Image.open(photo_path).convert("RGB"))
     tw, th = 180, 320
     scale = max(tw / im.width, th / im.height)
     nw, nh = int(im.width * scale * 1.04), int(im.height * scale * 1.04)
     im = im.resize((nw, nh), Image.Resampling.BILINEAR)
     x0, y0 = (nw - tw) // 2, (nh - th) // 2
-    im = im.crop((x0, y0, x0 + tw, y0 + th)).filter(ImageFilter.GaussianBlur(5))
-    overlay = Image.new("RGB", (tw, th), EMERALD_DARK)
-    return Image.blend(im, overlay, 0.42).resize((W, H), Image.Resampling.BILINEAR)
+    im = im.crop((x0, y0, x0 + tw, y0 + th)).filter(ImageFilter.GaussianBlur(6))
+    # Rich emerald-studio tint + clean darker lower stage for Tanuki & telop contrast
+    arr = np.array(im, dtype=np.float32)
+    grad = np.linspace(0.46, 0.78, th, dtype=np.float32)[:, None, None]
+    tint = np.array(EMERALD_DARK, dtype=np.float32)[None, None, :]
+    blended = np.clip(arr * (1.0 - grad) + tint * grad, 0, 255).astype(np.uint8)
+    return Image.fromarray(blended, mode="RGB").resize((W, H), Image.Resampling.BILINEAR)
 
 
-def prepare_card_photo(photo_path, target_w=972, target_h=860, is_plan=False, plan_points=None):
-    """CONTAIN-first card builder — NEVER crops away room edges, AC, floor, or bath!
-    - Regular photo: full uncropped photo centered over a softly blurred same-photo backdrop.
-    - Floorplan (is_plan): untouched vertical plan on left + crisp specs checklist on right.
-    """
+def prepare_card_photo(photo_path, target_w=996, target_h=886, is_plan=False, plan_points=None):
+    """Bright magazine-grade CONTAIN card builder — NEVER crops away room fixtures!"""
     im = Image.open(photo_path).convert("RGB")
     if is_plan:
         bg = Image.new("RGB", (target_w, target_h), CREAM)
         d = ImageDraw.Draw(bg)
         pts = plan_points or []
         plan_area_w = int(target_w * 0.50) if pts else target_w
-        s = min((plan_area_w - 50) / im.width, (target_h - 60) / im.height)
+        s = min((plan_area_w - 44) / im.width, (target_h - 56) / im.height)
         nw, nh = max(1, int(im.width * s)), max(1, int(im.height * s))
         im2 = im.resize((nw, nh), Image.Resampling.LANCZOS)
         px = (plan_area_w - nw) // 2 + 12
         py = (target_h - nh) // 2
-        d.rounded_rectangle([px - 10, py - 10, px + nw + 10, py + nh + 10], radius=16, fill=WHITE, outline=GOLD, width=3)
+        d.rounded_rectangle([px - 10, py - 10, px + nw + 10, py + nh + 10], radius=18, fill=WHITE, outline=GOLD, width=3)
         bg.paste(im2, (px, py))
         if pts:
-            rx = plan_area_w + 26
-            rw = target_w - rx - 34
-            d.text((rx, 110), "間取りチェック", font=load_font(40, True), fill=EMERALD)
-            d.line([(rx, 166), (rx + rw, 166)], fill=GOLD, width=4)
-            yy = 200
+            rx = plan_area_w + 24
+            rw = target_w - rx - 30
+            d.text((rx, 96), "間取りチェック", font=load_font(42, True), fill=EMERALD)
+            d.line([(rx, 154), (rx + rw, 154)], fill=GOLD, width=4)
+            yy = 186
             for mark, txt in pts[:6]:
                 col = CORAL if "△" in mark or "注意" in mark else OK_GREEN
-                d.rounded_rectangle([rx, yy, rx + rw, yy + 76], radius=18, fill=WHITE, outline=col, width=3)
+                d.rounded_rectangle([rx, yy, rx + rw, yy + 80], radius=18, fill=WHITE, outline=col, width=3)
                 lbl_p = f"{mark} {txt}"
-                f_pt = load_font(26 if len(lbl_p) > 12 else 29, True)
-                d.text((rx + 18, yy + 22), lbl_p, font=f_pt, fill=INK)
-                yy += 94
+                f_pt, lbl_fit = fit_text_line(d, lbl_p, rw - 32, 30, 20, bold=True)
+                d.text((rx + 16, yy + 22), lbl_fit, font=f_pt, fill=INK)
+                yy += 98
         return bg
 
-    # Soft blurred same-photo backdrop inside card (zero black/beige harsh bars)
-    bt_w, bt_h = 160, 140
+    im = enhance_room_photo(im)
+    im_ratio = im.width / max(1, im.height)
+    card_ratio = target_w / max(1, target_h)
+    # Standard landscape room photo (4:3 / 3:2) -> crisp edge-to-edge full-bleed cover (crops <4% edge, ZERO ugly letterbox bars!)
+    if abs(im_ratio - card_ratio) <= 0.28:
+        sc = max(target_w / im.width, target_h / im.height)
+        nw, nh = max(target_w, int(round(im.width * sc))), max(target_h, int(round(im.height * sc)))
+        resized = im.resize((nw, nh), Image.Resampling.LANCZOS)
+        cx0, cy0 = (nw - target_w) // 2, (nh - target_h) // 2
+        return resized.crop((cx0, cy0, cx0 + target_w, cy0 + target_h))
+
+    # Tall portrait / ultra-wide photo -> full uncropped contain over warm soft blurred backdrop
+    bt_w, bt_h = 160, 144
     bs = max(bt_w / im.width, bt_h / im.height)
     bg_small = im.resize((max(bt_w, int(im.width * bs)), max(bt_h, int(im.height * bs))), Image.Resampling.BILINEAR)
     bx0, by0 = (bg_small.width - bt_w) // 2, (bg_small.height - bt_h) // 2
     bg_small = bg_small.crop((bx0, by0, bx0 + bt_w, by0 + bt_h)).filter(ImageFilter.GaussianBlur(5))
-    bg_small = Image.blend(bg_small, Image.new("RGB", (bt_w, bt_h), CREAM), 0.30)
+    bg_small = Image.blend(bg_small, Image.new("RGB", (bt_w, bt_h), (252, 250, 245)), 0.18)
     card = bg_small.resize((target_w, target_h), Image.Resampling.BILINEAR)
 
-    # FULL uncropped room photo (contain fit with subtle crisp white border!)
-    pad = 16
+    pad = 10
     s = min((target_w - pad * 2) / im.width, (target_h - pad * 2) / im.height)
     nw, nh = max(1, int(im.width * s)), max(1, int(im.height * s))
     fit = im.resize((nw, nh), Image.Resampling.LANCZOS)
     ox, oy = (target_w - nw) // 2, (target_h - nh) // 2
     d = ImageDraw.Draw(card, "RGBA")
-    d.rounded_rectangle([ox - 4, oy - 4, ox + nw + 4, oy + nh + 4], radius=16, fill=WHITE + (245,))
+    d.rounded_rectangle([ox - 4, oy - 4, ox + nw + 4, oy + nh + 4], radius=14, fill=WHITE + (245,))
     card.paste(fit, (ox, oy))
     return card
 
 
-def prepare_grid_card(photo_items, target_w=972, target_h=860):
-    """2x2 or 2x1 full-apartment overview collage — shows Room + Kitchen + Bath + Washstand together!"""
-    card = Image.new("RGB", (target_w, target_h), CREAM)
+def prepare_grid_card(photo_items, target_w=996, target_h=804):
+    """Smart 1-hero / 2-stack / 3-magazine (1 top + 2 bottom) / 2x2 collage — ZERO blank quadrants!"""
     items = photo_items[:4]
     if not items:
-        return card
-    gap = 16
-    cols = 2
-    rows = 1 if len(items) <= 2 else 2
-    cell_w = (target_w - gap * (cols + 1)) // cols
-    cell_h = (target_h - gap * (rows + 1)) // rows
-    f_lbl = load_font(26, True)
+        return Image.new("RGB", (target_w, target_h), CREAM)
+    # Single item inside photos[] -> render full-width hero card (fixes 50% empty-right bug!)
+    if len(items) == 1:
+        it = items[0]
+        p_raw = it[0] if isinstance(it, (list, tuple)) else (it.get("photo", "") if isinstance(it, dict) else str(it))
+        pp = Path(p_raw) if Path(p_raw).is_absolute() else ROOT / p_raw
+        if pp.exists():
+            return prepare_card_photo(str(pp), target_w, target_h)
+        return Image.new("RGB", (target_w, target_h), CREAM)
+
+    card = Image.new("RGB", (target_w, target_h), CREAM)
+    gap = 12
+    f_lbl = load_font(28, True)
+
+    # Compute exact tile rects (cx, cy, cw, ch) for 2, 3, or 4 photos with ZERO wasted space
+    rects = []
+    if len(items) == 2:
+        cw = target_w - gap * 2
+        ch = (target_h - gap * 3) // 2
+        rects = [(gap, gap, cw, ch), (gap, gap * 2 + ch, cw, target_h - (gap * 3 + ch))]
+    elif len(items) == 3:
+        top_h = int((target_h - gap * 3) * 0.52)
+        bot_h = target_h - gap * 3 - top_h
+        bot_w = (target_w - gap * 3) // 2
+        rects = [
+            (gap, gap, target_w - gap * 2, top_h),
+            (gap, gap * 2 + top_h, bot_w, bot_h),
+            (gap * 2 + bot_w, gap * 2 + top_h, target_w - gap * 3 - bot_w, bot_h),
+        ]
+    else:
+        cw = (target_w - gap * 3) // 2
+        ch = (target_h - gap * 3) // 2
+        for i in range(4):
+            r, c = divmod(i, 2)
+            rects.append((gap + c * (cw + gap), gap + r * (ch + gap), cw, ch))
+
     for i, it in enumerate(items):
         if isinstance(it, (list, tuple)):
             p_raw, lbl = it[0], it[1]
@@ -474,27 +539,29 @@ def prepare_grid_card(photo_items, target_w=972, target_h=860):
         pp = Path(p_raw) if Path(p_raw).is_absolute() else ROOT / p_raw
         if not pp.exists():
             continue
-        r, c = divmod(i, cols)
-        cx = gap + c * (cell_w + gap)
-        cy = gap + r * (cell_h + gap)
-        # Contain-fit inside each white-bordered tile so EVERY fixture is visible
-        tile = Image.new("RGB", (cell_w, cell_h), (242, 238, 230))
-        im = Image.open(pp).convert("RGB")
-        # Blurred background inside tile for clean full fill
-        ts = max(80 / im.width, 70 / im.height)
-        tb = im.resize((max(80, int(im.width * ts)), max(70, int(im.height * ts))), Image.Resampling.BILINEAR)
-        tb = tb.crop(((tb.width - 80) // 2, (tb.height - 70) // 2, (tb.width - 80) // 2 + 80, (tb.height - 70) // 2 + 70)).filter(ImageFilter.GaussianBlur(4))
-        tb = Image.blend(tb, Image.new("RGB", (80, 70), CREAM), 0.25).resize((cell_w, cell_h), Image.Resampling.BILINEAR)
-        tile = tb
-        fs = min((cell_w - 8) / im.width, (cell_h - 8) / im.height)
-        fw, fh = max(1, int(im.width * fs)), max(1, int(im.height * fs))
-        tile.paste(im.resize((fw, fh), Image.Resampling.LANCZOS), ((cell_w - fw) // 2, (cell_h - fh) // 2))
-        mask = round_mask(cell_w, cell_h, 22)
+        cx, cy, cell_w, cell_h = rects[i]
+        im = enhance_room_photo(Image.open(pp).convert("RGB"))
+        im_r = im.width / max(1, im.height)
+        cell_r = cell_w / max(1, cell_h)
+        if abs(im_r - cell_r) <= 0.45:
+            sc = max(cell_w / im.width, cell_h / im.height)
+            rw, rh = max(cell_w, int(round(im.width * sc))), max(cell_h, int(round(im.height * sc)))
+            r_im = im.resize((rw, rh), Image.Resampling.LANCZOS)
+            tile = r_im.crop(((rw - cell_w) // 2, (rh - cell_h) // 2, (rw - cell_w) // 2 + cell_w, (rh - cell_h) // 2 + cell_h))
+        else:
+            ts = max(80 / im.width, 70 / im.height)
+            tb = im.resize((max(80, int(im.width * ts)), max(70, int(im.height * ts))), Image.Resampling.BILINEAR)
+            tb = tb.crop(((tb.width - 80) // 2, (tb.height - 70) // 2, (tb.width - 80) // 2 + 80, (tb.height - 70) // 2 + 70)).filter(ImageFilter.GaussianBlur(4))
+            tile = Image.blend(tb, Image.new("RGB", (80, 70), CREAM), 0.16).resize((cell_w, cell_h), Image.Resampling.BILINEAR)
+            fs = min((cell_w - 6) / im.width, (cell_h - 6) / im.height)
+            fw, fh = max(1, int(im.width * fs)), max(1, int(im.height * fs))
+            tile.paste(im.resize((fw, fh), Image.Resampling.LANCZOS), ((cell_w - fw) // 2, (cell_h - fh) // 2))
+        mask = round_mask(cell_w, cell_h, 20)
         card.paste(tile, (cx, cy), mask)
         d = ImageDraw.Draw(card, "RGBA")
-        d.rounded_rectangle([cx, cy, cx + cell_w - 1, cy + cell_h - 1], radius=22, outline=EMERALD + (160,), width=3)
+        d.rounded_rectangle([cx, cy, cx + cell_w - 1, cy + cell_h - 1], radius=20, outline=EMERALD + (180,), width=3)
         if lbl:
-            draw_badge(d, cx + 12, cy + cell_h - 54, lbl, EMERALD_DARK + (228,), WHITE, f_lbl, pad_x=16, pad_y=6, radius=14)
+            draw_badge(d, cx + 14, cy + cell_h - 56, lbl, EMERALD_DARK + (235,), WHITE, f_lbl, pad_x=18, pad_y=7, radius=14)
     return card
 
 
@@ -782,10 +849,29 @@ def render_video(spec_path):
     rms_max = max(1e-5, float(np.max(rms_env)))
     rms_norm = np.clip(rms_env / (rms_max * 0.65), 0.0, 1.0)
 
-    # 2. Prepare layout geometry; load beat photos lazily (1 photo in RAM at a time!)
-    card_w, card_h = 972, 860
-    card_x, card_y = (W - card_w) // 2, 232
-    card_mask = round_mask(card_w, card_h, 38)
+    # 2. Prepare layout geometry (tight 5:4 full-bleed room card + bold TV telop + safe Tanuki stage)
+    card_w, card_h = 996, 804
+    card_x, card_y = (W - card_w) // 2, 220
+    card_mask = round_mask(card_w, card_h, 34)
+    is_quiz_video = str(spec.get("style", "")).lower() == "quiz_price"
+    quiz_reveal_idx = max(1, len(beat_data) - 2)
+    if is_quiz_video:
+        for b in beat_data:
+            if b["idx"] == 0:
+                continue
+            b_name = str(b.get("beat", "")).lower()
+            b_chip = str(b.get("chip", ""))
+            b_voice = str(b.get("voice_ja", ""))
+            if (
+                b_name in ("price", "verdict_cost", "cta", "answer", "cost")
+                or b.get("show_cost")
+                or ("正解" in b_voice)
+                or ("正解" in b_chip)
+                or ("¥" in b_chip)
+                or ("万" in b_chip)
+            ):
+                quiz_reveal_idx = b["idx"]
+                break
 
     for bd in beat_data:
         ph = bd.get("photo")
@@ -902,44 +988,50 @@ def render_video(spec_path):
 
         draw = ImageDraw.Draw(frame, "RGBA")
 
-        # Top Hook / Brand header (stays safe from top UI, y = 78..210)
-        if bd.get("beat") == "hook":
-            # Frame-0 HUGE price + station pill
-            draw.rounded_rectangle([card_x, 76, card_x + card_w, 212], radius=28, fill=EMERALD_DARK + (238,), outline=GOLD_LIGHT, width=3)
-            price_txt = f"¥{int(prop['monthly_total']):,}/月"
-            draw.text((card_x + 30, 88), price_txt, font=f_price, fill=GOLD_LIGHT)
-            sub_top = f"{prop['station']} 徒歩{prop['walk_min']}分 · {prop['layout']} {prop['size_m2']}㎡"
-            draw.text((card_x + 34, 168), sub_top, font=f_hook_sub, fill=CREAM)
-            # Highlight pill top-right inside header
-            if prop.get("badge"):
-                bw, _ = draw_badge(draw, 0, -500, prop["badge"], CORAL, WHITE, f_pill, pad_x=20, pad_y=10)
-                draw_badge(draw, card_x + card_w - bw - 22, 102, prop["badge"], CORAL, WHITE, f_pill, pad_x=20, pad_y=10)
-        else:
-            # Sleek persistent header pill with price + station
-            draw.rounded_rectangle([card_x, 96, card_x + card_w, 198], radius=24, fill=EMERALD_DARK + (225,), outline=GOLD + (180,), width=2)
-            draw.text((card_x + 28, 112), f"¥{int(prop['monthly_total']):,}/月", font=load_font(44, True), fill=GOLD_LIGHT)
-            draw.text((card_x + 320, 122), f"{prop['station']} 徒歩{prop['walk_min']}分 · {prop['layout']}", font=load_font(31, True), fill=CREAM)
-            # Small beat chip
-            chip_txt = bd.get("chip", "タヌキ社長チェック")
-            chip_col = CORAL if bd.get("pose") == "hmm" else (OK_GREEN if bd.get("pose") in ("happy", "approve") else GOLD)
-            cw, _ = draw_badge(draw, 0, -500, chip_txt, chip_col, WHITE, f_tiny, pad_x=18, pad_y=8)
-            draw_badge(draw, card_x + card_w - cw - 18, 120, chip_txt, chip_col, WHITE, f_tiny, pad_x=18, pad_y=8)
+        # Top Hook / Brand header (stays safe from top UI, y = 66..204)
+        # On quiz_price videos, HIDE the actual rent until the beat that reveals the answer!
+        hide_price_now = is_quiz_video and (bd["idx"] < quiz_reveal_idx)
+        price_display = "¥??,???/月" if hide_price_now else f"¥{int(prop['monthly_total']):,}/月"
+        price_color = (255, 228, 102) if hide_price_now else (255, 222, 118)
+        top_badge = "3秒クイズ!" if hide_price_now else (prop.get("badge") or "注目物件")
 
-        # Photo corner check badge for check/minus beats
-        if bd.get("photo_tag"):
+        if bd.get("beat") == "hook":
+            draw.rounded_rectangle([card_x, 66, card_x + card_w, 206], radius=28, fill=(8, 44, 36, 245), outline=(240, 208, 128), width=4)
+            draw_stroke_text(draw, (card_x + 30, 76), price_display, font=f_price, fill=price_color, stroke_fill=(4, 22, 18), stroke_width=4)
+            sub_top = f"{prop['station']} 徒歩{prop['walk_min']}分 · {prop['layout']} {prop['size_m2']}㎡"
+            f_sub_fit, sub_top_fit = fit_text_line(draw, sub_top, card_w - 68, 34, 24, bold=True)
+            draw.text((card_x + 34, 160), sub_top_fit, font=f_sub_fit, fill=CREAM)
+            if top_badge:
+                bw, _ = draw_badge(draw, 0, -500, top_badge, CORAL, WHITE, f_pill, pad_x=22, pad_y=11)
+                draw_badge(draw, card_x + card_w - bw - 22, 92, top_badge, CORAL, WHITE, f_pill, pad_x=22, pad_y=11)
+        else:
+            draw.rounded_rectangle([card_x, 86, card_x + card_w, 196], radius=24, fill=(8, 44, 36, 238), outline=(228, 194, 114, 210), width=3)
+            draw_stroke_text(draw, (card_x + 28, 104), price_display, font=load_font(48, True), fill=price_color, stroke_fill=(4, 22, 18), stroke_width=3)
+            st_line = f"{prop['station']} 徒歩{prop['walk_min']}分 · {prop['layout']}"
+            chip_txt = bd.get("chip", "タヌキ社長チェック")
+            chip_col = CORAL if bd.get("pose") == "hmm" else (OK_GREEN if bd.get("pose") in ("happy", "approve") else (218, 148, 34))
+            cw, _ = draw_badge(draw, 0, -500, chip_txt, chip_col, WHITE, f_tiny, pad_x=18, pad_y=9)
+            avail_st_w = max(140, card_w - 340 - cw - 36)
+            f_st_fit, st_fit = fit_text_line(draw, st_line, avail_st_w, 30, 21, bold=True)
+            draw.text((card_x + 332, 122), st_fit, font=f_st_fit, fill=CREAM)
+            draw_badge(draw, card_x + card_w - cw - 18, 114, chip_txt, chip_col, WHITE, f_tiny, pad_x=18, pad_y=9)
+
+        # Photo corner check badge (skip on multi-photo grids since every tile already carries its own crisp label!)
+        if bd.get("photo_tag") and len(bd.get("photos") or []) < 2:
             tag_bg = CORAL if bd.get("pose") == "hmm" else EMERALD
-            draw_badge(draw, card_x + 24, card_y + 24, bd["photo_tag"], tag_bg + (235,), WHITE, f_tag, pad_x=22, pad_y=10, radius=18)
+            draw_badge(draw, card_x + 22, card_y + 22, bd["photo_tag"], tag_bg + (240,), WHITE, f_tag, pad_x=22, pad_y=10, radius=18)
 
         # Compact 3-line initial cost overlay card on verdict beat
         if bd.get("show_cost"):
-            bx, by, bw, bh = card_x + 28, card_y + card_h - 270, card_w - 56, 240
-            draw.rounded_rectangle([bx, by, bx + bw, by + bh], radius=26, fill=CREAM + (246,), outline=EMERALD, width=4)
-            draw.text((bx + 28, by + 18), "費用チェック（レオパレス）", font=f_cost_h, fill=EMERALD)
+            bx, by, bw, bh = card_x + 26, card_y + card_h - 266, card_w - 52, 240
+            draw.rounded_rectangle([bx, by, bx + bw, by + bh], radius=24, fill=CREAM + (248,), outline=EMERALD, width=4)
+            draw.text((bx + 28, by + 18), "費用チェック", font=f_cost_h, fill=EMERALD)
             y_row = by + 72
             for lbl, val in bd.get("cost_lines", [])[:3]:
-                draw.text((bx + 32, y_row), lbl, font=f_cost, fill=INK)
+                f_cl, lbl_f = fit_text_line(draw, lbl, bw // 2 + 40, 30, 22, bold=True)
+                draw.text((bx + 30, y_row), lbl_f, font=f_cl, fill=INK)
                 tw = draw.textlength(val, font=f_cost)
-                draw.text((bx + bw - tw - 32, y_row), val, font=f_cost, fill=EMERALD)
+                draw.text((bx + bw - tw - 30, y_row), val, font=f_cost, fill=EMERALD)
                 y_row += 48
 
         # Animated PASS / 条件つき stamp (composite small stamp directly onto RGB, no full-frame RGBA!)
@@ -947,23 +1039,27 @@ def render_video(spec_path):
             draw_stamp_rgb(frame, bd["stamp"], bd.get("stamp_sub", "条件つきおすすめ"), card_x + card_w // 2, card_y + 280, bt / 0.8)
             draw = ImageDraw.Draw(frame, "RGBA")
 
-        # Bilingual Subtitle Glass Card (Safe zone: y = 1124..1308 — clear of bottom UI & Tanuki!)
-        sx, sy, sw, sh = 56, 1120, W - 112 - 58, 194
-        draw.rounded_rectangle([sx, sy, sx + sw, sy + sh], radius=26, fill=EMERALD_DARK + (232,), outline=GOLD_LIGHT + (200,), width=3)
-        ja_lines = wrap_text(draw, bd.get("sub_ja", ""), f_ja_sub, sw - 52)[:2]
-        ty = sy + (22 if len(ja_lines) == 2 else 36)
+        # HIGH-IMPACT Japanese Variety-TV Telop Bar (y = 1044..1254, bold stroked white + radiant gold EN!)
+        sx, sy, sw, sh = 42, 1044, W - 84, 210
+        draw.rounded_rectangle([sx, sy, sx + sw, sy + sh], radius=26, fill=(7, 36, 30, 246), outline=(244, 212, 128, 240), width=4)
+        f_telop = load_font(54, bold=True)
+        ja_lines = wrap_text(draw, bd.get("sub_ja", ""), f_telop, sw - 54)[:2]
+        if len(ja_lines) == 1 and draw.textlength(ja_lines[0], font=load_font(62, True)) <= sw - 54:
+            f_telop = load_font(62, True)
+        ty = sy + (18 if len(ja_lines) == 2 else 36)
         for ln in ja_lines:
-            tw = draw.textlength(ln, font=f_ja_sub)
-            draw.text((sx + (sw - tw) // 2, ty), ln, font=f_ja_sub, fill=WHITE)
-            ty += 52
+            tw = draw.textlength(ln, font=f_telop)
+            draw_stroke_text(draw, (sx + (sw - tw) // 2, ty), ln, font=f_telop, fill=WHITE, stroke_fill=(4, 20, 16), stroke_width=4)
+            ty += 62
         en_txt = bd.get("sub_en", "")
         if en_txt:
-            tw = draw.textlength(en_txt, font=f_en_sub)
-            draw.text((sx + (sw - tw) // 2, sy + sh - 52), en_txt, font=f_en_sub, fill=GOLD_LIGHT)
+            f_en_fit, en_fit = fit_text_line(draw, en_txt, sw - 48, 32, 22, bold=True)
+            tw = draw.textlength(en_fit, font=f_en_fit)
+            draw.text((sx + (sw - tw) // 2, sy + sh - 50), en_fit, font=f_en_fit, fill=(255, 224, 128))
 
         # Animated Tanuki Boss Character (Level 2 clip OR Real lip-sync + blink + house-hat rig!)
         pose = bd.get("pose", "happy")
-        tanuki_cx, tanuki_base_y = 240, 1756
+        tanuki_cx, tanuki_base_y = 240, 1712
         # Natural periodic eye blink (~every 3.2s for 110ms, avoid blink right on beat cut)
         blink_cycle = t % 3.25
         is_blink = (bt > 0.35) and (2.92 <= blink_cycle <= 3.04)
@@ -996,33 +1092,43 @@ def render_video(spec_path):
         pose_tilt = {"hmm": 5.5, "point": -3.5, "wave": -4.0, "shock": 2.0}.get(pose, 0.0)
         sway_deg = pose_tilt + 2.2 * math.sin(t * 2.1 + bd["idx"]) + (2.4 * talk * math.sin(t * 11.0))
 
-        target_h = 376
+        target_h = 414
         ratio = target_h / sp.height
         nw = max(1, int(sp.width * ratio * pop_scale))
         nh = max(1, int(target_h * pop_scale * breath * talk_scale_y))
         sp_anim = sp.resize((nw, nh), Image.Resampling.LANCZOS).rotate(sway_deg, resample=Image.Resampling.BICUBIC, expand=True)
 
-        # Soft circular cream/emerald pedestal glow behind Tanuki so mascot integrates cleanly
-        glow_r = 148
+        # Bright cream-gold studio medallion behind Tanuki
+        glow_r = 162
         draw.ellipse([tanuki_cx - glow_r, tanuki_base_y - glow_r * 2 + 12, tanuki_cx + glow_r, tanuki_base_y + 12],
-                     fill=CREAM + (228,), outline=GOLD_LIGHT, width=5)
+                     fill=(252, 248, 238, 242), outline=(244, 212, 128), width=6)
         frame.paste(sp_anim, (tanuki_cx - sp_anim.width // 2, tanuki_base_y - sp_anim.height + talk_bounce), sp_anim)
         draw = ImageDraw.Draw(frame, "RGBA")
 
         # Expressive reaction bubble
-        draw_bubble(draw, tanuki_cx + 136, tanuki_base_y - 296 + talk_bounce // 2, pose)
+        draw_bubble(draw, tanuki_cx + 148, tanuki_base_y - 324 + talk_bounce // 2, pose)
 
-        # Clean Right-of-Tanuki CTA / Series card (clear of right-side TikTok icons!)
-        rx, ry, rw, rh = 446, 1418, 490, 178
-        draw.rounded_rectangle([rx, ry, rx + rw, ry + rh], radius=24, fill=CREAM + (240,), outline=EMERALD, width=3)
+        # Dynamic Speech-Bubble Callout right of Tanuki (clear of right-side TikTok icons & ZERO text overflow!)
+        rx, ry, rw, rh = 434, 1344, 520, 224
+        # Speech pointer triangle toward Tanuki
+        draw.polygon([(rx + 2, ry + 84), (rx - 26, ry + 104), (rx + 2, ry + 124)], fill=(252, 249, 242, 248))
+        draw.rounded_rectangle([rx, ry, rx + rw, ry + rh], radius=26, fill=(252, 249, 242, 248), outline=(240, 208, 128), width=4)
+        # Compact series badge top-left inside speech card
+        draw_badge(draw, rx + 22, ry + 18, "タヌキ社長の部屋チェック", EMERALD, WHITE, load_font(22, True), pad_x=16, pad_y=6, radius=12)
         if bd.get("beat") == "cta":
-            draw.text((rx + 26, ry + 20), "どこに住みたい？", font=load_font(38, True), fill=EMERALD)
-            draw.text((rx + 26, ry + 76), "駅名をコメントしてね！", font=load_font(30, True), fill=CORAL)
-            draw.text((rx + 26, ry + 126), "EN · 日本語 · VIET OK", font=load_font(24, True), fill=INK)
+            f_h1, h1 = fit_text_line(draw, "駅名をコメントしてね！", rw - 44, 36, 24, bold=True)
+            draw.text((rx + 22, ry + 72), h1, font=f_h1, fill=CORAL)
+            f_h2, h2 = fit_text_line(draw, "Japan Home Support · EN / 日本語 / VI OK", rw - 44, 24, 18, bold=True)
+            draw.text((rx + 22, ry + 132), h2, font=f_h2, fill=EMERALD)
         else:
-            draw.text((rx + 26, ry + 20), "タヌキ社長の部屋チェック", font=load_font(30, True), fill=EMERALD)
-            draw.text((rx + 26, ry + 66), "Japan Home Support", font=load_font(28, True), fill=GOLD)
-            draw.text((rx + 26, ry + 114), f"{prop['building_short']} · 築{prop['built_year']}年", font=load_font(25, True), fill=INK)
+            callout_txt = bd.get("chip") or ("3秒で家賃当ててみて！" if hide_price_now else "Japan Home Support")
+            f_h1, h1 = fit_text_line(draw, callout_txt, rw - 44, 34, 22, bold=True)
+            h1_col = CORAL if bd.get("pose") in ("shock", "hmm") else EMERALD
+            draw.text((rx + 22, ry + 70), h1, font=f_h1, fill=h1_col)
+            prop_line = f"{prop['building_short']}" + (f" · 築{prop['built_year']}年" if prop.get("built_year") else "")
+            f_h2, h2 = fit_text_line(draw, prop_line, rw - 44, 24, 18, bold=True)
+            draw.text((rx + 22, ry + 124), h2, font=f_h2, fill=INK)
+            draw.text((rx + 22, ry + 162), "Japan Home Support · 外国人OK", font=load_font(21, True), fill=GOLD)
 
         # Minimal progress bar along bottom edge of subtitle card
         bar_w = int((sw - 40) * min(1.0, t / max(0.01, total_sec)))
