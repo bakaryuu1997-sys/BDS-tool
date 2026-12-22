@@ -1,0 +1,14 @@
+{
+  "schema": "jhs.tanuki.sprite_prompts.v1",
+  "reference_image": "marketing/tanuki/avatar-tanuki-master.jpg",
+  "existing_cutout": "marketing/tanuki/sprites/happy.png",
+  "instructions": "Generate any missing pose sprite in any image AI (Nano Banana / ChatGPT / Midjourney / Flux / Gemini) using avatar-tanuki-master.jpg as character reference, on a pure solid #FFFFFF white background, then run `python marketing/tanuki_video.py --cutout <raw.png> <pose>` to auto-remove the white background.",
+  "poses": {
+    "happy": "Chest-up smiling warmly holding antique-gold house key near shoulder, emerald suit #10463A, cream shirt, gold tie #AA8446, pure solid #FFFFFF background, zero text.",
+    "shock": "Chest-up playful amazed expression, wide sparkling amber eyes, open happy O mouth, ears perked up, both paws raised near cheeks, emerald suit #10463A, cream shirt, gold tie #AA8446, pure solid #FFFFFF background, zero text.",
+    "point": "Chest-up leaning slightly forward with confident grin, right paw pointing upward toward top-left of frame, emerald suit #10463A, cream shirt, gold tie #AA8446, pure solid #FFFFFF background, zero text.",
+    "hmm": "Chest-up thoughtful inspector expression, one eyebrow raised, slight smirk, head tilted, one paw resting on chin, emerald suit #10463A, cream shirt, gold tie #AA8446, pure solid #FFFFFF background, zero text.",
+    "approve": "Chest-up trustworthy proud smile, crisp thumbs-up with one paw and antique-gold house key in the other paw, emerald suit #10463A, cream shirt, gold tie #AA8446, pure solid #FFFFFF background, zero text.",
+    "wave": "Chest-up cheerful welcome/goodbye smile, waving one paw warmly toward camera, emerald suit #10463A, cream shirt, gold tie #AA8446, pure solid #FFFFFF background, zero text."
+  }
+}

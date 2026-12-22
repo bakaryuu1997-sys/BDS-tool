@@ -1,0 +1,35 @@
+{
+  "schema": "jhs.tanuki.rig_pack.v1",
+  "target_tools": ["Veadotube Mini", "PNGTuber Plus", "Live2D Cubism"],
+  "character": "Tanuki Boss (タヌキ社長)",
+  "reference": "marketing/tanuki/avatar-tanuki-master.png",
+  "audio_lipsync": {
+    "rms_open_threshold": 0.035,
+    "rms_wide_threshold": 0.12,
+    "smoothing_ms": 60,
+    "bounce_on_talk_px": 14,
+    "breath_period_sec": 3.4,
+    "breath_scale_y": 0.022,
+    "blink_interval_sec": [2.8, 5.2],
+    "blink_duration_ms": 110
+  },
+  "states": {
+    "idle": { "closed": "marketing/tanuki/sprites/happy.png", "talk_scale_y": 1.03, "hotkey": "1" },
+    "happy": { "closed": "marketing/tanuki/sprites/happy.png", "talk_scale_y": 1.05, "hotkey": "2" },
+    "shock": { "closed": "marketing/tanuki/sprites/shock.png", "talk_scale_y": 1.07, "hotkey": "3" },
+    "point": { "closed": "marketing/tanuki/sprites/point.png", "talk_scale_y": 1.04, "hotkey": "4" },
+    "hmm": { "closed": "marketing/tanuki/sprites/hmm.png", "talk_scale_y": 1.02, "hotkey": "5" },
+    "approve": { "closed": "marketing/tanuki/sprites/approve.png", "talk_scale_y": 1.05, "hotkey": "6" },
+    "wave": { "closed": "marketing/tanuki/sprites/wave.png", "talk_scale_y": 1.04, "hotkey": "7" }
+  },
+  "live2d_layer_checklist": [
+    "ear_left", "ear_right",
+    "head_base", "muzzle_cream", "eye_markings",
+    "eyebrow_left", "eyebrow_right",
+    "eye_white_L/R", "iris_L/R", "eyelid_upper_L/R", "eyelid_lower_L/R",
+    "mouth_upper", "mouth_lower", "mouth_inside", "tongue",
+    "neck_shirt", "tie_gold", "suit_torso",
+    "arm_left", "arm_right", "paw_wave", "gold_key",
+    "tail_base", "tail_tip"
+  ]
+}

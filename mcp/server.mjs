@@ -941,6 +941,81 @@ server.registerTool("save_batch_to_proposal", {
   }, `Đã lưu ${savedProps.length} căn và gắn vào khách "${clientObj.name}" (${APP_URL}/p/${pz.slug}). Nhắc Long gọi 管理会社 xác nhận còn trống trước khi gửi link.`);
 });
 
+/* ═════════ Tanuki Boss Video Spec (Level 1 + 2 + 3 đồng nhất mọi AI) ═════════ */
+server.registerTool("tanuki_video_spec", {
+  title: "Tạo kịch bản/video Tanuki (Level 1–3)",
+  description: "Tạo spec JSON đồng nhất thương hiệu Japan Home Support / Tanuki Boss (タヌキ社長) cho MỌI AI tạo video (Kling, Runway, Hailuo, Veo, Sora, Live2D/PNGTuber) và tuỳ chọn gọi marketing/tanuki_video.py dựng thẳng MP4 1080×1920 giọng tiếng Nhật. Tự bỏ AD/SĐT/link ngoài.",
+  inputSchema: {
+    property_id: z.string().describe("UUID của căn trong BDS Tools"),
+    level: z.enum(["1", "2", "3"]).optional().describe("1 = sprite tự động, 2 = kèm prompt clip AI (Kling/Runway/Veo), 3 = kèm cấu hình PNGTuber/Live2D"),
+    voice_backend: z.enum(["auto", "edge-tts", "snapdoc", "sapi"]).optional().describe("Mặc định auto (edge-tts ja-JP-KeitaNeural → fallback Windows Haruka)"),
+    render: z.boolean().optional().describe("true = lưu spec JSON và chạy marketing/tanuki_video.py xuất MP4 ngay"),
+  },
+  annotations: { readOnlyHint: false },
+}, async ({ property_id, level = "2", voice_backend = "auto", render = false }) => {
+  const rows = await sel("properties", {
+    select: "id,title,station,walk_min,rent,kanri,monthly_extra,shiki,rei,zero_initial,layout,size_m2,built_year,address,ad_allowed,foreigner_ok,pet_ok,furnished,kind,photos,source_url,notes",
+    filters: [{ col: "id", op: "eq", value: property_id }],
+    limit: 1,
+  });
+  const p = rows[0];
+  if (!p) return fail("Không tìm thấy căn: " + property_id);
+  const envFee = /leopalace21\.com/.test(p.source_url || "") && !(+p.monthly_extra) ? 550 : (+p.monthly_extra || 0);
+  const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
+  const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+  const isRei0 = +p.rei === 0 || /礼金ゼロ/.test(p.notes || "");
+  const isShiki0 = +p.shiki === 0 || !!p.zero_initial;
+  const shortName = String(p.title || "").split(" · ").pop() || p.title || "Apartment";
+  const st = p.station || "駅";
+  const walk = +p.walk_min || 0;
+  const yen = (n) => "¥" + Math.round(+n || 0).toLocaleString("ja-JP");
+  const badge = isRei0 && isShiki0 ? "敷礼0円" : isRei0 ? "礼金0円" : isShiki0 ? "敷金0円" : (p.furnished ? "家具家電付" : "注目物件");
+  const honestMinus = walk >= 13 ? `駅まで徒歩${walk}分` : ((+p.size_m2 || 99) < 18 ? `少しコンパクト ${p.size_m2}㎡` : ((+p.built_year || 9999) < 2005 ? `築${p.built_year}年（要内見）` : "初期費用は要確認"));
+  const spec = {
+    schema: "jhs.tanuki.video_spec.v1",
+    level: Number(level),
+    id: `tanuki-${String(p.id).slice(0, 8)}`,
+    output_base: `marketing/tanuki/out/tanuki-${String(p.id).slice(0, 8)}`,
+    brand_bible: "marketing/tanuki/brand-bible.json",
+    music_db: -18.5,
+    voice: { backend: voice_backend, edge_tts_voice: "ja-JP-KeitaNeural", edge_tts_rate: "+12%", edge_tts_pitch: "+4Hz" },
+    property: {
+      id: p.id, building_short: shortName, station: st, walk_min: walk,
+      layout: p.layout || "", size_m2: p.size_m2 || 0, built_year: p.built_year || "",
+      monthly_total: monthly, badge,
+    },
+    beats: [
+      { beat: "hook", pose: "shock", sfx: "oh", chip: "部屋チェック", photo: p.photos?.[0] || "", photo_tag: p.built_year ? `築${p.built_year} · ${p.furnished ? "家具家電つき" : p.layout || ""}` : "", sub_ja: `月${yen(monthly)}・${badge}!?`, sub_en: `${yen(monthly)}/mo all-in · ${st} ${walk}m`, voice_ja: `えっ、${st.replace(/駅$/, "")}駅エリアで月${Math.round(monthly / 1000) * 1000}円、しかも${badge}ですか？` },
+      { beat: "check_1", pose: "point", sfx: "ding", chip: "いい点①", photo: p.photos?.[1] || p.photos?.[0] || "", photo_tag: `〇 ${p.layout || ""} ${p.size_m2 || ""}㎡`, sub_ja: p.furnished ? "家具家電つきですぐ住める！" : "間取りと設備をチェック！", sub_en: p.furnished ? "Furnished & move-in ready" : "Bright layout & clean finish", voice_ja: p.furnished ? "まずいい点ひとつめ。家具家電つきだから、引っ越し初日から楽に暮らせます。" : "まずいい点ひとつめ。暮らしやすい間取りで、毎日快適に使えます。" },
+      { beat: "check_2", pose: "happy", sfx: "pop", chip: "いい点②", photo: p.photos?.[2] || p.photos?.[0] || "", photo_tag: `〇 ${st} 徒歩${walk}分`, sub_ja: `${isShiki0 ? "敷金0円" : "初期費用相談OK"}・外国人OK`, sub_en: `${isShiki0 ? "¥0 deposit" : "Foreigner-friendly"} · Online OK`, voice_ja: "ふたつめ。外国人の方も相談しやすく、オンラインでの手続きも対応しています。" },
+      { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "正直な注意点", photo: p.photos?.[3] || p.photos?.[0] || "", photo_tag: `△ ${honestMinus}`, sub_ja: `正直、${honestMinus}。`, sub_en: `Honest note: check ${walk}m walk / size`, voice_ja: `ただ正直に言うと、${honestMinus}という点だけは事前に確認しておきましょう。` },
+      { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "社長の判定", photo: p.photos?.[4] || p.photos?.[0] || "", photo_tag: `〇 ${badge}`, stamp: "合格 / PASS", stamp_sub: "条件チェック済み・おすすめ！", show_cost: true, cost_lines: [["敷金 / 礼金", `${isShiki0 ? "¥0" : `${p.shiki || 0}ヶ月`} / ${isRei0 ? "¥0" : `${p.rei || 0}ヶ月`}`], ["仲介手数料", isLeo ? "¥0（レオパレス）" : "要確認"], ["月額合計", yen(monthly)]], sub_ja: "判定は合格！詳細は気軽にコメントで。", sub_en: "Verdict: PASS · Balanced value & low upfront", voice_ja: "判定は合格。初期費用を抑えたい人におすすめできる一部屋です。" },
+      { beat: "cta", pose: "wave", sfx: "whoosh", chip: "コメント歓迎", photo: p.photos?.[5] || p.photos?.[0] || "", photo_tag: "EN · 日本語 · VI OK", sub_ja: "住みたい駅名をコメントしてね！", sub_en: "Comment your station · Any language OK", voice_ja: "どの駅に住みたいか、コメントで教えてくださいね。英語も日本語もオッケーです。" },
+    ],
+    ai_video_prompts: Number(level) >= 2 ? {
+      reference_image: "marketing/tanuki/avatar-tanuki-master.jpg",
+      manifest: "marketing/tanuki/ai-video-clips.json",
+      note: "Dùng Kling/Runway/Hailuo/Veo tạo 5 clip 3s nền magenta #FF00FF bỏ vào marketing/tanuki/clips/ → tanuki_video.py tự thay sprite tĩnh bằng clip chuyển động thật!",
+    } : undefined,
+    rig_pack: Number(level) >= 3 ? "marketing/tanuki/rig-pack.json" : undefined,
+    caption: `${yen(monthly)}/mo${envFee ? " all-in" : ""} · ${p.layout || ""} ${p.size_m2 || ""}㎡ · ${st} ${walk} min walk (${badge})\n${st} 徒歩${walk}分・${p.layout || ""} ${p.size_m2 || ""}㎡・${badge}・外国人OK\n\nWhich station do you want to live near? Comment below!\n住みたい駅をコメントしてね（EN / やさしい日本語 / Tiếng Việt OK）\n#RentInJapan #JapanApartment #ForeignerFriendly #MovingToJapan #外国人OK #賃貸 #一人暮らし`,
+  };
+  const warn = p.ad_allowed ? undefined : "⚠ Căn này chưa có 広告転載可 — chỉ dùng làm video nháp nội bộ / kiểm tra trước khi đăng công khai!";
+  if (render) {
+    const fsMod = await import("node:fs");
+    const pathMod = await import("node:path");
+    const cpMod = await import("node:child_process");
+    const specDir = pathMod.join(process.cwd(), "marketing", "tanuki", "specs");
+    fsMod.mkdirSync(specDir, { recursive: true });
+    const specFile = pathMod.join(specDir, `${spec.id}.json`);
+    fsMod.writeFileSync(specFile, JSON.stringify(spec, null, 2), "utf8");
+    const py = cpMod.spawnSync("python", ["marketing/tanuki_video.py", specFile], { encoding: "utf8" });
+    if (py.status !== 0) return fail(`Render lỗi: ${(py.stderr || py.stdout || "").slice(-500)}`);
+    return ok({ spec_file: specFile, spec, stdout: py.stdout.slice(-600), warning: warn });
+  }
+  return ok({ spec, warning: warn });
+});
+
 /* ═════════ Truy cập dữ liệu trực tiếp ═════════ */
 const FILTER = z.object({ col: z.string(), op: z.enum(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]), value: z.any() });
 const TABLE = z.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules", "deals", "screening_logs"]);

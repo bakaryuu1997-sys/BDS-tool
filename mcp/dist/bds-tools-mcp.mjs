@@ -15623,7 +15623,7 @@ var seenDays = (p) => {
 };
 var isExpired = (p) => !!p.available && seenDays(p) > EXPIRE_DAYS;
 var isRunning = (p) => !!p.confirmed_at || !!p.web_published || !!(p.photos || []).length;
-var STATIONS = { ikebukuro: "\u6C60\u888B", shinjuku: "\u65B0\u5BBF", shibuya: "\u6E0B\u8C37", ueno: "\u4E0A\u91CE", akihabara: "\u79CB\u8449\u539F", takadanobaba: "\u9AD8\u7530\u99AC\u5834", shinokubo: "\u65B0\u5927\u4E45\u4FDD", okubo: "\u5927\u4E45\u4FDD", nakano: "\u4E2D\u91CE", kichijoji: "\u5409\u7965\u5BFA", ogikubo: "\u837B\u7AAA", koenji: "\u9AD8\u5186\u5BFA", oji: "\u738B\u5B50", akabane: "\u8D64\u7FBD", itabashi: "\u677F\u6A4B", nerima: "\u7DF4\u99AC", kitasenju: "\u5317\u5343\u4F4F", kinshicho: "\u9326\u7CF8\u753A", kameido: "\u4E80\u6238", kasai: "\u845B\u897F", nishikasai: "\u897F\u845B\u897F", funabashi: "\u8239\u6A4B", nishifunabashi: "\u897F\u8239\u6A4B", ichikawa: "\u5E02\u5DDD", matsudo: "\u677E\u6238", kawaguchi: "\u5DDD\u53E3", warabi: "\u8568", omiya: "\u5927\u5BAE", urawa: "\u6D66\u548C", kawagoe: "\u5DDD\u8D8A", tokorozawa: "\u6240\u6CA2", shintokorozawa: "\u65B0\u6240\u6CA2", higashikurume: "\u6771\u4E45\u7559\u7C73", hibarigaoka: "\u3072\u3070\u308A\u30F6\u4E18", kiyose: "\u6E05\u702C", akitsu: "\u79CB\u6D25", tanashi: "\u7530\u7121", shakujikoen: "\u77F3\u795E\u4E95\u516C\u5712", oizumigakuen: "\u5927\u6CC9\u5B66\u5712", kawasaki: "\u5DDD\u5D0E", yokohama: "\u6A2A\u6D5C", shinagawa: "\u54C1\u5DDD", gotanda: "\u4E94\u53CD\u7530", meguro: "\u76EE\u9ED2", ebisu: "\u6075\u6BD4\u5BFF", tamachi: "\u7530\u753A", tokyo: "\u6771\u4EAC", kanda: "\u795E\u7530", asakusa: "\u6D45\u8349", ryogoku: "\u4E21\u56FD", oshiage: "\u62BC\u4E0A", machida: "\u753A\u7530", hachioji: "\u516B\u738B\u5B50", tachikawa: "\u7ACB\u5DDD", kokubunji: "\u56FD\u5206\u5BFA", mitaka: "\u4E09\u9DF9", chiba: "\u5343\u8449", gyotoku: "\u884C\u5FB3", urayasu: "\u6D66\u5B89", toda: "\u6238\u7530", todakoen: "\u6238\u7530\u516C\u5712", sugamo: "\u5DE3\u9D28", komagome: "\u99D2\u8FBC", nippori: "\u65E5\u66AE\u91CC", otsuka: "\u5927\u585A", mejiro: "\u76EE\u767D", ichigaya: "\u5E02\u30F6\u8C37", iidabashi: "\u98EF\u7530\u6A4B", kamata: "\u84B2\u7530", omori: "\u5927\u68EE", oimachi: "\u5927\u4E95\u753A", kitaakabane: "\u5317\u8D64\u7FBD", jujo: "\u5341\u6761", tabata: "\u7530\u7AEF", minamisenju: "\u5357\u5343\u4F4F", kitasando: "\u5317\u53C2\u9053", nishinippori: "\u897F\u65E5\u66AE\u91CC", higashijujo: "\u6771\u5341\u6761", saitama: "\u57FC\u7389", kanagawa: "\u795E\u5948\u5DDD", osaka: "\u5927\u962A", nagoya: "\u540D\u53E4\u5C4B" };
+var STATIONS = { ikebukuro: "\u6C60\u888B", shinjuku: "\u65B0\u5BBF", shibuya: "\u6E0B\u8C37", ueno: "\u4E0A\u91CE", akihabara: "\u79CB\u8449\u539F", takadanobaba: "\u9AD8\u7530\u99AC\u5834", shinokubo: "\u65B0\u5927\u4E45\u4FDD", okubo: "\u5927\u4E45\u4FDD", nakano: "\u4E2D\u91CE", kichijoji: "\u5409\u7965\u5BFA", ogikubo: "\u837B\u7AAA", nishiogikubo: "\u897F\u837B\u7AAA", asagaya: "\u963F\u4F50\u30F6\u8C37", koenji: "\u9AD8\u5186\u5BFA", oji: "\u738B\u5B50", akabane: "\u8D64\u7FBD", itabashi: "\u677F\u6A4B", nerima: "\u7DF4\u99AC", kitasenju: "\u5317\u5343\u4F4F", kinshicho: "\u9326\u7CF8\u753A", kameido: "\u4E80\u6238", kasai: "\u845B\u897F", nishikasai: "\u897F\u845B\u897F", funabashi: "\u8239\u6A4B", nishifunabashi: "\u897F\u8239\u6A4B", ichikawa: "\u5E02\u5DDD", matsudo: "\u677E\u6238", kashiwa: "\u67CF", kawaguchi: "\u5DDD\u53E3", nishikawaguchi: "\u897F\u5DDD\u53E3", warabi: "\u8568", omiya: "\u5927\u5BAE", urawa: "\u6D66\u548C", minamiurawa: "\u5357\u6D66\u548C", musashiurawa: "\u6B66\u8535\u6D66\u548C", kawagoe: "\u5DDD\u8D8A", tokorozawa: "\u6240\u6CA2", shintokorozawa: "\u65B0\u6240\u6CA2", higashikurume: "\u6771\u4E45\u7559\u7C73", hibarigaoka: "\u3072\u3070\u308A\u30F6\u4E18", kiyose: "\u6E05\u702C", akitsu: "\u79CB\u6D25", tanashi: "\u7530\u7121", shakujikoen: "\u77F3\u795E\u4E95\u516C\u5712", oizumigakuen: "\u5927\u6CC9\u5B66\u5712", kawasaki: "\u5DDD\u5D0E", yokohama: "\u6A2A\u6D5C", shinyokohama: "\u65B0\u6A2A\u6D5C", shinagawa: "\u54C1\u5DDD", gotanda: "\u4E94\u53CD\u7530", osaki: "\u5927\u5D0E", meguro: "\u76EE\u9ED2", ebisu: "\u6075\u6BD4\u5BFF", tamachi: "\u7530\u753A", hamamatsucho: "\u6D5C\u677E\u753A", shimbashi: "\u65B0\u6A4B", tokyo: "\u6771\u4EAC", kanda: "\u795E\u7530", asakusa: "\u6D45\u8349", ryogoku: "\u4E21\u56FD", oshiage: "\u62BC\u4E0A", machida: "\u753A\u7530", hachioji: "\u516B\u738B\u5B50", tachikawa: "\u7ACB\u5DDD", kokubunji: "\u56FD\u5206\u5BFA", kunitachi: "\u56FD\u7ACB", nishikokubunji: "\u897F\u56FD\u5206\u5BFA", musashisakai: "\u6B66\u8535\u5883", musashikoganei: "\u6B66\u8535\u5C0F\u91D1\u4E95", higashikoganei: "\u6771\u5C0F\u91D1\u4E95", mitaka: "\u4E09\u9DF9", chofu: "\u8ABF\u5E03", fuchu: "\u5E9C\u4E2D", chiba: "\u5343\u8449", gyotoku: "\u884C\u5FB3", urayasu: "\u6D66\u5B89", shinurayasu: "\u65B0\u6D66\u5B89", toda: "\u6238\u7530", todakoen: "\u6238\u7530\u516C\u5712", kitatoda: "\u5317\u6238\u7530", sugamo: "\u5DE3\u9D28", komagome: "\u99D2\u8FBC", nippori: "\u65E5\u66AE\u91CC", otsuka: "\u5927\u585A", mejiro: "\u76EE\u767D", ichigaya: "\u5E02\u30F6\u8C37", iidabashi: "\u98EF\u7530\u6A4B", yotsuya: "\u56DB\u30C4\u8C37", yoyogi: "\u4EE3\u3005\u6728", harajuku: "\u539F\u5BBF", kamata: "\u84B2\u7530", omori: "\u5927\u68EE", oimachi: "\u5927\u4E95\u753A", kitaakabane: "\u5317\u8D64\u7FBD", jujo: "\u5341\u6761", tabata: "\u7530\u7AEF", minamisenju: "\u5357\u5343\u4F4F", kitasando: "\u5317\u53C2\u9053", nishinippori: "\u897F\u65E5\u66AE\u91CC", higashijujo: "\u6771\u5341\u6761", ogiohashi: "\u6247\u5927\u6A4B", koya: "\u9AD8\u91CE", keiseitakasago: "\u4EAC\u6210\u9AD8\u7802", aoto: "\u9752\u7825", keiseitateishi: "\u4EAC\u6210\u7ACB\u77F3", ayase: "\u7DBE\u702C", kitaayase: "\u5317\u7DBE\u702C", takenotsuka: "\u7AF9\u30CE\u585A", soka: "\u8349\u52A0", yashio: "\u516B\u6F6E", misato: "\u4E09\u90F7", hatogaya: "\u9CE9\u30F6\u8C37", minamihatogaya: "\u5357\u9CE9\u30F6\u8C37", rokucho: "\u516D\u753A", seijogakuenmae: "\u6210\u57CE\u5B66\u5712\u524D", noborito: "\u767B\u6238", hiyoshi: "\u65E5\u5409", tsunashima: "\u7DB1\u5CF6", motosumiyoshi: "\u5143\u4F4F\u5409", musashikosugi: "\u6B66\u8535\u5C0F\u6749", futakotamagawa: "\u4E8C\u5B50\u7389\u5DDD", sangenjaya: "\u4E09\u8ED2\u8336\u5C4B", shimokitazawa: "\u4E0B\u5317\u6CA2", meidaimae: "\u660E\u5927\u524D", sasazuka: "\u7B39\u585A", nakameguro: "\u4E2D\u76EE\u9ED2", jiyugaoka: "\u81EA\u7531\u304C\u4E18", chikatetsuakatsuka: "\u5730\u4E0B\u9244\u8D64\u585A", narimasu: "\u6210\u5897", wakoshi: "\u548C\u5149\u5E02", asakadai: "\u671D\u971E\u53F0", shiki: "\u5FD7\u6728", tameikesanno: "\u6E9C\u6C60\u5C71\u738B", roppongi: "\u516D\u672C\u6728", akasaka: "\u8D64\u5742", akasakamitsuke: "\u8D64\u5742\u898B\u9644", nagatacho: "\u6C38\u7530\u753A", toranomon: "\u864E\u30CE\u9580", otemachi: "\u5927\u624B\u753A", nihombashi: "\u65E5\u672C\u6A4B", kudanshita: "\u4E5D\u6BB5\u4E0B", waseda: "\u65E9\u7A32\u7530", nishiwaseda: "\u897F\u65E9\u7A32\u7530", nakanosakaue: "\u4E2D\u91CE\u5742\u4E0A", shinnakano: "\u65B0\u4E2D\u91CE", shinkoenji: "\u65B0\u9AD8\u5186\u5BFA", minamiasagaya: "\u5357\u963F\u4F50\u30F6\u8C37", toyocho: "\u6771\u967D\u753A", kiba: "\u6728\u5834", monzennakacho: "\u9580\u524D\u4EF2\u753A", kayabacho: "\u8305\u5834\u753A", tsudanuma: "\u6D25\u7530\u6CBC", motoyawata: "\u672C\u516B\u5E61", tsurumi: "\u9DB4\u898B", sakuragicho: "\u685C\u6728\u753A", hanedaairport: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30FB\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB", hanedaterminal1: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30BF\u30FC\u30DF\u30CA\u30EB", hanedaterminal2: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB", hanedaterminal3: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C3\u30BF\u30FC\u30DF\u30CA\u30EB", hanedainternational: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C3\u30BF\u30FC\u30DF\u30CA\u30EB", haneda: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30FB\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB", saitama: "\u57FC\u7389", kanagawa: "\u795E\u5948\u5DDD", osaka: "\u5927\u962A", nagoya: "\u540D\u53E4\u5C4B" };
 var STATION_ROMA = Object.fromEntries(Object.entries(STATIONS).map(([r, k]) => [k, r]));
 var stationVi = (p) => {
   const k = (p.station || "").replace(/駅$/, ""), r = (p.station_roma || "").trim() || STATION_ROMA[k];
@@ -16792,6 +16792,29 @@ function travelMin(d, p) {
   return { mode: "train", min: Math.round((+p.walk_min || 10) + 6 + d * 1.25 / 0.6) };
 }
 var JP_ADDR = /((?:東京都|北海道|(?:大阪|京都)府|[^\s、。,]{2,3}県)?[^\s、。,]{1,8}?[市区町村郡][^\s、。,]{0,24})/;
+function matchStationsLongest(raw) {
+  const flat2 = String(raw || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+  const words = flat2.split(/[^a-z0-9]+/).filter(Boolean);
+  const used = new Array(words.length).fill(false);
+  const matched = [];
+  for (const n of [3, 2, 1]) {
+    for (let i = 0; i <= words.length - n; i++) {
+      let overlap = false;
+      for (let k = i; k < i + n; k++) if (used[k]) {
+        overlap = true;
+        break;
+      }
+      if (overlap) continue;
+      const joined = words.slice(i, i + n).join("");
+      const st = STATIONS[joined];
+      if (st) {
+        for (let k = i; k < i + n; k++) used[k] = true;
+        if (!matched.includes(st)) matched.push(st);
+      }
+    }
+  }
+  return matched;
+}
 function parseNear(text) {
   const raw = String(text || "").trim();
   const x = extract(raw);
@@ -16805,13 +16828,21 @@ function parseNear(text) {
   const zip = raw.match(/〒?\s*(\d{3})[-－ー]?(\d{4})(?!\d)/);
   if (zip) cands.push({ zip: zip[1] + zip[2] });
   for (const m of raw.matchAll(/([^\s、。,()（）「」]{1,10})駅/g)) cands.push({ station: m[1] });
+  const matchedStations = matchStationsLongest(raw);
+  for (const st of matchedStations) {
+    if (!cands.some((c) => c.station === st)) cands.push({ station: st });
+  }
   const ad = raw.match(JP_ADDR);
   if (ad && /[都道府県市区町村]/.test(ad[1])) cands.push({ addr: ad[1] });
-  for (const w of String(x.area || "").split(/,\s*/).filter(Boolean)) {
-    const k = w.toLowerCase().replace(/[^a-z]/g, "");
-    cands.push(STATIONS[k] ? { station: STATIONS[k] } : /駅$/.test(w) ? { station: w.replace(/駅$/, "") } : { free: w });
+  if (!matchedStations.length) {
+    for (const w of String(x.area || "").split(/,\s*/).filter(Boolean)) {
+      const k = w.toLowerCase().replace(/[^a-z]/g, "");
+      const st = STATIONS[k];
+      if (st) {
+        if (!cands.some((c) => c.station === st)) cands.push({ station: st });
+      } else cands.push(/駅$/.test(w) ? { station: w.replace(/駅$/, "") } : { free: w });
+    }
   }
-  for (const w of raw.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^a-z]+/)) if (STATIONS[w] && !cands.some((c) => c.station === STATIONS[w])) cands.push({ station: STATIONS[w] });
   if (!cands.length || raw.length <= 40) cands.push({ free: raw.replace(/駅$/, "") });
   return { cands, budgetMan, people: x.people || null };
 }
@@ -16826,7 +16857,7 @@ async function byStation(name) {
   const j = await getJson(`https://express.heartrails.com/api/json?method=getStations&name=${encodeURIComponent(name)}`);
   const list = j.response?.station || [];
   if (!list.length) return null;
-  const st = list.find((s) => KANTO(+s.y, +s.x)) || list[0];
+  const st = list.find((s) => s.name === name && KANTO(+s.y, +s.x)) || list.find((s) => KANTO(+s.y, +s.x)) || list.find((s) => s.name === name) || list[0];
   return { lat: +st.y, lon: +st.x, label: `${st.name}\u99C5 (${st.prefecture} \xB7 ${st.line})` };
 }
 async function byGsi(q) {
@@ -19146,6 +19177,90 @@ server.registerTool("save_batch_to_proposal", {
     saved_search_id: savedSearchId,
     saved_properties: savedProps
   }, `\u0110\xE3 l\u01B0u ${savedProps.length} c\u0103n v\xE0 g\u1EAFn v\xE0o kh\xE1ch "${clientObj.name}" (${APP_URL}/p/${pz.slug}). Nh\u1EAFc Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi g\u1EEDi link.`);
+});
+server.registerTool("tanuki_video_spec", {
+  title: "T\u1EA1o k\u1ECBch b\u1EA3n/video Tanuki (Level 1\u20133)",
+  description: "T\u1EA1o spec JSON \u0111\u1ED3ng nh\u1EA5t th\u01B0\u01A1ng hi\u1EC7u Japan Home Support / Tanuki Boss (\u30BF\u30CC\u30AD\u793E\u9577) cho M\u1ECCI AI t\u1EA1o video (Kling, Runway, Hailuo, Veo, Sora, Live2D/PNGTuber) v\xE0 tu\u1EF3 ch\u1ECDn g\u1ECDi marketing/tanuki_video.py d\u1EF1ng th\u1EB3ng MP4 1080\xD71920 gi\u1ECDng ti\u1EBFng Nh\u1EADt. T\u1EF1 b\u1ECF AD/S\u0110T/link ngo\xE0i.",
+  inputSchema: {
+    property_id: external_exports.string().describe("UUID c\u1EE7a c\u0103n trong BDS Tools"),
+    level: external_exports.enum(["1", "2", "3"]).optional().describe("1 = sprite t\u1EF1 \u0111\u1ED9ng, 2 = k\xE8m prompt clip AI (Kling/Runway/Veo), 3 = k\xE8m c\u1EA5u h\xECnh PNGTuber/Live2D"),
+    voice_backend: external_exports.enum(["auto", "edge-tts", "snapdoc", "sapi"]).optional().describe("M\u1EB7c \u0111\u1ECBnh auto (edge-tts ja-JP-KeitaNeural \u2192 fallback Windows Haruka)"),
+    render: external_exports.boolean().optional().describe("true = l\u01B0u spec JSON v\xE0 ch\u1EA1y marketing/tanuki_video.py xu\u1EA5t MP4 ngay")
+  },
+  annotations: { readOnlyHint: false }
+}, async ({ property_id, level = "2", voice_backend = "auto", render = false }) => {
+  const rows = await sel("properties", {
+    select: "id,title,station,walk_min,rent,kanri,monthly_extra,shiki,rei,zero_initial,layout,size_m2,built_year,address,ad_allowed,foreigner_ok,pet_ok,furnished,kind,photos,source_url,notes",
+    filters: [{ col: "id", op: "eq", value: property_id }],
+    limit: 1
+  });
+  const p = rows[0];
+  if (!p) return fail("Kh\xF4ng t\xECm th\u1EA5y c\u0103n: " + property_id);
+  const envFee = /leopalace21\.com/.test(p.source_url || "") && !+p.monthly_extra ? 550 : +p.monthly_extra || 0;
+  const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
+  const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+  const isRei0 = +p.rei === 0 || /礼金ゼロ/.test(p.notes || "");
+  const isShiki0 = +p.shiki === 0 || !!p.zero_initial;
+  const shortName = String(p.title || "").split(" \xB7 ").pop() || p.title || "Apartment";
+  const st = p.station || "\u99C5";
+  const walk = +p.walk_min || 0;
+  const yen2 = (n) => "\xA5" + Math.round(+n || 0).toLocaleString("ja-JP");
+  const badge = isRei0 && isShiki0 ? "\u6577\u793C0\u5186" : isRei0 ? "\u793C\u91D10\u5186" : isShiki0 ? "\u6577\u91D10\u5186" : p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u4ED8" : "\u6CE8\u76EE\u7269\u4EF6";
+  const honestMinus = walk >= 13 ? `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206` : (+p.size_m2 || 99) < 18 ? `\u5C11\u3057\u30B3\u30F3\u30D1\u30AF\u30C8 ${p.size_m2}\u33A1` : (+p.built_year || 9999) < 2005 ? `\u7BC9${p.built_year}\u5E74\uFF08\u8981\u5185\u898B\uFF09` : "\u521D\u671F\u8CBB\u7528\u306F\u8981\u78BA\u8A8D";
+  const spec = {
+    schema: "jhs.tanuki.video_spec.v1",
+    level: Number(level),
+    id: `tanuki-${String(p.id).slice(0, 8)}`,
+    output_base: `marketing/tanuki/out/tanuki-${String(p.id).slice(0, 8)}`,
+    brand_bible: "marketing/tanuki/brand-bible.json",
+    music_db: -18.5,
+    voice: { backend: voice_backend, edge_tts_voice: "ja-JP-KeitaNeural", edge_tts_rate: "+12%", edge_tts_pitch: "+4Hz" },
+    property: {
+      id: p.id,
+      building_short: shortName,
+      station: st,
+      walk_min: walk,
+      layout: p.layout || "",
+      size_m2: p.size_m2 || 0,
+      built_year: p.built_year || "",
+      monthly_total: monthly,
+      badge
+    },
+    beats: [
+      { beat: "hook", pose: "shock", sfx: "oh", chip: "\u90E8\u5C4B\u30C1\u30A7\u30C3\u30AF", photo: p.photos?.[0] || "", photo_tag: p.built_year ? `\u7BC9${p.built_year} \xB7 ${p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D" : p.layout || ""}` : "", sub_ja: `\u6708${yen2(monthly)}\u30FB${badge}!?`, sub_en: `${yen2(monthly)}/mo all-in \xB7 ${st} ${walk}m`, voice_ja: `\u3048\u3063\u3001${st.replace(/駅$/, "")}\u99C5\u30A8\u30EA\u30A2\u3067\u6708${Math.round(monthly / 1e3) * 1e3}\u5186\u3001\u3057\u304B\u3082${badge}\u3067\u3059\u304B\uFF1F` },
+      { beat: "check_1", pose: "point", sfx: "ding", chip: "\u3044\u3044\u70B9\u2460", photo: p.photos?.[1] || p.photos?.[0] || "", photo_tag: `\u3007 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D\u3067\u3059\u3050\u4F4F\u3081\u308B\uFF01" : "\u9593\u53D6\u308A\u3068\u8A2D\u5099\u3092\u30C1\u30A7\u30C3\u30AF\uFF01", sub_en: p.furnished ? "Furnished & move-in ready" : "Bright layout & clean finish", voice_ja: p.furnished ? "\u307E\u305A\u3044\u3044\u70B9\u3072\u3068\u3064\u3081\u3002\u5BB6\u5177\u5BB6\u96FB\u3064\u304D\u3060\u304B\u3089\u3001\u5F15\u3063\u8D8A\u3057\u521D\u65E5\u304B\u3089\u697D\u306B\u66AE\u3089\u305B\u307E\u3059\u3002" : "\u307E\u305A\u3044\u3044\u70B9\u3072\u3068\u3064\u3081\u3002\u66AE\u3089\u3057\u3084\u3059\u3044\u9593\u53D6\u308A\u3067\u3001\u6BCE\u65E5\u5FEB\u9069\u306B\u4F7F\u3048\u307E\u3059\u3002" },
+      { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u3044\u3044\u70B9\u2461", photo: p.photos?.[2] || p.photos?.[0] || "", photo_tag: `\u3007 ${st} \u5F92\u6B69${walk}\u5206`, sub_ja: `${isShiki0 ? "\u6577\u91D10\u5186" : "\u521D\u671F\u8CBB\u7528\u76F8\u8AC7OK"}\u30FB\u5916\u56FD\u4EBAOK`, sub_en: `${isShiki0 ? "\xA50 deposit" : "Foreigner-friendly"} \xB7 Online OK`, voice_ja: "\u3075\u305F\u3064\u3081\u3002\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u76F8\u8AC7\u3057\u3084\u3059\u304F\u3001\u30AA\u30F3\u30E9\u30A4\u30F3\u3067\u306E\u624B\u7D9A\u304D\u3082\u5BFE\u5FDC\u3057\u3066\u3044\u307E\u3059\u3002" },
+      { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u6B63\u76F4\u306A\u6CE8\u610F\u70B9", photo: p.photos?.[3] || p.photos?.[0] || "", photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u6B63\u76F4\u3001${honestMinus}\u3002`, sub_en: `Honest note: check ${walk}m walk / size`, voice_ja: `\u305F\u3060\u6B63\u76F4\u306B\u8A00\u3046\u3068\u3001${honestMinus}\u3068\u3044\u3046\u70B9\u3060\u3051\u306F\u4E8B\u524D\u306B\u78BA\u8A8D\u3057\u3066\u304A\u304D\u307E\u3057\u3087\u3046\u3002` },
+      { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306E\u5224\u5B9A", photo: p.photos?.[4] || p.photos?.[0] || "", photo_tag: `\u3007 ${badge}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u6761\u4EF6\u30C1\u30A7\u30C3\u30AF\u6E08\u307F\u30FB\u304A\u3059\u3059\u3081\uFF01", show_cost: true, cost_lines: [["\u6577\u91D1 / \u793C\u91D1", `${isShiki0 ? "\xA50" : `${p.shiki || 0}\u30F6\u6708`} / ${isRei0 ? "\xA50" : `${p.rei || 0}\u30F6\u6708`}`], ["\u4EF2\u4ECB\u624B\u6570\u6599", isLeo ? "\xA50\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\uFF09" : "\u8981\u78BA\u8A8D"], ["\u6708\u984D\u5408\u8A08", yen2(monthly)]], sub_ja: "\u5224\u5B9A\u306F\u5408\u683C\uFF01\u8A73\u7D30\u306F\u6C17\u8EFD\u306B\u30B3\u30E1\u30F3\u30C8\u3067\u3002", sub_en: "Verdict: PASS \xB7 Balanced value & low upfront", voice_ja: "\u5224\u5B9A\u306F\u5408\u683C\u3002\u521D\u671F\u8CBB\u7528\u3092\u6291\u3048\u305F\u3044\u4EBA\u306B\u304A\u3059\u3059\u3081\u3067\u304D\u308B\u4E00\u90E8\u5C4B\u3067\u3059\u3002" },
+      { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u30B3\u30E1\u30F3\u30C8\u6B53\u8FCE", photo: p.photos?.[5] || p.photos?.[0] || "", photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u4F4F\u307F\u305F\u3044\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your station \xB7 Any language OK", voice_ja: "\u3069\u306E\u99C5\u306B\u4F4F\u307F\u305F\u3044\u304B\u3001\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u304F\u3060\u3055\u3044\u306D\u3002\u82F1\u8A9E\u3082\u65E5\u672C\u8A9E\u3082\u30AA\u30C3\u30B1\u30FC\u3067\u3059\u3002" }
+    ],
+    ai_video_prompts: Number(level) >= 2 ? {
+      reference_image: "marketing/tanuki/avatar-tanuki-master.jpg",
+      manifest: "marketing/tanuki/ai-video-clips.json",
+      note: "D\xF9ng Kling/Runway/Hailuo/Veo t\u1EA1o 5 clip 3s n\u1EC1n magenta #FF00FF b\u1ECF v\xE0o marketing/tanuki/clips/ \u2192 tanuki_video.py t\u1EF1 thay sprite t\u0129nh b\u1EB1ng clip chuy\u1EC3n \u0111\u1ED9ng th\u1EADt!"
+    } : void 0,
+    rig_pack: Number(level) >= 3 ? "marketing/tanuki/rig-pack.json" : void 0,
+    caption: `${yen2(monthly)}/mo${envFee ? " all-in" : ""} \xB7 ${p.layout || ""} ${p.size_m2 || ""}\u33A1 \xB7 ${st} ${walk} min walk (${badge})
+${st} \u5F92\u6B69${walk}\u5206\u30FB${p.layout || ""} ${p.size_m2 || ""}\u33A1\u30FB${badge}\u30FB\u5916\u56FD\u4EBAOK
+
+Which station do you want to live near? Comment below!
+\u4F4F\u307F\u305F\u3044\u99C5\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF08EN / \u3084\u3055\u3057\u3044\u65E5\u672C\u8A9E / Ti\u1EBFng Vi\u1EC7t OK\uFF09
+#RentInJapan #JapanApartment #ForeignerFriendly #MovingToJapan #\u5916\u56FD\u4EBAOK #\u8CC3\u8CB8 #\u4E00\u4EBA\u66AE\u3089\u3057`
+  };
+  const warn = p.ad_allowed ? void 0 : "\u26A0 C\u0103n n\xE0y ch\u01B0a c\xF3 \u5E83\u544A\u8EE2\u8F09\u53EF \u2014 ch\u1EC9 d\xF9ng l\xE0m video nh\xE1p n\u1ED9i b\u1ED9 / ki\u1EC3m tra tr\u01B0\u1EDBc khi \u0111\u0103ng c\xF4ng khai!";
+  if (render) {
+    const fsMod = await import("node:fs");
+    const pathMod = await import("node:path");
+    const cpMod = await import("node:child_process");
+    const specDir = pathMod.join(process.cwd(), "marketing", "tanuki", "specs");
+    fsMod.mkdirSync(specDir, { recursive: true });
+    const specFile = pathMod.join(specDir, `${spec.id}.json`);
+    fsMod.writeFileSync(specFile, JSON.stringify(spec, null, 2), "utf8");
+    const py = cpMod.spawnSync("python", ["marketing/tanuki_video.py", specFile], { encoding: "utf8" });
+    if (py.status !== 0) return fail(`Render l\u1ED7i: ${(py.stderr || py.stdout || "").slice(-500)}`);
+    return ok({ spec_file: specFile, spec, stdout: py.stdout.slice(-600), warning: warn });
+  }
+  return ok({ spec, warning: warn });
 });
 var FILTER = external_exports.object({ col: external_exports.string(), op: external_exports.enum(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]), value: external_exports.any() });
 var TABLE = external_exports.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules", "deals", "screening_logs"]);

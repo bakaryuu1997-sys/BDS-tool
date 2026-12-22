@@ -1,0 +1,762 @@
+#!/usr/bin/env python3
+"""
+Tanuki Boss (タヌキ社長) Unified Short Video Engine — Level 1 + Level 2 + Level 3.
+Usage:
+  python marketing/tanuki_video.py marketing/tanuki/demo-polaris-spec.json
+  python marketing/tanuki_video.py --cutout raw.jpg shock
+
+Features:
+- Full-bleed 9:16 (1080x1920, 30fps) with blurred-room backdrop + rounded card + Ken Burns pan/zoom (ZERO black letterbox bars).
+- Automatic Level 2 upgrade: if marketing/tanuki/clips/<pose>.mp4 exists, uses the AI motion clip; otherwise Level 1 animated PNG sprite.
+- Natural procedural motion synced to real Japanese voice audio RMS envelope (breathing, sway, bounce, lip-sync talk pulse, shadow, reaction bubble).
+- Japanese neural narration (edge-tts ja-JP-KeitaNeural -> offline Windows Haruka ja-JP fallback) + synthesized SFX (oh/ding/pop/stamp/whoosh) + soft copyright-free BGM (-18 dB).
+- Bilingual subtitles (やさしい日本語 + concise English) strictly inside TikTok/Reels safe zones.
+- Animated PASS / 条件つきおすすめ stamp + 3-line initial cost summary + crisp cover.jpg + compliant caption.txt (no AD, no phone, no external URL).
+"""
+import asyncio
+import json
+import math
+import os
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+os.environ.setdefault("NUMEXPR_NUM_THREADS", "1")
+import subprocess
+import sys
+import tempfile
+import wave
+from collections import deque
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+ROOT = Path(__file__).resolve().parent.parent
+TANUKI_DIR = ROOT / "marketing" / "tanuki"
+SPRITES_DIR = TANUKI_DIR / "sprites"
+CLIPS_DIR = TANUKI_DIR / "clips"
+
+W, H, FPS = 1080, 1920, 30
+SR = 44100
+
+# Brand palette (kem · luc bao · vang)
+EMERALD = (16, 70, 58)
+EMERALD_DARK = (10, 46, 38)
+CREAM = (247, 243, 235)
+GOLD = (170, 132, 70)
+GOLD_LIGHT = (218, 185, 118)
+CORAL = (217, 93, 57)
+OK_GREEN = (46, 157, 107)
+WHITE = (255, 255, 255)
+INK = (20, 33, 29)
+
+FONT_BOLD_CANDIDATES = [
+    r"C:\Windows\Fonts\BIZ-UDGothicB.ttc",
+    r"C:\Windows\Fonts\meiryob.ttc",
+    r"C:\Windows\Fonts\NotoSansJP-VF.ttf",
+    r"C:\Windows\Fonts\msgothic.ttc",
+]
+FONT_REG_CANDIDATES = [
+    r"C:\Windows\Fonts\BIZ-UDGothicR.ttc",
+    r"C:\Windows\Fonts\meiryo.ttc",
+    r"C:\Windows\Fonts\NotoSansJP-VF.ttf",
+    r"C:\Windows\Fonts\msgothic.ttc",
+]
+
+
+def load_font(size, bold=True):
+    cands = FONT_BOLD_CANDIDATES if bold else FONT_REG_CANDIDATES
+    for p in cands:
+        if os.path.exists(p):
+            try:
+                return ImageFont.truetype(p, size)
+            except Exception:
+                pass
+    return ImageFont.load_default()
+
+
+def cutout_white(src_path, dst_path):
+    """Flood-fill white background cutout -> preserves cream shirt & eye whites inside."""
+    img = Image.open(src_path).convert("RGBA")
+    arr = np.array(img)
+    h, w, _ = arr.shape
+    r, g, b = arr[:, :, 0].astype(np.int16), arr[:, :, 1].astype(np.int16), arr[:, :, 2].astype(np.int16)
+    near_white = (r > 236) & (g > 236) & (b > 236)
+    visited = np.zeros((h, w), dtype=bool)
+    q = deque()
+    for x in range(w):
+        for y in (0, h - 1):
+            if near_white[y, x] and not visited[y, x]:
+                visited[y, x] = True
+                q.append((y, x))
+    for y in range(h):
+        for x in (0, w - 1):
+            if near_white[y, x] and not visited[y, x]:
+                visited[y, x] = True
+                q.append((y, x))
+    while q:
+        y, x = q.popleft()
+        for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+            if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and near_white[ny, nx]:
+                visited[ny, nx] = True
+                q.append((ny, nx))
+    alpha = np.where(visited, 0, 255).astype(np.uint8)
+    mask_img = Image.fromarray(alpha, mode="L").filter(ImageFilter.GaussianBlur(0.8))
+    mask_arr = np.where(visited, np.minimum(np.array(mask_img), 180), 255).astype(np.uint8)
+    arr[:, :, 3] = mask_arr
+    cut = Image.fromarray(arr, mode="RGBA")
+    bb = cut.getbbox()
+    if bb:
+        pad = 16
+        cut = cut.crop((max(0, bb[0] - pad), max(0, bb[1] - pad), min(w, bb[2] + pad), min(h, bb[3] + pad)))
+    Path(dst_path).parent.mkdir(parents=True, exist_ok=True)
+    cut.save(dst_path)
+    return cut
+
+
+def wrap_text(draw, text, font, max_w):
+    if not text:
+        return []
+    # Wrap Japanese char-by-char if no spaces, else word-aware
+    lines, cur = [], ""
+    has_space = " " in text and len(text.split()) > 2
+    tokens = text.split(" ") if has_space else list(text)
+    sep = " " if has_space else ""
+    for tok in tokens:
+        cand = (cur + sep + tok).strip() if has_space else cur + tok
+        if draw.textlength(cand, font=font) <= max_w or not cur:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = tok
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def load_sprite(pose):
+    for p in (SPRITES_DIR / f"{pose}.png", SPRITES_DIR / "happy.png"):
+        if p.exists():
+            return Image.open(p).convert("RGBA")
+    av = TANUKI_DIR / "avatar-tanuki-master.jpg"
+    if av.exists():
+        return cutout_white(av, SPRITES_DIR / "fallback.png")
+    raise FileNotFoundError("Missing Tanuki avatar/sprite in marketing/tanuki/")
+
+
+def load_clip_frames(pose, target_h=430):
+    """Level 2 hook: if marketing/tanuki/clips/<pose>.mp4 exists, decode RGBA/magenta-keyed frames."""
+    clip = CLIPS_DIR / f"{pose}.mp4"
+    if not clip.exists():
+        return None
+    tmp = Path(tempfile.mkdtemp(prefix="tanuki_clip_"))
+    subprocess.run(
+        ["ffmpeg", "-y", "-i", str(clip), "-vf", f"fps={FPS},scale=-1:{target_h},colorkey=0xFF00FF:0.25:0.12",
+         str(tmp / "f_%04d.png")],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+    )
+    files = sorted(tmp.glob("f_*.png"))
+    if not files:
+        return None
+    return [Image.open(f).convert("RGBA") for f in files[:180]]
+
+
+async def _edge_tts_to_file(text, out_mp3, voice="ja-JP-KeitaNeural", rate="+12%", pitch="+4Hz"):
+    import edge_tts
+    comm = edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch)
+    await comm.save(str(out_mp3))
+
+
+def synth_voice_wav(text, out_wav, voice_cfg):
+    out_wav = Path(out_wav)
+    tmp_mp3 = out_wav.with_suffix(".mp3")
+    ok = False
+    if text and voice_cfg.get("backend", "auto") in ("auto", "edge-tts"):
+        try:
+            asyncio.run(_edge_tts_to_file(
+                text, tmp_mp3,
+                voice=voice_cfg.get("edge_tts_voice", "ja-JP-KeitaNeural"),
+                rate=voice_cfg.get("edge_tts_rate", "+12%"),
+                pitch=voice_cfg.get("edge_tts_pitch", "+4Hz"),
+            ))
+            if tmp_mp3.exists() and tmp_mp3.stat().st_size > 200:
+                subprocess.run(
+                    ["ffmpeg", "-y", "-i", str(tmp_mp3), "-ar", str(SR), "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
+                )
+                ok = True
+        except Exception as e:
+            print(f"[tts] edge-tts fallback ({e})")
+        finally:
+            if tmp_mp3.exists():
+                tmp_mp3.unlink(missing_ok=True)
+    if not ok:
+        # Offline fallback: Windows SAPI Microsoft Haruka Desktop (ja-JP)
+        ps = (
+            "Add-Type -AssemblyName System.Speech; "
+            "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            "$v = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -eq 'ja-JP' } | Select-Object -First 1; "
+            "if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }; "
+            "$s.Rate = 2; "
+            f"$s.SetOutputToWaveFile('{str(out_wav).replace(chr(39), chr(39)*2)}'); "
+            f"$s.Speak('{text.replace(chr(39), chr(39)*2)}'); $s.Dispose();"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
+        # Re-encode to consistent 44.1kHz mono PCM16
+        tmp_r = out_wav.with_suffix(".r.wav")
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", str(out_wav), "-ar", str(SR), "-ac", "1", "-c:a", "pcm_s16le", str(tmp_r)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
+        )
+        tmp_r.replace(out_wav)
+    return read_wav_f32(out_wav)
+
+
+def read_wav_f32(path):
+    with wave.open(str(path), "rb") as wf:
+        frames = wf.readframes(wf.getnframes())
+        arr = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+    return arr
+
+
+def write_wav_f32(path, arr):
+    clipped = np.clip(arr, -0.98, 0.98)
+    pcm = (clipped * 32767.0).astype(np.int16)
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(SR)
+        wf.writeframes(pcm.tobytes())
+
+
+def synth_sfx(kind):
+    if kind == "oh":
+        t = np.linspace(0, 0.34, int(SR * 0.34), endpoint=False)
+        f = 340 + 520 * (t / 0.34) ** 0.7
+        sig = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 5.2) * 0.24
+        return sig.astype(np.float32)
+    if kind == "ding":
+        t = np.linspace(0, 0.45, int(SR * 0.45), endpoint=False)
+        sig = (np.sin(2 * np.pi * 1046.5 * t) * 0.65 + np.sin(2 * np.pi * 1568 * t) * 0.35) * np.exp(-t * 6.5) * 0.22
+        return sig.astype(np.float32)
+    if kind == "pop":
+        t = np.linspace(0, 0.14, int(SR * 0.14), endpoint=False)
+        f = 720 * np.exp(-t * 14) + 180
+        sig = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 18) * 0.26
+        return sig.astype(np.float32)
+    if kind == "stamp":
+        t = np.linspace(0, 0.30, int(SR * 0.30), endpoint=False)
+        thump = np.sin(2 * np.pi * (140 * np.exp(-t * 18) + 48) * t) * np.exp(-t * 10) * 0.48
+        noise = np.random.default_rng(7).normal(0, 1, len(t)) * np.exp(-t * 32) * 0.12
+        return (thump + noise).astype(np.float32)
+    if kind == "whoosh":
+        t = np.linspace(0, 0.28, int(SR * 0.28), endpoint=False)
+        noise = np.random.default_rng(11).normal(0, 1, len(t))
+        env = np.sin(np.pi * t / 0.28) ** 1.6
+        # Simple low-pass smoothing
+        k = np.ones(18) / 18
+        smooth = np.convolve(noise, k, mode="same")
+        return (smooth * env * 0.25).astype(np.float32)
+    return np.zeros(0, dtype=np.float32)
+
+
+def synth_bgm(total_sec, level_db=-18.5):
+    """Warm, upbeat, copyright-free lo-fi electric piano chord loop."""
+    n = int(total_sec * SR)
+    t = np.arange(n, dtype=np.float32) / SR
+    # Soft major-7th progression (Fmaj7 -> Em7 -> Dm7 -> Cmaj7)
+    chords = [
+        [174.61, 220.00, 261.63, 329.63],
+        [164.81, 196.00, 246.94, 293.66],
+        [146.83, 174.61, 220.00, 261.63],
+        [130.81, 164.81, 196.00, 246.94],
+    ]
+    beat = 0.50  # 120 BPM
+    bar = beat * 4
+    sig = np.zeros(n, dtype=np.float32)
+    total_bars = int(math.ceil(total_sec / bar))
+    for bi in range(total_bars):
+        freqs = chords[bi % len(chords)]
+        start = int(bi * bar * SR)
+        end = min(n, int((bi + 1) * bar * SR))
+        if start >= n:
+            break
+        lt = np.arange(end - start, dtype=np.float32) / SR
+        pad = sum(np.sin(2 * np.pi * f * lt) for f in freqs) / len(freqs)
+        env = np.minimum(1.0, lt / 0.08) * np.exp(-lt * 0.65)
+        # Light gentle pluck on beats 1 and 3
+        pluck = np.zeros_like(lt)
+        for off in (0.0, 1.0, 1.5):
+            ps = int(off * beat * SR)
+            if ps < len(lt):
+                pt = np.arange(len(lt) - ps, dtype=np.float32) / SR
+                f = freqs[int(off * 2) % len(freqs)] * 2.0
+                pluck[ps:] += np.sin(2 * np.pi * f * pt) * np.exp(-pt * 7.5) * 0.18
+        sig[start:end] += pad * env * 0.55 + pluck
+    # Fade in/out
+    fi = min(n, int(0.4 * SR))
+    fo = min(n, int(0.9 * SR))
+    sig[:fi] *= np.linspace(0, 1, fi)
+    sig[-fo:] *= np.linspace(1, 0, fo)
+    gain = 10 ** (level_db / 20.0)
+    peak = max(1e-6, float(np.max(np.abs(sig))))
+    return (sig / peak * gain).astype(np.float32)
+
+
+def make_full_bleed_bg(photo_path):
+    """Blurred, slightly darkened full-bleed 9:16 backdrop — compute blur at 180x320 (36x faster, tiny RAM)."""
+    im = Image.open(photo_path).convert("RGB")
+    tw, th = 180, 320
+    scale = max(tw / im.width, th / im.height)
+    nw, nh = int(im.width * scale * 1.04), int(im.height * scale * 1.04)
+    im = im.resize((nw, nh), Image.Resampling.BILINEAR)
+    x0, y0 = (nw - tw) // 2, (nh - th) // 2
+    im = im.crop((x0, y0, x0 + tw, y0 + th)).filter(ImageFilter.GaussianBlur(5))
+    overlay = Image.new("RGB", (tw, th), EMERALD_DARK)
+    return Image.blend(im, overlay, 0.42).resize((W, H), Image.Resampling.BILINEAR)
+
+
+def prepare_card_photo(photo_path, target_w=972, target_h=900, is_plan=False):
+    im = Image.open(photo_path).convert("RGB")
+    if is_plan:
+        bg = Image.new("RGB", (target_w, target_h), CREAM)
+        s = min((target_w - 60) / im.width, (target_h - 60) / im.height)
+        nw, nh = int(im.width * s), int(im.height * s)
+        im2 = im.resize((nw, nh), Image.Resampling.LANCZOS)
+        bg.paste(im2, ((target_w - nw) // 2, (target_h - nh) // 2))
+        return bg
+    # Oversize 1.12x so Ken Burns zoom/pan stays razor crisp
+    s = max((target_w * 1.12) / im.width, (target_h * 1.12) / im.height)
+    return im.resize((int(im.width * s), int(im.height * s)), Image.Resampling.LANCZOS)
+
+
+def round_mask(w, h, r=36):
+    m = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, w - 1, h - 1], radius=r, fill=255)
+    return m
+
+
+def draw_badge(draw, x, y, text, bg_color, fg_color=WHITE, font=None, pad_x=24, pad_y=12, radius=999):
+    tw = draw.textlength(text, font=font)
+    bbox = font.getbbox(text)
+    th = bbox[3] - bbox[1]
+    w, h = int(tw + pad_x * 2), int(th + pad_y * 2)
+    draw.rounded_rectangle([x, y, x + w, y + h], radius=radius, fill=bg_color)
+    draw.text((x + pad_x, y + pad_y - bbox[1]), text, font=font, fill=fg_color)
+    return w, h
+
+
+def draw_bubble(draw, cx, cy, pose):
+    spec = {
+        "shock": ("!?", CORAL, WHITE),
+        "point": ("CHECK", EMERALD, GOLD_LIGHT),
+        "happy": ("GOOD!", OK_GREEN, WHITE),
+        "hmm": ("正直△", (208, 138, 30), WHITE),
+        "approve": ("PASS!", OK_GREEN, WHITE),
+        "wave": ("DM!", GOLD, WHITE),
+    }.get(pose)
+    if not spec:
+        return
+    txt, bg, fg = spec
+    f = load_font(34, bold=True)
+    tw = draw.textlength(txt, font=f)
+    bw, bh = int(tw + 38), 64
+    x0, y0 = int(cx - bw // 2), int(cy - bh // 2)
+    draw.rounded_rectangle([x0 + 4, y0 + 6, x0 + bw + 4, y0 + bh + 6], radius=32, fill=(0, 0, 0, 80))
+    draw.rounded_rectangle([x0, y0, x0 + bw, y0 + bh], radius=32, fill=bg, outline=WHITE, width=4)
+    bb = f.getbbox(txt)
+    draw.text((x0 + 19, y0 + (bh - (bb[3] - bb[1])) // 2 - bb[1]), txt, font=f, fill=fg)
+
+
+def draw_stamp_rgb(canvas, text, subtext, cx, cy, progress):
+    if progress <= 0:
+        return
+    if progress < 0.25:
+        sc = 2.1 - 1.15 * (progress / 0.25)
+    elif progress < 0.40:
+        sc = 0.95 + 0.05 * ((progress - 0.25) / 0.15)
+    else:
+        sc = 1.0
+    sw, sh = 500, 170
+    st = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+    d = ImageDraw.Draw(st)
+    color = OK_GREEN if "PASS" in text or "合格" in text else GOLD
+    d.rounded_rectangle([8, 8, sw - 9, sh - 9], radius=24, fill=(247, 243, 235, 240), outline=color, width=10)
+    d.rounded_rectangle([20, 20, sw - 21, sh - 21], radius=16, outline=color, width=3)
+    f1 = load_font(62, bold=True)
+    f2 = load_font(28, bold=True)
+    tw1 = d.textlength(text, font=f1)
+    d.text(((sw - tw1) // 2, 26), text, font=f1, fill=color)
+    tw2 = d.textlength(subtext, font=f2)
+    d.text(((sw - tw2) // 2, 108), subtext, font=f2, fill=EMERALD)
+    rot = st.rotate(-8, resample=Image.Resampling.BICUBIC, expand=True)
+    rw, rh = int(rot.width * sc), int(rot.height * sc)
+    rot = rot.resize((max(1, rw), max(1, rh)), Image.Resampling.LANCZOS)
+    canvas.paste(rot, (int(cx - rw // 2), int(cy - rh // 2)), rot)
+
+
+def draw_stamp(canvas, text, subtext, cx, cy, progress):
+    """Animated PASS / 条件つき stamp slamming down."""
+    if progress <= 0:
+        return
+    # Scale slams from 2.2 -> 1.0 with slight overshoot
+    if progress < 0.25:
+        sc = 2.1 - 1.15 * (progress / 0.25)
+    elif progress < 0.40:
+        sc = 0.95 + 0.05 * ((progress - 0.25) / 0.15)
+    else:
+        sc = 1.0
+    sw, sh = 500, 170
+    st = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+    d = ImageDraw.Draw(st)
+    color = OK_GREEN if "PASS" in text or "合格" in text else GOLD
+    d.rounded_rectangle([8, 8, sw - 9, sh - 9], radius=24, fill=(247, 243, 235, 240), outline=color, width=10)
+    d.rounded_rectangle([20, 20, sw - 21, sh - 21], radius=16, outline=color, width=3)
+    f1 = load_font(62, bold=True)
+    f2 = load_font(28, bold=True)
+    tw1 = d.textlength(text, font=f1)
+    d.text(((sw - tw1) // 2, 26), text, font=f1, fill=color)
+    tw2 = d.textlength(subtext, font=f2)
+    d.text(((sw - tw2) // 2, 108), subtext, font=f2, fill=EMERALD)
+    rot = st.rotate(-8, resample=Image.Resampling.BICUBIC, expand=True)
+    rw, rh = int(rot.width * sc), int(rot.height * sc)
+    rot = rot.resize((max(1, rw), max(1, rh)), Image.Resampling.LANCZOS)
+    canvas.alpha_composite(rot, (int(cx - rw // 2), int(cy - rh // 2)))
+
+
+def render_video(spec_path):
+    spec_path = Path(spec_path).resolve()
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    prop = spec["property"]
+    beats = spec["beats"]
+    out_base = Path(spec.get("output_base", TANUKI_DIR / "out" / spec.get("id", "tanuki-demo")))
+    if not out_base.is_absolute():
+        out_base = ROOT / out_base
+    out_base.parent.mkdir(parents=True, exist_ok=True)
+    voice_cfg = spec.get("voice", {})
+
+    work = Path(tempfile.mkdtemp(prefix="tanuki_build_"))
+    print(f"[tanuki] Building {spec.get('id')} -> {out_base}.mp4")
+
+    # 1. Generate narration WAV per beat + measure timeline
+    beat_data = []
+    cur_t = 0.0
+    voice_segments = []
+    sfx_events = []
+    for idx, b in enumerate(beats):
+        wav_path = work / f"beat_{idx:02d}.wav"
+        text = b.get("voice_ja", "").strip()
+        if text:
+            audio = synth_voice_wav(text, wav_path, voice_cfg)
+            aud_dur = len(audio) / SR
+        else:
+            audio = np.zeros(0, dtype=np.float32)
+            aud_dur = 0.0
+        min_dur = float(b.get("min_sec", 2.2))
+        pad_tail = 0.25 if idx < len(beats) - 1 else 0.75
+        dur = max(min_dur, aud_dur + pad_tail)
+        beat_data.append({
+            **b, "idx": idx, "start": cur_t, "dur": dur, "audio": audio,
+            "voice_offset": 0.08 if idx == 0 else 0.14,
+        })
+        if b.get("sfx"):
+            sfx_events.append((cur_t + (0.04 if idx == 0 else 0.06), b["sfx"]))
+        cur_t += dur
+
+    total_sec = cur_t
+    total_samples = int(math.ceil(total_sec * SR))
+    master_voice = np.zeros(total_samples, dtype=np.float32)
+    master_sfx = np.zeros(total_samples, dtype=np.float32)
+    for bd in beat_data:
+        vs = int((bd["start"] + bd["voice_offset"]) * SR)
+        aud = bd["audio"]
+        if len(aud):
+            end = min(total_samples, vs + len(aud))
+            master_voice[vs:end] += aud[: end - vs]
+    # Normalize voice slightly loud & clear
+    vp = max(1e-6, float(np.max(np.abs(master_voice))))
+    master_voice = master_voice / vp * 0.88
+    for ts, kind in sfx_events:
+        s = synth_sfx(kind)
+        ss = int(ts * SR)
+        end = min(total_samples, ss + len(s))
+        if end > ss:
+            master_sfx[ss:end] += s[: end - ss]
+    bgm = synth_bgm(total_sec, level_db=float(spec.get("music_db", -18.5)))
+    if len(bgm) < total_samples:
+        bgm = np.pad(bgm, (0, total_samples - len(bgm)))
+    else:
+        bgm = bgm[:total_samples]
+    mixed = master_voice + master_sfx * 0.85 + bgm
+    mx_peak = max(1e-6, float(np.max(np.abs(mixed))))
+    if mx_peak > 0.96:
+        mixed = mixed / mx_peak * 0.96
+    audio_path = work / "master.wav"
+    write_wav_f32(audio_path, mixed)
+
+    # Precompute audio RMS envelope per video frame (for lip-sync bounce!)
+    total_frames = int(round(total_sec * FPS))
+    spf = SR / FPS
+    rms_env = np.zeros(total_frames, dtype=np.float32)
+    for fi in range(total_frames):
+        s0 = int(fi * spf)
+        s1 = min(total_samples, int((fi + 1) * spf))
+        if s1 > s0:
+            rms_env[fi] = float(np.sqrt(np.mean(master_voice[s0:s1] ** 2)))
+    rms_max = max(1e-5, float(np.max(rms_env)))
+    rms_norm = np.clip(rms_env / (rms_max * 0.65), 0.0, 1.0)
+
+    # 2. Prepare layout geometry; load beat photos lazily (1 photo in RAM at a time!)
+    card_w, card_h = 972, 860
+    card_x, card_y = (W - card_w) // 2, 232
+    card_mask = round_mask(card_w, card_h, 38)
+
+    for bd in beat_data:
+        ph = bd.get("photo")
+        if ph and not Path(ph).is_absolute():
+            ph = str(ROOT / ph)
+        bd["_photo"] = ph
+    cur_loaded_idx = -1
+    cur_bg = None
+    cur_card = None
+
+    # Load sprites lazily resized to 420px tall (~0.5 MB each!)
+    sprites = {}
+    clips = {}
+    used_poses = set(b.get("pose", "happy") for b in beat_data)
+    for pose in used_poses:
+        cf = load_clip_frames(pose, target_h=400)
+        if cf:
+            clips[pose] = cf
+            print(f"[tanuki] Level 2 AI clip loaded for pose '{pose}' ({len(cf)} frames)")
+        else:
+            sp_raw = load_sprite(pose)
+            r = 420 / sp_raw.height
+            sprites[pose] = sp_raw.resize((max(1, int(sp_raw.width * r)), 420), Image.Resampling.LANCZOS)
+            del sp_raw
+
+    # Fonts
+    f_price = load_font(76, bold=True)
+    f_hook_sub = load_font(34, bold=True)
+    f_pill = load_font(30, bold=True)
+    f_ja_sub = load_font(44, bold=True)
+    f_en_sub = load_font(29, bold=False)
+    f_cost_h = load_font(34, bold=True)
+    f_cost = load_font(31, bold=True)
+    f_tiny = load_font(24, bold=True)
+    f_tag = load_font(28, bold=True)
+
+    import gc
+
+    # 3. Render JPEG frames to temp dir (zero rawvideo pipe RAM bloat!) then encode 1080x1920 H.264
+    out_mp4 = Path(f"{out_base}.mp4")
+    frames_dir = work / "frames"
+    frames_dir.mkdir(exist_ok=True)
+    print(f"[tanuki] Rendering {total_frames} frames ({total_sec:.1f}s)...", flush=True)
+
+    cover_saved = False
+    for fi in range(total_frames):
+        t = fi / FPS
+        bd = beat_data[-1]
+        for b in beat_data:
+            if b["start"] <= t < b["start"] + b["dur"]:
+                bd = b
+                break
+        bt = t - bd["start"]
+        bp = min(1.0, max(0.0, bt / max(0.01, bd["dur"])))
+        talk = float(rms_norm[fi])
+
+        # Lazy-load current beat's photo (only 1 beat in RAM at a time, zero 1080p RGBA!)
+        if bd["idx"] != cur_loaded_idx:
+            cur_loaded_idx = bd["idx"]
+            ph = bd["_photo"]
+            if ph:
+                bg_im = make_full_bleed_bg(ph)
+                d_sh = ImageDraw.Draw(bg_im, "RGBA")
+                d_sh.rounded_rectangle([card_x + 12, card_y + 18, card_x + card_w + 12, card_y + card_h + 18], radius=40, fill=(0, 0, 0, 95))
+                cur_bg = bg_im
+                cur_card = prepare_card_photo(ph, card_w, card_h, is_plan=bool(bd.get("is_plan")))
+            else:
+                cur_bg, cur_card = None, None
+            gc.collect()
+
+        # Base full-bleed blurred background (shadow already pre-baked!)
+        frame = cur_bg.copy() if cur_bg else Image.new("RGB", (W, H), EMERALD_DARK)
+
+        # Main photo rounded card with smooth Ken Burns zoom + pan
+        if cur_card is not None:
+            src_c = cur_card
+            if bd.get("is_plan"):
+                crop_c = src_c
+            else:
+                zoom = 1.0 + 0.065 * bp
+                pan_dir = -1 if bd["idx"] % 2 else 1
+                cw, ch = int(card_w / zoom), int(card_h / zoom)
+                cw = min(src_c.width, cw)
+                ch = min(src_c.height, ch)
+                max_dx = max(0, src_c.width - cw)
+                max_dy = max(0, src_c.height - ch)
+                ox = int(max_dx * (0.5 + 0.35 * pan_dir * (bp - 0.5)))
+                oy = int(max_dy * (0.45 + 0.15 * (bp - 0.5)))
+                crop_c = src_c.crop((ox, oy, ox + cw, oy + ch)).resize((card_w, card_h), Image.Resampling.LANCZOS)
+            frame.paste(crop_c, (card_x, card_y), card_mask)
+            d_ring = ImageDraw.Draw(frame, "RGBA")
+            d_ring.rounded_rectangle([card_x, card_y, card_x + card_w - 1, card_y + card_h - 1], radius=38, outline=GOLD_LIGHT + (210,), width=5)
+
+        draw = ImageDraw.Draw(frame, "RGBA")
+
+        # Top Hook / Brand header (stays safe from top UI, y = 78..210)
+        if bd.get("beat") == "hook":
+            # Frame-0 HUGE price + station pill
+            draw.rounded_rectangle([card_x, 76, card_x + card_w, 212], radius=28, fill=EMERALD_DARK + (238,), outline=GOLD_LIGHT, width=3)
+            price_txt = f"¥{int(prop['monthly_total']):,}/月"
+            draw.text((card_x + 30, 88), price_txt, font=f_price, fill=GOLD_LIGHT)
+            sub_top = f"{prop['station']} 徒歩{prop['walk_min']}分 · {prop['layout']} {prop['size_m2']}㎡"
+            draw.text((card_x + 34, 168), sub_top, font=f_hook_sub, fill=CREAM)
+            # Highlight pill top-right inside header
+            if prop.get("badge"):
+                bw, _ = draw_badge(draw, 0, -500, prop["badge"], CORAL, WHITE, f_pill, pad_x=20, pad_y=10)
+                draw_badge(draw, card_x + card_w - bw - 22, 102, prop["badge"], CORAL, WHITE, f_pill, pad_x=20, pad_y=10)
+        else:
+            # Sleek persistent header pill with price + station
+            draw.rounded_rectangle([card_x, 96, card_x + card_w, 198], radius=24, fill=EMERALD_DARK + (225,), outline=GOLD + (180,), width=2)
+            draw.text((card_x + 28, 112), f"¥{int(prop['monthly_total']):,}/月", font=load_font(44, True), fill=GOLD_LIGHT)
+            draw.text((card_x + 320, 122), f"{prop['station']} 徒歩{prop['walk_min']}分 · {prop['layout']}", font=load_font(31, True), fill=CREAM)
+            # Small beat chip
+            chip_txt = bd.get("chip", "タヌキ社長チェック")
+            chip_col = CORAL if bd.get("pose") == "hmm" else (OK_GREEN if bd.get("pose") in ("happy", "approve") else GOLD)
+            cw, _ = draw_badge(draw, 0, -500, chip_txt, chip_col, WHITE, f_tiny, pad_x=18, pad_y=8)
+            draw_badge(draw, card_x + card_w - cw - 18, 120, chip_txt, chip_col, WHITE, f_tiny, pad_x=18, pad_y=8)
+
+        # Photo corner check badge for check/minus beats
+        if bd.get("photo_tag"):
+            tag_bg = CORAL if bd.get("pose") == "hmm" else EMERALD
+            draw_badge(draw, card_x + 24, card_y + 24, bd["photo_tag"], tag_bg + (235,), WHITE, f_tag, pad_x=22, pad_y=10, radius=18)
+
+        # Compact 3-line initial cost overlay card on verdict beat
+        if bd.get("show_cost"):
+            bx, by, bw, bh = card_x + 28, card_y + card_h - 270, card_w - 56, 240
+            draw.rounded_rectangle([bx, by, bx + bw, by + bh], radius=26, fill=CREAM + (246,), outline=EMERALD, width=4)
+            draw.text((bx + 28, by + 18), "費用チェック（レオパレス）", font=f_cost_h, fill=EMERALD)
+            y_row = by + 72
+            for lbl, val in bd.get("cost_lines", [])[:3]:
+                draw.text((bx + 32, y_row), lbl, font=f_cost, fill=INK)
+                tw = draw.textlength(val, font=f_cost)
+                draw.text((bx + bw - tw - 32, y_row), val, font=f_cost, fill=EMERALD)
+                y_row += 48
+
+        # Animated PASS / 条件つき stamp (composite small stamp directly onto RGB, no full-frame RGBA!)
+        if bd.get("stamp"):
+            draw_stamp_rgb(frame, bd["stamp"], bd.get("stamp_sub", "条件つきおすすめ"), card_x + card_w // 2, card_y + 280, bt / 0.8)
+            draw = ImageDraw.Draw(frame, "RGBA")
+
+        # Bilingual Subtitle Glass Card (Safe zone: y = 1124..1308 — clear of bottom UI & Tanuki!)
+        sx, sy, sw, sh = 56, 1120, W - 112 - 58, 194
+        draw.rounded_rectangle([sx, sy, sx + sw, sy + sh], radius=26, fill=EMERALD_DARK + (232,), outline=GOLD_LIGHT + (200,), width=3)
+        ja_lines = wrap_text(draw, bd.get("sub_ja", ""), f_ja_sub, sw - 52)[:2]
+        ty = sy + (22 if len(ja_lines) == 2 else 36)
+        for ln in ja_lines:
+            tw = draw.textlength(ln, font=f_ja_sub)
+            draw.text((sx + (sw - tw) // 2, ty), ln, font=f_ja_sub, fill=WHITE)
+            ty += 52
+        en_txt = bd.get("sub_en", "")
+        if en_txt:
+            tw = draw.textlength(en_txt, font=f_en_sub)
+            draw.text((sx + (sw - tw) // 2, sy + sh - 52), en_txt, font=f_en_sub, fill=GOLD_LIGHT)
+
+        # Animated Tanuki Boss Character (Level 2 clip OR Level 1 procedural sprite!)
+        pose = bd.get("pose", "happy")
+        tanuki_cx, tanuki_base_y = 240, 1738
+        if pose in clips:
+            cf = clips[pose]
+            sp = cf[fi % len(cf)]
+        else:
+            sp = sprites[pose]
+        # Procedural motion: breathing + talk bounce + entry pop + sway
+        entry = min(1.0, bt / 0.22)
+        pop_scale = 0.90 + 0.10 * math.sin(entry * math.pi * 0.65) / max(0.01, math.sin(math.pi * 0.65))
+        breath = 1.0 + 0.018 * math.sin(t * 2.0 * math.pi / 3.4)
+        talk_scale_y = 1.0 + 0.042 * talk
+        talk_bounce = int(-10 * talk - 10 * math.exp(-bt * 8.0))
+        sway_deg = 2.4 * math.sin(t * 1.9 + bd["idx"]) + (2.8 * talk * math.sin(t * 13.0))
+
+        target_h = 330
+        ratio = target_h / sp.height
+        nw = max(1, int(sp.width * ratio * pop_scale))
+        nh = max(1, int(target_h * pop_scale * breath * talk_scale_y))
+        sp_anim = sp.resize((nw, nh), Image.Resampling.LANCZOS).rotate(sway_deg, resample=Image.Resampling.BICUBIC, expand=True)
+
+        # Soft circular cream/emerald pedestal glow behind Tanuki so mascot integrates cleanly
+        glow_r = 148
+        draw.ellipse([tanuki_cx - glow_r, tanuki_base_y - glow_r * 2 + 12, tanuki_cx + glow_r, tanuki_base_y + 12],
+                     fill=CREAM + (228,), outline=GOLD_LIGHT, width=5)
+        frame.paste(sp_anim, (tanuki_cx - sp_anim.width // 2, tanuki_base_y - sp_anim.height + talk_bounce), sp_anim)
+        draw = ImageDraw.Draw(frame, "RGBA")
+
+        # Expressive reaction bubble
+        draw_bubble(draw, tanuki_cx + 136, tanuki_base_y - 266 + talk_bounce // 2, pose)
+
+        # Clean Right-of-Tanuki CTA / Series card (clear of right-side TikTok icons!)
+        rx, ry, rw, rh = 446, 1418, 490, 178
+        draw.rounded_rectangle([rx, ry, rx + rw, ry + rh], radius=24, fill=CREAM + (240,), outline=EMERALD, width=3)
+        if bd.get("beat") == "cta":
+            draw.text((rx + 26, ry + 20), "どこに住みたい？", font=load_font(38, True), fill=EMERALD)
+            draw.text((rx + 26, ry + 76), "駅名をコメントしてね！", font=load_font(30, True), fill=CORAL)
+            draw.text((rx + 26, ry + 126), "EN · 日本語 · VIET OK", font=load_font(24, True), fill=INK)
+        else:
+            draw.text((rx + 26, ry + 20), "タヌキ社長の部屋チェック", font=load_font(30, True), fill=EMERALD)
+            draw.text((rx + 26, ry + 66), "Japan Home Support", font=load_font(28, True), fill=GOLD)
+            draw.text((rx + 26, ry + 114), f"{prop['building_short']} · 築{prop['built_year']}年", font=load_font(25, True), fill=INK)
+
+        # Minimal progress bar along bottom edge of subtitle card
+        bar_w = int((sw - 40) * min(1.0, t / max(0.01, total_sec)))
+        draw.rounded_rectangle([sx + 20, sy + sh + 12, sx + sw - 20, sy + sh + 20], radius=4, fill=(255, 255, 255, 80))
+        if bar_w > 4:
+            draw.rounded_rectangle([sx + 20, sy + sh + 12, sx + 20 + bar_w, sy + sh + 20], radius=4, fill=GOLD_LIGHT)
+
+        frame.save(frames_dir / f"f_{fi:04d}.jpg", quality=90)
+        if not cover_saved and fi == min(12, total_frames - 1):
+            frame.save(f"{out_base}-cover.jpg", quality=92)
+            cover_saved = True
+        if fi % 120 == 0:
+            gc.collect()
+            print(f"[tanuki] Frame {fi}/{total_frames}", flush=True)
+
+    print("[tanuki] Encoding MP4 via FFmpeg...", flush=True)
+    ff_res = subprocess.run(
+        [
+            "ffmpeg", "-y", "-loglevel", "error", "-threads", "1", "-filter_threads", "1",
+            "-framerate", str(FPS), "-i", str(frames_dir / "f_%04d.jpg"),
+            "-i", str(audio_path),
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26",
+            "-x264-params", "threads=1:lookahead-threads=1:rc-lookahead=5:sync-lookahead=0:bframes=0",
+            "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart",
+            str(out_mp4),
+        ],
+        capture_output=True, text=True,
+    )
+    if ff_res.returncode != 0:
+        raise RuntimeError(f"FFmpeg failed ({ff_res.returncode}): {ff_res.stderr[-600:]}")
+    import shutil
+    shutil.rmtree(work, ignore_errors=True)
+
+    # 4. Write compliant bilingual caption (no AD, no phone, no external URL!)
+    cap_path = Path(f"{out_base}-caption.txt")
+    cap_path.write_text(spec.get("caption", ""), encoding="utf-8")
+    print(f"[tanuki] DONE: {out_mp4} ({total_sec:.1f}s, {out_mp4.stat().st_size // 1024} KB)")
+    print(f"[tanuki] COVER: {out_base}-cover.jpg")
+    print(f"[tanuki] CAPTION: {cap_path}")
+    return {"mp4": str(out_mp4), "cover": f"{out_base}-cover.jpg", "caption": str(cap_path), "duration_sec": round(total_sec, 1)}
+
+
+if __name__ == "__main__":
+    if len(sys.argv) >= 4 and sys.argv[1] == "--cutout":
+        dst = SPRITES_DIR / f"{sys.argv[3]}.png"
+        cutout_white(sys.argv[2], dst)
+        print("Saved transparent sprite:", dst)
+    elif len(sys.argv) >= 2:
+        render_video(sys.argv[1])
+    else:
+        print("Usage: python marketing/tanuki_video.py <spec.json>")
+        sys.exit(1)

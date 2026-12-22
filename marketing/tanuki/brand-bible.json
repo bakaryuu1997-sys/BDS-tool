@@ -1,0 +1,77 @@
+{
+  "version": "1.0.0",
+  "brand": "Japan Home Support (ST Housing Co., Ltd.)",
+  "series_name": "タヌキ社長の部屋チェック！ (Tanuki Boss Room Check)",
+  "mascot": {
+    "name": "Tanuki Boss (タヌキ社長)",
+    "species": "Stylized Japanese Tanuki (raccoon dog)",
+    "master_avatar": "marketing/tanuki/avatar-tanuki-master.png",
+    "sprites_dir": "marketing/tanuki/sprites/",
+    "clips_dir": "marketing/tanuki/clips/",
+    "rig_spec": "marketing/tanuki/rig-pack.json",
+    "appearance_lock": [
+      "Warm caramel-orange and cream fur with dark brown eye mask markings",
+      "Expressive bright amber eyes and fluffy rounded ears",
+      "Tailored deep emerald-green suit jacket (#10463A)",
+      "Crisp cream dress shirt (#F7F3EB) and muted antique-gold necktie (#AA8446)",
+      "Glossy antique-gold house key accessory",
+      "Consistent polished modern Japanese semi-flat 3D commercial mascot illustration style",
+      "NO text, NO watermarks, NO extra limbs, NO costume changes"
+    ]
+  },
+  "palette": {
+    "cream": "#F7F3EB",
+    "emerald": "#10463A",
+    "emerald_dark": "#0A2E26",
+    "gold": "#AA8446",
+    "gold_light": "#D4B36E",
+    "coral_warn": "#D95D39",
+    "ok_green": "#2E9D6B",
+    "ink_dark": "#14211D",
+    "white": "#FFFFFF"
+  },
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "aspect": "9:16",
+    "fps": 30,
+    "duration_sec_target": [16, 22],
+    "photo_layout": "full_bleed_or_blurred_bg_rounded_card_NO_black_letterbox",
+    "safe_zone": {
+      "top_px": 220,
+      "bottom_px": 370,
+      "right_px": 135,
+      "left_px": 56
+    },
+    "typography": {
+      "jp_font": "BIZ-UDGothicB.ttc / NotoSansJP-VF.ttf",
+      "en_font": "BIZ-UDGothicB.ttc / Segoe UI Bold",
+      "bilingual_mode": "ja-en",
+      "rule": "Short やさしい日本語 headline synced 100% with Japanese narration + crisp 1-line English subtitle underneath."
+    }
+  },
+  "voice": {
+    "language": "ja-JP",
+    "preferred_backends": ["edge-tts", "snapdoc", "sapi-haruka"],
+    "edge_tts_voice": "ja-JP-KeitaNeural",
+    "edge_tts_rate": "+12%",
+    "edge_tts_pitch": "+4Hz",
+    "tone": "Energetic, trustworthy, slightly humorous real-estate inspector boss (やさしい日本語, short punchy sentences).",
+    "music_db": -18,
+    "sfx": ["whoosh", "pop", "ding", "stamp", "oh"]
+  },
+  "structure_beats": [
+    { "beat": "hook", "sec": [0.0, 2.2], "pose": "shock", "sfx": "oh", "rule": "Full-bleed best room photo + HUGE ¥XX,XXX/月 + X分 walk visible from frame 0. No logo intro." },
+    { "beat": "check_1", "sec": [2.2, 6.0], "pose": "point", "sfx": "ding", "rule": "Strength #1 (layout / furnished / bath-toilet sep / auto-lock)." },
+    { "beat": "check_2", "sec": [6.0, 9.8], "pose": "happy", "sfx": "pop", "rule": "Strength #2 (station distance / deposit 0 / campaign)." },
+    { "beat": "honest_minus", "sec": [9.8, 13.0], "pose": "hmm", "sfx": "pop", "rule": "Honest tradeoff (small size, loft, key money, built year) for high credibility." },
+    { "beat": "verdict_cost", "sec": [13.0, 17.0], "pose": "approve", "sfx": "stamp", "rule": "PASS / 条件つきおすすめ stamp + 3-line initial cost summary." },
+    { "beat": "cta", "sec": [17.0, 20.5], "pose": "wave", "sfx": "whoosh", "rule": "Comment station / area + Any language OK (EN/JP/VI)." }
+  ],
+  "compliance_forbidden": [
+    "Never display internal AD / 広告料 / management phone numbers",
+    "Never claim 'cheap', 'cheapest', '格安', '最安', or 'guaranteed approval'",
+    "Never put external URLs (baryuu.com) or raw phone numbers in TikTok captions to avoid guideline strikes",
+    "Only use real photos from the actual room; verify vacancy within 24h before posting"
+  ]
+}

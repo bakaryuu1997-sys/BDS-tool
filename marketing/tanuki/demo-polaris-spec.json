@@ -1,0 +1,101 @@
+{
+  "schema": "jhs.tanuki.video_spec.v1",
+  "id": "demo-leo-polaris-202",
+  "output_base": "marketing/tanuki/out/demo-leo-polaris-202",
+  "music_db": -18.5,
+  "voice": {
+    "backend": "auto",
+    "edge_tts_voice": "ja-JP-KeitaNeural",
+    "edge_tts_rate": "+22%",
+    "edge_tts_pitch": "+4Hz"
+  },
+  "property": {
+    "id": "831abf77-97ac-44c2-a75b-808db3be20a2",
+    "building_short": "クレイノポラリスⅡ 202",
+    "station": "小竹向原駅",
+    "walk_min": 16,
+    "layout": "1K",
+    "size_m2": 20.29,
+    "built_year": 2017,
+    "monthly_total": 80050,
+    "badge": "礼金0円"
+  },
+  "beats": [
+    {
+      "beat": "hook",
+      "photo": "marketing/tanuki/demo-polaris/01-room1.jpg",
+      "pose": "shock",
+      "sfx": "oh",
+      "chip": "部屋チェック",
+      "photo_tag": "築2017 · 家具家電つき",
+      "sub_ja": "板橋区で月8万円、礼金ゼロ!?",
+      "sub_en": "Tokyo ¥80,050/mo all-in · ¥0 key money!",
+      "voice_ja": "板橋区で礼金ゼロ、月八万円台！？"
+    },
+    {
+      "beat": "check_1",
+      "photo": "marketing/tanuki/demo-polaris/02-room2.jpg",
+      "pose": "point",
+      "sfx": "ding",
+      "chip": "いい点①",
+      "photo_tag": "〇 家具家電つき・20.29㎡",
+      "sub_ja": "ベッドも家電も揃ってすぐ住める！",
+      "sub_en": "Furnished & bright 1K · ready to move in",
+      "voice_ja": "家具家電つきで、初日から楽に暮らせます。"
+    },
+    {
+      "beat": "check_2",
+      "photo": "marketing/tanuki/demo-polaris/04-bath.jpg",
+      "pose": "happy",
+      "sfx": "pop",
+      "chip": "いい点②",
+      "photo_tag": "〇 バストイレ別・オートロック",
+      "sub_ja": "お風呂とトイレ別＋浴室乾燥機つき！",
+      "sub_en": "Separate bath/toilet + dryer + auto-lock",
+      "voice_ja": "バストイレ別、オートロックも完備。"
+    },
+    {
+      "beat": "honest_minus",
+      "photo": "marketing/tanuki/demo-polaris/07-plan.jpg",
+      "is_plan": true,
+      "pose": "hmm",
+      "sfx": "pop",
+      "chip": "正直な注意点",
+      "photo_tag": "△ 駅まで徒歩16分",
+      "sub_ja": "正直、小竹向原駅から少し歩きます。",
+      "sub_en": "Honest note: 16 min walk to Kotake-Mukaihara",
+      "voice_ja": "正直な注意点、駅まで徒歩十六分です。"
+    },
+    {
+      "beat": "verdict_cost",
+      "photo": "marketing/tanuki/demo-polaris/03-kitchen.jpg",
+      "pose": "approve",
+      "sfx": "stamp",
+      "chip": "社長の判定",
+      "photo_tag": "〇 敷金0 · 礼金0",
+      "stamp": "合格 / PASS",
+      "stamp_sub": "きれいさ＋初期費用でおすすめ！",
+      "show_cost": true,
+      "cost_lines": [
+        ["敷金 / 礼金", "¥0 / ¥0"],
+        ["仲介手数料", "¥0（レオパレス）"],
+        ["月額合計（環境維持費込）", "¥80,050"]
+      ],
+      "sub_ja": "判定は合格！初期費用を抑えやすい！",
+      "sub_en": "Verdict: PASS · Low upfront, ¥0 deposit & key money",
+      "voice_ja": "判定は合格。敷金礼金ゼロでお得！"
+    },
+    {
+      "beat": "cta",
+      "photo": "marketing/tanuki/demo-polaris/06-ext.jpg",
+      "pose": "wave",
+      "sfx": "whoosh",
+      "chip": "コメント歓迎",
+      "photo_tag": "外国人OK · オンライン可",
+      "sub_ja": "住みたい駅名をコメントしてね！",
+      "sub_en": "Comment your station · EN / JP / VI OK",
+      "voice_ja": "住みたい駅をコメントしてね！"
+    }
+  ],
+  "caption": "¥80,050/mo all-in · ¥0 deposit & ¥0 key money campaign! 🏠 Built 2017, furnished 1K (20.29㎡) in Itabashi, Tokyo — 16 min walk to Kotake-Mukaihara Sta.\n東京・板橋区 築2017年 家具家電つき1K｜敷金0・礼金0キャンペーン・バストイレ別・オートロック\nHonest note: 16 min walk to the station (great with a bicycle!).\n\nWhich station do you want to live near? Comment below!\n住みたい駅をコメントしてね（English / やさしい日本語 / Tiếng Việt OK）\n#RentInJapan #TokyoApartment #FurnishedApartment #ForeignerFriendly #Leopalace #外国人OK #賃貸 #一人暮らし #小竹向原 #板橋区"
+}

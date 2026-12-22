@@ -1,0 +1,45 @@
+{
+  "schema": "jhs.tanuki.ai_clips.v1",
+  "description": "Model-agnostic AI video clip manifest for Level 2 upgrade. Generate 4 short 3-4s loops from avatar-tanuki-master.png in Kling / Runway / Hailuo / Veo / Sora / Wan and drop into marketing/tanuki/clips/. tanuki_video.py automatically swaps static sprites for these real motion clips.",
+  "reference_image": "marketing/tanuki/avatar-tanuki-master.png",
+  "recommended_settings": {
+    "aspect_ratio": "1:1",
+    "duration_seconds": 3,
+    "background": "solid uniform matte magenta (#FF00FF) or crisp flat cream (#F7F3EB) studio backdrop for clean alpha keying",
+    "camera": "locked-off static tripod shot, chest-up framing, centered, zero camera zoom or pan",
+    "negative_prompt": "text, letters, numbers, watermark, logo, changing clothes, extra fingers, extra ears, human face, blurry, flicker, dark lighting, background room clutter"
+  },
+  "clips": [
+    {
+      "id": "wave",
+      "file": "marketing/tanuki/clips/wave.mp4",
+      "use_for": "cta",
+      "prompt": "Using the exact Tanuki real estate mascot from the reference image (deep emerald suit #10463A, cream shirt, antique-gold tie, caramel-orange fur), locked-off chest-up shot on a flat solid magenta (#FF00FF) studio background. The Tanuki smiles warmly, waves one paw happily toward the camera while gently blinking, fluffy ears subtly twitching, smooth expressive 2D/3D anime commercial animation, seamless loop, crisp edges, no text."
+    },
+    {
+      "id": "shock",
+      "file": "marketing/tanuki/clips/shock.mp4",
+      "use_for": "hook",
+      "prompt": "Using the exact Tanuki real estate mascot from the reference image (deep emerald suit #10463A, cream shirt, antique-gold tie), locked-off chest-up shot on a flat solid magenta (#FF00FF) studio background. The Tanuki gasps in playful amazement, eyes widen happily, paws lift near cheeks/shoulders, fluffy ears perk up, subtle energetic head bounce, polished commercial mascot animation, crisp edges, no text."
+    },
+    {
+      "id": "point",
+      "file": "marketing/tanuki/clips/point.mp4",
+      "use_for": "check_1",
+      "prompt": "Using the exact Tanuki real estate mascot from the reference image (deep emerald suit #10463A, cream shirt, antique-gold tie), locked-off chest-up shot on a flat solid magenta (#FF00FF) studio background. The Tanuki leans in slightly with an excited confident grin and gestures/points upward toward the left side of the frame (as if pointing to an apartment photo/price), blinking naturally, smooth commercial animation, crisp edges, no text."
+    },
+    {
+      "id": "approve",
+      "file": "marketing/tanuki/clips/approve.mp4",
+      "use_for": "verdict_cost",
+      "prompt": "Using the exact Tanuki real estate mascot from the reference image (deep emerald suit #10463A, cream shirt, antique-gold tie), locked-off chest-up shot on a flat solid magenta (#FF00FF) studio background. The Tanuki nods approvingly with a trustworthy smile, holds up a glossy antique-gold house key and gives a crisp thumbs-up, subtle happy ear wiggle, smooth commercial animation, crisp edges, no text."
+    },
+    {
+      "id": "hmm",
+      "file": "marketing/tanuki/clips/hmm.mp4",
+      "use_for": "honest_minus",
+      "prompt": "Using the exact Tanuki real estate mascot from the reference image (deep emerald suit #10463A, cream shirt, antique-gold tie), locked-off chest-up shot on a flat solid magenta (#FF00FF) studio background. The Tanuki tilts its head thoughtfully, places one paw on chin in a playful honest inspection expression, gently blinks, smooth commercial animation, crisp edges, no text."
+    }
+  ],
+  "full_scene_veo_sora_template": "Vertical 9:16 Japanese real estate short video hosted by Tanuki Boss (exact character from reference image: caramel-orange tanuki in tailored emerald suit #10463A, cream shirt, antique-gold tie, holding gold key). Scene: {{BEAT_ACTION}} inside a bright clean Tokyo apartment matching {{ROOM_DESC}}. Crisp natural daylight, smooth cinematic camera glide, warm trustworthy mood, Japanese commercial aesthetic, NO baked-in text, NO watermarks."
+}
