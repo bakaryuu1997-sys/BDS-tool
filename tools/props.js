@@ -411,6 +411,7 @@ function renderSavedSearches() {
         <button type="button" class="btn btn-ghost sm${sentFilter === "unsent" ? " is-on" : ""}" data-ss-sent-f="unsent">Chưa gửi (${unsentInMatched})</button>
         <button type="button" class="btn btn-ghost sm${sentFilter === "sent" ? " is-on" : ""}" data-ss-sent-f="sent">✓ Đã gửi (${sentInMatched})</button>
       </span>
+      ${unsentInMatched > 0 ? `<button type="button" class="btn btn-ghost sm" data-ss-enrich title="Đẩy top 5 căn chưa gửi thiếu ảnh/cũ của khách này sang Tiện ích Cốc Cốc để lấy ảnh tạm 24h & kiểm tra 募集中/申込">⚡ Lấy ảnh top 5 chưa gửi</button>` : ""}
       ${exclIds.length ? `<button type="button" class="btn btn-ghost sm" data-ss-excl-toggle>${exclOpen ? "▾" : "▸"} 🚫 Đã loại ${exclIds.length} căn · Xem / Hoàn tác</button><button type="button" class="btn btn-ghost sm" data-ss-undo-all>↩ Hoàn tác tất cả</button>` : ""}
       ${exclOpen && exclIds.length ? `<div class="ss-excl-list">${exclIds.map((pid) => {
         const p = byId.get(pid);
@@ -1856,6 +1857,19 @@ export function initProps() {
     if (e.target.closest("[data-ss-undo-all]")) undoExcludeFromActiveSearch("__all__");
     const su = e.target.closest("[data-ss-undo]"); if (su) undoExcludeFromActiveSearch(su.dataset.ssUndo);
     const sf = e.target.closest("[data-ss-sent-f]"); if (sf) { sentFilter = sf.dataset.ssSentF; renderProps(); }
+    if (e.target.closest("[data-ss-enrich]")) {
+      const act = activeSaved();
+      if (act) {
+        const sent = activeSentSet();
+        const top5 = state.properties
+          .filter((p) => matchCrit(p, act.crit) && !sent.has(p.id) && (!(p.photos || []).length || isStale(p)))
+          .sort(dealCmp)
+          .slice(0, 5)
+          .map((p) => p.id);
+        if (!top5.length) toast("Top căn chưa gửi của khách này đều đã có ảnh và mới xác nhận!");
+        else refreshShortlistNow(top5);
+      }
+    }
     const gb = e.target.closest("[data-near-gmaps]"); if (gb) realTimesNow(gb);
     if (e.target.closest("[data-near-gkey]")) askGmapsKey();
   });
@@ -1869,6 +1883,25 @@ export function initProps() {
     onToggleSent: (pid) => toggleSentInActiveSearch(pid),
     isSent: (pid) => activeSentSet().has(pid),
     onRefreshShortlist: (ids) => refreshShortlistNow(ids),
+    onRelax: (what) => {
+      if (what === "budget") {
+        const cur = Number(PF2.price) || 8;
+        const next = Math.min(25, cur + 1);
+        PF2.price = String(next);
+        toast(`Đã nới ngân sách lên ≤ ${next} man.`);
+      } else if (what === "km") {
+        NEAR.km = Math.min(20, (Number(NEAR.km) || 3) + 2);
+        NEAR.maxMin = 0;
+        const sel = $("#near-km"); if (sel && [...sel.options].some((o) => +o.value === NEAR.km)) sel.value = String(NEAR.km);
+        toast(`Đã nới bán kính lên ${NEAR.km} km.`);
+      } else if (what === "lay") {
+        PF2.lay = "";
+        propKind = "";
+        if (activeSavedSearchId) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); }
+        toast("Đã bỏ lọc sơ đồ & loại nhà Leo.");
+      }
+      renderProps();
+    },
     // ghim tím (ITANDI chưa có trong app): áp cùng bộ lọc giá / sơ đồ / ㎡ / ga; căn đã có trong app thì không vẽ trùng
     extraOk: (p, m) => (!PF2.price || (+p.rent || 0) + (+p.kanri || 0) <= +PF2.price * 10000) && (!PF2.lay || layOf(p) === PF2.lay)
       && (!PF2.size || (+p.size_m2 || 0) >= +PF2.size) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))

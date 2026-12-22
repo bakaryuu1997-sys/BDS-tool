@@ -81,6 +81,16 @@ Deno.serve(async (req) => {
         // 21/12: ghi cả sự kiện (có lý do) để app thấy khách bỏ căn nào
         await sb.from("proposal_events").insert({ user_id: p.user_id, proposal_id: p.id, property_id: propId, action: "pass_view", note: reason || null });
       }
+      // 22/12 (Tầng 1C): tự đẩy căn khách bỏ qua vào saved_searches.crit.excluded_ids của khách này
+      const { data: ssRows } = await sb.from("saved_searches").select("id,crit").eq("client_id", client.id);
+      for (const ss of (ssRows || [])) {
+        const crit = (ss.crit && typeof ss.crit === "object") ? { ...ss.crit } : {};
+        const prevExcl = Array.isArray(crit.excluded_ids) ? crit.excluded_ids : [];
+        if (!prevExcl.includes(propId)) {
+          crit.excluded_ids = [...prevExcl, propId];
+          await sb.from("saved_searches").update({ crit }).eq("id", ss.id);
+        }
+      }
     }
     return json({ ok: true }, 200, o);
   }
@@ -115,6 +125,17 @@ Deno.serve(async (req) => {
       const upd: Record<string, unknown> = { next_action: nextAct, next_action_at: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) };
       if (["new", "proposed"].includes(client.stage)) upd.stage = "viewing";
       await sb.from("clients").update(upd).eq("id", client.id);
+      // 22/12 (Tầng 1C): tự tạo deal (stage = 'viewing') trong bảng deals nếu chưa có
+      const { data: existDeal } = await sb.from("deals").select("id,stage").eq("client_id", client.id).eq("property_id", propId).maybeSingle();
+      if (!existDeal) {
+        await sb.from("deals").insert({
+          user_id: p.user_id,
+          client_id: client.id,
+          property_id: propId,
+          stage: "viewing",
+          notes: viewNote ? `Khách chọn muốn xem từ /p/${b.s}: ${viewNote}` : `Khách chọn muốn xem từ /p/${b.s}`,
+        });
+      }
     }
     const key = Deno.env.get("RESEND_API_KEY");
     if (key && client) {

@@ -176,6 +176,16 @@ function sideHtml(list) {
   const newCnt = newSinceTs > 0 ? geo.filter((p) => Date.parse(p.created_at || 0) > newSinceTs).length : 0;
   const allowExcl = !!hooks.canExclude?.();
   const outerNote = lastOuter.length ? ` · <span class="muted">🔭 ${lastOuter.length} pin mờ ngoài vòng (≤90p)</span>` : "";
+  if (!geo.length) {
+    return `<div class="near-empty-smart">
+      <p><b>0 căn hợp trong vòng hiện tại</b>${lastOuter.length ? `<br><span class="muted">Có <b>${lastOuter.length} pin xám mờ ngoài vòng (≤ 90p tàu)</b> ngay trên bản đồ — bạn có thể click trực tiếp để xem.</span>` : ""}</p>
+      <div class="near-empty-acts">
+        <button type="button" class="btn btn-ghost sm" data-near-relax="budget">＋ Nới +1 man</button>
+        <button type="button" class="btn btn-ghost sm" data-near-relax="km">＋ Nới +2 km</button>
+        <button type="button" class="btn btn-ghost sm" data-near-relax="lay">↺ Bỏ lọc sơ đồ / Leo</button>
+      </div>
+    </div>`;
+  }
   return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${newCnt ? ` · <span class="near-new-cnt">🆕 +${newCnt} căn mới</span>` : ""}${outerNote}${capNote}</p>` + rows.map((p, i) => {
     const d = distKm(p), t = nearOn() ? travelOf(p) || travelMin(d, p) : null;
     const isNew = newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
@@ -243,6 +253,7 @@ export async function drawMap(list, onOpen, outerList = []) {
     L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "<a href=\"https://maps.gsi.go.jp/development/ichiran.html\" target=\"_blank\">地理院タイル</a>" }) /* 19/12: OSM chặn app (Access blocked) → bản đồ 国土地理院 */.addTo(map);
     wrap.addEventListener("click", (e) => {
       const o = e.target.closest("[data-near-open]"); if (o) { openCb?.(o.dataset.nearOpen); return; }
+      const rx = e.target.closest("[data-near-relax]"); if (rx) { hooks.onRelax?.(rx.dataset.nearRelax); return; }
       const sn = e.target.closest("[data-near-sent]"); if (sn) { e.stopPropagation(); hooks.onToggleSent?.(sn.dataset.nearSent); return; }
       const ex = e.target.closest("[data-near-excl]"); if (ex) { e.stopPropagation(); hooks.onExclude?.(ex.dataset.nearExcl); return; }
       const k = e.target.closest("[data-near-pick]"); if (k) { pick(k.dataset.nearPick, true); return; }

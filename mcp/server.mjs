@@ -191,7 +191,11 @@ server.registerTool("list_properties", {
   const minP = min_photos != null ? Math.max(0, Number(min_photos) || 0) : (postable ? 4 : 0);
   const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at";
   const baseFilters = status === "available" || postable ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
-  if (postable) baseFilters.push({ col: "ad_allowed", op: "eq", value: true });
+  if (postable) {
+    const minConfirmed = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+    baseFilters.push({ col: "ad_allowed", op: "eq", value: true });
+    baseFilters.push({ col: "confirmed_at", op: "gte", value: minConfirmed });
+  }
   if (useForeigner) baseFilters.push({ col: "foreigner_ok", op: "eq", value: true });
   if (ad_only) baseFilters.push({ col: "ad_months", op: "gt", value: 0 });
   let rows = [];
@@ -398,6 +402,33 @@ server.registerTool("delete_saved_search", {
     id: z.string(),
   },
 }, async (args) => ok(await runSharedTool(API_KEY, "delete_saved_search", args)));
+
+server.registerTool("save_building_intel", {
+  title: "Lưu trí nhớ Toà nhà & 管理会社",
+  description: "Lưu kết quả xác nhận thực tế (外国籍可/不可, visa đã duyệt, bảo lãnh %, thú cưng) theo toà nhà để các phòng mới cùng toà tự gắn nhãn 🏆.",
+  inputSchema: {
+    property_id: z.string().optional(),
+    building_name: z.string().optional(),
+    mgmt_company: z.string().optional(),
+    foreigner_status: z.enum(["ok", "negotiable", "ng", "unknown"]).optional(),
+    accepted_visas: z.array(z.string()).optional(),
+    guarantor_company: z.string().optional(),
+    guarantor_rate: z.number().optional(),
+    pet_policy: z.string().optional(),
+    notes: z.string().optional(),
+  },
+}, async (args) => ok(await runSharedTool(API_KEY, "save_building_intel", args)));
+
+server.registerTool("lookup_building_intel", {
+  title: "Tra cứu trí nhớ Toà nhà & 管理会社",
+  description: "Tra cứu lịch sử xác nhận người nước ngoài / visa / bảo lãnh theo toà nhà hoặc công ty quản lý.",
+  inputSchema: {
+    query: z.string().optional(),
+    foreigner_status: z.enum(["ok", "negotiable", "ng", "unknown"]).optional(),
+    limit: z.number().int().optional(),
+  },
+  annotations: { readOnlyHint: true },
+}, async (args) => ok(await runSharedTool(API_KEY, "lookup_building_intel", args)));
 
 server.registerTool("check_new_matches", {
   title: "Quét căn mới khớp kibo & Tìm kiếm đã lưu",

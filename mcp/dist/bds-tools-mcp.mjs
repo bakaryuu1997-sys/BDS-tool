@@ -18566,7 +18566,8 @@ var ALLOWED_TABLES = /* @__PURE__ */ new Set([
   "web_rules",
   "lead_rules",
   "deals",
-  "screening_logs"
+  "screening_logs",
+  "building_intel"
 ]);
 var FILTER_OPS = /* @__PURE__ */ new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]);
 var COL = /^[a-z_][a-z0-9_]*$/;
@@ -18859,6 +18860,41 @@ async function fastGeocode(place) {
     stationName: nearSt && nearSt.dist_km <= 1.2 ? nearSt.name : void 0,
     finalWalkMin: nearSt && nearSt.dist_km > 0.25 ? Math.max(3, Math.round(nearSt.dist_km * 1.3 * 1e3 / 80)) : 4
   };
+}
+async function loadBuildingIntelIndex(key) {
+  try {
+    const rows = await sel(key, "building_intel", { order: { col: "updated_at", asc: false }, limit: 500 });
+    const byKey = /* @__PURE__ */ new Map();
+    const byMgmt = /* @__PURE__ */ new Map();
+    for (const r of rows) {
+      if (r.building_key) byKey.set(r.building_key, r);
+      const m = String(r.mgmt_company || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+      if (m && !byMgmt.has(m)) byMgmt.set(m, r);
+    }
+    return { byKey, byMgmt };
+  } catch {
+    return { byKey: /* @__PURE__ */ new Map(), byMgmt: /* @__PURE__ */ new Map() };
+  }
+}
+function matchBuildingIntel(p, meta, idx) {
+  if (!idx || !idx.byKey.size && !idx.byMgmt.size) return void 0;
+  const bk = buildingKeyOf(p);
+  const bOnly = normBuildingTitle(p);
+  const mgmt = String(meta?.mgmt_company || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+  const hit = idx.byKey.get(bk) || (bOnly ? idx.byKey.get(bOnly) : null) || (mgmt ? idx.byMgmt.get(mgmt) : null);
+  if (!hit) return void 0;
+  const badge = hit.foreigner_status === "ok" ? "\u{1F3C6} \u0110\xE3 t\u1EEBng duy\u1EC7t ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i" : hit.foreigner_status === "negotiable" ? "\u{1F91D} T\u1EEBng th\u01B0\u01A1ng l\u01B0\u1EE3ng \u0111\u01B0\u1EE3c ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i" : hit.foreigner_status === "ng" ? "\u26D4 T\u1EEBng t\u1EEB ch\u1ED1i ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i" : void 0;
+  return slim({
+    badge,
+    foreigner_status: hit.foreigner_status,
+    accepted_visas: hit.accepted_visas,
+    guarantor_company: hit.guarantor_company,
+    guarantor_rate: hit.guarantor_rate,
+    pet_policy: hit.pet_policy,
+    verified_count: hit.verified_count,
+    last_confirmed_at: hit.last_confirmed_at,
+    notes: hit.notes
+  });
 }
 async function loadActiveDealPropIds(key) {
   try {
@@ -19537,6 +19573,7 @@ var TOOLS = [
       const maxMinutes = Number(args.max_minutes ?? args.max_min) || 0;
       const commutePlace = args.commute_to || (!args.place2 && !args.line && !args.stations?.length && maxMinutes > 0 && args.km == null ? args.place : null);
       const dealsPromise = loadActiveDealPropIds(key);
+      const intelPromise = loadBuildingIntelIndex(key);
       const [origin, origin2, commuteOrigin, clientState] = await Promise.all([
         args.place ? fastGeocode(args.place) : null,
         args.place2 ? fastGeocode(args.place2) : null,
@@ -19954,6 +19991,7 @@ var TOOLS = [
           finalPassed = verified;
         }
       }
+      const intelIdx = await intelPromise;
       const items = finalPassed.slice(0, limit).map(({ p, meta, otherRoomsInBuilding }) => {
         const dual = !!(origin && origin2);
         const t1Text = p._t1 && searchOrigin ? p._t1.detail ? p._t1.detail.summary : `${p._t1.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${p._t1.min} ph\xFAt` : void 0;
@@ -20003,6 +20041,7 @@ var TOOLS = [
           plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0,
           other_rooms_in_building: otherRoomsInBuilding,
           room_code: meta.room_code,
+          building_intel: matchBuildingIntel(p, meta, intelIdx),
           deep_link: p.source_url || void 0,
           app_link: `${APP_URL}/?go=prop&id=${p.id}`,
           ...p._t1 && searchOrigin && p.lat != null ? {
@@ -20059,9 +20098,10 @@ var TOOLS = [
     handler: async (key, { property_id, property_ids, live_check = false } = {}) => {
       const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
-      const [props, activeDealPropIds] = await Promise.all([
+      const [props, activeDealPropIds, intelIdx] = await Promise.all([
         sel(key, "properties", { filters: [{ col: "id", op: "in", value: ids }], limit: 10 }),
-        loadActiveDealPropIds(key)
+        loadActiveDealPropIds(key),
+        loadBuildingIntelIndex(key)
       ]);
       const byId = new Map(props.map((p) => [p.id, p]));
       const nowIso = (/* @__PURE__ */ new Date()).toISOString();
@@ -20116,6 +20156,7 @@ var TOOLS = [
           photos_count: (p.photos || []).length,
           photo_urls: (p.photos || []).slice(0, 8).map(photoUrl),
           mgmt_company: meta.mgmt_company,
+          building_intel: matchBuildingIntel(p, meta, intelIdx),
           live_check: live,
           ja_call_script: jaScript
         }));
@@ -20408,7 +20449,11 @@ var TOOLS = [
       const useForeigner = foreigner_ok ?? !!postable;
       const minP = min_photos != null ? Math.max(0, Number(min_photos) || 0) : postable ? 4 : 0;
       const filters = status === "available" || postable ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
-      if (postable) filters.push({ col: "ad_allowed", op: "eq", value: true });
+      if (postable) {
+        const minConfirmed = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+        filters.push({ col: "ad_allowed", op: "eq", value: true });
+        filters.push({ col: "confirmed_at", op: "gte", value: minConfirmed });
+      }
       if (useForeigner) filters.push({ col: "foreigner_ok", op: "eq", value: true });
       if (useAd) filters.push({ col: "ad_months", op: "gt", value: 0 });
       const rows = await sel(key, "properties", {
@@ -21382,6 +21427,95 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
     }
   },
   {
+    name: "save_building_intel",
+    title: "L\u01B0u tr\xED nh\u1EDB To\xE0 nh\xE0 & \u7BA1\u7406\u4F1A\u793E (Building Intelligence Flywheel)",
+    description: "L\u01B0u k\u1EBFt qu\u1EA3 x\xE1c nh\u1EADn th\u1EF1c t\u1EBF sau khi g\u1ECDi \u7BA1\u7406\u4F1A\u793E ho\u1EB7c th\u1EA9m \u0111\u1ECBnh \u5BE9\u67FB (to\xE0 nh\xE0 n\xE0o nh\u1EADn/c\u1EA5m ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, nh\u1EADn visa n\xE0o, d\xF9ng c\xF4ng ty b\u1EA3o l\xE3nh n\xE0o %, ch\xEDnh s\xE1ch th\xFA c\u01B0ng). L\u1EA7n sau b\u1EA5t k\u1EF3 ph\xF2ng m\u1EDBi n\xE0o c\xF9ng to\xE0 s\u1EBD t\u1EF1 g\u1EAFn nh\xE3n \u{1F3C6} \u0110\xE3 t\u1EEBng duy\u1EC7t ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        property_id: { type: "string", description: "UUID 1 c\u0103n thu\u1ED9c to\xE0 nh\xE0 (t\u1EF1 tr\xEDch t\xEAn to\xE0, building_key v\xE0 c\xF4ng ty qu\u1EA3n l\xFD)" },
+        building_name: { type: "string", description: "T\xEAn to\xE0 nh\xE0 (khi kh\xF4ng truy\u1EC1n property_id)" },
+        mgmt_company: { type: "string", description: "T\xEAn c\xF4ng ty qu\u1EA3n l\xFD (\u7BA1\u7406\u4F1A\u793E)" },
+        foreigner_status: { type: "string", enum: ["ok", "negotiable", "ng", "unknown"], description: "ok = nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, negotiable = th\u01B0\u01A1ng l\u01B0\u1EE3ng \u0111\u01B0\u1EE3c, ng = t\u1EEB ch\u1ED1i" },
+        accepted_visas: { type: "array", items: { type: "string" }, description: "C\xE1c lo\u1EA1i visa \u0111\xE3/\u0111\u01B0\u1EE3c duy\u1EC7t (VD: ['\u6C38\u4F4F\u8005', '\u6280\u4EBA\u56FD', '\u7279\u5B9A\u6280\u80FD', '\u7559\u5B66'])" },
+        guarantor_company: { type: "string", description: "C\xF4ng ty b\u1EA3o l\xE3nh (VD: 'GTN', 'Casa', 'JID')" },
+        guarantor_rate: { type: "number", description: "T\u1EF7 l\u1EC7 ph\xED b\u1EA3o l\xE3nh \u0111\u1EA7u (% \u2014 VD 50, 80, 100)" },
+        pet_policy: { type: "string", description: "Ch\xEDnh s\xE1ch th\xFA c\u01B0ng th\u1EF1c t\u1EBF (VD: 'M\xE8o 1 con OK, c\u1ECDc +1 th\xE1ng')" },
+        notes: { type: "string", description: "Ghi ch\xFA th\u1EF1c chi\u1EBFn (VD: y\xEAu c\u1EA7u ng\u01B0\u1EDDi li\xEAn h\u1EC7 kh\u1EA9n c\u1EA5p Nh\u1EADt, g\u1ECDi d\u1EC5 t\xEDnh...)" }
+      }
+    },
+    handler: async (key, args = {}) => {
+      let bName = String(args.building_name || "").trim();
+      let bKey = "";
+      let mgmt = args.mgmt_company ? String(args.mgmt_company).trim() : "";
+      if (args.property_id) {
+        const p = await one(key, "properties", args.property_id);
+        const meta = extractPropMeta(p);
+        bKey = buildingKeyOf(p);
+        if (!bName) bName = normBuildingTitle(p) || cleanTitle(p);
+        if (!mgmt && meta.mgmt_company) mgmt = meta.mgmt_company;
+      } else {
+        if (!bName) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c building_name."), { status: 400 });
+        bKey = normBuildingTitle({ title: bName }) || bName.toLowerCase();
+      }
+      const existing = await sel(key, "building_intel", { filters: [{ col: "building_key", op: "eq", value: bKey }], limit: 1 }).catch(() => []);
+      const patch = clean({
+        building_name: bName,
+        mgmt_company: mgmt || void 0,
+        foreigner_status: args.foreigner_status || void 0,
+        accepted_visas: Array.isArray(args.accepted_visas) ? args.accepted_visas.filter(Boolean) : void 0,
+        guarantor_company: args.guarantor_company || void 0,
+        guarantor_rate: args.guarantor_rate != null ? Number(args.guarantor_rate) : void 0,
+        pet_policy: args.pet_policy || void 0,
+        notes: args.notes || void 0,
+        last_confirmed_at: today(),
+        updated_at: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      if (existing.length) {
+        const prev = existing[0];
+        const mergedVisas = [.../* @__PURE__ */ new Set([...prev.accepted_visas || [], ...patch.accepted_visas || []])];
+        const updated = await upd(key, "building_intel", prev.id, {
+          ...patch,
+          accepted_visas: mergedVisas,
+          verified_count: (Number(prev.verified_count) || 1) + 1
+        });
+        return slim({ saved: true, action: "updated", intel: updated });
+      }
+      const [created] = await ins(key, "building_intel", {
+        building_key: bKey,
+        foreigner_status: "unknown",
+        accepted_visas: [],
+        verified_count: 1,
+        ...patch
+      });
+      return slim({ saved: true, action: "created", intel: created });
+    }
+  },
+  {
+    name: "lookup_building_intel",
+    title: "Tra c\u1EE9u tr\xED nh\u1EDB To\xE0 nh\xE0 & \u7BA1\u7406\u4F1A\u793E",
+    description: "Tra c\u1EE9u l\u1ECBch s\u1EED x\xE1c nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i / visa / b\u1EA3o l\xE3nh theo to\xE0 nh\xE0, c\xF4ng ty qu\u1EA3n l\xFD ho\u1EB7c li\u1EC7t k\xEA c\xE1c to\xE0 nh\xE0 \u0111\xE3 t\u1EEBng duy\u1EC7t ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "T\xEAn to\xE0 nh\xE0 ho\u1EB7c c\xF4ng ty qu\u1EA3n l\xFD (b\u1ECF tr\u1ED1ng = li\u1EC7t k\xEA g\u1EA7n nh\u1EA5t)" },
+        foreigner_status: { type: "string", enum: ["ok", "negotiable", "ng", "unknown"] },
+        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 30" }
+      }
+    },
+    handler: async (key, { query, foreigner_status, limit = 30 } = {}) => {
+      const filters = foreigner_status ? [{ col: "foreigner_status", op: "eq", value: foreigner_status }] : [];
+      let rows = await sel(key, "building_intel", { filters, order: { col: "updated_at", asc: false }, limit: Math.min(200, Math.max(1, Number(limit) || 30)) });
+      if (query) {
+        const q = String(query).normalize("NFKC").toLowerCase().trim();
+        rows = rows.filter((r) => `${r.building_name || ""} ${r.building_key || ""} ${r.mgmt_company || ""} ${r.notes || ""}`.normalize("NFKC").toLowerCase().includes(q));
+      }
+      return slim({ count: rows.length, buildings: rows });
+    }
+  },
+  {
     name: "query_table",
     title: "\u0110\u1ECDc b\u1EA3ng d\u1EEF li\u1EC7u (n\xE2ng cao)",
     description: "\u0110\u1ECDc tr\u1EF1c ti\u1EBFp m\u1ED9t b\u1EA3ng khi c\xE1c tool kh\xE1c ch\u01B0a \u0111\u1EE7 (deals, screening_logs, saved_searches, channels, templates...).",
@@ -21637,7 +21771,11 @@ server.registerTool("list_properties", {
   const minP = min_photos != null ? Math.max(0, Number(min_photos) || 0) : postable ? 4 : 0;
   const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at";
   const baseFilters = status === "available" || postable ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
-  if (postable) baseFilters.push({ col: "ad_allowed", op: "eq", value: true });
+  if (postable) {
+    const minConfirmed = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+    baseFilters.push({ col: "ad_allowed", op: "eq", value: true });
+    baseFilters.push({ col: "confirmed_at", op: "gte", value: minConfirmed });
+  }
   if (useForeigner) baseFilters.push({ col: "foreigner_ok", op: "eq", value: true });
   if (ad_only) baseFilters.push({ col: "ad_months", op: "gt", value: 0 });
   let rows = [];
@@ -21836,6 +21974,31 @@ server.registerTool("delete_saved_search", {
     id: external_exports.string()
   }
 }, async (args) => ok(await runTool(API_KEY, "delete_saved_search", args)));
+server.registerTool("save_building_intel", {
+  title: "L\u01B0u tr\xED nh\u1EDB To\xE0 nh\xE0 & \u7BA1\u7406\u4F1A\u793E",
+  description: "L\u01B0u k\u1EBFt qu\u1EA3 x\xE1c nh\u1EADn th\u1EF1c t\u1EBF (\u5916\u56FD\u7C4D\u53EF/\u4E0D\u53EF, visa \u0111\xE3 duy\u1EC7t, b\u1EA3o l\xE3nh %, th\xFA c\u01B0ng) theo to\xE0 nh\xE0 \u0111\u1EC3 c\xE1c ph\xF2ng m\u1EDBi c\xF9ng to\xE0 t\u1EF1 g\u1EAFn nh\xE3n \u{1F3C6}.",
+  inputSchema: {
+    property_id: external_exports.string().optional(),
+    building_name: external_exports.string().optional(),
+    mgmt_company: external_exports.string().optional(),
+    foreigner_status: external_exports.enum(["ok", "negotiable", "ng", "unknown"]).optional(),
+    accepted_visas: external_exports.array(external_exports.string()).optional(),
+    guarantor_company: external_exports.string().optional(),
+    guarantor_rate: external_exports.number().optional(),
+    pet_policy: external_exports.string().optional(),
+    notes: external_exports.string().optional()
+  }
+}, async (args) => ok(await runTool(API_KEY, "save_building_intel", args)));
+server.registerTool("lookup_building_intel", {
+  title: "Tra c\u1EE9u tr\xED nh\u1EDB To\xE0 nh\xE0 & \u7BA1\u7406\u4F1A\u793E",
+  description: "Tra c\u1EE9u l\u1ECBch s\u1EED x\xE1c nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i / visa / b\u1EA3o l\xE3nh theo to\xE0 nh\xE0 ho\u1EB7c c\xF4ng ty qu\u1EA3n l\xFD.",
+  inputSchema: {
+    query: external_exports.string().optional(),
+    foreigner_status: external_exports.enum(["ok", "negotiable", "ng", "unknown"]).optional(),
+    limit: external_exports.number().int().optional()
+  },
+  annotations: { readOnlyHint: true }
+}, async (args) => ok(await runTool(API_KEY, "lookup_building_intel", args)));
 server.registerTool("check_new_matches", {
   title: "Qu\xE9t c\u0103n m\u1EDBi kh\u1EDBp kibo & T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u",
   description: "T\u1EF1 \u0111\u1ED1i chi\u1EBFu c\u0103n m\u1EDBi trong N ng\xE0y qua v\u1EDBi T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (saved_searches) v\xE0 t\u1EEBng kh\xE1ch \u0111ang ho\u1EA1t \u0111\u1ED9ng, b\u1ECF qua c\u0103n \u0111\xE3 t\u1EEBng g\u1EEDi.",

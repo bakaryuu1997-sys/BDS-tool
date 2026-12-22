@@ -58,6 +58,7 @@ export async function readJsonBody(req) {
 const ALLOWED_TABLES = new Set([
   "clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events",
   "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules", "deals", "screening_logs",
+  "building_intel",
 ]);
 const FILTER_OPS = new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]);
 const COL = /^[a-z_][a-z0-9_]*$/;
@@ -403,6 +404,49 @@ async function fastGeocode(place) {
     stationName: nearSt && nearSt.dist_km <= 1.2 ? nearSt.name : undefined,
     finalWalkMin: nearSt && nearSt.dist_km > 0.25 ? Math.max(3, Math.round((nearSt.dist_km * 1.3 * 1000) / 80)) : 4,
   };
+}
+
+async function loadBuildingIntelIndex(key) {
+  try {
+    const rows = await sel(key, "building_intel", { order: { col: "updated_at", asc: false }, limit: 500 });
+    const byKey = new Map();
+    const byMgmt = new Map();
+    for (const r of rows) {
+      if (r.building_key) byKey.set(r.building_key, r);
+      const m = String(r.mgmt_company || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+      if (m && !byMgmt.has(m)) byMgmt.set(m, r);
+    }
+    return { byKey, byMgmt };
+  } catch {
+    return { byKey: new Map(), byMgmt: new Map() };
+  }
+}
+
+function matchBuildingIntel(p, meta, idx) {
+  if (!idx || (!idx.byKey.size && !idx.byMgmt.size)) return undefined;
+  const bk = buildingKeyOf(p);
+  const bOnly = normBuildingTitle(p);
+  const mgmt = String(meta?.mgmt_company || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+  const hit = idx.byKey.get(bk) || (bOnly ? idx.byKey.get(bOnly) : null) || (mgmt ? idx.byMgmt.get(mgmt) : null);
+  if (!hit) return undefined;
+  const badge = hit.foreigner_status === "ok"
+    ? "🏆 Đã từng duyệt người nước ngoài"
+    : hit.foreigner_status === "negotiable"
+      ? "🤝 Từng thương lượng được người nước ngoài"
+      : hit.foreigner_status === "ng"
+        ? "⛔ Từng từ chối người nước ngoài"
+        : undefined;
+  return slim({
+    badge,
+    foreigner_status: hit.foreigner_status,
+    accepted_visas: hit.accepted_visas,
+    guarantor_company: hit.guarantor_company,
+    guarantor_rate: hit.guarantor_rate,
+    pet_policy: hit.pet_policy,
+    verified_count: hit.verified_count,
+    last_confirmed_at: hit.last_confirmed_at,
+    notes: hit.notes,
+  });
 }
 
 async function loadActiveDealPropIds(key) {
@@ -1088,6 +1132,7 @@ export const TOOLS = [
       const commutePlace = args.commute_to || (!args.place2 && !args.line && !args.stations?.length && maxMinutes > 0 && args.km == null ? args.place : null);
 
       const dealsPromise = loadActiveDealPropIds(key);
+      const intelPromise = loadBuildingIntelIndex(key);
       const [origin, origin2, commuteOrigin, clientState] = await Promise.all([
         args.place ? fastGeocode(args.place) : null,
         args.place2 ? fastGeocode(args.place2) : null,
@@ -1552,6 +1597,7 @@ export const TOOLS = [
         }
       }
 
+      const intelIdx = await intelPromise;
       const items = finalPassed.slice(0, limit).map(({ p, meta, otherRoomsInBuilding }) => {
         const dual = !!(origin && origin2);
         const t1Text = p._t1 && searchOrigin ? (p._t1.detail ? p._t1.detail.summary : `${p._t1.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t1.min} phút`) : undefined;
@@ -1601,6 +1647,7 @@ export const TOOLS = [
         plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined,
         other_rooms_in_building: otherRoomsInBuilding,
         room_code: meta.room_code,
+        building_intel: matchBuildingIntel(p, meta, intelIdx),
         deep_link: p.source_url || undefined,
         app_link: `${APP_URL}/?go=prop&id=${p.id}`,
         ...(p._t1 && searchOrigin && p.lat != null ? {
@@ -1657,9 +1704,10 @@ export const TOOLS = [
     handler: async (key, { property_id, property_ids, live_check = false } = {}) => {
       const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
-      const [props, activeDealPropIds] = await Promise.all([
+      const [props, activeDealPropIds, intelIdx] = await Promise.all([
         sel(key, "properties", { filters: [{ col: "id", op: "in", value: ids }], limit: 10 }),
         loadActiveDealPropIds(key),
+        loadBuildingIntelIndex(key),
       ]);
       const byId = new Map(props.map((p) => [p.id, p]));
       const nowIso = new Date().toISOString();
@@ -1712,6 +1760,7 @@ export const TOOLS = [
           photos_count: (p.photos || []).length,
           photo_urls: (p.photos || []).slice(0, 8).map(photoUrl),
           mgmt_company: meta.mgmt_company,
+          building_intel: matchBuildingIntel(p, meta, intelIdx),
           live_check: live,
           ja_call_script: jaScript,
         }));
@@ -2011,7 +2060,11 @@ export const TOOLS = [
 
       const filters = status === "available" || postable ? [{ col: "available", op: "eq", value: true }]
         : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
-      if (postable) filters.push({ col: "ad_allowed", op: "eq", value: true });
+      if (postable) {
+        const minConfirmed = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+        filters.push({ col: "ad_allowed", op: "eq", value: true });
+        filters.push({ col: "confirmed_at", op: "gte", value: minConfirmed });
+      }
       if (useForeigner) filters.push({ col: "foreigner_ok", op: "eq", value: true });
       if (useAd) filters.push({ col: "ad_months", op: "gt", value: 0 });
 
@@ -2951,6 +3004,95 @@ export const TOOLS = [
         result: j.result,
         error: j.error,
       });
+    },
+  },
+  {
+    name: "save_building_intel",
+    title: "Lưu trí nhớ Toà nhà & 管理会社 (Building Intelligence Flywheel)",
+    description: "Lưu kết quả xác nhận thực tế sau khi gọi 管理会社 hoặc thẩm định 審査 (toà nhà nào nhận/cấm người nước ngoài, nhận visa nào, dùng công ty bảo lãnh nào %, chính sách thú cưng). Lần sau bất kỳ phòng mới nào cùng toà sẽ tự gắn nhãn 🏆 Đã từng duyệt người nước ngoài.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        property_id: { type: "string", description: "UUID 1 căn thuộc toà nhà (tự trích tên toà, building_key và công ty quản lý)" },
+        building_name: { type: "string", description: "Tên toà nhà (khi không truyền property_id)" },
+        mgmt_company: { type: "string", description: "Tên công ty quản lý (管理会社)" },
+        foreigner_status: { type: "string", enum: ["ok", "negotiable", "ng", "unknown"], description: "ok = nhận người nước ngoài, negotiable = thương lượng được, ng = từ chối" },
+        accepted_visas: { type: "array", items: { type: "string" }, description: "Các loại visa đã/được duyệt (VD: ['永住者', '技人国', '特定技能', '留学'])" },
+        guarantor_company: { type: "string", description: "Công ty bảo lãnh (VD: 'GTN', 'Casa', 'JID')" },
+        guarantor_rate: { type: "number", description: "Tỷ lệ phí bảo lãnh đầu (% — VD 50, 80, 100)" },
+        pet_policy: { type: "string", description: "Chính sách thú cưng thực tế (VD: 'Mèo 1 con OK, cọc +1 tháng')" },
+        notes: { type: "string", description: "Ghi chú thực chiến (VD: yêu cầu người liên hệ khẩn cấp Nhật, gọi dễ tính...)" },
+      },
+    },
+    handler: async (key, args = {}) => {
+      let bName = String(args.building_name || "").trim();
+      let bKey = "";
+      let mgmt = args.mgmt_company ? String(args.mgmt_company).trim() : "";
+      if (args.property_id) {
+        const p = await one(key, "properties", args.property_id);
+        const meta = extractPropMeta(p);
+        bKey = buildingKeyOf(p);
+        if (!bName) bName = normBuildingTitle(p) || cleanTitle(p);
+        if (!mgmt && meta.mgmt_company) mgmt = meta.mgmt_company;
+      } else {
+        if (!bName) throw Object.assign(new Error("Cần property_id hoặc building_name."), { status: 400 });
+        bKey = normBuildingTitle({ title: bName }) || bName.toLowerCase();
+      }
+      const existing = await sel(key, "building_intel", { filters: [{ col: "building_key", op: "eq", value: bKey }], limit: 1 }).catch(() => []);
+      const patch = clean({
+        building_name: bName,
+        mgmt_company: mgmt || undefined,
+        foreigner_status: args.foreigner_status || undefined,
+        accepted_visas: Array.isArray(args.accepted_visas) ? args.accepted_visas.filter(Boolean) : undefined,
+        guarantor_company: args.guarantor_company || undefined,
+        guarantor_rate: args.guarantor_rate != null ? Number(args.guarantor_rate) : undefined,
+        pet_policy: args.pet_policy || undefined,
+        notes: args.notes || undefined,
+        last_confirmed_at: today(),
+        updated_at: new Date().toISOString(),
+      });
+      if (existing.length) {
+        const prev = existing[0];
+        const mergedVisas = [...new Set([...(prev.accepted_visas || []), ...(patch.accepted_visas || [])])];
+        const updated = await upd(key, "building_intel", prev.id, {
+          ...patch,
+          accepted_visas: mergedVisas,
+          verified_count: (Number(prev.verified_count) || 1) + 1,
+        });
+        return slim({ saved: true, action: "updated", intel: updated });
+      }
+      const [created] = await ins(key, "building_intel", {
+        building_key: bKey,
+        foreigner_status: "unknown",
+        accepted_visas: [],
+        verified_count: 1,
+        ...patch,
+      });
+      return slim({ saved: true, action: "created", intel: created });
+    },
+  },
+  {
+    name: "lookup_building_intel",
+    title: "Tra cứu trí nhớ Toà nhà & 管理会社",
+    description: "Tra cứu lịch sử xác nhận người nước ngoài / visa / bảo lãnh theo toà nhà, công ty quản lý hoặc liệt kê các toà nhà đã từng duyệt người nước ngoài.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Tên toà nhà hoặc công ty quản lý (bỏ trống = liệt kê gần nhất)" },
+        foreigner_status: { type: "string", enum: ["ok", "negotiable", "ng", "unknown"] },
+        limit: { type: "integer", description: "Mặc định 30" },
+      },
+    },
+    handler: async (key, { query, foreigner_status, limit = 30 } = {}) => {
+      const filters = foreigner_status ? [{ col: "foreigner_status", op: "eq", value: foreigner_status }] : [];
+      let rows = await sel(key, "building_intel", { filters, order: { col: "updated_at", asc: false }, limit: Math.min(200, Math.max(1, Number(limit) || 30)) });
+      if (query) {
+        const q = String(query).normalize("NFKC").toLowerCase().trim();
+        rows = rows.filter((r) => `${r.building_name || ""} ${r.building_key || ""} ${r.mgmt_company || ""} ${r.notes || ""}`.normalize("NFKC").toLowerCase().includes(q));
+      }
+      return slim({ count: rows.length, buildings: rows });
     },
   },
   {

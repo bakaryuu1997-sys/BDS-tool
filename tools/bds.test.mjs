@@ -885,3 +885,48 @@ test("Muse 22/12 acceptance tests: 1ldk_2ldk/layouts[], channel=messenger, ウ�
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
 });
+
+test("Building Intelligence Flywheel: save_building_intel, lookup_building_intel & auto 🏆 badge in find_homes", async () => {
+  const intelStore = [];
+  const sampleRoom = {
+    id: "bi-room-1", title: "1LDK · 荻窪駅 徒歩6分 · サニーコート荻窪 302", kind: "rent", available: true,
+    station: "荻窪駅", walk_min: 6, address: "東京都杉並区荻窪2-10-5", layout: "1LDK", size_m2: 36,
+    rent: 85000, kanri: 5000, shiki: 0, rei: 0, foreigner_ok: null, ad_months: 1, confirmed_at: TODAY,
+    updated_at: NOW_ISO, lat: 35.7045, lon: 139.6201, created_at: NOW_ISO, _score: 9,
+  };
+  await withMockFetch(async () => {
+    const saved = await runTool(FAKE_KEY, "save_building_intel", {
+      property_id: "bi-room-1",
+      mgmt_company: "株式会社テスト管理",
+      foreigner_status: "ok",
+      accepted_visas: ["技人国", "特定技能"],
+      guarantor_company: "GTN",
+      guarantor_rate: 50,
+      pet_policy: "不可",
+    });
+    assert.equal(saved.saved, true);
+    assert.equal(saved.action, "created");
+
+    const looked = await runTool(FAKE_KEY, "lookup_building_intel", { query: "サニーコート" });
+    assert.equal(looked.count, 1);
+    assert.equal(looked.buildings[0].guarantor_company, "GTN");
+
+    const found = await runTool(FAKE_KEY, "find_homes", { place: "Ogikubo", km: 3, budget_man: 10 });
+    assert.equal(found.count, 1);
+    assert.match(found.homes[0].building_intel.badge, /Đã từng duyệt người nước ngoài/);
+    assert.equal(found.homes[0].building_intel.guarantor_company, "GTN");
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows: [sampleRoom] }), { status: 200 });
+    if (body.table === "properties" && body.op === "select") return new Response(JSON.stringify({ ok: true, rows: [sampleRoom] }), { status: 200 });
+    if (body.table === "building_intel") {
+      if (body.op === "insert") {
+        const row = { id: "bi-1", ...body.values };
+        intelStore.push(row);
+        return new Response(JSON.stringify({ ok: true, rows: [row] }), { status: 200 });
+      }
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: intelStore }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});

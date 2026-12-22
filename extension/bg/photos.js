@@ -264,4 +264,53 @@ async function runExtJobs() {
 ensureAlarm("ext-jobs", { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "ext-jobs") runExtJobs(); });
 
+// 22/12 (Tầng 1A): Auto-Enrich top căn của các chip khách mỗi sáng (~09:00 JST) — tự lấy ảnh tạm 24h & kiểm tra 募集中/申込
+async function runAutoEnrichChips() {
+  const s = await chrome.storage.local.get(["key", "lastAutoEnrichDay"]);
+  if (!s.key) return;
+  const day = today();
+  if (s.lastAutoEnrichDay === day || jstHour() < 8 || jstHour() > 22) return;
+  try {
+    const [ssRes, propRes] = await Promise.all([
+      aiCall({ op: "select", table: "saved_searches", select: "id,name,crit", limit: 30 }),
+      aiCall({ op: "select", table: "properties", select: "id,lat,lon,rent,kanri,size_m2,ad_months,photos,confirmed_at,source_url", filters: [{ col: "available", op: "eq", value: true }], order: { col: "updated_at", asc: false }, limit: 400 }),
+    ]);
+    const searches = ssRes.rows || [];
+    const props = propRes.rows || [];
+    const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+    const picked = new Set();
+    for (const ss of searches) {
+      const c = ss.crit || {};
+      const near = c.near;
+      if (!near?.lat || !near?.lon) continue;
+      if (+near.lat < 34.8 || +near.lat > 36.6 || +near.lon < 138.8 || +near.lon > 140.95) continue;
+      const excl = new Set([...(c.excluded_ids || []), ...(c.sent_ids || [])]);
+      const budget = Number(c.mcp?.budget_man || c.f?.price || 25) * 10000;
+      const km = Math.min(10, Math.max(2, Number(near.km) || 3));
+      let perChip = 0;
+      for (const p of props) {
+        if (perChip >= 2 || picked.size >= 10) break;
+        if (picked.has(p.id) || excl.has(p.id) || p.lat == null || p.lon == null) continue;
+        if (((+p.rent || 0) + (+p.kanri || 0)) > budget) continue;
+        const needsPhoto = !(p.photos || []).length;
+        const stale = !p.confirmed_at || p.confirmed_at < weekAgo;
+        if (!needsPhoto && !stale) continue;
+        const dLat = (+p.lat - +near.lat) * 111;
+        const dLon = (+p.lon - +near.lon) * 90;
+        if (Math.hypot(dLat, dLon) > km) continue;
+        picked.add(p.id);
+        perChip++;
+      }
+    }
+    await chrome.storage.local.set({ lastAutoEnrichDay: day });
+    if (picked.size) {
+      await fetchPhotosJob({ property_ids: [...picked] }, { checkStatus: true });
+    }
+  } catch (e) {
+    logErr("auto-enrich-chips", e);
+  }
+}
+ensureAlarm("auto-enrich-chips", { periodInMinutes: 60 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "auto-enrich-chips") runAutoEnrichChips(); });
+
 
