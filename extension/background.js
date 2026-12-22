@@ -665,17 +665,28 @@ async function pushNewPropsNow(items, site, from = "trang") {
     const extPlan = /^https?:\/\//.test(String(meta.image || "")) ? String(meta.image).trim() : null;
     if (old) {
       dup++;
+      const oldIsItandi = !!itandiIdOf(old.source_url);
+      const newIsItandi = !!itandiIdOf(prop.source_url);
+      const geo = +meta.lat && +meta.lon ? { lat: +meta.lat, lon: +meta.lon } : null;
+      // Quy tắc ưu tiên nguồn: trùng giữa ATBB và ITANDI luôn giữ ITANDI, ATBB không lưu đè không cần thiết
+      if (site === "atbb" && oldIsItandi) {
+        if (geo && old.lat == null) {
+          await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: old.id }], values: geo })
+            .then(() => { old.lat = geo.lat; old.lon = geo.lon; }).catch(() => {});
+        }
+        continue;
+      }
       // 1.9.4 (16/12): căn vẫn còn đăng trên ATBB/ITANDI → làm mới "thấy lần cuối" (checked_at) để app không cho hết hạn oan; tối đa 1 lần/20 giờ
       const seenOld = !old.checked_at || Date.now() - Date.parse(old.checked_at) > 20 * 36e5;
-      const geo = +meta.lat && +meta.lon ? { lat: +meta.lat, lon: +meta.lon } : null;
-      // trùng ITANDI ↔ ATBB → giữ AD cao hơn; căn cũ thiếu toạ độ → bù toạ độ; thiếu ảnh → bù URL ảnh ITANDI
-      const priceChg = +prop.rent > 0 && +old.rent > 0 && site === (atbbIds(old.source_url).length ? "atbb" : "itandibb") && (+prop.rent !== +old.rent || (prop.kanri != null && +prop.kanri !== +(old.kanri || 0)));
+      const upgradeToItandi = newIsItandi && !!atbbIds(old.source_url).length;
+      const priceChg = +prop.rent > 0 && +old.rent > 0 && (site === (atbbIds(old.source_url).length ? "atbb" : "itandibb") || upgradeToItandi) && (+prop.rent !== +old.rent || (prop.kanri != null && +prop.kanri !== +(old.kanri || 0)));
       const patch = { ...(!(+old.ad_months > 0) || ad > +old.ad_months ? { ad_months: ad } : {}), ...(geo && old.lat == null ? geo : {}),
         ...(extPhotos.length && !(old.photos || []).length ? { photos: extPhotos } : {}),
         ...(extPlan && !old.plan_photo ? { plan_photo: extPlan } : {}),
         ...(priceChg ? { rent: +prop.rent, kanri: +prop.kanri || 0 } : {}), // 20/12: giá đổi → cập nhật (database tự ghi lịch sử giá → app báo 📉)
-        // 1.9.7: căn ATBB cũ lưu link trang danh sách → thay bằng link riêng của phòng (để kiểm tra lại được)
-        ...(atbbIds(prop.source_url).length && !atbbIds(old.source_url).length ? { source_url: prop.source_url, source_title: prop.source_title } : {}),
+        ...(upgradeToItandi ? { source_url: prop.source_url, source_title: prop.source_title } : {}),
+        // 1.9.7: căn ATBB cũ lưu link trang danh sách → thay bằng link riêng của phòng (KHÔNG bao giờ ghi đè lên căn ITANDI)
+        ...(atbbIds(prop.source_url).length && !atbbIds(old.source_url).length && !oldIsItandi ? { source_url: prop.source_url, source_title: prop.source_title } : {}),
         ...(old.available && seenOld ? { checked_at: new Date().toISOString(), check_note: `Thấy lại trên ${site === "atbb" ? "ATBB" : "ITANDI"} ${ddmm()}` } : {}) };
       if (Object.keys(patch).length) {
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: old.id }], values: patch }).then(() => { if (patch.ad_months) { adFilled++; old.ad_months = ad; } if (patch.checked_at) old.checked_at = patch.checked_at; if (patch.lat) old.lat = patch.lat; if (patch.photos) old.photos = patch.photos; if (patch.source_url) { old.source_url = patch.source_url; linked++; } }).catch(() => {});
@@ -1509,19 +1520,133 @@ chrome.notifications.onClicked.addListener((id) => {
 /* ─── 13. (1.9.12, 19/12) Hàng việc AI → tiện ích (bảng ext_jobs) ───
    Khi AI tìm nhà (find_homes) thấy kho ít căn, AI xếp việc "leo-near" (lấy nhà Leo ◎/○ quanh điểm khách cần).
    Tiện ích xem hàng việc mỗi 1 phút, làm bằng phiên trang Leo đang đăng nhập, ghi kết quả lại → AI tìm lại trong database. */
+async function fetchPhotosJob(args = {}) {
+  const ids = (Array.isArray(args.property_ids) ? args.property_ids : [args.property_id]).filter(Boolean).slice(0, 10);
+  if (!ids.length) return { ok: true, updated: 0 };
+  const r = await aiCall({ op: "select", table: "properties", select: "id,source_url,title,photos,plan_photo", filters: [{ col: "id", op: "in", value: ids }], limit: 10 });
+  const rows = (r.rows || []).filter((p) => !(p.photos || []).length);
+  if (!rows.length) return { ok: true, updated: 0, note: "Các căn đã có ảnh" };
+
+  let updated = 0, failed = 0;
+  const details = [];
+
+  // Helper chạy trong tab B2B để quét JSON tìm URL ảnh và tải blob nếu cần cookie/token phiên
+  const grabImagesInPage = async (urlList, fetchMode, hdrsJson) => {
+    const out = {};
+    const collect = (obj, acc, base) => {
+      if (!obj) return;
+      if (typeof obj === "string") {
+        const s = obj.trim();
+        if (/\.(?:jpg|jpeg|png|webp)(?:\?|$)/i.test(s) && !/logo|icon|sprite|favicon|avatar|badge|1x1|blank/i.test(s)) {
+          try { acc.push(new URL(s, base).href); } catch {}
+        }
+        return;
+      }
+      if (Array.isArray(obj)) { for (const x of obj) { if (acc.length >= 24) break; collect(x, acc, base); } return; }
+      if (typeof obj === "object") { for (const k of Object.keys(obj)) { if (acc.length >= 24) break; collect(obj[k], acc, base); } }
+    };
+    const toB64 = async (url, init) => {
+      const res = await fetch(url, init);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      if (!blob.type.startsWith("image/") || blob.size < 1200 || blob.size > 7 * 1024 * 1024) return null;
+      return await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok({ content_type: blob.type, base64: String(fr.result).split(",")[1] }); fr.onerror = () => ok(null); fr.readAsDataURL(blob); });
+    };
+    const atbbHdr = hdrsJson ? window.__bdsAtbbHdr : null;
+    for (const item of urlList) {
+      try {
+        const res = await fetch(item.apiUrl, fetchMode === "atbb" ? { headers: atbbHdr || {} } : { credentials: "include", headers: { accept: "application/json" } });
+        if (res.status === 401 || res.status === 403) { out[item.id] = { login: true }; continue; }
+        if (!res.ok) continue;
+        const j = await res.json();
+        const found = [];
+        collect(j, found, item.baseUrl);
+        const uniq = [...new Set(found)].slice(0, 10);
+        const urls = [], blobs = [];
+        for (const u of uniq) {
+          const sameOriginPrivate = /atbb-r\.athome\.jp|api\.itandibb\.com|itandibb\.com\/api/i.test(u);
+          if (sameOriginPrivate) {
+            const b = await toB64(u, fetchMode === "atbb" ? { headers: atbbHdr || {} } : { credentials: "include" }).catch(() => null);
+            if (b) blobs.push({ ...b, isPlan: /madori|plan|間取/i.test(u) });
+          } else {
+            urls.push({ url: u, isPlan: /madori|plan|間取/i.test(u) });
+          }
+        }
+        out[item.id] = { urls, blobs };
+      } catch {}
+    }
+    return out;
+  };
+
+  const applyMedia = async (p, media) => {
+    if (!media || media.login) return false;
+    const savedPaths = [...(media.urls || []).map((x) => x.url)];
+    let plan = p.plan_photo || (media.urls || []).find((x) => x.isPlan)?.url || null;
+    for (const b of (media.blobs || []).slice(0, 8)) {
+      try {
+        const up = await aiCall({ op: "upload", property_id: p.id, base64: b.base64, content_type: b.content_type });
+        if (up.path) { savedPaths.push(up.path); if (b.isPlan && !plan) plan = up.path; }
+      } catch {}
+    }
+    const cleanPhotos = [...new Set(savedPaths)].slice(0, 10);
+    if (!cleanPhotos.length) return false;
+    await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: p.id }], values: { photos: cleanPhotos, ...(plan ? { plan_photo: plan } : {}) } });
+    updated++;
+    details.push({ id: p.id, photos: cleanPhotos.length });
+    return true;
+  };
+
+  const itandiList = rows.filter((p) => itandiIdOf(p.source_url));
+  const atbbList = rows.filter((p) => !itandiIdOf(p.source_url) && atbbIds(p.source_url).length === 2);
+
+  if (itandiList.length) {
+    try {
+      const tabId = await itandiTab();
+      try {
+        const reqs = itandiList.map((p) => ({ id: p.id, apiUrl: `https://api.itandibb.com/api/internal/v4/rent_rooms/${itandiIdOf(p.source_url)}`, baseUrl: "https://itandibb.com" }));
+        const [res] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", args: [reqs, "itandi", false], func: grabImagesInPage });
+        for (const p of itandiList) {
+          const ok = await applyMedia(p, res?.result?.[p.id]);
+          if (res?.result?.[p.id]?.login) sessionAlert("itandi");
+          if (!ok) failed++;
+        }
+      } finally { releaseItandiTab(); }
+    } catch { failed += itandiList.length; }
+  }
+
+  if (atbbList.length) {
+    try {
+      const tab = await atbbTab();
+      if (!tab) throw new Error("Chưa mở tab ATBB");
+      const reqs = atbbList.map((p) => ({ id: p.id, apiUrl: `https://api.atbb-r.athome.jp/api/bukken-readonly/${atbbIds(p.source_url)[1]}`, baseUrl: "https://atbb-r.athome.jp" }));
+      const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", args: [reqs, "atbb", true], func: grabImagesInPage });
+      for (const p of atbbList) {
+        const ok = await applyMedia(p, res?.result?.[p.id]);
+        if (res?.result?.[p.id]?.login) sessionAlert("atbb");
+        if (!ok) failed++;
+      }
+    } catch { failed += atbbList.length; }
+  }
+
+  if (updated) propCacheAt = 0;
+  return { ok: true, requested: rows.length, updated, failed, details };
+}
+
 let jobBusy = false;
 async function runExtJobs() {
   if (jobBusy) return; jobBusy = true;
   try {
     const { key } = await chrome.storage.local.get("key"); if (!key) return;
     const since = new Date(Date.now() - 15 * 60e3).toISOString();
-    const r = await aiCall({ op: "select", table: "ext_jobs", select: "id,kind,args", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" })).length ? ["leo-near", "atbb-area"] : ["leo-near"] }, { col: "created_at", op: "gte", value: since }], order: { col: "created_at", asc: true }, limit: 3 });
+    const hasAtbb = (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" })).length > 0;
+    const r = await aiCall({ op: "select", table: "ext_jobs", select: "id,kind,args", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: hasAtbb ? ["leo-near", "atbb-area", "fetch-photos"] : ["leo-near", "fetch-photos"] }, { col: "created_at", op: "gte", value: since }], order: { col: "created_at", asc: true }, limit: 3 });
     for (const j of r.rows || []) {
       await aiCall({ op: "update", table: "ext_jobs", filters: [{ col: "id", op: "eq", value: j.id }], values: { status: "running" } });
       let status = "done", result;
       try {
         if (j.kind === "leo-near") result = await leoNear(j.args || {});
         else if (j.kind === "atbb-area") result = j.args?.lat ? await atbbNear(j.args) : await atbbRunBodies((j.args?.bodies || []).map((b) => (typeof b === "string" ? b : JSON.stringify(b))));
+        else if (j.kind === "fetch-photos") result = await fetchPhotosJob(j.args || {});
         else throw new Error("Không biết việc " + j.kind);
       }
       catch (e) { status = "error"; result = { error: String(e.message || e) }; }

@@ -313,6 +313,19 @@ function cleanStationLabel(p) {
   return `${name}${p?.walk_min ? ` 徒歩${p.walk_min}分` : ""}`;
 }
 
+export function cleanTitle(p) {
+  const raw = String(p?.title || "").trim();
+  if (!raw) return raw;
+  if (!/(?:バス|徒歩|停歩|車)\d*分駅|\b\d+\s*分駅/.test(raw)) return raw;
+  const rep = cleanStationLabel(p) || cleanStationName(p) || "";
+  return raw
+    .replace(/(?:バス|徒歩|停歩|車)\s*\d+\s*分駅(?:\s*(?:徒歩|歩)\s*\d+\s*分)?/g, rep)
+    .replace(/(?:^|\s)\d+\s*分駅(?:\s*(?:徒歩|歩)\s*\d+\s*分)?/g, rep ? ` ${rep}` : "")
+    .replace(/\s*·\s*·\s*/g, " · ")
+    .replace(/^\s*·\s*|\s*·\s*$/g, "")
+    .trim();
+}
+
 function normAddressBase(addr) {
   let s = String(addr || "").normalize("NFKC").trim();
   if (!s) return "";
@@ -324,9 +337,9 @@ function normAddressBase(addr) {
 function extractRoomNum(p) {
   let t = String(p?.title || "").normalize("NFKC").trim().replace(/\s*[（(][^）)]*[）)]\s*$/g, "");
   const m = t.match(/(?:^|[\s\-_・])([A-Za-z]{0,2}\d{1,4})(?:号室?)?$/);
-  if (m) return m[1].toUpperCase();
+  if (m) return m[1].toUpperCase().replace(/^([A-Za-z]*)0+(\d)/, "$1$2");
   const lu = String(p?.source_url || "").match(/leopalace21\.com\/properties\/chintai\/[^/]+\/([A-Za-z0-9]+)\/?$/);
-  if (lu) return lu[1].toUpperCase();
+  if (lu) return lu[1].toUpperCase().replace(/^([A-Za-z]*)0+(\d)/, "$1$2");
   return "";
 }
 
@@ -707,7 +720,7 @@ async function liveCheckPublicListing(p) {
 const propSummary = (p) => {
   const meta = extractPropMeta(p);
   return {
-    id: p.id, title: p.title, kind: p.kind, available: p.available, station: p.station, station_roma: p.station_roma,
+    id: p.id, title: cleanTitle(p), kind: p.kind, available: p.available, station: cleanStationName(p) || p.station, station_roma: p.station_roma,
     walk_min: p.walk_min, layout: p.layout, size_m2: p.size_m2, built_year: p.built_year, floor: p.floor,
     rent: p.rent, kanri: p.kanri, monthly_extra: p.monthly_extra, price: p.price,
     zero_initial: p.zero_initial, landlord_zero_plan: p.landlord_zero_plan, broker_fee_rate: p.broker_fee_rate,
@@ -1089,6 +1102,10 @@ export const TOOLS = [
         if (cp !== op) return cp > op;
         const cf = isStale(cand.p) ? 0 : 1, of = isStale(cur.p) ? 0 : 1;
         if (cf !== of) return cf > of;
+        // Ưu tiên ITANDI hơn ATBB khi 2 cổng trùng nhau
+        const cit = /itandibb\.com/i.test(cand.p.source_url || "") ? 1 : 0;
+        const oit = /itandibb\.com/i.test(cur.p.source_url || "") ? 1 : 0;
+        if (cit !== oit) return cit > oit;
         if ((+cand.p.ad_months || 0) !== (+cur.p.ad_months || 0)) return (+cand.p.ad_months || 0) > (+cur.p.ad_months || 0);
         return String(cand.p.confirmed_at || "") > String(cur.p.confirmed_at || "");
       };
@@ -1216,33 +1233,54 @@ export const TOOLS = [
           zeroInitial && { change: "Bỏ lọc bắt buộc 0 cọc 0 lễ", delta: countMatching({ zero_initial: false }) - baseCount },
         ].filter((x) => x && x.delta > 0).sort((a, b) => b.delta - a.delta);
 
-        // Chỉ gợi ý căn gần nhất (vượt ngân sách tối đa ~20% hoặc +1.5 man, diện tích >= 80% yêu cầu)
-        const maxNearBudget = Math.max(budget * 1.2, budget + 15000);
+        // Gợi ý căn gần nhất: ưu tiên ĐÚNG layout trước rồi mới tới số lỗi ít, giá, AD
+        const maxNearBudget = lay ? Math.max(budget * 1.35, budget + 30000) : Math.max(budget * 1.2, budget + 15000);
         const minNearSize = args.size_min ? Number(args.size_min) * 0.8 : 0;
+        const hasLayoutInPool = !!lay && inRadius.some(({ p }) => layoutMatches(p, lay));
         const nearMisses = inRadius
-          .filter(({ p }) => monthlyRent(p) <= maxNearBudget && (!minNearSize || (+p.size_m2 || 0) >= minNearSize))
-          .map(({ p, meta }) => ({ p, meta, fails: evaluatePropertyFilters(p, meta, filterOpts) }))
-          .filter((x) => x.fails.length > 0 && x.fails.length <= 2)
-          .sort((a, b) => a.fails.length - b.fails.length || (b.p.ad_months || 0) - (a.p.ad_months || 0))
+          .filter(({ p }) => {
+            const layoutOk = lay ? layoutMatches(p, lay) : false;
+            const cap = layoutOk ? maxNearBudget : Math.max(budget * 1.2, budget + 15000);
+            return monthlyRent(p) <= cap && (!minNearSize || (+p.size_m2 || 0) >= minNearSize);
+          })
+          .map(({ p, meta }) => ({ p, meta, fails: evaluatePropertyFilters(p, meta, filterOpts), layoutOk: lay ? layoutMatches(p, lay) : true }))
+          .filter((x) => x.fails.length > 0 && x.fails.length <= (x.layoutOk ? 3 : 2))
+          .sort((a, b) =>
+            (hasLayoutInPool ? (b.layoutOk - a.layoutOk) : 0)
+            || a.fails.length - b.fails.length
+            || (monthlyRent(a.p) - monthlyRent(b.p))
+            || (b.p.ad_months || 0) - (a.p.ad_months || 0)
+          )
           .slice(0, 4)
-          .map(({ p, meta, fails }) => slim({
-            id: p.id,
-            title: p.title,
-            layout: p.layout,
-            m2: p.size_m2,
-            station: cleanStationLabel(p),
-            nearest_station: p._commute?.nearest_station || p._matchedStation?.name || undefined,
-            commute_min: p._commute?.total_min,
-            travel: p._t1 && searchOrigin ? (p._t1.detail ? p._t1.detail.summary : `${p._t1.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t1.min} phút`) : undefined,
-            travel_2: p._t2 && origin2 ? (p._t2.detail ? p._t2.detail.summary : `${p._t2.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t2.min} phút`) : undefined,
-            total_commute_min: origin && origin2 ? p._totalMin : undefined,
-            monthly_man: +(monthlyRent(p) / 10000).toFixed(1),
-            initial_man: meta.ic?.total_man,
-            ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
-            stale: isStale(p) || undefined,
-            missed_by: fails.map((f) => FAIL_LABEL[f] || f),
-            deep_link: p.source_url || undefined,
-          }));
+          .map(({ p, meta, fails }) => {
+            const dual = !!(origin && origin2);
+            const t1Text = p._t1 && searchOrigin ? (p._t1.detail ? p._t1.detail.summary : `${p._t1.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t1.min} phút`) : undefined;
+            const t2Text = p._t2 && origin2 ? (p._t2.detail ? p._t2.detail.summary : `${p._t2.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t2.min} phút`) : undefined;
+            return slim({
+              id: p.id,
+              title: cleanTitle(p),
+              layout: p.layout,
+              m2: p.size_m2,
+              station: cleanStationLabel(p),
+              nearest_station: p._commute?.nearest_station || p._matchedStation?.name || undefined,
+              ...(dual ? {
+                commute_min_1: p._t1?.min,
+                travel_1: t1Text,
+                commute_min_2: p._t2?.min,
+                travel_2: t2Text,
+                total_commute_min: p._t1 && p._t2 ? p._t1.min + p._t2.min : p._totalMin,
+              } : {
+                commute_min: p._commute?.total_min,
+                travel: t1Text,
+              }),
+              monthly_man: +(monthlyRent(p) / 10000).toFixed(1),
+              initial_man: meta.ic?.total_man,
+              ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
+              stale: isStale(p) || undefined,
+              missed_by: fails.map((f) => FAIL_LABEL[f] || f),
+              deep_link: p.source_url || undefined,
+            });
+          });
 
         diagnostics = slim({
           pool_in_radius: inRadius.length,
@@ -1281,9 +1319,13 @@ export const TOOLS = [
         }
       }
 
-      const items = finalPassed.slice(0, limit).map(({ p, meta, otherRoomsInBuilding }) => slim({
+      const items = finalPassed.slice(0, limit).map(({ p, meta, otherRoomsInBuilding }) => {
+        const dual = !!(origin && origin2);
+        const t1Text = p._t1 && searchOrigin ? (p._t1.detail ? p._t1.detail.summary : `${p._t1.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t1.min} phút`) : undefined;
+        const t2Text = p._t2 && origin2 ? (p._t2.detail ? p._t2.detail.summary : `${p._t2.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t2.min} phút`) : undefined;
+        return slim({
         id: p.id,
-        title: p.title,
+        title: cleanTitle(p),
         kind: isLeoHome(p) ? "Leo/có đồ" : "nhà thường",
         layout: p.layout,
         m2: p.size_m2,
@@ -1327,16 +1369,18 @@ export const TOOLS = [
         app_link: `${APP_URL}/?go=prop&id=${p.id}`,
         ...(p._t1 && searchOrigin && p.lat != null ? {
           km: p._d1 != null ? +p._d1.toFixed(2) : undefined,
-          travel: origin ? (p._t1.detail ? `${p._t1.detail.summary}` : `${p._t1.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t1.min} phút`) : undefined,
+          ...(dual ? { commute_min_1: p._t1.min, travel_1: t1Text } : {}),
+          travel: origin ? t1Text : undefined,
           route: `https://www.google.com/maps/dir/?api=1&origin=${searchOrigin.lat},${searchOrigin.lon}&destination=${p.lat},${p.lon}&travelmode=transit`,
         } : {}),
         ...(p._t2 && origin2 ? {
           km_2: +p._d2.toFixed(2),
-          travel_2: p._t2.detail ? `${p._t2.detail.summary}` : `${p._t2.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t2.min} phút`,
-          total_commute_min: p._totalMin,
+          commute_min_2: p._t2.min,
+          travel_2: t2Text,
+          total_commute_min: p._t1 && p._t2 ? p._t1.min + p._t2.min : p._totalMin,
           route_2: `https://www.google.com/maps/dir/?api=1&origin=${origin2.lat},${origin2.lon}&destination=${p.lat},${p.lon}&travelmode=transit`,
         } : {}),
-      }));
+      }); });
 
       return slim({
         origin: origin?.label || (destCommute ? destCommute.label : undefined),
@@ -1409,7 +1453,8 @@ export const TOOLS = [
 
         results.push(slim({
           id: p.id,
-          title: p.title,
+          title: cleanTitle(p),
+          station: cleanStationLabel(p),
           available: !!p.available,
           moshikomi_suspected: meta.moshikomi,
           moshikomi_reason: meta.moshikomi_reason,
@@ -1439,6 +1484,64 @@ export const TOOLS = [
     },
   },
   {
+    name: "fetch_photos",
+    title: "Lấy ảnh cho top 1–10 căn đã chốt",
+    description: "Tự lấy ảnh trang công khai (Leopalace…) ngay lập tức và/hoặc đẩy job 'fetch-photos' xuống tiện ích Chrome/Cốc Cốc để lấy ảnh thật từ ATBB/ITANDI cho tối đa 10 căn đã chọn.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        property_id: { type: "string", description: "UUID 1 căn" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Danh sách tối đa 10 UUID căn đã chốt" },
+      },
+    },
+    handler: async (key, { property_id, property_ids } = {}) => {
+      const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean))].slice(0, 10);
+      if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
+      const props = await sel(key, "properties", {
+        select: "id,title,station,walk_min,source_url,source_title,photos,plan_photo",
+        filters: [{ col: "id", op: "in", value: ids }],
+        limit: 10,
+      });
+      const alreadyHave = [];
+      const fetchedPublic = [];
+      const needExt = [];
+      await Promise.all(props.map(async (p) => {
+        if ((p.photos || []).length) {
+          alreadyHave.push(slim({ id: p.id, title: cleanTitle(p), photos_count: p.photos.length, photo_urls: p.photos.slice(0, 8).map(photoUrl) }));
+          return;
+        }
+        const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
+        if (live.checked && !live.gone && live.photos?.length) {
+          await upd(key, "properties", p.id, { photos: live.photos }).catch(() => {});
+          fetchedPublic.push(slim({ id: p.id, title: cleanTitle(p), photos_count: live.photos.length, photo_urls: live.photos.map(photoUrl) }));
+          return;
+        }
+        needExt.push(p);
+      }));
+      let job = null;
+      if (needExt.length) {
+        const rows = await ins(key, "ext_jobs", {
+          kind: "fetch-photos",
+          status: "queued",
+          args: { property_ids: needExt.map((p) => p.id) },
+        }).catch(() => []);
+        job = rows[0] || null;
+      }
+      return slim({
+        requested: ids.length,
+        already_have: alreadyHave,
+        fetched_public: fetchedPublic,
+        queued_for_extension: needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url })),
+        job_id: job?.id,
+        status: needExt.length ? (job ? "queued" : "queue_failed") : "done",
+        message: needExt.length
+          ? `Đã xếp hàng lấy ảnh cho ${needExt.length} căn B2B (ITANDI/ATBB). Khi tiện ích trên Cốc Cốc/Chrome đang mở tab ITANDI/ATBB chạy lượt quét kế tiếp (≤1 phút), gọi lại get_property hoặc fetch_photos để nhận photo_urls.`
+          : "Đã có đủ ảnh cho tất cả các căn.",
+      });
+    },
+  },
+  {
     name: "get_property",
     title: "Chi tiết một căn nhà",
     description: "Lấy toàn bộ chi tiết, link ảnh, mã căn, link nguồn sâu và bảng chi phí đầu vào tách từng khoản của 1 căn theo id.",
@@ -1456,6 +1559,8 @@ export const TOOLS = [
       const meta = extractPropMeta(p);
       const out = {
         ...p,
+        title: cleanTitle(p),
+        station: cleanStationName(p) || p.station,
         photo_urls: (p.photos || []).map(photoUrl),
         photos_count: (p.photos || []).length,
         plan_url: p.plan_photo ? photoUrl(p.plan_photo) : null,

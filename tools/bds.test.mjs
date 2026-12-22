@@ -474,29 +474,101 @@ test("find_homes precision: tách rõ 1ldk vs 1dk, gộp trùng tên toà khác 
     assert.equal(futakoLdk.homes[0].room_code, "ATBB-777888"); // enrich từ top-N source_text
     assert.equal(futakoLdk.homes.some((h) => h.layout === "1DK"), false);
 
-    // 2. Chuo Koenji–Tachikawa: làm sạch ga lỗi "バス10分駅" thành ga thật từ toạ độ + ghi chú bus
+    // 2. Chuo Koenji–Tachikawa: làm sạch ga lỗi "バス10分駅 徒歩2分" ở CẢ station lẫn title
     const chuoClean = await runTool(FAKE_KEY, "find_homes", {
       line: "Chuo", station_from: "Koenji", station_to: "Tachikawa", budget_man: 7,
     });
     assert.equal(chuoClean.count, 1);
     assert.equal(chuoClean.homes[0].station.includes("バス10分駅"), false);
+    assert.equal(chuoClean.homes[0].title.includes("バス10分駅"), false);
     assert.match(chuoClean.homes[0].station, /高円寺駅.*bus 10分/);
 
-    // 3. Haneda + Takadanobaba max 25p (0 căn đạt) -> near_misses phải có số phút thực tế travel, travel_2, total_commute_min
+    // 3. Haneda + Takadanobaba max 25p (0 căn đạt) -> near_misses phải rõ commute_min_1, commute_min_2, total_commute_min
     const htMiss = await runTool(FAKE_KEY, "find_homes", {
       place: "Haneda", place2: "Takadanobaba", max_minutes: 25, budget_man: 7,
     });
     assert.equal(htMiss.count, 0);
     assert.ok(htMiss.diagnostics?.near_misses?.length > 0);
     const nm = htMiss.diagnostics.near_misses[0];
-    assert.ok(nm.travel);
+    assert.ok(nm.travel_1);
     assert.ok(nm.travel_2);
-    assert.ok(nm.total_commute_min > 0);
+    assert.ok(nm.commute_min_1 > 0);
+    assert.ok(nm.commute_min_2 > 0);
+    assert.equal(nm.total_commute_min, nm.commute_min_1 + nm.commute_min_2);
   }, async (_url, init) => {
     const body = JSON.parse(init.body);
-    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows: rooms }), { status: 200 });
+    if (body.op === "find_homes") {
+      // Sửa title của căn #4 cho giống đúng chuỗi thực tế "バス10分駅 徒歩2分"
+      const list = rooms.map((r) => (r.id.endsWith("0004") ? { ...r, title: "1LDK · バス10分駅 徒歩2分 · Koenji Bus Heights 101" } : r));
+      return new Response(JSON.stringify({ ok: true, rows: list }), { status: 200 });
+    }
     if (body.op === "select" && body.table === "properties" && body.select === "id,source_text") {
       return new Response(JSON.stringify({ ok: true, rows: [{ id: "40000000-0000-0000-0000-000000000003", source_text: "物件番号 777888\n温水洗浄便座 バス・トイレ別" }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
+
+test("find_homes priority & fetch_photos: ưu tiên ITANDI hơn ATBB, near_misses ưu tiên đúng layout 1LDK, fetch_photos đẩy job ext_jobs", async () => {
+  const dupAndNear = [
+    // Căn trùng ATBB vs ITANDI (cả hai đều 0 ảnh, chưa stale; ATBB đứng trước nhưng PHẢI bị loại để giữ ITANDI)
+    {
+      id: "50000000-0000-0000-0000-000000000001", title: "1LDK · 二子玉川駅 · ウイング古屋Ⅱ 301", kind: "rent", available: true,
+      station: "二子玉川", walk_min: 8, layout: "1LDK", size_m2: 40.5, rent: 75000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY, photos: [],
+      source_url: "https://atbb-r.athome.jp/bukken/111/222/readonly",
+      address: "神奈川県川崎市高津区久地2丁目10番5号", lat: 35.605, lon: 139.618, created_at: NOW_ISO, _score: 9,
+    },
+    {
+      id: "50000000-0000-0000-0000-000000000002", title: "1LDK · 溝の口駅 · ウイング古屋パートII 0301", kind: "rent", available: true,
+      station: "溝の口", walk_min: 9, layout: "1LDK", size_m2: 40.5, rent: 75000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY, photos: [],
+      source_url: "https://itandibb.com/rent_rooms/98765432",
+      address: "神奈川県川崎市高津区久地2-10-5", lat: 35.605, lon: 139.618, created_at: NOW_ISO, _score: 5,
+    },
+    // Căn 1K rẻ hơn cho case near_misses 1LDK (KHÔNG được chen lên trước căn 1LDK 7.8 man!)
+    {
+      id: "50000000-0000-0000-0000-000000000003", title: "1K · 二子玉川駅 · Cheap 1K 101", kind: "rent", available: true,
+      station: "二子玉川", walk_min: 5, layout: "1K", size_m2: 20, rent: 55000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY, photos: [],
+      address: "東京都世田谷区玉川1-1-1", lat: 35.6117, lon: 139.6267, created_at: NOW_ISO, _score: 8,
+    },
+  ];
+
+  let queuedExtJob = null;
+  await withMockFetch(async () => {
+    // 1. Trùng ATBB vs ITANDI -> trả về bản ITANDI (source_url itandibb.com)
+    const dedup = await runTool(FAKE_KEY, "find_homes", {
+      commute_to: "Futako-Tamagawa", max_minutes: 30, layout: "1ldk", budget_man: 9,
+    });
+    assert.equal(dedup.count, 1);
+    assert.match(dedup.homes[0].deep_link, /itandibb\.com\/rent_rooms\/98765432/);
+
+    // 2. Futako 1LDK dưới 7 man (0 căn đạt) -> near_misses PHẢI ưu tiên căn 1LDK (7.8 man) lên đầu, KHÔNG để 1K chen lên
+    const nearLdk = await runTool(FAKE_KEY, "find_homes", {
+      commute_to: "Futako-Tamagawa", max_minutes: 30, layout: "1ldk", budget_man: 7,
+    });
+    assert.equal(nearLdk.count, 0);
+    assert.equal(nearLdk.diagnostics.near_misses[0].layout, "1LDK");
+
+    // 3. fetch_photos: đẩy ext_jobs kind='fetch-photos' cho căn ITANDI chưa có ảnh
+    const fp = await runTool(FAKE_KEY, "fetch_photos", {
+      property_ids: ["50000000-0000-0000-0000-000000000002"],
+    });
+    assert.equal(fp.status, "queued");
+    assert.equal(fp.queued_for_extension.length, 1);
+    assert.equal(queuedExtJob.kind, "fetch-photos");
+    assert.deepEqual(queuedExtJob.args.property_ids, ["50000000-0000-0000-0000-000000000002"]);
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows: dupAndNear }), { status: 200 });
+    if (body.op === "select" && body.table === "properties") {
+      if (body.select === "id,source_text") return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+      return new Response(JSON.stringify({ ok: true, rows: [dupAndNear[1]] }), { status: 200 });
+    }
+    if (body.op === "insert" && body.table === "ext_jobs") {
+      queuedExtJob = body.values;
+      return new Response(JSON.stringify({ ok: true, rows: [{ id: "job-1", ...body.values }] }), { status: 200 });
     }
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });

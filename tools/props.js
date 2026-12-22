@@ -1803,6 +1803,22 @@ export function initProps() {
   $("#to-cost").addEventListener("click", () => { const p = curProp(); if (!p) return; $("#prop-dlg").close(); state.addToCost?.(p); });
   $("#copy-quote-en").addEventListener("click", async () => { const p = curProp(); if (p) toast((await copyText(fullQuoteText(p, "en"))) ? "Đã copy báo giá đầy đủ (EN, gồm tháng đầu)." : "Không copy được."); });
   $("#copy-quote-vi").addEventListener("click", async () => { const p = curProp(); if (p) toast((await copyText(fullQuoteText(p, "vi"))) ? "Đã copy báo giá đầy đủ (VI, gồm tháng đầu)." : "Không copy được."); });
+  $("#copy-tanuki").addEventListener("click", async () => {
+    const p = curProp(); if (!p) return;
+    const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+    const envFee = isLeo && !(+p.monthly_extra) ? 550 : (+p.monthly_extra || 0);
+    const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
+    const spec = {
+      schema: "jhs.tanuki.video_spec.v1", id: `tanuki-${String(p.id).slice(0, 8)}`,
+      brand_bible: "marketing/tanuki/brand-bible.json",
+      property: { id: p.id, building_short: String(p.title || "").split(" · ").pop(), station: p.station || "", walk_min: +p.walk_min || 0, layout: p.layout || "", size_m2: +p.size_m2 || 0, built_year: +p.built_year || "", monthly_total: monthly, badge: +p.rei === 0 && +p.shiki === 0 ? "敷礼0円" : +p.rei === 0 ? "礼金0円" : p.furnished ? "家具家電付" : "注目物件" },
+      voice: { backend: "auto", edge_tts_voice: "ja-JP-KeitaNeural", edge_tts_rate: "+12%", edge_tts_pitch: "+4Hz" },
+      ai_clips_manifest: "marketing/tanuki/ai-video-clips.json",
+      rig_pack: "marketing/tanuki/rig-pack.json",
+      note: p.ad_allowed ? "Đủ 広告転載可" : "⚠ Chưa có 広告転載可 — kiểm tra trước khi đăng công khai",
+    };
+    toast((await copyText(JSON.stringify(spec, null, 2))) ? "Đã copy JSON Video Tanuki (dùng với MCP tanuki_video_spec / tanuki_video.py / mọi AI video)." : "Không copy được.");
+  });
   $("#prop-still").addEventListener("click", async () => {
     const p = state.properties.find((x) => x.id === editing?.id); if (!p) return;
     if (await quickStatus(p, { confirmed_at: today() }, "Đã xác nhận hôm nay: căn vẫn còn trống.")) { $("#prop-form").elements.confirmed_at.value = today(); renderStaleBar(p); }
