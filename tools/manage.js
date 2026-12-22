@@ -5,7 +5,7 @@ import { sb, $, $$, esc, fmtDate, state, toast, confirmDialog } from "./core.js"
 import { loadProps, thumbsFor } from "./props.js";
 
 const MB = (b) => (b / 1048576).toFixed(b < 10 * 1048576 ? 1 : 0) + " MB";
-const LIMIT = { db: 500 * 1048576, photos: 1024 * 1048576 };
+const LIMIT = { db: 500 * 1048576, dbWarn: 400 * 1048576, photos: 1024 * 1048576 };
 let orphans = [], oldLogs = 0;
 
 async function loadRules() {
@@ -44,7 +44,12 @@ async function loadUsage() {
     const dayAgo = Date.now() - 864e5;
     orphans = (files || []).filter((f) => !used.has(f.name) && new Date(f.created_at).getTime() < dayAgo);
     oldLogs = count || 0;
-    $("#usage").innerHTML = bar("Database (khách, căn, nhóm, nhật ký)", u.db_bytes, LIMIT.db) + bar(`Kho ảnh (${u.photo_files} ảnh)`, u.photo_bytes, LIMIT.photos);
+    const dbMb = (u.db_bytes / 1048576).toFixed(1);
+    const tmp24Count = (files || []).filter((f) => /-tmp24\.[a-z0-9]+$/i.test(f.name)).length;
+    const guardNote = u.db_bytes >= LIMIT.dbWarn
+      ? `<p class="err" style="margin:6px 0 0">⚠ Database đang ${dbMb} MB (chạm trần an toàn 400 MB / 500 MB Free). Bấm "🧹 Dọn gọn (&lt; 400 MB)" ngay!</p>`
+      : `<p class="muted" style="margin:6px 0 0">Trần an toàn tự giữ: &lt; 400 MB / 500 MB Free · Ảnh tạm 24h đang lưu: ${tmp24Count} file (tự xoá vĩnh viễn sau 24 giờ).</p>`;
+    $("#usage").innerHTML = bar("Database (khách, căn, nhóm, nhật ký)", u.db_bytes, LIMIT.db) + bar(`Kho ảnh (${u.photo_files} ảnh)`, u.photo_bytes, LIMIT.photos) + guardNote;
     const ob = orphans.reduce((a, f) => a + f.bytes, 0);
     $("#orphan-info").textContent = orphans.length ? `${orphans.length} ảnh thừa (không thuộc căn nào), ${MB(ob)}` : "Không có ảnh thừa.";
     $("#orphan-del").hidden = !orphans.length;
@@ -101,11 +106,38 @@ export function initManage() {
   box.addEventListener("toggle", () => { if (box.open) loadRules(); });
   $("#rule-form").addEventListener("submit", saveRules);
   $("#usage-load").addEventListener("click", loadUsage);
+  $("#budget-clean")?.addEventListener("click", runBudgetClean);
   $("#thumbs-make").addEventListener("click", makeThumbs);
   $("#orphan-del").addEventListener("click", delOrphans);
   $("#oldlog-del").addEventListener("click", delOldLogs);
   $("#rented-all").addEventListener("click", () => $$("#rented-list input").forEach((x) => { x.checked = +x.dataset.days > 30; }));
   $("#rented-del").addEventListener("click", delRented);
+}
+
+// Dọn dữ liệu tạm 24h & ép Database xuống dưới ngưỡng an toàn 400 MB
+async function runBudgetClean() {
+  const btn = $("#budget-clean");
+  if (!(await confirmDialog("Chạy dọn dữ liệu tạm > 24h (ext_jobs, căn ẩn, source_text căn quét chưa xác nhận) và giữ Database dưới 400 MB?\nCăn đã đăng web, đã xác nhận tay, có trong trang đề xuất/deals đều được giữ nguyên.", "Dọn ngay"))) return;
+  btn.disabled = true;
+  try {
+    const { data, error } = await sb.rpc("enforce_db_budget", { p_max_mb: 380, p_target_mb: 340 });
+    if (error) {
+      if (/does not exist|Could not find the function/i.test(error.message || "")) {
+        toast("Chưa chạy SQL master migration (20261222_master_upgrade.sql) trên Supabase SQL Editor.");
+      } else {
+        toast("Lỗi dọn DB: " + error.message);
+      }
+      return;
+    }
+    const r = data || {};
+    toast(`Đã dọn: DB ${r.db_mb_before ?? "?"} → ${r.db_mb_after ?? "?"} MB (xoá ${r.deleted_hidden_24h || 0} căn ẩn 24h, dọn text ${r.stripped_source_text_24h || 0} căn, xoá cũ ${r.deleted_unseen_7d || 0}).`);
+    await loadProps();
+    await loadUsage();
+  } catch (e) {
+    toast("Lỗi dọn DB: " + (e.message || e));
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 // Căn do AI / MCP thêm có thể chưa có ảnh nhỏ → tạo bù cho tất cả (web tải nhanh hơn, tiết kiệm băng thông)

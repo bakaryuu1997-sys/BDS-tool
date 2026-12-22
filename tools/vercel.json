@@ -6,6 +6,12 @@
     },
     "api/chat.mjs": {
       "maxDuration": 60
+    },
+    "api/mcp.mjs": {
+      "maxDuration": 60
+    },
+    "api/gpt.mjs": {
+      "maxDuration": 60
     }
   },
   "rewrites": [

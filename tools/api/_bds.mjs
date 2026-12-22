@@ -1566,12 +1566,114 @@ export const TOOLS = [
         queued_ok: needExt.length ? Boolean(job) : undefined,
         queue_mode: queueMode,
         queue_error: queueError,
+        auto_delete_hours: 24,
         status,
         message: status === "done"
           ? "Đã có đủ ảnh cho tất cả các căn."
           : status === "queued"
-            ? `Đã xếp hàng lấy ảnh thành công (job ${job.id}) cho ${needExt.length} căn B2B (ITANDI/ATBB). Tiện ích trên Cốc Cốc/Chrome sẽ tự chạy trong ≤1 phút khi đang mở tab ITANDI/ATBB; sau đó gọi lại get_property hoặc fetch_photos để nhận photo_urls.`
+            ? `Đã xếp hàng lấy ảnh thành công (job ${job.id}) cho ${needExt.length} căn B2B (ITANDI/ATBB). Tiện ích trên Cốc Cốc/Chrome sẽ tự chạy trong ≤1 phút khi đang mở tab ITANDI/ATBB (ảnh tạm tự xoá vĩnh viễn sau 24 giờ để giữ Supabase < 400 MB); sau đó gọi lại get_property hoặc fetch_photos để nhận photo_urls.`
             : `KHÔNG xếp hàng lấy ảnh được cho ${needExt.length} căn B2B. Lý do: ${queueError}`,
+      });
+    },
+  },
+  {
+    name: "refresh_shortlist",
+    title: "Xác nhận lại 募集中/申込 + lấy ảnh tạm 24h cho top 1–10 căn",
+    description: "1 lệnh làm cả 2 việc cho tối đa 10 căn đã chốt: (1) kiểm tra còn 募集中 hay đã 申込/gỡ tin (tự ẩn căn hết, cập nhật confirmed_at cho căn còn) và (2) tải ảnh phòng tạm (tự xoá vĩnh viễn sau 24 giờ để giữ dung lượng Supabase < 400 MB).",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        property_id: { type: "string", description: "UUID 1 căn" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Danh sách tối đa 10 UUID căn đã chốt" },
+      },
+    },
+    handler: async (key, { property_id, property_ids } = {}) => {
+      const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean))].slice(0, 10);
+      if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
+      const props = await sel(key, "properties", {
+        select: "id,title,station,walk_min,source_url,source_title,photos,plan_photo,available,confirmed_at",
+        filters: [{ col: "id", op: "in", value: ids }],
+        limit: 10,
+      });
+      const nowIso = new Date().toISOString();
+      const checkedPublic = [];
+      const needExt = [];
+      await Promise.all(props.map(async (p) => {
+        const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
+        if (live.checked) {
+          const patch = {
+            checked_at: nowIso,
+            check_note: live.gone ? `Tự kiểm tra ${today()}: ${live.note}` : live.note,
+            ...(live.gone ? { available: false, web_published: false } : {}),
+            ...(!live.gone && live.owner_site ? { confirmed_at: today() } : {}),
+            ...(!live.gone && live.photos?.length && !(p.photos || []).length ? { photos: live.photos } : {}),
+          };
+          await upd(key, "properties", p.id, patch).catch(() => {});
+          checkedPublic.push(slim({
+            id: p.id,
+            title: cleanTitle(p),
+            available: !live.gone,
+            note: live.note,
+            photos_count: (patch.photos || p.photos || []).length,
+            photo_urls: (patch.photos || p.photos || []).slice(0, 8).map(photoUrl),
+          }));
+          return;
+        }
+        needExt.push(p);
+      }));
+      let job = null;
+      let queueMode = undefined;
+      let queueError = undefined;
+      if (needExt.length) {
+        const propIds = needExt.map((p) => p.id);
+        try {
+          const rows = await ins(key, "ext_jobs", {
+            kind: "refresh-shortlist",
+            status: "queued",
+            args: { property_ids: propIds },
+          });
+          job = rows[0] || null;
+          if (job) queueMode = "refresh-shortlist";
+        } catch (e) {
+          const msg = e?.message || String(e);
+          if (/ext_jobs_kind_check|check constraint/i.test(msg)) {
+            try {
+              const rows = await ins(key, "ext_jobs", {
+                kind: "leo-near",
+                status: "queued",
+                args: { task: "refresh-shortlist", property_ids: propIds },
+              });
+              job = rows[0] || null;
+              if (job) queueMode = "compat-queue";
+              else queueError = "Không nhận được job_id sau khi chèn ext_jobs (compat-queue).";
+            } catch (e2) {
+              queueError = e2?.message || String(e2);
+            }
+          } else {
+            queueError = msg;
+          }
+        }
+        if (!job && !queueError) queueError = "Insert ext_jobs không trả về bản ghi.";
+      }
+      const status = !needExt.length ? "done" : (job ? "queued" : "queue_failed");
+      const needExtBrief = needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url }));
+      return slim({
+        requested: ids.length,
+        checked_public: checkedPublic,
+        queued_for_extension: status === "queued" ? needExtBrief : undefined,
+        failed_to_queue: status === "queue_failed" ? needExtBrief : undefined,
+        job_id: job?.id,
+        queued_ok: needExt.length ? Boolean(job) : undefined,
+        queue_mode: queueMode,
+        queue_error: queueError,
+        auto_delete_hours: 24,
+        status,
+        message: status === "done"
+          ? `Đã kiểm tra trực tiếp xong ${checkedPublic.length} căn công khai.`
+          : status === "queued"
+            ? `Đã xếp hàng kiểm tra 募集中/申込 + lấy ảnh tạm 24h (job ${job.id}) cho ${needExt.length} căn B2B. Tiện ích trên Cốc Cốc/Chrome chạy trong ≤1 phút; sau đó gọi lại verify_property hoặc get_property.`
+            : `KHÔNG xếp hàng refresh_shortlist được cho ${needExt.length} căn B2B. Lý do: ${queueError}`,
       });
     },
   },

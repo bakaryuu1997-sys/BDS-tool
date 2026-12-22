@@ -88,6 +88,35 @@ Deno.serve(async (req) => {
   }
   const b = await req.json().catch(() => ({})) as { id?: string };
 
+  // 22/12: Tự xoá vĩnh viễn ảnh tạm (-tmp24.) quá 24 giờ trên các căn không đăng web để giữ kho gọn < 400MB
+  let purgedTempPhotos = 0;
+  if (!b.id) {
+    try {
+      let pq: any = sb.from("properties").select("id,photos,plan_photo,web_published").eq("web_published", false).not("photos", "is", null).limit(500);
+      if (userId) pq = pq.eq("user_id", userId);
+      const { data: pRows } = await pq;
+      const cutoff = Date.now() - 24 * 3600_000;
+      const toRemove: string[] = [];
+      for (const pr of (pRows || []) as { id: string; photos?: string[]; plan_photo?: string | null }[]) {
+        const cur = Array.isArray(pr.photos) ? pr.photos : [];
+        if (!cur.length) continue;
+        const expired = cur.filter((x) => {
+          const m = String(x).match(/\/(\d{13})-tmp24\.[a-z0-9]+$/i);
+          return m && Number(m[1]) <= cutoff;
+        });
+        if (!expired.length) continue;
+        toRemove.push(...expired);
+        const kept = cur.filter((x) => !expired.includes(x));
+        const plan = pr.plan_photo && expired.includes(pr.plan_photo) ? null : pr.plan_photo;
+        await sb.from("properties").update({ photos: kept, ...(plan === null && pr.plan_photo ? { plan_photo: null } : {}) }).eq("id", pr.id);
+      }
+      for (let i = 0; i < toRemove.length; i += 100) {
+        await sb.storage.from("photos").remove(toRemove.slice(i, i + 100));
+      }
+      purgedTempPhotos = toRemove.length;
+    } catch { /* không để lỗi dọn ảnh tạm chặn kiểm tra căn */ }
+  }
+
   // 4 trang mở song song (nhẹ nhàng với trang nguồn), tối đa 150 căn, dừng nhận việc mới sau 100 giây (giới hạn thời gian của Edge Function).
   // Trước đây 40 căn/lượt chạy tuần tự → 92 căn phải mất 1,5 ngày mới quét hết một vòng.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -109,7 +138,7 @@ Deno.serve(async (req) => {
     }
   };
   await Promise.all(Array.from({ length: 4 }, worker));
-  return json({ ok: true, checked: results.length, rented: results.filter((x) => x.gone).length, left: queue.length, results }, 200, o);
+  return json({ ok: true, checked: results.length, rented: results.filter((x) => x.gone).length, left: queue.length, purged_temp_photos: purgedTempPhotos, results }, 200, o);
 
   async function handle(p: Row) {
     const now = new Date().toISOString();

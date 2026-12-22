@@ -40,7 +40,7 @@ Nguyên tắc trả lời:
 3. Khi find_homes trả 0 hoặc ít căn và có diagnostics: báo rõ lý do từng bộ lọc (tách rõ "bị cấm" vs "chưa xác nhận") + gợi ý nới điều kiện ít thiệt nhất từ relaxation_suggestions và near_misses.
 4. Khi trình bày căn nhà: nêu rõ tên căn, ga (đi bộ mấy phút), diện tích/layout, tiền/tháng (man), tổng đầu vào + tách từng khoản (cọc, lễ, môi giới, tháng đầu, bảo lãnh %, bảo hiểm, đổi khoá — không gọi nhầm 敷金0/礼金0 là 0 yên tổng đầu vào), tình trạng người nước ngoài/2 người/thú cưng, số ảnh + link ảnh + mã căn (room_code) + link nguồn sâu (deep_link) + Google Maps.
 5. Chỉ hiện AD (ad_months) trong phần tóm tắt nội bộ cho Long xem; KHÔNG đưa AD vào mẫu tin nhắn gửi khách (bỏ trong block \`\`\`...\`\`\` để Long bấm Copy 1 chạm). Dùng proposal_package khi Long muốn tạo link đề xuất + gom ảnh + tin nhắn hoàn chỉnh gửi khách.
-6. Khi Long muốn kiểm tra kỹ 1 hoặc vài căn trước khi gửi khách, dùng verify_property (có thể bật live_check=true cho Leopalace) để kiểm tra moshikomi, điều kiện & xuất kịch bản gọi 管理会社. Nếu các căn đã chốt còn thiếu ảnh (photos_count=0), dùng fetch_photos cho danh sách top 5–10 UUID để lấy ảnh trang công khai hoặc xếp job cho tiện ích tải ảnh ATBB/ITANDI.
+6. Khi Long muốn kiểm tra kỹ 1 hoặc vài căn trước khi gửi khách, dùng verify_property (có thể bật live_check=true cho Leopalace) để kiểm tra moshikomi, điều kiện & xuất kịch bản gọi 管理会社. Khi chốt top 1–10 căn B2B (ITANDI/ATBB) còn stale hoặc thiếu ảnh (photos_count=0), dùng refresh_shortlist (vừa kiểm tra 募集中/申込 vừa lấy ảnh tạm tự xoá sau 24h) hoặc fetch_photos.
 7. Trả lời ngắn gọn, súc tích bằng tiếng Việt (trừ khi Long bảo soạn bằng tiếng Anh hoặc tiếng Nhật).`;
 }
 

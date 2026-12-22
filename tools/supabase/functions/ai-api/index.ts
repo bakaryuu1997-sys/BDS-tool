@@ -73,7 +73,8 @@ Deno.serve(async (req) => {
       const bytes = Uint8Array.from(atob(String(b.base64 || "")), (c) => c.charCodeAt(0));
       if (!bytes.length || bytes.length > MAX_UPLOAD) return fail("Ảnh rỗng hoặc lớn hơn 8MB");
       const ext = ct.split("/")[1].replace("svg+xml", "svg").replace("jpeg", "jpg");
-      const path = `${uid}/${pid}/${Date.now()}-ai.${ext}`;
+      const tag = b.temp === true ? "tmp24" : "ai";
+      const path = `${uid}/${pid}/${Date.now()}-${tag}.${ext}`;
       const { error } = await sb.storage.from("photos").upload(path, bytes, { contentType: ct, upsert: false });
       if (error) return fail(error.message, 500);
       return json({ ok: true, path, url: `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/photos/${path}` });
@@ -92,7 +93,7 @@ Deno.serve(async (req) => {
       const num = (v: unknown) => (v === null || v === undefined || v === "" || !isFinite(Number(v)) ? null : Number(v));
       const { data, error } = await sb.rpc("find_homes_near", {
         p_lat: num(a.lat), p_lon: num(a.lon), p_km: num(a.km) ?? 3, p_budget: Math.round(num(a.budget) ?? 250000),
-        p_ad_min: num(a.ad_min) ?? 0.5, p_layout: ["1k", "1dk", "2"].includes(String(a.layout)) ? String(a.layout) : null,
+        p_ad_min: num(a.ad_min) ?? 0.5, p_layout: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1dk_1ldk", "2", "2k", "2dk", "2ldk", "3dk", "3ldk"].includes(String(a.layout)) ? String(a.layout) : null,
         p_size_min: num(a.size_min), p_kind: ["any", "rent", "leo"].includes(String(a.kind)) ? String(a.kind) : "any",
         p_zero: a.zero === true, p_walk_max: num(a.walk_max), p_campaign: ["double", "free1", "free2", "rei0"].includes(String(a.campaign)) ? String(a.campaign) : null,
         p_limit: Math.min(200, Math.max(1, Math.round(num(a.limit) ?? 20))), p_user: uid,

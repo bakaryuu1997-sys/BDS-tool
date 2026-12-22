@@ -640,4 +640,30 @@ test("fetch_photos: tự fallback compat-queue khi vướng ext_jobs_kind_check,
     assert.match(String(url), /\/functions\/v1\/ai-api/, "Otorii/Kojiya/Kamata phải giải offline không gọi mạng ngoài");
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
+
+  // Case D: refresh_shortlist xếp job kiểm tra 募集中/申込 + lấy ảnh tạm 24h (hỗ trợ compat-queue fallback)
+  let refreshPayloads = [];
+  await withMockFetch(async () => {
+    const res = await runTool(FAKE_KEY, "refresh_shortlist", { property_ids: [b2bProp.id] });
+    assert.equal(res.status, "queued");
+    assert.equal(res.queued_ok, true);
+    assert.equal(res.queue_mode, "compat-queue");
+    assert.equal(res.auto_delete_hours, 24);
+    assert.equal(refreshPayloads[0].kind, "refresh-shortlist");
+    assert.equal(refreshPayloads[1].kind, "leo-near");
+    assert.equal(refreshPayloads[1].args.task, "refresh-shortlist");
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "select" && body.table === "properties") {
+      return new Response(JSON.stringify({ ok: true, rows: [b2bProp] }), { status: 200 });
+    }
+    if (body.op === "insert" && body.table === "ext_jobs") {
+      refreshPayloads.push(body.values);
+      if (body.values.kind === "refresh-shortlist") {
+        return new Response(JSON.stringify({ ok: false, error: 'violates check constraint "ext_jobs_kind_check"' }), { status: 500 });
+      }
+      return new Response(JSON.stringify({ ok: true, rows: [{ id: "job-refresh-1", ...body.values }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
 });
