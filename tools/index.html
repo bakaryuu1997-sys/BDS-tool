@@ -520,6 +520,30 @@
         <button class="btn btn-ghost sm" type="button" id="prop-gone">Đã cho thuê</button>
       </div>
     </div>
+    <div class="call-intel-bar" id="prop-call-intel" hidden>
+      <div class="ci-head"><b>📞 Ghi nhanh kết quả gọi 管理会社</b> <span class="muted">Lưu vào căn + tự nạp Trí nhớ toà nhà (building_intel)</span></div>
+      <div class="ci-rows">
+        <span class="ci-g"><span class="ci-l">🌏 Người nước ngoài</span>
+          <button type="button" data-ci-fg="ok" aria-pressed="false">✓ 外国籍可</button>
+          <button type="button" data-ci-fg="negotiable" aria-pressed="false">? 相談 / Tùy visa</button>
+          <button type="button" data-ci-fg="ng" aria-pressed="false">🚫 不可</button>
+        </span>
+        <span class="ci-g"><span class="ci-l">🐾 Thú cưng</span>
+          <button type="button" data-ci-pet="1" aria-pressed="false">🐾 Pet OK</button>
+          <button type="button" data-ci-pet="0" aria-pressed="false">🚫 Cấm pet</button>
+        </span>
+        <span class="ci-g"><span class="ci-l">🛡 Bảo lãnh</span>
+          <button type="button" data-ci-gr="50" aria-pressed="false">50%</button>
+          <button type="button" data-ci-gr="80" aria-pressed="false">80%</button>
+          <button type="button" data-ci-gr="100" aria-pressed="false">100%</button>
+        </span>
+      </div>
+      <div class="ci-foot">
+        <input type="text" id="ci-mgmt" placeholder="Tên 管理会社 (tuỳ chọn)">
+        <input type="text" id="ci-note" placeholder="Ghi chú visa / bảo lãnh (VD: GTN 50%, nhận Kỹ sư & Tokutei)">
+        <button class="btn btn-primary sm" type="button" id="ci-save">💾 Lưu KQ gọi</button>
+      </div>
+    </div>
     <div class="web-bar" id="web-bar" hidden>
       <div class="web-bar-head"><b>Trên baryuu.com</b> <span class="badge" id="web-state"></span></div>
       <p class="web-src" id="web-src" hidden>🔗 Nguồn: <a id="web-src-link" target="_blank" rel="noopener noreferrer"></a></p>

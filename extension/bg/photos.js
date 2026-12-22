@@ -81,7 +81,7 @@ chrome.alarms.onAlarm.addListener((a) => { if (a.name === "purge-tmp24-photos") 
 async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
   const ids = (Array.isArray(args.property_ids) ? args.property_ids : [args.property_id]).filter(Boolean).slice(0, 10);
   if (!ids.length) return { ok: true, updated: 0 };
-  const r = await aiCall({ op: "select", table: "properties", select: "id,source_url,title,photos,plan_photo,available", filters: [{ col: "id", op: "in", value: ids }], limit: 10 });
+  const r = await aiCall({ op: "select", table: "properties", select: "id,source_url,title,photos,plan_photo,available,guarantor_rate,key_exchange_yen,fire_insurance_yen,pet_ok,foreigner_ok,foreigner_note", filters: [{ col: "id", op: "in", value: ids }], limit: 10 });
   const rows = checkStatus ? (r.rows || []) : (r.rows || []).filter((p) => !(p.photos || []).length);
   if (!rows.length) return { ok: true, updated: 0, note: "Các căn đã có ảnh" };
 
@@ -118,6 +118,25 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
         if (res.status === 404) { out[item.id] = { gone: true, statusLabel: "gỡ tin (404)" }; continue; }
         if (!res.ok) continue;
         const j = await res.json();
+        const parseYen = (txt) => {
+          const mMan = String(txt || "").match(/(\d+(?:\.\d+)?)\s*万\s*(?:(\d{1,4})\s*円)?/);
+          if (mMan) return Math.round(parseFloat(mMan[1]) * 10000 + (mMan[2] ? parseInt(mMan[2], 10) : 0));
+          const mYen = String(txt || "").match(/(\d{1,3}(?:,\d{3})+|\d{4,6})\s*円/);
+          return mYen ? parseInt(mYen[1].replace(/,/g, ""), 10) : null;
+        };
+        const rawTxt = JSON.stringify(j);
+        const meta = {};
+        const grHit = rawTxt.match(/(?:初回保証料|家賃保証|保証料|保証会社)[^"\n]{0,60}?(\d{2,3})\s*[%％]/);
+        if (grHit) { const v = +grHit[1]; if (v >= 20 && v <= 150) meta.guarantor_rate = v; }
+        const keyHit = rawTxt.match(/(?:鍵交換|カギ交換|カードキー)[^"\n]{0,35}?((?:\d+(?:\.\d+)?万)?\d[\d,]*円)/);
+        if (keyHit) { const v = parseYen(keyHit[1]); if (v && v >= 5000 && v <= 80000) meta.key_exchange_yen = v; }
+        const insHit = rawTxt.match(/(?:火災保険|住宅総合保険|家財保険|少額短期保険)[^"\n]{0,40}?((?:\d+(?:\.\d+)?万)?\d[\d,]*円)/);
+        if (insHit) { const v = parseYen(insHit[1]); if (v && v >= 5000 && v <= 60000) meta.fire_insurance_yen = v; }
+        if (/ペット\s*[:：]?\s*(?:可|相談)|小型犬可|猫可|ペット飼育可/.test(rawTxt)) meta.pet_ok = true;
+        else if (/ペット\s*[:：]?\s*不可|ペット飼育不可/.test(rawTxt)) meta.pet_ok = false;
+        if (/外国(?:籍|人)\s*[:：]?\s*可|外籍歓迎/.test(rawTxt)) { meta.foreigner_ok = true; meta.foreigner_note = "可"; }
+        else if (/外国(?:籍|人)\s*[:：]?\s*相談/.test(rawTxt)) { meta.foreigner_ok = true; meta.foreigner_note = "相談"; }
+
         let gone = false, statusLabel = "";
         if (wantStatus) {
           if (fetchMode === "itandi") {
@@ -134,7 +153,7 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
           }
         }
         if (gone || !item.needPhotos) {
-          out[item.id] = { gone, statusLabel, urls: [], blobs: [] };
+          out[item.id] = { gone, statusLabel, urls: [], blobs: [], meta };
           continue;
         }
         const found = [];
@@ -150,7 +169,7 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
           if (b) blobs.push({ ...b, isPlan });
           else if (!sameOriginPrivate) urls.push({ url: u, isPlan });
         }
-        out[item.id] = { gone, statusLabel, urls, blobs };
+        out[item.id] = { gone, statusLabel, urls, blobs, meta };
       } catch {}
     }
     return out;
@@ -170,6 +189,14 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
         patch.confirmed_at = today();
         patch.check_note = `${siteLabel} xác nhận ${media.statusLabel} ${ddmm()}`;
       }
+    }
+    const m = media.meta || {};
+    if (!media.gone) {
+      if (p.guarantor_rate == null && m.guarantor_rate != null) patch.guarantor_rate = m.guarantor_rate;
+      if (p.key_exchange_yen == null && m.key_exchange_yen != null) patch.key_exchange_yen = m.key_exchange_yen;
+      if (p.fire_insurance_yen == null && m.fire_insurance_yen != null) patch.fire_insurance_yen = m.fire_insurance_yen;
+      if (p.pet_ok == null && m.pet_ok != null) patch.pet_ok = m.pet_ok;
+      if (p.foreigner_ok == null && m.foreigner_ok != null) { patch.foreigner_ok = m.foreigner_ok; if (m.foreigner_note) patch.foreigner_note = m.foreigner_note; }
     }
     const uploadedPaths = [];
     const savedPaths = [...(media.urls || []).map((x) => x.url)];

@@ -274,7 +274,7 @@ async function refreshSavedStats() {
   try {
     const { data, error } = await sb.rpc("saved_search_stats");
     if (!error && Array.isArray(data)) {
-      savedStats = new Map(data.map((r) => [r.id, { total: Number(r.total_count) || 0, fresh: Number(r.new_count) || 0 }]));
+      savedStats = new Map(data.map((r) => [r.id, { total: Number(r.total_count) || 0, fresh: Number(r.new_count) || 0, drops: Number(r.drop_count) || 0 }]));
       renderSavedSearches();
     }
   } catch { /* fallback local count */ }
@@ -402,6 +402,7 @@ function renderSavedSearches() {
     const dbStat = savedStats.get(s.id);
     const totalN = (!loadAll && dbStat && !isActive) ? Math.max(dbStat.total, localAll.length) : localAll.length;
     const freshN = isActive ? 0 : ((!loadAll && dbStat) ? Math.max(dbStat.fresh, localFresh) : localFresh);
+    const dropN = dbStat?.drops || 0;
     const exclCnt = Array.isArray(s.crit?.excluded_ids) ? s.crit.excluded_ids.length : 0;
     const sentCnt = (Array.isArray(s.crit?.sent_ids) ? s.crit.sent_ids.length : 0) + (s.client_id && proposalSentByClient.has(s.client_id) ? proposalSentByClient.get(s.client_id).size : 0);
     const warns = savedSearchWarnings(s.crit, s.name);
@@ -409,7 +410,7 @@ function renderSavedSearches() {
     const warnTip = warns.length ? ` · ${warns.map((w) => w.tip).join(" ")}` : "";
     const cls = ["ss-chip", isActive ? "is-active" : "", freshN && !isActive ? "has-new" : "", warns.length ? "has-warn" : ""].filter(Boolean).join(" ");
     const openCls = ["ss-open", freshN ? "has-new" : "", isActive ? "is-active" : ""].filter(Boolean).join(" ");
-    return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${totalN} căn hợp toàn kho${freshN ? ` · +${freshN} căn mới` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""}${warnTip} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${esc(s.name)} <span class="muted">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${warnHtml}</button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button></span>`;
+    return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${totalN} căn hợp toàn kho${freshN ? ` · +${freshN} căn mới` : ""}${dropN ? ` · ${dropN} căn vừa giảm giá 14 ngày qua` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""}${warnTip} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${esc(s.name)} <span class="muted">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${dropN ? `<span class="ss-drop" title="${dropN} căn vừa giảm giá">📉${dropN}</span>` : ""}${warnHtml}</button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button></span>`;
   }).join(" ");
   const active = activeSaved();
   const exclIds = active ? (Array.isArray(active?.crit?.excluded_ids) ? active.crit.excluded_ids : []) : [...manualExclSet];
@@ -426,6 +427,7 @@ function renderSavedSearches() {
         <button type="button" class="btn btn-ghost sm${sentFilter === "unsent" ? " is-on" : ""}" data-ss-sent-f="unsent">Chưa gửi (${unsentInMatched})</button>
         <button type="button" class="btn btn-ghost sm${sentFilter === "sent" ? " is-on" : ""}" data-ss-sent-f="sent">✓ Đã gửi (${sentInMatched})</button>
       </span>
+      ${active ? `<button type="button" class="btn btn-primary sm" data-ss-update title="Lưu đè bộ lọc, khoảng giá, sơ đồ, bán kính hoặc vùng vẽ đang chọn vào chip này (giữ nguyên căn đã gửi & đã loại)">💾 Cập nhật “${esc(active.name)}”</button>` : ""}
       ${active && unsentInMatched > 0 ? `<button type="button" class="btn btn-ghost sm" data-ss-enrich title="Đẩy top 5 căn chưa gửi thiếu ảnh/cũ của khách này sang Tiện ích Cốc Cốc để lấy ảnh tạm 24h & kiểm tra 募集中/申込">⚡ Lấy ảnh top 5 chưa gửi</button>` : ""}
       ${exclIds.length ? `<button type="button" class="btn btn-ghost sm" data-ss-excl-toggle>${exclOpen ? "▾" : "▸"} 🚫 Đã loại ${exclIds.length} căn · Xem / Hoàn tác</button><button type="button" class="btn btn-ghost sm" data-ss-undo-all>↩ Hoàn tác tất cả</button>` : ""}
       ${exclOpen && exclIds.length ? `<div class="ss-excl-list">${exclIds.map((pid) => {
@@ -506,7 +508,28 @@ async function saveSearchNow() {
   if (!name) return;
   const { data, error } = await sb.from("saved_searches").insert({ name: name.trim(), client_id: cid || null, crit: critNow() }).select("*").single();
   if (error) { toast("Không lưu được: " + error.message); return; }
-  savedSearches.unshift(data); renderSavedSearches(); toast(`Đã lưu “${data.name}”. Có căn mới hợp sẽ hiện 🔔 ở đây.`);
+  savedSearches.unshift(data); renderSavedSearches(); refreshSavedStats(); toast(`Đã lưu “${data.name}”. Có căn mới hợp sẽ hiện 🔔 ở đây.`);
+}
+async function updateActiveSavedSearch() {
+  const s = activeSaved(); if (!s) return;
+  const cur = critNow();
+  const prev = s.crit || {};
+  const merged = {
+    ...cur,
+    mcp: { ...(prev.mcp || {}), ...(cur.mcp || {}) },
+    ...(Array.isArray(prev.sent_ids) && prev.sent_ids.length ? { sent_ids: prev.sent_ids } : {}),
+    ...(Array.isArray(prev.excluded_ids) && prev.excluded_ids.length ? { excluded_ids: prev.excluded_ids } : {}),
+  };
+  if (!PF2.priceMin) delete merged.mcp.budget_min_man;
+  if (!PF2.price) delete merged.mcp.budget_man;
+  if (!PF2.lays.size) { delete merged.mcp.layouts; if (!PF2.lay) delete merged.mcp.layout; }
+  const { error } = await sb.from("saved_searches").update({ crit: merged }).eq("id", s.id);
+  if (error) { toast("Không cập nhật được chip: " + error.message); return; }
+  s.crit = merged;
+  await fetchPoolForSavedSearch(s);
+  renderProps();
+  refreshSavedStats();
+  toast(`💾 Đã cập nhật bộ lọc cho “${s.name}” (giữ nguyên căn đã gửi & đã loại).`);
 }
 async function openSavedSearch(id) {
   const s = savedSearches.find((x) => x.id === id); if (!s) return;
@@ -825,13 +848,15 @@ function anomBadge(p) {
   const m = monthlyOf(p), sz = +p.size_m2 || 0, yr = +p.built_year || 0;
   return (sz >= 25 && yr >= 2020 && m > 0 && m / sz < 2300) ? '<span class="badge anom-b" title="Giá/㎡ thấp bất thường với nhà mới — kiểm tra kỹ điều kiện/diện tích/定期借家">⚠ Giá rẻ lạ</span>' : "";
 }
-const NQ = [
+const NQ_CORE = [
   ["price", "💴 Giá", [["6", "≤ 6 man"], ["8", "≤ 8"], ["10", "≤ 10"], ["12", "≤ 12"], ["15", "≤ 15"], ["20", "≤ 20"], ["25", "≤ 25"]]],
-  ["lays", "🚪 Sơ đồ (chọn nhiều)", [["1r", "1R"], ["1k_only", "1K"], ["1dk_only", "1DK"], ["1ldk", "1LDK"], ["2k", "2K"], ["2dk", "2DK"], ["2ldk", "2LDK"], ["3dk", "3DK"], ["3ldk", "3LDK"], ["4+", "4LDK+"]]],
-  ["size", "📐 Diện tích", [["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"], ["50", "≥ 50㎡"]]],
-  ["feat", "🏢 Kiểu phòng", [["flat1", "1 tầng"], ["maisonette", "🪜 メゾネット"], ["loft", "ロフト"], ["pet", "🐾 ペット可/相談"]]],
-  ["feat", "💰 AD · đầu vào", [["ad1", "AD ≥ 1 tháng"], ["ad2", "AD ≥ 2"], ["ad3", "AD ≥ 3"], ["zero", "0 cọc 0 lễ"]]],
-  ["feat", "🌏 Người nước ngoài", [["foreign", "外国籍可"], ["fgsd", "可 + 相談"], ["fgnone", "Không ghi"]]],
+  ["lays", "🚪 Sơ đồ", [["1r", "1R"], ["1k_only", "1K"], ["1dk_only", "1DK"], ["1ldk", "1LDK"], ["2k", "2K"], ["2dk", "2DK"], ["2ldk", "2LDK"], ["3dk", "3DK"], ["3ldk", "3LDK"], ["4+", "4LDK+"]]],
+  ["size", "📐 ㎡", [["20", "≥ 20"], ["25", "≥ 25"], ["30", "≥ 30"], ["40", "≥ 40"], ["50", "≥ 50"]]],
+  ["feat", "🌏 Nhanh", [["foreign", "外国籍可"], ["fgsd", "可 + 相談"], ["pet", "🐾 Pet"], ["zero", "0 cọc 0 lễ"]]],
+];
+const NQ_MORE = [
+  ["feat", "🏢 Kiểu phòng", [["flat1", "1 tầng"], ["maisonette", "🪜 メゾネット"], ["loft", "ロフト"], ["fgnone", "🌏 Không ghi"]]],
+  ["feat", "💰 AD", [["ad1", "AD ≥ 1 tháng"], ["ad2", "AD ≥ 2"], ["ad3", "AD ≥ 3"]]],
   ["kind", "🏠 Loại", [["rent", "Nhà thường"], ["leo", "Nhà Leo"]]],
   ["src", "📦 Nguồn", [["itandi", "ITANDI"], ["atbb", "ATBB"], ["leo", "Leo"]]],
   ["feat", "🎁 Ưu đãi", [["cdbl", "ダブル割"], ["cfree1", "Miễn ≥ 1 tháng"], ["cfree2", "Miễn ≥ 2 tháng"], ["crei0", "礼金 0"]]],
@@ -839,17 +864,23 @@ const NQ = [
   ["min", "🚆 Đi tới điểm khách", [["15", "≤ 15 phút"], ["20", "≤ 20"], ["30", "≤ 30"], ["45", "≤ 45"], ["60", "≤ 60"]]],
   ["fresh", "🆕 Căn mới", [["1", "24 giờ"], ["3", "3 ngày"], ["7", "7 ngày"]]],
 ];
+let nqMoreOpen = false;
 function renderNearQuick(n) {
   const box = $("#near-quick"); if (!box || !mapOn()) return;
   const on = (k, v) => (k === "feat" ? PF2.feats.has(v) : k === "lays" ? PF2.lays.has(v) : k === "kind" ? propKind === v : k === "min" ? String(NEAR.maxMin || "") === v : PF2[k] === v);
   const hasAny = PF2.priceMin || PF2.price || PF2.lay || PF2.lays.size || PF2.size || PF2.walk || PF2.fresh || PF2.src || PF2.feats.size || propKind;
-  box.innerHTML = NQ.map(([k, label, opts]) => {
+  const moreCnt = NQ_MORE.reduce((acc, [k, , opts]) => acc + opts.filter(([v]) => on(k, v)).length, 0);
+  const renderGroup = ([k, label, opts]) => {
     const extra = k === "price"
       ? `<span class="nq-range" title="Nhập khoảng giá chính xác (VD: 18 đến 23 man)"><input type="number" step="0.5" min="0" max="50" inputmode="decimal" id="nq-pmin" placeholder="Từ" value="${esc(PF2.priceMin || "")}" aria-label="Giá tối thiểu (man)">–<input type="number" step="0.5" min="0" max="50" inputmode="decimal" id="nq-pmax" placeholder="Đến" value="${esc(PF2.price || "")}" aria-label="Giá tối đa (man)"><span>man</span></span>`
       : "";
     return `<span class="nq-g"><span class="nq-l">${label}</span>${opts.map(([v, t]) => `<button type="button" data-nq="${k}" data-v="${v}" aria-pressed="${on(k, v)}">${esc(t)}</button>`).join("")}${extra}</span>`;
-  }).join("")
-    + `<span class="near-n"><b>${n}</b> căn hợp${hasAny ? ` · <button type="button" class="link-btn" data-nq="reset" data-v="">Bỏ lọc</button>` : ""}</span>`;
+  };
+  box.innerHTML = `<div class="nq-row-core">${NQ_CORE.map(renderGroup).join("")}
+      <button type="button" class="nq-more-btn${moreCnt ? " has-on" : ""}" data-nq-more aria-expanded="${nqMoreOpen}" title="Mở rộng thêm: Kiểu phòng, AD, Loại, Nguồn, Ưu đãi, Ga, Giờ đi, Căn mới">⚙ Thêm lọc${moreCnt ? ` (${moreCnt})` : ""} ${nqMoreOpen ? "▴" : "▾"}</button>
+      <span class="near-n"><b>${n}</b> căn hợp${hasAny ? ` · <button type="button" class="link-btn" data-nq="reset" data-v="">Bỏ lọc</button>` : ""}</span>
+    </div>`
+    + (nqMoreOpen ? `<div class="nq-more-wrap">${NQ_MORE.map(renderGroup).join("")}</div>` : "");
 }
 function nearQuick(k, v) {
   propShow = 48;
@@ -995,7 +1026,7 @@ export function openProp(id) {
   $("#pp-box").open = !p; $("#pp-text").value = p?.source_text || "";
   $("#pp-url").value = ""; $("#pp-status").textContent = ""; $("#pp-imgs").hidden = true;
   $("#prop-extra").hidden = !p;
-  renderStaleBar(p); renderWebBar(p);
+  renderStaleBar(p); renderCallIntel(p); renderWebBar(p);
   $("#photo-from-src").hidden = !p?.source_url;
   renderPhotos();
   if (p) { renderContent(p, "fb"); renderMatches(p); }
@@ -1010,6 +1041,84 @@ function renderStaleBar(p) {
     ? `⚠ Thông tin ${d >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${d} ngày trước`}. Gọi 管理会社 hỏi còn trống không trước khi đăng hoặc gửi khách.`
     : `Xác nhận ${d === 0 ? "hôm nay" : d + " ngày trước"}. Nên kiểm tra lại mỗi tuần.`;
   bar.classList.toggle("is-stale", isStale(p));
+}
+let ciState = { fg: "", pet: "", gr: "" };
+function renderCallIntel(p) {
+  const box = $("#prop-call-intel"); if (!box) return;
+  box.hidden = !p;
+  if (!p) return;
+  const fg = fgOf(p);
+  ciState = {
+    fg: fg === "可" ? "ok" : fg === "相談" ? "negotiable" : fg === "不可" ? "ng" : "",
+    pet: p.pet_ok === true ? "1" : p.pet_ok === false ? "0" : "",
+    gr: p.guarantor_rate ? String(Math.round(+p.guarantor_rate)) : "",
+  };
+  $$("#prop-call-intel [data-ci-fg]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ciFg === ciState.fg)));
+  $$("#prop-call-intel [data-ci-pet]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ciPet === ciState.pet)));
+  $$("#prop-call-intel [data-ci-gr]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ciGr === ciState.gr)));
+  const mgmtEl = $("#ci-mgmt"); if (mgmtEl) mgmtEl.value = "";
+  const noteEl = $("#ci-note"); if (noteEl) noteEl.value = "";
+}
+async function saveCallIntel() {
+  const p = curProp(); if (!p) return;
+  const btn = $("#ci-save"); if (btn) { btn.disabled = true; btn.textContent = "Đang lưu…"; }
+  try {
+    const nowIso = new Date().toISOString();
+    const mgmt = ($("#ci-mgmt")?.value || "").trim();
+    const note = ($("#ci-note")?.value || "").trim();
+    const patch = { confirmed_at: today(), checked_at: nowIso };
+    if (ciState.fg === "ok") { patch.foreigner_ok = true; patch.foreigner_note = "可"; }
+    else if (ciState.fg === "negotiable") { patch.foreigner_ok = true; patch.foreigner_note = "相談"; }
+    else if (ciState.fg === "ng") { patch.foreigner_ok = false; patch.foreigner_note = "不可"; }
+    if (ciState.pet === "1") patch.pet_ok = true;
+    else if (ciState.pet === "0") patch.pet_ok = false;
+    if (ciState.gr) patch.guarantor_rate = +ciState.gr;
+    const summaryParts = [
+      ciState.fg === "ok" ? "外国籍可" : ciState.fg === "negotiable" ? "外国籍相談" : ciState.fg === "ng" ? "外国人不可" : "",
+      ciState.pet === "1" ? "ペット可" : ciState.pet === "0" ? "ペット不可" : "",
+      ciState.gr ? `保証${ciState.gr}%` : "",
+      mgmt ? `管理:${mgmt}` : "",
+      note,
+    ].filter(Boolean);
+    patch.check_note = `Đã gọi ${today().slice(8, 10)}/${today().slice(5, 7)}${summaryParts.length ? ": " + summaryParts.join(" · ") : ""}`;
+
+    const { error: pErr } = await sb.from("properties").update(patch).eq("id", p.id);
+    if (pErr) throw pErr;
+    Object.assign(p, patch);
+    const f = $("#prop-form");
+    if (f) {
+      f.elements.confirmed_at.value = today();
+      if ("foreigner_ok" in patch) f.elements.foreigner_ok.checked = !!patch.foreigner_ok;
+      if ("pet_ok" in patch) f.elements.pet_ok.checked = !!patch.pet_ok;
+    }
+
+    const { data: { user } } = await sb.auth.getUser();
+    if (user) {
+      const bName = String(p.title || "").split(" · ").pop().replace(/\s+[0-9A-Za-z０-９-]{1,6}号?室?$/, "").trim() || p.title || "Toà nhà";
+      const bKey = bName.normalize("NFKC").toLowerCase().replace(/[\s・\-_()（）「」【】]+/g, "").slice(0, 60) || p.id.slice(0, 12);
+      const intelRow = {
+        user_id: user.id,
+        building_key: bKey,
+        building_name: bName,
+        mgmt_company: mgmt || null,
+        foreigner_status: ciState.fg || "unknown",
+        accepted_visas: [],
+        guarantor_rate: ciState.gr ? +ciState.gr : null,
+        pet_policy: ciState.pet === "1" ? "ok" : ciState.pet === "0" ? "ng" : null,
+        notes: note || patch.check_note,
+        verified_count: 1,
+        last_confirmed_at: today(),
+        updated_at: nowIso,
+      };
+      await sb.from("building_intel").upsert(intelRow, { onConflict: "user_id,building_key" });
+    }
+    renderStaleBar(p); renderProps();
+    toast(`🏆 Đã lưu kết quả gọi & nạp Trí nhớ toà nhà (“${p.title}”).`);
+  } catch (e) {
+    toast("Không lưu được kết quả gọi: " + (e.message || e));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "💾 Lưu KQ gọi"; }
+  }
 }
 /* ─── Trên baryuu.com (mục Nhà mẫu): đăng/ẩn, Còn trống ↔ Đã có người thuê, tự kiểm tra link nguồn ─── */
 const curProp = () => state.properties.find((x) => x.id === editing?.id);
@@ -1519,10 +1628,37 @@ async function saveProposal(e) {
   if (error) { $("#pz-err").textContent = error.message; return; }
   const c = state.clients.find((x) => x.id === clientId);
   if (c && c.stage === "new") await sb.from("clients").update({ stage: "proposed" }).eq("id", clientId);
+  // Đồng bộ ngay: đánh dấu tất cả căn trong đề xuất là Đã gửi (chuyển màu tím trên bản đồ) + tự tạo Deal ở giai đoạn "Đã gửi nhà"
+  const sentPids = items.map((it) => it.property_id).filter(Boolean);
+  if (sentPids.length) {
+    if (!proposalSentByClient.has(clientId)) proposalSentByClient.set(clientId, new Set());
+    const cSet = proposalSentByClient.get(clientId);
+    sentPids.forEach((pid) => cSet.add(pid));
+    const act = activeSaved();
+    if (act && (!act.client_id || act.client_id === clientId)) {
+      act.crit = act.crit || {};
+      const mergedSent = [...new Set([...(Array.isArray(act.crit.sent_ids) ? act.crit.sent_ids : []), ...sentPids])];
+      act.crit.sent_ids = mergedSent;
+      persistSavedCrit(act);
+    }
+    const firstProp = state.properties.find((x) => x.id === sentPids[0]);
+    const { data: existDeal } = await sb.from("deals").select("id").eq("client_id", clientId).eq("property_id", sentPids[0]).limit(1);
+    if (!existDeal?.length) {
+      await sb.from("deals").insert({
+        client_id: clientId,
+        property_id: sentPids[0],
+        stage: "sent",
+        rent: firstProp?.rent ? +firstProp.rent : null,
+        ad_months: firstProp?.ad_months ? +firstProp.ad_months : null,
+        notes: `Đã gửi trang đề xuất ${sentPids.length} căn: ${APP_URL}/p/${data.slug}`,
+      }).then(() => {}, () => {});
+    }
+  }
   const link = `${APP_URL}/p/${data.slug}`;
   $("#pz-link").textContent = link; $("#pz-link").href = link; $("#pz-result").hidden = false;
-  await copyText(link); toast("Đã tạo trang và copy link. Gửi cho khách qua Zalo/Messenger.");
+  await copyText(link); toast("Đã tạo trang đề xuất, đánh dấu Đã gửi & copy link!");
   if (origin) clearPicked();
+  renderProps();
   renderClientProposals(clientId);
 }
 const safeHttp = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : "");
@@ -1893,6 +2029,7 @@ export function initProps() {
   setTimeout(loadSavedSearches, 1500);
   setTimeout(renderExtHealth, 2500); setInterval(renderExtHealth, 5 * 60e3);
   $("#near-box")?.addEventListener("click", (e) => {
+    if (e.target.closest("[data-nq-more]")) { nqMoreOpen = !nqMoreOpen; renderProps(); return; }
     const b = e.target.closest("[data-nq]"); if (b) { if (b.dataset.nq === "reset" && activeSavedSearchId) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); } nearQuick(b.dataset.nq, b.dataset.v); }
     if (e.target.closest("#near-clear")) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); }
   });
@@ -1920,6 +2057,7 @@ export function initProps() {
     if (e.target.closest("[data-near-itandi]")) { const sp = searchPoint(); if (sp) liveSearchAt(sp); }
     const ab = e.target.closest("[data-near-atbb]"); if (ab) atbbNearNow(ab);
     if (e.target.closest("[data-save-search]")) saveSearchNow();
+    if (e.target.closest("[data-ss-update]")) updateActiveSavedSearch();
     const ss = e.target.closest("[data-ss-open]"); if (ss) openSavedSearch(ss.dataset.ssOpen);
     const sd = e.target.closest("[data-ss-del]"); if (sd) deleteSavedSearch(sd.dataset.ssDel);
     if (e.target.closest("[data-ss-excl-toggle]")) { exclOpen = !exclOpen; renderSavedSearches(); }
@@ -1944,6 +2082,7 @@ export function initProps() {
   });
   initNear({
     getClients: () => [...state.clients].filter((c) => !["lost", "done"].includes(c.stage)).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))),
+    getActiveClientId: () => activeSaved()?.client_id || "",
     onPropose: (clientId, ids, origin) => openProposal(clientId, ids, origin),
     onNewClient: (name, origin) => quickClient(name, origin),
     onCompare: (ids) => openCompare(ids),
@@ -2207,6 +2346,15 @@ export function initProps() {
   $("#prop-gone").addEventListener("click", async () => {
     const p = state.properties.find((x) => x.id === editing?.id); if (!p) return;
     if (await quickStatus(p, { available: false, confirmed_at: today() }, `"${p.title}" đã chuyển sang Hết. Trang đề xuất sẽ hiện "Đã có người đặt".`)) $("#prop-dlg").close();
+  });
+  $("#prop-call-intel")?.addEventListener("click", (e) => {
+    const fg = e.target.closest("[data-ci-fg]");
+    if (fg) { ciState.fg = ciState.fg === fg.dataset.ciFg ? "" : fg.dataset.ciFg; $$("#prop-call-intel [data-ci-fg]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ciFg === ciState.fg))); return; }
+    const pet = e.target.closest("[data-ci-pet]");
+    if (pet) { ciState.pet = ciState.pet === pet.dataset.ciPet ? "" : pet.dataset.ciPet; $$("#prop-call-intel [data-ci-pet]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ciPet === ciState.pet))); return; }
+    const gr = e.target.closest("[data-ci-gr]");
+    if (gr) { ciState.gr = ciState.gr === gr.dataset.ciGr ? "" : gr.dataset.ciGr; $$("#prop-call-intel [data-ci-gr]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ciGr === ciState.gr))); return; }
+    if (e.target.closest("#ci-save")) saveCallIntel();
   });
   $("#prop-form").addEventListener("submit", async (e) => {
     e.preventDefault();

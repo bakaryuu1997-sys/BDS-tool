@@ -2,6 +2,8 @@
 import { sb, $, $$, esc, today, fmtDate, yen, state, toast, confirmDialog } from "./core.js";
 
 const DEAL_STAGES = [
+  ["sent", "Đã gửi nhà"],
+  ["viewing", "Muốn đi xem"],
   ["applied", "Đã nộp 申込"],
   ["screening", "Đang thẩm định"],
   ["approved", "Đã đậu 審査"],

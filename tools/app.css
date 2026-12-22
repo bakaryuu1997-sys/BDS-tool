@@ -908,6 +908,20 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .nq-range input { width: 3.4em; background: transparent; border: 0; color: inherit; font: inherit; text-align: center; padding: 2px 0; outline: none; }
 .nq-range input::-webkit-outer-spin-button, .nq-range input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .nq-range span { color: var(--c-muted, #9aa0a6); font-size: .9em; }
+.nq-row-core { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: 100%; }
+.nq-more-btn { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--c-line, #444); background: var(--c-surface, #1a1a1a); color: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.nq-more-btn.has-on { border-color: var(--c-accent, #e0b96b); background: color-mix(in srgb, var(--c-accent, #e0b96b) 16%, transparent); color: var(--c-accent, #e0b96b); }
+.nq-more-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: 100%; margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--c-line, #444); }
+.ss-drop { display: inline-flex; align-items: center; margin-left: 5px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #1e7d4f; color: #fff; }
+.call-intel-bar { margin: 10px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--c-accent, #e0b96b) 45%, var(--c-line, #444)); background: color-mix(in srgb, var(--c-accent, #e0b96b) 7%, var(--c-surface, #1a1a1a)); }
+.call-intel-bar .ci-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; }
+.call-intel-bar .ci-rows { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 8px; }
+.call-intel-bar .ci-g { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.call-intel-bar .ci-l { font-size: 11px; color: var(--c-muted, #9aa0a6); margin-right: 2px; font-weight: 600; }
+.call-intel-bar .ci-g button { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--c-line, #444); background: var(--c-surface, #1a1a1a); color: inherit; font-size: 12px; cursor: pointer; }
+.call-intel-bar .ci-g button[aria-pressed="true"] { border-color: var(--c-accent, #e0b96b); background: var(--c-accent, #e0b96b); color: #111; font-weight: 700; }
+.call-intel-bar .ci-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.call-intel-bar .ci-foot input { flex: 1 1 160px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--c-line, #444); background: var(--c-surface, #1a1a1a); color: inherit; font-size: 12px; }
 .near-age.is-new, .card-age.is-new { color: #2ecc71; font-weight: 600; }
 .near-new-cnt { color: #2ecc71; font-weight: 700; }
 .near-item.is-new { border-left: 3px solid #2ecc71; background: color-mix(in srgb, #2ecc71 10%, transparent); }
