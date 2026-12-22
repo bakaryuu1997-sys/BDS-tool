@@ -274,31 +274,6 @@ test("find_homes: loại stale mặc định, đồng bộ moshikomi từ deals,
   });
 });
 
-test("GEMINI_TOOLS schema hợp lệ 100% cho Gemini API (không enum rỗng, mọi array có items, mọi property có type)", async () => {
-  const { GEMINI_TOOLS } = await import("./api/chat.mjs");
-  const decls = GEMINI_TOOLS?.[0]?.functionDeclarations || [];
-  assert.ok(decls.length >= 25, `Thiếu tool: ${decls.length}`);
-  const walk = (node, where) => {
-    assert.ok(node && typeof node === "object", `${where}: node không hợp lệ`);
-    assert.ok(typeof node.type === "string" && node.type.length > 0, `${where}: thiếu type`);
-    if (Array.isArray(node.enum)) {
-      for (const v of node.enum) {
-        assert.ok(typeof v === "string" && v.length > 0, `${where}: enum không được chứa chuỗi rỗng`);
-      }
-    }
-    if (node.type === "array") {
-      assert.ok(node.items && typeof node.items === "object", `${where}: array bắt buộc phải có items`);
-      walk(node.items, `${where}.items`);
-    }
-    if (node.type === "object" && node.properties) {
-      for (const [k, v] of Object.entries(node.properties)) walk(v, `${where}.properties.${k}`);
-    }
-  };
-  for (const d of decls) {
-    if (d.parameters) walk(d.parameters, d.name);
-  }
-});
-
 test("find_homes: 2 nơi đi làm (Ogikubo + Tameike-sanno) giữ đúng radius_km=5, cộng commute_to / line / stations[]", async () => {
   const sampleRooms = [
     {
@@ -362,31 +337,6 @@ test("find_homes: 2 nơi đi làm (Ogikubo + Tameike-sanno) giữ đúng radius_
     if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows: sampleRooms }), { status: 200 });
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
-});
-
-test("GEMINI_TOOLS schema hợp lệ 100% cho Gemini API (không enum rỗng, mọi array có items, mọi property có type)", async () => {
-  const { GEMINI_TOOLS } = await import("./api/chat.mjs");
-  const decls = GEMINI_TOOLS?.[0]?.functionDeclarations || [];
-  assert.ok(decls.length >= 25, `Thiếu tool: ${decls.length}`);
-  const walk = (node, where) => {
-    assert.ok(node && typeof node === "object", `${where}: node không hợp lệ`);
-    assert.ok(typeof node.type === "string" && node.type.length > 0, `${where}: thiếu type`);
-    if (Array.isArray(node.enum)) {
-      for (const v of node.enum) {
-        assert.ok(typeof v === "string" && v.length > 0, `${where}: enum không được chứa chuỗi rỗng`);
-      }
-    }
-    if (node.type === "array") {
-      assert.ok(node.items && typeof node.items === "object", `${where}: array bắt buộc phải có items`);
-      walk(node.items, `${where}.items`);
-    }
-    if (node.type === "object" && node.properties) {
-      for (const [k, v] of Object.entries(node.properties)) walk(v, `${where}.properties.${k}`);
-    }
-  };
-  for (const d of decls) {
-    if (d.parameters) walk(d.parameters, d.name);
-  }
 });
 
 test("find_homes regression: Takadanobaba 40m, Chuo include_stale (bool/string + SQL pool), Haneda+Takadanobaba 40m, Futako-Tamagawa 30m + diagnostics", async () => {
@@ -484,31 +434,6 @@ test("find_homes regression: Takadanobaba 40m, Chuo include_stale (bool/string +
   });
 });
 
-test("GEMINI_TOOLS schema hợp lệ 100% cho Gemini API (không enum rỗng, mọi array có items, mọi property có type)", async () => {
-  const { GEMINI_TOOLS } = await import("./api/chat.mjs");
-  const decls = GEMINI_TOOLS?.[0]?.functionDeclarations || [];
-  assert.ok(decls.length >= 25, `Thiếu tool: ${decls.length}`);
-  const walk = (node, where) => {
-    assert.ok(node && typeof node === "object", `${where}: node không hợp lệ`);
-    assert.ok(typeof node.type === "string" && node.type.length > 0, `${where}: thiếu type`);
-    if (Array.isArray(node.enum)) {
-      for (const v of node.enum) {
-        assert.ok(typeof v === "string" && v.length > 0, `${where}: enum không được chứa chuỗi rỗng`);
-      }
-    }
-    if (node.type === "array") {
-      assert.ok(node.items && typeof node.items === "object", `${where}: array bắt buộc phải có items`);
-      walk(node.items, `${where}.items`);
-    }
-    if (node.type === "object" && node.properties) {
-      for (const [k, v] of Object.entries(node.properties)) walk(v, `${where}.properties.${k}`);
-    }
-  };
-  for (const d of decls) {
-    if (d.parameters) walk(d.parameters, d.name);
-  }
-});
-
 test("find_homes precision: tách rõ 1ldk vs 1dk, gộp trùng tên toà khác nhau, lọc sạch 'バス10分駅' và near_misses hiện số phút", async () => {
   const rooms = [
     {
@@ -587,31 +512,6 @@ test("find_homes precision: tách rõ 1ldk vs 1dk, gộp trùng tên toà khác 
   });
 });
 
-test("GEMINI_TOOLS schema hợp lệ 100% cho Gemini API (không enum rỗng, mọi array có items, mọi property có type)", async () => {
-  const { GEMINI_TOOLS } = await import("./api/chat.mjs");
-  const decls = GEMINI_TOOLS?.[0]?.functionDeclarations || [];
-  assert.ok(decls.length >= 25, `Thiếu tool: ${decls.length}`);
-  const walk = (node, where) => {
-    assert.ok(node && typeof node === "object", `${where}: node không hợp lệ`);
-    assert.ok(typeof node.type === "string" && node.type.length > 0, `${where}: thiếu type`);
-    if (Array.isArray(node.enum)) {
-      for (const v of node.enum) {
-        assert.ok(typeof v === "string" && v.length > 0, `${where}: enum không được chứa chuỗi rỗng`);
-      }
-    }
-    if (node.type === "array") {
-      assert.ok(node.items && typeof node.items === "object", `${where}: array bắt buộc phải có items`);
-      walk(node.items, `${where}.items`);
-    }
-    if (node.type === "object" && node.properties) {
-      for (const [k, v] of Object.entries(node.properties)) walk(v, `${where}.properties.${k}`);
-    }
-  };
-  for (const d of decls) {
-    if (d.parameters) walk(d.parameters, d.name);
-  }
-});
-
 test("find_homes priority & fetch_photos: ưu tiên ITANDI hơn ATBB, near_misses ưu tiên đúng layout 1LDK, fetch_photos đẩy job ext_jobs", async () => {
   const dupAndNear = [
     // Căn trùng ATBB vs ITANDI (cả hai đều 0 ảnh, chưa stale; ATBB đứng trước nhưng PHẢI bị loại để giữ ITANDI)
@@ -675,31 +575,6 @@ test("find_homes priority & fetch_photos: ưu tiên ITANDI hơn ATBB, near_misse
     }
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
-});
-
-test("GEMINI_TOOLS schema hợp lệ 100% cho Gemini API (không enum rỗng, mọi array có items, mọi property có type)", async () => {
-  const { GEMINI_TOOLS } = await import("./api/chat.mjs");
-  const decls = GEMINI_TOOLS?.[0]?.functionDeclarations || [];
-  assert.ok(decls.length >= 25, `Thiếu tool: ${decls.length}`);
-  const walk = (node, where) => {
-    assert.ok(node && typeof node === "object", `${where}: node không hợp lệ`);
-    assert.ok(typeof node.type === "string" && node.type.length > 0, `${where}: thiếu type`);
-    if (Array.isArray(node.enum)) {
-      for (const v of node.enum) {
-        assert.ok(typeof v === "string" && v.length > 0, `${where}: enum không được chứa chuỗi rỗng`);
-      }
-    }
-    if (node.type === "array") {
-      assert.ok(node.items && typeof node.items === "object", `${where}: array bắt buộc phải có items`);
-      walk(node.items, `${where}.items`);
-    }
-    if (node.type === "object" && node.properties) {
-      for (const [k, v] of Object.entries(node.properties)) walk(v, `${where}.properties.${k}`);
-    }
-  };
-  for (const d of decls) {
-    if (d.parameters) walk(d.parameters, d.name);
-  }
 });
 
 test("fetch_photos: tự fallback compat-queue khi vướng ext_jobs_kind_check, báo rõ lỗi thật khi queue_failed, và giải đúng Otorii/Kojiya/Kamata", async () => {
@@ -794,31 +669,6 @@ test("fetch_photos: tự fallback compat-queue khi vướng ext_jobs_kind_check,
     }
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
-});
-
-test("GEMINI_TOOLS schema hợp lệ 100% cho Gemini API (không enum rỗng, mọi array có items, mọi property có type)", async () => {
-  const { GEMINI_TOOLS } = await import("./api/chat.mjs");
-  const decls = GEMINI_TOOLS?.[0]?.functionDeclarations || [];
-  assert.ok(decls.length >= 25, `Thiếu tool: ${decls.length}`);
-  const walk = (node, where) => {
-    assert.ok(node && typeof node === "object", `${where}: node không hợp lệ`);
-    assert.ok(typeof node.type === "string" && node.type.length > 0, `${where}: thiếu type`);
-    if (Array.isArray(node.enum)) {
-      for (const v of node.enum) {
-        assert.ok(typeof v === "string" && v.length > 0, `${where}: enum không được chứa chuỗi rỗng`);
-      }
-    }
-    if (node.type === "array") {
-      assert.ok(node.items && typeof node.items === "object", `${where}: array bắt buộc phải có items`);
-      walk(node.items, `${where}.items`);
-    }
-    if (node.type === "object" && node.properties) {
-      for (const [k, v] of Object.entries(node.properties)) walk(v, `${where}.properties.${k}`);
-    }
-  };
-  for (const d of decls) {
-    if (d.parameters) walk(d.parameters, d.name);
-  }
 });
 
 test("save_search / list_saved_searches / delete_saved_search & structured check_new_matches", async () => {
@@ -936,31 +786,6 @@ test("save_search / list_saved_searches / delete_saved_search & structured check
   });
 });
 
-test("GEMINI_TOOLS schema hợp lệ 100% cho Gemini API (không enum rỗng, mọi array có items, mọi property có type)", async () => {
-  const { GEMINI_TOOLS } = await import("./api/chat.mjs");
-  const decls = GEMINI_TOOLS?.[0]?.functionDeclarations || [];
-  assert.ok(decls.length >= 25, `Thiếu tool: ${decls.length}`);
-  const walk = (node, where) => {
-    assert.ok(node && typeof node === "object", `${where}: node không hợp lệ`);
-    assert.ok(typeof node.type === "string" && node.type.length > 0, `${where}: thiếu type`);
-    if (Array.isArray(node.enum)) {
-      for (const v of node.enum) {
-        assert.ok(typeof v === "string" && v.length > 0, `${where}: enum không được chứa chuỗi rỗng`);
-      }
-    }
-    if (node.type === "array") {
-      assert.ok(node.items && typeof node.items === "object", `${where}: array bắt buộc phải có items`);
-      walk(node.items, `${where}.items`);
-    }
-    if (node.type === "object" && node.properties) {
-      for (const [k, v] of Object.entries(node.properties)) walk(v, `${where}.properties.${k}`);
-    }
-  };
-  for (const d of decls) {
-    if (d.parameters) walk(d.parameters, d.name);
-  }
-});
-
 test("Muse 22/12 acceptance tests: 1ldk_2ldk/layouts[], channel=messenger, ウイング古屋Ⅱ/パートII dedupe, is_stale+bus_info, P3 chip warnings", async () => {
   const STALE_DAY = new Date(Date.now() - 12 * 864e5).toISOString().slice(0, 10);
   const rooms = [
@@ -1061,31 +886,6 @@ test("Muse 22/12 acceptance tests: 1ldk_2ldk/layouts[], channel=messenger, ウ�
   });
 });
 
-test("GEMINI_TOOLS schema hợp lệ 100% cho Gemini API (không enum rỗng, mọi array có items, mọi property có type)", async () => {
-  const { GEMINI_TOOLS } = await import("./api/chat.mjs");
-  const decls = GEMINI_TOOLS?.[0]?.functionDeclarations || [];
-  assert.ok(decls.length >= 25, `Thiếu tool: ${decls.length}`);
-  const walk = (node, where) => {
-    assert.ok(node && typeof node === "object", `${where}: node không hợp lệ`);
-    assert.ok(typeof node.type === "string" && node.type.length > 0, `${where}: thiếu type`);
-    if (Array.isArray(node.enum)) {
-      for (const v of node.enum) {
-        assert.ok(typeof v === "string" && v.length > 0, `${where}: enum không được chứa chuỗi rỗng`);
-      }
-    }
-    if (node.type === "array") {
-      assert.ok(node.items && typeof node.items === "object", `${where}: array bắt buộc phải có items`);
-      walk(node.items, `${where}.items`);
-    }
-    if (node.type === "object" && node.properties) {
-      for (const [k, v] of Object.entries(node.properties)) walk(v, `${where}.properties.${k}`);
-    }
-  };
-  for (const d of decls) {
-    if (d.parameters) walk(d.parameters, d.name);
-  }
-});
-
 test("Building Intelligence Flywheel: save_building_intel, lookup_building_intel & auto 🏆 badge in find_homes", async () => {
   const intelStore = [];
   const sampleRoom = {
@@ -1130,6 +930,7 @@ test("Building Intelligence Flywheel: save_building_intel, lookup_building_intel
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
 });
+
 
 test("GEMINI_TOOLS schema hợp lệ 100% cho Gemini API (không enum rỗng, mọi array có items, mọi property có type)", async () => {
   const { GEMINI_TOOLS } = await import("./api/chat.mjs");
