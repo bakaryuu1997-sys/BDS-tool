@@ -22,6 +22,7 @@ import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, LEAD_VIA, guessKind, leadKey, normF
 import { kindOf, UNWANTED_KINDS } from "../tools/leadrules.js";
 import { renderCardPng, findBrowser, cropPlanBuffer } from "./render.mjs";
 import { listBatchFiles, loadBatch, scoreAndRankBatch, toBrief, buildReport } from "./b2b-match.mjs";
+import { runTool as runSharedTool } from "../tools/api/_bds.mjs";
 
 /* ─── Cấu hình ─── */
 const CONFIG_DIR = join(homedir(), ".bds-tools");
@@ -229,91 +230,119 @@ async function allHomes(box) {
 const LAY = { "1k": (l) => /^1[RK]$/i.test(l), "1dk": (l) => /^1(S?L?DK|LDK|SK)$/i.test(l), "2": (l) => (parseInt(l, 10) || 1) >= 2 };
 const isLeoHome = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
 server.registerTool("find_homes", {
-  title: "Tìm căn cho khách (tức thì)",
-  description: "DÙNG ĐẦU TIÊN khi Long nhờ tìm nhà cho khách: lọc cả kho căn của app trong ~1–3 giây. place = ga / địa chỉ / tên trường / mã bưu điện / hoặc dán cả tin nhắn khách (tự đọc ngân sách, số người). Trả top căn kèm khoảng cách + thời gian ƯỚC TÍNH, giá gồm phí, đầu vào, AD, link nguồn, link Google Maps đường đi. Mặc định: còn trống, AD ≥ 50%, ≤ 25 man, nhà thường ở Kanto + Leo toàn quốc, xếp gần + AD cao + đầu vào thấp. Chỉ mở ATBB/ITANDI bằng trình duyệt khi kết quả ít hơn cần. need_check=true: căn chưa gọi 管理会社 xác nhận trong 7 ngày → gọi trước khi gửi khách.",
+  title: "Tìm căn nhà trong kho BDS Tools (đồng bộ lõi Remote MCP)",
+  description: "DÙNG ĐẦU TIÊN khi tìm nhà: hỗ trợ quanh 1 ga, 2 điểm đi làm (place+place2), thời gian tàu thật cửa-tới-cửa (commute_to+max_minutes+direct_only+max_transfers), dọc tuyến (line+station_from+station_to), nhiều ga (stations[]), lọc cứng (layout tách rõ 1ldk/1dk_only/2ldk…, foreigner_strict, two_people, children, pet/pet_type, parking, washlet, bath_toilet_separate, built_year_min, floor_min, one_floor, move_in, max_initial_man, has_photos, include_stale), gom trùng ITANDI>ATBB và chẩn đoán chi tiết khi ít căn.",
   inputSchema: {
-    place: z.string().optional().describe("Ga / địa chỉ / tên trường / mã bưu điện, hoặc cả tin nhắn khách"),
-    budget_man: z.number().optional().describe("Ngân sách tối đa / tháng (gồm phí), đơn vị man. Bỏ trống = lấy từ tin nhắn hoặc 25"),
-    layout: z.enum(["1k", "1dk", "2"]).optional().describe("1k = 1R/1K · 1dk = 1DK/1LDK · 2 = 2K trở lên"),
+    place: z.string().optional().describe("Ga / địa chỉ / trường học điểm 1"),
+    place2: z.string().optional().describe("Điểm đi làm/học thứ 2 (vợ/chồng)"),
+    commute_to: z.string().optional().describe("Ga/địa điểm đích tính cửa-tới-cửa bằng mạng lưới tàu thật"),
+    max_minutes: z.number().int().optional().describe("Tổng thời gian cửa-tới-cửa tối đa (phút)"),
+    direct_only: z.boolean().optional().describe("true = chỉ đi thẳng 0 lần chuyển tàu"),
+    max_transfers: z.number().int().optional().describe("Số lần chuyển tàu tối đa (0, 1, 2)"),
+    line: z.string().optional().describe("Tên tuyến tàu (VD Chuo, Yamanote, Saikyo, JR中央線)"),
+    station_from: z.string().optional().describe("Ga bắt đầu trên tuyến"),
+    station_to: z.string().optional().describe("Ga kết thúc trên tuyến"),
+    stations: z.array(z.string()).optional().describe("Danh sách nhiều ga cùng lúc"),
+    station_radius_km: z.number().optional().describe("Bán kính quanh mỗi ga khi tìm tuyến/stations[]"),
+    budget_man: z.number().optional().describe("Ngân sách tối đa / tháng gồm phí (man). Mặc định 25"),
+    layout: z.enum(["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"]).optional().describe("1ldk = chỉ 1LDK; 1dk_only = chỉ 1DK; 1dk = 1DK/1LDK; 2k/2dk/2ldk/3dk/3ldk; 2 = ≥2 phòng"),
     people: z.number().int().optional(),
-    km: z.number().optional().describe("Bán kính quanh place, mặc định 3 km (tự nới tới 6 km nếu < 5 căn)"),
-    max_min: z.number().int().optional().describe("Thời gian đi (ƯỚC TÍNH: đi bộ tới ga của căn + tàu) tới place tối đa, phút — VD 20: lấy cả căn xa hơn nhưng đi tàu ~20 phút; bỏ qua km"),
+    km: z.number().optional().describe("Bán kính quanh place (km); truyền rõ sẽ khoá bán kính"),
+    auto_expand_km: z.boolean().optional(),
+    max_min: z.number().int().optional().describe("Thời gian đi tối đa điểm 1 (phút)"),
+    max_min_2: z.number().int().optional().describe("Thời gian đi tối đa điểm 2 (phút)"),
+    max_total_min: z.number().int().optional().describe("Tổng phút đi làm 2 người tối đa"),
     ad_min: z.number().optional().describe("AD tối thiểu (tháng), mặc định 0.5"),
     zero_initial: z.boolean().optional().describe("true = chỉ 0 cọc 0 lễ"),
-    kind: z.enum(["any", "rent", "leo"]).optional().describe("Nhà thường / Leo (có đồ) / cả hai (mặc định)"),
-    size_min: z.number().optional().describe("Diện tích tối thiểu (㎡)"),
-    campaign: z.enum(["double", "free1", "free2", "rei0"]).optional().describe("Ưu đãi (chủ yếu nhà Leo): double = ダブル割 (礼金0 + tháng đầu), free1 / free2 = miễn ≥ 1 / ≥ 2 tháng tiền nhà, rei0 = 礼金 0"),
-    pet: z.boolean().optional(), walk_max: z.number().int().optional().describe("Đi bộ tới ga tối đa (phút)"),
-    limit: z.number().int().optional().describe("Mặc định 10"),
-    one_floor: z.boolean().optional().describe("true = bỏ căn 2 tầng (メゾネット) / có gác (ロフト)"),
+    kind: z.enum(["any", "rent", "leo"]).optional(),
+    size_min: z.number().optional(),
+    campaign: z.enum(["double", "free1", "free2", "rei0"]).optional(),
+    foreigner_strict: z.boolean().optional(),
+    two_people: z.boolean().optional(),
+    strict_two_people: z.boolean().optional(),
+    children: z.boolean().optional(),
+    pet: z.boolean().optional(),
+    pet_type: z.enum(["any", "cat", "dog"]).optional(),
+    move_in: z.string().optional(),
+    parking: z.boolean().optional(),
+    washlet: z.boolean().optional(),
+    bath_toilet_separate: z.boolean().optional(),
+    built_year_min: z.number().int().optional(),
+    floor_min: z.number().int().optional(),
+    one_floor: z.boolean().optional(),
+    walk_max: z.number().int().optional(),
+    max_initial_man: z.number().optional(),
+    max_guarantor_pct: z.number().optional(),
+    has_photos: z.boolean().optional(),
+    include_stale: z.boolean().optional(),
+    include_moshikomi: z.boolean().optional(),
+    max_per_building: z.number().int().optional(),
+    client_id: z.string().optional(),
+    exclude_sent: z.boolean().optional(),
+    sort_by: z.enum(["best", "initial_low", "commute", "ad_high", "rent_low"]).optional(),
+    limit: z.number().int().optional(),
   },
   annotations: { readOnlyHint: true },
-}, async ({ one_floor, place, budget_man, layout, people, size_min, campaign, max_min, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
-  const t0 = Date.now();
-  let origin = null;
-  if (place) { try { origin = await geocodeText(place); } catch (e) { return ok(`Không tìm ra địa điểm "${place}". Thử tên ga tiếng Nhật (VD 池袋駅), địa chỉ (VD 川口市栄町) hoặc tên trường.`); } }
-  const budget = Math.min(25, budget_man || origin?.budgetMan || 25) * 10000;
-  const ppl = people || origin?.people || null;
-  const lay = layout || (ppl >= 3 ? "2" : null);
-  const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
-  // 18/12: lọc + khoảng cách + xếp hạng làm NGAY TRONG DATABASE (hàm find_homes_near, ~50 ms) → chỉ đọc chi tiết các căn đứng đầu.
-  // Cùng quy tắc với app: còn trống, chưa hết hạn, AD ≥ ad_min (Leo luôn được), ≤ ngân sách, nhà thường Kanto / Leo toàn quốc, không ghi "không nhận người nước ngoài".
-  const want = Math.max(limit * 3, 30);
-  const HOME_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,multi_floor,pet_ok,ad_allowed,ad_months,confirmed_at,source_url,source_text,lat,lon";
-  const args = { lat: origin?.lat, lon: origin?.lon, budget, ad_min, layout: lay, size_min, kind, zero: !!zero_initial, walk_max, campaign, limit: want };
-  if (max_min && origin) km = Math.min(25, Math.max(2, ((max_min - 8) * 0.6) / 1.25)); // bán kính đủ cho N phút đi tàu
-  let radius = km, hits = [];
-  for (;;) {
-    hits = (await api({ op: "find_homes", args: { ...args, km: radius }, select: HOME_COLS })).rows || [];
-    if (!origin || max_min || hits.length >= 5 || radius >= 6) break;
-    radius = Math.min(6, radius + 1.5); // ít căn → tự nới bán kính tới 6 km
-  }
-  // 19/12: kho ít căn → nhờ tiện ích lấy nhà Leo ◎/○ quanh điểm này (phiên trang Leo đang mở trên máy Long), chờ tối đa 2 phút rồi tìm lại
-  let leoNote = "";
-  if (origin && hits.length < 5 && kind !== "rent") {
-    try {
-      const job = (await api({ op: "insert", table: "ext_jobs", values: { kind: "leo-near", args: { lat: origin.lat, lon: origin.lon, km: Math.min(radius, 5), label: origin.label } } })).rows?.[0];
-      let st = null;
-      for (let i = 0; job && i < 24; i++) {
-        await new Promise((r) => setTimeout(r, 5000));
-        st = (await api({ op: "select", table: "ext_jobs", select: "status,result", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 })).rows?.[0];
-        if (st && (st.status === "done" || st.status === "error")) break;
-      }
-      if (st?.status === "done") {
-        leoNote = ` Đã nhờ tiện ích lấy thêm nhà Leo quanh đây: +${st.result?.added || 0} căn mới.`;
-        if (st.result?.added) hits = (await api({ op: "find_homes", args: { ...args, km: radius }, select: HOME_COLS })).rows || [];
-      } else if (st?.status === "error") leoNote = ` Nhờ tiện ích lấy Leo bị lỗi: ${st.result?.error || "?"} (có thể trang Leo hết phiên).`;
-      else leoNote = " Đã nhờ tiện ích lấy nhà Leo nhưng chưa xong sau 2 phút (máy Long tắt / tiện ích chưa chạy) — tìm lại sau ít phút.";
-    } catch (e) { leoNote = ` Không xếp được việc lấy Leo: ${e.message || e}.`; }
-  }
-  let rows = hits; // ai-api trả luôn chi tiết căn + _d (km) trong cùng 1 lượt gọi
-  if (pet) rows = rows.filter((p) => p.pet_ok);
-  if (one_floor) rows = rows.filter((p) => !p.multi_floor); // 19/12: khách muốn 1 tầng → bỏ メゾネット / ロフト
-  if (max_min && origin) rows = rows.filter((p) => p._d != null && travelMin(p._d, p).min <= max_min);
-  const totalTxt = hits.length >= want ? `${want}+` : String(rows.length);
-  // cùng phòng đăng ở 2 nguồn (ITANDI + ATBB…) → giữ dòng xếp cao hơn
-  const seenKey = new Set();
-  rows = rows.filter((p) => { const k = String(p.title || "").normalize("NFKC").replace(/\s+/g, "") + "|" + monthly(p); if (seenKey.has(k)) return false; seenKey.add(k); return true; });
-  const out = rows.slice(0, limit).map((p) => {
-    const t = p._d != null ? travelMin(p._d, p) : null;
-    return {
-      id: p.id, title: p.title, kind: isLeoHome(p) ? "Leo/có đồ" : "nhà thường", layout: p.layout, m2: p.size_m2,
-      area: (([, a, b]) => a + (b || ""))(String(p.address || "").trim().match(/^(東京都|北海道|京都府|大阪府|.{2,3}県)\s*([^0-9０-９−\-－]+?(?:市[^0-9０-９−\-－]+?区|市|区|郡[^0-9０-９−\-－]+?[町村]|町|村))?/) || [, ""]) || undefined,
-      multi_floor: p.multi_floor || undefined,
-      foreigner: p.foreigner_note || (p.foreigner_ok ? "可" : "không ghi — hỏi 管理会社"),
-      station: p.station ? `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : undefined,
-      monthly_man: +(monthly(p) / 10000).toFixed(1), initial_man: +(initialCost(p).total / 10000).toFixed(1), zero_initial: !!p.zero_initial || undefined,
-      ad: `${Math.round((+p.ad_months || 0) * 100)}%`, campaign: leoCampaign(p).text || undefined, can_post: !!p.ad_allowed, need_check: isStale(p) || undefined,
-      ...(t ? { km: +p._d.toFixed(2), travel: `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút (ước tính)`, route: `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${p.lat},${p.lon}&travelmode=transit` } : {}),
-      source: p.source_url || undefined,
-    };
-  });
-  const head = `${totalTxt} căn hợp${origin ? ` trong ${radius} km quanh ${origin.label}` : ""} (tìm trong database, ${((Date.now() - t0) / 1000).toFixed(1)} giây) · lọc: ≤ ${budget / 10000} man, AD ≥ ${Math.round(ad_min * 100)}%${lay ? `, sơ đồ ${lay}` : ""}${size_min ? `, ≥ ${size_min}㎡` : ""}${zero_initial ? ", 0円" : ""}${kind !== "any" ? `, ${kind}` : ""}. need_check = gọi 管理会社 xác nhận trước khi gửi khách.${rows.length < 3 ? " Ít căn → có thể mở ITANDI/ATBB tìm thêm (hoặc nới bán kính / giá)." : ""}${leoNote}`;
-  return ok(out, head);
-});
+}, async (args) => ok(await runSharedTool(API_KEY, "find_homes", args)));
 
-server.registerTool("get_property", { title: "Chi tiết căn", description: "Toàn bộ thông tin một căn, gồm link ảnh. source_text (text gốc dài) chỉ trả khi include_source_text=true.", inputSchema: { id: z.string(), include_source_text: z.boolean().optional() }, annotations: { readOnlyHint: true } },
-  async ({ id, include_source_text }) => { const { source_text, thumbs, user_id, ...p } = await one("properties", id); return ok({ ...p, ...(include_source_text ? { source_text } : { source_text_chars: (source_text || "").length || undefined }), photo_urls: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : null, stale: isStale(p) }); });
+server.registerTool("verify_property", {
+  title: "Xác minh tình trạng & điều kiện 1–10 căn",
+  description: "Kiểm tra căn còn trống / nghi 申込 (đồng bộ deals, check_note, notes, source_text), người nước ngoài, 2 người, thú cưng, ad_allowed, mã căn & kịch bản gọi 管理会社. Bật live_check=true để kiểm tra trực tiếp trang công khai.",
+  inputSchema: {
+    property_id: z.string().optional(),
+    property_ids: z.array(z.string()).optional(),
+    live_check: z.boolean().optional(),
+  },
+}, async (args) => ok(await runSharedTool(API_KEY, "verify_property", args)));
+
+server.registerTool("fetch_photos", {
+  title: "Lấy ảnh tạm 24h cho top 1–10 căn đã chốt",
+  description: "Tự lấy ảnh trang công khai ngay hoặc xếp hàng lấy ảnh B2B (ITANDI/ATBB) qua tiện ích Cốc Cốc/Chrome; ảnh tạm tự xoá vĩnh viễn sau 24h.",
+  inputSchema: {
+    property_id: z.string().optional(),
+    property_ids: z.array(z.string()).optional(),
+  },
+}, async (args) => ok(await runSharedTool(API_KEY, "fetch_photos", args)));
+
+server.registerTool("refresh_shortlist", {
+  title: "Xác nhận lại 募集中/申込 + lấy ảnh tạm 24h cho top 1–10 căn",
+  description: "1 lệnh làm cả 2 việc cho top 1–10 căn đã chốt: kiểm tra còn 募集中 hay đã 申込/gỡ tin + tải ảnh phòng tạm tự xoá sau 24 giờ.",
+  inputSchema: {
+    property_id: z.string().optional(),
+    property_ids: z.array(z.string()).optional(),
+  },
+}, async (args) => ok(await runSharedTool(API_KEY, "refresh_shortlist", args)));
+
+server.registerTool("proposal_package", {
+  title: "Tạo gói đề xuất trọn bộ gửi khách",
+  description: "Tạo trang /p/<slug>, chống gửi trùng căn cũ, gom ảnh + bảng đầu vào tách khoản + tin nhắn theo ngôn ngữ khách (không lộ AD).",
+  inputSchema: {
+    client_id: z.string(),
+    property_ids: z.array(z.string()).min(1),
+    lang: z.enum(["vi", "en", "ja"]).optional(),
+    origin_label: z.string().optional(),
+    mark_sent: z.boolean().optional(),
+    allow_duplicate: z.boolean().optional(),
+  },
+}, async (args) => ok(await runSharedTool(API_KEY, "proposal_package", args)));
+
+server.registerTool("check_new_matches", {
+  title: "Quét căn mới khớp kibo khách đang theo dõi",
+  description: "Tự đối chiếu căn mới trong N ngày qua với từng khách đang hoạt động, bỏ qua căn đã từng gửi.",
+  inputSchema: {
+    days: z.number().int().optional(),
+    client_id: z.string().optional(),
+    limit_per_client: z.number().int().optional(),
+  },
+  annotations: { readOnlyHint: true },
+}, async (args) => ok(await runSharedTool(API_KEY, "check_new_matches", args)));
+
+server.registerTool("get_property", {
+  title: "Chi tiết căn (đồng bộ lõi Remote MCP)",
+  description: "Toàn bộ thông tin một căn, gồm link ảnh, mã căn, đầu vào tách khoản, làm sạch tên ga/tiêu đề. source_text chỉ trả khi include_source_text=true.",
+  inputSchema: { id: z.string(), include_source_text: z.boolean().optional() },
+  annotations: { readOnlyHint: true },
+}, async (args) => ok(await runSharedTool(API_KEY, "get_property", args)));
 server.registerTool("save_property", {
   title: "Thêm / sửa căn",
   description: "Không có id → thêm căn mới (cần title; chỉ gửi confirmed_at = hôm nay khi đã chắc căn còn trống — để trống thì căn không tự lên web). Có id → chỉ cập nhật các trường được gửi.",

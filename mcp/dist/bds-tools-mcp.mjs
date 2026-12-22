@@ -15547,6 +15547,7 @@ var WEB = "https://baryuu.com";
 var PAGE_URL = "https://www.facebook.com/japanhomesupport.jp";
 var GROUP_URL = "https://www.facebook.com/groups/thuenhanhatban.jhs";
 var SUPABASE_URL = "https://tuonjcaakedziblemgas.supabase.co";
+var SUPABASE_KEY = "sb_publishable_F7RPOCtZvNXkbcmaK8r75Q_dTHXxOGS";
 var APP_URL = "https://app.baryuu.com";
 var photoUrl = (path) => /^(https?:|data:)/.test(path) ? path : `${SUPABASE_URL}/storage/v1/object/public/photos/${path}`;
 var pad = (n) => String(n).padStart(2, "0");
@@ -15584,6 +15585,117 @@ function initialCost(p) {
     ["B\u1EA3o hi\u1EC3m + thay kho\xE1", plan0 ? 0 : 4e4]
   ].filter((i) => i[1] > 0);
   return { items, total: items.reduce((a, i) => a + i[1], 0) };
+}
+function detailedInitialCost(p) {
+  if (!p || p.kind === "buy") return null;
+  const r = +p.rent || 0, m = monthlyRent(p);
+  const zero = !!p.zero_initial, plan0 = !!p.landlord_zero_plan, leo = isLeopalace(p);
+  const src = String(p.source_text || "").normalize("NFKC").replace(/　/g, " ");
+  const parseYen = (valStr, unit) => {
+    const v = parseFloat(String(valStr).replace(/,/g, ""));
+    if (!Number.isFinite(v)) return 0;
+    return /万/.test(unit) ? Math.round(v * 1e4) : Math.round(v);
+  };
+  const matchMoney = (re) => {
+    const hit = src.match(re);
+    return hit ? parseYen(hit[1], hit[2] || "\u5186") : null;
+  };
+  const shiki_yen = zero || plan0 ? 0 : Math.round(r * (+p.shiki || 0));
+  const rei_yen = zero || plan0 ? 0 : Math.round(r * (+p.rei || 0));
+  const brokerRate = leo ? 0 : p.broker_fee_rate == null || p.broker_fee_rate === "" ? 1.1 : Math.max(0, +p.broker_fee_rate);
+  const broker_fee_yen = Math.round(r * brokerRate);
+  const camp = leoCampaign(p);
+  const freeM = camp.freeMonths || +((src.match(/フリーレント[\s:：]*([1-9])\s*[ヶヵカケか]?月/) || [])[1] || 0) || (/フリーレント\s*1/.test(src) ? 1 : 0);
+  const first_month_yen = plan0 || freeM >= 1 ? 0 : Math.round(m);
+  let guarantor_pct = p.guarantor_rate != null && p.guarantor_rate !== "" ? +p.guarantor_rate : null;
+  if (guarantor_pct == null) {
+    const gp = src.match(/(?:初回保証料|家賃保証|保証会社)[^\n\d%％]{0,35}?(\d{2,3})\s*[%％]/);
+    if (gp) guarantor_pct = +gp[1];
+  }
+  let guarantor_yen = 0;
+  let guarantor_estimated = false;
+  if (!plan0) {
+    if (guarantor_pct != null) {
+      guarantor_yen = Math.round(m * (guarantor_pct / 100));
+    } else {
+      const gy = matchMoney(/(?:初回保証料|保証委託料)[^\n\d]{0,18}?([\d.,]+)\s*(万円|円)/);
+      if (gy != null && gy >= 5e3) guarantor_yen = gy;
+      else {
+        guarantor_yen = Math.round(m * 0.5);
+        guarantor_estimated = true;
+      }
+    }
+  }
+  let fire_insurance_yen = p.fire_insurance_yen != null ? Math.round(+p.fire_insurance_yen) : null;
+  let fire_estimated = false;
+  if (fire_insurance_yen == null) {
+    const fy = matchMoney(/(?:火災保険|住宅総合保険|家財保険|少額短期保険)[^\n\d]{0,28}?([\d.,]+)\s*(万円|円)/);
+    if (fy != null && fy >= 3e3 && fy <= 6e4) fire_insurance_yen = fy;
+    else {
+      fire_insurance_yen = plan0 ? 0 : 2e4;
+      fire_estimated = !plan0;
+    }
+  }
+  let key_exchange_yen = p.key_exchange_yen != null ? Math.round(+p.key_exchange_yen) : null;
+  let key_estimated = false;
+  if (key_exchange_yen == null) {
+    if (/鍵交換(?:代費|費用)?[\s:：]*(?:なし|不要|0円)/.test(src)) key_exchange_yen = 0;
+    else {
+      const ky = matchMoney(/(?:鍵交換|カギ交換|カードキー)[^\n\d]{0,24}?([\d.,]+)\s*(万円|円)/);
+      if (ky != null && ky >= 3e3 && ky <= 8e4) key_exchange_yen = ky;
+      else {
+        key_exchange_yen = plan0 ? 0 : 2e4;
+        key_estimated = !plan0;
+      }
+    }
+  }
+  const cleaning_upfront_yen = p.cleaning_upfront_yen != null ? Math.round(+p.cleaning_upfront_yen) : 0;
+  const other_upfront_items = [];
+  if (!plan0) {
+    const ONE_TIME = [
+      ["Kh\u1EED tr\xF9ng / v\u1EC7 sinh \u0111\u1EA7u v\xE0o", /(?:除菌|消毒|消臭|室内除菌|抗菌)[^\n\d]{0,16}?([\d.,]+)\s*(万円|円)/],
+      ["H\u1ED7 tr\u1EE3 24h / Kh\u1EA9n c\u1EA5p", /(?:緊急対応サービス費|安心トラブルサポート|トラブルサポート|24時間サポート)[^\n\d\/／]{0,16}?([\d.,]+)\s*(万円|円)(?!\s*\/\s*月)/],
+      ["Ph\xED h\u1ED3 s\u01A1 / c\xE0i app / di\u1EC7t khu\u1EA9n", /(?:書類作成費用|入居者アプリ設定費|サニタリーパック)[^\n\d]{0,16}?([\d.,]+)\s*(万円|円)/],
+      ["B\xECnh ch\u1EEFa ch\xE1y", /消火剤[^\n\d]{0,12}?([\d.,]+)\s*(万円|円)/]
+    ];
+    for (const [label, re] of ONE_TIME) {
+      const hit = src.match(re);
+      if (hit) {
+        const amt = parseYen(hit[1], hit[2]);
+        if (amt > 0 && amt <= 1e5) other_upfront_items.push({ label, yen: amt });
+      }
+    }
+  }
+  const other_upfront_yen = other_upfront_items.reduce((s, x) => s + x.yen, 0);
+  const total_yen = shiki_yen + rei_yen + broker_fee_yen + first_month_yen + guarantor_yen + fire_insurance_yen + key_exchange_yen + cleaning_upfront_yen + other_upfront_yen;
+  const warnings = [];
+  if (/定期借家/.test(`${p.notes || ""} ${src}`)) warnings.push("H\u1EE3p \u0111\u1ED3ng c\u1ED1 \u0111\u1ECBnh (\u5B9A\u671F\u501F\u5BB6 \u2014 kh\xF4ng t\u1EF1 gia h\u1EA1n)");
+  if (/短期解約違約金/.test(src)) warnings.push("C\xF3 ph\u1EA1t hu\u1EF7 h\u1EE3p \u0111\u1ED3ng s\u1EDBm (\u77ED\u671F\u89E3\u7D04\u9055\u7D04\u91D1)");
+  if (/退去時.*?(?:清掃|クリーニング)/.test(src)) warnings.push("C\xF3 ph\xED v\u1EC7 sinh ph\xF2ng khi tr\u1EA3 nh\xE0 (\u9000\u53BB\u6642\u30AF\u30EA\u30FC\u30CB\u30F3\u30B0)");
+  return {
+    total_yen,
+    total_man: +(total_yen / 1e4).toFixed(1),
+    monthly_yen: m,
+    monthly_man: +(m / 1e4).toFixed(1),
+    free_rent_months: freeM || 0,
+    estimated_parts: [guarantor_estimated && "b\u1EA3o l\xE3nh", fire_estimated && "b\u1EA3o hi\u1EC3m", key_estimated && "\u0111\u1ED5i kho\xE1"].filter(Boolean),
+    zero_note: plan0 ? "G\xF3i 0\u5186 \u0111\u1EA7u v\xE0o tr\u1ECDn g\xF3i c\u1EE7a ch\u1EE7 nh\xE0" : zero ? "0 c\u1ECDc 0 l\u1EC5 (v\u1EABn g\u1ED3m th\xE1ng \u0111\u1EA7u, m\xF4i gi\u1EDBi, b\u1EA3o l\xE3nh, b\u1EA3o hi\u1EC3m, \u0111\u1ED5i kho\xE1)" : void 0,
+    breakdown: {
+      shiki_yen,
+      rei_yen,
+      broker_fee_yen,
+      first_month_yen,
+      guarantor_yen,
+      guarantor_pct: guarantor_pct ?? null,
+      guarantor_status: plan0 ? "g\u1ED3m trong g\xF3i 0\u5186" : guarantor_estimated ? "ch\u01B0a x\xE1c nh\u1EADn (t\u1EA1m t\xEDnh ~50%)" : "\u0111\xE3 x\xE1c nh\u1EADn",
+      fire_insurance_yen,
+      key_exchange_yen,
+      cleaning_upfront_yen,
+      other_upfront_yen
+    },
+    other_upfront_items,
+    warnings
+  };
 }
 function dealScore(p) {
   if (!p || p.kind === "buy" || !+p.rent) return { score: -999, tier: "", initial: 0 };
@@ -15623,7 +15735,7 @@ var seenDays = (p) => {
 };
 var isExpired = (p) => !!p.available && seenDays(p) > EXPIRE_DAYS;
 var isRunning = (p) => !!p.confirmed_at || !!p.web_published || !!(p.photos || []).length;
-var STATIONS = { ikebukuro: "\u6C60\u888B", shinjuku: "\u65B0\u5BBF", shibuya: "\u6E0B\u8C37", ueno: "\u4E0A\u91CE", akihabara: "\u79CB\u8449\u539F", takadanobaba: "\u9AD8\u7530\u99AC\u5834", shinokubo: "\u65B0\u5927\u4E45\u4FDD", okubo: "\u5927\u4E45\u4FDD", nakano: "\u4E2D\u91CE", kichijoji: "\u5409\u7965\u5BFA", ogikubo: "\u837B\u7AAA", nishiogikubo: "\u897F\u837B\u7AAA", asagaya: "\u963F\u4F50\u30F6\u8C37", koenji: "\u9AD8\u5186\u5BFA", oji: "\u738B\u5B50", akabane: "\u8D64\u7FBD", itabashi: "\u677F\u6A4B", nerima: "\u7DF4\u99AC", kitasenju: "\u5317\u5343\u4F4F", kinshicho: "\u9326\u7CF8\u753A", kameido: "\u4E80\u6238", kasai: "\u845B\u897F", nishikasai: "\u897F\u845B\u897F", funabashi: "\u8239\u6A4B", nishifunabashi: "\u897F\u8239\u6A4B", ichikawa: "\u5E02\u5DDD", matsudo: "\u677E\u6238", kashiwa: "\u67CF", kawaguchi: "\u5DDD\u53E3", nishikawaguchi: "\u897F\u5DDD\u53E3", warabi: "\u8568", omiya: "\u5927\u5BAE", urawa: "\u6D66\u548C", minamiurawa: "\u5357\u6D66\u548C", musashiurawa: "\u6B66\u8535\u6D66\u548C", kawagoe: "\u5DDD\u8D8A", tokorozawa: "\u6240\u6CA2", shintokorozawa: "\u65B0\u6240\u6CA2", higashikurume: "\u6771\u4E45\u7559\u7C73", hibarigaoka: "\u3072\u3070\u308A\u30F6\u4E18", kiyose: "\u6E05\u702C", akitsu: "\u79CB\u6D25", tanashi: "\u7530\u7121", shakujikoen: "\u77F3\u795E\u4E95\u516C\u5712", oizumigakuen: "\u5927\u6CC9\u5B66\u5712", kawasaki: "\u5DDD\u5D0E", yokohama: "\u6A2A\u6D5C", shinyokohama: "\u65B0\u6A2A\u6D5C", shinagawa: "\u54C1\u5DDD", gotanda: "\u4E94\u53CD\u7530", osaki: "\u5927\u5D0E", meguro: "\u76EE\u9ED2", ebisu: "\u6075\u6BD4\u5BFF", tamachi: "\u7530\u753A", hamamatsucho: "\u6D5C\u677E\u753A", shimbashi: "\u65B0\u6A4B", tokyo: "\u6771\u4EAC", kanda: "\u795E\u7530", asakusa: "\u6D45\u8349", ryogoku: "\u4E21\u56FD", oshiage: "\u62BC\u4E0A", machida: "\u753A\u7530", hachioji: "\u516B\u738B\u5B50", tachikawa: "\u7ACB\u5DDD", kokubunji: "\u56FD\u5206\u5BFA", kunitachi: "\u56FD\u7ACB", nishikokubunji: "\u897F\u56FD\u5206\u5BFA", musashisakai: "\u6B66\u8535\u5883", musashikoganei: "\u6B66\u8535\u5C0F\u91D1\u4E95", higashikoganei: "\u6771\u5C0F\u91D1\u4E95", mitaka: "\u4E09\u9DF9", chofu: "\u8ABF\u5E03", fuchu: "\u5E9C\u4E2D", chiba: "\u5343\u8449", gyotoku: "\u884C\u5FB3", urayasu: "\u6D66\u5B89", shinurayasu: "\u65B0\u6D66\u5B89", toda: "\u6238\u7530", todakoen: "\u6238\u7530\u516C\u5712", kitatoda: "\u5317\u6238\u7530", sugamo: "\u5DE3\u9D28", komagome: "\u99D2\u8FBC", nippori: "\u65E5\u66AE\u91CC", otsuka: "\u5927\u585A", mejiro: "\u76EE\u767D", ichigaya: "\u5E02\u30F6\u8C37", iidabashi: "\u98EF\u7530\u6A4B", yotsuya: "\u56DB\u30C4\u8C37", yoyogi: "\u4EE3\u3005\u6728", harajuku: "\u539F\u5BBF", kamata: "\u84B2\u7530", omori: "\u5927\u68EE", oimachi: "\u5927\u4E95\u753A", kitaakabane: "\u5317\u8D64\u7FBD", jujo: "\u5341\u6761", tabata: "\u7530\u7AEF", minamisenju: "\u5357\u5343\u4F4F", kitasando: "\u5317\u53C2\u9053", nishinippori: "\u897F\u65E5\u66AE\u91CC", higashijujo: "\u6771\u5341\u6761", ogiohashi: "\u6247\u5927\u6A4B", koya: "\u9AD8\u91CE", keiseitakasago: "\u4EAC\u6210\u9AD8\u7802", aoto: "\u9752\u7825", keiseitateishi: "\u4EAC\u6210\u7ACB\u77F3", ayase: "\u7DBE\u702C", kitaayase: "\u5317\u7DBE\u702C", takenotsuka: "\u7AF9\u30CE\u585A", soka: "\u8349\u52A0", yashio: "\u516B\u6F6E", misato: "\u4E09\u90F7", hatogaya: "\u9CE9\u30F6\u8C37", minamihatogaya: "\u5357\u9CE9\u30F6\u8C37", rokucho: "\u516D\u753A", seijogakuenmae: "\u6210\u57CE\u5B66\u5712\u524D", noborito: "\u767B\u6238", hiyoshi: "\u65E5\u5409", tsunashima: "\u7DB1\u5CF6", motosumiyoshi: "\u5143\u4F4F\u5409", musashikosugi: "\u6B66\u8535\u5C0F\u6749", futakotamagawa: "\u4E8C\u5B50\u7389\u5DDD", sangenjaya: "\u4E09\u8ED2\u8336\u5C4B", shimokitazawa: "\u4E0B\u5317\u6CA2", meidaimae: "\u660E\u5927\u524D", sasazuka: "\u7B39\u585A", nakameguro: "\u4E2D\u76EE\u9ED2", jiyugaoka: "\u81EA\u7531\u304C\u4E18", chikatetsuakatsuka: "\u5730\u4E0B\u9244\u8D64\u585A", narimasu: "\u6210\u5897", wakoshi: "\u548C\u5149\u5E02", asakadai: "\u671D\u971E\u53F0", shiki: "\u5FD7\u6728", tameikesanno: "\u6E9C\u6C60\u5C71\u738B", roppongi: "\u516D\u672C\u6728", akasaka: "\u8D64\u5742", akasakamitsuke: "\u8D64\u5742\u898B\u9644", nagatacho: "\u6C38\u7530\u753A", toranomon: "\u864E\u30CE\u9580", otemachi: "\u5927\u624B\u753A", nihombashi: "\u65E5\u672C\u6A4B", kudanshita: "\u4E5D\u6BB5\u4E0B", waseda: "\u65E9\u7A32\u7530", nishiwaseda: "\u897F\u65E9\u7A32\u7530", nakanosakaue: "\u4E2D\u91CE\u5742\u4E0A", shinnakano: "\u65B0\u4E2D\u91CE", shinkoenji: "\u65B0\u9AD8\u5186\u5BFA", minamiasagaya: "\u5357\u963F\u4F50\u30F6\u8C37", toyocho: "\u6771\u967D\u753A", kiba: "\u6728\u5834", monzennakacho: "\u9580\u524D\u4EF2\u753A", kayabacho: "\u8305\u5834\u753A", tsudanuma: "\u6D25\u7530\u6CBC", motoyawata: "\u672C\u516B\u5E61", tsurumi: "\u9DB4\u898B", sakuragicho: "\u685C\u6728\u753A", hanedaairport: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30FB\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB", hanedaterminal1: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30BF\u30FC\u30DF\u30CA\u30EB", hanedaterminal2: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB", hanedaterminal3: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C3\u30BF\u30FC\u30DF\u30CA\u30EB", hanedainternational: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C3\u30BF\u30FC\u30DF\u30CA\u30EB", haneda: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30FB\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB", saitama: "\u57FC\u7389", kanagawa: "\u795E\u5948\u5DDD", osaka: "\u5927\u962A", nagoya: "\u540D\u53E4\u5C4B" };
+var STATIONS = { ikebukuro: "\u6C60\u888B", shinjuku: "\u65B0\u5BBF", shibuya: "\u6E0B\u8C37", ueno: "\u4E0A\u91CE", akihabara: "\u79CB\u8449\u539F", takadanobaba: "\u9AD8\u7530\u99AC\u5834", shinokubo: "\u65B0\u5927\u4E45\u4FDD", okubo: "\u5927\u4E45\u4FDD", nakano: "\u4E2D\u91CE", kichijoji: "\u5409\u7965\u5BFA", ogikubo: "\u837B\u7AAA", nishiogikubo: "\u897F\u837B\u7AAA", asagaya: "\u963F\u4F50\u30F6\u8C37", koenji: "\u9AD8\u5186\u5BFA", oji: "\u738B\u5B50", akabane: "\u8D64\u7FBD", itabashi: "\u677F\u6A4B", nerima: "\u7DF4\u99AC", kitasenju: "\u5317\u5343\u4F4F", kinshicho: "\u9326\u7CF8\u753A", kameido: "\u4E80\u6238", kasai: "\u845B\u897F", nishikasai: "\u897F\u845B\u897F", funabashi: "\u8239\u6A4B", nishifunabashi: "\u897F\u8239\u6A4B", ichikawa: "\u5E02\u5DDD", matsudo: "\u677E\u6238", kashiwa: "\u67CF", kawaguchi: "\u5DDD\u53E3", nishikawaguchi: "\u897F\u5DDD\u53E3", warabi: "\u8568", omiya: "\u5927\u5BAE", urawa: "\u6D66\u548C", minamiurawa: "\u5357\u6D66\u548C", musashiurawa: "\u6B66\u8535\u6D66\u548C", kawagoe: "\u5DDD\u8D8A", tokorozawa: "\u6240\u6CA2", shintokorozawa: "\u65B0\u6240\u6CA2", higashikurume: "\u6771\u4E45\u7559\u7C73", hibarigaoka: "\u3072\u3070\u308A\u30F6\u4E18", kiyose: "\u6E05\u702C", akitsu: "\u79CB\u6D25", tanashi: "\u7530\u7121", shakujikoen: "\u77F3\u795E\u4E95\u516C\u5712", oizumigakuen: "\u5927\u6CC9\u5B66\u5712", kawasaki: "\u5DDD\u5D0E", yokohama: "\u6A2A\u6D5C", shinyokohama: "\u65B0\u6A2A\u6D5C", shinagawa: "\u54C1\u5DDD", gotanda: "\u4E94\u53CD\u7530", osaki: "\u5927\u5D0E", meguro: "\u76EE\u9ED2", ebisu: "\u6075\u6BD4\u5BFF", tamachi: "\u7530\u753A", hamamatsucho: "\u6D5C\u677E\u753A", shimbashi: "\u65B0\u6A4B", tokyo: "\u6771\u4EAC", kanda: "\u795E\u7530", asakusa: "\u6D45\u8349", ryogoku: "\u4E21\u56FD", oshiage: "\u62BC\u4E0A", machida: "\u753A\u7530", hachioji: "\u516B\u738B\u5B50", tachikawa: "\u7ACB\u5DDD", kokubunji: "\u56FD\u5206\u5BFA", kunitachi: "\u56FD\u7ACB", nishikokubunji: "\u897F\u56FD\u5206\u5BFA", musashisakai: "\u6B66\u8535\u5883", musashikoganei: "\u6B66\u8535\u5C0F\u91D1\u4E95", higashikoganei: "\u6771\u5C0F\u91D1\u4E95", mitaka: "\u4E09\u9DF9", chofu: "\u8ABF\u5E03", fuchu: "\u5E9C\u4E2D", chiba: "\u5343\u8449", gyotoku: "\u884C\u5FB3", urayasu: "\u6D66\u5B89", shinurayasu: "\u65B0\u6D66\u5B89", toda: "\u6238\u7530", todakoen: "\u6238\u7530\u516C\u5712", kitatoda: "\u5317\u6238\u7530", sugamo: "\u5DE3\u9D28", komagome: "\u99D2\u8FBC", nippori: "\u65E5\u66AE\u91CC", otsuka: "\u5927\u585A", mejiro: "\u76EE\u767D", ichigaya: "\u5E02\u30F6\u8C37", iidabashi: "\u98EF\u7530\u6A4B", yotsuya: "\u56DB\u30C4\u8C37", yoyogi: "\u4EE3\u3005\u6728", harajuku: "\u539F\u5BBF", kamata: "\u84B2\u7530", keikyukamata: "\u4EAC\u6025\u84B2\u7530", kojiya: "\u7CC0\u8C37", otorii: "\u5927\u9CE5\u5C45", anamoriinari: "\u7A74\u5B88\u7A32\u8377", tenkubashi: "\u5929\u7A7A\u6A4B", heiwajima: "\u5E73\u548C\u5CF6", omorimachi: "\u5927\u68EE\u753A", umeyashiki: "\u6885\u5C4B\u6577", omori: "\u5927\u68EE", oimachi: "\u5927\u4E95\u753A", kitaakabane: "\u5317\u8D64\u7FBD", jujo: "\u5341\u6761", tabata: "\u7530\u7AEF", minamisenju: "\u5357\u5343\u4F4F", kitasando: "\u5317\u53C2\u9053", nishinippori: "\u897F\u65E5\u66AE\u91CC", higashijujo: "\u6771\u5341\u6761", ogiohashi: "\u6247\u5927\u6A4B", koya: "\u9AD8\u91CE", keiseitakasago: "\u4EAC\u6210\u9AD8\u7802", aoto: "\u9752\u7825", keiseitateishi: "\u4EAC\u6210\u7ACB\u77F3", ayase: "\u7DBE\u702C", kitaayase: "\u5317\u7DBE\u702C", takenotsuka: "\u7AF9\u30CE\u585A", soka: "\u8349\u52A0", yashio: "\u516B\u6F6E", misato: "\u4E09\u90F7", hatogaya: "\u9CE9\u30F6\u8C37", minamihatogaya: "\u5357\u9CE9\u30F6\u8C37", rokucho: "\u516D\u753A", seijogakuenmae: "\u6210\u57CE\u5B66\u5712\u524D", noborito: "\u767B\u6238", hiyoshi: "\u65E5\u5409", tsunashima: "\u7DB1\u5CF6", motosumiyoshi: "\u5143\u4F4F\u5409", musashikosugi: "\u6B66\u8535\u5C0F\u6749", futakotamagawa: "\u4E8C\u5B50\u7389\u5DDD", sangenjaya: "\u4E09\u8ED2\u8336\u5C4B", shimokitazawa: "\u4E0B\u5317\u6CA2", meidaimae: "\u660E\u5927\u524D", sasazuka: "\u7B39\u585A", nakameguro: "\u4E2D\u76EE\u9ED2", jiyugaoka: "\u81EA\u7531\u304C\u4E18", chikatetsuakatsuka: "\u5730\u4E0B\u9244\u8D64\u585A", narimasu: "\u6210\u5897", wakoshi: "\u548C\u5149\u5E02", asakadai: "\u671D\u971E\u53F0", shiki: "\u5FD7\u6728", tameikesanno: "\u6E9C\u6C60\u5C71\u738B", roppongi: "\u516D\u672C\u6728", akasaka: "\u8D64\u5742", akasakamitsuke: "\u8D64\u5742\u898B\u9644", nagatacho: "\u6C38\u7530\u753A", toranomon: "\u864E\u30CE\u9580", otemachi: "\u5927\u624B\u753A", nihombashi: "\u65E5\u672C\u6A4B", kudanshita: "\u4E5D\u6BB5\u4E0B", waseda: "\u65E9\u7A32\u7530", nishiwaseda: "\u897F\u65E9\u7A32\u7530", nakanosakaue: "\u4E2D\u91CE\u5742\u4E0A", shinnakano: "\u65B0\u4E2D\u91CE", shinkoenji: "\u65B0\u9AD8\u5186\u5BFA", minamiasagaya: "\u5357\u963F\u4F50\u30F6\u8C37", toyocho: "\u6771\u967D\u753A", kiba: "\u6728\u5834", monzennakacho: "\u9580\u524D\u4EF2\u753A", kayabacho: "\u8305\u5834\u753A", tsudanuma: "\u6D25\u7530\u6CBC", motoyawata: "\u672C\u516B\u5E61", tsurumi: "\u9DB4\u898B", sakuragicho: "\u685C\u6728\u753A", hanedaairport: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30FB\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB", hanedaterminal1: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30BF\u30FC\u30DF\u30CA\u30EB", hanedaterminal2: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB", hanedaterminal3: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C3\u30BF\u30FC\u30DF\u30CA\u30EB", hanedainternational: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C3\u30BF\u30FC\u30DF\u30CA\u30EB", haneda: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30FB\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB", saitama: "\u57FC\u7389", kanagawa: "\u795E\u5948\u5DDD", osaka: "\u5927\u962A", nagoya: "\u540D\u53E4\u5C4B" };
 var STATION_ROMA = Object.fromEntries(Object.entries(STATIONS).map(([r, k]) => [k, r]));
 var stationVi = (p) => {
   const k = (p.station || "").replace(/駅$/, ""), r = (p.station_roma || "").trim() || STATION_ROMA[k];
@@ -16195,6 +16307,68 @@ var COUNTRIES = [
 ];
 var COUNTRY_NAME = Object.fromEntries(COUNTRIES);
 var isJoined = (c) => !c.member_status || c.member_status === "joined";
+var PLACE_JA = {
+  tokyo: "\u6771\u4EAC",
+  osaka: "\u5927\u962A",
+  saitama: "\u57FC\u7389",
+  chiba: "\u5343\u8449",
+  kanagawa: "\u795E\u5948\u5DDD",
+  yokohama: "\u6A2A\u6D5C",
+  kawasaki: "\u5DDD\u5D0E",
+  nagoya: "\u540D\u53E4\u5C4B",
+  aichi: "\u611B\u77E5",
+  fukuoka: "\u798F\u5CA1",
+  kyoto: "\u4EAC\u90FD",
+  kobe: "\u795E\u6238",
+  hyogo: "\u5175\u5EAB",
+  ibaraki: "\u8328\u57CE",
+  gunma: "\u7FA4\u99AC",
+  tochigi: "\u6803\u6728",
+  shizuoka: "\u9759\u5CA1",
+  hiroshima: "\u5E83\u5CF6",
+  sendai: "\u4ED9\u53F0",
+  sapporo: "\u672D\u5E4C",
+  shinjuku: "\u65B0\u5BBF",
+  ikebukuro: "\u6C60\u888B",
+  shibuya: "\u6E0B\u8C37",
+  ueno: "\u4E0A\u91CE",
+  akihabara: "\u79CB\u8449\u539F",
+  shinagawa: "\u54C1\u5DDD",
+  nerima: "\u7DF4\u99AC",
+  itabashi: "\u677F\u6A4B",
+  kita: "\u5317\u533A",
+  adachi: "\u8DB3\u7ACB",
+  katsushika: "\u845B\u98FE",
+  edogawa: "\u6C5F\u6238\u5DDD",
+  koto: "\u6C5F\u6771",
+  sumida: "\u58A8\u7530",
+  arakawa: "\u8352\u5DDD",
+  toshima: "\u8C4A\u5CF6",
+  nakano: "\u4E2D\u91CE",
+  suginami: "\u6749\u4E26",
+  setagaya: "\u4E16\u7530\u8C37",
+  ota: "\u5927\u7530",
+  meguro: "\u76EE\u9ED2",
+  hachioji: "\u516B\u738B\u5B50",
+  machida: "\u753A\u7530",
+  kawaguchi: "\u5DDD\u53E3",
+  warabi: "\u8568",
+  omiya: "\u5927\u5BAE",
+  tokorozawa: "\u6240\u6CA2",
+  funabashi: "\u8239\u6A4B",
+  matsudo: "\u677E\u6238",
+  ichikawa: "\u5E02\u5DDD",
+  kashiwa: "\u67CF",
+  sagamihara: "\u76F8\u6A21\u539F",
+  namba: "\u96E3\u6CE2",
+  umeda: "\u6885\u7530",
+  sakai: "\u583A",
+  higashiosaka: "\u6771\u5927\u962A"
+};
+var placeAlias = (q) => {
+  const k = String(q || "").toLowerCase().replace(/[\s\-_.]/g, "");
+  return k.length >= 3 ? Object.entries(PLACE_JA).filter(([r]) => r.startsWith(k)).map(([, j]) => j) : [];
+};
 
 // ../tools/templates-post.js
 var LS = SHOW_LEGAL ? LEGAL_SHORT : "";
@@ -16786,6 +16960,12 @@ function extract(text) {
 }
 
 // ../tools/geo.js
+var R = 6371;
+function kmBetween(aLat, aLon, bLat, bLon) {
+  const t = Math.PI / 180, dLat = (bLat - aLat) * t, dLon = (bLon - aLon) * t;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * t) * Math.cos(bLat * t) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
 function travelMin(d, p) {
   if (!isFinite(d)) return null;
   if (d <= 1.2) return { mode: "walk", min: Math.max(1, Math.round(d * 1e3 * 1.4 / 80)) };
@@ -17457,8 +17637,8 @@ function qrSvg() {
 function cardHtmlPage(p, template, lang = "vi") {
   const ct = p.card_text || {}, all = p.photos || [];
   const planPath = typeof ct._plan === "string" ? ct._plan : p.plan_photo || "";
-  const sel2 = Array.isArray(ct._photos) ? ct._photos.filter((x) => all.includes(x)) : all;
-  const photos = sel2.filter((x) => x !== planPath).map(photoUrl);
+  const sel3 = Array.isArray(ct._photos) ? ct._photos.filter((x) => all.includes(x)) : all;
+  const photos = sel3.filter((x) => x !== planPath).map(photoUrl);
   const body = renderCard(p, { template, photos, plan: planPath ? photoUrl(planPath) : "", qrSvg: qrSvg(), lang });
   return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#fff}${CARD_CSS}</style></head><body>${body}</body></html>`;
 }
@@ -17551,9 +17731,9 @@ function estimateB2bInitialCost(entry, { petRequired = false } = {}) {
   const chukai = r * rate;
   const guarRate = m.guarantor_rate != null ? +m.guarantor_rate : 0.5;
   const guar = plan0 ? 0 : Math.round(monthly * guarRate);
-  const ins2 = m.insurance_yen != null ? +m.insurance_yen : 2e4;
+  const ins3 = m.insurance_yen != null ? +m.insurance_yen : 2e4;
   const key = m.key_exchange_yen != null ? +m.key_exchange_yen : 2e4;
-  const insKey = plan0 ? 0 : ins2 + key;
+  const insKey = plan0 ? 0 : ins3 + key;
   const other = plan0 ? 0 : +m.other_initial_yen || 0;
   const items = [
     ["Ti\u1EC1n c\u1ECDc \u6577\u91D1", shikiBase],
@@ -17591,10 +17771,10 @@ var TRANSIT_LINES = {
 };
 var STATION_ALIASES = { "\u70CF\u4E38": "\u56DB\u6761", "\u6CB3\u539F\u753A": "\u4EAC\u90FD\u6CB3\u539F\u753A", "\u897F\u6B66\u65B0\u5BBF": "\u65B0\u5BBF", "\u8D64\u7FBD\u5CA9\u6DF5": "\u8D64\u7FBD\u5CA9\u6DF5" };
 var TRANSIT_ADJ = (() => {
-  const adj = /* @__PURE__ */ new Map();
+  const adj2 = /* @__PURE__ */ new Map();
   const add = (a, b, w, line) => {
-    if (!adj.has(a)) adj.set(a, []);
-    adj.get(a).push({ to: b, w, line });
+    if (!adj2.has(a)) adj2.set(a, []);
+    adj2.get(a).push({ to: b, w, line });
   };
   for (const [line, stops] of Object.entries(TRANSIT_LINES)) {
     for (let i = 1; i < stops.length; i++) {
@@ -17607,7 +17787,7 @@ var TRANSIT_ADJ = (() => {
   add("\u8D64\u7FBD\u5CA9\u6DF5", "\u8D64\u7FBD", 8, "walk");
   add("\u70CF\u4E38", "\u56DB\u6761", 1, "walk");
   add("\u56DB\u6761", "\u70CF\u4E38", 1, "walk");
-  return adj;
+  return adj2;
 })();
 function estimateCommute(fromStation, workStation, walkMin = null) {
   const from = normalizeStation(fromStation);
@@ -18064,49 +18244,496 @@ function loadBatch(batchFile, dirs = defaultScanDirs()) {
   return { file: list[0].file, data: JSON.parse(readFileSync2(list[0].file, "utf8")) };
 }
 
-// server.mjs
-var CONFIG_DIR = join3(homedir3(), ".bds-tools");
-var cfg = (() => {
-  try {
-    return JSON.parse(readFileSync3(join3(CONFIG_DIR, "config.json"), "utf8"));
-  } catch {
-    return {};
+// ../tools/api/kanto-rail.mjs
+var kanto_rail_default = { "JR\u4E0A\u91CE\u6771\u4EAC\u30E9\u30A4\u30F3": [["\u5927\u5BAE", 35.90644, 139.62405], ["\u3055\u3044\u305F\u307E\u65B0\u90FD\u5FC3", 35.89387, 139.63359], ["\u6D66\u548C", 35.8585, 139.65711], ["\u8D64\u7FBD", 35.77803, 139.72093], ["\u5C3E\u4E45", 35.74683, 139.75385], ["\u65E5\u66AE\u91CC", 35.72791, 139.77129], ["\u4E0A\u91CE", 35.71379, 139.77704], ["\u6771\u4EAC", 35.68139, 139.7661], ["\u65B0\u6A4B", 35.6662, 139.75859], ["\u54C1\u5DDD", 35.62876, 139.739], ["\u5DDD\u5D0E", 35.53131, 139.69749], ["\u6A2A\u6D5C", 35.46619, 139.6227], ["\u6238\u585A", 35.40043, 139.53428], ["\u5927\u8239", 35.35347, 139.53113]], "JR\u4E2D\u592E\u672C\u7DDA": [["\u9AD8\u5C3E", 35.64203, 139.28229], ["\u76F8\u6A21\u6E56", 35.61733, 139.1885], ["\u85E4\u91CE", 35.61592, 139.15239], ["\u4E0A\u91CE\u539F", 35.61875, 139.11579], ["\u56DB\u65B9\u6D25", 35.61425, 139.07257], ["\u6881\u5DDD", 35.60527, 139.03808], ["\u9CE5\u6CA2", 35.60812, 139.00334], ["\u733F\u6A4B", 35.61288, 138.96839], ["\u5927\u6708", 35.61322, 138.94273], ["\u521D\u72E9", 35.59427, 138.88397], ["\u7B39\u5B50", 35.60392, 138.82521], ["\u7532\u6590\u5927\u548C", 35.63936, 138.78163], ["\u52DD\u6CBC\u3076\u3069\u3046\u90F7", 35.67279, 138.74323], ["\u5869\u5C71", 35.70533, 138.7348], ["\u6771\u5C71\u68A8", 35.69431, 138.70303], ["\u5C71\u68A8\u5E02", 35.68496, 138.683], ["\u6625\u65E5\u5C45\u753A", 35.67349, 138.659], ["\u77F3\u548C\u6E29\u6CC9", 35.6576, 138.63458], ["\u9152\u6298", 35.65949, 138.59885], ["\u7532\u5E9C", 35.66705, 138.56902], ["\u7ADC\u738B", 35.66876, 138.5193], ["\u5869\u5D0E", 35.68773, 138.48752], ["\u97EE\u5D0E", 35.70971, 138.45136], ["\u65B0\u5E9C", 35.7368, 138.43309], ["\u7A74\u5C71", 35.75107, 138.41386], ["\u65E5\u91CE\u6625", 35.79065, 138.39432], ["\u9577\u5742", 35.82706, 138.36646], ["\u5C0F\u6DF5\u6CA2", 35.86381, 138.31635], ["\u4FE1\u6FC3\u5883", 35.88495, 138.27542], ["\u5BCC\u58EB\u898B", 35.91218, 138.23807], ["\u3059\u305A\u3089\u3093\u306E\u91CC", 35.93029, 138.21177], ["\u9752\u67F3", 35.94258, 138.19761], ["\u8305\u91CE", 35.99506, 138.15167], ["\u4E0A\u8ACF\u8A2A", 36.04662, 138.11631], ["\u4E0B\u8ACF\u8A2A", 36.07195, 138.08495], ["\u5CA1\u8C37", 36.05669, 138.045], ["\u307F\u3069\u308A\u6E56", 36.09418, 137.98193], ["\u5869\u5C3B", 36.11436, 137.94796], ["\u6D17\u99AC", 36.08716, 137.91684], ["\u65E5\u51FA\u5869", 36.049, 137.8948], ["\u8D04\u5DDD", 36.01401, 137.86091], ["\u6728\u66FD\u5E73\u6CA2", 35.97911, 137.83261], ["\u5948\u826F\u4E95", 35.96948, 137.81619], ["\u85EA\u539F", 35.93015, 137.78437], ["\u5BAE\u30CE\u8D8A", 35.88834, 137.76379], ["\u539F\u91CE", 35.87125, 137.74154], ["\u6728\u66FD\u798F\u5CF6", 35.84367, 137.69343], ["\u4E0A\u677E", 35.78407, 137.69328], ["\u5009\u672C", 35.73294, 137.71434], ["\u9808\u539F", 35.69769, 137.69484], ["\u5927\u6851", 35.68448, 137.66422], ["\u91CE\u5C3B", 35.67304, 137.63615], ["\u5341\u4E8C\u517C", 35.64542, 137.61757], ["\u5357\u6728\u66FD", 35.5989, 137.60867], ["\u7530\u7ACB", 35.58828, 137.54893], ["\u5742\u4E0B", 35.57422, 137.53109], ["\u843D\u5408\u5DDD", 35.52512, 137.53003], ["\u4E2D\u6D25\u5DDD", 35.50036, 137.50287], ["\u7F8E\u4E43\u5742\u672C", 35.47929, 137.45036], ["\u6075\u90A3", 35.45506, 137.40776], ["\u6B66\u4E26", 35.43794, 137.35417], ["\u91DC\u6238", 35.4111, 137.30501], ["\u745E\u6D6A", 35.36908, 137.25202], ["\u571F\u5C90\u5E02", 35.35971, 137.18208], ["\u591A\u6CBB\u898B", 35.33477, 137.12029], ["\u53E4\u864E\u6E13", 35.30295, 137.10101], ["\u5B9A\u5149\u5BFA", 35.27802, 137.08098], ["\u9AD8\u8535\u5BFA", 35.26434, 137.04377], ["\u795E\u9818", 35.25623, 137.01001], ["\u6625\u65E5\u4E95", 35.24314, 136.98531], ["\u52DD\u5DDD", 35.22982, 136.95629], ["\u65B0\u5B88\u5C71", 35.20728, 136.95121], ["\u5927\u66FD\u6839", 35.19151, 136.93716], ["\u5343\u7A2E", 35.17017, 136.93067], ["\u9DB4\u821E", 35.15642, 136.91744], ["\u91D1\u5C71", 35.14293, 136.90052], ["\u540D\u53E4\u5C4B", 35.17069, 136.88164]], "JR\u516B\u9AD8\u7DDA": [["\u516B\u738B\u5B50", 35.65555, 139.339], ["\u5317\u516B\u738B\u5B50", 35.66923, 139.36335], ["\u5C0F\u5BAE", 35.6858, 139.36848], ["\u62DD\u5CF6", 35.72128, 139.34347], ["\u6771\u798F\u751F", 35.74581, 139.33594], ["\u7BB1\u6839\u30F6\u5D0E", 35.77116, 139.3468], ["\u91D1\u5B50", 35.81082, 139.32855], ["\u6771\u98EF\u80FD", 35.85293, 139.32596], ["\u9AD8\u9E97\u5DDD", 35.89633, 139.33809], ["\u6BDB\u5442", 35.94081, 139.30924], ["\u8D8A\u751F", 35.96256, 139.29944], ["\u660E\u899A", 36.00331, 139.28879], ["\u5C0F\u5DDD\u753A", 36.05903, 139.26041], ["\u7AF9\u6CA2", 36.07547, 139.22995], ["\u6298\u539F", 36.0963, 139.1952], ["\u5BC4\u5C45", 36.11801, 139.19422], ["\u7528\u571F", 36.15386, 139.20076], ["\u677E\u4E45", 36.17294, 139.18213], ["\u5150\u7389", 36.19262, 139.13582], ["\u4E39\u8358", 36.21667, 139.10231], ["\u7FA4\u99AC\u85E4\u5CA1", 36.25034, 139.08338], ["\u5317\u85E4\u5CA1", 36.28247, 139.08078], ["\u5009\u8CC0\u91CE", 36.30022, 139.04947], ["\u9AD8\u5D0E", 36.32224, 139.01235]], "JR\u4E45\u7559\u91CC\u7DDA": [["\u6728\u66F4\u6D25", 35.38167, 139.92611], ["\u7947\u5712", 35.39153, 139.94811], ["\u4E0A\u7DCF\u6E05\u5DDD", 35.39098, 139.96561], ["\u6771\u6E05\u5DDD", 35.39002, 139.98585], ["\u6A2A\u7530", 35.38621, 140.02014], ["\u6771\u6A2A\u7530", 35.38618, 140.036], ["\u99AC\u6765\u7530", 35.36681, 140.05848], ["\u4E0B\u90E1", 35.35502, 140.05537], ["\u5C0F\u6AC3", 35.32825, 140.05979], ["\u4FF5\u7530", 35.3145, 140.06139], ["\u4E45\u7559\u91CC", 35.29581, 140.07561], ["\u5E73\u5C71", 35.27431, 140.06468], ["\u4E0A\u7DCF\u677E\u4E18", 35.25823, 140.06405], ["\u4E0A\u7DCF\u4E80\u5C71", 35.23315, 140.08948]], "JR\u4EAC\u8449\u7DDA": [["\u6771\u4EAC", 35.68139, 139.7661], ["\u516B\u4E01\u5800", 35.67462, 139.7777], ["\u8D8A\u4E2D\u5CF6", 35.66795, 139.79271], ["\u6F6E\u898B", 35.6587, 139.81734], ["\u65B0\u6728\u5834", 35.64617, 139.8274], ["\u845B\u897F\u81E8\u6D77\u516C\u5712", 35.64439, 139.86153], ["\u821E\u6D5C", 35.63611, 139.88371], ["\u65B0\u6D66\u5B89", 35.64953, 139.91255], ["\u5E02\u5DDD\u5869\u6D5C", 35.66655, 139.92368], ["\u897F\u8239\u6A4B", 35.70728, 139.95954], ["\u4E8C\u4FE3\u65B0\u753A", 35.69127, 139.95953], ["\u5357\u8239\u6A4B", 35.6818, 139.99577], ["\u65B0\u7FD2\u5FD7\u91CE", 35.66734, 140.01282], ["\u5E55\u5F35\u8C4A\u7802", 35.65799, 140.02706], ["\u6D77\u6D5C\u5E55\u5F35", 35.64837, 140.04192], ["\u691C\u898B\u5DDD\u6D5C", 35.63729, 140.05889], ["\u7A32\u6BDB\u6D77\u5CB8", 35.6295, 140.07403], ["\u5343\u8449\u307F\u306A\u3068", 35.60617, 140.10341], ["\u8607\u6211", 35.58207, 140.13077]], "JR\u4E2D\u592E\u7DDA": [["\u6771\u4EAC", 35.68139, 139.7661], ["\u795E\u7530", 35.69117, 139.77064], ["\u5FA1\u8336\u30CE\u6C34", 35.6996, 139.76495], ["\u6C34\u9053\u6A4B", 35.70204, 139.75431], ["\u98EF\u7530\u6A4B", 35.70184, 139.74514], ["\u5E02\u30B1\u8C37", 35.69111, 139.73524], ["\u56DB\u30C4\u8C37", 35.68604, 139.73064], ["\u4FE1\u6FC3\u753A", 35.68003, 139.72073], ["\u5343\u99C4\u30B1\u8C37", 35.68123, 139.71164], ["\u4EE3\u3005\u6728", 35.68306, 139.70204], ["\u65B0\u5BBF", 35.68973, 139.70046], ["\u5927\u4E45\u4FDD", 35.70078, 139.69732], ["\u6771\u4E2D\u91CE", 35.70653, 139.68444], ["\u4E2D\u91CE", 35.70576, 139.66583], ["\u9AD8\u5186\u5BFA", 35.70533, 139.64966], ["\u963F\u4F50\u30B1\u8C37", 35.70482, 139.63587], ["\u837B\u7AAA", 35.70452, 139.62011], ["\u897F\u837B\u7AAA", 35.70384, 139.59936], ["\u5409\u7965\u5BFA", 35.70312, 139.57977], ["\u4E09\u9DF9", 35.70268, 139.56033], ["\u6B66\u8535\u5883", 35.70208, 139.5434], ["\u6771\u5C0F\u91D1\u4E95", 35.70164, 139.52484], ["\u6B66\u8535\u5C0F\u91D1\u4E95", 35.70134, 139.50648], ["\u56FD\u5206\u5BFA", 35.70012, 139.48084], ["\u897F\u56FD\u5206\u5BFA", 35.69974, 139.46599], ["\u56FD\u7ACB", 35.69923, 139.44634], ["\u7ACB\u5DDD", 35.6982, 139.4137], ["\u65E5\u91CE", 35.67924, 139.39393], ["\u8C4A\u7530", 35.6595, 139.3815], ["\u516B\u738B\u5B50", 35.65555, 139.339], ["\u897F\u516B\u738B\u5B50", 35.65662, 139.31264], ["\u9AD8\u5C3E", 35.64203, 139.28229]], "JR\u4EAC\u6D5C\u6771\u5317\u7DDA": [["\u5927\u5BAE", 35.90644, 139.62405], ["\u3055\u3044\u305F\u307E\u65B0\u90FD\u5FC3", 35.89387, 139.63359], ["\u4E0E\u91CE", 35.88439, 139.63908], ["\u5317\u6D66\u548C", 35.87205, 139.64595], ["\u6D66\u548C", 35.8585, 139.65711], ["\u5357\u6D66\u548C", 35.84765, 139.66913], ["\u8568", 35.82796, 139.69036], ["\u897F\u5DDD\u53E3", 35.81551, 139.70431], ["\u5DDD\u53E3", 35.80187, 139.71747], ["\u8D64\u7FBD", 35.77803, 139.72093], ["\u6771\u5341\u6761", 35.7638, 139.72686], ["\u738B\u5B50", 35.75254, 139.73809], ["\u4E0A\u4E2D\u91CC", 35.74728, 139.74577], ["\u7530\u7AEF", 35.73778, 139.76123], ["\u897F\u65E5\u66AE\u91CC", 35.73195, 139.76686], ["\u65E5\u66AE\u91CC", 35.72791, 139.77129], ["\u9DAF\u8C37", 35.72148, 139.77802], ["\u4E0A\u91CE", 35.71379, 139.77704], ["\u5FA1\u5F92\u753A", 35.70728, 139.77473], ["\u79CB\u8449\u539F", 35.69862, 139.77329], ["\u795E\u7530", 35.69117, 139.77064], ["\u6771\u4EAC", 35.68139, 139.7661], ["\u6709\u697D\u753A", 35.67544, 139.76381], ["\u65B0\u6A4B", 35.6662, 139.75859], ["\u6D5C\u677E\u753A", 35.65539, 139.75714], ["\u7530\u753A", 35.64574, 139.74758], ["\u9AD8\u8F2A\u30B2\u30FC\u30C8\u30A6\u30A7\u30A4", 35.63548, 139.74065], ["\u54C1\u5DDD", 35.62876, 139.739], ["\u5927\u4E95\u753A", 35.60626, 139.73485], ["\u5927\u68EE", 35.5889, 139.72808], ["\u84B2\u7530", 35.56252, 139.71603], ["\u5DDD\u5D0E", 35.53131, 139.69749], ["\u9DB4\u898B", 35.50839, 139.67614], ["\u65B0\u5B50\u5B89", 35.48706, 139.65478], ["\u6771\u795E\u5948\u5DDD", 35.47804, 139.63347], ["\u6A2A\u6D5C", 35.46619, 139.6227]], "JR\u5357\u6B66\u652F\u7DDA": [["\u5C3B\u624B", 35.53094, 139.68423], ["\u516B\u4E01\u7577", 35.52307, 139.69145], ["\u5DDD\u5D0E\u65B0\u753A", 35.51823, 139.69935], ["\u5C0F\u7530\u6804", 35.5145, 139.70494], ["\u6D5C\u5DDD\u5D0E", 35.51043, 139.71348]], "JR\u4E94\u65E5\u5E02\u7DDA": [["\u62DD\u5CF6", 35.72128, 139.34347], ["\u718A\u5DDD", 35.72832, 139.33584], ["\u6771\u79CB\u7559", 35.7259, 139.31167], ["\u79CB\u5DDD", 35.728, 139.28671], ["\u6B66\u8535\u5F15\u7530", 35.72971, 139.26991], ["\u6B66\u8535\u5897\u6238", 35.73096, 139.25636], ["\u6B66\u8535\u4E94\u65E5\u5E02", 35.73225, 139.22804]], "JR\u5185\u623F\u7DDA": [["\u5343\u8449", 35.61342, 140.11284], ["\u672C\u5343\u8449", 35.6012, 140.12099], ["\u8607\u6211", 35.58207, 140.13077], ["\u6D5C\u91CE", 35.55188, 140.13209], ["\u516B\u5E61\u5BBF", 35.53619, 140.12007], ["\u4E94\u4E95", 35.51299, 140.08952], ["\u59C9\u30B1\u5D0E", 35.4786, 140.04175], ["\u9577\u6D66", 35.45023, 139.99548], ["\u8896\u30B1\u6D66", 35.432, 139.95788], ["\u5DCC\u6839", 35.41428, 139.93323], ["\u6728\u66F4\u6D25", 35.38167, 139.92611], ["\u541B\u6D25", 35.33362, 139.8957], ["\u9752\u5800", 35.3303, 139.85819], ["\u5927\u8CAB", 35.29166, 139.85554], ["\u4F50\u8CAB\u753A", 35.26011, 139.87611], ["\u4E0A\u7DCF\u6E4A", 35.22185, 139.87102], ["\u7AF9\u5CA1", 35.19758, 139.83016], ["\u6D5C\u91D1\u8C37", 35.16821, 139.82214], ["\u4FDD\u7530", 35.14148, 139.83811], ["\u5B89\u623F\u52DD\u5C71", 35.11402, 139.83339], ["\u5CA9\u4E95", 35.09306, 139.84984], ["\u5BCC\u6D66", 35.04614, 139.83781], ["\u90A3\u53E4\u8239\u5F62", 35.02899, 139.85139], ["\u9928\u5C71", 34.9959, 139.86189], ["\u4E5D\u91CD", 34.99752, 139.91138], ["\u5343\u5009", 34.9767, 139.95474], ["\u5343\u6B73", 34.9917, 139.96638], ["\u5357\u4E09\u539F", 35.02107, 139.9792], ["\u548C\u7530\u6D66", 35.04189, 140.01957], ["\u6C5F\u898B", 35.06251, 140.06103], ["\u592A\u6D77", 35.08143, 140.09623], ["\u5B89\u623F\u9D28\u5DDD", 35.10746, 140.10357]], "JR\u5E38\u78D0\u7DDA\u5404\u99C5\u505C\u8ECA": [["\u5317\u5343\u4F4F", 35.74968, 139.80487], ["\u7DBE\u702C", 35.76222, 139.82502], ["\u4E80\u6709", 35.76653, 139.84757], ["\u91D1\u753A", 35.76958, 139.87048], ["\u677E\u6238", 35.78447, 139.90078], ["\u5317\u677E\u6238", 35.80046, 139.91153], ["\u99AC\u6A4B", 35.81168, 139.9173], ["\u65B0\u677E\u6238", 35.82547, 139.92108], ["\u5317\u5C0F\u91D1", 35.83344, 139.9313], ["\u5357\u67CF", 35.84466, 139.95411], ["\u67CF", 35.86232, 139.97115], ["\u5317\u67CF", 35.87562, 139.98803], ["\u6211\u5B6B\u5B50", 35.87279, 140.01047], ["\u5929\u738B\u53F0", 35.87256, 140.04121], ["\u53D6\u624B", 35.89553, 140.063]], "JR\u5DDD\u8D8A\u7DDA": [["\u5927\u5BAE", 35.90644, 139.62405], ["\u65E5\u9032", 35.93156, 139.60611], ["\u897F\u5927\u5BAE", 35.92228, 139.5798], ["\u6307\u6247", 35.91702, 139.56495], ["\u5357\u53E4\u8C37", 35.90334, 139.51908], ["\u5DDD\u8D8A", 35.90674, 139.48308], ["\u897F\u5DDD\u8D8A", 35.91909, 139.45975], ["\u7684\u5834", 35.91748, 139.43538], ["\u7B20\u5E61", 35.90755, 139.40622], ["\u6B66\u8535\u9AD8\u8429", 35.90173, 139.37112], ["\u9AD8\u9E97\u5DDD", 35.89633, 139.33809]], "JR\u5E38\u78D0\u7DDA\u5FEB\u901F": [["\u4E0A\u91CE", 35.71379, 139.77704], ["\u65E5\u66AE\u91CC", 35.72791, 139.77129], ["\u4E09\u6CB3\u5CF6", 35.73338, 139.77713], ["\u5357\u5343\u4F4F", 35.73403, 139.7994], ["\u5317\u5343\u4F4F", 35.74968, 139.80487], ["\u677E\u6238", 35.78447, 139.90078], ["\u67CF", 35.86232, 139.97115], ["\u6211\u5B6B\u5B50", 35.87279, 140.01047], ["\u5929\u738B\u53F0", 35.87256, 140.04121], ["\u53D6\u624B", 35.89553, 140.063]], "JR\u5C71\u624B\u7DDA": [["\u54C1\u5DDD", 35.62876, 139.739], ["\u5927\u5D0E", 35.61977, 139.72844], ["\u4E94\u53CD\u7530", 35.62597, 139.72382], ["\u76EE\u9ED2", 35.63392, 139.71578], ["\u6075\u6BD4\u5BFF", 35.64668, 139.71007], ["\u6E0B\u8C37", 35.65887, 139.70124], ["\u539F\u5BBF", 35.67065, 139.70259], ["\u4EE3\u3005\u6728", 35.68306, 139.70204], ["\u65B0\u5BBF", 35.68973, 139.70046], ["\u65B0\u5927\u4E45\u4FDD", 35.70088, 139.70026], ["\u9AD8\u7530\u99AC\u5834", 35.71268, 139.70371], ["\u76EE\u767D", 35.72048, 139.70623], ["\u6C60\u888B", 35.73026, 139.71108], ["\u5927\u585A", 35.73141, 139.72858], ["\u5DE3\u9D28", 35.73345, 139.7393], ["\u99D2\u8FBC", 35.73683, 139.74805], ["\u7530\u7AEF", 35.73778, 139.76123], ["\u897F\u65E5\u66AE\u91CC", 35.73195, 139.76686], ["\u65E5\u66AE\u91CC", 35.72791, 139.77129], ["\u9DAF\u8C37", 35.72148, 139.77802], ["\u4E0A\u91CE", 35.71379, 139.77704], ["\u5FA1\u5F92\u753A", 35.70728, 139.77473], ["\u79CB\u8449\u539F", 35.69862, 139.77329], ["\u795E\u7530", 35.69117, 139.77064], ["\u6771\u4EAC", 35.68139, 139.7661], ["\u6709\u697D\u753A", 35.67544, 139.76381], ["\u65B0\u6A4B", 35.6662, 139.75859], ["\u6D5C\u677E\u753A", 35.65539, 139.75714], ["\u7530\u753A", 35.64574, 139.74758], ["\u9AD8\u8F2A\u30B2\u30FC\u30C8\u30A6\u30A7\u30A4", 35.63548, 139.74065]], "JR\u5B87\u90FD\u5BAE\u7DDA": [["\u4E0A\u91CE", 35.71379, 139.77704], ["\u5C3E\u4E45", 35.74683, 139.75385], ["\u8D64\u7FBD", 35.77803, 139.72093], ["\u6D66\u548C", 35.8585, 139.65711], ["\u3055\u3044\u305F\u307E\u65B0\u90FD\u5FC3", 35.89387, 139.63359], ["\u5927\u5BAE", 35.90644, 139.62405], ["\u571F\u5442", 35.932, 139.63214], ["\u6771\u5927\u5BAE", 35.94875, 139.64029], ["\u84EE\u7530", 35.98127, 139.65302], ["\u767D\u5CA1", 36.01774, 139.66683], ["\u65B0\u767D\u5CA1", 36.03873, 139.67208], ["\u4E45\u559C", 36.06568, 139.67727], ["\u6771\u9DF2\u5BAE", 36.08943, 139.67913], ["\u6817\u6A4B", 36.13685, 139.69418], ["\u53E4\u6CB3", 36.19438, 139.70973], ["\u91CE\u6728", 36.22996, 139.73473], ["\u9593\u3005\u7530", 36.25791, 139.76104], ["\u5C0F\u5C71", 36.31275, 139.80624], ["\u5C0F\u91D1\u4E95", 36.37443, 139.84223], ["\u81EA\u6CBB\u533B\u5927", 36.39543, 139.85452], ["\u77F3\u6A4B", 36.43651, 139.86654], ["\u96C0\u5BAE", 36.49385, 139.87681], ["\u5B87\u90FD\u5BAE", 36.55925, 139.89839], ["\u5CA1\u672C", 36.59818, 139.94436], ["\u5B9D\u7A4D\u5BFA", 36.6317, 139.97949], ["\u6C0F\u5BB6", 36.6817, 139.9621], ["\u84B2\u9808\u5742", 36.72073, 139.95046], ["\u7247\u5CA1", 36.75456, 139.94566], ["\u77E2\u677F", 36.80655, 139.93291], ["\u91CE\u5D0E", 36.84372, 139.95775], ["\u897F\u90A3\u9808\u91CE", 36.88373, 139.98638], ["\u90A3\u9808\u5869\u539F", 36.93196, 140.02069], ["\u9ED2\u78EF", 36.97013, 140.0602]], "JR\u5916\u623F\u7DDA": [["\u5343\u8449", 35.61342, 140.11284], ["\u672C\u5343\u8449", 35.6012, 140.12099], ["\u8607\u6211", 35.58207, 140.13077], ["\u938C\u53D6", 35.5628, 140.17858], ["\u8A89\u7530", 35.547, 140.21375], ["\u571F\u6C17", 35.53087, 140.26978], ["\u5927\u7DB2", 35.52243, 140.31111], ["\u6C38\u7530", 35.50313, 140.31116], ["\u672C\u7D0D", 35.48227, 140.30758], ["\u65B0\u8302\u539F", 35.44948, 140.29983], ["\u8302\u539F", 35.42673, 140.30412], ["\u516B\u7A4D", 35.40397, 140.34537], ["\u4E0A\u7DCF\u4E00\u30CE\u5BAE", 35.3734, 140.36514], ["\u6771\u6D6A\u898B", 35.34669, 140.37671], ["\u592A\u6771", 35.31994, 140.38118], ["\u9577\u8005\u753A", 35.29584, 140.38502], ["\u4E09\u9580", 35.28238, 140.39157], ["\u5927\u539F", 35.2511, 140.39086], ["\u6D6A\u82B1", 35.22267, 140.37943], ["\u5FA1\u5BBF", 35.18803, 140.35197], ["\u52DD\u6D66", 35.15272, 140.31214], ["\u9D5C\u539F", 35.14083, 140.27845], ["\u4E0A\u7DCF\u8208\u6D25", 35.13715, 140.25049], ["\u884C\u5DDD\u30A2\u30A4\u30E9\u30F3\u30C9", 35.11832, 140.22696], ["\u5B89\u623F\u5C0F\u6E4A", 35.1286, 140.19034], ["\u5B89\u623F\u5929\u6D25", 35.12547, 140.15449], ["\u5B89\u623F\u9D28\u5DDD", 35.10746, 140.10357]], "JR\u57FC\u4EAC\u7DDA": [["\u5927\u5D0E", 35.61977, 139.72844], ["\u6075\u6BD4\u5BFF", 35.64668, 139.71007], ["\u6E0B\u8C37", 35.65887, 139.70124], ["\u65B0\u5BBF", 35.68973, 139.70046], ["\u6C60\u888B", 35.73026, 139.71108], ["\u677F\u6A4B", 35.74544, 139.71951], ["\u5341\u6761", 35.76032, 139.72223], ["\u8D64\u7FBD", 35.77803, 139.72093], ["\u5317\u8D64\u7FBD", 35.78701, 139.70569], ["\u6D6E\u9593\u821F\u6E21", 35.79121, 139.69134], ["\u6238\u7530\u516C\u5712", 35.80791, 139.6782], ["\u6238\u7530", 35.81766, 139.66955], ["\u5317\u6238\u7530", 35.82688, 139.6612], ["\u6B66\u8535\u6D66\u548C", 35.84542, 139.64681], ["\u4E2D\u6D66\u548C", 35.85377, 139.6375], ["\u5357\u4E0E\u91CE", 35.86746, 139.63112], ["\u4E0E\u91CE\u672C\u753A", 35.88097, 139.62607], ["\u5317\u4E0E\u91CE", 35.89068, 139.62852], ["\u5927\u5BAE", 35.90644, 139.62405]], "JR\u5357\u6B66\u7DDA": [["\u5DDD\u5D0E", 35.53131, 139.69749], ["\u5C3B\u624B", 35.53094, 139.68423], ["\u77E2\u5411", 35.53941, 139.68055], ["\u9E7F\u5CF6\u7530", 35.55146, 139.67496], ["\u5E73\u9593", 35.56056, 139.67104], ["\u5411\u6CB3\u539F", 35.57289, 139.66725], ["\u6B66\u8535\u5C0F\u6749", 35.57669, 139.65963], ["\u6B66\u8535\u4E2D\u539F", 35.5815, 139.64061], ["\u6B66\u8535\u65B0\u57CE", 35.58737, 139.62942], ["\u6B66\u8535\u6E9D\u30CE\u53E3", 35.59892, 139.61139], ["\u6D25\u7530\u5C71", 35.60426, 139.6], ["\u4E45\u5730", 35.61036, 139.59271], ["\u5BBF\u6CB3\u539F", 35.61543, 139.57957], ["\u767B\u6238", 35.62089, 139.57003], ["\u4E2D\u91CE\u5CF6", 35.63014, 139.5501], ["\u7A32\u7530\u5824", 35.6337, 139.53517], ["\u77E2\u91CE\u53E3", 35.64131, 139.52085], ["\u7A32\u57CE\u9577\u6CBC", 35.64418, 139.50281], ["\u5357\u591A\u6469", 35.64925, 139.48978], ["\u5E9C\u4E2D\u672C\u753A", 35.66577, 139.47714], ["\u5206\u500D\u6CB3\u539F", 35.66849, 139.4688], ["\u897F\u5E9C", 35.67091, 139.45748], ["\u8C37\u4FDD", 35.68138, 139.44672], ["\u77E2\u5DDD", 35.68508, 139.43161], ["\u897F\u56FD\u7ACB", 35.69375, 139.42389], ["\u7ACB\u5DDD", 35.6982, 139.4137]], "JR\u6210\u7530\u7DDA": [["\u4F50\u5009", 35.70974, 140.22672], ["\u9152\u3005\u4E95", 35.73174, 140.27527], ["\u6210\u7530", 35.7778, 140.31385], ["\u7A7A\u6E2F\u7B2C2\u30D3\u30EB", 35.77333, 140.38787], ["\u6210\u7530\u7A7A\u6E2F", 35.76398, 140.38464], ["\u4E45\u4F4F", 35.83223, 140.33893], ["\u6ED1\u6CB3", 35.87708, 140.34787], ["\u4E0B\u7DCF\u795E\u5D0E", 35.8948, 140.41066], ["\u5927\u6238", 35.89, 140.45783], ["\u4F50\u539F", 35.89452, 140.49407], ["\u9999\u53D6", 35.89786, 140.53237], ["\u6C34\u90F7", 35.88551, 140.57018], ["\u5C0F\u898B\u5DDD", 35.84997, 140.60459], ["\u7B39\u5DDD", 35.83975, 140.65572], ["\u4E0B\u7DCF\u6A58", 35.81867, 140.70227], ["\u4E0B\u7DCF\u8C4A\u91CC", 35.7929, 140.72101], ["\u690E\u67F4", 35.7652, 140.75887], ["\u677E\u5CB8", 35.73939, 140.79514]], "JR\u5FA1\u6BBF\u5834\u7DDA": [["\u56FD\u5E9C\u6D25", 35.28083, 139.21293], ["\u4E0B\u66FD\u6211", 35.30355, 139.18339], ["\u4E0A\u5927\u4E95", 35.32188, 139.16351], ["\u76F8\u6A21\u91D1\u5B50", 35.33364, 139.15075], ["\u677E\u7530", 35.34684, 139.13742], ["\u6771\u5C71\u5317", 35.35764, 139.10765], ["\u5C71\u5317", 35.36081, 139.08021], ["\u8C37\u5CE8", 35.36656, 139.03823], ["\u99FF\u6CB3\u5C0F\u5C71", 35.35911, 138.99769], ["\u8DB3\u67C4", 35.33223, 138.98169], ["\u5FA1\u6BBF\u5834", 35.29993, 138.93424], ["\u5357\u5FA1\u6BBF\u5834", 35.27727, 138.92579], ["\u5BCC\u58EB\u5CA1", 35.2573, 138.9205], ["\u5CA9\u6CE2", 35.21498, 138.9193], ["\u88FE\u91CE", 35.17137, 138.90929], ["\u9577\u6CC9\u306A\u3081\u308A", 35.14763, 138.89936], ["\u4E0B\u571F\u72E9", 35.12838, 138.89513], ["\u5927\u5CA1", 35.11616, 138.88199], ["\u6CBC\u6D25", 35.10301, 138.8601]], "JR\u6210\u7530\u7DDA\u6211\u5B6B\u5B50\u652F\u7DDA": [["\u6210\u7530", 35.7778, 140.31385], ["\u4E0B\u7DCF\u677E\u5D0E", 35.80781, 140.27749], ["\u5B89\u98DF", 35.83568, 140.24205], ["\u5C0F\u6797", 35.83078, 140.19303], ["\u6728\u4E0B", 35.83882, 140.14795], ["\u5E03\u4F50", 35.84937, 140.13293], ["\u65B0\u6728", 35.86235, 140.10705], ["\u6E56\u5317", 35.86716, 140.07796], ["\u6771\u6211\u5B6B\u5B50", 35.86894, 140.04775], ["\u6211\u5B6B\u5B50", 35.87279, 140.01047]], "JR\u7DCF\u6B66\u672C\u7DDA": [["\u5343\u8449", 35.61342, 140.11284], ["\u6771\u5343\u8449", 35.61701, 140.12226], ["\u90FD\u8CC0", 35.63609, 140.14922], ["\u56DB\u8857\u9053", 35.66276, 140.16502], ["\u7269\u4E95", 35.68566, 140.20026], ["\u4F50\u5009", 35.70974, 140.22672], ["\u5357\u9152\u3005\u4E95", 35.70422, 140.26783], ["\u698E\u6238", 35.68397, 140.28814], ["\u516B\u8857", 35.66323, 140.3173], ["\u65E5\u5411", 35.6284, 140.36245], ["\u6210\u6771", 35.60851, 140.41011], ["\u677E\u5C3E", 35.63604, 140.45759], ["\u6A2A\u829D", 35.66174, 140.49074], ["\u98EF\u5009", 35.68564, 140.52233], ["\u516B\u65E5\u5E02\u5834", 35.69932, 140.55242], ["\u5E72\u6F5F", 35.71831, 140.6033], ["\u65ED", 35.72183, 140.65504], ["\u98EF\u5CA1", 35.72934, 140.6839], ["\u5009\u6A4B", 35.73784, 140.71402], ["\u733F\u7530", 35.74738, 140.7374], ["\u677E\u5CB8", 35.73939, 140.79514], ["\u929A\u5B50", 35.72945, 140.82756]], "JR\u6A2A\u6D5C\u7DDA": [["\u6771\u795E\u5948\u5DDD", 35.47804, 139.63347], ["\u5927\u53E3", 35.49238, 139.64629], ["\u83CA\u540D", 35.50975, 139.63015], ["\u65B0\u6A2A\u6D5C", 35.50682, 139.61735], ["\u5C0F\u673A", 35.50853, 139.59979], ["\u9D28\u5C45", 35.51096, 139.56707], ["\u4E2D\u5C71", 35.51474, 139.53969], ["\u5341\u65E5\u5E02\u5834", 35.52625, 139.51669], ["\u9577\u6D25\u7530", 35.5317, 139.49468], ["\u6210\u702C", 35.53541, 139.47287], ["\u753A\u7530", 35.542, 139.44558], ["\u53E4\u6DF5", 35.55606, 139.41915], ["\u6DF5\u91CE\u8FBA", 35.56878, 139.39507], ["\u77E2\u90E8", 35.57328, 139.38637], ["\u76F8\u6A21\u539F", 35.58113, 139.37101], ["\u6A4B\u672C", 35.59497, 139.34459], ["\u76F8\u539F", 35.60694, 139.33169], ["\u516B\u738B\u5B50\u307F\u306A\u307F\u91CE", 35.63066, 139.33068], ["\u7247\u5009", 35.6397, 139.34119], ["\u516B\u738B\u5B50", 35.65555, 139.339]], "JR\u6771\u6D77\u9053\u672C\u7DDA": [["\u6771\u4EAC", 35.68139, 139.7661], ["\u65B0\u6A4B", 35.6662, 139.75859], ["\u54C1\u5DDD", 35.62876, 139.739], ["\u5DDD\u5D0E", 35.53131, 139.69749], ["\u6A2A\u6D5C", 35.46619, 139.6227], ["\u6238\u585A", 35.40043, 139.53428], ["\u5927\u8239", 35.35347, 139.53113], ["\u85E4\u6CA2", 35.33888, 139.48729], ["\u8FBB\u5802", 35.33685, 139.44711], ["\u8305\u30F6\u5D0E", 35.33074, 139.4072], ["\u5E73\u585A", 35.32765, 139.34906], ["\u5927\u78EF", 35.3113, 139.31339], ["\u4E8C\u5BAE", 35.29864, 139.25692], ["\u56FD\u5E9C\u6D25", 35.28083, 139.21293], ["\u9D28\u5BAE", 35.27574, 139.18015], ["\u5C0F\u7530\u539F", 35.25623, 139.15577], ["\u65E9\u5DDD", 35.23888, 139.14501], ["\u6839\u5E9C\u5DDD", 35.20246, 139.1385], ["\u771F\u9DB4", 35.15684, 139.13215], ["\u6E6F\u6CB3\u539F", 35.14618, 139.10214], ["\u71B1\u6D77", 35.10357, 139.07768], ["\u51FD\u5357", 35.10877, 138.97098], ["\u4E09\u5CF6", 35.12625, 138.91113], ["\u6CBC\u6D25", 35.10301, 138.8601], ["\u7247\u6D5C", 35.11825, 138.81894], ["\u539F", 35.12492, 138.79339], ["\u6771\u7530\u5B50\u306E\u6D66", 35.13625, 138.74544], ["\u5409\u539F", 35.14384, 138.70277], ["\u5BCC\u58EB", 35.1515, 138.65123], ["\u5BCC\u58EB\u5DDD", 35.14112, 138.61857], ["\u65B0\u84B2\u539F", 35.1196, 138.60812], ["\u84B2\u539F", 35.114, 138.58275], ["\u7531\u6BD4", 35.09711, 138.55276], ["\u8208\u6D25", 35.05254, 138.52186], ["\u6E05\u6C34", 35.02325, 138.48896], ["\u8349\u8599", 35.00285, 138.44203], ["\u6771\u9759\u5CA1", 34.98526, 138.41312], ["\u9759\u5CA1", 34.97163, 138.38858], ["\u5B89\u500D\u5DDD", 34.94096, 138.36403], ["\u7528\u5B97", 34.92251, 138.36006], ["\u713C\u6D25", 34.87226, 138.31846], ["\u897F\u713C\u6D25", 34.85982, 138.28552], ["\u85E4\u679D", 34.84951, 138.25275], ["\u516D\u5408", 34.83644, 138.2035], ["\u5CF6\u7530", 34.83016, 138.17344], ["\u91D1\u8C37", 34.81905, 138.12558], ["\u83CA\u5DDD", 34.76176, 138.08565], ["\u639B\u5DDD", 34.76946, 138.01494], ["\u611B\u91CE", 34.75226, 137.96166], ["\u888B\u4E95", 34.74138, 137.92596], ["\u5FA1\u53A8", 34.71847, 137.88531], ["\u78D0\u7530", 34.71013, 137.85224], ["\u8C4A\u7530\u753A", 34.7121, 137.82013], ["\u5929\u7ADC\u5DDD", 34.71699, 137.77923], ["\u6D5C\u677E", 34.70387, 137.73476], ["\u9AD8\u585A", 34.69042, 137.6813], ["\u821E\u962A", 34.6857, 137.62642], ["\u5F01\u5929\u5CF6", 34.69013, 137.60306], ["\u65B0\u5C45\u753A", 34.69428, 137.56895], ["\u9DF2\u6D25", 34.71682, 137.54612], ["\u65B0\u6240\u539F", 34.72321, 137.4844], ["\u4E8C\u5DDD", 34.72581, 137.43897], ["\u8C4A\u6A4B", 34.76273, 137.38213], ["\u897F\u5C0F\u5742\u4E95", 34.79708, 137.3525], ["\u611B\u77E5\u5FA1\u6D25", 34.81262, 137.31649], ["\u4E09\u6CB3\u5927\u585A", 34.81574, 137.28287], ["\u4E09\u6CB3\u4E09\u8C37", 34.81855, 137.24779], ["\u84B2\u90E1", 34.82308, 137.22646], ["\u4E09\u6CB3\u5869\u6D25", 34.82529, 137.20126], ["\u4E09\u30F6\u6839", 34.83645, 137.17635], ["\u5E78\u7530", 34.85993, 137.16447], ["\u76F8\u898B", 34.88683, 137.16039], ["\u5CA1\u5D0E", 34.92542, 137.15724], ["\u897F\u5CA1\u5D0E", 34.94657, 137.12319], ["\u5B89\u57CE", 34.95999, 137.08716], ["\u4E09\u6CB3\u5B89\u57CE", 34.96968, 137.06092], ["\u6771\u5208\u8C37", 34.97741, 137.04352], ["\u91CE\u7530\u65B0\u753A", 34.98421, 137.02635], ["\u5208\u8C37", 34.99116, 137.00888], ["\u9022\u59BB", 34.99822, 136.99054], ["\u5927\u5E9C", 35.00867, 136.96173], ["\u5171\u548C", 35.03525, 136.9546], ["\u5357\u5927\u9AD8", 35.0554, 136.94824], ["\u5927\u9AD8", 35.06924, 136.94024], ["\u7B20\u5BFA", 35.09511, 136.92632], ["\u71B1\u7530", 35.13003, 136.9105], ["\u91D1\u5C71", 35.14332, 136.90075], ["\u5C3E\u982D\u6A4B", 35.14698, 136.89102], ["\u540D\u53E4\u5C4B", 35.17069, 136.88164], ["\u6787\u6777\u5CF6", 35.19868, 136.86182], ["\u6E05\u6D32", 35.22541, 136.83453], ["\u7A32\u6CA2", 35.25299, 136.82094], ["\u5C3E\u5F35\u4E00\u5BAE", 35.30177, 136.79757], ["\u6728\u66FD\u5DDD", 35.34932, 136.78073], ["\u5C90\u961C", 35.40953, 136.75651], ["\u897F\u5C90\u961C", 35.40466, 136.72341], ["\u7A42\u7A4D", 35.39634, 136.69383], ["\u5927\u57A3", 35.3671, 136.61829], ["\u5782\u4E95", 35.36959, 136.53125], ["\u95A2\u30F6\u539F", 35.36373, 136.47045], ["\u67CF\u539F", 35.34459, 136.40277], ["\u8FD1\u6C5F\u9577\u5CA1", 35.35931, 136.37377], ["\u9192\u30F6\u4E95", 35.32766, 136.34513], ["\u7C73\u539F", 35.31466, 136.28999], ["\u8352\u5C3E", 35.37345, 136.58328], ["\u7F8E\u6FC3\u8D64\u5742", 35.38668, 136.58213]], "JR\u6A2A\u9808\u8CC0\u7DDA": [["\u6771\u4EAC", 35.68139, 139.7661], ["\u65B0\u6A4B", 35.6662, 139.75859], ["\u54C1\u5DDD", 35.62876, 139.739], ["\u897F\u5927\u4E95", 35.60162, 139.72173], ["\u6B66\u8535\u5C0F\u6749", 35.57596, 139.66328], ["\u65B0\u5DDD\u5D0E", 35.55178, 139.67148], ["\u6A2A\u6D5C", 35.46619, 139.6227], ["\u4FDD\u571F\u30F6\u8C37", 35.44675, 139.59967], ["\u6771\u6238\u585A", 35.43035, 139.55679], ["\u6238\u585A", 35.40043, 139.53428], ["\u5927\u8239", 35.35347, 139.53113], ["\u5317\u938C\u5009", 35.3372, 139.54513], ["\u938C\u5009", 35.31879, 139.55043], ["\u9017\u5B50", 35.29739, 139.57829], ["\u6771\u9017\u5B50", 35.29878, 139.60177], ["\u7530\u6D66", 35.29271, 139.63773], ["\u6A2A\u9808\u8CC0", 35.28402, 139.65586], ["\u8863\u7B20", 35.25709, 139.66119], ["\u4E45\u91CC\u6D5C", 35.23311, 139.70086]], "JR\u6839\u5CB8\u7DDA": [["\u6A2A\u6D5C", 35.46619, 139.6227], ["\u685C\u6728\u753A", 35.45111, 139.63088], ["\u95A2\u5185", 35.44334, 139.63698], ["\u77F3\u5DDD\u753A", 35.43881, 139.64293], ["\u5C71\u624B", 35.42689, 139.64642], ["\u6839\u5CB8", 35.41589, 139.63603], ["\u78EF\u5B50", 35.39988, 139.61792], ["\u65B0\u6749\u7530", 35.38686, 139.61948], ["\u6D0B\u5149\u53F0", 35.37879, 139.59685], ["\u6E2F\u5357\u53F0", 35.37518, 139.57624], ["\u672C\u90F7\u53F0", 35.36787, 139.55016], ["\u5927\u8239", 35.35347, 139.53113]], "JR\u76F8\u6A21\u7DDA": [["\u8305\u30F6\u5D0E", 35.33074, 139.4072], ["\u5317\u8305\u30F6\u5D0E", 35.33917, 139.40757], ["\u9999\u5DDD", 35.35655, 139.40004], ["\u5BD2\u5DDD", 35.36758, 139.38745], ["\u5BAE\u5C71", 35.38226, 139.37964], ["\u5009\u898B", 35.3951, 139.37842], ["\u9580\u6CA2\u6A4B", 35.40676, 139.38014], ["\u793E\u5BB6", 35.42054, 139.37728], ["\u539A\u6728", 35.44375, 139.37863], ["\u6D77\u8001\u540D", 35.45428, 139.38933], ["\u5165\u8C37", 35.47848, 139.39191], ["\u76F8\u6B66\u53F0\u4E0B", 35.49273, 139.3863], ["\u4E0B\u6E9D", 35.51852, 139.38043], ["\u539F\u5F53\u9EBB", 35.52898, 139.37536], ["\u756A\u7530", 35.54539, 139.36299], ["\u4E0A\u6E9D", 35.55762, 139.36315], ["\u5357\u6A4B\u672C", 35.58042, 139.35248], ["\u6A4B\u672C", 35.59497, 139.34459]], "JR\u6B66\u8535\u91CE\u7DDA": [["\u5E9C\u4E2D\u672C\u753A", 35.66577, 139.47714], ["\u5317\u5E9C\u4E2D", 35.68088, 139.47179], ["\u897F\u56FD\u5206\u5BFA", 35.69974, 139.46599], ["\u65B0\u5C0F\u5E73", 35.73128, 139.47074], ["\u65B0\u79CB\u6D25", 35.77833, 139.49359], ["\u6771\u6240\u6CA2", 35.79461, 139.51388], ["\u65B0\u5EA7", 35.80381, 139.55633], ["\u5317\u671D\u971E", 35.81547, 139.58732], ["\u897F\u6D66\u548C", 35.84414, 139.62771], ["\u6B66\u8535\u6D66\u548C", 35.84605, 139.64797], ["\u5357\u6D66\u548C", 35.84765, 139.66913], ["\u6771\u6D66\u548C", 35.86408, 139.70463], ["\u6771\u5DDD\u53E3", 35.87525, 139.74409], ["\u5357\u8D8A\u8C37", 35.87611, 139.7905], ["\u8D8A\u8C37\u30EC\u30A4\u30AF\u30BF\u30A6\u30F3", 35.87622, 139.82022], ["\u5409\u5DDD", 35.87662, 139.84316], ["\u5409\u5DDD\u7F8E\u5357", 35.86806, 139.85817], ["\u65B0\u4E09\u90F7", 35.85867, 139.86934], ["\u4E09\u90F7", 35.845, 139.88634], ["\u5357\u6D41\u5C71", 35.83803, 139.90386], ["\u65B0\u677E\u6238", 35.82547, 139.92108], ["\u65B0\u516B\u67F1", 35.79201, 139.93839], ["\u6771\u677E\u6238", 35.77061, 139.94385], ["\u5E02\u5DDD\u5927\u91CE", 35.75543, 139.95123], ["\u8239\u6A4B\u6CD5\u5178", 35.73043, 139.96677], ["\u897F\u8239\u6A4B", 35.70728, 139.95954]], "JR\u6E58\u5357\u65B0\u5BBF\u30E9\u30A4\u30F3": [["\u5927\u5BAE", 35.90644, 139.62405], ["\u6D66\u548C", 35.8585, 139.65711], ["\u8D64\u7FBD", 35.77803, 139.72093], ["\u6C60\u888B", 35.73026, 139.71108], ["\u65B0\u5BBF", 35.68973, 139.70046], ["\u6E0B\u8C37", 35.65887, 139.70124], ["\u6075\u6BD4\u5BFF", 35.64668, 139.71007], ["\u5927\u5D0E", 35.61977, 139.72844], ["\u897F\u5927\u4E95", 35.60162, 139.72173], ["\u6B66\u8535\u5C0F\u6749", 35.57669, 139.65963], ["\u65B0\u5DDD\u5D0E", 35.55178, 139.67148], ["\u6A2A\u6D5C", 35.46619, 139.6227], ["\u4FDD\u571F\u30F6\u8C37", 35.44675, 139.59967], ["\u6771\u6238\u585A", 35.43035, 139.55679], ["\u6238\u585A", 35.40043, 139.53428], ["\u5927\u8239", 35.35347, 139.53113]], "JR\u6771\u91D1\u7DDA": [["\u5927\u7DB2", 35.52243, 140.31111], ["\u798F\u4FF5", 35.54617, 140.3419], ["\u6771\u91D1", 35.56017, 140.36374], ["\u6C42\u540D", 35.57995, 140.39626], ["\u6210\u6771", 35.60851, 140.41011]], "JR\u7DCF\u6B66\u7DDA\u5FEB\u901F": [["\u6771\u4EAC", 35.68139, 139.7661], ["\u65B0\u65E5\u672C\u6A4B", 35.68869, 139.77323], ["\u99AC\u55B0\u753A", 35.69337, 139.78238], ["\u9326\u7CF8\u753A", 35.6968, 139.81414], ["\u65B0\u5C0F\u5CA9", 35.7169, 139.85778], ["\u5E02\u5DDD", 35.7289, 139.90814], ["\u8239\u6A4B", 35.70186, 139.98471], ["\u6D25\u7530\u6CBC", 35.69137, 140.02018], ["\u7A32\u6BDB", 35.63726, 140.09256], ["\u5343\u8449", 35.61342, 140.11284]], "JR\u9DB4\u898B\u7DDA": [["\u9DB4\u898B", 35.50839, 139.67614], ["\u56FD\u9053", 35.50083, 139.6756], ["\u9DB4\u898B\u5C0F\u91CE", 35.49701, 139.68123], ["\u5F01\u5929\u6A4B", 35.49576, 139.68945], ["\u6D45\u91CE", 35.49755, 139.69574], ["\u65B0\u829D\u6D66", 35.49191, 139.7001], ["\u6D77\u829D\u6D66", 35.48607, 139.7006], ["\u5B89\u5584", 35.49967, 139.70066], ["\u6B66\u8535\u767D\u77F3", 35.50191, 139.70651], ["\u5927\u5DDD", 35.49565, 139.71104], ["\u6D5C\u5DDD\u5D0E", 35.50986, 139.71357], ["\u662D\u548C", 35.50684, 139.7239], ["\u6247\u753A", 35.50145, 139.72215]], "\u30C7\u30A3\u30BA\u30CB\u30FC\u30EA\u30BE\u30FC\u30C8\u30E9\u30A4\u30F3": [["\u30EA\u30BE\u30FC\u30C8\u30B2\u30FC\u30C8\u30A6\u30A7\u30A4\u30FB\u30B9\u30C6\u30FC\u30B7\u30E7\u30F3", 35.63522, 139.88517], ["\u6771\u4EAC\u30C7\u30A3\u30BA\u30CB\u30FC\u30E9\u30F3\u30C9\u30FB\u30B9\u30C6\u30FC\u30B7\u30E7\u30F3", 35.63595, 139.87866], ["\u30D9\u30A4\u30B5\u30A4\u30C9\u30FB\u30B9\u30C6\u30FC\u30B7\u30E7\u30F3", 35.62788, 139.8764], ["\u6771\u4EAC\u30C7\u30A3\u30BA\u30CB\u30FC\u30B7\u30FC\u30FB\u30B9\u30C6\u30FC\u30B7\u30E7\u30F3", 35.62736, 139.8895]], "JR\u9752\u6885\u7DDA": [["\u7ACB\u5DDD", 35.6982, 139.4137], ["\u897F\u7ACB\u5DDD", 35.70353, 139.39356], ["\u6771\u4E2D\u795E", 35.70634, 139.38453], ["\u4E2D\u795E", 35.70906, 139.37582], ["\u662D\u5CF6", 35.7133, 139.36156], ["\u62DD\u5CF6", 35.72128, 139.34347], ["\u725B\u6D5C", 35.73455, 139.33368], ["\u798F\u751F", 35.74246, 139.32776], ["\u7FBD\u6751", 35.75807, 139.31619], ["\u5C0F\u4F5C", 35.77605, 139.30223], ["\u6CB3\u8FBA", 35.78473, 139.28403], ["\u6771\u9752\u6885", 35.78977, 139.27284], ["\u9752\u6885", 35.79051, 139.2581], ["\u5BAE\u30CE\u5E73", 35.78755, 139.23729], ["\u65E5\u5411\u548C\u7530", 35.78867, 139.22951], ["\u77F3\u795E\u524D", 35.79683, 139.2251], ["\u4E8C\u4FE3\u5C3E", 35.80394, 139.21616], ["\u8ECD\u7551", 35.80738, 139.20743], ["\u6CA2\u4E95", 35.80594, 139.19332], ["\u5FA1\u5DBD", 35.80147, 139.18259], ["\u5DDD\u4E95", 35.8137, 139.16429], ["\u53E4\u91CC", 35.81625, 139.1521], ["\u9CE9\u30CE\u5DE3", 35.81513, 139.12893], ["\u767D\u4E38", 35.81173, 139.11486], ["\u5965\u591A\u6469", 35.80936, 139.09696]], "\u30B0\u30EA\u30FC\u30F3\u30E9\u30A4\u30F3": [["\u4E2D\u5C71", 35.51503, 139.54032], ["\u5DDD\u548C\u753A", 35.52802, 139.54874], ["\u90FD\u7B51\u3075\u308C\u3042\u3044\u306E\u4E18", 35.53658, 139.56136], ["\u30BB\u30F3\u30BF\u30FC\u5357", 35.54586, 139.57432], ["\u30BB\u30F3\u30BF\u30FC\u5317", 35.55353, 139.57839], ["\u5317\u5C71\u7530", 35.56108, 139.59226], ["\u6771\u5C71\u7530", 35.5543, 139.60437], ["\u9AD8\u7530", 35.54971, 139.61994], ["\u65E5\u5409\u672C\u753A", 35.54988, 139.63355], ["\u65E5\u5409", 35.55331, 139.64701]], "\u3064\u304F\u3070\u30A8\u30AF\u30B9\u30D7\u30EC\u30B9\u7DDA": [["\u79CB\u8449\u539F", 35.69889, 139.77427], ["\u65B0\u5FA1\u5F92\u753A", 35.70705, 139.78196], ["\u6D45\u8349", 35.71382, 139.79239], ["\u5357\u5343\u4F4F", 35.73241, 139.79878], ["\u5317\u5343\u4F4F", 35.74949, 139.80509], ["\u9752\u4E95", 35.77178, 139.82038], ["\u516D\u753A", 35.78496, 139.82182], ["\u516B\u6F6E", 35.8079, 139.84502], ["\u4E09\u90F7\u4E2D\u592E", 35.82451, 139.87834], ["\u5357\u6D41\u5C71", 35.83869, 139.90327], ["\u6D41\u5C71\u30BB\u30F3\u30C8\u30E9\u30EB\u30D1\u30FC\u30AF", 35.85455, 139.91522], ["\u6D41\u5C71\u304A\u304A\u305F\u304B\u306E\u68EE", 35.8718, 139.92504], ["\u67CF\u306E\u8449\u30AD\u30E3\u30F3\u30D1\u30B9", 35.89308, 139.95245], ["\u67CF\u305F\u306A\u304B", 35.9109, 139.95753], ["\u5B88\u8C37", 35.95063, 139.99221], ["\u307F\u3089\u3044\u5E73", 35.99514, 140.03856], ["\u307F\u3069\u308A\u306E", 36.03025, 140.05628], ["\u4E07\u535A\u8A18\u5FF5\u516C\u5712", 36.05841, 140.05926], ["\u7814\u7A76\u5B66\u5712", 36.0821, 140.08226], ["\u3064\u304F\u3070", 36.0825, 140.1106]], "\u3044\u3059\u307F\u9244\u9053": [["\u5927\u539F", 35.2511, 140.39086], ["\u897F\u5927\u539F", 35.26041, 140.37803], ["\u4E0A\u7DCF\u6771", 35.26331, 140.34497], ["\u65B0\u7530\u91CE", 35.27641, 140.32808], ["\u56FD\u5409", 35.2805, 140.31405], ["\u4E0A\u7DCF\u4E2D\u5DDD", 35.28276, 140.28064], ["\u57CE\u898B\u30F6\u4E18", 35.29174, 140.25269], ["\u5927\u591A\u559C", 35.28647, 140.24383], ["\u5C0F\u8C37\u677E", 35.26894, 140.25114], ["\u6771\u7DCF\u5143", 35.25931, 140.24738], ["\u4E45\u6211\u539F", 35.25026, 140.24772], ["\u7DCF\u5143", 35.24059, 140.24041], ["\u897F\u7551", 35.25051, 140.21518], ["\u4E0A\u7DCF\u4E2D\u91CE", 35.25005, 140.19957]], "JR\u9E7F\u5CF6\u7DDA": [["\u9999\u53D6", 35.89786, 140.53237], ["\u5341\u4E8C\u6A4B", 35.91698, 140.54571], ["\u6F6E\u6765", 35.9369, 140.54947], ["\u5EF6\u65B9", 35.95807, 140.58875], ["\u9E7F\u5CF6\u795E\u5BAE", 35.97061, 140.62568], ["\u9E7F\u5CF6\u30B5\u30C3\u30AB\u30FC\u30B9\u30BF\u30B8\u30A2\u30E0", 35.99271, 140.63606]], "JR\u9AD8\u5D0E\u7DDA": [["\u4E0A\u91CE", 35.71379, 139.77704], ["\u5C3E\u4E45", 35.74683, 139.75385], ["\u8D64\u7FBD", 35.77803, 139.72093], ["\u6D66\u548C", 35.8585, 139.65711], ["\u3055\u3044\u305F\u307E\u65B0\u90FD\u5FC3", 35.89387, 139.63359], ["\u5927\u5BAE", 35.90644, 139.62405], ["\u5BAE\u539F", 35.94026, 139.60945], ["\u4E0A\u5C3E", 35.97352, 139.58843], ["\u5317\u4E0A\u5C3E", 35.98563, 139.57722], ["\u6876\u5DDD", 35.99838, 139.56427], ["\u5317\u672C", 36.03211, 139.53359], ["\u9D3B\u5DE3", 36.0592, 139.50955], ["\u5317\u9D3B\u5DE3", 36.08553, 139.47689], ["\u5439\u4E0A", 36.10306, 139.45312], ["\u884C\u7530", 36.11388, 139.4321], ["\u718A\u8C37", 36.13963, 139.38953], ["\u7C60\u539F", 36.17448, 139.3302], ["\u6DF1\u8C37", 36.19134, 139.28127], ["\u5CA1\u90E8", 36.20564, 139.23762], ["\u672C\u5E84", 36.23623, 139.1883], ["\u795E\u4FDD\u539F", 36.25359, 139.14917], ["\u65B0\u753A", 36.27298, 139.10546], ["\u5009\u8CC0\u91CE", 36.30022, 139.04947], ["\u9AD8\u5D0E", 36.32224, 139.01235]], "JR\u7DCF\u6B66\u7DDA": [["\u4E09\u9DF9", 35.70268, 139.56033], ["\u5409\u7965\u5BFA", 35.70312, 139.57977], ["\u897F\u837B\u7AAA", 35.70384, 139.59936], ["\u837B\u7AAA", 35.70452, 139.62011], ["\u963F\u4F50\u30B1\u8C37", 35.70482, 139.63587], ["\u9AD8\u5186\u5BFA", 35.70533, 139.64966], ["\u4E2D\u91CE", 35.70576, 139.66583], ["\u6771\u4E2D\u91CE", 35.70653, 139.68444], ["\u5927\u4E45\u4FDD", 35.70078, 139.69732], ["\u65B0\u5BBF", 35.68973, 139.70046], ["\u4EE3\u3005\u6728", 35.68306, 139.70204], ["\u5343\u99C4\u30B1\u8C37", 35.68123, 139.71164], ["\u4FE1\u6FC3\u753A", 35.68003, 139.72073], ["\u56DB\u30C4\u8C37", 35.68604, 139.73064], ["\u5E02\u30F6\u8C37", 35.69259, 139.73579], ["\u98EF\u7530\u6A4B", 35.70184, 139.74514], ["\u6C34\u9053\u6A4B", 35.70204, 139.75431], ["\u5FA1\u8336\u30CE\u6C34", 35.6996, 139.76495], ["\u79CB\u8449\u539F", 35.69862, 139.77329], ["\u6D45\u8349\u6A4B", 35.6974, 139.78443], ["\u4E21\u56FD", 35.69579, 139.79333], ["\u9326\u7CF8\u753A", 35.6968, 139.81414], ["\u4E80\u6238", 35.69734, 139.82626], ["\u5E73\u4E95", 35.70643, 139.84218], ["\u65B0\u5C0F\u5CA9", 35.7169, 139.85778], ["\u5C0F\u5CA9", 35.73321, 139.88175], ["\u5E02\u5DDD", 35.7289, 139.90814], ["\u672C\u516B\u5E61", 35.7209, 139.92741], ["\u4E0B\u7DCF\u4E2D\u5C71", 35.71428, 139.94309], ["\u897F\u8239\u6A4B", 35.70728, 139.95954], ["\u8239\u6A4B", 35.70186, 139.98471], ["\u6771\u8239\u6A4B", 35.69981, 140.00393], ["\u6D25\u7530\u6CBC", 35.69137, 140.02018], ["\u5E55\u5F35\u672C\u90F7", 35.67266, 140.04224], ["\u5E55\u5F35", 35.6594, 140.0579], ["\u65B0\u691C\u898B\u5DDD", 35.65169, 140.07303], ["\u7A32\u6BDB", 35.63726, 140.09256], ["\u897F\u5343\u8449", 35.62264, 140.10334], ["\u5343\u8449", 35.61342, 140.11284]], "\u4EAC\u6210\u6771\u6210\u7530\u7DDA": [["\u4EAC\u6210\u6210\u7530", 35.77631, 140.31547], ["\u6771\u6210\u7530", 35.77009, 140.38723]], "\u4EAC\u6210\u62BC\u4E0A\u7DDA": [["\u62BC\u4E0A", 35.7107, 139.81294], ["\u4EAC\u6210\u66F3\u821F", 35.71844, 139.82001], ["\u516B\u5E83", 35.72769, 139.82874], ["\u56DB\u30C4\u6728", 35.73196, 139.83492], ["\u4EAC\u6210\u7ACB\u77F3", 35.73828, 139.84856], ["\u9752\u7825", 35.74588, 139.85629], ["\u4EAC\u6210\u9AD8\u7802", 35.75093, 139.86687]], "\u4E0A\u8D8A\u65B0\u5E79\u7DDA": [["\u6771\u4EAC", 35.68139, 139.7661], ["\u4E0A\u91CE", 35.71379, 139.77704], ["\u5927\u5BAE", 35.90644, 139.62405], ["\u718A\u8C37", 36.13963, 139.38953], ["\u672C\u5E84\u65E9\u7A32\u7530", 36.21876, 139.17968], ["\u9AD8\u5D0E", 36.32224, 139.01235], ["\u4E0A\u6BDB\u9AD8\u539F", 36.69317, 138.97757], ["\u8D8A\u5F8C\u6E6F\u6CA2", 36.9358, 138.80923], ["\u6D66\u4F50", 37.16749, 138.9228], ["\u9577\u5CA1", 37.44779, 138.85393], ["\u71D5\u4E09\u6761", 37.64882, 138.93927], ["\u65B0\u6F5F", 37.9123, 139.06087]], "\u4EAC\u6210\u672C\u7DDA": [["\u4EAC\u6210\u4E0A\u91CE", 35.71123, 139.77357], ["\u65E5\u66AE\u91CC", 35.72791, 139.77129], ["\u65B0\u4E09\u6CB3\u5CF6", 35.73714, 139.77383], ["\u753A\u5C4B", 35.74235, 139.7815], ["\u5343\u4F4F\u5927\u6A4B", 35.74243, 139.79693], ["\u4EAC\u6210\u95A2\u5C4B", 35.74401, 139.81183], ["\u5800\u5207\u83D6\u84B2\u5712", 35.74765, 139.82754], ["\u304A\u82B1\u8336\u5C4B", 35.74759, 139.83988], ["\u9752\u7825", 35.74588, 139.85629], ["\u4EAC\u6210\u9AD8\u7802", 35.75093, 139.86687], ["\u4EAC\u6210\u5C0F\u5CA9", 35.74216, 139.88371], ["\u6C5F\u6238\u5DDD", 35.73772, 139.89623], ["\u56FD\u5E9C\u53F0", 35.7363, 139.90322], ["\u5E02\u5DDD\u771F\u9593", 35.73121, 139.91172], ["\u83C5\u91CE", 35.72827, 139.91941], ["\u4EAC\u6210\u516B\u5E61", 35.72381, 139.92816], ["\u9B3C\u8D8A", 35.71978, 139.93793], ["\u4EAC\u6210\u4E2D\u5C71", 35.717, 139.9442], ["\u6771\u4E2D\u5C71", 35.71439, 139.95268], ["\u4EAC\u6210\u897F\u8239", 35.71163, 139.95886], ["\u6D77\u795E", 35.70589, 139.97189], ["\u4EAC\u6210\u8239\u6A4B", 35.70016, 139.98545], ["\u5927\u795E\u5BAE\u4E0B", 35.69394, 139.99143], ["\u8239\u6A4B\u7AF6\u99AC\u5834", 35.68961, 139.998], ["\u8C37\u6D25", 35.68526, 140.00766], ["\u4EAC\u6210\u6D25\u7530\u6CBC", 35.68364, 140.02482], ["\u4EAC\u6210\u5927\u4E45\u4FDD", 35.68602, 140.04863], ["\u5B9F\u7C7E", 35.68685, 140.06829], ["\u516B\u5343\u4EE3\u53F0", 35.70146, 140.09094], ["\u4EAC\u6210\u5927\u548C\u7530", 35.71231, 140.10858], ["\u52DD\u7530\u53F0", 35.71545, 140.12605], ["\u5FD7\u6D25", 35.71741, 140.14498], ["\u30E6\u30FC\u30AB\u30EA\u304C\u4E18", 35.7218, 140.15635], ["\u4EAC\u6210\u81FC\u4E95", 35.73002, 140.1808], ["\u4EAC\u6210\u4F50\u5009", 35.72521, 140.22963], ["\u5927\u4F50\u5009", 35.72991, 140.25079], ["\u4EAC\u6210\u9152\u3005\u4E95", 35.73687, 140.27013], ["\u5B97\u543E\u53C2\u9053", 35.75267, 140.28098], ["\u516C\u6D25\u306E\u675C", 35.76045, 140.2949], ["\u4EAC\u6210\u6210\u7530", 35.77631, 140.31547], ["\u7A7A\u6E2F\u7B2C2\u30D3\u30EB", 35.77369, 140.38716], ["\u6210\u7530\u7A7A\u6E2F", 35.76398, 140.38464]], "\u4EAC\u6210\u677E\u6238\u7DDA": [["\u677E\u6238", 35.78447, 139.90078], ["\u4E0A\u672C\u90F7", 35.78952, 139.91603], ["\u677E\u6238\u65B0\u7530", 35.79065, 139.92283], ["\u307F\u306E\u308A\u53F0", 35.78935, 139.92947], ["\u516B\u67F1", 35.79139, 139.93736], ["\u5E38\u76E4\u5E73", 35.80319, 139.94952], ["\u4E94\u9999", 35.79728, 139.9658], ["\u5143\u5C71", 35.79023, 139.97583], ["\u304F\u306C\u304E\u5C71", 35.78234, 139.97571], ["\u5317\u521D\u5BCC", 35.77728, 139.99198], ["\u65B0\u938C\u30F6\u8C37", 35.77922, 139.99866], ["\u521D\u5BCC", 35.77199, 140.00049], ["\u938C\u30F6\u8C37\u5927\u4ECF", 35.75783, 140.01382], ["\u4E8C\u548C\u5411\u53F0", 35.75382, 140.02373], ["\u4E09\u54B2", 35.74922, 140.02851], ["\u6EDD\u4E0D\u52D5", 35.73796, 140.02622], ["\u9AD8\u6839\u516C\u56E3", 35.73044, 140.02938], ["\u9AD8\u6839\u6728\u6238", 35.72662, 140.03492], ["\u5317\u7FD2\u5FD7\u91CE", 35.72133, 140.04219], ["\u7FD2\u5FD7\u91CE", 35.71529, 140.04279], ["\u85AC\u5712\u53F0", 35.71027, 140.0376], ["\u524D\u539F", 35.70067, 140.02754], ["\u65B0\u6D25\u7530\u6CBC", 35.69018, 140.02374], ["\u4EAC\u6210\u6D25\u7530\u6CBC", 35.68364, 140.02482]], "\u4EAC\u6210\u6210\u7530\u7A7A\u6E2F\u7DDA": [["\u4EAC\u6210\u9AD8\u7802", 35.75093, 139.86687], ["\u6771\u677E\u6238", 35.76995, 139.94296], ["\u65B0\u938C\u30F6\u8C37", 35.77948, 139.99836], ["\u5343\u8449\u30CB\u30E5\u30FC\u30BF\u30A6\u30F3\u4E2D\u592E", 35.80018, 140.11616], ["\u5370\u65DB\u65E5\u672C\u533B\u5927", 35.78751, 140.20311], ["\u6210\u7530\u6E6F\u5DDD", 35.79912, 140.2916], ["\u7A7A\u6E2F\u7B2C2\u30D3\u30EB", 35.77369, 140.38716], ["\u6210\u7530\u7A7A\u6E2F", 35.76398, 140.38464]], "\u4EAC\u6210\u5343\u539F\u7DDA": [["\u5343\u8449\u4E2D\u592E", 35.60735, 140.11781], ["\u5343\u8449\u5BFA", 35.59031, 140.13224], ["\u5927\u68EE\u53F0", 35.58413, 140.1494], ["\u5B66\u5712\u524D", 35.56036, 140.15842], ["\u304A\u3086\u307F\u91CE", 35.55003, 140.16626], ["\u3061\u306F\u3089\u53F0", 35.53402, 140.17029]], "\u4EAC\u6210\u5343\u8449\u7DDA": [["\u4EAC\u6210\u6D25\u7530\u6CBC", 35.68364, 140.02482], ["\u4EAC\u6210\u5E55\u5F35\u672C\u90F7", 35.67255, 140.04209], ["\u4EAC\u6210\u5E55\u5F35", 35.66078, 140.05591], ["\u691C\u898B\u5DDD", 35.65251, 140.06666], ["\u4EAC\u6210\u7A32\u6BDB", 35.63778, 140.08551], ["\u307F\u3069\u308A\u53F0", 35.62499, 140.09741], ["\u897F\u767B\u6238", 35.61762, 140.1028], ["\u65B0\u5343\u8449", 35.61245, 140.10856], ["\u4EAC\u6210\u5343\u8449", 35.6116, 140.11427], ["\u5343\u8449\u4E2D\u592E", 35.60735, 140.11781]], "\u4EAC\u6210\u91D1\u753A\u7DDA": [["\u4EAC\u6210\u9AD8\u7802", 35.75093, 139.86687], ["\u67F4\u53C8", 35.75632, 139.87519], ["\u4EAC\u6210\u91D1\u753A", 35.76847, 139.87039]], "\u4EAC\u6D5C\u6025\u884C\u4E45\u91CC\u6D5C\u7DDA": [["\u5800\u30CE\u5185", 35.26322, 139.68693], ["\u65B0\u5927\u6D25", 35.25701, 139.69016], ["\u5317\u4E45\u91CC\u6D5C", 35.24936, 139.68637], ["\u4EAC\u6025\u4E45\u91CC\u6D5C", 35.23133, 139.70214], ["YRP\u91CE\u6BD4", 35.21223, 139.68507], ["\u4EAC\u6025\u9577\u6CA2", 35.20548, 139.67405], ["\u6D25\u4E45\u4E95\u6D5C", 35.19842, 139.66528], ["\u4E09\u6D66\u6D77\u5CB8", 35.18808, 139.65314], ["\u4E09\u5D0E\u53E3", 35.17751, 139.63321]], "\u4EAC\u738B\u52D5\u7269\u5712\u7DDA": [["\u9AD8\u5E61\u4E0D\u52D5", 35.66236, 139.41295], ["\u591A\u6469\u52D5\u7269\u516C\u5712", 35.64921, 139.40463]], "\u4EAC\u6D5C\u6025\u884C\u5927\u5E2B\u7DDA": [["\u4EAC\u6025\u5DDD\u5D0E", 35.53285, 139.70089], ["\u6E2F\u753A", 35.53501, 139.71258], ["\u9234\u6728\u753A", 35.53535, 139.72065], ["\u5DDD\u5D0E\u5927\u5E2B", 35.53571, 139.72595], ["\u6771\u9580\u524D", 35.53657, 139.7343], ["\u5927\u5E2B\u6A4B", 35.53661, 139.74038], ["\u5C0F\u5CF6\u65B0\u7530", 35.5348, 139.74758]], "\u4EAC\u6D5C\u6025\u884C\u7A7A\u6E2F\u7DDA": [["\u4EAC\u6025\u84B2\u7530", 35.5608, 139.72368], ["\u7CC0\u8C37", 35.5545, 139.72962], ["\u5927\u9CE5\u5C45", 35.55253, 139.73936], ["\u7A74\u5B88\u7A32\u8377", 35.55033, 139.74667], ["\u5929\u7A7A\u6A4B", 35.54891, 139.75423], ["\u7FBD\u7530\u7A7A\u6E2F\u7B2C3\u30BF\u30FC\u30DF\u30CA\u30EB", 35.54468, 139.76897], ["\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30FB\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB", 35.54981, 139.78596]], "\u4EAC\u738B\u76F8\u6A21\u539F\u7DDA": [["\u8ABF\u5E03", 35.65218, 139.54399], ["\u4EAC\u738B\u591A\u6469\u5DDD", 35.6445, 139.53661], ["\u4EAC\u738B\u7A32\u7530\u5824", 35.6339, 139.5311], ["\u4EAC\u738B\u3088\u307F\u3046\u308A\u30E9\u30F3\u30C9", 35.63293, 139.5176], ["\u7A32\u57CE", 35.63617, 139.5004], ["\u82E5\u8449\u53F0", 35.61933, 139.47219], ["\u4EAC\u738B\u6C38\u5C71", 35.6301, 139.4482], ["\u4EAC\u738B\u591A\u6469\u30BB\u30F3\u30BF\u30FC", 35.62518, 139.42402], ["\u4EAC\u738B\u5800\u4E4B\u5185", 35.62444, 139.40031], ["\u5357\u5927\u6CA2", 35.6141, 139.3798], ["\u591A\u6469\u5883", 35.60183, 139.36699], ["\u6A4B\u672C", 35.59552, 139.34323]], "\u4EAC\u738B\u7DDA": [["\u65B0\u5BBF", 35.69016, 139.69919], ["\u7B39\u585A", 35.67376, 139.66725], ["\u4EE3\u7530\u6A4B", 35.67109, 139.65941], ["\u660E\u5927\u524D", 35.66876, 139.65035], ["\u4E0B\u9AD8\u4E95\u6238", 35.66615, 139.64137], ["\u685C\u4E0A\u6C34", 35.66768, 139.63129], ["\u4E0A\u5317\u6CA2", 35.66886, 139.62329], ["\u516B\u5E61\u5C71", 35.66998, 139.61493], ["\u82A6\u82B1\u516C\u5712", 35.67048, 139.60825], ["\u5343\u6B73\u70CF\u5C71", 35.66792, 139.60067], ["\u4ED9\u5DDD", 35.66226, 139.58491], ["\u3064\u3064\u3058\u30F6\u4E18", 35.65794, 139.5751], ["\u67F4\u5D0E", 35.654, 139.56658], ["\u56FD\u9818", 35.65009, 139.55804], ["\u5E03\u7530", 35.6499, 139.55156], ["\u8ABF\u5E03", 35.65218, 139.54399], ["\u897F\u8ABF\u5E03", 35.65717, 139.52982], ["\u98DB\u7530\u7D66", 35.66012, 139.52367], ["\u6B66\u8535\u91CE\u53F0", 35.66416, 139.51129], ["\u591A\u78E8\u970A\u5712", 35.6662, 139.50261], ["\u6771\u5E9C\u4E2D", 35.66877, 139.49526], ["\u5E9C\u4E2D", 35.67224, 139.4799], ["\u5206\u500D\u6CB3\u539F", 35.66849, 139.4688], ["\u4E2D\u6CB3\u539F", 35.65955, 139.4576], ["\u8056\u8E5F\u685C\u30F6\u4E18", 35.65081, 139.44698], ["\u767E\u8349\u5712", 35.65736, 139.43129], ["\u9AD8\u5E61\u4E0D\u52D5", 35.66236, 139.41295], ["\u5357\u5E73", 35.65456, 139.39201], ["\u5E73\u5C71\u57CE\u5740\u516C\u5712", 35.64737, 139.37993], ["\u9577\u6CBC", 35.64279, 139.36585], ["\u5317\u91CE", 35.64448, 139.35449], ["\u4EAC\u738B\u516B\u738B\u5B50", 35.65742, 139.34385]], "\u4EAC\u6D5C\u6025\u884C\u9017\u5B50\u7DDA": [["\u91D1\u6CA2\u6587\u5EAB", 35.34297, 139.62161], ["\u91D1\u6CA2\u516B\u666F", 35.33122, 139.62018], ["\u516D\u6D66", 35.32269, 139.61153], ["\u795E\u6B66\u5BFA", 35.30623, 139.59295], ["\u9017\u5B50\u30FB\u8449\u5C71", 35.29419, 139.58036]], "\u4EAC\u738B\u7AF6\u99AC\u5834\u7DDA": [["\u6771\u5E9C\u4E2D", 35.66877, 139.49526], ["\u5E9C\u4E2D\u7AF6\u99AC\u6B63\u9580\u524D", 35.66829, 139.48502]], "\u4EAC\u738B\u65B0\u7DDA": [["\u65B0\u7DDA\u65B0\u5BBF", 35.68869, 139.69881], ["\u521D\u53F0", 35.68123, 139.68635], ["\u5E61\u30F6\u8C37", 35.67706, 139.67618], ["\u7B39\u585A", 35.67376, 139.66725]], "\u4EAC\u738B\u4E95\u306E\u982D\u7DDA": [["\u6E0B\u8C37", 35.6587, 139.70087], ["\u795E\u6CC9", 35.65724, 139.69358], ["\u99D2\u5834\u6771\u5927\u524D", 35.65868, 139.68431], ["\u6C60\u30CE\u4E0A", 35.6604, 139.67344], ["\u4E0B\u5317\u6CA2", 35.66154, 139.66691], ["\u65B0\u4EE3\u7530", 35.66259, 139.66052], ["\u6771\u677E\u539F", 35.66263, 139.65553], ["\u660E\u5927\u524D", 35.66876, 139.65035], ["\u6C38\u798F\u753A", 35.67629, 139.64273], ["\u897F\u6C38\u798F", 35.67892, 139.63494], ["\u6D5C\u7530\u5C71", 35.6816, 139.62753], ["\u9AD8\u4E95\u6238", 35.68325, 139.61512], ["\u5BCC\u58EB\u898B\u30F6\u4E18", 35.6848, 139.60707], ["\u4E45\u6211\u5C71", 35.68814, 139.59921], ["\u4E09\u9DF9\u53F0", 35.69205, 139.5893], ["\u4E95\u306E\u982D\u516C\u5712", 35.6973, 139.58311], ["\u5409\u7965\u5BFA", 35.70229, 139.58031]], "\u4EAC\u6D5C\u6025\u884C\u672C\u7DDA": [["\u6CC9\u5CB3\u5BFA", 35.63869, 139.74002], ["\u54C1\u5DDD", 35.62828, 139.73809], ["\u5317\u54C1\u5DDD", 35.62246, 139.73919], ["\u65B0\u99AC\u5834", 35.61762, 139.74137], ["\u9752\u7269\u6A2A\u4E01", 35.60935, 139.74296], ["\u9BAB\u6D32", 35.60498, 139.74223], ["\u7ACB\u4F1A\u5DDD", 35.59849, 139.73889], ["\u5927\u68EE\u6D77\u5CB8", 35.58758, 139.73544], ["\u5E73\u548C\u5CF6", 35.57868, 139.73491], ["\u5927\u68EE\u753A", 35.57243, 139.73203], ["\u6885\u5C4B\u6577", 35.56687, 139.72827], ["\u4EAC\u6025\u84B2\u7530", 35.5608, 139.72368], ["\u96D1\u8272", 35.54973, 139.715], ["\u516D\u90F7\u571F\u624B", 35.54058, 139.7076], ["\u4EAC\u6025\u5DDD\u5D0E", 35.53285, 139.70089], ["\u516B\u4E01\u7577", 35.52305, 139.69135], ["\u9DB4\u898B\u5E02\u5834", 35.51759, 139.68642], ["\u4EAC\u6025\u9DB4\u898B", 35.50703, 139.67774], ["\u82B1\u6708\u7DCF\u6301\u5BFA", 35.50036, 139.67281], ["\u751F\u9EA6", 35.4956, 139.6673], ["\u4EAC\u6025\u65B0\u5B50\u5B89", 35.48724, 139.65585], ["\u5B50\u5B89", 35.48456, 139.64497], ["\u795E\u5948\u5DDD\u65B0\u753A", 35.48156, 139.64015], ["\u4EAC\u6025\u6771\u795E\u5948\u5DDD", 35.47741, 139.63467], ["\u795E\u5948\u5DDD", 35.4713, 139.62736], ["\u6A2A\u6D5C", 35.46607, 139.62305], ["\u6238\u90E8", 35.45663, 139.61956], ["\u65E5\u30CE\u51FA\u753A", 35.44552, 139.6267], ["\u9EC4\u91D1\u753A", 35.43969, 139.62246], ["\u5357\u592A\u7530", 35.43692, 139.61341], ["\u4E95\u571F\u30F6\u8C37", 35.43389, 139.60061], ["\u5F18\u660E\u5BFA", 35.42437, 139.59679], ["\u4E0A\u5927\u5CA1", 35.40942, 139.59655], ["\u5C4F\u98A8\u6D66", 35.39418, 139.61039], ["\u6749\u7530", 35.3838, 139.61573], ["\u4EAC\u6025\u5BCC\u5CA1", 35.36674, 139.62977], ["\u80FD\u898B\u53F0", 35.36053, 139.62923], ["\u91D1\u6CA2\u6587\u5EAB", 35.34297, 139.62161], ["\u91D1\u6CA2\u516B\u666F", 35.33122, 139.62018], ["\u8FFD\u6D5C", 35.31546, 139.62491], ["\u4EAC\u6025\u7530\u6D66", 35.30089, 139.62525], ["\u5B89\u91DD\u585A", 35.28664, 139.64292], ["\u9038\u898B", 35.28048, 139.65315], ["\u6C50\u5165", 35.28024, 139.66244], ["\u6A2A\u9808\u8CC0\u4E2D\u592E", 35.27858, 139.67022], ["\u770C\u7ACB\u5927\u5B66", 35.26973, 139.67703], ["\u5800\u30CE\u5185", 35.26322, 139.68693], ["\u4EAC\u6025\u5927\u6D25", 35.26107, 139.69533], ["\u99AC\u5800\u6D77\u5CB8", 35.25965, 139.70733], ["\u6D66\u8CC0", 35.25093, 139.715]], "\u5343\u8449\u90FD\u5E02\u30E2\u30CE\u30EC\u30FC\u30EB1\u53F7\u7DDA": [["\u5343\u8449\u307F\u306A\u3068", 35.60739, 140.1025], ["\u5E02\u5F79\u6240\u524D", 35.60688, 140.10776], ["\u5343\u8449", 35.61208, 140.11414], ["\u6804\u753A", 35.61282, 140.11859], ["\u846D\u5DDD\u516C\u5712", 35.60855, 140.12014], ["\u770C\u5E81\u524D", 35.60396, 140.12222]], "\u5317\u7DCF\u9244\u9053": [["\u4EAC\u6210\u9AD8\u7802", 35.75093, 139.86687], ["\u65B0\u67F4\u53C8", 35.75101, 139.87938], ["\u77E2\u5207", 35.7575, 139.89974], ["\u5317\u56FD\u5206", 35.76292, 139.91425], ["\u79CB\u5C71", 35.7653, 139.93072], ["\u6771\u677E\u6238", 35.76995, 139.94296], ["\u677E\u98DB\u53F0", 35.77538, 139.95774], ["\u5927\u753A", 35.7751, 139.97357], ["\u65B0\u938C\u30F6\u8C37", 35.77948, 139.99836], ["\u897F\u767D\u4E95", 35.78436, 140.03154], ["\u767D\u4E95", 35.78472, 140.0541], ["\u5C0F\u5BA4", 35.787, 140.07607], ["\u5343\u8449\u30CB\u30E5\u30FC\u30BF\u30A6\u30F3\u4E2D\u592E", 35.80018, 140.11616], ["\u5370\u897F\u7267\u306E\u539F", 35.80361, 140.16691], ["\u5370\u65DB\u65E5\u672C\u533B\u5927", 35.78751, 140.20311]], "\u5317\u9678\u65B0\u5E79\u7DDA": [["\u6566\u8CC0", 35.64477, 136.07649], ["\u8D8A\u524D\u305F\u3051\u3075", 35.8957, 136.19894], ["\u798F\u4E95", 36.06206, 136.22352], ["\u82A6\u539F\u6E29\u6CC9", 36.21454, 136.23507], ["\u52A0\u8CC0\u6E29\u6CC9", 36.32056, 136.35034], ["\u5C0F\u677E", 36.40255, 136.45293], ["\u91D1\u6CA2", 36.57812, 136.64817], ["\u65B0\u9AD8\u5CA1", 36.727, 137.01046], ["\u5BCC\u5C71", 36.70138, 137.21309], ["\u9ED2\u90E8\u5B87\u5948\u6708\u6E29\u6CC9", 36.87423, 137.48133], ["\u7CF8\u9B5A\u5DDD", 37.04363, 137.86131], ["\u4E0A\u8D8A\u5999\u9AD8", 37.08181, 138.24948], ["\u98EF\u5C71", 36.84518, 138.35894], ["\u9577\u91CE", 36.64331, 138.1891], ["\u4E0A\u7530", 36.39658, 138.2493], ["\u4F50\u4E45\u5E73", 36.27793, 138.46437], ["\u8EFD\u4E95\u6CA2", 36.34289, 138.6351], ["\u5B89\u4E2D\u699B\u540D", 36.36258, 138.84931], ["\u9AD8\u5D0E", 36.32224, 139.01235], ["\u672C\u5E84\u65E9\u7A32\u7530", 36.21875, 139.17968], ["\u718A\u8C37", 36.13963, 139.38953], ["\u5927\u5BAE", 35.90644, 139.62405], ["\u4E0A\u91CE", 35.71379, 139.77704], ["\u6771\u4EAC", 35.68139, 139.7661]], "\u5343\u8449\u90FD\u5E02\u30E2\u30CE\u30EC\u30FC\u30EB2\u53F7\u7DDA": [["\u5343\u8449", 35.61208, 140.11414], ["\u5343\u8449\u516C\u5712", 35.61977, 140.11794], ["\u4F5C\u8349\u90E8", 35.62581, 140.11531], ["\u5929\u53F0", 35.63145, 140.1129], ["\u7A74\u5DDD", 35.63965, 140.11185], ["\u30B9\u30DD\u30FC\u30C4\u30BB\u30F3\u30BF\u30FC", 35.64316, 140.11611], ["\u52D5\u7269\u516C\u5712", 35.64258, 140.12544], ["\u307F\u3064\u308F\u53F0", 35.6387, 140.13487], ["\u90FD\u8CC0", 35.63549, 140.14874], ["\u685C\u6728", 35.63131, 140.16093], ["\u5C0F\u5009\u53F0", 35.62776, 140.17187], ["\u5343\u57CE\u53F0\u5317", 35.62744, 140.18197], ["\u5343\u57CE\u53F0", 35.62231, 140.18856]], "\u4F0A\u8C46\u7BB1\u6839\u9244\u9053\u5927\u96C4\u5C71\u7DDA": [["\u5C0F\u7530\u539F", 35.25658, 139.15647], ["\u7DD1\u753A", 35.25923, 139.15858], ["\u4E95\u7D30\u7530", 35.26896, 139.1574], ["\u4E94\u767E\u7F85\u6F22", 35.27519, 139.15576], ["\u7A74\u90E8", 35.27989, 139.14879], ["\u98EF\u7530\u5CA1", 35.28791, 139.13911], ["\u76F8\u6A21\u6CBC\u7530", 35.29233, 139.13395], ["\u5CA9\u539F", 35.29883, 139.12879], ["\u585A\u539F", 35.3013, 139.12663], ["\u548C\u7530\u6CB3\u539F", 35.31585, 139.11868], ["\u5BCC\u58EB\u30D5\u30A3\u30EB\u30E0\u524D", 35.31766, 139.10948], ["\u5927\u96C4\u5C71", 35.31905, 139.10365]], "\u57FC\u7389\u65B0\u90FD\u5E02\u4EA4\u901A\u4F0A\u5948\u7DDA": [["\u5927\u5BAE", 35.90751, 139.62254], ["\u9244\u9053\u535A\u7269\u9928", 35.92027, 139.6178], ["\u52A0\u8302\u5BAE", 35.93568, 139.61669], ["\u6771\u5BAE\u539F", 35.94262, 139.61805], ["\u4ECA\u7FBD", 35.94994, 139.61944], ["\u5409\u91CE\u539F", 35.95707, 139.62086], ["\u539F\u5E02", 35.96407, 139.62253], ["\u6CBC\u5357", 35.97116, 139.62348], ["\u4E38\u5C71", 35.97989, 139.62471], ["\u5FD7\u4E45", 35.9911, 139.62228], ["\u4F0A\u5948\u4E2D\u592E", 35.99954, 139.61709], ["\u7FBD\u8CAB", 36.00731, 139.60861], ["\u5185\u5BBF", 36.01416, 139.59988]], "\u4EAC\u738B\u9AD8\u5C3E\u7DDA": [["\u5317\u91CE", 35.64448, 139.35449], ["\u4EAC\u738B\u7247\u5009", 35.64434, 139.33703], ["\u5C71\u7530", 35.64441, 139.32108], ["\u3081\u3058\u308D\u53F0", 35.6436, 139.30845], ["\u72ED\u9593", 35.64064, 139.29381], ["\u9AD8\u5C3E", 35.64164, 139.28155], ["\u9AD8\u5C3E\u5C71\u53E3", 35.63238, 139.26986]], "\u57FC\u7389\u9AD8\u901F\u9244\u9053": [["\u8D64\u7FBD\u5CA9\u6DF5", 35.78342, 139.7221], ["\u5DDD\u53E3\u5143\u90F7", 35.80019, 139.73004], ["\u5357\u9CE9\u30F6\u8C37", 35.81684, 139.73606], ["\u9CE9\u30F6\u8C37", 35.83086, 139.73597], ["\u65B0\u4E95\u5BBF", 35.84297, 139.73791], ["\u6238\u585A\u5B89\u884C", 35.85887, 139.75369], ["\u6771\u5DDD\u53E3", 35.87621, 139.74398], ["\u6D66\u548C\u7F8E\u5712", 35.89368, 139.72779]], "\u5927\u5C71\u92FC\u7D22\u7DDA": [["\u5927\u5C71\u30B1\u30FC\u30D6\u30EB", 35.42796, 139.24449], ["\u5927\u5C71\u5BFA", 35.42963, 139.24102], ["\u963F\u592B\u5229\u795E\u793E", 35.43154, 139.23784]], "\u591A\u6469\u30E2\u30CE\u30EC\u30FC\u30EB": [["\u4E0A\u5317\u53F0", 35.74582, 139.41582], ["\u685C\u8857\u9053", 35.739, 139.41665], ["\u7389\u5DDD\u4E0A\u6C34", 35.73223, 139.41787], ["\u7802\u5DDD\u4E03\u756A", 35.72332, 139.4181], ["\u6CC9\u4F53\u80B2\u9928", 35.71878, 139.41952], ["\u7ACB\u98DB", 35.71472, 139.41739], ["\u9AD8\u677E", 35.71016, 139.41324], ["\u7ACB\u5DDD\u5317", 35.6995, 139.41254], ["\u7ACB\u5DDD\u5357", 35.69608, 139.41255], ["\u67F4\u5D0E\u4F53\u80B2\u9928", 35.68948, 139.40919], ["\u7532\u5DDE\u8857\u9053", 35.67826, 139.40919], ["\u4E07\u9858\u5BFA", 35.67125, 139.42008], ["\u9AD8\u5E61\u4E0D\u52D5", 35.66148, 139.41518], ["\u7A0B\u4E45\u4FDD", 35.65509, 139.4107], ["\u591A\u6469\u52D5\u7269\u516C\u5712", 35.64867, 139.40367], ["\u4E2D\u592E\u5927\u5B66\u30FB\u660E\u661F\u5927\u5B66", 35.64197, 139.40867], ["\u5927\u585A\u30FB\u5E1D\u4EAC\u5927\u5B66", 35.63688, 139.41646], ["\u677E\u304C\u8C37", 35.63169, 139.4222], ["\u591A\u6469\u30BB\u30F3\u30BF\u30FC", 35.62372, 139.42278]], "\u5FA1\u5CB3\u767B\u5C71\u9244\u9053": [["\u6EDD\u672C", 35.79604, 139.16138], ["\u5FA1\u5CB3\u5C71", 35.78968, 139.15359]], "\u5C0F\u7530\u6025\u6C5F\u30CE\u5CF6\u7DDA": [["\u76F8\u6A21\u5927\u91CE", 35.53221, 139.43784], ["\u6771\u6797\u9593", 35.52054, 139.43888], ["\u4E2D\u592E\u6797\u9593", 35.50807, 139.44411], ["\u5357\u6797\u9593", 35.49563, 139.44791], ["\u9DB4\u9593", 35.49057, 139.45057], ["\u5927\u548C", 35.46965, 139.46155], ["\u685C\u30F6\u4E18", 35.45049, 139.46573], ["\u9AD8\u5EA7\u6E0B\u8C37", 35.43252, 139.46485], ["\u9577\u5F8C", 35.41261, 139.46531], ["\u6E58\u5357\u53F0", 35.39649, 139.46645], ["\u516D\u4F1A\u65E5\u5927\u524D", 35.38376, 139.47066], ["\u5584\u884C", 35.36285, 139.4732], ["\u85E4\u6CA2\u672C\u753A", 35.34819, 139.47605], ["\u85E4\u6CA2", 35.33856, 139.48697], ["\u672C\u9D60\u6CBC", 35.33113, 139.47541], ["\u9D60\u6CBC\u6D77\u5CB8", 35.32074, 139.47121], ["\u7247\u702C\u6C5F\u30CE\u5CF6", 35.30935, 139.48293]], "\u6771\u4EAC\u308A\u3093\u304B\u3044\u7DDA": [["\u65B0\u6728\u5834", 35.64617, 139.8274], ["\u6771\u96F2", 35.64099, 139.80439], ["\u56FD\u969B\u5C55\u793A\u5834", 35.63441, 139.79162], ["\u6771\u4EAC\u30C6\u30EC\u30DD\u30FC\u30C8", 35.62753, 139.7789], ["\u5929\u738B\u6D32\u30A2\u30A4\u30EB", 35.62056, 139.75079], ["\u54C1\u5DDD\u30B7\u30FC\u30B5\u30A4\u30C9", 35.60852, 139.74955], ["\u5927\u4E95\u753A", 35.60753, 139.73503], ["\u5927\u5D0E", 35.61977, 139.72844]], "\u5C0F\u7530\u6025\u591A\u6469\u7DDA": [["\u65B0\u767E\u5408\u30F6\u4E18", 35.6037, 139.50761], ["\u4E94\u6708\u53F0", 35.60017, 139.49354], ["\u6817\u5E73", 35.60573, 139.4813], ["\u9ED2\u5DDD", 35.6132, 139.47073], ["\u306F\u308B\u3072\u91CE", 35.61888, 139.46453], ["\u5C0F\u7530\u6025\u6C38\u5C71", 35.62997, 139.44794], ["\u5C0F\u7530\u6025\u591A\u6469\u30BB\u30F3\u30BF\u30FC", 35.6249, 139.4243], ["\u5510\u6728\u7530", 35.61667, 139.41162]], "\u5C0F\u7530\u6025\u5C0F\u7530\u539F\u7DDA": [["\u65B0\u5BBF", 35.69143, 139.69957], ["\u5357\u65B0\u5BBF", 35.68348, 139.69867], ["\u53C2\u5BAE\u6A4B", 35.67859, 139.69357], ["\u4EE3\u3005\u6728\u516B\u5E61", 35.66971, 139.68891], ["\u4EE3\u3005\u6728\u4E0A\u539F", 35.66916, 139.68015], ["\u6771\u5317\u6CA2", 35.66538, 139.67301], ["\u4E0B\u5317\u6CA2", 35.66166, 139.66752], ["\u4E16\u7530\u8C37\u4EE3\u7530", 35.65834, 139.66156], ["\u6885\u30F6\u4E18", 35.65602, 139.65363], ["\u8C6A\u5FB3\u5BFA", 35.65381, 139.64738], ["\u7D4C\u5802", 35.65099, 139.63599], ["\u5343\u6B73\u8239\u6A4B", 35.64762, 139.62454], ["\u7956\u5E2B\u30F6\u8C37\u5927\u8535", 35.64324, 139.60966], ["\u6210\u57CE\u5B66\u5712\u524D", 35.64011, 139.59896], ["\u559C\u591A\u898B", 35.6367, 139.58745], ["\u72DB\u6C5F", 35.632, 139.57713], ["\u548C\u6CC9\u591A\u6469\u5DDD", 35.62735, 139.57369], ["\u767B\u6238", 35.62115, 139.56945], ["\u5411\u30F6\u4E18\u904A\u5712", 35.61727, 139.56472], ["\u751F\u7530", 35.61495, 139.54202], ["\u8AAD\u58F2\u30E9\u30F3\u30C9\u524D", 35.61472, 139.5279], ["\u767E\u5408\u30F6\u4E18", 35.60903, 139.51612], ["\u65B0\u767E\u5408\u30F6\u4E18", 35.6037, 139.50761], ["\u67FF\u751F", 35.5896, 139.49761], ["\u9DB4\u5DDD", 35.58308, 139.48176], ["\u7389\u5DDD\u5B66\u5712\u524D", 35.56349, 139.46339], ["\u753A\u7530", 35.54422, 139.44524], ["\u76F8\u6A21\u5927\u91CE", 35.53221, 139.43784], ["\u5C0F\u7530\u6025\u76F8\u6A21\u539F", 35.51513, 139.42257], ["\u76F8\u6B66\u53F0\u524D", 35.49929, 139.40851], ["\u5EA7\u9593", 35.48091, 139.3999], ["\u6D77\u8001\u540D", 35.45271, 139.39091], ["\u539A\u6728", 35.44308, 139.3779], ["\u672C\u539A\u6728", 35.43934, 139.36426], ["\u611B\u7532\u77F3\u7530", 35.41763, 139.3441], ["\u4F0A\u52E2\u539F", 35.39608, 139.31377], ["\u9DB4\u5DFB\u6E29\u6CC9", 35.38113, 139.27781], ["\u6771\u6D77\u5927\u5B66\u524D", 35.37315, 139.27124], ["\u79E6\u91CE", 35.37007, 139.22601], ["\u6E0B\u6CA2", 35.37403, 139.1844], ["\u65B0\u677E\u7530", 35.34508, 139.13985], ["\u958B\u6210", 35.32653, 139.13578], ["\u6822\u5C71", 35.31068, 139.14258], ["\u5BCC\u6C34", 35.29676, 139.14517], ["\u87A2\u7530", 35.28505, 139.15204], ["\u8DB3\u67C4", 35.27176, 139.15447], ["\u5C0F\u7530\u539F", 35.25623, 139.1554]], "\u65E5\u66AE\u91CC\u30FB\u820E\u4EBA\u30E9\u30A4\u30CA\u30FC": [["\u65E5\u66AE\u91CC", 35.72791, 139.77129], ["\u897F\u65E5\u66AE\u91CC", 35.73195, 139.76686], ["\u8D64\u571F\u5C0F\u5B66\u6821\u524D", 35.74245, 139.76899], ["\u718A\u91CE\u524D", 35.74897, 139.7697], ["\u8DB3\u7ACB\u5C0F\u53F0", 35.75466, 139.77038], ["\u6247\u5927\u6A4B", 35.7639, 139.77081], ["\u9AD8\u91CE", 35.76836, 139.77068], ["\u6C5F\u5317", 35.77402, 139.77031], ["\u897F\u65B0\u4E95\u5927\u5E2B\u897F", 35.78151, 139.77009], ["\u8C37\u5728\u5BB6", 35.78877, 139.77004], ["\u820E\u4EBA\u516C\u5712", 35.79623, 139.77018], ["\u820E\u4EBA", 35.8057, 139.77011], ["\u898B\u6CBC\u4EE3\u89AA\u6C34\u516C\u5712", 35.81454, 139.77072]], "\u5C71\u4E07\u30E6\u30FC\u30AB\u30EA\u304C\u4E18\u7DDA": [["\u30E6\u30FC\u30AB\u30EA\u304C\u4E18", 35.72225, 140.15702], ["\u5730\u533A\u30BB\u30F3\u30BF\u30FC", 35.72622, 140.15504], ["\u516C\u5712", 35.73076, 140.15375], ["\u5973\u5B50\u5927", 35.73836, 140.15505], ["\u4E2D\u5B66\u6821", 35.74012, 140.14841], ["\u4E95\u91CE", 35.7326, 140.1485]], "\u65B0\u4EA4\u901A\u3086\u308A\u304B\u3082\u3081": [["\u65B0\u6A4B", 35.6655, 139.75964], ["\u6C50\u7559", 35.66287, 139.75999], ["\u7AF9\u829D", 35.6541, 139.76204], ["\u65E5\u306E\u51FA", 35.64914, 139.75906], ["\u829D\u6D66\u3075\u982D", 35.64177, 139.75785], ["\u304A\u53F0\u5834\u6D77\u6D5C\u516C\u5712", 35.62981, 139.77861], ["\u53F0\u5834", 35.62591, 139.77143], ["\u6771\u4EAC\u56FD\u969B\u30AF\u30EB\u30FC\u30BA\u30BF\u30FC\u30DF\u30CA\u30EB", 35.62146, 139.77316], ["\u30C6\u30EC\u30B3\u30E0\u30BB\u30F3\u30BF\u30FC", 35.61759, 139.77933], ["\u9752\u6D77", 35.62467, 139.78113], ["\u6771\u4EAC\u30D3\u30C3\u30B0\u30B5\u30A4\u30C8", 35.63016, 139.79123], ["\u6709\u660E", 35.6346, 139.79327], ["\u6709\u660E\u30C6\u30CB\u30B9\u306E\u68EE", 35.63996, 139.78888], ["\u5E02\u5834\u524D", 35.64568, 139.78564], ["\u65B0\u8C4A\u6D32", 35.64872, 139.79], ["\u8C4A\u6D32", 35.65379, 139.79541]], "\u6771\u4EAC\u30E1\u30C8\u30ED\u4E38\u30CE\u5185\u5206\u5C90\u7DDA": [["\u4E2D\u91CE\u5742\u4E0A", 35.69792, 139.68291], ["\u4E2D\u91CE\u65B0\u6A4B", 35.69212, 139.674], ["\u4E2D\u91CE\u5BCC\u58EB\u898B\u753A", 35.69051, 139.66693], ["\u65B9\u5357\u753A", 35.6835, 139.6565]], "\u5C0F\u6E4A\u9244\u9053": [["\u4E94\u4E95", 35.51299, 140.08952], ["\u4E0A\u7DCF\u6751\u4E0A", 35.49617, 140.10036], ["\u6D77\u58EB\u6709\u6728", 35.48173, 140.12426], ["\u4E0A\u7DCF\u4E09\u53C8", 35.46592, 140.12672], ["\u4E0A\u7DCF\u5C71\u7530", 35.4541, 140.12613], ["\u5149\u98A8\u53F0", 35.43966, 140.11417], ["\u99AC\u7ACB", 35.42379, 140.11472], ["\u4E0A\u7DCF\u725B\u4E45", 35.40021, 140.14226], ["\u4E0A\u7DCF\u5DDD\u9593", 35.38805, 140.15097], ["\u4E0A\u7DCF\u9DB4\u821E", 35.38135, 140.16501], ["\u4E0A\u7DCF\u4E45\u4FDD", 35.36748, 140.15444], ["\u9AD8\u6EDD", 35.35307, 140.15025], ["\u91CC\u898B", 35.33669, 140.14551], ["\u98EF\u7D66", 35.32051, 140.14236], ["\u6708\u5D0E", 35.3022, 140.13939], ["\u4E0A\u7DCF\u5927\u4E45\u4FDD", 35.28337, 140.14592], ["\u990A\u8001\u6E13\u8C37", 35.26641, 140.15938], ["\u4E0A\u7DCF\u4E2D\u91CE", 35.25005, 140.19957]], "\u6771\u4EAC\u30E1\u30C8\u30ED\u4E38\u30CE\u5185\u7DDA": [["\u6C60\u888B", 35.73026, 139.71109], ["\u65B0\u5927\u585A", 35.72569, 139.72997], ["\u8317\u8377\u8C37", 35.71699, 139.73718], ["\u5F8C\u697D\u5712", 35.7079, 139.75186], ["\u672C\u90F7\u4E09\u4E01\u76EE", 35.70667, 139.75991], ["\u5FA1\u8336\u30CE\u6C34", 35.70061, 139.76395], ["\u6DE1\u8DEF\u753A", 35.69543, 139.76757], ["\u5927\u624B\u753A", 35.68656, 139.7662], ["\u6771\u4EAC", 35.68175, 139.76471], ["\u9280\u5EA7", 35.67199, 139.76397], ["\u971E\u30B1\u95A2", 35.67384, 139.7509], ["\u56FD\u4F1A\u8B70\u4E8B\u5802\u524D", 35.67393, 139.74522], ["\u8D64\u5742\u898B\u9644", 35.67702, 139.73705], ["\u56DB\u30C4\u8C37", 35.68459, 139.72995], ["\u56DB\u8C37\u4E09\u4E01\u76EE", 35.68796, 139.7201], ["\u65B0\u5BBF\u5FA1\u82D1\u524D", 35.68859, 139.71069], ["\u65B0\u5BBF\u4E09\u4E01\u76EE", 35.69085, 139.70489], ["\u65B0\u5BBF", 35.69235, 139.70071], ["\u897F\u65B0\u5BBF", 35.6943, 139.69278], ["\u4E2D\u91CE\u5742\u4E0A", 35.69792, 139.68291], ["\u65B0\u4E2D\u91CE", 35.69749, 139.66903], ["\u6771\u9AD8\u5186\u5BFA", 35.6978, 139.65782], ["\u65B0\u9AD8\u5186\u5BFA", 35.69799, 139.64807], ["\u5357\u963F\u4F50\u30F6\u8C37", 35.69962, 139.63576], ["\u837B\u7AAA", 35.7043, 139.62012]], "\u6771\u4EAC\u30E1\u30C8\u30ED\u526F\u90FD\u5FC3\u7DDA": [["\u548C\u5149\u5E02", 35.78851, 139.61243], ["\u5730\u4E0B\u9244\u6210\u5897", 35.77656, 139.6315], ["\u5730\u4E0B\u9244\u8D64\u585A", 35.76994, 139.64402], ["\u5E73\u548C\u53F0", 35.75786, 139.65376], ["\u6C37\u5DDD\u53F0", 35.74955, 139.66557], ["\u5C0F\u7AF9\u5411\u539F", 35.7438, 139.67857], ["\u5343\u5DDD", 35.73823, 139.68927], ["\u8981\u753A", 35.73323, 139.69871], ["\u6C60\u888B", 35.73146, 139.70829], ["\u96D1\u53F8\u304C\u8C37", 35.72023, 139.7148], ["\u897F\u65E9\u7A32\u7530", 35.70824, 139.7091], ["\u6771\u65B0\u5BBF", 35.69891, 139.70759], ["\u65B0\u5BBF\u4E09\u4E01\u76EE", 35.69085, 139.70483], ["\u5317\u53C2\u9053", 35.67846, 139.70545], ["\u660E\u6CBB\u795E\u5BAE\u524D\u3008\u539F\u5BBF\u3009", 35.6685, 139.70537], ["\u6E0B\u8C37", 35.65955, 139.70242]], "\u6771\u4EAC\u30E1\u30C8\u30ED\u534A\u8535\u9580\u7DDA": [["\u6E0B\u8C37", 35.65907, 139.701], ["\u8868\u53C2\u9053", 35.66525, 139.71231], ["\u9752\u5C71\u4E00\u4E01\u76EE", 35.67276, 139.72416], ["\u6C38\u7530\u753A", 35.67876, 139.74026], ["\u534A\u8535\u9580", 35.6857, 139.74163], ["\u4E5D\u6BB5\u4E0B", 35.69559, 139.75195], ["\u795E\u4FDD\u753A", 35.69597, 139.75761], ["\u5927\u624B\u753A", 35.68686, 139.76411], ["\u4E09\u8D8A\u524D", 35.68491, 139.77315], ["\u6C34\u5929\u5BAE\u524D", 35.68268, 139.78538], ["\u6E05\u6F84\u767D\u6CB3", 35.6821, 139.79885], ["\u4F4F\u5409", 35.68907, 139.81568], ["\u9326\u7CF8\u753A", 35.69758, 139.81494], ["\u62BC\u4E0A", 35.7107, 139.81294]], "\u6771\u4EAC\u30E1\u30C8\u30ED\u6709\u697D\u753A\u7DDA": [["\u548C\u5149\u5E02", 35.78851, 139.61243], ["\u5730\u4E0B\u9244\u6210\u5897", 35.77656, 139.6315], ["\u5730\u4E0B\u9244\u8D64\u585A", 35.76994, 139.64402], ["\u5E73\u548C\u53F0", 35.75786, 139.65376], ["\u6C37\u5DDD\u53F0", 35.74955, 139.66557], ["\u5C0F\u7AF9\u5411\u539F", 35.7438, 139.67857], ["\u5343\u5DDD", 35.73823, 139.68927], ["\u8981\u753A", 35.73323, 139.69871], ["\u6C60\u888B", 35.72957, 139.71009], ["\u6771\u6C60\u888B", 35.72573, 139.71955], ["\u8B77\u56FD\u5BFA", 35.71904, 139.72754], ["\u6C5F\u6238\u5DDD\u6A4B", 35.70949, 139.73354], ["\u98EF\u7530\u6A4B", 35.70193, 139.74367], ["\u5E02\u30F6\u8C37", 35.69196, 139.73647], ["\u9EB9\u753A", 35.68401, 139.73761], ["\u6C38\u7530\u753A", 35.67876, 139.74026], ["\u685C\u7530\u9580", 35.67741, 139.75149], ["\u6709\u697D\u753A", 35.67571, 139.76326], ["\u9280\u5EA7\u4E00\u4E01\u76EE", 35.67435, 139.76704], ["\u65B0\u5BCC\u753A", 35.67046, 139.77371], ["\u6708\u5CF6", 35.66487, 139.78423], ["\u8C4A\u6D32", 35.65491, 139.79621], ["\u8FB0\u5DF3", 35.64558, 139.81052], ["\u65B0\u6728\u5834", 35.64583, 139.82625]], "\u6771\u4EAC\u30E1\u30C8\u30ED\u5357\u5317\u7DDA": [["\u76EE\u9ED2", 35.63327, 139.7155], ["\u767D\u91D1\u53F0", 35.63792, 139.72613], ["\u767D\u91D1\u9AD8\u8F2A", 35.6429, 139.7341], ["\u9EBB\u5E03\u5341\u756A", 35.65468, 139.73705], ["\u516D\u672C\u6728\u4E00\u4E01\u76EE", 35.6656, 139.739], ["\u6E9C\u6C60\u5C71\u738B", 35.67362, 139.74142], ["\u6C38\u7530\u753A", 35.67876, 139.74026], ["\u56DB\u30C4\u8C37", 35.68603, 139.72955], ["\u5E02\u30B1\u8C37", 35.69129, 139.73664], ["\u98EF\u7530\u6A4B", 35.70193, 139.74367], ["\u5F8C\u697D\u5712", 35.7079, 139.75186], ["\u6771\u5927\u524D", 35.71763, 139.75803], ["\u672C\u99D2\u8FBC", 35.72416, 139.75383], ["\u99D2\u8FBC", 35.73696, 139.74644], ["\u897F\u30B1\u539F", 35.74601, 139.74232], ["\u738B\u5B50", 35.75397, 139.73762], ["\u738B\u5B50\u795E\u8C37", 35.76517, 139.73593], ["\u5FD7\u8302", 35.77795, 139.7326], ["\u8D64\u7FBD\u5CA9\u6DF5", 35.78342, 139.7221]], "\u6771\u4EAC\u30E1\u30C8\u30ED\u6771\u897F\u7DDA": [["\u4E2D\u91CE", 35.70576, 139.66583], ["\u843D\u5408", 35.71098, 139.68728], ["\u9AD8\u7530\u99AC\u5834", 35.71334, 139.70475], ["\u65E9\u7A32\u7530", 35.70572, 139.72132], ["\u795E\u697D\u5742", 35.70379, 139.73455], ["\u98EF\u7530\u6A4B", 35.70173, 139.74599], ["\u4E5D\u6BB5\u4E0B", 35.69559, 139.75195], ["\u7AF9\u6A4B", 35.69066, 139.75682], ["\u5927\u624B\u753A", 35.6848, 139.76609], ["\u65E5\u672C\u6A4B", 35.68208, 139.77352], ["\u8305\u5834\u753A", 35.67975, 139.78], ["\u9580\u524D\u4EF2\u753A", 35.67185, 139.79621], ["\u6728\u5834", 35.66935, 139.80704], ["\u6771\u967D\u753A", 35.66963, 139.8176], ["\u5357\u7802\u753A", 35.6688, 139.83065], ["\u897F\u845B\u897F", 35.66463, 139.85926], ["\u845B\u897F", 35.66355, 139.87246], ["\u6D66\u5B89", 35.66593, 139.89319], ["\u5357\u884C\u5FB3", 35.67269, 139.90231], ["\u884C\u5FB3", 35.68269, 139.91425], ["\u5999\u5178", 35.69094, 139.92421], ["\u539F\u6728\u4E2D\u5C71", 35.70352, 139.94203], ["\u897F\u8239\u6A4B", 35.70713, 139.95897]], "\u6771\u4EAC\u30E1\u30C8\u30ED\u9280\u5EA7\u7DDA": [["\u6E0B\u8C37", 35.65907, 139.701], ["\u8868\u53C2\u9053", 35.66525, 139.71231], ["\u5916\u82D1\u524D", 35.67053, 139.71786], ["\u9752\u5C71\u4E00\u4E01\u76EE", 35.67276, 139.72416], ["\u8D64\u5742\u898B\u9644", 35.67702, 139.73705], ["\u6E9C\u6C60\u5C71\u738B", 35.67362, 139.74142], ["\u864E\u30CE\u9580", 35.67024, 139.74983], ["\u65B0\u6A4B", 35.66743, 139.75843], ["\u9280\u5EA7", 35.67199, 139.76397], ["\u4EAC\u6A4B", 35.67686, 139.77013], ["\u65E5\u672C\u6A4B", 35.68208, 139.77352], ["\u4E09\u8D8A\u524D", 35.6871, 139.77359], ["\u795E\u7530", 35.69359, 139.7709], ["\u672B\u5E83\u753A", 35.70297, 139.77171], ["\u4E0A\u91CE\u5E83\u5C0F\u8DEF", 35.70768, 139.77288], ["\u4E0A\u91CE", 35.71148, 139.77712], ["\u7A32\u8377\u753A", 35.71127, 139.78259], ["\u7530\u539F\u753A", 35.7099, 139.7909], ["\u6D45\u8349", 35.71073, 139.79759]], "\u6771\u4EAC\u30E1\u30C8\u30ED\u65E5\u6BD4\u8C37\u7DDA": [["\u5317\u5343\u4F4F", 35.74892, 139.80428], ["\u5357\u5343\u4F4F", 35.7334, 139.79927], ["\u4E09\u30CE\u8F2A", 35.72962, 139.79148], ["\u5165\u8C37", 35.71986, 139.78392], ["\u4E0A\u91CE", 35.71148, 139.77712], ["\u4EF2\u5FA1\u5F92\u753A", 35.70665, 139.77614], ["\u79CB\u8449\u539F", 35.69816, 139.77546], ["\u5C0F\u4F1D\u99AC\u753A", 35.69074, 139.77843], ["\u4EBA\u5F62\u753A", 35.68631, 139.78229], ["\u8305\u5834\u753A", 35.67975, 139.78], ["\u516B\u4E01\u5800", 35.67485, 139.77698], ["\u7BC9\u5730", 35.66812, 139.7726], ["\u6771\u9280\u5EA7", 35.66946, 139.76725], ["\u9280\u5EA7", 35.67199, 139.76397], ["\u65E5\u6BD4\u8C37", 35.67459, 139.76017], ["\u971E\u30B1\u95A2", 35.67384, 139.7509], ["\u864E\u30CE\u9580\u30D2\u30EB\u30BA", 35.66744, 139.74779], ["\u795E\u8C37\u753A", 35.66298, 139.74507], ["\u516D\u672C\u6728", 35.66284, 139.73144], ["\u5E83\u5C3E", 35.65228, 139.7222], ["\u6075\u6BD4\u5BFF", 35.64733, 139.70899], ["\u4E2D\u76EE\u9ED2", 35.64385, 139.69862]], "\u6771\u4EAC\u30E1\u30C8\u30ED\u5343\u4EE3\u7530\u7DDA": [["\u5317\u7DBE\u702C", 35.77712, 139.83203], ["\u7DBE\u702C", 35.76222, 139.82502], ["\u5317\u5343\u4F4F", 35.74892, 139.80428], ["\u753A\u5C4B", 35.74273, 139.7805], ["\u897F\u65E5\u66AE\u91CC", 35.73226, 139.76651], ["\u5343\u99C4\u6728", 35.72555, 139.76324], ["\u6839\u6D25", 35.7174, 139.76566], ["\u6E6F\u5CF6", 35.70824, 139.76992], ["\u65B0\u5FA1\u8336\u30CE\u6C34", 35.69807, 139.76601], ["\u5927\u624B\u753A", 35.68615, 139.7634], ["\u4E8C\u91CD\u6A4B\u524D", 35.68107, 139.76195], ["\u65E5\u6BD4\u8C37", 35.67424, 139.75873], ["\u971E\u30B1\u95A2", 35.67384, 139.7509], ["\u56FD\u4F1A\u8B70\u4E8B\u5802\u524D", 35.67393, 139.74522], ["\u8D64\u5742", 35.67323, 139.73835], ["\u4E43\u6728\u5742", 35.66657, 139.72621], ["\u8868\u53C2\u9053", 35.66525, 139.71231], ["\u660E\u6CBB\u795E\u5BAE\u524D", 35.66907, 139.70399], ["\u4EE3\u3005\u6728\u516C\u5712", 35.66919, 139.6891], ["\u4EE3\u3005\u6728\u4E0A\u539F", 35.66916, 139.68015]], "\u6771\u4EAC\u30E2\u30CE\u30EC\u30FC\u30EB\u7FBD\u7530\u7DDA": [["\u30E2\u30CE\u30EC\u30FC\u30EB\u6D5C\u677E\u753A", 35.65567, 139.75675], ["\u5929\u738B\u6D32\u30A2\u30A4\u30EB", 35.62291, 139.75068], ["\u5927\u4E95\u7AF6\u99AC\u5834\u524D", 35.59501, 139.74708], ["\u6D41\u901A\u30BB\u30F3\u30BF\u30FC", 35.58186, 139.74896], ["\u662D\u548C\u5CF6", 35.57066, 139.74992], ["\u6574\u5099\u5834", 35.55512, 139.75337], ["\u5929\u7A7A\u6A4B", 35.54891, 139.75423], ["\u7FBD\u7530\u7A7A\u6E2F\u7B2C3\u30BF\u30FC\u30DF\u30CA\u30EB", 35.54417, 139.76821], ["\u65B0\u6574\u5099\u5834", 35.54277, 139.78678], ["\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30BF\u30FC\u30DF\u30CA\u30EB", 35.54916, 139.78465], ["\u7FBD\u7530\u7A7A\u6E2F\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB", 35.55073, 139.78798]], "\u6771\u6025\u4E16\u7530\u8C37\u7DDA": [["\u4E09\u8ED2\u8336\u5C4B", 35.64372, 139.67016], ["\u897F\u592A\u5B50\u5802", 35.64455, 139.66638], ["\u82E5\u6797", 35.64593, 139.65991], ["\u677E\u9670\u795E\u793E\u524D", 35.64395, 139.65521], ["\u4E16\u7530\u8C37", 35.64356, 139.65095], ["\u4E0A\u753A", 35.64366, 139.64628], ["\u5BAE\u306E\u5742", 35.64751, 139.64494], ["\u5C71\u4E0B", 35.65384, 139.64651], ["\u677E\u539F", 35.66005, 139.642], ["\u4E0B\u9AD8\u4E95\u6238", 35.66615, 139.64137]], "\u6771\u6025\u5927\u4E95\u753A\u7DDA": [["\u5927\u4E95\u753A", 35.60753, 139.73503], ["\u4E0B\u795E\u660E", 35.6087, 139.72626], ["\u6238\u8D8A\u516C\u5712", 35.60886, 139.71816], ["\u4E2D\u5EF6", 35.60571, 139.71253], ["\u834F\u539F\u753A", 35.60382, 139.70757], ["\u65D7\u306E\u53F0", 35.60492, 139.70229], ["\u5317\u5343\u675F", 35.60631, 139.6933], ["\u5927\u5CA1\u5C71", 35.60746, 139.68591], ["\u7DD1\u304C\u4E18", 35.60638, 139.67948], ["\u81EA\u7531\u304C\u4E18", 35.60722, 139.66866], ["\u4E5D\u54C1\u4ECF", 35.60538, 139.66099], ["\u5C3E\u5C71\u53F0", 35.60697, 139.65386], ["\u7B49\u3005\u529B", 35.60837, 139.64794], ["\u4E0A\u91CE\u6BDB", 35.61196, 139.63892], ["\u4E8C\u5B50\u7389\u5DDD", 35.61179, 139.62669]], "\u6771\u6025\u6771\u6A2A\u7DDA": [["\u6E0B\u8C37", 35.65955, 139.70242], ["\u4EE3\u5B98\u5C71", 35.64819, 139.70328], ["\u4E2D\u76EE\u9ED2", 35.64385, 139.69862], ["\u7950\u5929\u5BFA", 35.63716, 139.69076], ["\u5B66\u82B8\u5927\u5B66", 35.62879, 139.68522], ["\u90FD\u7ACB\u5927\u5B66", 35.61783, 139.67639], ["\u81EA\u7531\u304C\u4E18", 35.60722, 139.66866], ["\u7530\u5712\u8ABF\u5E03", 35.59681, 139.66736], ["\u591A\u6469\u5DDD", 35.58959, 139.66872], ["\u65B0\u4E38\u5B50", 35.58049, 139.66196], ["\u6B66\u8535\u5C0F\u6749", 35.57575, 139.65965], ["\u5143\u4F4F\u5409", 35.5657, 139.65467], ["\u65E5\u5409", 35.5539, 139.64694], ["\u7DB1\u5CF6", 35.53691, 139.63491], ["\u5927\u5009\u5C71", 35.52243, 139.62981], ["\u83CA\u540D", 35.50985, 139.63137], ["\u5999\u84EE\u5BFA", 35.49878, 139.63319], ["\u767D\u697D", 35.48956, 139.62787], ["\u6771\u767D\u697D", 35.48352, 139.62936], ["\u53CD\u753A", 35.47474, 139.62534], ["\u6A2A\u6D5C", 35.46637, 139.6223]], "\u6771\u6B66\u4E80\u6238\u7DDA": [["\u4E80\u6238", 35.69771, 139.82679], ["\u4E80\u6238\u6C34\u795E", 35.69998, 139.83342], ["\u6771\u3042\u305A\u307E", 35.70707, 139.83188], ["\u5C0F\u6751\u4E95", 35.71032, 139.8276], ["\u66F3\u821F", 35.71842, 139.81663]], "\u6771\u6025\u3053\u3069\u3082\u306E\u56FD\u7DDA": [["\u9577\u6D25\u7530", 35.53196, 139.49355], ["\u6069\u7530", 35.54554, 139.49213], ["\u3053\u3069\u3082\u306E\u56FD", 35.55803, 139.48666]], "\u6771\u6025\u591A\u6469\u5DDD\u7DDA": [["\u591A\u6469\u5DDD", 35.58959, 139.66872], ["\u6CBC\u90E8", 35.58253, 139.67326], ["\u9D5C\u306E\u6728", 35.57545, 139.68055], ["\u4E0B\u4E38\u5B50", 35.5714, 139.68558], ["\u6B66\u8535\u65B0\u7530", 35.56781, 139.69251], ["\u77E2\u53E3\u6E21", 35.56246, 139.70039], ["\u84B2\u7530", 35.56177, 139.71463]], "\u6771\u6025\u76EE\u9ED2\u7DDA": [["\u76EE\u9ED2", 35.63327, 139.7155], ["\u4E0D\u52D5\u524D", 35.62653, 139.71469], ["\u6B66\u8535\u5C0F\u5C71", 35.62054, 139.70452], ["\u897F\u5C0F\u5C71", 35.61545, 139.69869], ["\u6D17\u8DB3", 35.61043, 139.69437], ["\u5927\u5CA1\u5C71", 35.60746, 139.68591], ["\u5965\u6CA2", 35.60395, 139.67236], ["\u7530\u5712\u8ABF\u5E03", 35.59681, 139.66736], ["\u591A\u6469\u5DDD", 35.58959, 139.66872], ["\u65B0\u4E38\u5B50", 35.58049, 139.66196], ["\u6B66\u8535\u5C0F\u6749", 35.57575, 139.65965]], "\u6771\u6025\u7530\u5712\u90FD\u5E02\u7DDA": [["\u6E0B\u8C37", 35.65802, 139.70215], ["\u6C60\u5C3B\u5927\u6A4B", 35.6506, 139.68432], ["\u4E09\u8ED2\u8336\u5C4B", 35.64372, 139.67016], ["\u99D2\u6CA2\u5927\u5B66", 35.63347, 139.6617], ["\u685C\u65B0\u753A", 35.63167, 139.64478], ["\u7528\u8CC0", 35.62644, 139.63393], ["\u4E8C\u5B50\u7389\u5DDD", 35.61179, 139.62669], ["\u4E8C\u5B50\u65B0\u5730", 35.60699, 139.62234], ["\u9AD8\u6D25", 35.60325, 139.61693], ["\u6E9D\u306E\u53E3", 35.59984, 139.61049], ["\u68B6\u304C\u8C37", 35.59396, 139.60589], ["\u5BAE\u5D0E\u53F0", 35.58723, 139.59131], ["\u5BAE\u524D\u5E73", 35.58495, 139.58198], ["\u9DFA\u6CBC", 35.57976, 139.57327], ["\u305F\u307E\u30D7\u30E9\u30FC\u30B6", 35.57743, 139.55845], ["\u3042\u3056\u307F\u91CE", 35.56864, 139.55346], ["\u6C5F\u7530", 35.55867, 139.55152], ["\u5E02\u304C\u5C3E", 35.55148, 139.5415], ["\u85E4\u304C\u4E18", 35.54345, 139.52766], ["\u9752\u8449\u53F0", 35.54286, 139.51738], ["\u7530\u5948", 35.5362, 139.50485], ["\u9577\u6D25\u7530", 35.53196, 139.49355], ["\u3064\u304F\u3057\u91CE", 35.52756, 139.48514], ["\u3059\u305A\u304B\u3051\u53F0", 35.51709, 139.48168], ["\u5357\u753A\u7530\u30B0\u30E9\u30F3\u30D9\u30EA\u30FC\u30D1\u30FC\u30AF", 35.5115, 139.47032], ["\u3064\u304D\u307F\u91CE", 35.51055, 139.45865], ["\u4E2D\u592E\u6797\u9593", 35.50767, 139.44493]], "\u6771\u6025\u6C60\u4E0A\u7DDA": [["\u4E94\u53CD\u7530", 35.62526, 139.72418], ["\u5927\u5D0E\u5E83\u5C0F\u8DEF", 35.62224, 139.72234], ["\u6238\u8D8A\u9280\u5EA7", 35.61593, 139.71486], ["\u834F\u539F\u4E2D\u5EF6", 35.61006, 139.7122], ["\u65D7\u306E\u53F0", 35.60492, 139.70229], ["\u9577\u539F", 35.60219, 139.69788], ["\u6D17\u8DB3\u6C60", 35.59965, 139.6909], ["\u77F3\u5DDD\u53F0", 35.59689, 139.68506], ["\u96EA\u304C\u8C37\u5927\u585A", 35.59204, 139.68108], ["\u5FA1\u5DBD\u5C71", 35.58524, 139.68247], ["\u4E45\u304C\u539F", 35.5795, 139.68568], ["\u5343\u9CE5\u753A", 35.57298, 139.69142], ["\u6C60\u4E0A", 35.57202, 139.70282], ["\u84EE\u6CBC", 35.56417, 139.70854], ["\u84B2\u7530", 35.56177, 139.71463]], "\u6771\u5317\u65B0\u5E79\u7DDA": [["\u6771\u4EAC", 35.68139, 139.7661], ["\u4E0A\u91CE", 35.71379, 139.77704], ["\u5927\u5BAE", 35.90644, 139.62405], ["\u5C0F\u5C71", 36.31275, 139.80624], ["\u5B87\u90FD\u5BAE", 36.55925, 139.89839], ["\u90A3\u9808\u5869\u539F", 36.93196, 140.02069], ["\u65B0\u767D\u6CB3", 37.12331, 140.18897], ["\u90E1\u5C71", 37.39819, 140.38936], ["\u798F\u5CF6", 37.75412, 140.45968], ["\u767D\u77F3\u8535\u738B", 37.99505, 140.63288], ["\u4ED9\u53F0", 38.26003, 140.88216], ["\u53E4\u5DDD", 38.57119, 140.96788], ["\u304F\u308A\u3053\u307E\u9AD8\u539F", 38.74902, 141.07176], ["\u4E00\u30CE\u95A2", 38.92651, 141.13818], ["\u6C34\u6CA2\u6C5F\u523A", 39.14526, 141.18875], ["\u5317\u4E0A", 39.2812, 141.12122], ["\u65B0\u82B1\u5DFB", 39.40584, 141.17302], ["\u76DB\u5CA1", 39.70155, 141.1366], ["\u3044\u308F\u3066\u6CBC\u5BAE\u5185", 39.96016, 141.21696], ["\u4E8C\u6238", 40.25997, 141.28621], ["\u516B\u6238", 40.50948, 141.43107], ["\u4E03\u6238\u5341\u548C\u7530", 40.71995, 141.15382], ["\u65B0\u9752\u68EE", 40.8275, 140.69347]], "\u6771\u6B66\u4F0A\u52E2\u5D0E\u7DDA": [["\u6D45\u8349", 35.71188, 139.79821], ["\u3068\u3046\u304D\u3087\u3046\u30B9\u30AB\u30A4\u30C4\u30EA\u30FC", 35.71043, 139.80933], ["\u62BC\u4E0A", 35.7107, 139.81294], ["\u66F3\u821F", 35.71842, 139.81663], ["\u6771\u5411\u5CF6", 35.72432, 139.81931], ["\u9418\u30F6\u6DF5", 35.73371, 139.82034], ["\u5800\u5207", 35.74298, 139.81773], ["\u725B\u7530", 35.74455, 139.81182], ["\u5317\u5343\u4F4F", 35.74989, 139.80556], ["\u5C0F\u83C5", 35.75904, 139.81294], ["\u4E94\u53CD\u91CE", 35.76585, 139.80964], ["\u6885\u5CF6", 35.77244, 139.79792], ["\u897F\u65B0\u4E95", 35.77732, 139.79037], ["\u7AF9\u30CE\u585A", 35.79437, 139.79079], ["\u8C37\u585A", 35.81493, 139.80148], ["\u8349\u52A0", 35.82848, 139.8034], ["\u7368\u5354\u5927\u5B66\u524D", 35.84333, 139.80062], ["\u65B0\u7530", 35.85409, 139.79539], ["\u84B2\u751F", 35.86685, 139.79169], ["\u65B0\u8D8A\u8C37", 35.87519, 139.78991], ["\u8D8A\u8C37", 35.88753, 139.78621], ["\u5317\u8D8A\u8C37", 35.90172, 139.78001], ["\u5927\u888B", 35.92437, 139.77787], ["\u305B\u3093\u3052\u3093\u53F0", 35.93583, 139.77448], ["\u6B66\u91CC", 35.9491, 139.77068], ["\u4E00\u30CE\u5272", 35.96412, 139.76622], ["\u6625\u65E5\u90E8", 35.98009, 139.75234], ["\u5317\u6625\u65E5\u90E8", 35.99065, 139.74401], ["\u59EB\u5BAE", 36.00438, 139.73867], ["\u6771\u6B66\u52D5\u7269\u516C\u5712", 36.0246, 139.7269], ["\u548C\u6238", 36.03956, 139.70116], ["\u4E45\u559C", 36.06568, 139.67727], ["\u9DF2\u5BAE", 36.09626, 139.65695], ["\u82B1\u5D0E", 36.10989, 139.63352], ["\u52A0\u9808", 36.12299, 139.59558], ["\u5357\u7FBD\u751F", 36.14959, 139.55696], ["\u7FBD\u751F", 36.17034, 139.53395], ["\u5DDD\u4FE3", 36.20878, 139.52652], ["\u8302\u6797\u5BFA\u524D", 36.22633, 139.52706], ["\u9928\u6797", 36.24661, 139.52781], ["\u591A\u3005\u826F", 36.27373, 139.50018], ["\u770C", 36.29062, 139.47234], ["\u798F\u5C45", 36.30521, 139.45863], ["\u6771\u6B66\u548C\u6CC9", 36.3156, 139.45509], ["\u8DB3\u5229\u5E02", 36.32948, 139.44811], ["\u91CE\u5DDE\u5C71\u8FBA", 36.32633, 139.43198], ["\u97EE\u5DDD", 36.30791, 139.4017], ["\u592A\u7530", 36.29423, 139.37878], ["\u7D30\u8C37", 36.28252, 139.34851], ["\u6728\u5D0E", 36.27139, 139.31299], ["\u4E16\u826F\u7530", 36.27293, 139.28204], ["\u5883\u753A", 36.27719, 139.25618], ["\u525B\u5FD7", 36.29543, 139.22379], ["\u65B0\u4F0A\u52E2\u5D0E", 36.31805, 139.20182], ["\u4F0A\u52E2\u5D0E", 36.32662, 139.19456]], "\u6771\u6B66\u6771\u4E0A\u672C\u7DDA": [["\u6C60\u888B", 35.73092, 139.71068], ["\u5317\u6C60\u888B", 35.74128, 139.71675], ["\u4E0B\u677F\u6A4B", 35.74572, 139.71479], ["\u5927\u5C71", 35.7484, 139.70259], ["\u4E2D\u677F\u6A4B", 35.75621, 139.69463], ["\u3068\u304D\u308F\u53F0", 35.75877, 139.68902], ["\u4E0A\u677F\u6A4B", 35.7636, 139.67641], ["\u6771\u6B66\u7DF4\u99AC", 35.7687, 139.66196], ["\u4E0B\u8D64\u585A", 35.77056, 139.64448], ["\u6210\u5897", 35.77772, 139.63271], ["\u548C\u5149\u5E02", 35.78851, 139.61243], ["\u671D\u971E", 35.79674, 139.60032], ["\u671D\u971E\u53F0", 35.81433, 139.58719], ["\u5FD7\u6728", 35.82211, 139.57537], ["\u67F3\u702C\u5DDD", 35.83072, 139.56207], ["\u307F\u305A\u307B\u53F0", 35.83823, 139.55078], ["\u9DB4\u702C", 35.84578, 139.53935], ["\u3075\u3058\u307F\u91CE", 35.86073, 139.52339], ["\u4E0A\u798F\u5CA1", 35.87385, 139.51178], ["\u65B0\u6CB3\u5CB8", 35.89091, 139.49726], ["\u5DDD\u8D8A", 35.90674, 139.48308], ["\u5DDD\u8D8A\u5E02", 35.91415, 139.47699], ["\u971E\u30F6\u95A2", 35.92563, 139.4429], ["\u9DB4\u30F6\u5CF6", 35.93677, 139.42382], ["\u82E5\u8449", 35.94892, 139.40878], ["\u5742\u6238", 35.95718, 139.39403], ["\u5317\u5742\u6238", 35.9721, 139.39693], ["\u9AD8\u5742", 36.00257, 139.39775], ["\u6771\u677E\u5C71", 36.03461, 139.40165], ["\u68EE\u6797\u516C\u5712", 36.04524, 139.37495], ["\u3064\u304D\u306E\u308F", 36.04352, 139.34554], ["\u6B66\u8535\u5D50\u5C71", 36.044, 139.32829], ["\u5C0F\u5DDD\u753A", 36.05903, 139.26041], ["\u6771\u6B66\u7AF9\u6CA2", 36.0754, 139.23759], ["\u307F\u306A\u307F\u5BC4\u5C45", 36.09165, 139.23646], ["\u7537\u887E", 36.10742, 139.23444], ["\u9262\u5F62", 36.11378, 139.20865], ["\u7389\u6DC0", 36.11707, 139.20005], ["\u5BC4\u5C45", 36.1176, 139.19451]], "\u6A2A\u6D5C\u307F\u306A\u3068\u307F\u3089\u3044\u7DDA": [["\u6A2A\u6D5C", 35.46637, 139.6223], ["\u65B0\u9AD8\u5CF6", 35.46192, 139.6265], ["\u307F\u306A\u3068\u307F\u3089\u3044", 35.45803, 139.63239], ["\u99AC\u8ECA\u9053", 35.45014, 139.63618], ["\u65E5\u672C\u5927\u901A\u308A", 35.44682, 139.64261], ["\u5143\u753A\u30FB\u4E2D\u83EF\u8857", 35.44243, 139.65045]], "\u6771\u6B66\u91CE\u7530\u7DDA": [["\u5927\u5BAE", 35.9076, 139.62446], ["\u5317\u5927\u5BAE", 35.91716, 139.62473], ["\u5927\u5BAE\u516C\u5712", 35.92374, 139.6329], ["\u5927\u548C\u7530", 35.92936, 139.65051], ["\u4E03\u91CC", 35.93646, 139.66595], ["\u5CA9\u69FB", 35.95024, 139.6932], ["\u6771\u5CA9\u69FB", 35.96327, 139.71219], ["\u8C4A\u6625", 35.96801, 139.72601], ["\u516B\u6728\u5D0E", 35.97838, 139.74178], ["\u6625\u65E5\u90E8", 35.98009, 139.75234], ["\u85E4\u306E\u725B\u5CF6", 35.98026, 139.77804], ["\u5357\u685C\u4E95", 35.98044, 139.80799], ["\u5DDD\u9593", 35.97917, 139.83385], ["\u4E03\u5149\u53F0", 35.97088, 139.85291], ["\u6E05\u6C34\u516C\u5712", 35.95936, 139.85967], ["\u611B\u5B95", 35.95015, 139.86482], ["\u91CE\u7530\u5E02", 35.94365, 139.87073], ["\u6885\u90F7", 35.93158, 139.89109], ["\u904B\u6CB3", 35.91439, 139.90606], ["\u6C5F\u6238\u5DDD\u53F0", 35.89734, 139.91045], ["\u521D\u77F3", 35.88378, 139.91786], ["\u6D41\u5C71\u304A\u304A\u305F\u304B\u306E\u68EE", 35.87205, 139.9259], ["\u8C4A\u56DB\u5B63", 35.86657, 139.93929], ["\u67CF", 35.86232, 139.97115], ["\u65B0\u67CF", 35.83813, 139.96699], ["\u5897\u5C3E", 35.8297, 139.9766], ["\u9006\u4E95", 35.82334, 139.98381], ["\u9AD8\u67F3", 35.80821, 139.99894], ["\u516D\u5B9F", 35.79371, 139.99919], ["\u65B0\u938C\u30F6\u8C37", 35.78022, 139.99946], ["\u938C\u30F6\u8C37", 35.76376, 139.99727], ["\u99AC\u8FBC\u6CA2", 35.74159, 139.9922], ["\u585A\u7530", 35.7221, 139.98286], ["\u65B0\u8239\u6A4B", 35.71099, 139.97976], ["\u8239\u6A4B", 35.7021, 139.98436]], "\u6771\u6B66\u8D8A\u751F\u7DDA": [["\u5742\u6238", 35.95718, 139.39403], ["\u4E00\u672C\u677E", 35.94008, 139.37006], ["\u897F\u5927\u5BB6", 35.9317, 139.35632], ["\u5DDD\u89D2", 35.93744, 139.34643], ["\u6B66\u5DDE\u9577\u702C", 35.94202, 139.32556], ["\u6771\u6BDB\u5442", 35.94706, 139.3153], ["\u6B66\u5DDE\u5510\u6CA2", 35.95213, 139.30912], ["\u8D8A\u751F", 35.96256, 139.29944]], "\u6A2A\u6D5C\u5E02\u30D6\u30EB\u30FC\u30E9\u30A4\u30F3": [["\u6E58\u5357\u53F0", 35.39647, 139.46728], ["\u4E0B\u98EF\u7530", 35.4035, 139.48319], ["\u7ACB\u5834", 35.4143, 139.50018], ["\u4E2D\u7530", 35.41116, 139.5113], ["\u8E0A\u5834", 35.40592, 139.51806], ["\u6238\u585A", 35.40082, 139.53433], ["\u821E\u5CA1", 35.40268, 139.55151], ["\u4E0B\u6C38\u8C37", 35.40268, 139.55939], ["\u4E0A\u6C38\u8C37", 35.40139, 139.57271], ["\u6E2F\u5357\u4E2D\u592E", 35.40105, 139.59096], ["\u4E0A\u5927\u5CA1", 35.40875, 139.5959], ["\u5F18\u660E\u5BFA", 35.42329, 139.60208], ["\u8494\u7530", 35.42994, 139.61012], ["\u5409\u91CE\u753A", 35.43549, 139.61846], ["\u962A\u6771\u6A4B", 35.43743, 139.62484], ["\u4F0A\u52E2\u4F50\u6728\u9577\u8005\u753A", 35.44104, 139.63318], ["\u95A2\u5185", 35.44582, 139.63585], ["\u685C\u6728\u753A", 35.44967, 139.63079], ["\u9AD8\u5CF6\u753A", 35.45858, 139.62374], ["\u6A2A\u6D5C", 35.46583, 139.61991], ["\u4E09\u30C4\u6CA2\u4E0B\u753A", 35.47651, 139.61481], ["\u4E09\u30C4\u6CA2\u4E0A\u753A", 35.47653, 139.60539], ["\u7247\u5009\u753A", 35.49021, 139.60651], ["\u5CB8\u6839\u516C\u5712", 35.49604, 139.61706], ["\u65B0\u6A2A\u6D5C", 35.50859, 139.61775], ["\u5317\u65B0\u6A2A\u6D5C", 35.51927, 139.61282], ["\u65B0\u7FBD", 35.5277, 139.61207], ["\u4EF2\u753A\u53F0", 35.53526, 139.58972], ["\u30BB\u30F3\u30BF\u30FC\u5357", 35.54548, 139.57429], ["\u30BB\u30F3\u30BF\u30FC\u5317", 35.55353, 139.57846], ["\u4E2D\u5DDD", 35.56297, 139.56985], ["\u3042\u3056\u307F\u91CE", 35.56808, 139.55369]], "\u6771\u8449\u9AD8\u901F\u9244\u9053": [["\u897F\u8239\u6A4B", 35.70713, 139.95897], ["\u6771\u6D77\u795E", 35.70589, 139.98034], ["\u98EF\u5C71\u6E80", 35.71407, 140.0223], ["\u5317\u7FD2\u5FD7\u91CE", 35.72167, 140.04236], ["\u8239\u6A4B\u65E5\u5927\u524D", 35.72693, 140.05896], ["\u516B\u5343\u4EE3\u7DD1\u304C\u4E18", 35.72888, 140.07346], ["\u516B\u5343\u4EE3\u4E2D\u592E", 35.72781, 140.10371], ["\u6751\u4E0A", 35.72371, 140.11837], ["\u6771\u8449\u52DD\u7530\u53F0", 35.71546, 140.12607]], "\u6771\u6D77\u9053\u65B0\u5E79\u7DDA": [["\u6771\u4EAC", 35.68139, 139.7661], ["\u54C1\u5DDD", 35.62876, 139.739], ["\u65B0\u6A2A\u6D5C", 35.50682, 139.61735], ["\u5C0F\u7530\u539F", 35.25623, 139.15577], ["\u71B1\u6D77", 35.10357, 139.07768], ["\u4E09\u5CF6", 35.12625, 138.91113], ["\u65B0\u5BCC\u58EB", 35.14218, 138.66364], ["\u9759\u5CA1", 34.97163, 138.38858], ["\u639B\u5DDD", 34.76946, 138.01494], ["\u6D5C\u677E", 34.70387, 137.73476], ["\u8C4A\u6A4B", 34.76273, 137.38213], ["\u4E09\u6CB3\u5B89\u57CE", 34.96968, 137.06092], ["\u540D\u53E4\u5C4B", 35.17069, 136.88164], ["\u5C90\u961C\u7FBD\u5CF6", 35.31602, 136.68537], ["\u7C73\u539F", 35.31466, 136.28999], ["\u4EAC\u90FD", 34.98546, 135.75775], ["\u65B0\u5927\u962A", 34.73414, 135.50185]], "\u6771\u6B66\u5927\u5E2B\u7DDA": [["\u897F\u65B0\u4E95", 35.77732, 139.79037], ["\u5927\u5E2B\u524D", 35.77899, 139.78165]], "\u6771\u6B66\u65E5\u5149\u7DDA": [["\u6771\u6B66\u52D5\u7269\u516C\u5712", 36.0246, 139.7269], ["\u6749\u6238\u9AD8\u91CE\u53F0", 36.05154, 139.71458], ["\u5E78\u624B", 36.0743, 139.71494], ["\u5357\u6817\u6A4B", 36.11316, 139.713], ["\u6817\u6A4B", 36.13703, 139.69386], ["\u65B0\u53E4\u6CB3", 36.19269, 139.6869], ["\u67F3\u751F", 36.20676, 139.65965], ["\u677F\u5009\u6771\u6D0B\u5927\u524D", 36.2224, 139.64849], ["\u85E4\u5CA1", 36.25563, 139.64555], ["\u9759\u548C", 36.31651, 139.68486], ["\u65B0\u5927\u5E73\u4E0B", 36.33902, 139.70189], ["\u6803\u6728", 36.37191, 139.73104], ["\u65B0\u6803\u6728", 36.39015, 139.74231], ["\u5408\u6226\u5834", 36.40765, 139.74106], ["\u5BB6\u4E2D", 36.42978, 139.74734], ["\u6771\u6B66\u91D1\u5D0E", 36.46629, 139.74947], ["\u6961\u6728", 36.5075, 139.74516], ["\u6A05\u5C71", 36.53267, 139.74187], ["\u65B0\u9E7F\u6CBC", 36.557, 139.74478], ["\u5317\u9E7F\u6CBC", 36.58081, 139.73765], ["\u677F\u8377", 36.61948, 139.70774], ["\u4E0B\u5C0F\u4EE3", 36.6513, 139.71385], ["\u660E\u795E", 36.67657, 139.7123], ["\u4E0B\u4ECA\u5E02", 36.72563, 139.69267], ["\u4E0A\u4ECA\u5E02", 36.72796, 139.68103], ["\u6771\u6B66\u65E5\u5149", 36.74823, 139.61975]], "\u76F8\u6A21\u9244\u9053\u30FB\u6771\u4EAC\u6025\u884C\u96FB\u9244": [["\u897F\u8C37", 35.47809, 139.56572], ["\u7FBD\u6CA2\u6A2A\u6D5C\u56FD\u5927", 35.48125, 139.58617], ["\u65B0\u6A2A\u6D5C", 35.50753, 139.61724], ["\u65B0\u7DB1\u5CF6", 35.5361, 139.6361], ["\u65E5\u5409", 35.5539, 139.64694]], "\u6D41\u9244\u6D41\u5C71\u7DDA": [["\u99AC\u6A4B", 35.81195, 139.91704], ["\u5E78\u8C37", 35.82664, 139.91991], ["\u5C0F\u91D1\u57CE\u8DBE", 35.83601, 139.91689], ["\u9C2D\u30F6\u5D0E", 35.84095, 139.91112], ["\u5E73\u548C\u53F0", 35.85123, 139.90111], ["\u6D41\u5C71", 35.85577, 139.90177]], "\u7BB1\u6839\u767B\u5C71\u9244\u9053\u92FC\u7D22\u7DDA": [["\u5F37\u7F85", 35.25085, 139.04816], ["\u516C\u5712\u4E0B", 35.24994, 139.04564], ["\u516C\u5712\u4E0A", 35.24908, 139.04317], ["\u4E2D\u5F37\u7F85", 35.24817, 139.04056], ["\u4E0A\u5F37\u7F85", 35.24731, 139.03806], ["\u65E9\u96F2\u5C71", 35.24644, 139.03561]], "\u76F8\u6A21\u9244\u9053\u672C\u7DDA": [["\u6A2A\u6D5C", 35.46585, 139.62177], ["\u5E73\u6CBC\u6A4B", 35.46035, 139.6169], ["\u897F\u6A2A\u6D5C", 35.45344, 139.60874], ["\u5929\u738B\u753A", 35.45398, 139.60255], ["\u661F\u5DDD", 35.45863, 139.59482], ["\u548C\u7530\u753A", 35.4636, 139.58679], ["\u4E0A\u661F\u5DDD", 35.46769, 139.58008], ["\u897F\u8C37", 35.47809, 139.56572], ["\u9DB4\u30F6\u5CF0", 35.47503, 139.54959], ["\u4E8C\u4FE3\u5DDD", 35.46334, 139.53221], ["\u5E0C\u671B\u30F6\u4E18", 35.4604, 139.5143], ["\u4E09\u30C4\u5883", 35.46778, 139.50266], ["\u702C\u8C37", 35.47041, 139.48257], ["\u5927\u548C", 35.46992, 139.46138], ["\u76F8\u6A21\u5927\u585A", 35.47067, 139.44123], ["\u3055\u304C\u307F\u91CE", 35.47149, 139.42906], ["\u304B\u3057\u308F\u53F0", 35.46674, 139.41585], ["\u6D77\u8001\u540D", 35.45338, 139.39207]], "\u7BB1\u6839\u767B\u5C71\u9244\u9053\u7DDA": [["\u5C0F\u7530\u539F", 35.25623, 139.1554], ["\u7BB1\u6839\u677F\u6A4B", 35.24517, 139.14517], ["\u98A8\u796D", 35.24623, 139.1291], ["\u5165\u751F\u7530", 35.24089, 139.12124], ["\u7BB1\u6839\u6E6F\u672C", 35.23356, 139.10374], ["\u5854\u30CE\u6CA2", 35.23452, 139.09402], ["\u5927\u5E73\u53F0", 35.23866, 139.07385], ["\u5BAE\u30CE\u4E0B", 35.24191, 139.06305], ["\u5C0F\u6D8C\u8C37", 35.24037, 139.05316], ["\u5F6B\u523B\u306E\u68EE", 35.24653, 139.05086], ["\u5F37\u7F85", 35.25085, 139.04816]], "\u79E9\u7236\u672C\u7DDA": [["\u7FBD\u751F", 36.17034, 139.53395], ["\u897F\u7FBD\u751F", 36.17635, 139.52399], ["\u65B0\u90F7", 36.17132, 139.51047], ["\u6B66\u5DDE\u8352\u6728", 36.16261, 139.48857], ["\u6771\u884C\u7530", 36.14726, 139.46839], ["\u884C\u7530\u5E02", 36.14376, 139.45885], ["\u6301\u7530", 36.13761, 139.44155], ["\u30BD\u30B7\u30AA\u6D41\u901A\u30BB\u30F3\u30BF\u30FC", 36.1365, 139.42433], ["\u718A\u8C37", 36.13931, 139.38954], ["\u4E0A\u718A\u8C37", 36.14266, 139.38134], ["\u77F3\u539F", 36.14761, 139.3689], ["\u3072\u308D\u305B\u91CE\u9CE5\u306E\u68EE", 36.14624, 139.35209], ["\u5927\u9EBB\u751F", 36.14461, 139.33186], ["\u660E\u6238", 36.14296, 139.30331], ["\u6B66\u5DDD", 36.1422, 139.28171], ["\u6C38\u7530", 36.13531, 139.25952], ["\u3075\u304B\u3084\u82B1\u5712", 36.13185, 139.25099], ["\u5C0F\u524D\u7530", 36.12895, 139.22239], ["\u685C\u6CA2", 36.12867, 139.20698], ["\u5BC4\u5C45", 36.1178, 139.1942], ["\u6CE2\u4E45\u793C", 36.12673, 139.15808], ["\u6A0B\u53E3", 36.13108, 139.12223], ["\u91CE\u4E0A", 36.11157, 139.11086], ["\u9577\u701E", 36.09546, 139.11235], ["\u4E0A\u9577\u701E", 36.08617, 139.11319], ["\u89AA\u9F3B", 36.07754, 139.1061], ["\u7686\u91CE", 36.06868, 139.09395], ["\u548C\u9285\u9ED2\u8C37", 36.04667, 139.10167], ["\u5927\u91CE\u539F", 36.01859, 139.09407], ["\u79E9\u7236", 35.99883, 139.08604], ["\u5FA1\u82B1\u7551", 35.99237, 139.08361], ["\u5F71\u68EE", 35.97201, 139.06841], ["\u6D66\u5C71\u53E3", 35.96392, 139.05813], ["\u6B66\u5DDE\u4E2D\u5DDD", 35.95835, 139.03544], ["\u6B66\u5DDE\u65E5\u91CE", 35.95387, 139.02189], ["\u767D\u4E45", 35.95895, 138.99326], ["\u4E09\u5CF0\u53E3", 35.96008, 138.97871]], "\u6E58\u5357\u30E2\u30CE\u30EC\u30FC\u30EB": [["\u5927\u8239", 35.35236, 139.53137], ["\u5BCC\u58EB\u898B\u753A", 35.34539, 139.52928], ["\u6E58\u5357\u753A\u5C4B", 35.33783, 139.52267], ["\u6E58\u5357\u6DF1\u6CA2", 35.33286, 139.5189], ["\u897F\u938C\u5009", 35.31938, 139.50437], ["\u7247\u702C\u5C71", 35.31726, 139.49605], ["\u76EE\u767D\u5C71\u4E0B", 35.31402, 139.49153], ["\u6E58\u5357\u6C5F\u306E\u5CF6", 35.31187, 139.48779]], "\u76F8\u6A21\u9244\u9053\u3044\u305A\u307F\u91CE\u7DDA": [["\u4E8C\u4FE3\u5DDD", 35.46334, 139.53221], ["\u5357\u4E07\u9A0E\u304C\u539F", 35.45252, 139.52634], ["\u7DD1\u5712\u90FD\u5E02", 35.4395, 139.52184], ["\u5F25\u751F\u53F0", 35.42993, 139.50662], ["\u3044\u305A\u307F\u91CE", 35.42943, 139.49514], ["\u3044\u305A\u307F\u4E2D\u592E", 35.41539, 139.48727], ["\u3086\u3081\u304C\u4E18", 35.40544, 139.48219], ["\u6E58\u5357\u53F0", 35.39664, 139.46703]], "\u6C5F\u30CE\u5CF6\u96FB\u9244\u7DDA": [["\u938C\u5009", 35.31849, 139.55012], ["\u548C\u7530\u585A", 35.31372, 139.54536], ["\u7531\u6BD4\u30F6\u6D5C", 35.31286, 139.54157], ["\u9577\u8C37", 35.31126, 139.53617], ["\u6975\u697D\u5BFA", 35.30932, 139.52872], ["\u7A32\u6751\u30F6\u5D0E", 35.30426, 139.52232], ["\u4E03\u91CC\u30F6\u6D5C", 35.30624, 139.5101], ["\u938C\u5009\u9AD8\u6821\u524D", 35.3067, 139.50054], ["\u8170\u8D8A", 35.30829, 139.49329], ["\u6C5F\u30CE\u5CF6", 35.311, 139.48758], ["\u6E58\u5357\u6D77\u5CB8\u516C\u5712", 35.3152, 139.4833], ["\u9D60\u6CBC", 35.32145, 139.48264], ["\u67F3\u5C0F\u8DEF", 35.32735, 139.48519], ["\u77F3\u4E0A", 35.33248, 139.48557], ["\u85E4\u6CA2", 35.33723, 139.48729]], "\u76F8\u9244\u30FBJR\u76F4\u901A\u7DDA": [["\u65B0\u5BBF", 35.68973, 139.70046], ["\u6E0B\u8C37", 35.65887, 139.70124], ["\u6075\u6BD4\u5BFF", 35.64668, 139.71007], ["\u5927\u5D0E", 35.61977, 139.72844], ["\u897F\u5927\u4E95", 35.60162, 139.72173], ["\u6B66\u8535\u5C0F\u6749", 35.57596, 139.66328], ["\u7FBD\u6CA2\u6A2A\u6D5C\u56FD\u5927", 35.48125, 139.58617], ["\u897F\u8C37", 35.47809, 139.56572], ["\u9DB4\u30F6\u5CF0", 35.47503, 139.54959], ["\u4E8C\u4FE3\u5DDD", 35.46334, 139.53221], ["\u5E0C\u671B\u30F6\u4E18", 35.4604, 139.5143], ["\u4E09\u30C4\u5883", 35.46778, 139.50266], ["\u702C\u8C37", 35.47041, 139.48257], ["\u5927\u548C", 35.46992, 139.46138], ["\u76F8\u6A21\u5927\u585A", 35.47067, 139.44123], ["\u3055\u304C\u307F\u91CE", 35.47149, 139.42906], ["\u304B\u3057\u308F\u53F0", 35.46674, 139.41585], ["\u6D77\u8001\u540D", 35.45338, 139.39207]], "\u829D\u5C71\u9244\u9053\u7DDA": [["\u6771\u6210\u7530", 35.77009, 140.38723], ["\u829D\u5C71\u5343\u4EE3\u7530", 35.75425, 140.39921]], "\u897F\u6B66\u591A\u6469\u6E56\u7DDA": [["\u56FD\u5206\u5BFA", 35.70084, 139.47955], ["\u4E00\u6A4B\u5B66\u5712", 35.72217, 139.48004], ["\u9752\u6885\u8857\u9053", 35.73098, 139.47663], ["\u8429\u5C71", 35.74076, 139.4769], ["\u516B\u5742", 35.74493, 139.46768], ["\u6B66\u8535\u5927\u548C", 35.75643, 139.44401], ["\u591A\u6469\u6E56", 35.76588, 139.44275]], "\u897F\u6B66\u6709\u697D\u753A\u7DDA": [["\u7DF4\u99AC", 35.73789, 139.65437], ["\u65B0\u685C\u53F0", 35.74077, 139.6683], ["\u5C0F\u7AF9\u5411\u539F", 35.7438, 139.67857]], "\u897F\u6B66\u62DD\u5CF6\u7DDA": [["\u5C0F\u5E73", 35.73696, 139.48849], ["\u8429\u5C71", 35.74076, 139.4769], ["\u5C0F\u5DDD", 35.73757, 139.46349], ["\u6771\u5927\u548C\u5E02", 35.73283, 139.43425], ["\u7389\u5DDD\u4E0A\u6C34", 35.73175, 139.41843], ["\u6B66\u8535\u7802\u5DDD", 35.72888, 139.39232], ["\u897F\u6B66\u7ACB\u5DDD", 35.7262, 139.37012], ["\u62DD\u5CF6", 35.72128, 139.34347]], "\u897F\u6B66\u591A\u6469\u5DDD\u7DDA": [["\u6B66\u8535\u5883", 35.70208, 139.5434], ["\u65B0\u5C0F\u91D1\u4E95", 35.69591, 139.5266], ["\u591A\u78E8", 35.67682, 139.51713], ["\u767D\u7CF8\u53F0", 35.66652, 139.50986], ["\u7AF6\u8247\u5834\u524D", 35.65623, 139.49972], ["\u662F\u653F", 35.65624, 139.48859]], "\u897F\u6B66\u6C60\u888B\u7DDA": [["\u6C60\u888B", 35.72913, 139.71146], ["\u690E\u540D\u753A", 35.72657, 139.69436], ["\u6771\u9577\u5D0E", 35.73003, 139.68329], ["\u6C5F\u53E4\u7530", 35.73756, 139.67281], ["\u685C\u53F0", 35.7388, 139.6626], ["\u7DF4\u99AC", 35.73789, 139.65437], ["\u4E2D\u6751\u6A4B", 35.73677, 139.63746], ["\u5BCC\u58EB\u898B\u53F0", 35.73587, 139.62969], ["\u7DF4\u99AC\u9AD8\u91CE\u53F0", 35.74062, 139.61675], ["\u77F3\u795E\u4E95\u516C\u5712", 35.74356, 139.60698], ["\u5927\u6CC9\u5B66\u5712", 35.74941, 139.58673], ["\u4FDD\u8C37", 35.74822, 139.56775], ["\u3072\u3070\u308A\u30F6\u4E18", 35.75149, 139.54585], ["\u6771\u4E45\u7559\u7C73", 35.76044, 139.53374], ["\u6E05\u702C", 35.77222, 139.51992], ["\u79CB\u6D25", 35.77861, 139.49654], ["\u6240\u6CA2", 35.78663, 139.47332], ["\u897F\u6240\u6CA2", 35.7893, 139.45596], ["\u5C0F\u624B\u6307", 35.80054, 139.43802], ["\u72ED\u5C71\u30F6\u4E18", 35.81045, 139.41698], ["\u6B66\u8535\u85E4\u6CA2", 35.82096, 139.41274], ["\u7A32\u8377\u5C71\u516C\u5712", 35.84511, 139.39842], ["\u5165\u9593\u5E02", 35.8429, 139.39029], ["\u4ECF\u5B50", 35.83769, 139.36012], ["\u5143\u52A0\u6CBB", 35.84058, 139.34532], ["\u98EF\u80FD", 35.85119, 139.31882], ["\u6771\u98EF\u80FD", 35.85293, 139.32596], ["\u9AD8\u9E97", 35.88198, 139.30441], ["\u6B66\u8535\u6A2A\u624B", 35.88526, 139.28067], ["\u6771\u543E\u91CE", 35.89244, 139.26028], ["\u543E\u91CE", 35.9085, 139.22679]], "\u897F\u6B66\u65B0\u5BBF\u7DDA": [["\u897F\u6B66\u65B0\u5BBF", 35.69625, 139.7], ["\u9AD8\u7530\u99AC\u5834", 35.71268, 139.70371], ["\u4E0B\u843D\u5408", 35.71585, 139.69539], ["\u4E2D\u4E95", 35.71511, 139.68697], ["\u65B0\u4E95\u85AC\u5E2B\u524D", 35.71578, 139.67258], ["\u6CBC\u888B", 35.71946, 139.66384], ["\u91CE\u65B9", 35.71966, 139.65273], ["\u90FD\u7ACB\u5BB6\u653F", 35.72231, 139.64484], ["\u9DFA\u30CE\u5BAE", 35.72261, 139.63892], ["\u4E0B\u4E95\u8349", 35.72385, 139.62469], ["\u4E95\u837B", 35.72469, 139.6153], ["\u4E0A\u4E95\u8349", 35.72533, 139.60294], ["\u4E0A\u77F3\u795E\u4E95", 35.72619, 139.59227], ["\u6B66\u8535\u95A2", 35.7276, 139.57642], ["\u6771\u4F0F\u898B", 35.72876, 139.56353], ["\u897F\u6B66\u67F3\u6CA2", 35.72862, 139.55248], ["\u7530\u7121", 35.72731, 139.53926], ["\u82B1\u5C0F\u91D1\u4E95", 35.72613, 139.51323], ["\u5C0F\u5E73", 35.73696, 139.48849], ["\u4E45\u7C73\u5DDD", 35.74958, 139.47265], ["\u6771\u6751\u5C71", 35.76006, 139.46584], ["\u6240\u6CA2", 35.78663, 139.47332], ["\u822A\u7A7A\u516C\u5712", 35.79827, 139.46564], ["\u65B0\u6240\u6CA2", 35.80585, 139.45707], ["\u5165\u66FD", 35.83248, 139.4273], ["\u72ED\u5C71\u5E02", 35.85694, 139.41302], ["\u65B0\u72ED\u5C71", 35.87399, 139.4335], ["\u5357\u5927\u585A", 35.88966, 139.45419], ["\u672C\u5DDD\u8D8A", 35.91352, 139.48112]], "\u897F\u6B66\u5C71\u53E3\u7DDA": [["\u591A\u6469\u6E56", 35.76588, 139.44275], ["\u897F\u6B66\u5712\u3086\u3046\u3048\u3093\u3061", 35.76904, 139.44017], ["\u897F\u6B66\u7403\u5834\u524D", 35.77093, 139.41966]], "\u897F\u6B66\u72ED\u5C71\u7DDA": [["\u897F\u6240\u6CA2", 35.7893, 139.45596], ["\u4E0B\u5C71\u53E3", 35.77941, 139.4411], ["\u897F\u6B66\u7403\u5834\u524D", 35.77093, 139.41966]], "\u897F\u6B66\u56FD\u5206\u5BFA\u7DDA": [["\u56FD\u5206\u5BFA", 35.70012, 139.48084], ["\u604B\u30F6\u7AAA", 35.71138, 139.46394], ["\u9DF9\u306E\u53F0", 35.7231, 139.46115], ["\u5C0F\u5DDD", 35.73757, 139.46349], ["\u6771\u6751\u5C71", 35.76006, 139.46584]], "\u90FD\u55B6\u5927\u6C5F\u6238\u7DDA": [["\u65B0\u5BBF\u897F\u53E3", 35.69331, 139.69915], ["\u6771\u65B0\u5BBF", 35.69792, 139.70755], ["\u82E5\u677E\u6CB3\u7530", 35.69922, 139.71818], ["\u725B\u8FBC\u67F3\u753A", 35.69952, 139.72503], ["\u725B\u8FBC\u795E\u697D\u5742", 35.70085, 139.7358], ["\u98EF\u7530\u6A4B", 35.70293, 139.745], ["\u6625\u65E5", 35.7096, 139.75325], ["\u672C\u90F7\u4E09\u4E01\u76EE", 35.70746, 139.7601], ["\u4E0A\u91CE\u5FA1\u5F92\u753A", 35.70789, 139.77433], ["\u65B0\u5FA1\u5F92\u753A", 35.70705, 139.78196], ["\u8535\u524D", 35.70324, 139.79093], ["\u4E21\u56FD", 35.69688, 139.79742], ["\u68EE\u4E0B", 35.68796, 139.79704], ["\u6E05\u6F84\u767D\u6CB3", 35.6821, 139.79885], ["\u9580\u524D\u4EF2\u753A", 35.67185, 139.79621], ["\u6708\u5CF6", 35.66487, 139.78423], ["\u52DD\u3069\u304D", 35.65851, 139.77644], ["\u7BC9\u5730\u5E02\u5834", 35.6649, 139.76692], ["\u6C50\u7559", 35.6637, 139.76064], ["\u5927\u9580", 35.65678, 139.75466], ["\u8D64\u7FBD\u6A4B", 35.65501, 139.74364], ["\u9EBB\u5E03\u5341\u756A", 35.6565, 139.73612], ["\u516D\u672C\u6728", 35.66392, 139.73157], ["\u9752\u5C71\u4E00\u4E01\u76EE", 35.67293, 139.72396], ["\u56FD\u7ACB\u7AF6\u6280\u5834", 35.67983, 139.71493], ["\u4EE3\u3005\u6728", 35.68322, 139.70167], ["\u65B0\u5BBF", 35.68869, 139.69881], ["\u90FD\u5E81\u524D", 35.69055, 139.69257], ["\u897F\u65B0\u5BBF\u4E94\u4E01\u76EE", 35.6898, 139.6843], ["\u4E2D\u91CE\u5742\u4E0A", 35.69709, 139.68228], ["\u6771\u4E2D\u91CE", 35.70689, 139.68299], ["\u4E2D\u4E95", 35.71404, 139.68636], ["\u843D\u5408\u5357\u9577\u5D0E", 35.72361, 139.6833], ["\u65B0\u6C5F\u53E4\u7530", 35.73254, 139.67065], ["\u7DF4\u99AC", 35.7374, 139.65477], ["\u8C4A\u5CF6\u5712", 35.74207, 139.64911], ["\u7DF4\u99AC\u6625\u65E5\u753A", 35.75145, 139.64024], ["\u5149\u304C\u4E18", 35.75853, 139.6286]], "\u897F\u6B66\u79E9\u7236\u7DDA": [["\u543E\u91CE", 35.9085, 139.22679], ["\u897F\u543E\u91CE", 35.92708, 139.20243], ["\u6B63\u4E38", 35.93832, 139.18152], ["\u82A6\u30F6\u4E45\u4FDD", 35.97651, 139.13598], ["\u6A2A\u702C", 35.98555, 139.09782], ["\u897F\u6B66\u79E9\u7236", 35.99006, 139.08355]], "\u90FD\u55B6\u65B0\u5BBF\u7DDA": [["\u65B0\u5BBF", 35.68869, 139.69881], ["\u65B0\u5BBF\u4E09\u4E01\u76EE", 35.69062, 139.70627], ["\u66D9\u6A4B", 35.6924, 139.72288], ["\u5E02\u30F6\u8C37", 35.69259, 139.73579], ["\u4E5D\u6BB5\u4E0B", 35.69559, 139.75195], ["\u795E\u4FDD\u753A", 35.69597, 139.75761], ["\u5C0F\u5DDD\u753A", 35.69549, 139.76755], ["\u5CA9\u672C\u753A", 35.69553, 139.77587], ["\u99AC\u55B0\u6A2A\u5C71", 35.69212, 139.78277], ["\u6D5C\u753A", 35.68852, 139.78815], ["\u68EE\u4E0B", 35.68796, 139.79704], ["\u83CA\u5DDD", 35.68838, 139.80602], ["\u4F4F\u5409", 35.68907, 139.81568], ["\u897F\u5927\u5CF6", 35.68935, 139.82621], ["\u5927\u5CF6", 35.68991, 139.83565], ["\u6771\u5927\u5CF6", 35.69035, 139.84596], ["\u8239\u5800", 35.6838, 139.86426], ["\u4E00\u4E4B\u6C5F", 35.68606, 139.88293], ["\u745E\u6C5F", 35.69332, 139.89761], ["\u7BE0\u5D0E", 35.70602, 139.9037], ["\u672C\u516B\u5E61", 35.72293, 139.92663]], "\u90FD\u55B6\u6D45\u8349\u7DDA": [["\u897F\u99AC\u8FBC", 35.58686, 139.70594], ["\u99AC\u8FBC", 35.59643, 139.71177], ["\u4E2D\u5EF6", 35.60577, 139.71374], ["\u6238\u8D8A", 35.61463, 139.7165], ["\u4E94\u53CD\u7530", 35.6271, 139.72418], ["\u9AD8\u8F2A\u53F0", 35.63168, 139.7303], ["\u6CC9\u5CB3\u5BFA", 35.63869, 139.74002], ["\u4E09\u7530", 35.64818, 139.74877], ["\u5927\u9580", 35.65678, 139.75466], ["\u65B0\u6A4B", 35.66558, 139.75945], ["\u6771\u9280\u5EA7", 35.66946, 139.76725], ["\u5B9D\u753A", 35.67546, 139.77177], ["\u65E5\u672C\u6A4B", 35.68169, 139.77572], ["\u4EBA\u5F62\u753A", 35.68631, 139.78229], ["\u6771\u65E5\u672C\u6A4B", 35.69213, 139.78482], ["\u6D45\u8349\u6A4B", 35.69745, 139.7863], ["\u8535\u524D", 35.70324, 139.79093], ["\u6D45\u8349", 35.70946, 139.79697], ["\u672C\u6240\u543E\u59BB\u6A4B", 35.70858, 139.80462], ["\u62BC\u4E0A", 35.7107, 139.81294]], "\u929A\u5B50\u96FB\u9244\u7DDA": [["\u929A\u5B50", 35.72945, 140.82756], ["\u4EF2\u30CE\u753A", 35.72881, 140.83387], ["\u89B3\u97F3", 35.72895, 140.84011], ["\u672C\u929A\u5B50", 35.73105, 140.84784], ["\u7B20\u4E0A\u9ED2\u751F", 35.72843, 140.85689], ["\u897F\u6D77\u9E7F\u5CF6", 35.72513, 140.86021], ["\u6D77\u9E7F\u5CF6", 35.72209, 140.8631], ["\u541B\u30F6\u6D5C", 35.71409, 140.86053], ["\u72AC\u5420", 35.70626, 140.86094], ["\u5916\u5DDD", 35.69931, 140.85732]], "\u90FD\u55B6\u4E09\u7530\u7DDA": [["\u76EE\u9ED2", 35.63327, 139.7155], ["\u767D\u91D1\u53F0", 35.63792, 139.72613], ["\u767D\u91D1\u9AD8\u8F2A", 35.6429, 139.7341], ["\u4E09\u7530", 35.64818, 139.74877], ["\u829D\u516C\u5712", 35.65407, 139.74982], ["\u5FA1\u6210\u9580", 35.66121, 139.75153], ["\u5185\u5E78\u753A", 35.66975, 139.75561], ["\u65E5\u6BD4\u8C37", 35.67604, 139.76], ["\u5927\u624B\u753A", 35.68486, 139.76296], ["\u795E\u4FDD\u753A", 35.69549, 139.75812], ["\u6C34\u9053\u6A4B", 35.7034, 139.75516], ["\u6625\u65E5", 35.7096, 139.75325], ["\u767D\u5C71", 35.72141, 139.75214], ["\u5343\u77F3", 35.72796, 139.74479], ["\u5DE3\u9D28", 35.7335, 139.73852], ["\u897F\u5DE3\u9D28", 35.74351, 139.72871], ["\u65B0\u677F\u6A4B", 35.74878, 139.7201], ["\u677F\u6A4B\u533A\u5F79\u6240\u524D", 35.75128, 139.7101], ["\u677F\u6A4B\u672C\u753A", 35.76134, 139.70553], ["\u672C\u84EE\u6CBC", 35.76878, 139.70232], ["\u5FD7\u6751\u5742\u4E0A", 35.77573, 139.69538], ["\u5FD7\u6751\u4E09\u4E01\u76EE", 35.77739, 139.68594], ["\u84EE\u6839", 35.78433, 139.67899], ["\u897F\u53F0", 35.78699, 139.67397], ["\u9AD8\u5CF6\u5E73", 35.78906, 139.66122], ["\u65B0\u9AD8\u5CF6\u5E73", 35.79019, 139.65428], ["\u897F\u9AD8\u5CF6\u5E73", 35.79183, 139.64594]], "\u897F\u6B66\u8C4A\u5CF6\u7DDA": [["\u7DF4\u99AC", 35.73789, 139.65437], ["\u8C4A\u5CF6\u5712", 35.74205, 139.64798]], "\u90FD\u96FB\u8352\u5DDD\u7DDA": [["\u4E09\u30CE\u8F2A\u6A4B", 35.73225, 139.79141], ["\u8352\u5DDD\u4E00\u4E2D\u524D", 35.73366, 139.78899], ["\u8352\u5DDD\u533A\u5F79\u6240\u524D", 35.73493, 139.78646], ["\u8352\u5DDD\u4E8C\u4E01\u76EE", 35.73862, 139.7847], ["\u8352\u5DDD\u4E03\u4E01\u76EE", 35.74197, 139.78417], ["\u753A\u5C4B\u99C5\u524D", 35.74275, 139.78115], ["\u753A\u5C4B\u4E8C\u4E01\u76EE", 35.74384, 139.77662], ["\u6771\u5C3E\u4E45\u4E09\u4E01\u76EE", 35.7454, 139.77439], ["\u718A\u91CE\u524D", 35.74921, 139.7692], ["\u5BAE\u30CE\u524D", 35.75014, 139.76495], ["\u5C0F\u53F0", 35.75058, 139.76178], ["\u8352\u5DDD\u904A\u5712\u5730\u524D", 35.75074, 139.75777], ["\u8352\u5DDD\u8ECA\u5EAB\u524D", 35.75091, 139.75262], ["\u68B6\u539F", 35.75116, 139.7474], ["\u6804\u753A", 35.75091, 139.74212], ["\u738B\u5B50\u99C5\u524D", 35.7532, 139.73766], ["\u98DB\u9CE5\u5C71", 35.75025, 139.73738], ["\u6EDD\u91CE\u5DDD\u4E00\u4E01\u76EE", 35.74737, 139.73538], ["\u897F\u30F6\u539F\u56DB\u4E01\u76EE", 35.7445, 139.73278], ["\u65B0\u5E9A\u7533\u585A", 35.74135, 139.73045], ["\u5E9A\u7533\u585A", 35.73956, 139.72974], ["\u5DE3\u9D28\u65B0\u7530", 35.73549, 139.72777], ["\u5927\u585A\u99C5\u524D", 35.73208, 139.72959], ["\u5411\u539F", 35.72894, 139.72489], ["\u6771\u6C60\u888B\u56DB\u4E01\u76EE", 35.72528, 139.72001], ["\u90FD\u96FB\u96D1\u53F8\u30F6\u8C37", 35.72426, 139.71801], ["\u9B3C\u5B50\u6BCD\u795E\u524D", 35.7204, 139.71492], ["\u5B66\u7FD2\u9662\u4E0B", 35.71625, 139.71247], ["\u9762\u5F71\u6A4B", 35.71298, 139.71444], ["\u65E9\u7A32\u7530", 35.71185, 139.71893]], "\u91D1\u6CA2\u30B7\u30FC\u30B5\u30A4\u30C9\u30E9\u30A4\u30F3": [["\u65B0\u6749\u7530", 35.38592, 139.6205], ["\u5357\u90E8\u5E02\u5834", 35.38019, 139.63316], ["\u9CE5\u6D5C", 35.37719, 139.6417], ["\u4E26\u6728\u5317", 35.37201, 139.64274], ["\u4E26\u6728\u4E2D\u592E", 35.3655, 139.64294], ["\u5E78\u6D66", 35.35841, 139.64371], ["\u7523\u696D\u632F\u8208\u30BB\u30F3\u30BF\u30FC", 35.35339, 139.64633], ["\u798F\u6D66", 35.34963, 139.64852], ["\u5E02\u5927\u533B\u5B66\u90E8", 35.34397, 139.65016], ["\u516B\u666F\u5CF6", 35.34091, 139.64079], ["\u6D77\u306E\u516C\u5712\u67F4\u53E3", 35.34209, 139.63585], ["\u6D77\u306E\u516C\u5712\u5357\u53E3", 35.33722, 139.6321], ["\u91CE\u5CF6\u516C\u5712", 35.33056, 139.63152], ["\u91D1\u6CA2\u516B\u666F", 35.33159, 139.62079]], "\u897F\u6B66\u897F\u6B66\u5712\u7DDA": [["\u6771\u6751\u5C71", 35.76006, 139.46584], ["\u897F\u6B66\u5712", 35.76768, 139.4489]], "\u9AD8\u5C3E\u767B\u5C71\u96FB\u9244\u7DDA": [["\u9AD8\u5C3E\u5C71", 35.63111, 139.25603], ["\u6E05\u6EDD", 35.63108, 139.26677]] };
+
+// ../tools/api/_transit.mjs
+var LINE_ALIASES = [
+  [/^(?:jr\s*)?chuo(?:\s*rapid|\s*line)?$/i, ["JR\u4E2D\u592E\u7DDA", "JR\u4E2D\u592E\u672C\u7DDA"]],
+  [/^(?:jr\s*)?(?:chuo[-・\s]*sobu|sobu)$/i, ["JR\u4E2D\u592E\u30FB\u7DCF\u6B66\u7DDA", "JR\u7DCF\u6B66\u7DDA", "JR\u7DCF\u6B66\u672C\u7DDA"]],
+  [/^(?:jr\s*)?yamanote$/i, ["JR\u5C71\u624B\u7DDA"]],
+  [/^(?:jr\s*)?saikyo$/i, ["JR\u57FC\u4EAC\u7DDA"]],
+  [/^(?:jr\s*)?keihin[- ]?tohoku$/i, ["JR\u4EAC\u6D5C\u6771\u5317\u7DDA"]],
+  [/^(?:jr\s*)?shonan[- ]?shinjuku$/i, ["JR\u6E58\u5357\u65B0\u5BBF\u30E9\u30A4\u30F3"]],
+  [/^(?:jr\s*)?tokaido$/i, ["JR\u6771\u6D77\u9053\u672C\u7DDA"]],
+  [/^(?:jr\s*)?yokosuka$/i, ["JR\u6A2A\u9808\u8CC0\u7DDA"]],
+  [/^(?:jr\s*)?joban$/i, ["JR\u5E38\u78D0\u7DDA"]],
+  [/^(?:jr\s*)?musashino$/i, ["JR\u6B66\u8535\u91CE\u7DDA"]],
+  [/^(?:jr\s*)?keiyo$/i, ["JR\u4EAC\u8449\u7DDA"]],
+  [/^(?:jr\s*)?nambu$/i, ["JR\u5357\u6B66\u7DDA"]],
+  [/^(?:jr\s*)?yokohama$/i, ["JR\u6A2A\u6D5C\u7DDA"]],
+  [/^(?:jr\s*)?takasaki$/i, ["JR\u9AD8\u5D0E\u7DDA"]],
+  [/^(?:jr\s*)?(?:utsunomiya|tohoku)$/i, ["JR\u6771\u5317\u672C\u7DDA", "JR\u5B87\u90FD\u5BAE\u7DDA"]],
+  [/^(?:tokyo\s*metro\s*)?marunouchi$/i, ["\u6771\u4EAC\u30E1\u30C8\u30ED\u4E38\u30CE\u5185\u7DDA", "\u6771\u4EAC\u30E1\u30C8\u30ED\u4E38\u30CE\u5185\u5206\u5C90\u7DDA"]],
+  [/^(?:tokyo\s*metro\s*)?ginza$/i, ["\u6771\u4EAC\u30E1\u30C8\u30ED\u9280\u5EA7\u7DDA"]],
+  [/^(?:tokyo\s*metro\s*)?tozai$/i, ["\u6771\u4EAC\u30E1\u30C8\u30ED\u6771\u897F\u7DDA"]],
+  [/^(?:tokyo\s*metro\s*)?chiyoda$/i, ["\u6771\u4EAC\u30E1\u30C8\u30ED\u5343\u4EE3\u7530\u7DDA"]],
+  [/^(?:tokyo\s*metro\s*)?yurakucho$/i, ["\u6771\u4EAC\u30E1\u30C8\u30ED\u6709\u697D\u753A\u7DDA"]],
+  [/^(?:tokyo\s*metro\s*)?hanzomon$/i, ["\u6771\u4EAC\u30E1\u30C8\u30ED\u534A\u8535\u9580\u7DDA"]],
+  [/^(?:tokyo\s*metro\s*)?(?:namboku|nanboku)$/i, ["\u6771\u4EAC\u30E1\u30C8\u30ED\u5357\u5317\u7DDA"]],
+  [/^(?:tokyo\s*metro\s*)?fukutoshin$/i, ["\u6771\u4EAC\u30E1\u30C8\u30ED\u526F\u90FD\u5FC3\u7DDA"]],
+  [/^(?:tokyo\s*metro\s*)?hibiya$/i, ["\u6771\u4EAC\u30E1\u30C8\u30ED\u65E5\u6BD4\u8C37\u7DDA"]],
+  [/^(?:toei\s*)?asakusa$/i, ["\u90FD\u55B6\u6D45\u8349\u7DDA"]],
+  [/^(?:toei\s*)?mita$/i, ["\u90FD\u55B6\u4E09\u7530\u7DDA"]],
+  [/^(?:toei\s*)?shinjuku$/i, ["\u90FD\u55B6\u65B0\u5BBF\u7DDA"]],
+  [/^(?:toei\s*)?oedo$/i, ["\u90FD\u55B6\u5927\u6C5F\u6238\u7DDA"]],
+  [/^(?:tobu\s*)?tojo$/i, ["\u6771\u6B66\u6771\u4E0A\u672C\u7DDA"]],
+  [/^(?:tobu\s*)?(?:isesaki|skytree)$/i, ["\u6771\u6B66\u4F0A\u52E2\u5D0E\u7DDA"]],
+  [/^seibu\s*ikebukuro$/i, ["\u897F\u6B66\u6C60\u888B\u7DDA"]],
+  [/^seibu\s*shinjuku$/i, ["\u897F\u6B66\u65B0\u5BBF\u7DDA"]],
+  [/^keio$/i, ["\u4EAC\u738B\u7DDA"]],
+  [/^keio\s*inokashira$/i, ["\u4EAC\u738B\u4E95\u306E\u982D\u7DDA"]],
+  [/^odakyu$/i, ["\u5C0F\u7530\u6025\u5C0F\u7530\u539F\u7DDA"]],
+  [/^(?:tokyu\s*)?toyoko$/i, ["\u6771\u6025\u6771\u6A2A\u7DDA"]],
+  [/^(?:tokyu\s*)?(?:denentoshi|den-en-toshi)$/i, ["\u6771\u6025\u7530\u5712\u90FD\u5E02\u7DDA"]],
+  [/^(?:tokyu\s*)?meguro$/i, ["\u6771\u6025\u76EE\u9ED2\u7DDA"]],
+  [/^(?:tokyu\s*)?ikegami$/i, ["\u6771\u6025\u6C60\u4E0A\u7DDA"]],
+  [/^(?:tokyu\s*)?oimachi$/i, ["\u6771\u6025\u5927\u4E95\u753A\u7DDA"]],
+  [/^keikyu$/i, ["\u4EAC\u6025\u672C\u7DDA"]],
+  [/^keisei$/i, ["\u4EAC\u6210\u672C\u7DDA"]],
+  [/^(?:tsukuba\s*express|tx)$/i, ["\u3064\u304F\u3070\u30A8\u30AF\u30B9\u30D7\u30EC\u30B9"]],
+  [/^nippori[- ]?toneri$/i, ["\u65E5\u66AE\u91CC\u30FB\u820E\u4EBA\u30E9\u30A4\u30CA\u30FC"]],
+  [/^saitama(?:\s*rapid|\s*railway)?$/i, ["\u57FC\u7389\u9AD8\u901F\u9244\u9053"]]
+];
+var stationMap = /* @__PURE__ */ new Map();
+var adj = /* @__PURE__ */ new Map();
+var byStationEdges = /* @__PURE__ */ new Map();
+for (const [lineName, sts] of Object.entries(kanto_rail_default)) {
+  for (let i = 0; i < sts.length; i++) {
+    const [name, lat, lon] = sts[i];
+    if (!stationMap.has(name)) stationMap.set(name, { name, lat, lon, lines: [] });
+    const info = stationMap.get(name);
+    if (!info.lines.includes(lineName)) info.lines.push(lineName);
+    const node = `${name}|${lineName}`;
+    if (!adj.has(node)) adj.set(node, []);
+    if (!byStationEdges.has(name)) byStationEdges.set(name, []);
+    if (!byStationEdges.get(name).includes(node)) byStationEdges.get(name).push(node);
+    if (i > 0) {
+      const [prevName, pLat, pLon] = sts[i - 1];
+      const prevNode = `${prevName}|${lineName}`;
+      const d = kmBetween(lat, lon, pLat, pLon);
+      const segMin = Math.max(1.5, d / 0.68 + 0.65);
+      adj.get(node).push({ to: prevNode, min: segMin });
+      if (!adj.has(prevNode)) adj.set(prevNode, []);
+      adj.get(prevNode).push({ to: node, min: segMin });
+    }
   }
-})();
-var API_KEY = process.env.BDS_API_KEY || cfg.api_key || "";
-var API_URL = process.env.BDS_API_URL || cfg.api_url || `${SUPABASE_URL}/functions/v1/ai-api`;
-var OUT_DIR = process.env.BDS_OUT_DIR || cfg.out_dir || join3(homedir3(), "Pictures", "BDS-anh-the");
-var REPORT_DIR = process.env.BDS_REPORT_DIR || cfg.report_dir || (() => {
-  let d = dirname(fileURLToPath(import.meta.url));
-  for (let i = 0; i < 5; i++) {
-    if (existsSync3(join3(d, "ket-qua-tim-nha"))) return join3(d, "ket-qua-tim-nha");
-    d = dirname(d);
-  }
-  return join3(homedir3(), "Documents", "ket-qua-tim-nha");
-})();
-async function api(body) {
-  if (!API_KEY) throw new Error(`Ch\u01B0a c\xF3 kho\xE1 AI. T\u1EA1o kho\xE1 trong app.baryuu.com \u2192 K\u1EBFt n\u1ED1i AI, r\u1ED3i ch\u1EA1y: node install.mjs (ho\u1EB7c \u0111\u1EB7t bi\u1EBFn BDS_API_KEY).`);
-  const r = await fetch(API_URL, { method: "POST", headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
-  if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
-  return j;
 }
-var sel = async (table, { filters = [], order, limit = 500, select = "*" } = {}) => (await api({ op: "select", table, filters, order, limit, select })).rows;
-var one = async (table, id) => {
-  const rows = await sel(table, { filters: [{ col: "id", op: "eq", value: id }], limit: 1 });
-  if (!rows.length) throw new Error(`Kh\xF4ng t\xECm th\u1EA5y ${table} id=${id}`);
+var normSlug = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/(?:station|eki)$/i, "").replace(/[^a-z0-9]/g, "");
+function resolveRailStation(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  const cleaned = s.replace(/駅$/, "").trim();
+  if (stationMap.has(cleaned)) return stationMap.get(cleaned);
+  if (/^羽田(?:空港)?$/.test(cleaned)) return stationMap.get("\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30FB\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB") || stationMap.get("\u7FBD\u7530\u7A7A\u6E2F\u7B2C3\u30BF\u30FC\u30DF\u30CA\u30EB") || null;
+  const keSwap = cleaned.includes("\u30F6") ? cleaned.replace(/ヶ/g, "\u30B1") : cleaned.replace(/ケ/g, "\u30F6");
+  if (stationMap.has(keSwap)) return stationMap.get(keSwap);
+  const slug = normSlug(s);
+  const ja = STATIONS[slug];
+  if (ja) {
+    if (stationMap.has(ja)) return stationMap.get(ja);
+    const jaSwap = ja.includes("\u30F6") ? ja.replace(/ヶ/g, "\u30B1") : ja.replace(/ケ/g, "\u30F6");
+    if (stationMap.has(jaSwap)) return stationMap.get(jaSwap);
+  }
+  return null;
+}
+function resolveRailLine(lineQuery, fromQuery, toQuery) {
+  const q = String(lineQuery || "").trim().replace(/\s*line$/i, "").trim();
+  if (!q) return null;
+  const allLineNames = Object.keys(kanto_rail_default);
+  let candidates = [];
+  for (const [re, targets] of LINE_ALIASES) {
+    if (re.test(q)) {
+      candidates.push(...targets.filter((t) => kanto_rail_default[t]));
+    }
+  }
+  if (!candidates.length) {
+    candidates = allLineNames.filter((l) => l === q || l.includes(q));
+  }
+  if (!candidates.length) return null;
+  const fromSt = fromQuery ? resolveRailStation(fromQuery) : null;
+  const toSt = toQuery ? resolveRailStation(toQuery) : null;
+  let chosen = candidates[0];
+  if (fromSt || toSt) {
+    const both = candidates.find((l) => {
+      const names = kanto_rail_default[l].map((x) => x[0]);
+      return (!fromSt || names.includes(fromSt.name)) && (!toSt || names.includes(toSt.name));
+    });
+    if (both) chosen = both;
+  }
+  const rawSts = kanto_rail_default[chosen] || [];
+  let i1 = 0, i2 = rawSts.length - 1;
+  if (fromSt) {
+    const idx = rawSts.findIndex((x) => x[0] === fromSt.name);
+    if (idx >= 0) i1 = idx;
+  }
+  if (toSt) {
+    const idx = rawSts.findIndex((x) => x[0] === toSt.name);
+    if (idx >= 0) i2 = idx;
+  }
+  const lo = Math.min(i1, i2), hi = Math.max(i1, i2);
+  const slice = rawSts.slice(lo, hi + 1).map(([name, lat, lon]) => ({ name, lat, lon }));
+  return {
+    line: chosen,
+    stations: slice,
+    from: fromSt?.name || slice[0]?.name,
+    to: toSt?.name || slice[slice.length - 1]?.name
+  };
+}
+function nearestRailStation(lat, lon, stationHint) {
+  if (stationHint) {
+    const rawHint = String(stationHint).trim();
+    if (!/^(?:バス|徒歩|停歩|車|自転車)|^\d+\s*分|バス\d+分/i.test(rawHint)) {
+      const parts = rawHint.split(/[\s・/]+/).filter(Boolean);
+      const hinted = resolveRailStation(rawHint) || (parts.length > 1 ? resolveRailStation(parts[parts.length - 1]) : null);
+      if (hinted && (lat == null || kmBetween(lat, lon, hinted.lat, hinted.lon) <= 3.5)) {
+        return {
+          ...hinted,
+          dist_km: lat != null ? kmBetween(lat, lon, hinted.lat, hinted.lon) : null
+        };
+      }
+    }
+  }
+  if (lat == null || lon == null) return null;
+  let best = null;
+  let bestD = Infinity;
+  for (const st of stationMap.values()) {
+    if (Math.abs(st.lat - lat) > 0.05 || Math.abs(st.lon - lon) > 0.06) continue;
+    const d = kmBetween(lat, lon, st.lat, st.lon);
+    if (d < bestD) {
+      bestD = d;
+      best = st;
+    }
+  }
+  if (!best) {
+    for (const st of stationMap.values()) {
+      const d = kmBetween(lat, lon, st.lat, st.lon);
+      if (d < bestD) {
+        bestD = d;
+        best = st;
+      }
+    }
+  }
+  return best ? { ...best, dist_km: bestD } : null;
+}
+function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = false } = {}) {
+  const dest = resolveRailStation(destStationName);
+  if (!dest) return null;
+  const transferLimit = directOnly ? 0 : Math.max(0, Math.min(3, Number(maxTransfers ?? 2)));
+  const TRANSFER_PENALTY = 6;
+  const dist = /* @__PURE__ */ new Map();
+  const pq = [];
+  const push = (item) => {
+    pq.push(item);
+    let i = pq.length - 1;
+    while (i > 0) {
+      const p = i - 1 >> 1;
+      if (pq[p].cost <= pq[i].cost) break;
+      [pq[p], pq[i]] = [pq[i], pq[p]];
+      i = p;
+    }
+  };
+  const pop = () => {
+    const top = pq[0];
+    const last = pq.pop();
+    if (pq.length) {
+      pq[0] = last;
+      let i = 0;
+      for (; ; ) {
+        let l = 2 * i + 1, r = l + 1, sm = i;
+        if (l < pq.length && pq[l].cost < pq[sm].cost) sm = l;
+        if (r < pq.length && pq[r].cost < pq[sm].cost) sm = r;
+        if (sm === i) break;
+        [pq[i], pq[sm]] = [pq[sm], pq[i]];
+        i = sm;
+      }
+    }
+    return top;
+  };
+  for (const node of byStationEdges.get(dest.name) || []) {
+    const line = node.split("|")[1];
+    const k = `${node}#0`;
+    const init = { node, station: dest.name, line, cost: 0, rideMin: 0, transfers: 0, destLine: line };
+    dist.set(k, init);
+    push(init);
+  }
+  while (pq.length) {
+    const cur = pop();
+    const curKey = `${cur.node}#${cur.transfers}`;
+    if (dist.get(curKey)?.cost < cur.cost) continue;
+    for (const edge of adj.get(cur.node) || []) {
+      const [nextSt, nextLine] = edge.to.split("|");
+      const k = `${edge.to}#${cur.transfers}`;
+      const nextCost = cur.cost + edge.min;
+      if (!dist.has(k) || nextCost < dist.get(k).cost) {
+        const next = {
+          node: edge.to,
+          station: nextSt,
+          line: nextLine,
+          cost: nextCost,
+          rideMin: cur.rideMin + edge.min,
+          transfers: cur.transfers,
+          destLine: cur.destLine
+        };
+        dist.set(k, next);
+        push(next);
+      }
+    }
+    if (cur.transfers < transferLimit) {
+      for (const altNode of byStationEdges.get(cur.station) || []) {
+        if (altNode === cur.node) continue;
+        const altLine = altNode.split("|")[1];
+        const nt = cur.transfers + 1;
+        const k = `${altNode}#${nt}`;
+        const nextCost = cur.cost + TRANSFER_PENALTY;
+        if (!dist.has(k) || nextCost < dist.get(k).cost) {
+          const next = {
+            node: altNode,
+            station: cur.station,
+            line: altLine,
+            cost: nextCost,
+            rideMin: cur.rideMin,
+            transfers: nt,
+            destLine: cur.destLine
+          };
+          dist.set(k, next);
+          push(next);
+        }
+      }
+    }
+  }
+  const bestByStation = /* @__PURE__ */ new Map();
+  for (const val of dist.values()) {
+    const prev = bestByStation.get(val.station);
+    if (!prev || val.cost < prev.cost) {
+      bestByStation.set(val.station, {
+        line: val.line,
+        destLine: val.destLine,
+        rideMin: Math.round(val.rideMin),
+        transfers: val.transfers,
+        transferMin: val.transfers * TRANSFER_PENALTY,
+        cost: val.cost
+      });
+    }
+  }
+  return {
+    destStation: dest,
+    lookup(prop, finalWalkMin = 4) {
+      const st = nearestRailStation(prop.lat, prop.lon, prop.station);
+      if (!st) return null;
+      const route = bestByStation.get(st.name);
+      if (!route) return null;
+      const walkToSt = prop.walk_min != null && +prop.walk_min > 0 ? Math.round(+prop.walk_min) : st.dist_km != null ? Math.max(1, Math.round(st.dist_km * 1.3 * 1e3 / 80)) : 10;
+      const waitMin = 3;
+      const total = walkToSt + waitMin + route.rideMin + route.transferMin + finalWalkMin;
+      return {
+        nearest_station: st.name,
+        line: route.line,
+        dest_line: route.destLine !== route.line ? route.destLine : void 0,
+        transfers: route.transfers,
+        walk_to_station_min: walkToSt,
+        wait_min: waitMin,
+        train_min: route.rideMin,
+        transfer_min: route.transferMin,
+        final_walk_min: finalWalkMin,
+        total_min: total,
+        summary: `\u0111i b\u1ED9 ${walkToSt}p + ch\u1EDD ${waitMin}p + t\xE0u ${route.rideMin}p (${route.transfers === 0 ? "\u0111i th\u1EB3ng" : `${route.transfers} l\u1EA7n chuy\u1EC3n`}${route.transferMin ? ` +${route.transferMin}p` : ""}) + \u0111i b\u1ED9 cu\u1ED1i ${finalWalkMin}p = ${total} ph\xFAt`
+      };
+    }
+  };
+}
+
+// ../tools/api/_bds.mjs
+var API_URL = `${SUPABASE_URL}/functions/v1/ai-api`;
+var BDS_INSTRUCTIONS = `BDS Tools c\u1EE7a Nguy\u1EC5n Th\xE0nh Long (Japan Home Support \xB7 \u682A\u5F0F\u4F1A\u793EST\u30CF\u30A6\u30B8\u30F3\u30B0, m\xF4i gi\u1EDBi nh\xE0 \u1EDF Kanto cho ng\u01B0\u1EDDi Vi\u1EC7t v\xE0 ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i).
+Quy t\u1EAFc ngh\u1EC1 b\u1EAFt bu\u1ED9c:
+- Kh\xF4ng \u0111\u0103ng c\u0103n \u0111\xE3 c\xF3 ng\u01B0\u1EDDi thu\xEA hay qu\xE1 7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn (\u304A\u3068\u308A\u5E83\u544A). Ki\u1EC3m tra stale / need_check tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch; n\u1EBFu true, nh\u1EAFc Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc.
+- AD (ad_months) v\xE0 ghi ch\xFA l\u1EE3i nhu\u1EADn ch\u1EC9 \u0111\u1EC3 n\u1ED9i b\u1ED9 cho Long xem, KH\xD4NG \u0111\u01B0a v\xE0o tin nh\u1EAFn g\u1EEDi kh\xE1ch hay trang \u0111\u1EC1 xu\u1EA5t.
+- Kh\xF4ng d\xF9ng ch\u1EEF "gi\xE1 r\u1EBB", "\u683C\u5B89", "\u6700\u9AD8", "ch\u1EAFc ch\u1EAFn qua th\u1EA9m \u0111\u1ECBnh".
+- Kh\xF4ng \u0111\u0103ng qu\xE1 ${DAILY_GROUP_LIMIT} nh\xF3m Facebook/ng\xE0y; t\xECm kh\xE1ch Facebook ch\u1EC9 \u0111\u1ECDc v\xE0 l\u01B0u, KH\xD4NG t\u1EF1 nh\u1EAFn tin hay k\u1EBFt b\u1EA1n thay Long.`;
+var ALLOWED_TABLES = /* @__PURE__ */ new Set([
+  "clients",
+  "properties",
+  "channels",
+  "post_log",
+  "templates",
+  "proposals",
+  "proposal_events",
+  "fb_leads",
+  "ext_jobs",
+  "saved_searches",
+  "price_history",
+  "web_rules",
+  "lead_rules",
+  "deals",
+  "screening_logs"
+]);
+var FILTER_OPS = /* @__PURE__ */ new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]);
+var COL = /^[a-z_][a-z0-9_]*$/;
+var SELECT_RE = /^[a-z0-9_,*\s()!:.-]+$/i;
+function buildRestParams({ select, filters = [], order, limit, offset } = {}) {
+  const qs = new URLSearchParams();
+  if (select) {
+    if (!SELECT_RE.test(select)) throw Object.assign(new Error("select kh\xF4ng h\u1EE3p l\u1EC7"), { status: 400 });
+    qs.set("select", select);
+  }
+  for (const f of filters) {
+    if (!f || !COL.test(f.col) || !FILTER_OPS.has(f.op)) throw Object.assign(new Error(`B\u1ED9 l\u1ECDc kh\xF4ng h\u1EE3p l\u1EC7: ${JSON.stringify(f)}`), { status: 400 });
+    if (f.op === "in") {
+      if (!Array.isArray(f.value)) throw Object.assign(new Error("'in' c\u1EA7n m\u1EA3ng"), { status: 400 });
+      const vals = f.value.map((v) => /[,\s()"']/.test(String(v)) ? `"${String(v).replace(/"/g, '\\"')}"` : String(v));
+      qs.append(f.col, `in.(${vals.join(",")})`);
+    } else if (f.op === "is") {
+      qs.append(f.col, `is.${f.value === null || f.value === "null" ? "null" : f.value}`);
+    } else if (f.op === "contains") {
+      const val = Array.isArray(f.value) ? `{${f.value.join(",")}}` : JSON.stringify(f.value);
+      qs.append(f.col, `cs.${val}`);
+    } else {
+      qs.append(f.col, `${f.op}.${f.value}`);
+    }
+  }
+  if (order?.col && COL.test(order.col)) qs.set("order", `${order.col}.${order.asc ? "asc" : "desc"}`);
+  if (limit != null) qs.set("limit", String(Math.min(Math.max(Number(limit) || 100, 1), 1e3)));
+  if (offset) qs.set("offset", String(Math.max(Math.floor(Number(offset) || 0), 0)));
+  return qs;
+}
+async function restFetch(auth, path, { method = "GET", headers = {}, body } = {}) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 2e4);
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+      method,
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${auth.jwt}`,
+        ...body !== void 0 ? { "Content-Type": "application/json" } : {},
+        ...headers
+      },
+      body: body !== void 0 ? JSON.stringify(body) : void 0,
+      signal: ctl.signal
+    });
+    const text = await r.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!r.ok) {
+      const msg = data?.message || data?.error || data?.hint || `HTTP ${r.status}`;
+      throw Object.assign(new Error(msg), { status: r.status >= 400 ? r.status : 502 });
+    }
+    return { data, range: r.headers.get("content-range") || "" };
+  } finally {
+    clearTimeout(t);
+  }
+}
+async function restCall(auth, body) {
+  const op = String(body?.op || "");
+  if (op === "whoami") return { ok: true, user_id: auth.userId, key_name: auth.email };
+  if (op === "find_homes") {
+    const a = body.args && typeof body.args === "object" ? body.args : {};
+    const num = (v) => v === null || v === void 0 || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
+    const { data: hits } = await restFetch(auth, "rpc/find_homes_near", {
+      method: "POST",
+      body: {
+        p_lat: num(a.lat),
+        p_lon: num(a.lon),
+        p_km: num(a.km) ?? 3,
+        p_budget: Math.round(num(a.budget) ?? 25e4),
+        p_ad_min: num(a.ad_min) ?? 0.5,
+        p_layout: ["1k", "1dk", "2"].includes(String(a.layout)) ? String(a.layout) : null,
+        p_size_min: num(a.size_min),
+        p_kind: ["any", "rent", "leo"].includes(String(a.kind)) ? String(a.kind) : "any",
+        p_zero: a.zero === true,
+        p_walk_max: num(a.walk_max),
+        p_campaign: ["double", "free1", "free2", "rei0"].includes(String(a.campaign)) ? String(a.campaign) : null,
+        p_limit: Math.min(200, Math.max(1, Math.round(num(a.limit) ?? 20))),
+        p_user: auth.userId
+      }
+    });
+    const list = Array.isArray(hits) ? hits : [];
+    const selCols = typeof body.select === "string" && SELECT_RE.test(body.select) ? body.select : "";
+    if (!selCols || !list.length) return { ok: true, rows: list };
+    const qs = new URLSearchParams({ select: selCols, id: `in.(${list.map((h) => h.id).join(",")})` });
+    const { data: props } = await restFetch(auth, `properties?${qs}`);
+    const byId = new Map((props || []).map((p) => [p.id, p]));
+    return {
+      ok: true,
+      rows: list.filter((h) => byId.has(h.id)).map((h) => ({ ...byId.get(h.id), _d: h.dist_km, _score: h.score }))
+    };
+  }
+  const table = String(body?.table || "");
+  if (!ALLOWED_TABLES.has(table)) throw Object.assign(new Error(`B\u1EA3ng kh\xF4ng \u0111\u01B0\u1EE3c ph\xE9p: ${table}`), { status: 400 });
+  if (op === "select") {
+    const qs = buildRestParams({ select: body.select || "*", filters: body.filters, order: body.order, limit: body.limit ?? 100, offset: body.offset });
+    const { data, range } = await restFetch(auth, `${table}?${qs}`, { headers: { Prefer: "count=exact" } });
+    const m = range.match(/\/(\d+)$/);
+    return { ok: true, count: m ? Number(m[1]) : (data || []).length, rows: data || [] };
+  }
+  if (op === "insert") {
+    const vals = (Array.isArray(body.values) ? body.values : [body.values]).filter((v) => v && typeof v === "object");
+    if (!vals.length) throw Object.assign(new Error("Thi\u1EBFu values"), { status: 400 });
+    const rows = vals.map((v) => ({ ...v, user_id: auth.userId }));
+    const { data } = await restFetch(auth, table, { method: "POST", headers: { Prefer: "return=representation" }, body: rows });
+    return { ok: true, rows: data || [] };
+  }
+  if (op === "update") {
+    if (!Array.isArray(body.filters) || !body.filters.length) throw Object.assign(new Error("update c\u1EA7n filters"), { status: 400 });
+    const v = { ...body.values || {} };
+    delete v.user_id;
+    delete v.id;
+    if (!Object.keys(v).length) throw Object.assign(new Error("Thi\u1EBFu values"), { status: 400 });
+    const qs = buildRestParams({ filters: body.filters });
+    const { data } = await restFetch(auth, `${table}?${qs}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: v });
+    return { ok: true, rows: data || [] };
+  }
+  throw Object.assign(new Error(`op kh\xF4ng h\u1ED7 tr\u1EE3: ${op}`), { status: 400 });
+}
+async function apiCall(auth, body) {
+  if (auth && typeof auth === "object" && auth.jwt) return restCall(auth, body);
+  const apiKey = typeof auth === "string" ? auth : "";
+  if (!apiKey) throw Object.assign(new Error("Thi\u1EBFu ho\u1EB7c sai kho\xE1 AI (Bearer bds_\u2026). T\u1EA1o kho\xE1 trong BDS Tools \u2192 K\u1EBFt n\u1ED1i AI."), { status: 401 });
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 2e4);
+  try {
+    const r = await fetch(API_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: ctl.signal
+    });
+    const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+    if (!r.ok || !j.ok) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status >= 400 ? r.status : 502 });
+    return j;
+  } finally {
+    clearTimeout(t);
+  }
+}
+var sel = async (key, table, { filters = [], order, limit = 500, offset = 0, select = "*" } = {}) => (await apiCall(key, { op: "select", table, filters, order, limit, offset, select })).rows || [];
+var one = async (key, table, id) => {
+  const rows = await sel(key, table, { filters: [{ col: "id", op: "eq", value: id }], limit: 1 });
+  if (!rows.length) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y ${table} id=${id}`), { status: 404 });
   return rows[0];
 };
-var ins = async (table, values) => (await api({ op: "insert", table, values })).rows;
-var upd = async (table, id, values) => (await api({ op: "update", table, values, filters: [{ col: "id", op: "eq", value: id }] })).rows[0];
-var del = async (table, id) => (await api({ op: "delete", table, filters: [{ col: "id", op: "eq", value: id }] })).deleted;
+var ins = async (key, table, values) => (await apiCall(key, { op: "insert", table, values })).rows || [];
+var upd = async (key, table, id, values) => (await apiCall(key, { op: "update", table, values, filters: [{ col: "id", op: "eq", value: id }] })).rows?.[0];
+var clean = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== void 0));
 var slim = (v) => {
   if (Array.isArray(v)) return v.map(slim);
-  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && x !== void 0 && x !== "" && !(Array.isArray(x) && !x.length)).map(([k, x]) => [k, slim(x)]));
+  if (v && typeof v === "object") {
+    return Object.fromEntries(
+      Object.entries(v).filter(([, x]) => x !== null && x !== void 0 && x !== "" && !(Array.isArray(x) && !x.length)).map(([k, x]) => [k, slim(x)])
+    );
+  }
   return v;
 };
-var ok = (data, note) => ({ content: [{ type: "text", text: (note ? note + "\n" : "") + (typeof data === "string" ? data : JSON.stringify(slim(data))) }] });
-var clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== void 0));
+var STAGES = {
+  new: "M\u1EDBi",
+  proposed: "\u0110\xE3 g\u1EEDi nh\xE0",
+  viewing: "\u0110i xem (\u5185\u898B)",
+  applied: "N\u1ED9p h\u1ED3 s\u01A1 (\u7533\u8FBC)",
+  screening: "Th\u1EA9m \u0111\u1ECBnh (\u5BE9\u67FB)",
+  contract: "K\xFD h\u1EE3p \u0111\u1ED3ng",
+  moved_in: "\u0110\xE3 nh\u1EADn nh\xE0",
+  lost: "D\u1EEBng"
+};
+var ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
 var LONG_FIELDS = { properties: ["source_text", "card_text", "thumbs"] };
 var dropLong = (table, row) => {
   if (!row || typeof row !== "object") return row;
@@ -18119,10 +18746,1986 @@ var dropLong = (table, row) => {
   if (table === "fb_leads" && typeof r.content === "string" && r.content.length > 300) r.content = r.content.slice(0, 300) + "\u2026";
   return r;
 };
+var SAFE_HOME_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,pet_ok,ad_allowed,ad_months,confirmed_at,checked_at,check_note,notes,source_title,source_url,source_text,highlights,photos,plan_photo,lat,lon,created_at,updated_at";
+var HOME_COLS_LITE = SAFE_HOME_COLS.replace(",source_text,", ",");
+var isLeoHome = (p) => p.kind === "leo" || p.kind === "rent" && !!p.furnished;
+var MOSHIKOMI_NOTE_RE = /^⚠|(申込あり|申込対応中|先行申込|ただいま申込|申込中|申込済|一番手|二番手|2番手|商談中|募集停止|募集終了|成約済|ご成約|契約済|掲載終了|ngừng tuyển|không còn|gỡ tin|đã thuê|đã có người (?:nộp|đặt|thuê))/i;
+var MOSHIKOMI_NEG_RE = /(?:申込(?:なし|無し|無|不要|可|書|方法|先|フォーム)|お申込|Web申込|WEB申込)/g;
+var MOSHIKOMI_STATUS_RE = /(?:物件ステータス|ステータス)[\s:：]*(申込|成約|募集終了|募集停止|公開終了)/;
+function isMoshikomiOrGone(p, activeDealPropIds) {
+  if (!p) return { gone: true, reason: "Kh\xF4ng c\xF3 d\u1EEF li\u1EC7u" };
+  if (p.available === false) return { gone: true, reason: "\u0110ang \u0111\xE1nh d\u1EA5u \u0110\xE3 thu\xEA / \u1EA9n" };
+  if (activeDealPropIds?.has(p.id)) return { gone: true, reason: "\u0110\xE3 c\xF3 h\u1ED3 s\u01A1 kh\xE1ch (deals) tr\xEAn c\u0103n n\xE0y" };
+  if (isExpired(p)) return { gone: true, reason: "Qu\xE1 14 ng\xE0y ch\u01B0a th\u1EA5y l\u1EA1i ngu\u1ED3n" };
+  const cn = String(p.check_note || "");
+  if (MOSHIKOMI_NOTE_RE.test(cn) || /申込/.test(cn.replace(MOSHIKOMI_NEG_RE, ""))) {
+    return { gone: true, reason: `check_note: ${cn.slice(0, 80)}` };
+  }
+  const srcHead = String(p.source_text || "").normalize("NFKC").slice(0, 900);
+  const st = srcHead.match(MOSHIKOMI_STATUS_RE);
+  if (st) return { gone: true, reason: `Ngu\u1ED3n ghi tr\u1EA1ng th\xE1i "${st[1]}"` };
+  const metaTxt = `${p.title || ""} ${p.notes || ""}`.replace(MOSHIKOMI_NEG_RE, "");
+  if (MOSHIKOMI_NOTE_RE.test(metaTxt) || /(?:先行申込|申込あり|申込入りました|募集終了|成約済)/.test(srcHead)) {
+    return { gone: true, reason: "Tin c\xF3 d\u1EA5u hi\u1EC7u \u7533\u8FBC / \u52DF\u96C6\u7D42\u4E86" };
+  }
+  return { gone: false, reason: "" };
+}
+var BAD_STATION_RE = /^(?:バス|徒歩|停歩|車|自転車)|^\d+\s*分駅?$|バス\d+分/i;
+function cleanStationName(p) {
+  const raw = String(p?.station || "").trim();
+  if (raw && !BAD_STATION_RE.test(raw)) return raw;
+  const txt = `${p?.notes || ""} ${String(p?.source_text || "").slice(0, 600)}`;
+  const m = txt.match(/([^\s「」『』()（）/／・,、]{1,12}駅)\s*(?:徒歩|歩|バス)\s*\d+\s*分/);
+  if (m && !BAD_STATION_RE.test(m[1])) return m[1];
+  const near = p?._commute?.nearest_station || p?._matchedStation?.name || (p?.lat != null && p?.lon != null ? nearestRailStation(p.lat, p.lon)?.name : null);
+  return near ? `${near}\u99C5` : "";
+}
+function cleanStationLabel(p) {
+  const name = cleanStationName(p);
+  if (!name) return void 0;
+  const raw = String(p?.station || "").trim();
+  const busM = raw.match(/バス\s*(\d+)\s*分/);
+  if (busM) return `${name} (bus ${busM[1]}\u5206)`;
+  return `${name}${p?.walk_min ? ` \u5F92\u6B69${p.walk_min}\u5206` : ""}`;
+}
+function cleanTitle(p) {
+  const raw = String(p?.title || "").trim();
+  if (!raw) return raw;
+  if (!/(?:バス|徒歩|停歩|車)\d*分駅|\b\d+\s*分駅/.test(raw)) return raw;
+  const rep = cleanStationLabel(p) || cleanStationName(p) || "";
+  return raw.replace(/(?:バス|徒歩|停歩|車)\s*\d+\s*分駅(?:\s*(?:徒歩|歩)\s*\d+\s*分)?/g, rep).replace(/(?:^|\s)\d+\s*分駅(?:\s*(?:徒歩|歩)\s*\d+\s*分)?/g, rep ? ` ${rep}` : "").replace(/\s*·\s*·\s*/g, " \xB7 ").replace(/^\s*·\s*|\s*·\s*$/g, "").trim();
+}
+function normAddressBase(addr) {
+  let s = String(addr || "").normalize("NFKC").trim();
+  if (!s) return "";
+  s = s.split(/\s+/)[0];
+  s = s.replace(/[‐‑‒–—―−ー]/g, "-").replace(/(?:丁目|番地?|号)/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+  return s.toLowerCase();
+}
+function extractRoomNum(p) {
+  let t = String(p?.title || "").normalize("NFKC").trim().replace(/\s*[（(][^）)]*[）)]\s*$/g, "");
+  const m = t.match(/(?:^|[\s\-_・])([A-Za-z]{0,2}\d{1,4})(?:号室?)?$/);
+  if (m) return m[1].toUpperCase().replace(/^([A-Za-z]*)0+(\d)/, "$1$2");
+  const lu = String(p?.source_url || "").match(/leopalace21\.com\/properties\/chintai\/[^/]+\/([A-Za-z0-9]+)\/?$/);
+  if (lu) return lu[1].toUpperCase().replace(/^([A-Za-z]*)0+(\d)/, "$1$2");
+  return "";
+}
+function normBuildingTitle(p) {
+  let t = String(p?.title || "").normalize("NFKC").trim();
+  const parts = t.split(" \xB7 ");
+  if (parts.length > 1 && /^\d/.test(parts[0])) t = parts[parts.length - 1];
+  return t.replace(/\s*[（(][^）)]*[）)]\s*$/g, "").replace(/[\s\-_]*[A-Za-z]?\d{1,4}(?:号室?|階)?$/i, "").replace(/パート|part/gi, "").replace(/Ⅰ/g, "1").replace(/Ⅱ/g, "2").replace(/Ⅲ/g, "3").replace(/Ⅳ/g, "4").replace(/Ⅴ/g, "5").replace(/(?:iii|ii|iv)(?=$|[\s\-_0-9])/gi, (m) => ({ ii: "2", iii: "3", iv: "4" })[m.toLowerCase()]).replace(/[\s\-_・.]/g, "").toLowerCase();
+}
+function buildingKeyOf(p) {
+  const b = normBuildingTitle(p);
+  const addrBase = normAddressBase(p?.address);
+  const ward = (addrBase.match(/^(?:東京都|神奈川県|埼玉県|千葉県)?[^\d-]+/) || [""])[0];
+  const st = cleanStationName(p).replace(/駅$/, "");
+  return `${b || p.id}|${ward || st}`;
+}
+function roomDedupKeys(p) {
+  const rent = monthlyRent(p);
+  const roomNo = extractRoomNum(p);
+  const b = normBuildingTitle(p);
+  const keys = [`title:${b || String(p?.title || "").normalize("NFKC").replace(/\s+/g, "")}|${roomNo}|${rent}`];
+  const addr = normAddressBase(p?.address);
+  if (addr.length >= 6 && /\d/.test(addr) && roomNo && rent > 0) {
+    keys.push(`addr:${addr}|${roomNo}|${Math.round((+p.size_m2 || 0) * 2)}|${rent}`);
+  }
+  return keys;
+}
+var asBool = (v) => v === true || v === "true" || v === 1 || v === "1";
+var addDaysStr = (delta) => new Date(Date.now() + delta * 864e5).toISOString().slice(0, 10);
+async function fastGeocode(place) {
+  if (!place) return null;
+  const st = resolveRailStation(place);
+  if (st) return { lat: st.lat, lon: st.lon, label: `${st.name}\u99C5`, stationName: st.name };
+  const g = await geocodeText(place);
+  const nearSt = nearestRailStation(g.lat, g.lon);
+  return {
+    ...g,
+    stationName: nearSt && nearSt.dist_km <= 1.2 ? nearSt.name : void 0,
+    finalWalkMin: nearSt && nearSt.dist_km > 0.25 ? Math.max(3, Math.round(nearSt.dist_km * 1.3 * 1e3 / 80)) : 4
+  };
+}
+async function loadActiveDealPropIds(key) {
+  try {
+    const rows = await sel(key, "deals", {
+      select: "property_id,stage",
+      filters: [{ col: "stage", op: "in", value: ["applied", "screening", "approved", "contracted"] }],
+      limit: 300
+    });
+    return new Set(rows.map((r) => r.property_id).filter(Boolean));
+  } catch {
+    return /* @__PURE__ */ new Set();
+  }
+}
+function parseFloorNum(p, src) {
+  const f = String(p.floor || "").match(/(\d+)/);
+  if (f) return +f[1];
+  const m = src.match(/(?:所在階|階建\/階)[^\n\d]{0,20}(\d{1,2})\s*階/);
+  return m ? +m[1] : null;
+}
+function parseMoveInInfo(src) {
+  const cur = (src.match(/現況[\s:：]*([^\n]{1,40})/) || [])[1]?.trim() || "";
+  const avail = (src.match(/入居可能(?:時期|日)[\s:：]*([^\n]{1,40})/) || [])[1]?.trim() || "";
+  const text = avail || cur || "";
+  if (/即時|即入居/.test(text)) return { text: text || "\u5373\u5165\u5C45\u53EF", date: today(), immediate: true };
+  const dm = `${avail} ${cur}`.match(/(20\d{2})\s*[年\/\-]\s*(\d{1,2})(?:\s*[月\/\-]\s*(\d{1,2}))?/);
+  if (dm) {
+    const y = dm[1], mo = String(dm[2]).padStart(2, "0"), d = String(dm[3] || "28").padStart(2, "0");
+    return { text, date: `${y}-${mo}-${d}`, immediate: false };
+  }
+  return { text: text || void 0, date: void 0, immediate: false };
+}
+function extractRoomCode(p, src) {
+  const atbb = src.match(/物件番号[\s:：]*([A-Za-z0-9-]{6,20})/);
+  if (atbb) return `ATBB-${atbb[1]}`;
+  const u = String(p.source_url || "");
+  const it = u.match(/itandibb\.com\/rent_rooms\/(\d+)/i);
+  if (it) return `ITANDI-${it[1]}`;
+  const au = u.match(/atbb-r\.athome\.jp\/bukken\/\d+\/(\d+)/i);
+  if (au) return `ATBB-${au[1]}`;
+  const leo = u.match(/leopalace21\.com\/.*?([A-Za-z0-9_-]{5,})$/i);
+  if (leo) return `LEO-${leo[1]}`;
+  return void 0;
+}
+function extractMgmtCompany(src) {
+  const block = (src.match(/(?:元付情報|お問い合わせ先|管理会社)[\s:：]*([\s\S]{1,220})/) || [])[1] || "";
+  const name = (block.match(/^([^\n電話FAX住所〒]{2,45})/m) || [])[1]?.trim();
+  const phone = (block.match(/(0\d{1,4}[-\s]?\d{1,4}[-\s]?\d{3,4})/) || [])[1]?.replace(/\s+/g, "");
+  if (!name && !phone) return void 0;
+  return slim({ name, phone });
+}
+function extractPropMeta(p, activeDealPropIds) {
+  const src = String(p.source_text || "").normalize("NFKC").replace(/　/g, " ");
+  const txt = `${p.title || ""} ${p.notes || ""} ${p.highlights || ""} ${src}`;
+  const mosh = isMoshikomiOrGone(p, activeDealPropIds);
+  let foreigner = "unknown";
+  if (p.foreigner_note === "\u53EF" || p.foreigner_ok === true || /外(?:国[人籍]|籍)(?:の方)?(?:歓迎|可)/.test(txt)) foreigner = "ok";
+  else if (p.foreigner_note === "\u76F8\u8AC7" || /外(?:国[人籍]|籍)(?:の方)?相談/.test(txt)) foreigner = "negotiable";
+  else if (p.foreigner_note === "\u4E0D\u53EF" || p.foreigner_ok === false || /外(?:国[人籍]|籍)(?:の方)?不可/.test(txt)) foreigner = "ng";
+  let two_people = "unknown";
+  if (/単身者?限定|二人入居不可|2人入居不可|2人不可/.test(txt)) two_people = "ng";
+  else if (/二人入居可|2人入居可|二人可|ルームシェア可|ファミリー可/.test(txt)) two_people = "ok";
+  else if ((parseInt(String(p.layout || ""), 10) || 1) >= 2 || isLeoHome(p) && (+p.size_m2 || 0) >= 30) two_people = "likely";
+  let children = "unknown";
+  if (/子供不可|子ども不可|お子様不可/.test(txt)) children = "ng";
+  else if (/子供可|子ども可|お子様可|ファミリー/.test(txt)) children = "ok";
+  let pet = "unknown";
+  if (p.pet_ok === false || /ペット不可|ペット飼育不可/.test(txt)) pet = "ng";
+  else if (p.pet_ok === true || /ペット可|ペット相談|小型犬可|猫可/.test(txt)) pet = "ok";
+  const cat_ok = pet === "ok" && !/猫不可|犬のみ|小型犬のみ/.test(`${p.pet_detail || ""} ${txt}`);
+  let parking = "unknown";
+  const pk = src.match(/駐車場[\s:：]*([^\n]{1,35})/);
+  if (pk) {
+    if (/なし|無|空きなし/.test(pk[1])) parking = "ng";
+    else if (/あり|有|空有|円/.test(pk[1])) parking = "ok";
+  }
+  const washlet = /温水洗浄便座|ウォシュレット|シャワートイレ/.test(txt);
+  const bt_separate = /バス・?トイレ別|バストイレ別/.test(txt) ? true : /バス・?トイレ同室|ユニットバス|3点ユニット/.test(txt) ? false : null;
+  const floor_num = parseFloorNum(p, src);
+  const move_in = parseMoveInInfo(src);
+  const ic = detailedInitialCost(p);
+  return {
+    moshikomi: mosh.gone,
+    moshikomi_reason: mosh.reason || void 0,
+    foreigner,
+    two_people,
+    children,
+    pet,
+    pet_detail: p.pet_detail || void 0,
+    cat_ok,
+    parking,
+    washlet,
+    bt_separate,
+    floor_num,
+    move_in,
+    room_code: extractRoomCode(p, src),
+    mgmt_company: extractMgmtCompany(src),
+    ic
+  };
+}
+function matchOneLayout(s, lay) {
+  const k = String(lay || "").normalize("NFKC").trim().toLowerCase();
+  if (!k) return true;
+  if (k === "1r") return /^(?:1R|ワンルーム)$/.test(s);
+  if (k === "1k_only") return /^1S?K$/.test(s);
+  if (k === "1k") return /^1[RK]$|^1SK$/.test(s) || /ワンルーム/.test(s);
+  if (k === "1dk_only") return /^1S?DK(?:\+S)?$/.test(s);
+  if (k === "1ldk") return /^1S?LDK(?:\+S)?$/.test(s);
+  if (k === "1dk" || k === "1dk_1ldk") return /^1(?:S?L?DK|LDK|SK)(?:\+S)?$/.test(s);
+  if (k === "2k") return /^2S?K$/.test(s);
+  if (k === "2dk") return /^2S?DK(?:\+S)?$/.test(s);
+  if (k === "2ldk") return /^2S?LDK(?:\+S)?$/.test(s);
+  if (k === "3k") return /^3S?K$/.test(s);
+  if (k === "3dk") return /^3S?DK(?:\+S)?$/.test(s);
+  if (k === "3ldk") return /^3S?LDK(?:\+S)?$/.test(s);
+  if (k === "2") return (parseInt(s, 10) || 1) >= 2;
+  return s === k.toUpperCase();
+}
+function layoutMatches(p, lay) {
+  if (!lay) return true;
+  const s = String(p.layout || "").normalize("NFKC").replace(/\s+/g, "").toUpperCase();
+  const list = Array.isArray(lay) ? lay : String(lay).split(/[,/、\s]+/).filter(Boolean);
+  return list.length ? list.some((one3) => matchOneLayout(s, one3)) : true;
+}
+function toRpcLayout(lay) {
+  if (!lay || Array.isArray(lay)) return null;
+  const k = String(lay).normalize("NFKC").trim().toLowerCase();
+  if (["1r", "1k", "1k_only"].includes(k)) return "1k";
+  if (["1dk", "1dk_only", "1ldk", "1dk_1ldk"].includes(k)) return "1dk";
+  if (["2", "2k", "2dk", "2ldk", "3k", "3dk", "3ldk"].includes(k)) return "2";
+  return null;
+}
+function evaluatePropertyFilters(p, meta, opts) {
+  const fails = [];
+  if (opts.excludeMoshikomi && meta.moshikomi) fails.push("moshikomi");
+  if (!opts.include_stale && isStale(p)) fails.push("stale");
+  if (opts.sentSet?.has(p.id)) fails.push("already_sent");
+  if (opts.has_photos && !(p.photos || []).length) fails.push("has_photos");
+  const mRent = monthlyRent(p);
+  if (opts.budget && (!mRent || mRent > opts.budget)) fails.push("budget");
+  if (opts.kind === "leo" && !isLeoHome(p)) fails.push("kind");
+  if (opts.kind === "rent" && isLeoHome(p)) fails.push("kind");
+  if (opts.layout && !layoutMatches(p, opts.layout)) fails.push("layout");
+  if (opts.size_min && (+p.size_m2 || 0) < Number(opts.size_min)) fails.push("size_min");
+  if (opts.ad_min > 0 && (+p.ad_months || 0) < Number(opts.ad_min)) fails.push("ad_min");
+  if (opts.zero_initial && !p.zero_initial && !p.landlord_zero_plan) fails.push("zero_initial");
+  if (opts.walk_max && (!p.walk_min || +p.walk_min > Number(opts.walk_max))) fails.push("walk_max");
+  if (meta.foreigner === "ng") fails.push("foreigner_ng");
+  else if (opts.foreigner_strict && meta.foreigner !== "ok" && meta.foreigner !== "negotiable") fails.push("foreigner_unconfirmed");
+  if (opts.two_people || opts.strict_two_people) {
+    if (meta.two_people === "ng") fails.push("two_people_ng");
+    else if (opts.strict_two_people && !["ok", "likely"].includes(meta.two_people)) fails.push("two_people_unconfirmed");
+  }
+  if (opts.children && meta.children === "ng") fails.push("children");
+  if (opts.pet) {
+    if (meta.pet === "ng") fails.push("pet_ng");
+    else if (meta.pet !== "ok") fails.push("pet_unconfirmed");
+  }
+  if (opts.pet_type === "cat" && !meta.cat_ok) fails.push("pet_cat");
+  if (opts.parking && meta.parking !== "ok") fails.push("parking");
+  if (opts.washlet && !meta.washlet) fails.push("washlet");
+  if (opts.bath_toilet_separate && meta.bt_separate !== true) fails.push("bt_separate");
+  if (opts.built_year_min && (!p.built_year || +p.built_year < Number(opts.built_year_min))) fails.push("built_year");
+  if (opts.floor_min && (!meta.floor_num || meta.floor_num < Number(opts.floor_min))) fails.push("floor_min");
+  if (opts.one_floor && p.multi_floor) fails.push("one_floor");
+  if (opts.move_in && /^\d{4}-\d{2}-\d{2}$/.test(opts.move_in) && meta.move_in?.date && meta.move_in.date > opts.move_in) {
+    fails.push("move_in");
+  }
+  if (opts.max_initial_man && meta.ic && meta.ic.total_man > Number(opts.max_initial_man)) fails.push("max_initial");
+  if (opts.max_guarantor_pct && meta.ic?.breakdown?.guarantor_pct != null && meta.ic.breakdown.guarantor_pct > Number(opts.max_guarantor_pct)) fails.push("guarantor_pct");
+  if (opts.strictCorridorKm && p._dMid != null && p._dMid > opts.strictCorridorKm) fails.push("corridor_km");
+  if (opts.targetStations?.length && !p._matchedStation) fails.push("station_match");
+  if (opts.transitLookup) {
+    if (!p._commute) fails.push("commute_route");
+    else {
+      if (opts.direct_only && p._commute.transfers > 0) fails.push("transfers");
+      else if (opts.max_transfers != null && p._commute.transfers > Number(opts.max_transfers)) fails.push("transfers");
+      if (opts.maxMinutes && p._commute.total_min > Number(opts.maxMinutes)) fails.push("max_min");
+    }
+  } else if (opts.maxMinutes && opts.origin && (p._t1 == null || p._t1.min > Number(opts.maxMinutes))) {
+    fails.push("max_min");
+  }
+  if (opts.max_min_2 && opts.origin2 && (p._t2 == null || p._t2.min > Number(opts.max_min_2))) fails.push("max_min_2");
+  if (opts.max_total_min && opts.origin && opts.origin2 && (p._totalMin == null || p._totalMin > Number(opts.max_total_min))) {
+    fails.push("max_total_min");
+  }
+  return fails;
+}
+var FAIL_LABEL = {
+  moshikomi: "\u0110\xE3 c\xF3 ng\u01B0\u1EDDi n\u1ED9p h\u1ED3 s\u01A1 / h\u1EBFt ph\xF2ng",
+  stale: "Ch\u01B0a x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng trong 7 ng\xE0y (stale)",
+  already_sent: "\u0110\xE3 g\u1EEDi cho kh\xE1ch tr\u01B0\u1EDBc \u0111\xF3",
+  has_photos: "Ch\u01B0a t\u1EA3i \u1EA3nh v\xE0o kho",
+  budget: "V\u01B0\u1EE3t ng\xE2n s\xE1ch th\xE1ng",
+  kind: "Kh\xF4ng \u0111\xFAng lo\u1EA1i nh\xE0 (Leo / th\u01B0\u1EDDng)",
+  layout: "Kh\xF4ng \u0111\xFAng s\u01A1 \u0111\u1ED3 ph\xF2ng",
+  size_min: "Di\u1EC7n t\xEDch nh\u1ECF h\u01A1n y\xEAu c\u1EA7u",
+  ad_min: "AD th\u1EA5p h\u01A1n m\u1EE9c t\u1ED1i thi\u1EC3u",
+  zero_initial: "Kh\xF4ng ph\u1EA3i 0 c\u1ECDc 0 l\u1EC5",
+  walk_max: "\u0110i b\u1ED9 ra ga xa h\u01A1n gi\u1EDBi h\u1EA1n",
+  foreigner_unconfirmed: "Ch\u01B0a ghi r\xF5 nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (c\u1EA7n h\u1ECFi \u7BA1\u7406\u4F1A\u793E)",
+  foreigner_ng: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: c\u1EA5m ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (\u5916\u56FD\u4EBA\u4E0D\u53EF)",
+  two_people_ng: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: ch\u1EC9 cho 1 ng\u01B0\u1EDDi (\u5358\u8EAB\u9650\u5B9A)",
+  two_people_unconfirmed: "Ch\u01B0a ghi r\xF5 c\xF3 cho \u1EDF 2 ng\u01B0\u1EDDi kh\xF4ng",
+  children: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: kh\xF4ng nh\u1EADn tr\u1EBB em",
+  pet_ng: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: c\u1EA5m th\xFA c\u01B0ng",
+  pet_unconfirmed: "Ch\u01B0a ghi nh\u1EADn th\xFA c\u01B0ng",
+  pet_cat: "Kh\xF4ng nh\u1EADn m\xE8o",
+  parking: "Kh\xF4ng r\xF5 / kh\xF4ng c\xF3 b\xE3i \u0111\u1ED7 xe",
+  washlet: "Kh\xF4ng ghi c\xF3 washlet (\u6E29\u6C34\u6D17\u6D44\u4FBF\u5EA7)",
+  bt_separate: "Kh\xF4ng ghi t\u1EAFm/toilet ri\xEAng",
+  built_year: "N\u0103m x\xE2y c\u0169 h\u01A1n y\xEAu c\u1EA7u",
+  floor_min: "T\u1EA7ng th\u1EA5p h\u01A1n y\xEAu c\u1EA7u",
+  one_floor: "L\xE0 c\u0103n c\xF3 g\xE1c/2 t\u1EA7ng",
+  move_in: "Ng\xE0y v\xE0o \u1EDF mu\u1ED9n h\u01A1n y\xEAu c\u1EA7u",
+  max_initial: "T\u1ED5ng \u0111\u1EA7u v\xE0o cao h\u01A1n gi\u1EDBi h\u1EA1n",
+  guarantor_pct: "Ph\xED b\u1EA3o l\xE3nh v\u01B0\u1EE3t m\u1EE9c",
+  corridor_km: "Ngo\xE0i b\xE1n k\xEDnh \u0111\xE3 kho\xE1 gi\u1EEFa 2 \u0111i\u1EC3m",
+  station_match: "Kh\xF4ng n\u1EB1m quanh c\xE1c ga / \u0111o\u1EA1n tuy\u1EBFn \u0111\xE3 ch\u1ECDn",
+  commute_route: "V\u01B0\u1EE3t gi\u1EDBi h\u1EA1n chuy\u1EC3n tuy\u1EBFn t\u1EDBi \u0111i\u1EC3m \u0111\u1EBFn",
+  transfers: "S\u1ED1 l\u1EA7n chuy\u1EC3n t\xE0u nhi\u1EC1u h\u01A1n y\xEAu c\u1EA7u",
+  max_min: "Th\u1EDDi gian \u0111i l\xE0m \u0111i\u1EC3m 1 qu\xE1 s\u1ED1 ph\xFAt",
+  max_min_2: "Th\u1EDDi gian \u0111i l\xE0m \u0111i\u1EC3m 2 qu\xE1 s\u1ED1 ph\xFAt",
+  max_total_min: "T\u1ED5ng th\u1EDDi gian \u0111i l\xE0m 2 ng\u01B0\u1EDDi v\u01B0\u1EE3t m\u1EE9c"
+};
+async function getClientSentAndSkipped(key, clientId) {
+  if (!clientId) return { sentSet: /* @__PURE__ */ new Set(), skippedCount: 0 };
+  const [client, proposals] = await Promise.all([
+    one(key, "clients", clientId).catch(() => null),
+    sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: clientId }], limit: 100 }).catch(() => [])
+  ]);
+  const sentSet = /* @__PURE__ */ new Set();
+  for (const pz of proposals) {
+    for (const it of pz.items || []) if (it?.property_id) sentSet.add(it.property_id);
+  }
+  const skippedTitles = [];
+  for (const line of String(client?.notes || "").split("\n")) {
+    const m = line.match(/Khách bỏ qua\]\s*(.+?)(?:\s+—|$)/);
+    if (m) skippedTitles.push(m[1].trim());
+  }
+  return { client, sentSet, skippedTitles };
+}
+function safePublicUrl(raw) {
+  try {
+    const u = new URL(String(raw || "").trim());
+    if (!/^https?:$/.test(u.protocol)) return null;
+    const h = u.hostname.toLowerCase();
+    if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[)/.test(h)) return null;
+    return u;
+  } catch {
+    return null;
+  }
+}
+var LOGIN_PORTALS = ["itandibb.com", "itandi.co.jp", "athome.jp", "reins.or.jp", "reins.jp", "es-square.net"];
+var LIVE_ENDED_RE = /(募集終了|募集を終了|掲載終了|掲載を終了|掲載期間が終了|成約済|成約しました|契約済|ご成約|申込済|この物件は(?:現在)?(?:募集|掲載|ご紹介)(?:され|し)ておりません|お探しの物件(?:情報)?は(?:見つかりません|掲載を終了|削除)|物件が見つかりません|ページが見つかりません)/i;
+async function liveCheckPublicListing(p) {
+  const u = safePublicUrl(p.source_url);
+  if (!u) return { checked: false, reason: "Kh\xF4ng c\xF3 source_url h\u1EE3p l\u1EC7" };
+  const host = u.hostname.toLowerCase();
+  if (LOGIN_PORTALS.some((x) => host === x || host.endsWith("." + x))) {
+    return { checked: false, needs_browser_check: true, reason: `Trang B2B (${host}) c\u1EA7n \u0111\u0103ng nh\u1EADp tr\xECnh duy\u1EC7t ho\u1EB7c g\u1ECDi \u7BA1\u7406\u4F1A\u793E` };
+  }
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 1e4);
+  try {
+    let cur = u, r = null;
+    for (let hop = 0; cur && hop < 5; hop++) {
+      r = await fetch(cur, {
+        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36", Accept: "text/html", "Accept-Language": "ja,en;q=0.8" },
+        redirect: "manual",
+        signal: ctl.signal
+      });
+      if (r.status < 300 || r.status >= 400) break;
+      const loc = r.headers.get("location");
+      cur = loc ? safePublicUrl(new URL(loc, cur).href) : null;
+      r = null;
+    }
+    if (!r) return { checked: false, reason: "Kh\xF4ng m\u1EDF \u0111\u01B0\u1EE3c trang ngu\u1ED3n" };
+    if (r.status === 404 || r.status === 410) return { checked: true, gone: true, note: `Trang ngu\u1ED3n b\xE1o ${r.status} (\u0111\xE3 g\u1EE1 tin)` };
+    if (!r.ok) return { checked: false, reason: `Trang ngu\u1ED3n tr\u1EA3 HTTP ${r.status}` };
+    const html = await r.text();
+    const visible = html.replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const m = visible.match(LIVE_ENDED_RE);
+    if (m) return { checked: true, gone: true, note: `Trang ngu\u1ED3n ghi "${m[0]}"` };
+    const titleNow = ((html.match(/<meta[^>]+property=["']og:title["'][^>]*content=["']([^"']+)/i) || html.match(/<title[^>]*>([^<]+)/i) || [])[1] || "").trim();
+    const key = p.source_title ? p.source_title.replace(/【[^】]*】|\[[^\]]*\]/g, " ").trim().split(/[\s（(｜|:：/／・,、]+/).find((x) => x.length >= 3) || "" : "";
+    if (key && titleNow && !titleNow.includes(key)) {
+      return { checked: true, gone: true, note: `Trang ngu\u1ED3n kh\xF4ng c\xF2n to\xE0 nh\xE0 n\xE0y ("${titleNow.slice(0, 50)}")` };
+    }
+    const rawImgs = [];
+    const ogImg = (html.match(/<meta[^>]+property=["']og:image["'][^>]*content=["']([^"']+)/i) || [])[1];
+    if (ogImg) rawImgs.push(ogImg);
+    for (const mImg of html.matchAll(/<img[^>]+(?:src|data-src)=["']([^"']+\.(?:jpg|jpeg|png|webp)(?:\?[^"']*)?)["']/gi)) {
+      rawImgs.push(mImg[1]);
+      if (rawImgs.length >= 24) break;
+    }
+    const photos = [...new Set(rawImgs.map((srcUrl) => {
+      try {
+        return new URL(srcUrl, cur).href;
+      } catch {
+        return null;
+      }
+    }).filter((srcUrl) => srcUrl && /^https?:/.test(srcUrl) && !/logo|icon|sprite|blank|spacer|favicon|1x1|banner|btn|arrow/i.test(srcUrl)))].slice(0, 8);
+    return { checked: true, gone: false, note: "Trang ngu\u1ED3n v\u1EABn c\xF2n \u0111\u0103ng", owner_site: host.endsWith("leopalace21.com"), photos };
+  } catch (e2) {
+    return { checked: false, reason: e2?.message || "L\u1ED7i m\u1EA1ng khi ki\u1EC3m tra ngu\u1ED3n" };
+  } finally {
+    clearTimeout(t);
+  }
+}
+var propSummary = (p) => {
+  const meta = extractPropMeta(p);
+  return {
+    id: p.id,
+    title: cleanTitle(p),
+    kind: p.kind,
+    available: p.available,
+    station: cleanStationName(p) || p.station,
+    station_roma: p.station_roma,
+    walk_min: p.walk_min,
+    layout: p.layout,
+    size_m2: p.size_m2,
+    built_year: p.built_year,
+    floor: p.floor,
+    rent: p.rent,
+    kanri: p.kanri,
+    monthly_extra: p.monthly_extra,
+    price: p.price,
+    zero_initial: p.zero_initial,
+    landlord_zero_plan: p.landlord_zero_plan,
+    broker_fee_rate: p.broker_fee_rate,
+    furnished: p.furnished,
+    foreigner_ok: p.foreigner_ok,
+    foreigner_status: meta.foreigner,
+    pet_ok: p.pet_ok,
+    two_people: meta.two_people,
+    moshikomi: meta.moshikomi || void 0,
+    ad_allowed: p.ad_allowed,
+    web_published: p.web_published,
+    confirmed_at: p.confirmed_at,
+    stale: isStale(p),
+    days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p),
+    expired: isExpired(p) || void 0,
+    photos: (p.photos || []).length,
+    has_plan: !!p.plan_photo,
+    room_code: meta.room_code,
+    deep_link: p.source_url || void 0,
+    initial_cost_est: p.kind === "buy" ? null : meta.ic?.total_yen ?? Math.round(initialCost(p).total),
+    ad_months: p.ad_months,
+    deal: dealScore(p).tier || void 0,
+    deal_score: dealScore(p).score,
+    can_post: canPost(p)
+  };
+};
+var TOOLS = [
+  {
+    name: "check_connection",
+    title: "Ki\u1EC3m tra k\u1EBFt n\u1ED1i BDS Tools",
+    description: "Ki\u1EC3m tra kho\xE1 AI (bds_...) v\xE0 k\u1EBFt n\u1ED1i t\u1EDBi d\u1EEF li\u1EC7u BDS Tools tr\xEAn Supabase.",
+    readOnly: true,
+    parameters: { type: "object", properties: {} },
+    handler: async (key) => {
+      const w = await apiCall(key, { op: "whoami" });
+      return { connected: true, key_name: w.key_name, api: API_URL, app: APP_URL };
+    }
+  },
+  {
+    name: "overview",
+    title: "T\u1ED5ng quan h\xF4m nay",
+    description: "T\xF3m t\u1EAFt vi\u1EC7c h\xF4m nay: s\u1ED1 kh\xE1ch theo t\u1EEBng giai \u0111o\u1EA1n, kh\xE1ch c\u1EA7n li\xEAn h\u1EC7 h\xF4m nay, kh\xE1ch m\u1EDBi, visa s\u1EAFp h\u1EBFt h\u1EA1n, h\u1EE3p \u0111\u1ED3ng s\u1EAFp gia h\u1EA1n, t\u1ED5ng c\u0103n \u0111ang tr\u1ED1ng, nh\xF3m Facebook \u0111\xE3 \u0111\u0103ng h\xF4m nay.",
+    readOnly: true,
+    parameters: { type: "object", properties: {} },
+    handler: async (key) => {
+      const t = today();
+      const countAvail = apiCall(key, { op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1 }).then((r) => r.count);
+      const [clients, confirmedProps, channels, logs, availCount] = await Promise.all([
+        sel(key, "clients", { limit: 1e3 }),
+        sel(key, "properties", {
+          select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,ad_months,created_at,updated_at",
+          filters: [{ col: "available", op: "eq", value: true }, { col: "confirmed_at", op: "gte", value: "2000-01-01" }],
+          order: { col: "confirmed_at", asc: false },
+          limit: 500
+        }),
+        sel(key, "channels", { limit: 500 }),
+        sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: `${t}T00:00:00+09:00` }], limit: 200 }),
+        countAvail
+      ]);
+      const active = clients.filter((c) => ACTIVE.includes(c.stage));
+      const postedIds = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
+      const brief = (c) => ({
+        id: c.id,
+        name: c.name,
+        stage: STAGES[c.stage],
+        need: c.need,
+        area: c.area,
+        budget: c.budget,
+        next_action: c.next_action,
+        next_action_at: c.next_action_at,
+        src: c.src ? SRC_NAME[c.src] || c.src : void 0
+      });
+      return slim({
+        date: t,
+        pipeline: Object.fromEntries(Object.keys(STAGES).map((k) => [STAGES[k], clients.filter((c) => c.stage === k).length])),
+        contact_today: active.filter((c) => c.next_action_at && c.next_action_at <= t).map(brief),
+        new_clients: clients.filter((c) => c.stage === "new").map(brief),
+        visa_expiring_60d: clients.filter((c) => c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && c.stage !== "lost").map((c) => ({ ...brief(c), visa_expiry: c.visa_expiry })),
+        renewal_90d: clients.filter((c) => c.contract_end && daysUntil(c.contract_end) >= -7 && daysUntil(c.contract_end) <= 90).map((c) => ({ ...brief(c), contract_end: c.contract_end })),
+        stale_properties: confirmedProps.filter((p) => isStale(p) && isRunning(p)).slice(0, 20).map(propSummary),
+        available_properties: availCount,
+        confirmed_running_properties: confirmedProps.filter((p) => !isExpired(p)).length,
+        groups_posted_today: postedIds.size,
+        daily_group_limit: DAILY_GROUP_LIMIT,
+        next_groups: rankChannels(channels).filter((c) => !postedIds.has(c.id) && c.url).slice(0, 8).map((c) => ({ id: c.id, name: c.name, url: c.url, score: chScore(c) }))
+      });
+    }
+  },
+  {
+    name: "find_homes",
+    title: "T\xECm c\u0103n nh\xE0 trong kho BDS Tools (l\u1ECDc c\u1EE9ng + theo tuy\u1EBFn/nhi\u1EC1u ga/th\u1EDDi gian t\xE0u + 2 \u0111i\u1EC3m \u0111i l\xE0m)",
+    description: "T\xECm c\u0103n trong kho 22.000+ c\u0103n: h\u1ED7 tr\u1EE3 (1) quanh 1 ga/\u0111\u1ECBa \u0111i\u1EC3m, (2) 2 \u0111i\u1EC3m \u0111i l\xE0m (place+place2), (3) c\u1EEDa-t\u1EDBi-c\u1EEDa b\u1EB1ng t\xE0u th\u1EADt (commute_to+max_minutes+direct_only+max_transfers), (4) d\u1ECDc tuy\u1EBFn t\xE0u (line+station_from+station_to), (5) nhi\u1EC1u ga c\xF9ng l\xFAc (stations[]). M\u1EB7c \u0111\u1ECBnh lo\u1EA1i moshikomi v\xE0 c\u0103n stale >7 ng\xE0y (b\u1EADt include_stale=true \u0111\u1EC3 xem th\xEAm), gom theo to\xE0 nh\xE0 \u0111\u1EC3 kh\xF4ng tr\xF9ng ph\xF2ng, t\xE1ch t\u1EEBng kho\u1EA3n \u0111\u1EA7u v\xE0o v\xE0 ch\u1EA9n \u0111o\xE1n chi ti\u1EBFt khi \xEDt c\u0103n.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        place: { type: "string", description: "Ga / \u0111\u1ECBa ch\u1EC9 / t\xEAn tr\u01B0\u1EDDng / m\xE3 b\u01B0u \u0111i\u1EC7n \u0111i\u1EC3m 1 (VD: 'Toda-Koen', 'Ogikubo', '\u65E9\u7A32\u7530\u5927\u5B66')" },
+        place2: { type: "string", description: "\u0110i\u1EC3m \u0111i l\xE0m/h\u1ECDc th\u1EE9 2 (v\u1EE3/ch\u1ED3ng) \u0111\u1EC3 t\xEDnh t\u1ED5ng ph\xFAt \u0111i l\xE0m c\u1EE7a c\u1EA3 2 ng\u01B0\u1EDDi" },
+        commute_to: { type: "string", description: "Ga/\u0111\u1ECBa \u0111i\u1EC3m \u0111\xEDch \u0111\u1EC3 t\xEDnh th\u1EDDi gian \u0111i l\xE0m c\u1EEDa-t\u1EDBi-c\u1EEDa b\u1EB1ng m\u1EA1ng l\u01B0\u1EDBi t\xE0u th\u1EADt (VD: 'Takadanobaba')" },
+        max_minutes: { type: "integer", description: "T\u1ED5ng th\u1EDDi gian c\u1EEDa-t\u1EDBi-c\u1EEDa t\u1ED1i \u0111a (ph\xFAt: \u0111i b\u1ED9 + ch\u1EDD + t\xE0u + chuy\u1EC3n tuy\u1EBFn + \u0111i b\u1ED9 cu\u1ED1i)" },
+        direct_only: { type: "boolean", description: "true = ch\u1EC9 l\u1EA5y c\u0103n \u0111i t\xE0u th\u1EB3ng t\u1EDBi commute_to (0 l\u1EA7n chuy\u1EC3n tuy\u1EBFn)" },
+        max_transfers: { type: "integer", description: "S\u1ED1 l\u1EA7n chuy\u1EC3n t\xE0u t\u1ED1i \u0111a t\u1EDBi commute_to (0, 1, 2)" },
+        line: { type: "string", description: "T\xEAn tuy\u1EBFn t\xE0u mu\u1ED1n t\xECm d\u1ECDc tuy\u1EBFn (VD: 'Chuo', 'JR\u4E2D\u592E\u7DDA', 'Yamanote', '\u6771\u897F\u7DDA')" },
+        station_from: { type: "string", description: "Ga b\u1EAFt \u0111\u1EA7u tr\xEAn tuy\u1EBFn (VD: 'Koenji')" },
+        station_to: { type: "string", description: "Ga k\u1EBFt th\xFAc tr\xEAn tuy\u1EBFn (VD: 'Tachikawa')" },
+        stations: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch nhi\u1EC1u ga kh\xE1ch ch\u1EA5p nh\u1EADn c\xF9ng l\xFAc (VD: ['Koenji','Asagaya','Ogikubo'])" },
+        station_radius_km: { type: "number", description: "B\xE1n k\xEDnh quanh m\u1ED7i ga khi t\xECm theo tuy\u1EBFn/stations[] (m\u1EB7c \u0111\u1ECBnh 1.5 km)" },
+        budget_man: { type: "number", description: "Ng\xE2n s\xE1ch t\u1ED1i \u0111a m\u1ED7i th\xE1ng g\u1ED3m ph\xED (\u0111\u01A1n v\u1ECB man, VD 8.5). M\u1EB7c \u0111\u1ECBnh 25." },
+        layout: { type: "string", enum: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"], description: "1ldk = ch\u1EC9 1LDK/1SLDK; 1dk_only = ch\u1EC9 1DK; 1dk = 1DK/1LDK; 1r = ch\u1EC9 1R; 1k = 1R/1K; 2k/2dk/2ldk/3dk/3ldk = \u0111\xFAng lo\u1EA1i \u0111\xF3; 2 = m\u1ECDi c\u0103n \u22652 ph\xF2ng" },
+        people: { type: "integer", description: "S\u1ED1 ng\u01B0\u1EDDi \u1EDF" },
+        km: { type: "number", description: "B\xE1n k\xEDnh t\xECm quanh place (km). N\u1EBFu truy\u1EC1n r\xF5 s\u1ED1 km s\u1EBD kh\xF3a \u0111\xFAng b\xE1n k\xEDnh \u0111\xF3 (kh\xF4ng t\u1EF1 n\u1EDBi ng\u1EA7m)." },
+        auto_expand_km: { type: "boolean", description: "Ch\u1EC9 d\xF9ng khi kh\xF4ng truy\u1EC1n km (m\u1EB7c \u0111\u1ECBnh true: t\u1EF1 n\u1EDBi 3\u21926 km n\u1EBFu \xEDt c\u0103n v\xE0 b\xE1o r\xF5)." },
+        max_min: { type: "integer", description: "Th\u1EDDi gian di chuy\u1EC3n t\u1ED1i \u0111a t\u1EDBi place 1 / commute_to (ph\xFAt)" },
+        max_min_2: { type: "integer", description: "Th\u1EDDi gian di chuy\u1EC3n t\u1ED1i \u0111a t\u1EDBi place 2 (ph\xFAt)" },
+        max_total_min: { type: "integer", description: "T\u1ED5ng th\u1EDDi gian \u0111i l\xE0m c\u1EE7a c\u1EA3 2 ng\u01B0\u1EDDi t\u1ED1i \u0111a (ph\xFAt)" },
+        ad_min: { type: "number", description: "AD t\u1ED1i thi\u1EC3u (th\xE1ng, m\u1EB7c \u0111\u1ECBnh 0.5; 1 = AD100%; nh\u1EADp 0 \u0111\u1EC3 xem c\u1EA3 c\u0103n ch\u01B0a r\xF5 AD)" },
+        zero_initial: { type: "boolean", description: "true = ch\u1EC9 c\u0103n 0 c\u1ECDc 0 l\u1EC5" },
+        kind: { type: "string", enum: ["any", "rent", "leo"], description: "B\u1EAFt bu\u1ED9c ch\u1ECDn 'leo' khi kh\xE1ch h\u1ECFi nh\xE0 Leo/Leopalace/c\xF3 \u0111\u1ED3; 'rent' khi h\u1ECFi nh\xE0 th\u01B0\u1EDDng; 'any' n\u1EBFu kh\xF4ng ph\xE2n bi\u1EC7t." },
+        size_min: { type: "number", description: "Di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u (m\xB2)" },
+        campaign: { type: "string", enum: ["double", "free1", "free2", "rei0"], description: "\u01AFu \u0111\xE3i: double, free1, free2, rei0" },
+        foreigner_strict: { type: "boolean", description: "true = CH\u1EC8 l\u1EA5y c\u0103n ghi r\xF5 \u5916\u56FD\u4EBA\u53EF / \u76F8\u8AC7 (b\u1ECF c\u0103n ch\u01B0a ghi r\xF5)" },
+        two_people: { type: "boolean", description: "true = lo\u1EA1i c\u0103n ch\u1EC9 cho 1 ng\u01B0\u1EDDi (\u5358\u8EAB\u9650\u5B9A)" },
+        strict_two_people: { type: "boolean", description: "true = CH\u1EC8 l\u1EA5y c\u0103n ghi r\xF5 \u4E8C\u4EBA\u5165\u5C45\u53EF ho\u1EB7c \u22652K/r\u1ED9ng" },
+        children: { type: "boolean", description: "true = c\u1EA7n nh\u1EADn tr\u1EBB em (lo\u1EA1i \u5B50\u4F9B\u4E0D\u53EF)" },
+        pet: { type: "boolean", description: "true = ch\u1EC9 c\u0103n nh\u1EADn th\xFA c\u01B0ng" },
+        pet_type: { type: "string", enum: ["any", "cat", "dog"], description: "cat = c\u1EA7n nh\u1EADn m\xE8o (lo\u1EA1i \u732B\u4E0D\u53EF/\u72AC\u306E\u307F)" },
+        move_in: { type: "string", description: "Ng\xE0y mu\u1ED1n v\xE0o \u1EDF YYYY-MM-DD (lo\u1EA1i c\u0103n c\xF3 ng\xE0y tr\u1ED1ng mu\u1ED9n h\u01A1n)" },
+        parking: { type: "boolean", description: "true = c\u1EA7n c\xF3 b\xE3i \u0111\u1ED7 xe" },
+        washlet: { type: "boolean", description: "true = c\u1EA7n c\xF3 b\u1ED3n c\u1EA7u x\u1ECBt r\u1EEDa (\u6E29\u6C34\u6D17\u6D44\u4FBF\u5EA7)" },
+        bath_toilet_separate: { type: "boolean", description: "true = c\u1EA7n ph\xF2ng t\u1EAFm & toilet ri\xEAng (\u30D0\u30B9\u30FB\u30C8\u30A4\u30EC\u5225)" },
+        built_year_min: { type: "integer", description: "N\u0103m x\xE2y t\u1ED1i thi\u1EC3u (VD 2005)" },
+        floor_min: { type: "integer", description: "T\u1EA7ng t\u1ED1i thi\u1EC3u (VD 2 = t\u1EEB t\u1EA7ng 2 tr\u1EDF l\xEAn)" },
+        one_floor: { type: "boolean", description: "true = b\u1ECF c\u0103n c\xF3 g\xE1c/2 t\u1EA7ng" },
+        walk_max: { type: "integer", description: "\u0110i b\u1ED9 t\u1EDBi ga t\u1ED1i \u0111a (ph\xFAt)" },
+        max_initial_man: { type: "number", description: "T\u1ED5ng \u0111\u1EA7u v\xE0o t\u1ED1i \u0111a g\u1ED3m th\xE1ng \u0111\u1EA7u (\u0111\u01A1n v\u1ECB man)" },
+        max_guarantor_pct: { type: "number", description: "Ph\xED b\u1EA3o l\xE3nh \u0111\u1EA7u t\u1ED1i \u0111a (%)" },
+        has_photos: { type: "boolean", description: "true = ch\u1EC9 l\u1EA5y c\u0103n \u0111\xE3 c\xF3 \u1EA3nh trong kho" },
+        include_stale: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (lo\u1EA1i c\u0103n stale >7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn). Truy\u1EC1n true \u0111\u1EC3 xem c\u1EA3 c\u0103n ch\u01B0a g\u1ECDi x\xE1c nh\u1EADn l\u1EA1i." },
+        include_moshikomi: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 c\xF3 ng\u01B0\u1EDDi n\u1ED9p h\u1ED3 s\u01A1 / h\u1EBFt)" },
+        max_per_building: { type: "integer", description: "S\u1ED1 ph\xF2ng t\u1ED1i \u0111a gi\u1EEF l\u1EA1i m\u1ED7i to\xE0 nh\xE0 (m\u1EB7c \u0111\u1ECBnh 1; nh\u1EADp 0 \u0111\u1EC3 kh\xF4ng gi\u1EDBi h\u1EA1n)" },
+        client_id: { type: "string", description: "UUID kh\xE1ch \u0111\u1EC3 t\u1EF1 lo\u1EA1i c\xE1c c\u0103n \u0111\xE3 t\u1EEBng g\u1EEDi ho\u1EB7c kh\xE1ch \u0111\xE3 b\u1ECF qua" },
+        exclude_sent: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh true khi truy\u1EC1n client_id" },
+        sort_by: { type: "string", enum: ["best", "initial_low", "commute", "ad_high", "rent_low"], description: "Th\u1EE9 t\u1EF1 \u01B0u ti\xEAn: best (m\u1EB7c \u0111\u1ECBnh), initial_low, commute, ad_high, rent_low" },
+        limit: { type: "integer", description: "S\u1ED1 c\u0103n tr\u1EA3 v\u1EC1 (m\u1EB7c \u0111\u1ECBnh 10, t\u1ED1i \u0111a 30)" }
+      }
+    },
+    handler: async (key, args = {}) => {
+      const t0 = Date.now();
+      const limit = Math.min(30, Math.max(1, Math.round(Number(args.limit) || 10)));
+      const maxMinutes = Number(args.max_minutes ?? args.max_min) || 0;
+      const commutePlace = args.commute_to || (!args.place2 && !args.line && !args.stations?.length && maxMinutes > 0 && args.km == null ? args.place : null);
+      const dealsPromise = loadActiveDealPropIds(key);
+      const [origin, origin2, commuteOrigin, clientState] = await Promise.all([
+        args.place ? fastGeocode(args.place) : null,
+        args.place2 ? fastGeocode(args.place2) : null,
+        commutePlace && commutePlace !== args.place ? fastGeocode(commutePlace) : null,
+        args.client_id ? getClientSentAndSkipped(key, args.client_id) : Promise.resolve({ sentSet: /* @__PURE__ */ new Set() })
+      ]);
+      const destCommute = commuteOrigin || (commutePlace ? origin : null);
+      const searchOrigin = origin || destCommute;
+      let lineInfo = null;
+      let targetStations = [];
+      if (args.line) {
+        lineInfo = resolveRailLine(args.line, args.station_from, args.station_to);
+        if (!lineInfo) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y tuy\u1EBFn "${args.line}". Th\u1EED t\xEAn nh\u01B0 Chuo, Yamanote, Saikyo, Tozai, ho\u1EB7c ch\u1EEF Nh\u1EADt JR\u4E2D\u592E\u7DDA.`), { status: 400 });
+        targetStations = lineInfo.stations;
+      } else if (Array.isArray(args.stations) && args.stations.length) {
+        const resolved = await Promise.all(args.stations.slice(0, 25).map(async (s) => {
+          const st = resolveRailStation(s);
+          if (st) return { name: st.name, lat: st.lat, lon: st.lon };
+          const g = await fastGeocode(s).catch(() => null);
+          return g ? { name: g.stationName || s.replace(/駅$/, ""), lat: g.lat, lon: g.lon } : null;
+        }));
+        targetStations = resolved.filter(Boolean);
+        if (!targetStations.length) throw Object.assign(new Error("Kh\xF4ng t\xECm ra ga n\xE0o trong danh s\xE1ch stations[]."), { status: 400 });
+      }
+      const targetStationNames = new Set(targetStations.map((s) => s.name));
+      const stationRadiusKm = Math.min(5, Math.max(0.3, Number(args.station_radius_km) || (args.walk_max ? Math.max(0.5, Number(args.walk_max) * 80 / 1e3 / 1.3) : 1.5)));
+      const directOnly = asBool(args.direct_only);
+      const foreignerStrict = asBool(args.foreigner_strict);
+      const twoPeople = asBool(args.two_people);
+      const strictTwoPeople = asBool(args.strict_two_people);
+      const childrenFlag = asBool(args.children);
+      const zeroInitial = asBool(args.zero_initial);
+      const parkingFlag = asBool(args.parking);
+      const washletFlag = asBool(args.washlet);
+      const btSeparateFlag = asBool(args.bath_toilet_separate);
+      const oneFloorFlag = asBool(args.one_floor);
+      const hasPhotos = asBool(args.has_photos);
+      let transitLookup = null;
+      if (destCommute?.stationName || destCommute) {
+        const destName = destCommute.stationName || nearestRailStation(destCommute.lat, destCommute.lon)?.name;
+        if (destName) {
+          transitLookup = buildTransitLookup(destName, { maxTransfers: args.max_transfers, directOnly });
+        }
+      }
+      const transit1 = origin?.stationName ? buildTransitLookup(origin.stationName, { maxTransfers: 2 }) : null;
+      const transit2 = origin2?.stationName ? buildTransitLookup(origin2.stationName, { maxTransfers: 2 }) : null;
+      const budget = Math.min(25, Number(args.budget_man) || origin?.budgetMan || 25) * 1e4;
+      const ppl = Number(args.people) || origin?.people || null;
+      const lay = args.layout || (ppl >= 3 ? "2" : null);
+      const adMin = args.ad_min ?? 0.5;
+      const kind = args.kind || "any";
+      const explicitKm = args.km != null && args.km !== "";
+      const requestedKm = explicitKm ? Math.min(25, Math.max(0.5, Number(args.km))) : 3;
+      const includeStale = asBool(args.include_stale);
+      const excludeMoshikomi = !asBool(args.include_moshikomi);
+      const excludeSent = args.client_id ? args.exclude_sent !== false : false;
+      const maxPerBuilding = args.max_per_building === 0 ? 0 : Math.min(10, Math.max(1, Number(args.max_per_building) || 1));
+      const effectiveMaxMin2 = args.max_min_2 != null && args.max_min_2 !== "" ? Number(args.max_min_2) : origin && origin2 && maxMinutes && !args.max_total_min ? maxMinutes : void 0;
+      const needFullText = washletFlag || btSeparateFlag || parkingFlag || !!args.move_in || childrenFlag || strictTwoPeople || args.max_initial_man != null || args.max_guarantor_pct != null || args.pet_type && args.pet_type !== "any" || oneFloorFlag || zeroInitial;
+      const HOME_COLS = needFullText ? SAFE_HOME_COLS : HOME_COLS_LITE;
+      const want = 160;
+      let fetchCircles = [];
+      let midLat = null, midLon = null, pairKm = null;
+      if (targetStations.length) {
+        const clSize = Math.max(4, Math.ceil(targetStations.length / 2));
+        for (let i = 0; i < targetStations.length; i += clSize) {
+          const grp = targetStations.slice(i, i + clSize);
+          const gl = grp.map((s) => s.lat), gn = grp.map((s) => s.lon);
+          const sp = kmBetween(Math.min(...gl), Math.min(...gn), Math.max(...gl), Math.max(...gn));
+          fetchCircles.push({
+            lat: gl.reduce((a, b) => a + b, 0) / gl.length,
+            lon: gn.reduce((a, b) => a + b, 0) / gn.length,
+            km: Math.min(25, Math.max(stationRadiusKm + 1, sp / 2 + stationRadiusKm + 0.5))
+          });
+        }
+      } else if (origin && origin2) {
+        pairKm = kmBetween(origin.lat, origin.lon, origin2.lat, origin2.lon);
+        midLat = (origin.lat + origin2.lat) / 2;
+        midLon = (origin.lon + origin2.lon) / 2;
+        const corridorKm = Math.min(25, Math.max(requestedKm, pairKm / 2 + 2));
+        fetchCircles.push({ lat: midLat, lon: midLon, km: corridorKm });
+        if (pairKm > 8) {
+          const endKm = Math.min(15, Math.max(requestedKm, 8));
+          fetchCircles.push({ lat: origin.lat, lon: origin.lon, km: endKm });
+          fetchCircles.push({ lat: origin2.lat, lon: origin2.lon, km: endKm });
+        }
+      } else if (transitLookup && searchOrigin) {
+        const reachKm = Math.min(25, Math.max(5, (maxMinutes ? maxMinutes - 6 : 30) * 0.72));
+        const outerKm = explicitKm ? requestedKm : reachKm;
+        if (includeStale && outerKm > 7) fetchCircles.push({ lat: searchOrigin.lat, lon: searchOrigin.lon, km: 7 });
+        fetchCircles.push({ lat: searchOrigin.lat, lon: searchOrigin.lon, km: outerKm });
+      } else {
+        let initialR = requestedKm;
+        if (maxMinutes && searchOrigin && !explicitKm) initialR = Math.min(25, Math.max(2, (maxMinutes - 8) * 0.6 / 1.25));
+        fetchCircles.push({ lat: searchOrigin?.lat ?? null, lon: searchOrigin?.lon ?? null, km: initialR });
+      }
+      const rpcBase = {
+        budget,
+        ad_min: adMin,
+        layout: toRpcLayout(lay),
+        size_min: args.size_min,
+        kind,
+        zero: zeroInitial,
+        walk_max: args.walk_max,
+        campaign: args.campaign,
+        limit: want
+      };
+      const stationFilterValues = targetStations.length ? [...new Set(targetStations.flatMap((s) => [s.name, `${s.name}\u99C5`]))] : [];
+      const weekAgo = addDaysStr(-7);
+      const fetchByCircles = async (circles, overrideRpc = {}, poolOpts = {}) => {
+        const useBudget = overrideRpc.budget ?? budget;
+        const useIncludeStale = poolOpts.includeStale ?? includeStale;
+        const tasks = circles.map(
+          (c) => apiCall(key, { op: "find_homes", args: { ...rpcBase, ...overrideRpc, lat: c.lat, lon: c.lon, km: c.km }, select: HOME_COLS }).then((r) => r.rows || [])
+        );
+        if (stationFilterValues.length) {
+          const stFilters = [
+            { col: "available", op: "eq", value: true },
+            { col: "station", op: "in", value: stationFilterValues }
+          ];
+          tasks.push(
+            sel(key, "properties", { select: HOME_COLS, filters: stFilters, limit: 1e3 }).then((rows) => rows.filter((p) => p.kind !== "buy")).catch(() => [])
+          );
+        } else if (!useIncludeStale) {
+          const confFilters = [
+            { col: "available", op: "eq", value: true },
+            { col: "confirmed_at", op: "gte", value: weekAgo },
+            ...useBudget < 25e4 ? [{ col: "rent", op: "lte", value: useBudget }] : []
+          ];
+          tasks.push(
+            sel(key, "properties", { select: HOME_COLS, filters: confFilters, limit: 1e3 }).then((rows) => rows.filter((p) => p.kind !== "buy" && circles.some(
+              (c) => c.lat == null || c.lon == null || p.lat != null && p.lon != null && kmBetween(c.lat, c.lon, +p.lat, +p.lon) <= c.km
+            ))).catch(() => [])
+          );
+        }
+        const batches = await Promise.all(tasks);
+        const byId = /* @__PURE__ */ new Map();
+        for (const list of batches) for (const p of list) if (!byId.has(p.id)) byId.set(p.id, p);
+        return [...byId.values()];
+      };
+      const attachGeo = (list) => list.map((p) => {
+        const d1 = searchOrigin && p.lat != null ? kmBetween(searchOrigin.lat, searchOrigin.lon, +p.lat, +p.lon) : p._d ?? null;
+        const d2 = origin2 && p.lat != null ? kmBetween(origin2.lat, origin2.lon, +p.lat, +p.lon) : null;
+        const dMid = midLat != null && p.lat != null ? kmBetween(midLat, midLon, +p.lat, +p.lon) : null;
+        const commute = transitLookup ? transitLookup.lookup(p, destCommute?.finalWalkMin ?? 4) : null;
+        const c1 = transit1 ? transit1.lookup(p, origin?.finalWalkMin ?? 4) : null;
+        const c2 = transit2 ? transit2.lookup(p, origin2?.finalWalkMin ?? 4) : null;
+        const t1 = c1 ? { mode: "rail", min: c1.total_min, detail: c1 } : d1 != null ? travelMin(d1, p) : null;
+        const t2 = c2 ? { mode: "rail", min: c2.total_min, detail: c2 } : d2 != null ? travelMin(d2, p) : null;
+        let matchedStation = null;
+        if (targetStations.length) {
+          const pSt = String(p.station || "").replace(/駅$/, "").trim();
+          const pStKnown = pSt ? resolveRailStation(pSt) : null;
+          const distToOwnSt = pStKnown && p.lat != null ? kmBetween(+p.lat, +p.lon, pStKnown.lat, pStKnown.lon) : Infinity;
+          let bestSt = null, bestD = Infinity;
+          for (const st of targetStations) {
+            const d = p.lat != null ? kmBetween(+p.lat, +p.lon, st.lat, st.lon) : Infinity;
+            const exactName = pSt && pSt === st.name && (!Number.isFinite(d) || d <= Math.max(stationRadiusKm, 3.5));
+            const closeEnough = d <= stationRadiusKm && (!pStKnown || targetStationNames.has(pSt) || d <= 0.6 || d < distToOwnSt);
+            if (exactName || closeEnough) {
+              if (d < bestD) {
+                bestD = d;
+                bestSt = st;
+              }
+            }
+          }
+          if (bestSt) matchedStation = { name: bestSt.name, km: Number.isFinite(bestD) ? +bestD.toFixed(2) : void 0 };
+        }
+        return {
+          ...p,
+          _d1: d1,
+          _d2: d2,
+          _dMid: dMid,
+          _t1: t1,
+          _t2: t2,
+          _commute: commute,
+          _matchedStation: matchedStation,
+          _totalMin: t1 && t2 ? t1.min + t2.min : commute?.total_min ?? t1?.min ?? null,
+          _maxMin: t1 && t2 ? Math.max(t1.min, t2.min) : commute?.total_min ?? t1?.min ?? null
+        };
+      });
+      const strictCorridorKm = origin && origin2 && explicitKm && !maxMinutes && effectiveMaxMin2 == null && !args.max_total_min ? requestedKm : null;
+      const filterOpts = {
+        origin: searchOrigin,
+        origin2,
+        budget,
+        layout: lay,
+        ad_min: adMin,
+        kind,
+        size_min: args.size_min,
+        zero_initial: zeroInitial,
+        walk_max: args.walk_max,
+        foreigner_strict: foreignerStrict,
+        two_people: twoPeople || ppl >= 2,
+        strict_two_people: strictTwoPeople,
+        children: childrenFlag,
+        pet: asBool(args.pet) || args.pet_type && args.pet_type !== "any",
+        pet_type: args.pet_type,
+        move_in: args.move_in,
+        parking: parkingFlag,
+        washlet: washletFlag,
+        bath_toilet_separate: btSeparateFlag,
+        built_year_min: args.built_year_min,
+        floor_min: args.floor_min,
+        one_floor: oneFloorFlag,
+        max_initial_man: args.max_initial_man,
+        max_guarantor_pct: args.max_guarantor_pct,
+        has_photos: hasPhotos,
+        include_stale: includeStale,
+        strictCorridorKm,
+        targetStations,
+        transitLookup,
+        direct_only: directOnly,
+        max_transfers: args.max_transfers,
+        maxMinutes: maxMinutes || null,
+        max_min_2: effectiveMaxMin2,
+        max_total_min: args.max_total_min,
+        excludeMoshikomi,
+        sentSet: excludeSent ? clientState.sentSet : /* @__PURE__ */ new Set()
+      };
+      let radius = fetchCircles[0].km;
+      let radiusExpanded = false;
+      const [firstRaw, activeDealPropIds] = await Promise.all([fetchByCircles(fetchCircles), dealsPromise]);
+      let hits = attachGeo(firstRaw);
+      const canAutoExpand = !explicitKm && !origin2 && !maxMinutes && !targetStations.length && !transitLookup && args.auto_expand_km !== false;
+      while (searchOrigin && canAutoExpand && hits.length < 5 && radius < 6) {
+        radius = Math.min(6, radius + 1.5);
+        radiusExpanded = radius > requestedKm;
+        fetchCircles[0].km = radius;
+        hits = attachGeo(await fetchByCircles(fetchCircles));
+      }
+      let excludedMoshikomi = 0;
+      let excludedStale = 0;
+      let excludedSent = 0;
+      const passedAll = [];
+      const keyToIndex = /* @__PURE__ */ new Map();
+      const isBetterCopy = (cand, cur) => {
+        const cp = (cand.p.photos || []).length > 0 ? 1 : 0, op = (cur.p.photos || []).length > 0 ? 1 : 0;
+        if (cp !== op) return cp > op;
+        const cf = isStale(cand.p) ? 0 : 1, of = isStale(cur.p) ? 0 : 1;
+        if (cf !== of) return cf > of;
+        const cit = /itandibb\.com/i.test(cand.p.source_url || "") ? 1 : 0;
+        const oit = /itandibb\.com/i.test(cur.p.source_url || "") ? 1 : 0;
+        if (cit !== oit) return cit > oit;
+        if ((+cand.p.ad_months || 0) !== (+cur.p.ad_months || 0)) return (+cand.p.ad_months || 0) > (+cur.p.ad_months || 0);
+        return String(cand.p.confirmed_at || "") > String(cur.p.confirmed_at || "");
+      };
+      for (const p of hits) {
+        const meta = extractPropMeta(p, activeDealPropIds);
+        const fails = evaluatePropertyFilters(p, meta, filterOpts);
+        if (fails.includes("moshikomi")) excludedMoshikomi++;
+        if (fails.includes("stale")) excludedStale++;
+        if (fails.includes("already_sent")) excludedSent++;
+        if (fails.length) continue;
+        const keys = roomDedupKeys(p);
+        const dupIdx = keys.map((k) => keyToIndex.get(k)).find((idx) => idx !== void 0);
+        if (dupIdx !== void 0) {
+          if (isBetterCopy({ p, meta }, passedAll[dupIdx])) {
+            passedAll[dupIdx] = { p, meta };
+            for (const k of keys) keyToIndex.set(k, dupIdx);
+          }
+          continue;
+        }
+        const newIdx = passedAll.length;
+        passedAll.push({ p, meta });
+        for (const k of keys) keyToIndex.set(k, newIdx);
+      }
+      const sortBy = args.sort_by || (origin2 || transitLookup ? "commute" : "best");
+      passedAll.sort((a, b) => {
+        if (sortBy === "initial_low") {
+          return (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9) || (a.p._totalMin ?? 999) - (b.p._totalMin ?? 999) || (+b.p.ad_months || 0) - (+a.p.ad_months || 0);
+        }
+        if (sortBy === "commute") {
+          return (a.p._totalMin ?? 999) - (b.p._totalMin ?? 999) || (a.p._maxMin ?? 999) - (b.p._maxMin ?? 999) || (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9);
+        }
+        if (sortBy === "ad_high") {
+          return (+b.p.ad_months || 0) - (+a.p.ad_months || 0) || (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9) || (a.p._totalMin ?? 999) - (b.p._totalMin ?? 999);
+        }
+        if (sortBy === "rent_low") {
+          return monthlyRent(a.p) - monthlyRent(b.p) || (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9);
+        }
+        return (((b.p.photos || []).length > 0) - ((a.p.photos || []).length > 0)) * 0.5 + (+b.p._score || 0) - (+a.p._score || 0);
+      });
+      const bldCounts = /* @__PURE__ */ new Map();
+      const totalByBld = /* @__PURE__ */ new Map();
+      for (const { p } of passedAll) {
+        const bk = buildingKeyOf(p);
+        totalByBld.set(bk, (totalByBld.get(bk) || 0) + 1);
+      }
+      const passed = [];
+      let dedupedBuildings = 0;
+      for (const item of passedAll) {
+        const bk = buildingKeyOf(item.p);
+        const c = bldCounts.get(bk) || 0;
+        if (maxPerBuilding > 0 && c >= maxPerBuilding) {
+          dedupedBuildings++;
+          continue;
+        }
+        bldCounts.set(bk, c + 1);
+        const others = (totalByBld.get(bk) || 1) - 1;
+        passed.push({ ...item, otherRoomsInBuilding: maxPerBuilding === 1 && others > 0 ? others : void 0 });
+      }
+      let diagnostics;
+      if (passed.length < 3) {
+        const alreadyHasLinePool = targetStations.length > 0 && hits.length > 0;
+        const needWideFetch = !alreadyHasLinePool && (hits.length < 25 || budget < 25e4 || adMin > 0 || kind !== "any" || !!lay || !!args.size_min || !includeStale);
+        let widePool;
+        if (needWideFetch) {
+          const wideCircles = fetchCircles.map((c) => ({
+            ...c,
+            km: c.lat == null ? c.km : Math.max(c.km, explicitKm ? c.km : 8)
+          }));
+          const wideRaw = await fetchByCircles(
+            wideCircles,
+            { budget: 25e4, ad_min: 0, kind: "any", layout: null, size_min: null, zero: false, walk_max: null, limit: 200 },
+            { includeStale: true }
+          );
+          widePool = attachGeo(wideRaw).map((p) => ({ p, meta: extractPropMeta(p, activeDealPropIds) })).filter(({ meta }) => !excludeMoshikomi || !meta.moshikomi);
+        } else {
+          widePool = hits.map((p) => ({ p, meta: extractPropMeta(p, activeDealPropIds) })).filter(({ meta }) => !excludeMoshikomi || !meta.moshikomi);
+        }
+        const onTarget = targetStations.length ? widePool.filter(({ p }) => !!p._matchedStation) : [];
+        const inRadius = targetStations.length ? onTarget.length ? onTarget : widePool : widePool.filter(({ p }) => searchOrigin && !origin2 && !transitLookup ? (p._d1 ?? 999) <= (explicitKm ? requestedKm : radius) : true);
+        const failCounts = {};
+        for (const { p, meta } of inRadius) {
+          for (const f of evaluatePropertyFilters(p, meta, filterOpts)) failCounts[f] = (failCounts[f] || 0) + 1;
+        }
+        const countMatching = (optsOverride, pool = inRadius) => pool.filter(({ p, meta }) => evaluatePropertyFilters(p, meta, { ...filterOpts, ...optsOverride }).length === 0).length;
+        const baseCount = countMatching({});
+        const relaxTests = [
+          !includeStale && { change: "Bao g\u1ED3m c\u0103n ch\u01B0a x\xE1c nh\u1EADn l\u1EA1i trong 7 ng\xE0y (include_stale=true)", delta: countMatching({ include_stale: true }) - baseCount },
+          kind !== "any" && { change: "Cho th\xEAm nh\xE0 th\u01B0\u1EDDng ngo\xE0i Leo (kind='any')", delta: countMatching({ kind: "any" }) - baseCount },
+          budget < 25e4 && { change: `N\u1EDBi ng\xE2n s\xE1ch +1 man (l\xEAn ${+(budget / 1e4 + 1).toFixed(1)} man)`, delta: countMatching({ budget: budget + 1e4 }) - baseCount },
+          budget < 25e4 && { change: `N\u1EDBi ng\xE2n s\xE1ch +2 man (l\xEAn ${+(budget / 1e4 + 2).toFixed(1)} man)`, delta: countMatching({ budget: budget + 2e4 }) - baseCount },
+          maxMinutes && {
+            change: `N\u1EDBi th\u1EDDi gian \u0111i l\xE0m l\xEAn \u2264${maxMinutes + 10} ph\xFAt`,
+            delta: countMatching({
+              maxMinutes: maxMinutes + 10,
+              ...effectiveMaxMin2 != null ? { max_min_2: Number(effectiveMaxMin2) + 10 } : {}
+            }) - baseCount
+          },
+          args.size_min && { change: `Gi\u1EA3m di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u xu\u1ED1ng \u2265${Math.max(15, Number(args.size_min) - 5)}\u33A1`, delta: countMatching({ size_min: Math.max(15, Number(args.size_min) - 5) }) - baseCount },
+          adMin >= 1 && { change: "H\u1EA1 AD t\u1ED1i thi\u1EC3u xu\u1ED1ng 50% (0.5 th\xE1ng)", delta: countMatching({ ad_min: 0.5 }) - baseCount },
+          adMin > 0 && { change: "Cho xem c\u1EA3 c\u0103n ch\u01B0a r\xF5 AD (ad_min=0)", delta: countMatching({ ad_min: 0 }) - baseCount },
+          foreignerStrict && { change: "G\u1ED9p c\u1EA3 c\u0103n ch\u01B0a ghi r\xF5 ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (g\u1ECDi h\u1ECFi \u7BA1\u7406\u4F1A\u793E)", delta: countMatching({ foreigner_strict: false }) - baseCount },
+          directOnly && { change: "Cho ph\xE9p t\u1ED1i \u0111a 1 l\u1EA7n chuy\u1EC3n t\xE0u (direct_only=false, max_transfers=1)", delta: countMatching({ direct_only: false, max_transfers: 1 }) - baseCount },
+          zeroInitial && { change: "B\u1ECF l\u1ECDc b\u1EAFt bu\u1ED9c 0 c\u1ECDc 0 l\u1EC5", delta: countMatching({ zero_initial: false }) - baseCount }
+        ].filter((x) => x && x.delta > 0).sort((a, b) => b.delta - a.delta);
+        const maxNearBudget = lay ? Math.max(budget * 1.35, budget + 3e4) : Math.max(budget * 1.2, budget + 15e3);
+        const minNearSize = args.size_min ? Number(args.size_min) * 0.8 : 0;
+        const hasLayoutInPool = !!lay && inRadius.some(({ p }) => layoutMatches(p, lay));
+        const nearMisses = inRadius.filter(({ p }) => {
+          const layoutOk = lay ? layoutMatches(p, lay) : false;
+          const cap2 = layoutOk ? maxNearBudget : Math.max(budget * 1.2, budget + 15e3);
+          return monthlyRent(p) <= cap2 && (!minNearSize || (+p.size_m2 || 0) >= minNearSize);
+        }).map(({ p, meta }) => ({ p, meta, fails: evaluatePropertyFilters(p, meta, filterOpts), layoutOk: lay ? layoutMatches(p, lay) : true })).filter((x) => x.fails.length > 0 && x.fails.length <= (x.layoutOk ? 3 : 2)).sort(
+          (a, b) => (hasLayoutInPool ? b.layoutOk - a.layoutOk : 0) || a.fails.length - b.fails.length || monthlyRent(a.p) - monthlyRent(b.p) || (b.p.ad_months || 0) - (a.p.ad_months || 0)
+        ).slice(0, 4).map(({ p, meta, fails }) => {
+          const dual = !!(origin && origin2);
+          const t1Text = p._t1 && searchOrigin ? p._t1.detail ? p._t1.detail.summary : `${p._t1.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${p._t1.min} ph\xFAt` : void 0;
+          const t2Text = p._t2 && origin2 ? p._t2.detail ? p._t2.detail.summary : `${p._t2.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${p._t2.min} ph\xFAt` : void 0;
+          return slim({
+            id: p.id,
+            title: cleanTitle(p),
+            layout: p.layout,
+            m2: p.size_m2,
+            station: cleanStationLabel(p),
+            nearest_station: p._commute?.nearest_station || p._matchedStation?.name || void 0,
+            ...dual ? {
+              commute_min_1: p._t1?.min,
+              travel_1: t1Text,
+              commute_min_2: p._t2?.min,
+              travel_2: t2Text,
+              total_commute_min: p._t1 && p._t2 ? p._t1.min + p._t2.min : p._totalMin
+            } : {
+              commute_min: p._commute?.total_min,
+              travel: t1Text
+            },
+            monthly_man: +(monthlyRent(p) / 1e4).toFixed(1),
+            initial_man: meta.ic?.total_man,
+            ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
+            stale: isStale(p) || void 0,
+            missed_by: fails.map((f) => FAIL_LABEL[f] || f),
+            deep_link: p.source_url || void 0
+          });
+        });
+        diagnostics = slim({
+          pool_in_radius: inRadius.length,
+          pool_wide: widePool.length,
+          blockers: Object.entries(failCounts).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => ({ rule: FAIL_LABEL[k] || k, rejected: n })),
+          relaxation_suggestions: relaxTests.slice(0, 5).map((r) => `${r.change} (+${r.delta} c\u0103n)`),
+          near_misses: nearMisses
+        });
+      }
+      let finalPassed = passed.slice(0, limit + 4);
+      if (!needFullText && finalPassed.length) {
+        const missingIds = finalPassed.filter((x) => x.p.source_text === void 0).map((x) => x.p.id);
+        if (missingIds.length) {
+          const srcRows = await sel(key, "properties", {
+            select: "id,source_text",
+            filters: [{ col: "id", op: "in", value: missingIds }],
+            limit: missingIds.length
+          }).catch(() => []);
+          const srcById = new Map(srcRows.map((r) => [r.id, r.source_text]));
+          const verified = [];
+          for (const item of finalPassed) {
+            const stxt = srcById.get(item.p.id);
+            if (stxt) {
+              item.p.source_text = stxt;
+              item.meta = extractPropMeta(item.p, activeDealPropIds);
+              if (evaluatePropertyFilters(item.p, item.meta, filterOpts).length > 0) continue;
+            }
+            verified.push(item);
+          }
+          finalPassed = verified;
+        }
+      }
+      const items = finalPassed.slice(0, limit).map(({ p, meta, otherRoomsInBuilding }) => {
+        const dual = !!(origin && origin2);
+        const t1Text = p._t1 && searchOrigin ? p._t1.detail ? p._t1.detail.summary : `${p._t1.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${p._t1.min} ph\xFAt` : void 0;
+        const t2Text = p._t2 && origin2 ? p._t2.detail ? p._t2.detail.summary : `${p._t2.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${p._t2.min} ph\xFAt` : void 0;
+        return slim({
+          id: p.id,
+          title: cleanTitle(p),
+          kind: isLeoHome(p) ? "Leo/c\xF3 \u0111\u1ED3" : "nh\xE0 th\u01B0\u1EDDng",
+          layout: p.layout,
+          m2: p.size_m2,
+          built_year: p.built_year || void 0,
+          floor: p.floor || void 0,
+          address: p.address,
+          station: cleanStationLabel(p),
+          nearest_station: p._commute?.nearest_station || p._matchedStation?.name || void 0,
+          commute_line: p._commute?.line || lineInfo?.line || void 0,
+          transfers: p._commute?.transfers,
+          commute_min: p._commute?.total_min,
+          commute_detail: p._commute?.summary,
+          foreigner: meta.foreigner,
+          two_people: meta.two_people,
+          children: meta.children !== "unknown" ? meta.children : void 0,
+          pet_ok: meta.pet === "ok" ? true : void 0,
+          pet_detail: meta.pet_detail,
+          parking: meta.parking !== "unknown" ? meta.parking : void 0,
+          washlet: meta.washlet || void 0,
+          bt_separate: meta.bt_separate,
+          multi_floor: p.multi_floor || void 0,
+          move_in: meta.move_in?.text,
+          monthly_man: +(monthlyRent(p) / 1e4).toFixed(1),
+          initial_man: meta.ic?.total_man,
+          initial_zero_note: meta.ic?.zero_note,
+          initial_breakdown: meta.ic?.breakdown,
+          initial_warnings: meta.ic?.warnings?.length ? meta.ic.warnings : void 0,
+          ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
+          campaign: leoCampaign(p).text || void 0,
+          can_post: !!p.ad_allowed,
+          confirmed_at: p.confirmed_at || void 0,
+          stale: isStale(p) || void 0,
+          need_check: isStale(p) || void 0,
+          stale_warning: isStale(p) ? "\u26A0 STALE (>7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn l\u1EA1i \u2014 g\u1ECDi \u7BA1\u7406\u4F1A\u793E tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch)" : void 0,
+          photos_count: (p.photos || []).length,
+          photo_urls: (p.photos || []).slice(0, 6).map(photoUrl),
+          plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0,
+          other_rooms_in_building: otherRoomsInBuilding,
+          room_code: meta.room_code,
+          deep_link: p.source_url || void 0,
+          app_link: `${APP_URL}/?go=prop&id=${p.id}`,
+          ...p._t1 && searchOrigin && p.lat != null ? {
+            km: p._d1 != null ? +p._d1.toFixed(2) : void 0,
+            ...dual ? { commute_min_1: p._t1.min, travel_1: t1Text } : {},
+            travel: origin ? t1Text : void 0,
+            route: `https://www.google.com/maps/dir/?api=1&origin=${searchOrigin.lat},${searchOrigin.lon}&destination=${p.lat},${p.lon}&travelmode=transit`
+          } : {},
+          ...p._t2 && origin2 ? {
+            km_2: +p._d2.toFixed(2),
+            commute_min_2: p._t2.min,
+            travel_2: t2Text,
+            total_commute_min: p._t1 && p._t2 ? p._t1.min + p._t2.min : p._totalMin,
+            route_2: `https://www.google.com/maps/dir/?api=1&origin=${origin2.lat},${origin2.lon}&destination=${p.lat},${p.lon}&travelmode=transit`
+          } : {}
+        });
+      });
+      return slim({
+        origin: origin?.label || (destCommute ? destCommute.label : void 0),
+        origin_2: origin2?.label || void 0,
+        line: lineInfo?.line || void 0,
+        stations_checked: targetStations.length ? targetStations.map((s) => s.name) : void 0,
+        requested_km: origin && !targetStations.length && !transitLookup ? requestedKm : void 0,
+        radius_km: origin && !targetStations.length && !transitLookup ? origin2 ? requestedKm : radius : void 0,
+        radius_center: origin && origin2 ? "\u0111i\u1EC3m gi\u1EEFa 2 n\u01A1i l\xE0m" : void 0,
+        corridor_km: pairKm != null ? +pairKm.toFixed(1) : void 0,
+        radius_expanded: radiusExpanded || void 0,
+        budget_man: budget / 1e4,
+        sort_by: sortBy,
+        excluded_moshikomi: excludedMoshikomi || void 0,
+        excluded_stale: excludedStale || void 0,
+        excluded_already_sent: excludedSent || void 0,
+        deduped_same_building: dedupedBuildings || void 0,
+        elapsed_ms: Date.now() - t0,
+        count: items.length,
+        homes: items,
+        diagnostics
+      });
+    }
+  },
+  {
+    name: "verify_property",
+    title: "X\xE1c minh t\xECnh tr\u1EA1ng & \u0111i\u1EC1u ki\u1EC7n 1 ho\u1EB7c nhi\u1EC1u c\u0103n",
+    description: "Ki\u1EC3m tra c\u0103n c\xF2n tr\u1ED1ng hay nghi \u7533\u8FBC (\u0111\u1ED3ng b\u1ED9 c\u1EA3 deals, check_note, notes, source_text), ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, 2 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, \u0111\u01B0\u1EE3c \u0111\u0103ng qu\u1EA3ng c\xE1o (ad_allowed), l\u1EA7n x\xE1c nh\u1EADn g\u1EA7n nh\u1EA5t, m\xE3 c\u0103n ATBB/ITANDI/Leo, s\u1ED1 \u7BA1\u7406\u4F1A\u793E + k\u1ECBch b\u1EA3n g\u1ECDi x\xE1c minh ti\u1EBFng Nh\u1EADt. \u0110\u1EB7t live_check=true \u0111\u1EC3 t\u1EF1 ki\u1EC3m tra tr\u1EF1c ti\u1EBFp trang c\xF4ng khai (nh\u01B0 Leopalace).",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        property_id: { type: "string", description: "UUID 1 c\u0103n" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Ho\u1EB7c danh s\xE1ch t\u1ED1i \u0111a 10 UUID" },
+        live_check: { type: "boolean", description: "true \u0111\u1EC3 m\u1EDF ki\u1EC3m tra tr\u1EF1c ti\u1EBFp trang ngu\u1ED3n c\xF4ng khai (Leopalace\u2026)" }
+      }
+    },
+    handler: async (key, { property_id, property_ids, live_check = false } = {}) => {
+      const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean))].slice(0, 10);
+      if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
+      const [props, activeDealPropIds] = await Promise.all([
+        sel(key, "properties", { filters: [{ col: "id", op: "in", value: ids }], limit: 10 }),
+        loadActiveDealPropIds(key)
+      ]);
+      const byId = new Map(props.map((p) => [p.id, p]));
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const results = [];
+      for (const id of ids) {
+        const p = byId.get(id);
+        if (!p) {
+          results.push({ id, found: false });
+          continue;
+        }
+        let live;
+        if (live_check && p.source_url) {
+          live = await liveCheckPublicListing(p);
+          if (live.checked) {
+            const patch = {
+              checked_at: nowIso,
+              check_note: live.gone ? `T\u1EF1 ki\u1EC3m tra ${today()}: ${live.note}` : live.note,
+              ...live.gone ? { available: false, web_published: false } : {},
+              ...!live.gone && live.owner_site ? { confirmed_at: today() } : {},
+              ...live.photos?.length && !(p.photos || []).length ? { photos: live.photos } : {}
+            };
+            await upd(key, "properties", p.id, patch).catch(() => {
+            });
+            Object.assign(p, patch);
+          }
+        }
+        const meta = extractPropMeta(p, activeDealPropIds);
+        const stLabel = p.station ? `${p.station}\u99C5` : "";
+        const jaScript = `\u304A\u4E16\u8A71\u306B\u306A\u3063\u3066\u304A\u308A\u307E\u3059\u3002\u682A\u5F0F\u4F1A\u793EST\u30CF\u30A6\u30B8\u30F3\u30B0\u306E\u30B0\u30A8\u30F3\u3068\u7533\u3057\u307E\u3059\u3002${meta.room_code ? `\u7269\u4EF6\u756A\u53F7\u300C${meta.room_code}\u300D\u306E` : ""}\u300C${p.title || ""}${stLabel ? `\uFF08${stLabel}\uFF09` : ""}\u300D\u306B\u3064\u3044\u3066\u3001\u2460\u73FE\u5728\u307E\u3060\u52DF\u96C6\u4E2D\uFF08\u7533\u8FBC\u306A\u3057\uFF09\u304B\u3001\u2461\u5916\u56FD\u7C4D\u306E\u65B9\u306E\u5165\u5C45\u53EF\u5426\u3001\u2462\u5165\u5C45\u6761\u4EF6\uFF08\u4EBA\u6570\u30FB\u521D\u671F\u8CBB\u7528\uFF09\u3092\u78BA\u8A8D\u3055\u305B\u3066\u3044\u305F\u3060\u3051\u307E\u3059\u3067\u3057\u3087\u3046\u304B\u3002`;
+        results.push(slim({
+          id: p.id,
+          title: cleanTitle(p),
+          station: cleanStationLabel(p),
+          available: !!p.available,
+          moshikomi_suspected: meta.moshikomi,
+          moshikomi_reason: meta.moshikomi_reason,
+          confirmed_at: p.confirmed_at || void 0,
+          days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p),
+          stale: isStale(p),
+          checked_at: p.checked_at || void 0,
+          detail_checked_at: p.detail_checked_at || void 0,
+          check_note: p.check_note || void 0,
+          foreigner: meta.foreigner,
+          two_people: meta.two_people,
+          children: meta.children,
+          pet: meta.pet,
+          pet_detail: meta.pet_detail,
+          ad_allowed: !!p.ad_allowed,
+          room_code: meta.room_code,
+          deep_link: p.source_url || void 0,
+          app_link: `${APP_URL}/?go=prop&id=${p.id}`,
+          photos_count: (p.photos || []).length,
+          photo_urls: (p.photos || []).slice(0, 8).map(photoUrl),
+          mgmt_company: meta.mgmt_company,
+          live_check: live,
+          ja_call_script: jaScript
+        }));
+      }
+      return slim({ count: results.length, properties: results });
+    }
+  },
+  {
+    name: "fetch_photos",
+    title: "L\u1EA5y \u1EA3nh cho top 1\u201310 c\u0103n \u0111\xE3 ch\u1ED1t",
+    description: "T\u1EF1 l\u1EA5y \u1EA3nh trang c\xF4ng khai (Leopalace\u2026) ngay l\u1EADp t\u1EE9c v\xE0/ho\u1EB7c \u0111\u1EA9y job 'fetch-photos' xu\u1ED1ng ti\u1EC7n \xEDch Chrome/C\u1ED1c C\u1ED1c \u0111\u1EC3 l\u1EA5y \u1EA3nh th\u1EADt t\u1EEB ATBB/ITANDI cho t\u1ED1i \u0111a 10 c\u0103n \u0111\xE3 ch\u1ECDn.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        property_id: { type: "string", description: "UUID 1 c\u0103n" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch t\u1ED1i \u0111a 10 UUID c\u0103n \u0111\xE3 ch\u1ED1t" }
+      }
+    },
+    handler: async (key, { property_id, property_ids } = {}) => {
+      const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean))].slice(0, 10);
+      if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
+      const props = await sel(key, "properties", {
+        select: "id,title,station,walk_min,source_url,source_title,photos,plan_photo",
+        filters: [{ col: "id", op: "in", value: ids }],
+        limit: 10
+      });
+      const alreadyHave = [];
+      const fetchedPublic = [];
+      const needExt = [];
+      await Promise.all(props.map(async (p) => {
+        if ((p.photos || []).length) {
+          alreadyHave.push(slim({ id: p.id, title: cleanTitle(p), photos_count: p.photos.length, photo_urls: p.photos.slice(0, 8).map(photoUrl) }));
+          return;
+        }
+        const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
+        if (live.checked && !live.gone && live.photos?.length) {
+          await upd(key, "properties", p.id, { photos: live.photos }).catch(() => {
+          });
+          fetchedPublic.push(slim({ id: p.id, title: cleanTitle(p), photos_count: live.photos.length, photo_urls: live.photos.map(photoUrl) }));
+          return;
+        }
+        needExt.push(p);
+      }));
+      let job = null;
+      let queueMode = void 0;
+      let queueError = void 0;
+      if (needExt.length) {
+        const propIds = needExt.map((p) => p.id);
+        try {
+          const rows = await ins(key, "ext_jobs", {
+            kind: "fetch-photos",
+            status: "queued",
+            args: { property_ids: propIds }
+          });
+          job = rows[0] || null;
+          if (job) queueMode = "fetch-photos";
+        } catch (e2) {
+          const msg = e2?.message || String(e2);
+          if (/ext_jobs_kind_check|check constraint/i.test(msg)) {
+            try {
+              const rows = await ins(key, "ext_jobs", {
+                kind: "leo-near",
+                status: "queued",
+                args: { task: "fetch-photos", property_ids: propIds }
+              });
+              job = rows[0] || null;
+              if (job) queueMode = "compat-queue";
+              else queueError = "Kh\xF4ng nh\u1EADn \u0111\u01B0\u1EE3c job_id sau khi ch\xE8n ext_jobs (compat-queue).";
+            } catch (e22) {
+              queueError = e22?.message || String(e22);
+            }
+          } else {
+            queueError = msg;
+          }
+        }
+        if (!job && !queueError) queueError = "Insert ext_jobs kh\xF4ng tr\u1EA3 v\u1EC1 b\u1EA3n ghi.";
+      }
+      const status = !needExt.length ? "done" : job ? "queued" : "queue_failed";
+      const needExtBrief = needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url }));
+      return slim({
+        requested: ids.length,
+        already_have: alreadyHave,
+        fetched_public: fetchedPublic,
+        queued_for_extension: status === "queued" ? needExtBrief : void 0,
+        failed_to_queue: status === "queue_failed" ? needExtBrief : void 0,
+        job_id: job?.id,
+        queued_ok: needExt.length ? Boolean(job) : void 0,
+        queue_mode: queueMode,
+        queue_error: queueError,
+        auto_delete_hours: 24,
+        status,
+        message: status === "done" ? "\u0110\xE3 c\xF3 \u0111\u1EE7 \u1EA3nh cho t\u1EA5t c\u1EA3 c\xE1c c\u0103n." : status === "queued" ? `\u0110\xE3 x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh th\xE0nh c\xF4ng (job ${job.id}) cho ${needExt.length} c\u0103n B2B (ITANDI/ATBB). Ti\u1EC7n \xEDch tr\xEAn C\u1ED1c C\u1ED1c/Chrome s\u1EBD t\u1EF1 ch\u1EA1y trong \u22641 ph\xFAt khi \u0111ang m\u1EDF tab ITANDI/ATBB (\u1EA3nh t\u1EA1m t\u1EF1 xo\xE1 v\u0129nh vi\u1EC5n sau 24 gi\u1EDD \u0111\u1EC3 gi\u1EEF Supabase < 400 MB); sau \u0111\xF3 g\u1ECDi l\u1EA1i get_property ho\u1EB7c fetch_photos \u0111\u1EC3 nh\u1EADn photo_urls.` : `KH\xD4NG x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh \u0111\u01B0\u1EE3c cho ${needExt.length} c\u0103n B2B. L\xFD do: ${queueError}`
+      });
+    }
+  },
+  {
+    name: "refresh_shortlist",
+    title: "X\xE1c nh\u1EADn l\u1EA1i \u52DF\u96C6\u4E2D/\u7533\u8FBC + l\u1EA5y \u1EA3nh t\u1EA1m 24h cho top 1\u201310 c\u0103n",
+    description: "1 l\u1EC7nh l\xE0m c\u1EA3 2 vi\u1EC7c cho t\u1ED1i \u0111a 10 c\u0103n \u0111\xE3 ch\u1ED1t: (1) ki\u1EC3m tra c\xF2n \u52DF\u96C6\u4E2D hay \u0111\xE3 \u7533\u8FBC/g\u1EE1 tin (t\u1EF1 \u1EA9n c\u0103n h\u1EBFt, c\u1EADp nh\u1EADt confirmed_at cho c\u0103n c\xF2n) v\xE0 (2) t\u1EA3i \u1EA3nh ph\xF2ng t\u1EA1m (t\u1EF1 xo\xE1 v\u0129nh vi\u1EC5n sau 24 gi\u1EDD \u0111\u1EC3 gi\u1EEF dung l\u01B0\u1EE3ng Supabase < 400 MB).",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        property_id: { type: "string", description: "UUID 1 c\u0103n" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch t\u1ED1i \u0111a 10 UUID c\u0103n \u0111\xE3 ch\u1ED1t" }
+      }
+    },
+    handler: async (key, { property_id, property_ids } = {}) => {
+      const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean))].slice(0, 10);
+      if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
+      const props = await sel(key, "properties", {
+        select: "id,title,station,walk_min,source_url,source_title,photos,plan_photo,available,confirmed_at",
+        filters: [{ col: "id", op: "in", value: ids }],
+        limit: 10
+      });
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const checkedPublic = [];
+      const needExt = [];
+      await Promise.all(props.map(async (p) => {
+        const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
+        if (live.checked) {
+          const patch = {
+            checked_at: nowIso,
+            check_note: live.gone ? `T\u1EF1 ki\u1EC3m tra ${today()}: ${live.note}` : live.note,
+            ...live.gone ? { available: false, web_published: false } : {},
+            ...!live.gone && live.owner_site ? { confirmed_at: today() } : {},
+            ...!live.gone && live.photos?.length && !(p.photos || []).length ? { photos: live.photos } : {}
+          };
+          await upd(key, "properties", p.id, patch).catch(() => {
+          });
+          checkedPublic.push(slim({
+            id: p.id,
+            title: cleanTitle(p),
+            available: !live.gone,
+            note: live.note,
+            photos_count: (patch.photos || p.photos || []).length,
+            photo_urls: (patch.photos || p.photos || []).slice(0, 8).map(photoUrl)
+          }));
+          return;
+        }
+        needExt.push(p);
+      }));
+      let job = null;
+      let queueMode = void 0;
+      let queueError = void 0;
+      if (needExt.length) {
+        const propIds = needExt.map((p) => p.id);
+        try {
+          const rows = await ins(key, "ext_jobs", {
+            kind: "refresh-shortlist",
+            status: "queued",
+            args: { property_ids: propIds }
+          });
+          job = rows[0] || null;
+          if (job) queueMode = "refresh-shortlist";
+        } catch (e2) {
+          const msg = e2?.message || String(e2);
+          if (/ext_jobs_kind_check|check constraint/i.test(msg)) {
+            try {
+              const rows = await ins(key, "ext_jobs", {
+                kind: "leo-near",
+                status: "queued",
+                args: { task: "refresh-shortlist", property_ids: propIds }
+              });
+              job = rows[0] || null;
+              if (job) queueMode = "compat-queue";
+              else queueError = "Kh\xF4ng nh\u1EADn \u0111\u01B0\u1EE3c job_id sau khi ch\xE8n ext_jobs (compat-queue).";
+            } catch (e22) {
+              queueError = e22?.message || String(e22);
+            }
+          } else {
+            queueError = msg;
+          }
+        }
+        if (!job && !queueError) queueError = "Insert ext_jobs kh\xF4ng tr\u1EA3 v\u1EC1 b\u1EA3n ghi.";
+      }
+      const status = !needExt.length ? "done" : job ? "queued" : "queue_failed";
+      const needExtBrief = needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url }));
+      return slim({
+        requested: ids.length,
+        checked_public: checkedPublic,
+        queued_for_extension: status === "queued" ? needExtBrief : void 0,
+        failed_to_queue: status === "queue_failed" ? needExtBrief : void 0,
+        job_id: job?.id,
+        queued_ok: needExt.length ? Boolean(job) : void 0,
+        queue_mode: queueMode,
+        queue_error: queueError,
+        auto_delete_hours: 24,
+        status,
+        message: status === "done" ? `\u0110\xE3 ki\u1EC3m tra tr\u1EF1c ti\u1EBFp xong ${checkedPublic.length} c\u0103n c\xF4ng khai.` : status === "queued" ? `\u0110\xE3 x\u1EBFp h\xE0ng ki\u1EC3m tra \u52DF\u96C6\u4E2D/\u7533\u8FBC + l\u1EA5y \u1EA3nh t\u1EA1m 24h (job ${job.id}) cho ${needExt.length} c\u0103n B2B. Ti\u1EC7n \xEDch tr\xEAn C\u1ED1c C\u1ED1c/Chrome ch\u1EA1y trong \u22641 ph\xFAt; sau \u0111\xF3 g\u1ECDi l\u1EA1i verify_property ho\u1EB7c get_property.` : `KH\xD4NG x\u1EBFp h\xE0ng refresh_shortlist \u0111\u01B0\u1EE3c cho ${needExt.length} c\u0103n B2B. L\xFD do: ${queueError}`
+      });
+    }
+  },
+  {
+    name: "get_property",
+    title: "Chi ti\u1EBFt m\u1ED9t c\u0103n nh\xE0",
+    description: "L\u1EA5y to\xE0n b\u1ED9 chi ti\u1EBFt, link \u1EA3nh, m\xE3 c\u0103n, link ngu\u1ED3n s\xE2u v\xE0 b\u1EA3ng chi ph\xED \u0111\u1EA7u v\xE0o t\xE1ch t\u1EEBng kho\u1EA3n c\u1EE7a 1 c\u0103n theo id.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      required: ["id"],
+      properties: {
+        id: { type: "string", description: "UUID c\u1EE7a c\u0103n nh\xE0" },
+        include_source_text: { type: "boolean", description: "true \u0111\u1EC3 l\u1EA5y th\xEAm text g\u1ED1c d\xE0i t\u1EEB REINS/ATBB" }
+      }
+    },
+    handler: async (key, { id, include_source_text }) => {
+      const p = await one(key, "properties", id);
+      const meta = extractPropMeta(p);
+      const out = {
+        ...p,
+        title: cleanTitle(p),
+        station: cleanStationName(p) || p.station,
+        photo_urls: (p.photos || []).map(photoUrl),
+        photos_count: (p.photos || []).length,
+        plan_url: p.plan_photo ? photoUrl(p.plan_photo) : null,
+        stale: isStale(p),
+        moshikomi_suspected: meta.moshikomi,
+        moshikomi_reason: meta.moshikomi_reason,
+        foreigner_status: meta.foreigner,
+        two_people: meta.two_people,
+        children: meta.children,
+        parking: meta.parking,
+        washlet: meta.washlet,
+        bt_separate: meta.bt_separate,
+        move_in: meta.move_in,
+        room_code: meta.room_code,
+        mgmt_company: meta.mgmt_company,
+        deep_link: p.source_url || null,
+        app_link: `${APP_URL}/?go=prop&id=${p.id}`,
+        initial_cost: p.kind === "buy" ? null : meta.ic
+      };
+      if (!include_source_text) delete out.source_text;
+      delete out.card_text;
+      delete out.thumbs;
+      return slim(out);
+    }
+  },
+  {
+    name: "list_properties",
+    title: "Li\u1EC7t k\xEA c\u0103n nh\xE0",
+    description: "T\xECm c\u0103n trong kho theo t\u1EEB kho\xE1 (ga, t\xEAn to\xE0, \u0111\u1ECBa ch\u1EC9) ho\u1EB7c tr\u1EA1ng th\xE1i (available/stale/rented/all).",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        status: { type: "string", enum: ["available", "stale", "rented", "all"] },
+        query: { type: "string", description: "T\u1EEB kho\xE1 t\xECm theo ti\xEAu \u0111\u1EC1 / ga / \u0111\u1ECBa ch\u1EC9" },
+        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20, t\u1ED1i \u0111a 100" }
+      }
+    },
+    handler: async (key, { status = "available", query, limit = 20 } = {}) => {
+      const lim = Math.min(100, Math.max(1, Number(limit) || 20));
+      const filters = status === "available" ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
+      const rows = await sel(key, "properties", {
+        select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,ad_months,notes,source_url",
+        filters,
+        order: { col: "updated_at", asc: false },
+        limit: query || status === "stale" ? 500 : lim
+      });
+      let list = rows;
+      if (status === "stale") list = list.filter(isStale);
+      if (query) {
+        const q = String(query).toLowerCase();
+        list = list.filter((p) => [p.title, p.station, p.address, p.notes].join(" ").toLowerCase().includes(q));
+      }
+      return slim({ count: list.length, rows: list.slice(0, lim).map(propSummary) });
+    }
+  },
+  {
+    name: "list_clients",
+    title: "Danh s\xE1ch kh\xE1ch",
+    description: "Xem danh s\xE1ch kh\xE1ch trong CRM. stage: active (m\u1EB7c \u0111\u1ECBnh), all, ho\u1EB7c m\xE3 b\u01B0\u1EDBc (new, proposed, viewing, applied, screening, contract, moved_in, lost).",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        stage: { type: "string", description: "active, all, ho\u1EB7c t\xEAn giai \u0111o\u1EA1n" },
+        query: { type: "string", description: "T\xECm theo t\xEAn, khu v\u1EF1c, li\xEAn h\u1EC7, visa" },
+        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20" }
+      }
+    },
+    handler: async (key, { stage = "active", query, limit = 20 } = {}) => {
+      let rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
+      if (stage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage));
+      else if (stage !== "all") rows = rows.filter((c) => c.stage === stage);
+      if (query) {
+        const q = String(query).toLowerCase();
+        rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
+      }
+      const lim = Math.min(100, Math.max(1, Number(limit) || 20));
+      return slim({
+        count: rows.length,
+        rows: rows.slice(0, lim).map((c) => ({
+          id: c.id,
+          name: c.name,
+          stage: STAGES[c.stage],
+          need: c.need,
+          area: c.area,
+          budget: c.budget,
+          move_in: c.move_in,
+          people: c.people,
+          visa: c.visa,
+          next_action: c.next_action,
+          next_action_at: c.next_action_at,
+          src: c.src,
+          lang: c.lang
+        }))
+      });
+    }
+  },
+  {
+    name: "get_client",
+    title: "Chi ti\u1EBFt m\u1ED9t kh\xE1ch",
+    description: "Xem \u0111\u1EA7y \u0111\u1EE7 h\u1ED3 s\u01A1 kh\xE1ch v\xE0 c\xE1c trang \u0111\u1EC1 xu\u1EA5t (/p/...) \u0111\xE3 t\u1EA1o cho kh\xE1ch \u0111\xF3.",
+    readOnly: true,
+    parameters: { type: "object", required: ["id"], properties: { id: { type: "string" } } },
+    handler: async (key, { id }) => {
+      const [c, props] = await Promise.all([
+        one(key, "clients", id),
+        sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: id }] })
+      ]);
+      return slim({
+        ...c,
+        stage_label: STAGES[c.stage],
+        proposals: props.map((p) => ({ title: p.title, link: `${APP_URL}/p/${p.slug}`, created_at: p.created_at, items: (p.items || []).length }))
+      });
+    }
+  },
+  {
+    name: "save_client",
+    title: "Th\xEAm ho\u1EB7c c\u1EADp nh\u1EADt kh\xE1ch",
+    description: "Kh\xF4ng truy\u1EC1n id = th\xEAm kh\xE1ch m\u1EDBi (b\u1EAFt bu\u1ED9c c\xF3 name). C\xF3 id = ch\u1EC9 c\u1EADp nh\u1EADt c\xE1c tr\u01B0\u1EDDng \u0111\u01B0\u1EE3c g\u1EEDi.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        name: { type: "string" },
+        channel: { type: "string", enum: ["messenger", "zalo", "phone", "facebook", "line", "other"] },
+        contact: { type: "string" },
+        need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
+        stage: { type: "string", enum: Object.keys(STAGES) },
+        area: { type: "string" },
+        budget: { type: "string" },
+        move_in: { type: "string", description: "YYYY-MM-DD" },
+        people: { type: "integer" },
+        visa: { type: "string" },
+        visa_expiry: { type: "string" },
+        next_action: { type: "string" },
+        next_action_at: { type: "string", description: "YYYY-MM-DD" },
+        notes: { type: "string" },
+        lang: { type: "string", enum: ["vi", "en", "ja"] }
+      }
+    },
+    handler: async (key, { id, ...fields }) => {
+      const v = clean(fields);
+      const brief = (c) => ({
+        id: c.id,
+        name: c.name,
+        stage: STAGES[c.stage],
+        need: c.need,
+        area: c.area,
+        budget: c.budget,
+        move_in: c.move_in,
+        people: c.people,
+        lang: c.lang,
+        next_action: c.next_action,
+        next_action_at: c.next_action_at
+      });
+      if (id) return slim(brief(await upd(key, "clients", id, v)));
+      if (!v.name) throw Object.assign(new Error("C\u1EA7n name khi th\xEAm kh\xE1ch m\u1EDBi."), { status: 400 });
+      const [created] = await ins(key, "clients", { need: "rent", stage: "new", next_action_at: today(), ...v });
+      return slim(brief(created));
+    }
+  },
+  {
+    name: "create_proposal",
+    title: "T\u1EA1o trang \u0111\u1EC1 xu\u1EA5t nh\xE0 (/p/...)",
+    description: "T\u1EA1o link \u0111\u1EC1 xu\u1EA5t c\xF4ng khai app.baryuu.com/p/<slug> g\u1ED3m c\xE1c c\u0103n \u0111\xE3 ch\u1ECDn cho kh\xE1ch.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["client_id", "property_ids"],
+      properties: {
+        client_id: { type: "string" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch UUID c\xE1c c\u0103n" },
+        title: { type: "string" },
+        message: { type: "string" },
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        mark_sent: { type: "boolean", description: "true \u0111\u1EC3 chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0 ngay" }
+      }
+    },
+    handler: async (key, { client_id, property_ids, title, message, lang, mark_sent = false }) => {
+      if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("C\u1EA7n \xEDt nh\u1EA5t 1 property_id."), { status: 400 });
+      const c = await one(key, "clients", client_id);
+      const L = lang || c.lang || "vi";
+      const [pz] = await ins(key, "proposals", {
+        client_id,
+        lang: L,
+        items: property_ids.map((pid) => ({ property_id: pid, note: "" })),
+        title: title || (L === "ja" ? `${c.name}\u69D8\u3078\u306E\u3054\u63D0\u6848` : L === "en" ? `Homes for ${c.name}` : `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${c.name}`),
+        message: message || (L === "en" ? `Hi ${c.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${c.name}\u69D8\u3001\u3054\u5E0C\u671B\u306B\u5408\u3046\u7269\u4EF6\u3092\u307E\u3068\u3081\u307E\u3057\u305F\u3002` : `Ch\xE0o ${c.name}, \u0111\xE2y l\xE0 c\xE1c c\u0103n m\xECnh ch\u1ECDn theo \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n th\xEDch th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`)
+      });
+      if (mark_sent && c.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
+      return { link: `${APP_URL}/p/${pz.slug}`, proposal_id: pz.id, client_name: c.name, count: property_ids.length };
+    }
+  },
+  {
+    name: "proposal_package",
+    title: "T\u1EA1o g\xF3i \u0111\u1EC1 xu\u1EA5t tr\u1ECDn b\u1ED9 g\u1EEDi kh\xE1ch (link + \u1EA3nh + \u0111\u1EA7u v\xE0o t\xE1ch kho\u1EA3n + tin nh\u1EAFn)",
+    description: "T\u1EA1o trang \u0111\u1EC1 xu\u1EA5t /p/<slug> cho kh\xE1ch, t\u1EF1 ki\u1EC3m tra tr\xF9ng c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 & c\u0103n nghi \u7533\u8FBC, gom to\xE0n b\u1ED9 link \u1EA3nh + s\u01A1 \u0111\u1ED3, b\u1EA3ng \u0111\u1EA7u v\xE0o t\xE1ch t\u1EEBng kho\u1EA3n v\xE0 so\u1EA1n s\u1EB5n tin nh\u1EAFn ng\u1EAFn theo ng\xF4n ng\u1EEF kh\xE1ch (vi/en/ja, kh\xF4ng l\u1ED9 AD).",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["client_id", "property_ids"],
+      properties: {
+        client_id: { type: "string", description: "UUID kh\xE1ch h\xE0ng" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch UUID c\xE1c c\u0103n mu\u1ED1n g\u1EEDi" },
+        lang: { type: "string", enum: ["vi", "en", "ja"], description: "Ng\xF4n ng\u1EEF tin nh\u1EAFn & trang \u0111\u1EC1 xu\u1EA5t (m\u1EB7c \u0111\u1ECBnh theo kh\xE1ch)" },
+        origin_label: { type: "string", description: "T\xEAn ga / n\u01A1i l\xE0m c\u1EE7a kh\xE1ch \u0111\u1EC3 ghi ch\xFA tr\xEAn trang \u0111\u1EC1 xu\u1EA5t" },
+        mark_sent: { type: "boolean", description: "true \u0111\u1EC3 chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0" },
+        allow_duplicate: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 cho kh\xE1ch n\xE0y)" }
+      }
+    },
+    handler: async (key, { client_id, property_ids, lang, origin_label, mark_sent = true, allow_duplicate = false } = {}) => {
+      if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("C\u1EA7n \xEDt nh\u1EA5t 1 property_id."), { status: 400 });
+      const uniqueIds = [...new Set(property_ids.filter(Boolean))].slice(0, 10);
+      const [{ client, sentSet }, props] = await Promise.all([
+        getClientSentAndSkipped(key, client_id),
+        sel(key, "properties", { filters: [{ col: "id", op: "in", value: uniqueIds }], limit: 10 })
+      ]);
+      if (!client) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y kh\xE1ch ${client_id}`), { status: 404 });
+      const byId = new Map(props.map((p) => [p.id, p]));
+      const skipped = [];
+      const chosen = [];
+      for (const pid of uniqueIds) {
+        const p = byId.get(pid);
+        if (!p) {
+          skipped.push({ id: pid, reason: "Kh\xF4ng t\xECm th\u1EA5y c\u0103n" });
+          continue;
+        }
+        const meta = extractPropMeta(p);
+        if (meta.moshikomi) {
+          skipped.push({ id: pid, title: p.title, reason: meta.moshikomi_reason || "Nghi \u7533\u8FBC / h\u1EBFt ph\xF2ng" });
+          continue;
+        }
+        if (!allow_duplicate && sentSet.has(pid)) {
+          skipped.push({ id: pid, title: p.title, reason: "\u0110\xE3 g\u1EEDi cho kh\xE1ch n\xE0y tr\u01B0\u1EDBc \u0111\xF3" });
+          continue;
+        }
+        chosen.push({ p, meta });
+      }
+      if (!chosen.length) {
+        return slim({
+          created: false,
+          client_name: client.name,
+          skipped,
+          error: "Kh\xF4ng c\xF2n c\u0103n h\u1EE3p l\u1EC7 n\xE0o \u0111\u1EC3 t\u1EA1o g\xF3i (t\u1EA5t c\u1EA3 \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 ho\u1EB7c nghi \u7533\u8FBC)."
+        });
+      }
+      const L = lang || client.lang || "vi";
+      let origin = null;
+      if (origin_label) origin = await geocodeText(origin_label).catch(() => null);
+      const [pz] = await ins(key, "proposals", {
+        client_id,
+        lang: L,
+        ...origin ? { origin: { lat: origin.lat, lon: origin.lon, label: origin.label } } : {},
+        items: chosen.map(({ p }) => ({ property_id: p.id, note: "" })),
+        title: L === "ja" ? `${client.name}\u69D8\u3078\u306E\u3054\u63D0\u6848` : L === "en" ? `Homes for ${client.name}` : `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${client.name}`,
+        message: L === "en" ? `Hi ${client.name}, here are ${chosen.length} selected homes matching your criteria. Tap "I'd like to view" on any you like.` : L === "ja" ? `${client.name}\u69D8\u3001\u6761\u4EF6\u306B\u5408\u3046\u7269\u4EF6\u3092${chosen.length}\u4EF6\u307E\u3068\u3081\u307E\u3057\u305F\u3002\u5185\u898B\u3057\u305F\u3044\u7269\u4EF6\u304C\u3042\u308A\u307E\u3057\u305F\u3089\u304A\u77E5\u3089\u305B\u304F\u3060\u3055\u3044\u3002` : `Ch\xE0o ${client.name}, \u0111\xE2y l\xE0 ${chosen.length} c\u0103n ph\xF9 h\u1EE3p \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n \u01B0ng th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`
+      });
+      if (mark_sent && client.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
+      const link = `${APP_URL}/p/${pz.slug}`;
+      const yenStr = (n) => `\xA5${Math.round(+n || 0).toLocaleString("ja-JP")}`;
+      const bundles = chosen.map(({ p, meta }) => {
+        const photos = (p.photos || []).map(photoUrl);
+        const plan = p.plan_photo ? photoUrl(p.plan_photo) : null;
+        return slim({
+          id: p.id,
+          title: p.title,
+          station: p.station ? `${p.station}${p.walk_min ? ` (${p.walk_min}p)` : ""}` : void 0,
+          monthly_yen: monthlyRent(p),
+          initial_breakdown: meta.ic,
+          photo_urls: photos,
+          plan_url: plan || void 0,
+          photos_count: photos.length,
+          room_code: meta.room_code,
+          deep_link: p.source_url || void 0,
+          need_check: isStale(p) || void 0
+        });
+      });
+      const allPhotos = [...new Set(bundles.flatMap((b) => [...b.photo_urls || [], ...b.plan_url ? [b.plan_url] : []]))];
+      const summaryLines = chosen.map(({ p, meta }, i) => {
+        const m = yenStr(monthlyRent(p));
+        const ic = meta.ic ? yenStr(meta.ic.total_yen) : "\u2014";
+        const st = p.station ? `${p.station}${p.walk_min ? ` ${p.walk_min}\u5206` : ""}` : "";
+        if (L === "en") return `${i + 1}. ${p.title} (${p.layout || ""} \xB7 ${p.size_m2 || "?"}\u33A1 \xB7 ${st})
+   Monthly: ${m} \xB7 Est. Move-in: ~${ic}`;
+        if (L === "ja") return `${i + 1}. ${p.title}\uFF08${p.layout || ""}\u30FB${p.size_m2 || "?"}\u33A1\u30FB${st}\uFF09
+   \u6708\u984D: ${m} \uFF0F \u521D\u671F\u8CBB\u7528\u76EE\u5B89: \u7D04${ic}`;
+        return `${i + 1}. ${p.title} (${p.layout || ""} \xB7 ${p.size_m2 || "?"}\u33A1 \xB7 ${st})
+   H\xE0ng th\xE1ng: ${m} \xB7 \u0110\u1EA7u v\xE0o d\u1EF1 ki\u1EBFn: ~${ic}`;
+      });
+      const customerMessage = L === "en" ? `Hi ${client.name}, I found ${chosen.length} option(s) matching your criteria:
+
+${summaryLines.join("\n")}
+
+Full photos, map & move-in breakdown:
+${link}
+
+Let me know which one you like so I can confirm availability and book a viewing!` : L === "ja" ? `${client.name}\u69D8\u3001\u6761\u4EF6\u306B\u5408\u3046\u7269\u4EF6\u3092${chosen.length}\u4EF6\u304A\u9001\u308A\u3057\u307E\u3059\u3002
+
+${summaryLines.join("\n")}
+
+\u5199\u771F\u30FB\u5730\u56F3\u30FB\u521D\u671F\u8CBB\u7528\u306E\u8A73\u7D30\u306F\u3053\u3061\u3089\uFF1A
+${link}
+
+\u6C17\u306B\u306A\u308B\u304A\u90E8\u5C4B\u304C\u3054\u3056\u3044\u307E\u3057\u305F\u3089\u3001\u6700\u65B0\u306E\u7A7A\u5BA4\u72B6\u6CC1\u3092\u78BA\u8A8D\u3044\u305F\u3057\u307E\u3059\u3002` : `Ch\xE0o ${client.name}, m\xECnh g\u1EEDi b\u1EA1n ${chosen.length} c\u0103n h\u1EE3p \u0111i\u1EC1u ki\u1EC7n nh\xE9:
+
+${summaryLines.join("\n")}
+
+Xem \u1EA3nh, b\u1EA3n \u0111\u1ED3 & chi ph\xED \u0111\u1EA7u v\xE0o t\u1EEBng kho\u1EA3n t\u1EA1i \u0111\xE2y:
+${link}
+
+B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECDi x\xE1c nh\u1EADn tr\u1ED1ng v\xE0 \u0111\u1EB7t l\u1ECBch xem nha!`;
+      return slim({
+        created: true,
+        proposal_link: link,
+        proposal_id: pz.id,
+        client_name: client.name,
+        lang: L,
+        count: chosen.length,
+        skipped: skipped.length ? skipped : void 0,
+        all_photos: allPhotos,
+        items: bundles,
+        customer_message: customerMessage,
+        warning: bundles.some((b) => b.need_check) ? "C\xF3 c\u0103n ch\u01B0a x\xE1c nh\u1EADn trong 7 ng\xE0y (need_check=true) \u2014 nh\u1EDB g\u1ECDi \u7BA1\u7406\u4F1A\u793E tr\u01B0\u1EDBc khi g\u1EEDi." : void 0
+      });
+    }
+  },
+  {
+    name: "check_new_matches",
+    title: "Theo d\xF5i kh\xE1ch: t\xECm c\u0103n m\u1EDBi kh\u1EDBp kibo (kh\xF4ng tr\xF9ng c\u0103n \u0111\xE3 g\u1EEDi)",
+    description: "Qu\xE9t c\xE1c c\u0103n m\u1EDBi c\u1EADp nh\u1EADt trong N ng\xE0y g\u1EA7n \u0111\xE2y kh\u1EDBp \u0111i\u1EC1u ki\u1EC7n kh\xE1ch (1 kh\xE1ch c\u1EE5 th\u1EC3 ho\u1EB7c to\xE0n b\u1ED9 kh\xE1ch \u0111ang active), t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 ho\u1EB7c nghi \u7533\u8FBC.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        client_id: { type: "string", description: "UUID 1 kh\xE1ch c\u1EE5 th\u1EC3 (b\u1ECF tr\u1ED1ng = ki\u1EC3m tra t\u1EA5t c\u1EA3 kh\xE1ch \u0111ang active)" },
+        days: { type: "integer", description: "S\u1ED1 ng\xE0y g\u1EA7n \u0111\xE2y coi l\xE0 c\u0103n m\u1EDBi (m\u1EB7c \u0111\u1ECBnh 3)" },
+        limit_per_client: { type: "integer", description: "S\u1ED1 c\u0103n t\u1ED1i \u0111a m\u1ED7i kh\xE1ch (m\u1EB7c \u0111\u1ECBnh 5)" }
+      }
+    },
+    handler: async (key, { client_id, days = 3, limit_per_client = 5 } = {}) => {
+      const since = new Date(Date.now() - Math.max(1, Math.min(14, Number(days) || 3)) * 864e5).toISOString();
+      const lim = Math.min(15, Math.max(1, Number(limit_per_client) || 5));
+      const [clients, recentProps, proposals] = await Promise.all([
+        client_id ? one(key, "clients", client_id).then((c) => [c]) : sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 150 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
+        sel(key, "properties", {
+          select: SAFE_HOME_COLS,
+          filters: [{ col: "available", op: "eq", value: true }, { col: "updated_at", op: "gte", value: since }],
+          order: { col: "updated_at", asc: false },
+          limit: 400
+        }),
+        sel(key, "proposals", { limit: 300 })
+      ]);
+      const sentByClient = /* @__PURE__ */ new Map();
+      for (const pz of proposals) {
+        if (!pz.client_id) continue;
+        if (!sentByClient.has(pz.client_id)) sentByClient.set(pz.client_id, /* @__PURE__ */ new Set());
+        for (const it of pz.items || []) if (it?.property_id) sentByClient.get(pz.client_id).add(it.property_id);
+      }
+      const cleanProps = recentProps.map((p) => ({ p, meta: extractPropMeta(p) })).filter(({ p, meta }) => p.kind !== "buy" && !meta.moshikomi && meta.foreigner !== "ng");
+      const normTxt = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[\s\-_.,、・]/g, "");
+      const parseBudget = (b) => {
+        if (!b) return null;
+        const m = String(b).replace(",", ".").match(/(\d+(?:\.\d+)?)/);
+        if (!m) return null;
+        const v = +m[1];
+        return /man|万|m/i.test(String(b)) || v < 1e3 ? v * 1e4 : v;
+      };
+      const matchesByClient = [];
+      for (const c of clients) {
+        if (c.need === "buy" || c.need === "stay") continue;
+        const sentSet = sentByClient.get(c.id) || /* @__PURE__ */ new Set();
+        const budget = parseBudget(c.budget);
+        const notes = `${c.area || ""} ${c.notes || ""}`;
+        const needPet = /(mèo|cat|chó|dog|pet|猫|犬|ペット)/i.test(notes) && !/không.*(?:mèo|chó|pet)/i.test(notes);
+        const sizeM = notes.match(/(?:≥|>=|từ|trên)\s*(\d{2,3})\s*(?:㎡|m2|m²)/i);
+        const minSize = sizeM ? +sizeM[1] : 0;
+        const areaTerms = String(c.area || "").split(/[,/、;]+/).map((t) => normTxt(t.replace(/ga|station|駅|khu|vực|quanh|near/gi, ""))).filter((t) => t.length >= 2).flatMap((t) => [t, ...STATIONS[t] ? [STATIONS[t]] : [], ...placeAlias(t)]);
+        const hits = [];
+        for (const { p, meta } of cleanProps) {
+          if (sentSet.has(p.id)) continue;
+          if (c.need === "leo" && !isLeoHome(p)) continue;
+          const m = monthlyRent(p);
+          if (budget && (!m || m > budget)) continue;
+          if (minSize && (+p.size_m2 || 0) < minSize) continue;
+          if (needPet && meta.pet !== "ok") continue;
+          if ((+c.people || 0) >= 2 && meta.two_people === "ng") continue;
+          if (areaTerms.length) {
+            const hay = normTxt(`${p.station || ""} ${p.address || ""} ${p.title || ""}`);
+            if (!areaTerms.some((t) => t && hay.includes(normTxt(t)))) continue;
+          }
+          hits.push(slim({
+            id: p.id,
+            title: p.title,
+            station: p.station,
+            layout: p.layout,
+            m2: p.size_m2,
+            monthly_man: +(m / 1e4).toFixed(1),
+            initial_man: meta.ic?.total_man,
+            ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
+            foreigner: meta.foreigner,
+            photos_count: (p.photos || []).length,
+            deep_link: p.source_url || void 0
+          }));
+          if (hits.length >= lim) break;
+        }
+        if (hits.length) {
+          matchesByClient.push(slim({
+            client_id: c.id,
+            client_name: c.name,
+            area: c.area,
+            budget: c.budget,
+            already_sent_count: sentSet.size,
+            new_matches: hits
+          }));
+        }
+      }
+      return slim({
+        since_days: days,
+        recent_pool: cleanProps.length,
+        clients_with_new_matches: matchesByClient.length,
+        matches_by_client: matchesByClient
+      });
+    }
+  },
+  {
+    name: "property_message",
+    title: "So\u1EA1n tin nh\u1EAFn theo c\u0103n",
+    description: "Sinh tin nh\u1EAFn m\u1EABu cho 1 c\u0103n: zalo (g\u1EEDi kh\xE1ch), ja (h\u1ECFi \u7BA1\u7406\u4F1A\u793E ti\u1EBFng Nh\u1EADt), fb (b\xE0i \u0111\u0103ng Facebook).",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      required: ["property_id", "type"],
+      properties: {
+        property_id: { type: "string" },
+        type: { type: "string", enum: ["zalo", "ja", "fb"] },
+        client_name: { type: "string" },
+        lang: { type: "string", enum: ["vi", "ja", "en"] }
+      }
+    },
+    handler: async (key, { property_id, type, client_name, lang = "vi" }) => {
+      const p = await one(key, "properties", property_id);
+      return { property_id: p.id, title: p.title, text: contentFor(p, type, client_name || "b\u1EA1n", lang) };
+    }
+  },
+  {
+    name: "list_fb_leads",
+    title: "Ng\u01B0\u1EDDi t\xECm nh\xE0 tr\xEAn Facebook",
+    description: "Xem danh s\xE1ch ng\u01B0\u1EDDi \u0111ang t\xECm nh\xE0 tr\xEAn Facebook (tab T\xECm kh\xE1ch). status: new (m\u1EB7c \u0111\u1ECBnh), messaged, replied, unfit, converted, all.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        status: { type: "string", enum: ["new", "messaged", "replied", "unfit", "converted", "all"] },
+        kind: { type: "string", enum: LEAD_KINDS.map(([k]) => k) },
+        days: { type: "integer", description: "Ch\u1EC9 l\u1EA5y trong N ng\xE0y g\u1EA7n \u0111\xE2y" },
+        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20" }
+      }
+    },
+    handler: async (key, { status = "new", kind, days, limit = 20 } = {}) => {
+      const filters = [];
+      if (status !== "all") filters.push({ col: "status", op: "eq", value: status });
+      if (kind) filters.push({ col: "kind", op: "eq", value: kind });
+      if (days) filters.push({ col: "found_at", op: "gte", value: new Date(Date.now() - Number(days) * 864e5).toISOString() });
+      const rows = await sel(key, "fb_leads", { filters, order: { col: "found_at", asc: false }, limit: Math.min(100, Math.max(1, Number(limit) || 20)) });
+      return slim({
+        count: rows.length,
+        rows: rows.map((l) => ({
+          id: l.id,
+          name: l.name,
+          kind: LEAD_KIND[l.kind],
+          status: LEAD_STATUS[l.status],
+          via: LEAD_VIA[l.via],
+          group: l.group_name,
+          area: l.area,
+          budget: l.budget,
+          people: l.people,
+          move_in: l.move_in,
+          posted_at: l.posted_at,
+          found_at: l.found_at,
+          profile_url: l.profile_url,
+          post_url: l.comment_url || l.post_url,
+          messenger: messengerUrl(l.profile_url),
+          opener: l.opener,
+          comment: commentFor(l),
+          content: String(l.content || "").length > 300 ? `${String(l.content).slice(0, 300)}\u2026` : l.content
+        }))
+      });
+    }
+  },
+  {
+    name: "update_fb_lead",
+    title: "C\u1EADp nh\u1EADt tr\u1EA1ng th\xE1i ng\u01B0\u1EDDi t\xECm nh\xE0 FB",
+    description: "\u0110\u1ED5i tr\u1EA1ng th\xE1i (new/messaged/replied/unfit/converted), lo\u1EA1i nhu c\u1EA7u, ghi ch\xFA ho\u1EB7c tin m\u1EDF \u0111\u1EA7u cho fb_lead.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["id"],
+      properties: {
+        id: { type: "string" },
+        status: { type: "string", enum: ["new", "messaged", "replied", "unfit", "converted"] },
+        kind: { type: "string", enum: LEAD_KINDS.map(([k]) => k) },
+        notes: { type: "string" },
+        opener: { type: "string" }
+      }
+    },
+    handler: async (key, { id, ...fields }) => {
+      const v = clean(fields);
+      if (v.status) v.status_at = (/* @__PURE__ */ new Date()).toISOString();
+      const r = await upd(key, "fb_leads", id, v);
+      return slim({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id });
+    }
+  },
+  {
+    name: "query_table",
+    title: "\u0110\u1ECDc b\u1EA3ng d\u1EEF li\u1EC7u (n\xE2ng cao)",
+    description: "\u0110\u1ECDc tr\u1EF1c ti\u1EBFp m\u1ED9t b\u1EA3ng khi c\xE1c tool kh\xE1c ch\u01B0a \u0111\u1EE7 (deals, screening_logs, saved_searches, channels, templates...).",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      required: ["table"],
+      properties: {
+        table: { type: "string", enum: ["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules", "deals", "screening_logs"] },
+        select: { type: "string", description: "VD: id,title,rent" },
+        order_by: { type: "string" },
+        ascending: { type: "boolean" },
+        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20, t\u1ED1i \u0111a 200" }
+      }
+    },
+    handler: async (key, { table, select, order_by, ascending, limit = 20 }) => {
+      const lim = Math.min(200, Math.max(1, Number(limit) || 20));
+      const j = await apiCall(key, {
+        op: "select",
+        table,
+        select,
+        order: order_by ? { col: order_by, asc: !!ascending } : void 0,
+        limit: lim
+      });
+      const all = !select || select.trim() === "*";
+      return slim({ count: j.count, rows: all ? (j.rows || []).map((r) => dropLong(table, r)) : j.rows });
+    }
+  }
+];
+var TOOL_MAP = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
+async function runTool(apiKey, name, args = {}) {
+  const tool = TOOL_MAP[name];
+  if (!tool) throw Object.assign(new Error(`Kh\xF4ng c\xF3 c\xF4ng c\u1EE5 "${name}".`), { status: 404 });
+  return tool.handler(apiKey, args || {});
+}
+
+// server.mjs
+var CONFIG_DIR = join3(homedir3(), ".bds-tools");
+var cfg = (() => {
+  try {
+    return JSON.parse(readFileSync3(join3(CONFIG_DIR, "config.json"), "utf8"));
+  } catch {
+    return {};
+  }
+})();
+var API_KEY = process.env.BDS_API_KEY || cfg.api_key || "";
+var API_URL2 = process.env.BDS_API_URL || cfg.api_url || `${SUPABASE_URL}/functions/v1/ai-api`;
+var OUT_DIR = process.env.BDS_OUT_DIR || cfg.out_dir || join3(homedir3(), "Pictures", "BDS-anh-the");
+var REPORT_DIR = process.env.BDS_REPORT_DIR || cfg.report_dir || (() => {
+  let d = dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 5; i++) {
+    if (existsSync3(join3(d, "ket-qua-tim-nha"))) return join3(d, "ket-qua-tim-nha");
+    d = dirname(d);
+  }
+  return join3(homedir3(), "Documents", "ket-qua-tim-nha");
+})();
+async function api(body) {
+  if (!API_KEY) throw new Error(`Ch\u01B0a c\xF3 kho\xE1 AI. T\u1EA1o kho\xE1 trong app.baryuu.com \u2192 K\u1EBFt n\u1ED1i AI, r\u1ED3i ch\u1EA1y: node install.mjs (ho\u1EB7c \u0111\u1EB7t bi\u1EBFn BDS_API_KEY).`);
+  const r = await fetch(API_URL2, { method: "POST", headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+  if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+var sel2 = async (table, { filters = [], order, limit = 500, select = "*" } = {}) => (await api({ op: "select", table, filters, order, limit, select })).rows;
+var one2 = async (table, id) => {
+  const rows = await sel2(table, { filters: [{ col: "id", op: "eq", value: id }], limit: 1 });
+  if (!rows.length) throw new Error(`Kh\xF4ng t\xECm th\u1EA5y ${table} id=${id}`);
+  return rows[0];
+};
+var ins2 = async (table, values) => (await api({ op: "insert", table, values })).rows;
+var upd2 = async (table, id, values) => (await api({ op: "update", table, values, filters: [{ col: "id", op: "eq", value: id }] })).rows[0];
+var del = async (table, id) => (await api({ op: "delete", table, filters: [{ col: "id", op: "eq", value: id }] })).deleted;
+var slim2 = (v) => {
+  if (Array.isArray(v)) return v.map(slim2);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && x !== void 0 && x !== "" && !(Array.isArray(x) && !x.length)).map(([k, x]) => [k, slim2(x)]));
+  return v;
+};
+var ok = (data, note) => ({ content: [{ type: "text", text: (note ? note + "\n" : "") + (typeof data === "string" ? data : JSON.stringify(slim2(data))) }] });
+var clean2 = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== void 0));
+var LONG_FIELDS2 = { properties: ["source_text", "card_text", "thumbs"] };
+var dropLong2 = (table, row) => {
+  if (!row || typeof row !== "object") return row;
+  const { user_id, ...r } = row;
+  for (const k of LONG_FIELDS2[table] || []) delete r[k];
+  if (table === "properties" && Array.isArray(r.photos)) {
+    r.photos_count = r.photos.length;
+    delete r.photos;
+  }
+  if (table === "fb_leads" && typeof r.content === "string" && r.content.length > 300) r.content = r.content.slice(0, 300) + "\u2026";
+  return r;
+};
 var pickFields = (o, fields) => fields?.length ? Object.fromEntries(fields.filter((k) => k in o).map((k) => [k, o[k]])) : o;
-var STAGES = { new: "M\u1EDBi", proposed: "\u0110\xE3 g\u1EEDi nh\xE0", viewing: "\u0110i xem (\u5185\u898B)", applied: "N\u1ED9p h\u1ED3 s\u01A1 (\u7533\u8FBC)", screening: "Th\u1EA9m \u0111\u1ECBnh (\u5BE9\u67FB)", contract: "K\xFD h\u1EE3p \u0111\u1ED3ng", moved_in: "\u0110\xE3 nh\u1EADn nh\xE0", lost: "D\u1EEBng" };
-var ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
-var propSummary = (p) => ({
+var STAGES2 = { new: "M\u1EDBi", proposed: "\u0110\xE3 g\u1EEDi nh\xE0", viewing: "\u0110i xem (\u5185\u898B)", applied: "N\u1ED9p h\u1ED3 s\u01A1 (\u7533\u8FBC)", screening: "Th\u1EA9m \u0111\u1ECBnh (\u5BE9\u67FB)", contract: "K\xFD h\u1EE3p \u0111\u1ED3ng", moved_in: "\u0110\xE3 nh\u1EADn nh\xE0", lost: "D\u1EEBng" };
+var ACTIVE2 = ["new", "proposed", "viewing", "applied", "screening", "contract"];
+var propSummary2 = (p) => ({
   id: p.id,
   title: p.title,
   kind: p.kind,
@@ -18178,26 +20781,26 @@ server.registerTool("overview", {
     const out = [];
     let last = "00000000-0000-0000-0000-000000000000";
     for (let i = 0; i < 20; i++) {
-      const page = await sel("properties", { select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "confirmed_at", op: "gte", value: "2000-01-01" }, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1e3 });
+      const page = await sel2("properties", { select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "confirmed_at", op: "gte", value: "2000-01-01" }, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1e3 });
       out.push(...page);
       if (page.length < 1e3) break;
       last = page[page.length - 1].id;
     }
     return out;
   };
-  const [clients, props, channels, logs, availCount] = await Promise.all([sel("clients"), fetchConfirmedAll(), sel("channels"), sel("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] }), countAvail]);
-  const active = clients.filter((c) => ACTIVE.includes(c.stage));
+  const [clients, props, channels, logs, availCount] = await Promise.all([sel2("clients"), fetchConfirmedAll(), sel2("channels"), sel2("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] }), countAvail]);
+  const active = clients.filter((c) => ACTIVE2.includes(c.stage));
   const postedIds = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
-  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src ? SRC_NAME[c.src] || c.src : void 0 });
+  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES2[c.stage], need: c.need, area: c.area, budget: c.budget, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src ? SRC_NAME[c.src] || c.src : void 0 });
   return ok({
     date: t,
-    pipeline: Object.fromEntries(Object.keys(STAGES).map((k) => [STAGES[k], clients.filter((c) => c.stage === k).length])),
+    pipeline: Object.fromEntries(Object.keys(STAGES2).map((k) => [STAGES2[k], clients.filter((c) => c.stage === k).length])),
     contact_today: active.filter((c) => c.next_action_at && c.next_action_at <= t).map(brief),
     new_clients: clients.filter((c) => c.stage === "new").map(brief),
     visa_expiring_60d: clients.filter((c) => c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && c.stage !== "lost").map((c) => ({ ...brief(c), visa_expiry: c.visa_expiry })),
     renewal_90d: clients.filter((c) => c.contract_end && daysUntil(c.contract_end) >= -7 && daysUntil(c.contract_end) <= 90).map((c) => ({ ...brief(c), contract_end: c.contract_end })),
     // 16/12: chỉ nhắc căn đang chạy (đã xác nhận tay / có ảnh / lên web); căn quét hàng loạt về kho không nhắc
-    stale_properties: props.filter((p) => isStale(p) && isRunning(p)).slice(0, 30).map(propSummary),
+    stale_properties: props.filter((p) => isStale(p) && isRunning(p)).slice(0, 30).map(propSummary2),
     available_properties: availCount,
     confirmed_running_properties: props.filter((p) => !isExpired(p)).length,
     groups_posted_today: postedIds.size,
@@ -18281,11 +20884,11 @@ server.registerTool("list_properties", {
   const baseFilters = status === "available" ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
   let rows = [];
   if (sort === "new" && !query && !postable && !kanto_only && !ad_only && status !== "stale") {
-    rows = await sel("properties", { select: PROP_COLS, filters: baseFilters, order: { col: "updated_at", asc: false }, limit: Math.min(1e3, Math.max(limit, 50)) });
+    rows = await sel2("properties", { select: PROP_COLS, filters: baseFilters, order: { col: "updated_at", asc: false }, limit: Math.min(1e3, Math.max(limit, 50)) });
   } else {
     let last = "00000000-0000-0000-0000-000000000000";
     for (let i = 0; i < 60; i++) {
-      const page = await sel("properties", { select: PROP_COLS, filters: [...baseFilters, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1e3 });
+      const page = await sel2("properties", { select: PROP_COLS, filters: [...baseFilters, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1e3 });
       rows.push(...page);
       if (page.length < 1e3) break;
       last = page[page.length - 1].id;
@@ -18314,127 +20917,124 @@ server.registerTool("list_properties", {
   if (sort === "best") rows = [...rows].sort(dealCmp);
   const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...sort === "best" ? ["ad_months", "deal", "deal_score"] : []];
   const more = rows.length > limit ? ` (hi\u1EC7n ${limit}, th\xEAm limit/query \u0111\u1EC3 xem ti\u1EBFp)` : "";
-  return ok(rows.slice(0, limit).map(propSummary).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} c\u0103n${more}${hidden}`);
+  return ok(rows.slice(0, limit).map(propSummary2).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} c\u0103n${more}${hidden}`);
 });
-var isLeoHome = (p) => p.kind === "leo" || p.kind === "rent" && !!p.furnished;
 server.registerTool("find_homes", {
-  title: "T\xECm c\u0103n cho kh\xE1ch (t\u1EE9c th\xEC)",
-  description: "D\xD9NG \u0110\u1EA6U TI\xCAN khi Long nh\u1EDD t\xECm nh\xE0 cho kh\xE1ch: l\u1ECDc c\u1EA3 kho c\u0103n c\u1EE7a app trong ~1\u20133 gi\xE2y. place = ga / \u0111\u1ECBa ch\u1EC9 / t\xEAn tr\u01B0\u1EDDng / m\xE3 b\u01B0u \u0111i\u1EC7n / ho\u1EB7c d\xE1n c\u1EA3 tin nh\u1EAFn kh\xE1ch (t\u1EF1 \u0111\u1ECDc ng\xE2n s\xE1ch, s\u1ED1 ng\u01B0\u1EDDi). Tr\u1EA3 top c\u0103n k\xE8m kho\u1EA3ng c\xE1ch + th\u1EDDi gian \u01AF\u1EDAC T\xCDNH, gi\xE1 g\u1ED3m ph\xED, \u0111\u1EA7u v\xE0o, AD, link ngu\u1ED3n, link Google Maps \u0111\u01B0\u1EDDng \u0111i. M\u1EB7c \u0111\u1ECBnh: c\xF2n tr\u1ED1ng, AD \u2265 50%, \u2264 25 man, nh\xE0 th\u01B0\u1EDDng \u1EDF Kanto + Leo to\xE0n qu\u1ED1c, x\u1EBFp g\u1EA7n + AD cao + \u0111\u1EA7u v\xE0o th\u1EA5p. Ch\u1EC9 m\u1EDF ATBB/ITANDI b\u1EB1ng tr\xECnh duy\u1EC7t khi k\u1EBFt qu\u1EA3 \xEDt h\u01A1n c\u1EA7n. need_check=true: c\u0103n ch\u01B0a g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn trong 7 ng\xE0y \u2192 g\u1ECDi tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch.",
+  title: "T\xECm c\u0103n nh\xE0 trong kho BDS Tools (\u0111\u1ED3ng b\u1ED9 l\xF5i Remote MCP)",
+  description: "D\xD9NG \u0110\u1EA6U TI\xCAN khi t\xECm nh\xE0: h\u1ED7 tr\u1EE3 quanh 1 ga, 2 \u0111i\u1EC3m \u0111i l\xE0m (place+place2), th\u1EDDi gian t\xE0u th\u1EADt c\u1EEDa-t\u1EDBi-c\u1EEDa (commute_to+max_minutes+direct_only+max_transfers), d\u1ECDc tuy\u1EBFn (line+station_from+station_to), nhi\u1EC1u ga (stations[]), l\u1ECDc c\u1EE9ng (layout t\xE1ch r\xF5 1ldk/1dk_only/2ldk\u2026, foreigner_strict, two_people, children, pet/pet_type, parking, washlet, bath_toilet_separate, built_year_min, floor_min, one_floor, move_in, max_initial_man, has_photos, include_stale), gom tr\xF9ng ITANDI>ATBB v\xE0 ch\u1EA9n \u0111o\xE1n chi ti\u1EBFt khi \xEDt c\u0103n.",
   inputSchema: {
-    place: external_exports.string().optional().describe("Ga / \u0111\u1ECBa ch\u1EC9 / t\xEAn tr\u01B0\u1EDDng / m\xE3 b\u01B0u \u0111i\u1EC7n, ho\u1EB7c c\u1EA3 tin nh\u1EAFn kh\xE1ch"),
-    budget_man: external_exports.number().optional().describe("Ng\xE2n s\xE1ch t\u1ED1i \u0111a / th\xE1ng (g\u1ED3m ph\xED), \u0111\u01A1n v\u1ECB man. B\u1ECF tr\u1ED1ng = l\u1EA5y t\u1EEB tin nh\u1EAFn ho\u1EB7c 25"),
-    layout: external_exports.enum(["1k", "1dk", "2"]).optional().describe("1k = 1R/1K \xB7 1dk = 1DK/1LDK \xB7 2 = 2K tr\u1EDF l\xEAn"),
+    place: external_exports.string().optional().describe("Ga / \u0111\u1ECBa ch\u1EC9 / tr\u01B0\u1EDDng h\u1ECDc \u0111i\u1EC3m 1"),
+    place2: external_exports.string().optional().describe("\u0110i\u1EC3m \u0111i l\xE0m/h\u1ECDc th\u1EE9 2 (v\u1EE3/ch\u1ED3ng)"),
+    commute_to: external_exports.string().optional().describe("Ga/\u0111\u1ECBa \u0111i\u1EC3m \u0111\xEDch t\xEDnh c\u1EEDa-t\u1EDBi-c\u1EEDa b\u1EB1ng m\u1EA1ng l\u01B0\u1EDBi t\xE0u th\u1EADt"),
+    max_minutes: external_exports.number().int().optional().describe("T\u1ED5ng th\u1EDDi gian c\u1EEDa-t\u1EDBi-c\u1EEDa t\u1ED1i \u0111a (ph\xFAt)"),
+    direct_only: external_exports.boolean().optional().describe("true = ch\u1EC9 \u0111i th\u1EB3ng 0 l\u1EA7n chuy\u1EC3n t\xE0u"),
+    max_transfers: external_exports.number().int().optional().describe("S\u1ED1 l\u1EA7n chuy\u1EC3n t\xE0u t\u1ED1i \u0111a (0, 1, 2)"),
+    line: external_exports.string().optional().describe("T\xEAn tuy\u1EBFn t\xE0u (VD Chuo, Yamanote, Saikyo, JR\u4E2D\u592E\u7DDA)"),
+    station_from: external_exports.string().optional().describe("Ga b\u1EAFt \u0111\u1EA7u tr\xEAn tuy\u1EBFn"),
+    station_to: external_exports.string().optional().describe("Ga k\u1EBFt th\xFAc tr\xEAn tuy\u1EBFn"),
+    stations: external_exports.array(external_exports.string()).optional().describe("Danh s\xE1ch nhi\u1EC1u ga c\xF9ng l\xFAc"),
+    station_radius_km: external_exports.number().optional().describe("B\xE1n k\xEDnh quanh m\u1ED7i ga khi t\xECm tuy\u1EBFn/stations[]"),
+    budget_man: external_exports.number().optional().describe("Ng\xE2n s\xE1ch t\u1ED1i \u0111a / th\xE1ng g\u1ED3m ph\xED (man). M\u1EB7c \u0111\u1ECBnh 25"),
+    layout: external_exports.enum(["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"]).optional().describe("1ldk = ch\u1EC9 1LDK; 1dk_only = ch\u1EC9 1DK; 1dk = 1DK/1LDK; 2k/2dk/2ldk/3dk/3ldk; 2 = \u22652 ph\xF2ng"),
     people: external_exports.number().int().optional(),
-    km: external_exports.number().optional().describe("B\xE1n k\xEDnh quanh place, m\u1EB7c \u0111\u1ECBnh 3 km (t\u1EF1 n\u1EDBi t\u1EDBi 6 km n\u1EBFu < 5 c\u0103n)"),
-    max_min: external_exports.number().int().optional().describe("Th\u1EDDi gian \u0111i (\u01AF\u1EDAC T\xCDNH: \u0111i b\u1ED9 t\u1EDBi ga c\u1EE7a c\u0103n + t\xE0u) t\u1EDBi place t\u1ED1i \u0111a, ph\xFAt \u2014 VD 20: l\u1EA5y c\u1EA3 c\u0103n xa h\u01A1n nh\u01B0ng \u0111i t\xE0u ~20 ph\xFAt; b\u1ECF qua km"),
+    km: external_exports.number().optional().describe("B\xE1n k\xEDnh quanh place (km); truy\u1EC1n r\xF5 s\u1EBD kho\xE1 b\xE1n k\xEDnh"),
+    auto_expand_km: external_exports.boolean().optional(),
+    max_min: external_exports.number().int().optional().describe("Th\u1EDDi gian \u0111i t\u1ED1i \u0111a \u0111i\u1EC3m 1 (ph\xFAt)"),
+    max_min_2: external_exports.number().int().optional().describe("Th\u1EDDi gian \u0111i t\u1ED1i \u0111a \u0111i\u1EC3m 2 (ph\xFAt)"),
+    max_total_min: external_exports.number().int().optional().describe("T\u1ED5ng ph\xFAt \u0111i l\xE0m 2 ng\u01B0\u1EDDi t\u1ED1i \u0111a"),
     ad_min: external_exports.number().optional().describe("AD t\u1ED1i thi\u1EC3u (th\xE1ng), m\u1EB7c \u0111\u1ECBnh 0.5"),
     zero_initial: external_exports.boolean().optional().describe("true = ch\u1EC9 0 c\u1ECDc 0 l\u1EC5"),
-    kind: external_exports.enum(["any", "rent", "leo"]).optional().describe("Nh\xE0 th\u01B0\u1EDDng / Leo (c\xF3 \u0111\u1ED3) / c\u1EA3 hai (m\u1EB7c \u0111\u1ECBnh)"),
-    size_min: external_exports.number().optional().describe("Di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u (\u33A1)"),
-    campaign: external_exports.enum(["double", "free1", "free2", "rei0"]).optional().describe("\u01AFu \u0111\xE3i (ch\u1EE7 y\u1EBFu nh\xE0 Leo): double = \u30C0\u30D6\u30EB\u5272 (\u793C\u91D10 + th\xE1ng \u0111\u1EA7u), free1 / free2 = mi\u1EC5n \u2265 1 / \u2265 2 th\xE1ng ti\u1EC1n nh\xE0, rei0 = \u793C\u91D1 0"),
+    kind: external_exports.enum(["any", "rent", "leo"]).optional(),
+    size_min: external_exports.number().optional(),
+    campaign: external_exports.enum(["double", "free1", "free2", "rei0"]).optional(),
+    foreigner_strict: external_exports.boolean().optional(),
+    two_people: external_exports.boolean().optional(),
+    strict_two_people: external_exports.boolean().optional(),
+    children: external_exports.boolean().optional(),
     pet: external_exports.boolean().optional(),
-    walk_max: external_exports.number().int().optional().describe("\u0110i b\u1ED9 t\u1EDBi ga t\u1ED1i \u0111a (ph\xFAt)"),
-    limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 10"),
-    one_floor: external_exports.boolean().optional().describe("true = b\u1ECF c\u0103n 2 t\u1EA7ng (\u30E1\u30BE\u30CD\u30C3\u30C8) / c\xF3 g\xE1c (\u30ED\u30D5\u30C8)")
+    pet_type: external_exports.enum(["any", "cat", "dog"]).optional(),
+    move_in: external_exports.string().optional(),
+    parking: external_exports.boolean().optional(),
+    washlet: external_exports.boolean().optional(),
+    bath_toilet_separate: external_exports.boolean().optional(),
+    built_year_min: external_exports.number().int().optional(),
+    floor_min: external_exports.number().int().optional(),
+    one_floor: external_exports.boolean().optional(),
+    walk_max: external_exports.number().int().optional(),
+    max_initial_man: external_exports.number().optional(),
+    max_guarantor_pct: external_exports.number().optional(),
+    has_photos: external_exports.boolean().optional(),
+    include_stale: external_exports.boolean().optional(),
+    include_moshikomi: external_exports.boolean().optional(),
+    max_per_building: external_exports.number().int().optional(),
+    client_id: external_exports.string().optional(),
+    exclude_sent: external_exports.boolean().optional(),
+    sort_by: external_exports.enum(["best", "initial_low", "commute", "ad_high", "rent_low"]).optional(),
+    limit: external_exports.number().int().optional()
   },
   annotations: { readOnlyHint: true }
-}, async ({ one_floor, place, budget_man, layout, people, size_min, campaign, max_min, km = 3, ad_min = 0.5, zero_initial, kind = "any", pet, walk_max, limit = 10 }) => {
-  const t0 = Date.now();
-  let origin = null;
-  if (place) {
-    try {
-      origin = await geocodeText(place);
-    } catch (e2) {
-      return ok(`Kh\xF4ng t\xECm ra \u0111\u1ECBa \u0111i\u1EC3m "${place}". Th\u1EED t\xEAn ga ti\u1EBFng Nh\u1EADt (VD \u6C60\u888B\u99C5), \u0111\u1ECBa ch\u1EC9 (VD \u5DDD\u53E3\u5E02\u6804\u753A) ho\u1EB7c t\xEAn tr\u01B0\u1EDDng.`);
-    }
+}, async (args) => ok(await runTool(API_KEY, "find_homes", args)));
+server.registerTool("verify_property", {
+  title: "X\xE1c minh t\xECnh tr\u1EA1ng & \u0111i\u1EC1u ki\u1EC7n 1\u201310 c\u0103n",
+  description: "Ki\u1EC3m tra c\u0103n c\xF2n tr\u1ED1ng / nghi \u7533\u8FBC (\u0111\u1ED3ng b\u1ED9 deals, check_note, notes, source_text), ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, 2 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, ad_allowed, m\xE3 c\u0103n & k\u1ECBch b\u1EA3n g\u1ECDi \u7BA1\u7406\u4F1A\u793E. B\u1EADt live_check=true \u0111\u1EC3 ki\u1EC3m tra tr\u1EF1c ti\u1EBFp trang c\xF4ng khai.",
+  inputSchema: {
+    property_id: external_exports.string().optional(),
+    property_ids: external_exports.array(external_exports.string()).optional(),
+    live_check: external_exports.boolean().optional()
   }
-  const budget = Math.min(25, budget_man || origin?.budgetMan || 25) * 1e4;
-  const ppl = people || origin?.people || null;
-  const lay = layout || (ppl >= 3 ? "2" : null);
-  const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
-  const want = Math.max(limit * 3, 30);
-  const HOME_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,multi_floor,pet_ok,ad_allowed,ad_months,confirmed_at,source_url,source_text,lat,lon";
-  const args = { lat: origin?.lat, lon: origin?.lon, budget, ad_min, layout: lay, size_min, kind, zero: !!zero_initial, walk_max, campaign, limit: want };
-  if (max_min && origin) km = Math.min(25, Math.max(2, (max_min - 8) * 0.6 / 1.25));
-  let radius = km, hits = [];
-  for (; ; ) {
-    hits = (await api({ op: "find_homes", args: { ...args, km: radius }, select: HOME_COLS })).rows || [];
-    if (!origin || max_min || hits.length >= 5 || radius >= 6) break;
-    radius = Math.min(6, radius + 1.5);
+}, async (args) => ok(await runTool(API_KEY, "verify_property", args)));
+server.registerTool("fetch_photos", {
+  title: "L\u1EA5y \u1EA3nh t\u1EA1m 24h cho top 1\u201310 c\u0103n \u0111\xE3 ch\u1ED1t",
+  description: "T\u1EF1 l\u1EA5y \u1EA3nh trang c\xF4ng khai ngay ho\u1EB7c x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh B2B (ITANDI/ATBB) qua ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c/Chrome; \u1EA3nh t\u1EA1m t\u1EF1 xo\xE1 v\u0129nh vi\u1EC5n sau 24h.",
+  inputSchema: {
+    property_id: external_exports.string().optional(),
+    property_ids: external_exports.array(external_exports.string()).optional()
   }
-  let leoNote = "";
-  if (origin && hits.length < 5 && kind !== "rent") {
-    try {
-      const job = (await api({ op: "insert", table: "ext_jobs", values: { kind: "leo-near", args: { lat: origin.lat, lon: origin.lon, km: Math.min(radius, 5), label: origin.label } } })).rows?.[0];
-      let st = null;
-      for (let i = 0; job && i < 24; i++) {
-        await new Promise((r) => setTimeout(r, 5e3));
-        st = (await api({ op: "select", table: "ext_jobs", select: "status,result", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 })).rows?.[0];
-        if (st && (st.status === "done" || st.status === "error")) break;
-      }
-      if (st?.status === "done") {
-        leoNote = ` \u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y th\xEAm nh\xE0 Leo quanh \u0111\xE2y: +${st.result?.added || 0} c\u0103n m\u1EDBi.`;
-        if (st.result?.added) hits = (await api({ op: "find_homes", args: { ...args, km: radius }, select: HOME_COLS })).rows || [];
-      } else if (st?.status === "error") leoNote = ` Nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y Leo b\u1ECB l\u1ED7i: ${st.result?.error || "?"} (c\xF3 th\u1EC3 trang Leo h\u1EBFt phi\xEAn).`;
-      else leoNote = " \u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y nh\xE0 Leo nh\u01B0ng ch\u01B0a xong sau 2 ph\xFAt (m\xE1y Long t\u1EAFt / ti\u1EC7n \xEDch ch\u01B0a ch\u1EA1y) \u2014 t\xECm l\u1EA1i sau \xEDt ph\xFAt.";
-    } catch (e2) {
-      leoNote = ` Kh\xF4ng x\u1EBFp \u0111\u01B0\u1EE3c vi\u1EC7c l\u1EA5y Leo: ${e2.message || e2}.`;
-    }
+}, async (args) => ok(await runTool(API_KEY, "fetch_photos", args)));
+server.registerTool("refresh_shortlist", {
+  title: "X\xE1c nh\u1EADn l\u1EA1i \u52DF\u96C6\u4E2D/\u7533\u8FBC + l\u1EA5y \u1EA3nh t\u1EA1m 24h cho top 1\u201310 c\u0103n",
+  description: "1 l\u1EC7nh l\xE0m c\u1EA3 2 vi\u1EC7c cho top 1\u201310 c\u0103n \u0111\xE3 ch\u1ED1t: ki\u1EC3m tra c\xF2n \u52DF\u96C6\u4E2D hay \u0111\xE3 \u7533\u8FBC/g\u1EE1 tin + t\u1EA3i \u1EA3nh ph\xF2ng t\u1EA1m t\u1EF1 xo\xE1 sau 24 gi\u1EDD.",
+  inputSchema: {
+    property_id: external_exports.string().optional(),
+    property_ids: external_exports.array(external_exports.string()).optional()
   }
-  let rows = hits;
-  if (pet) rows = rows.filter((p) => p.pet_ok);
-  if (one_floor) rows = rows.filter((p) => !p.multi_floor);
-  if (max_min && origin) rows = rows.filter((p) => p._d != null && travelMin(p._d, p).min <= max_min);
-  const totalTxt = hits.length >= want ? `${want}+` : String(rows.length);
-  const seenKey = /* @__PURE__ */ new Set();
-  rows = rows.filter((p) => {
-    const k = String(p.title || "").normalize("NFKC").replace(/\s+/g, "") + "|" + monthly(p);
-    if (seenKey.has(k)) return false;
-    seenKey.add(k);
-    return true;
-  });
-  const out = rows.slice(0, limit).map((p) => {
-    const t = p._d != null ? travelMin(p._d, p) : null;
-    return {
-      id: p.id,
-      title: p.title,
-      kind: isLeoHome(p) ? "Leo/c\xF3 \u0111\u1ED3" : "nh\xE0 th\u01B0\u1EDDng",
-      layout: p.layout,
-      m2: p.size_m2,
-      area: (([, a, b]) => a + (b || ""))(String(p.address || "").trim().match(/^(東京都|北海道|京都府|大阪府|.{2,3}県)\s*([^0-9０-９−\-－]+?(?:市[^0-9０-９−\-－]+?区|市|区|郡[^0-9０-９−\-－]+?[町村]|町|村))?/) || [, ""]) || void 0,
-      multi_floor: p.multi_floor || void 0,
-      foreigner: p.foreigner_note || (p.foreigner_ok ? "\u53EF" : "kh\xF4ng ghi \u2014 h\u1ECFi \u7BA1\u7406\u4F1A\u793E"),
-      station: p.station ? `${p.station}${p.walk_min ? ` \u5F92\u6B69${p.walk_min}\u5206` : ""}` : void 0,
-      monthly_man: +(monthly(p) / 1e4).toFixed(1),
-      initial_man: +(initialCost(p).total / 1e4).toFixed(1),
-      zero_initial: !!p.zero_initial || void 0,
-      ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
-      campaign: leoCampaign(p).text || void 0,
-      can_post: !!p.ad_allowed,
-      need_check: isStale(p) || void 0,
-      ...t ? { km: +p._d.toFixed(2), travel: `${t.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${t.min} ph\xFAt (\u01B0\u1EDBc t\xEDnh)`, route: `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${p.lat},${p.lon}&travelmode=transit` } : {},
-      source: p.source_url || void 0
-    };
-  });
-  const head = `${totalTxt} c\u0103n h\u1EE3p${origin ? ` trong ${radius} km quanh ${origin.label}` : ""} (t\xECm trong database, ${((Date.now() - t0) / 1e3).toFixed(1)} gi\xE2y) \xB7 l\u1ECDc: \u2264 ${budget / 1e4} man, AD \u2265 ${Math.round(ad_min * 100)}%${lay ? `, s\u01A1 \u0111\u1ED3 ${lay}` : ""}${size_min ? `, \u2265 ${size_min}\u33A1` : ""}${zero_initial ? ", 0\u5186" : ""}${kind !== "any" ? `, ${kind}` : ""}. need_check = g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch.${rows.length < 3 ? " \xCDt c\u0103n \u2192 c\xF3 th\u1EC3 m\u1EDF ITANDI/ATBB t\xECm th\xEAm (ho\u1EB7c n\u1EDBi b\xE1n k\xEDnh / gi\xE1)." : ""}${leoNote}`;
-  return ok(out, head);
-});
-server.registerTool(
-  "get_property",
-  { title: "Chi ti\u1EBFt c\u0103n", description: "To\xE0n b\u1ED9 th\xF4ng tin m\u1ED9t c\u0103n, g\u1ED3m link \u1EA3nh. source_text (text g\u1ED1c d\xE0i) ch\u1EC9 tr\u1EA3 khi include_source_text=true.", inputSchema: { id: external_exports.string(), include_source_text: external_exports.boolean().optional() }, annotations: { readOnlyHint: true } },
-  async ({ id, include_source_text }) => {
-    const { source_text, thumbs, user_id, ...p } = await one("properties", id);
-    return ok({ ...p, ...include_source_text ? { source_text } : { source_text_chars: (source_text || "").length || void 0 }, photo_urls: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : null, stale: isStale(p) });
+}, async (args) => ok(await runTool(API_KEY, "refresh_shortlist", args)));
+server.registerTool("proposal_package", {
+  title: "T\u1EA1o g\xF3i \u0111\u1EC1 xu\u1EA5t tr\u1ECDn b\u1ED9 g\u1EEDi kh\xE1ch",
+  description: "T\u1EA1o trang /p/<slug>, ch\u1ED1ng g\u1EEDi tr\xF9ng c\u0103n c\u0169, gom \u1EA3nh + b\u1EA3ng \u0111\u1EA7u v\xE0o t\xE1ch kho\u1EA3n + tin nh\u1EAFn theo ng\xF4n ng\u1EEF kh\xE1ch (kh\xF4ng l\u1ED9 AD).",
+  inputSchema: {
+    client_id: external_exports.string(),
+    property_ids: external_exports.array(external_exports.string()).min(1),
+    lang: external_exports.enum(["vi", "en", "ja"]).optional(),
+    origin_label: external_exports.string().optional(),
+    mark_sent: external_exports.boolean().optional(),
+    allow_duplicate: external_exports.boolean().optional()
   }
-);
+}, async (args) => ok(await runTool(API_KEY, "proposal_package", args)));
+server.registerTool("check_new_matches", {
+  title: "Qu\xE9t c\u0103n m\u1EDBi kh\u1EDBp kibo kh\xE1ch \u0111ang theo d\xF5i",
+  description: "T\u1EF1 \u0111\u1ED1i chi\u1EBFu c\u0103n m\u1EDBi trong N ng\xE0y qua v\u1EDBi t\u1EEBng kh\xE1ch \u0111ang ho\u1EA1t \u0111\u1ED9ng, b\u1ECF qua c\u0103n \u0111\xE3 t\u1EEBng g\u1EEDi.",
+  inputSchema: {
+    days: external_exports.number().int().optional(),
+    client_id: external_exports.string().optional(),
+    limit_per_client: external_exports.number().int().optional()
+  },
+  annotations: { readOnlyHint: true }
+}, async (args) => ok(await runTool(API_KEY, "check_new_matches", args)));
+server.registerTool("get_property", {
+  title: "Chi ti\u1EBFt c\u0103n (\u0111\u1ED3ng b\u1ED9 l\xF5i Remote MCP)",
+  description: "To\xE0n b\u1ED9 th\xF4ng tin m\u1ED9t c\u0103n, g\u1ED3m link \u1EA3nh, m\xE3 c\u0103n, \u0111\u1EA7u v\xE0o t\xE1ch kho\u1EA3n, l\xE0m s\u1EA1ch t\xEAn ga/ti\xEAu \u0111\u1EC1. source_text ch\u1EC9 tr\u1EA3 khi include_source_text=true.",
+  inputSchema: { id: external_exports.string(), include_source_text: external_exports.boolean().optional() },
+  annotations: { readOnlyHint: true }
+}, async (args) => ok(await runTool(API_KEY, "get_property", args)));
 server.registerTool("save_property", {
   title: "Th\xEAm / s\u1EEDa c\u0103n",
   description: "Kh\xF4ng c\xF3 id \u2192 th\xEAm c\u0103n m\u1EDBi (c\u1EA7n title; ch\u1EC9 g\u1EEDi confirmed_at = h\xF4m nay khi \u0111\xE3 ch\u1EAFc c\u0103n c\xF2n tr\u1ED1ng \u2014 \u0111\u1EC3 tr\u1ED1ng th\xEC c\u0103n kh\xF4ng t\u1EF1 l\xEAn web). C\xF3 id \u2192 ch\u1EC9 c\u1EADp nh\u1EADt c\xE1c tr\u01B0\u1EDDng \u0111\u01B0\u1EE3c g\u1EEDi.",
   inputSchema: { id: external_exports.string().optional(), ...PROP_FIELDS }
 }, async ({ id, card_text_en, ...f }) => {
-  const v = clean(f);
+  const v = clean2(f);
   if (id) {
-    const old = await one("properties", id);
+    const old = await one2("properties", id);
     if (v.web_published === true && !(v.ad_allowed ?? old.ad_allowed)) throw new Error("Kh\xF4ng th\u1EC3 \u0111\u0103ng l\xEAn baryuu.com khi ch\u01B0a c\xF3 \u5E83\u544A\u8EE2\u8F09\u53EF (ad_allowed = true).");
     if (v.ad_allowed === false) {
       v.web_published = false;
@@ -18445,20 +21045,20 @@ server.registerTool("save_property", {
       const keep = Object.fromEntries(Object.entries(oldCt).filter(([k]) => k.startsWith("_")));
       v.card_text = { ...v.card_text ? { ...keep, ...v.card_text } : oldCt, ...card_text_en ? { _en: card_text_en } : {} };
     }
-    return ok(propSummary(await upd("properties", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt c\u0103n.");
+    return ok(propSummary2(await upd2("properties", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt c\u0103n.");
   }
   if (card_text_en) v.card_text = { ...v.card_text || {}, _en: card_text_en };
   if (v.web_published === true && !v.ad_allowed) throw new Error("Kh\xF4ng th\u1EC3 \u0111\u0103ng l\xEAn baryuu.com khi ch\u01B0a c\xF3 \u5E83\u544A\u8EE2\u8F09\u53EF (ad_allowed = true).");
   if (!v.title) throw new Error("C\u1EA7n title khi th\xEAm c\u0103n m\u1EDBi.");
   const row = { kind: "rent", available: true, confirmed_at: null, foreigner_ok: null, kanri: 0, photos: [], ...v };
-  return ok(propSummary((await ins("properties", row))[0]), "\u0110\xE3 th\xEAm c\u0103n.");
+  return ok(propSummary2((await ins2("properties", row))[0]), "\u0110\xE3 th\xEAm c\u0103n.");
 });
 server.registerTool("publish_web", {
   title: "\u0110\u01B0a c\u0103n l\xEAn / \u1EA9n kh\u1ECFi baryuu.com",
   description: "publish=true: \u0111\u01B0a c\u0103n l\xEAn m\u1EE5c Nh\xE0 m\u1EABu (ch\u1EC9 c\u0103n c\xF2n tr\u1ED1ng, kh\xF4ng tr\xF9ng link ngu\u1ED3n v\u1EDBi c\u0103n \u0111\xE3 c\xF3 tr\xEAn web). publish=false: \u1EA9n kh\u1ECFi web (kh\xF4ng t\u1EF1 \u0111\u0103ng l\u1EA1i). D\xF9ng ids ho\u1EB7c all_available=true. CH\u1EC8 l\xE0m khi Long y\xEAu c\u1EA7u. Web ch\u1EC9 hi\u1EC7n c\u0103n c\xF3 \u1EA3nh v\xE0 x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng trong 7 ng\xE0y.",
   inputSchema: { ids: external_exports.array(external_exports.string()).optional(), all_available: external_exports.boolean().optional(), publish: external_exports.boolean() }
 }, async ({ ids, all_available, publish }) => {
-  const rows = await sel("properties", { select: "id,title,available,web_published,source_url,ad_allowed", limit: 1e3 });
+  const rows = await sel2("properties", { select: "id,title,available,web_published,source_url,ad_allowed", limit: 1e3 });
   const pick = all_available ? rows.filter((p) => p.available) : rows.filter((p) => (ids || []).includes(p.id));
   let targets, skippedNoAd = [];
   if (publish) {
@@ -18470,7 +21070,7 @@ server.registerTool("publish_web", {
       return true;
     });
   } else targets = pick.filter((p) => p.web_published);
-  for (const p of targets) await upd("properties", p.id, publish ? { web_published: true, web_optout: false } : { web_published: false, web_optout: true, web_auto: false });
+  for (const p of targets) await upd2("properties", p.id, publish ? { web_published: true, web_optout: false } : { web_published: false, web_optout: true, web_auto: false });
   return ok(
     { changed: targets.length, titles: targets.map((p) => p.title), skipped_not_ad_allowed: skippedNoAd },
     `${publish ? "\u0110\xE3 \u0111\u01B0a l\xEAn web" : "\u0110\xE3 \u1EA9n kh\u1ECFi web"} ${targets.length} c\u0103n.${skippedNoAd.length ? ` \u26D4 B\u1ECF qua ${skippedNoAd.length} c\u0103n ch\u01B0a c\xF3 \u5E83\u544A\u8EE2\u8F09\u53EF.` : ""}`
@@ -18480,14 +21080,14 @@ server.registerTool("set_property_status", {
   title: "X\xE1c nh\u1EADn c\xF2n tr\u1ED1ng / \u0110\xE3 cho thu\xEA",
   description: "still_available: x\xE1c nh\u1EADn h\xF4m nay c\u0103n v\u1EABn c\xF2n tr\u1ED1ng. rented: chuy\u1EC3n sang \u0110\xE3 c\xF3 ng\u01B0\u1EDDi thu\xEA (trang \u0111\u1EC1 xu\u1EA5t v\xE0 baryuu.com hi\u1EC7n nh\xE3n \u0111\xE3 thu\xEA, web t\u1EF1 \u1EA9n sau 14 ng\xE0y).",
   inputSchema: { id: external_exports.string(), status: external_exports.enum(["still_available", "rented"]) }
-}, async ({ id, status }) => ok(propSummary(await upd("properties", id, status === "rented" ? { available: false, confirmed_at: today() } : { available: true, confirmed_at: today() })), status === "rented" ? "\u0110\xE3 chuy\u1EC3n sang H\u1EBFt." : "\u0110\xE3 x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng h\xF4m nay."));
+}, async ({ id, status }) => ok(propSummary2(await upd2("properties", id, status === "rented" ? { available: false, confirmed_at: today() } : { available: true, confirmed_at: today() })), status === "rented" ? "\u0110\xE3 chuy\u1EC3n sang H\u1EBFt." : "\u0110\xE3 x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng h\xF4m nay."));
 server.registerTool("delete_property", {
   title: "Xo\xE1 c\u0103n",
   description: "Xo\xE1 h\u1EB3n c\u0103n v\xE0 \u1EA3nh c\u1EE7a n\xF3. Kh\xF4ng kh\xF4i ph\u1EE5c \u0111\u01B0\u1EE3c. C\u0103n \u0111\xE3 cho thu\xEA th\xEC n\xEAn d\xF9ng set_property_status=rented thay v\xEC xo\xE1. H\u1ECFi Long tr\u01B0\u1EDBc.",
   inputSchema: { id: external_exports.string() },
   annotations: { destructiveHint: true }
 }, async ({ id }) => {
-  const p = await one("properties", id);
+  const p = await one2("properties", id);
   await del("properties", id);
   if (p.photos?.length) await api({ op: "remove_files", paths: p.photos.filter((x) => !/^https?:|^data:/.test(x)) }).catch(() => {
   });
@@ -18513,9 +21113,9 @@ server.registerTool("add_property_photo", {
   } else throw new Error("C\u1EA7n file_path ho\u1EB7c url.");
   if (as_plan && !/svg/.test(ct)) ({ buf, contentType: ct } = cropPlanBuffer(buf, ct));
   const up = await api({ op: "upload", property_id, base64: Buffer.from(buf).toString("base64"), content_type: ct });
-  const p = await one("properties", property_id);
+  const p = await one2("properties", property_id);
   const photos = as_cover ? [up.path, ...p.photos || []] : [...p.photos || [], up.path];
-  const saved = await upd("properties", property_id, { photos, ...as_plan ? { plan_photo: up.path } : {} });
+  const saved = await upd2("properties", property_id, { photos, ...as_plan ? { plan_photo: up.path } : {} });
   return ok({ path: up.path, url: up.url, photos: saved.photos.length, plan_photo: saved.plan_photo }, "\u0110\xE3 th\xEAm \u1EA3nh.");
 });
 var CLIENT_FIELDS = {
@@ -18523,7 +21123,7 @@ var CLIENT_FIELDS = {
   channel: external_exports.string().optional().describe("facebook/zalo/line/phone/email/other"),
   contact: external_exports.string().optional(),
   need: external_exports.enum(["rent", "leo", "buy", "stay"]).optional(),
-  stage: external_exports.enum(Object.keys(STAGES)).optional().describe(Object.entries(STAGES).map(([k, v]) => `${k}=${v}`).join(", ")),
+  stage: external_exports.enum(Object.keys(STAGES2)).optional().describe(Object.entries(STAGES2).map(([k, v]) => `${k}=${v}`).join(", ")),
   area: external_exports.string().optional(),
   budget: external_exports.string().optional().describe("VD '7 man'"),
   move_in: external_exports.string().optional().describe("YYYY-MM-DD"),
@@ -18543,22 +21143,22 @@ server.registerTool("list_clients", {
   inputSchema: { stage: external_exports.string().optional(), query: external_exports.string().optional(), limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20") },
   annotations: { readOnlyHint: true }
 }, async ({ stage = "active", query, limit = 20 }) => {
-  let rows = await sel("clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
-  if (stage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage));
+  let rows = await sel2("clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
+  if (stage === "active") rows = rows.filter((c) => ACTIVE2.includes(c.stage));
   else if (stage !== "all") rows = rows.filter((c) => c.stage === stage);
   if (query) {
     const q = query.toLowerCase();
     rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
   }
-  return ok(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang })), `${rows.length} kh\xE1ch`);
+  return ok(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, stage: STAGES2[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang })), `${rows.length} kh\xE1ch`);
 });
 server.registerTool(
   "get_client",
   { title: "Chi ti\u1EBFt kh\xE1ch", description: "Th\xF4ng tin kh\xE1ch + c\xE1c trang \u0111\u1EC1 xu\u1EA5t \u0111\xE3 g\u1EEDi.", inputSchema: { id: external_exports.string() }, annotations: { readOnlyHint: true } },
   async ({ id }) => {
-    const c = await one("clients", id);
-    const props = await sel("proposals", { filters: [{ col: "client_id", op: "eq", value: id }] });
-    return ok({ ...c, stage_label: STAGES[c.stage], proposals: props.map((p) => ({ title: p.title, link: `${APP_URL}/p/${p.slug}`, created_at: p.created_at, items: p.items.length })) });
+    const c = await one2("clients", id);
+    const props = await sel2("proposals", { filters: [{ col: "client_id", op: "eq", value: id }] });
+    return ok({ ...c, stage_label: STAGES2[c.stage], proposals: props.map((p) => ({ title: p.title, link: `${APP_URL}/p/${p.slug}`, created_at: p.created_at, items: p.items.length })) });
   }
 );
 server.registerTool("save_client", {
@@ -18566,17 +21166,17 @@ server.registerTool("save_client", {
   description: "Kh\xF4ng c\xF3 id \u2192 th\xEAm kh\xE1ch (c\u1EA7n name). C\xF3 id \u2192 c\u1EADp nh\u1EADt tr\u01B0\u1EDDng \u0111\u01B0\u1EE3c g\u1EEDi.",
   inputSchema: { id: external_exports.string().optional(), ...CLIENT_FIELDS }
 }, async ({ id, ...f }) => {
-  const v = clean(f);
-  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at });
-  if (id) return ok(brief(await upd("clients", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt kh\xE1ch.");
+  const v = clean2(f);
+  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES2[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at });
+  if (id) return ok(brief(await upd2("clients", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt kh\xE1ch.");
   if (!v.name) throw new Error("C\u1EA7n name.");
-  return ok(brief((await ins("clients", { need: "rent", stage: "new", next_action_at: today(), ...v }))[0]), "\u0110\xE3 th\xEAm kh\xE1ch.");
+  return ok(brief((await ins2("clients", { need: "rent", stage: "new", next_action_at: today(), ...v }))[0]), "\u0110\xE3 th\xEAm kh\xE1ch.");
 });
 server.registerTool(
   "delete_client",
   { title: "Xo\xE1 kh\xE1ch", description: "Xo\xE1 h\u1EB3n kh\xE1ch. Kh\xF4ng kh\xF4i ph\u1EE5c \u0111\u01B0\u1EE3c. H\u1ECFi Long tr\u01B0\u1EDBc.", inputSchema: { id: external_exports.string() }, annotations: { destructiveHint: true } },
   async ({ id }) => {
-    const c = await one("clients", id);
+    const c = await one2("clients", id);
     await del("clients", id);
     return ok(`\u0110\xE3 xo\xE1 kh\xE1ch "${c.name}".`);
   }
@@ -18588,7 +21188,7 @@ server.registerTool("list_channels", {
   inputSchema: { filter: external_exports.enum(["todo", "rent", "community", "intl", "notjoined", "all"]).optional(), category: external_exports.enum(["rent", "community", "intl"]).optional(), country: external_exports.string().optional().describe("M\xE3 qu\u1ED1c gia, VD np, mm, ph, vn, intl"), query: external_exports.string().optional(), limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 15"), as: external_exports.enum(["me", "page"]).optional().describe("Ch\u1EC9 nh\xF3m danh t\xEDnh n\xE0y \u0111\xE3 v\xE0o (me = trang c\xE1 nh\xE2n, page = Trang Japan Home Support)"), full: external_exports.boolean().optional().describe("true = th\xEAm kind, posts_per_day, members, easy_post, pinned, src_code") },
   annotations: { readOnlyHint: true }
 }, async ({ filter = "todo", category, country, query, limit = 15, as, full }) => {
-  const [ch, logs, clients] = await Promise.all([sel("channels", { limit: 1e3 }), sel("post_log", { filters: [{ col: "created_at", op: "gte", value: today() + "T00:00:00+09:00" }] }), sel("clients", { select: "id,src", limit: 1e3 })]);
+  const [ch, logs, clients] = await Promise.all([sel2("channels", { limit: 1e3 }), sel2("post_log", { filters: [{ col: "created_at", op: "gte", value: today() + "T00:00:00+09:00" }] }), sel2("clients", { select: "id,src", limit: 1e3 })]);
   const posted = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
   let rows = rankChannels(ch);
   if (country) rows = rows.filter((c) => (c.country || "vn") === country);
@@ -18624,15 +21224,15 @@ server.registerTool("save_channel", {
   description: "Kh\xF4ng c\xF3 id \u2192 th\xEAm nh\xF3m (c\u1EA7n url ho\u1EB7c name). C\xF3 id \u2192 c\u1EADp nh\u1EADt.",
   inputSchema: { id: external_exports.string().optional(), name: external_exports.string().optional(), url: external_exports.string().optional(), kind: external_exports.enum(["fb_group", "zalo_group", "other"]).optional(), category: external_exports.enum(["rent", "community", "intl"]).optional(), lang: external_exports.enum(["vi", "en"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i \u0111\u0103ng cho nh\xF3m"), country: external_exports.string().optional().describe("M\xE3 qu\u1ED1c gia: " + COUNTRIES.map(([k]) => k).join("/")), member_status: external_exports.enum(["joined", "pending", "questions", "none"]).optional(), joined_as: external_exports.array(external_exports.enum(["me", "page"])).optional().describe("Danh t\xEDnh Facebook \u0111\xE3 v\xE0o nh\xF3m: me = trang c\xE1 nh\xE2n, page = Trang Japan Home Support"), note: external_exports.string().optional(), pinned: external_exports.boolean().optional(), members: external_exports.number().int().optional(), posts_month: external_exports.number().int().optional(), rules_limit_ads: external_exports.boolean().optional(), share_blocked: external_exports.boolean().optional().describe("true = nh\xF3m ch\u1EB7n chia s\u1EBB b\xE0i t\u1EEB Page") }
 }, async ({ id, ...f }) => {
-  const v = clean(f);
+  const v = clean2(f);
   const brief = (c) => ({ id: c.id, name: c.name, url: c.url, category: c.category, member_status: c.member_status, joined_as: c.joined_as, lang: c.lang, country: c.country });
-  if (id) return ok(brief(await upd("channels", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt nh\xF3m.");
+  if (id) return ok(brief(await upd2("channels", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt nh\xF3m.");
   if (!v.name) {
     const slug = (v.url || "").match(/groups\/([^/?#]+)/)?.[1];
     if (!slug) throw new Error("C\u1EA7n name ho\u1EB7c url nh\xF3m.");
     v.name = `Nh\xF3m ${slug}`;
   }
-  return ok(brief((await ins("channels", { kind: "fb_group", category: "rent", pinned: true, ...v }))[0]), "\u0110\xE3 th\xEAm nh\xF3m.");
+  return ok(brief((await ins2("channels", { kind: "fb_group", category: "rent", pinned: true, ...v }))[0]), "\u0110\xE3 th\xEAm nh\xF3m.");
 });
 server.registerTool(
   "delete_channel",
@@ -18646,7 +21246,7 @@ server.registerTool("mark_posted", {
   title: "\u0110\xE1nh d\u1EA5u \u0111\xE3 \u0111\u0103ng",
   description: `Ghi nh\u1EADt k\xFD sau khi Long \u0111\xE3 \u0111\u0103ng. platform: ${PLATFORMS.map((p) => p.key).join(", ")}, ho\u1EB7c fb_group/zalo_group k\xE8m channel_id.`,
   inputSchema: { platform: external_exports.string(), channel_id: external_exports.string().optional(), property_id: external_exports.string().optional(), post_url: external_exports.string().optional().describe("Link b\xE0i v\u1EEBa \u0111\u0103ng"), lang: external_exports.enum(["vi", "en", "ja"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i \u0111\u0103ng") }
-}, async ({ platform, channel_id, property_id, post_url, lang }) => ok((await ins("post_log", clean({ platform, channel_id, property_id, post_url, lang })))[0], "\u0110\xE3 ghi nh\u1EADt k\xFD \u0111\u0103ng."));
+}, async ({ platform, channel_id, property_id, post_url, lang }) => ok((await ins2("post_log", clean2({ platform, channel_id, property_id, post_url, lang })))[0], "\u0110\xE3 ghi nh\u1EADt k\xFD \u0111\u0103ng."));
 server.registerTool("post_texts", {
   title: "T\u1EA1o b\xE0i \u0111\u0103ng cho m\u1ECDi n\u1EC1n t\u1EA3ng",
   description: `T\u1EEB m\u1ED9t c\u0103n (property_id), n\u1ED9i dung t\u1EF1 vi\u1EBFt (free_text) ho\u1EB7c b\xE0i ki\u1EBFn th\u1EE9c c\xF3 s\u1EB5n (idea) \u2192 b\xE0i cho t\u1EEBng n\u1EC1n t\u1EA3ng, link \u0111\xE3 g\u1EAFn m\xE3 ngu\u1ED3n ?src=, k\xE8m link m\u1EDF trang \u0111\u0103ng. lang: "en" (M\u1EB6C \u0110\u1ECANH, kh\xE1ch n\u01B0\u1EDBc ngo\xE0i: m\u1ECDi n\u1EC1n t\u1EA3ng + m\u1ECDi nh\xF3m k\u1EC3 c\u1EA3 nh\xF3m Vi\u1EC7t \u0111\u1EC1u ti\u1EBFng Anh; b\xE0i Page/Instagram/TikTok kh\xF4ng c\xF3 link) ho\u1EB7c "vi" (b\xE0i ti\u1EBFng Vi\u1EC7t c\u0169; nh\xF3m n\u01B0\u1EDBc ngo\xE0i v\u1EABn ti\u1EBFng Anh). Ch\u1EC9 \u0111\u0103ng c\u0103n Kanto. channel_ids: th\xEAm b\xE0i ri\xEAng cho t\u1EEBng nh\xF3m (m\u1ED7i nh\xF3m c\xE2u m\u1EDF \u0111\u1EA7u kh\xE1c + m\xE3 ngu\u1ED3n ri\xEAng). style (b\xE0i nh\xF3m theo c\u0103n): ${GROUP_STYLES.map((g) => `${g.id}=${g.name}`).join(", ")}. idea: ${POST_IDEAS.map((x) => `${x.id}=${x.title}`).join(", ")}.`,
@@ -18665,7 +21265,7 @@ server.registerTool("post_texts", {
   const ideaOnly = !!idea && !free_text;
   if (ideaOnly) free_text = ideaText(idea, lang);
   if (!property_id && !free_text) throw new Error("C\u1EA7n property_id, free_text ho\u1EB7c idea.");
-  const p = property_id ? await one("properties", property_id) : null;
+  const p = property_id ? await one2("properties", property_id) : null;
   const warns = p ? [
     isStale(p) && `\u26A0 C\u0103n n\xE0y x\xE1c nh\u1EADn ${ageDays(p)} ng\xE0y tr\u01B0\u1EDBc: g\u1ECDi \u7BA1\u7406\u4F1A\u793E ki\u1EC3m tra c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi \u0111\u0103ng (\u304A\u3068\u308A\u5E83\u544A).`,
     !p.available && "\u26A0 C\u0103n \u0111\xE3 H\u1EBFt: kh\xF4ng n\xEAn \u0111\u0103ng.",
@@ -18680,7 +21280,7 @@ server.registerTool("post_texts", {
   });
   const groups = [];
   for (const [i, id] of channel_ids.entries()) {
-    const c = await one("channels", id);
+    const c = await one2("channels", id);
     const en = lang === "en" || groupKey(c) === "group_en";
     const gt = p ? groupPost(p, style, en ? "en" : "vi", i) : freeText(ideaOnly || en && idea ? ideaText(idea, en ? "en" : "vi") : free_text, en ? "group_en" : "group", link, i, en ? "en" : "vi");
     groups.push({ channel_id: c.id, name: c.name, url: c.url, joined: isJoined(c), post_lang: en ? "en" : "vi", text: withSrc(gt, chSrc(c)) });
@@ -18692,7 +21292,7 @@ server.registerTool("property_message", {
   description: "type: zalo (g\u1EEDi kh\xE1ch, c\xF3 t\xEAn kh\xE1ch), ja (h\u1ECFi \u7BA1\u7406\u4F1A\u793E c\xF2n tr\u1ED1ng + nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i), fb (b\xE0i Facebook).",
   inputSchema: { property_id: external_exports.string(), type: external_exports.enum(["zalo", "ja", "fb"]), client_name: external_exports.string().optional() },
   annotations: { readOnlyHint: true }
-}, async ({ property_id, type, client_name }) => ok(contentFor(await one("properties", property_id), type, client_name || "b\u1EA1n")));
+}, async ({ property_id, type, client_name }) => ok(contentFor(await one2("properties", property_id), type, client_name || "b\u1EA1n")));
 server.registerTool(
   "list_card_templates",
   { title: "M\u1EABu \u1EA3nh th\u1EBB", description: "C\xE1c m\u1EABu \u1EA3nh th\u1EBB c\xF3 logo Japan Home Support.", inputSchema: {}, annotations: { readOnlyHint: true } },
@@ -18709,7 +21309,7 @@ server.registerTool("render_card", {
     lang: external_exports.enum(["vi", "en"]).optional().describe("en = b\u1EA3n ti\u1EBFng Anh cho nh\xF3m ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (ch\u1EEF s\u1EEDa ri\xEAng l\u01B0u \u1EDF card_text._en, s\u1EEDa b\u1EB1ng save_property card_text: {_en: {...}})")
   }
 }, async ({ property_id, template = "ivory", out_dir, include_image, lang = "en" }) => {
-  const p = await one("properties", property_id);
+  const p = await one2("properties", property_id);
   const ids = template === "all" ? CARD_TEMPLATES.map((t) => t.id) : [template];
   if (!ids.every((id) => CARD_TEMPLATES.some((t) => t.id === id))) throw new Error(`M\u1EABu kh\xF4ng c\xF3. Ch\u1ECDn: ${CARD_TEMPLATES.map((t) => t.id).join(", ")}, all`);
   const out = [];
@@ -18723,7 +21323,7 @@ server.registerTool("create_proposal", {
   description: "T\u1EA1o trang app.baryuu.com/p/\u2026 g\u1ED3m c\xE1c c\u0103n \u0111\xE3 ch\u1ECDn (kh\xE1ch m\u1EDF trang ho\u1EB7c b\u1EA5m 'Mu\u1ED1n \u0111i xem' s\u1EBD t\u1EF1 c\u1EADp nh\u1EADt b\u01B0\u1EDBc). Ch\u1EC9 chuy\u1EC3n sang '\u0110\xE3 g\u1EEDi nh\xE0' ngay n\u1EBFu mark_sent=true.",
   inputSchema: { client_id: external_exports.string(), property_ids: external_exports.array(external_exports.string()).min(1), notes: external_exports.record(external_exports.string()).optional().describe("Ghi ch\xFA theo property_id"), title: external_exports.string().optional(), message: external_exports.string().optional(), lang: external_exports.enum(["vi", "en", "ja"]).optional(), mark_sent: external_exports.boolean().optional().describe("true = chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0 ngay (m\u1EB7c \u0111\u1ECBnh false: ch\u1EC9 chuy\u1EC3n khi kh\xE1ch m\u1EDF trang l\u1EA7n \u0111\u1EA7u)") }
 }, async ({ client_id, property_ids, notes = {}, title, message, lang, mark_sent = false }) => {
-  const c = await one("clients", client_id);
+  const c = await one2("clients", client_id);
   const L = lang || c.lang || "vi";
   const row = {
     client_id,
@@ -18732,22 +21332,22 @@ server.registerTool("create_proposal", {
     title: title || (L === "ja" ? `${c.name}\u69D8\u3078\u306E\u3054\u63D0\u6848` : L === "en" ? `Homes for ${c.name}` : `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${c.name}`),
     message: message || (L === "en" ? `Hi ${c.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${c.name}\u69D8\u3001\u3054\u5E0C\u671B\u306B\u5408\u3046\u7269\u4EF6\u3092\u307E\u3068\u3081\u307E\u3057\u305F\u3002` : `Ch\xE0o ${c.name}, \u0111\xE2y l\xE0 c\xE1c c\u0103n m\xECnh ch\u1ECDn theo \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n th\xEDch th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`)
   };
-  const [pz] = await ins("proposals", row);
-  if (mark_sent && c.stage === "new") await upd("clients", client_id, { stage: "proposed" });
+  const [pz] = await ins2("proposals", row);
+  if (mark_sent && c.stage === "new") await upd2("clients", client_id, { stage: "proposed" });
   return ok({ link: `${APP_URL}/p/${pz.slug}`, proposal_id: pz.id }, "\u0110\xE3 t\u1EA1o trang \u0111\u1EC1 xu\u1EA5t. G\u1EEDi link cho kh\xE1ch qua Messenger/Zalo.");
 });
 server.registerTool(
   "list_message_templates",
   { title: "M\u1EABu tin nh\u1EAFn", description: "C\xE1c m\u1EABu tin nh\u1EAFn (Vi\u1EC7t/Nh\u1EADt/Anh).", inputSchema: { lang: external_exports.string().optional() }, annotations: { readOnlyHint: true } },
-  async ({ lang }) => ok((await sel("templates", { order: { col: "sort", asc: true } })).filter((t) => !lang || t.lang === lang))
+  async ({ lang }) => ok((await sel2("templates", { order: { col: "sort", asc: true } })).filter((t) => !lang || t.lang === lang))
 );
 server.registerTool("save_message_template", {
   title: "Th\xEAm / s\u1EEDa m\u1EABu tin",
   description: "Kh\xF4ng c\xF3 id \u2192 th\xEAm m\u1EDBi.",
   inputSchema: { id: external_exports.string().optional(), title: external_exports.string().optional(), lang: external_exports.enum(["vi", "ja", "en"]).optional(), body: external_exports.string().optional(), sort: external_exports.number().int().optional() }
 }, async ({ id, ...f }) => {
-  const v = clean(f);
-  return id ? ok(await upd("templates", id, v), "\u0110\xE3 c\u1EADp nh\u1EADt m\u1EABu.") : ok((await ins("templates", { lang: "vi", ...v }))[0], "\u0110\xE3 th\xEAm m\u1EABu.");
+  const v = clean2(f);
+  return id ? ok(await upd2("templates", id, v), "\u0110\xE3 c\u1EADp nh\u1EADt m\u1EABu.") : ok((await ins2("templates", { lang: "vi", ...v }))[0], "\u0110\xE3 th\xEAm m\u1EABu.");
 });
 server.registerTool(
   "delete_message_template",
@@ -18782,7 +21382,7 @@ server.registerTool("fb_scan_plan", {
   inputSchema: { limit: external_exports.number().int().optional(), country: external_exports.string().optional(), as: external_exports.enum(["me", "page"]).optional().describe("Ch\u1EC9 nh\xF3m danh t\xEDnh n\xE0y \u0111\xE3 v\xE0o: me = trang c\xE1 nh\xE2n, page = Trang Japan Home Support (\u0111\xFAng v\u1EDBi danh t\xEDnh Facebook \u0111ang m\u1EDF)") },
   annotations: { readOnlyHint: true }
 }, async ({ limit = 5, country, as }) => {
-  const [ch, leads] = await Promise.all([sel("channels", { limit: 1e3 }), sel("fb_leads", { select: "channel_id", limit: 1e3 })]);
+  const [ch, leads] = await Promise.all([sel2("channels", { limit: 1e3 }), sel2("fb_leads", { select: "channel_id", limit: 1e3 })]);
   let rows = rankChannels(ch).filter((c) => c.kind === "fb_group" && isJoined(c) && c.url);
   if (country) rows = rows.filter((c) => (c.country || "vn") === country);
   const n = (id) => leads.filter((l) => l.channel_id === id).length;
@@ -18799,7 +21399,7 @@ server.registerTool("mark_group_scanned", {
   description: "Ghi l\u1EA1i l\xFAc v\u1EEBa \u0111\u1ECDc nh\xF3m \u0111\u1EC3 l\u01B0\u1EE3t sau \u01B0u ti\xEAn nh\xF3m kh\xE1c.",
   inputSchema: { channel_id: external_exports.string() }
 }, async ({ channel_id }) => {
-  await upd("channels", channel_id, { fb_scanned_at: (/* @__PURE__ */ new Date()).toISOString() });
+  await upd2("channels", channel_id, { fb_scanned_at: (/* @__PURE__ */ new Date()).toISOString() });
   return ok("\u0110\xE3 ghi.");
 });
 server.registerTool("save_fb_leads", {
@@ -18817,7 +21417,7 @@ server.registerTool("save_fb_leads", {
     return true;
   });
   const rows = kept.map((l) => {
-    const r = clean({ ...l, kind: l.kind || guessKind(l.content), profile_url: normFbUrl(l.profile_url) || void 0, post_url: normFbUrl(l.post_url) || void 0, comment_url: normFbUrl(l.comment_url) || void 0, content: String(l.content || "").slice(0, 3e3) });
+    const r = clean2({ ...l, kind: l.kind || guessKind(l.content), profile_url: normFbUrl(l.profile_url) || void 0, post_url: normFbUrl(l.post_url) || void 0, comment_url: normFbUrl(l.comment_url) || void 0, content: String(l.content || "").slice(0, 3e3) });
     if (r.people !== void 0 && !(r.people >= 1 && r.people <= 20)) delete r.people;
     if (r.posted_at && Number.isNaN(Date.parse(r.posted_at))) delete r.posted_at;
     const uid = fbUid(r.profile_url);
@@ -18827,12 +21427,12 @@ server.registerTool("save_fb_leads", {
   const have = /* @__PURE__ */ new Set(), haveUid = /* @__PURE__ */ new Set();
   for (let i = 0; i < uniq.length; i += 50) {
     const part = uniq.slice(i, i + 50);
-    (await sel("fb_leads", { select: "dedupe_key", filters: [{ col: "dedupe_key", op: "in", value: part.map((r) => r.dedupe_key) }], limit: 100 })).forEach((r) => have.add(r.dedupe_key));
+    (await sel2("fb_leads", { select: "dedupe_key", filters: [{ col: "dedupe_key", op: "in", value: part.map((r) => r.dedupe_key) }], limit: 100 })).forEach((r) => have.add(r.dedupe_key));
     const uids = part.map((r) => r.fb_uid).filter(Boolean);
-    if (uids.length) (await sel("fb_leads", { select: "fb_uid", filters: [{ col: "fb_uid", op: "in", value: uids }, { col: "found_at", op: "gte", value: new Date(Date.now() - 14 * 864e5).toISOString() }], limit: 100 })).forEach((r) => haveUid.add(r.fb_uid));
+    if (uids.length) (await sel2("fb_leads", { select: "fb_uid", filters: [{ col: "fb_uid", op: "in", value: uids }, { col: "found_at", op: "gte", value: new Date(Date.now() - 14 * 864e5).toISOString() }], limit: 100 })).forEach((r) => haveUid.add(r.fb_uid));
   }
   const fresh = uniq.filter((r) => !have.has(r.dedupe_key) && !(r.fb_uid && haveUid.has(r.fb_uid)));
-  const saved = fresh.length ? await ins("fb_leads", fresh) : [];
+  const saved = fresh.length ? await ins2("fb_leads", fresh) : [];
   return ok(
     { new: saved.length, skipped_duplicates: rows.length - saved.length, skipped_unwanted: unwanted.length, saved: saved.map((r) => ({ id: r.id, name: r.name, kind: LEAD_KIND[r.kind], area: r.area })) },
     saved.length ? `\u0110\xE3 l\u01B0u ${saved.length} ng\u01B0\u1EDDi m\u1EDBi. Long xem \u1EDF app.baryuu.com \u2192 tab T\xECm kh\xE1ch.` : "Kh\xF4ng c\xF3 ng\u01B0\u1EDDi m\u1EDBi (\u0111\xE3 c\xF3 h\u1EBFt ho\u1EB7c kh\xF4ng \u0111\xFAng lo\u1EA1i nh\xE0)."
@@ -18848,7 +21448,7 @@ server.registerTool("list_fb_leads", {
   if (status !== "all") filters.push({ col: "status", op: "eq", value: status });
   if (kind) filters.push({ col: "kind", op: "eq", value: kind });
   if (days) filters.push({ col: "found_at", op: "gte", value: new Date(Date.now() - days * 864e5).toISOString() });
-  const rows = await sel("fb_leads", { filters, order: { col: "found_at", asc: false }, limit });
+  const rows = await sel2("fb_leads", { filters, order: { col: "found_at", asc: false }, limit });
   return ok(rows.map((l) => ({ id: l.id, name: l.name, kind: LEAD_KIND[l.kind], status: LEAD_STATUS[l.status], via: LEAD_VIA[l.via], group: l.group_name, area: l.area, budget: l.budget, people: l.people, move_in: l.move_in, posted_at: l.posted_at, found_at: l.found_at, profile_url: l.profile_url, post_url: l.comment_url || l.post_url, messenger: messengerUrl(l.profile_url), opener: l.opener, comment: commentFor(l), content: full || String(l.content || "").length <= 300 ? l.content : String(l.content).slice(0, 300) + "\u2026" })), `${rows.length} ng\u01B0\u1EDDi`);
 });
 server.registerTool("update_fb_lead", {
@@ -18856,9 +21456,9 @@ server.registerTool("update_fb_lead", {
   description: "\u0110\u1ED5i tr\u1EA1ng th\xE1i (new/messaged/replied/unfit/converted), lo\u1EA1i, ghi ch\xFA, tin nh\u1EAFn m\u1EDF \u0111\u1EA7u.",
   inputSchema: { id: external_exports.string(), status: external_exports.enum(["new", "messaged", "replied", "unfit", "converted"]).optional(), kind: external_exports.enum(LEAD_KINDS.map(([k]) => k)).optional(), notes: external_exports.string().optional(), opener: external_exports.string().optional(), client_id: external_exports.string().optional() }
 }, async ({ id, ...f }) => {
-  const v = clean(f);
+  const v = clean2(f);
   if (v.status) v.status_at = (/* @__PURE__ */ new Date()).toISOString();
-  const r = await upd("fb_leads", id, v);
+  const r = await upd2("fb_leads", id, v);
   return ok({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id }, "\u0110\xE3 c\u1EADp nh\u1EADt.");
 });
 function parseBudgetYen(b) {
@@ -18890,7 +21490,7 @@ async function resolveMatchCriteria(client_id, f) {
   let clientInfo = null;
   const criteria = { ...f };
   if (client_id) {
-    clientInfo = await one("clients", client_id);
+    clientInfo = await one2("clients", client_id);
     if (criteria.max_rent_total == null && clientInfo.budget) criteria.max_rent_total = parseBudgetYen(clientInfo.budget);
     if (!criteria.preferred_stations?.length && clientInfo.area) criteria.preferred_stations = String(clientInfo.area).split(/[,、/・\s]+/).filter(Boolean);
     if (!criteria.client_lang && /^(vi|en|ja)$/.test(clientInfo.lang || "")) criteria.client_lang = clientInfo.lang;
@@ -19005,9 +21605,9 @@ server.registerTool("save_batch_to_proposal", {
   let cid = client_id;
   let clientObj = null;
   if (cid) {
-    clientObj = client_info && Object.keys(clean(client_info)).length ? await upd("clients", cid, clean(client_info)) : await one("clients", cid);
+    clientObj = client_info && Object.keys(clean2(client_info)).length ? await upd2("clients", cid, clean2(client_info)) : await one2("clients", cid);
   } else if (client_info?.name) {
-    clientObj = (await ins("clients", { need: "rent", stage: "new", next_action_at: today(), ...clean(client_info) }))[0];
+    clientObj = (await ins2("clients", { need: "rent", stage: "new", next_action_at: today(), ...clean2(client_info) }))[0];
     cid = clientObj.id;
   } else {
     throw new Error("C\u1EA7n client_id ho\u1EB7c client_info.name.");
@@ -19028,7 +21628,7 @@ server.registerTool("save_batch_to_proposal", {
   for (let i = 0; i < urlKeys.length; i += 100) {
     const chunk = urlKeys.slice(i, i + 100);
     const withSlash = [...new Set(chunk.flatMap((u) => [u, u + "/"]))];
-    const rows = await sel("properties", { select: "id,source_url,photos,plan_photo,confirmed_at,ad_allowed,web_published,web_optout", filters: [{ col: "source_url", op: "in", value: withSlash }], limit: 200 });
+    const rows = await sel2("properties", { select: "id,source_url,photos,plan_photo,confirmed_at,ad_allowed,web_published,web_optout", filters: [{ col: "source_url", op: "in", value: withSlash }], limit: 200 });
     existing.push(...rows);
   }
   const byUrl = new Map(existing.filter((p) => p.source_url).map((p) => [normUrl(p.source_url), p]));
@@ -19047,7 +21647,7 @@ server.registerTool("save_batch_to_proposal", {
       c.mgmt_company ? `Qu\u1EA3n l\xFD: ${c.mgmt_company}${c.mgmt_tel ? " " + c.mgmt_tel : ""}` : "",
       raw.notes || ""
     ].filter(Boolean).join(" \xB7 ").slice(0, 1e3);
-    const row = clean({
+    const row = clean2({
       title: c.title,
       kind: raw.kind || "rent",
       station: c.station || void 0,
@@ -19072,9 +21672,9 @@ server.registerTool("save_batch_to_proposal", {
     });
     let saved;
     if (match) {
-      saved = await upd("properties", match.id, row);
+      saved = await upd2("properties", match.id, row);
     } else {
-      saved = (await ins("properties", { ...row, web_published: false, web_optout: true, available: true, confirmed_at: null, photos: [] }))[0];
+      saved = (await ins2("properties", { ...row, web_published: false, web_optout: true, available: true, confirmed_at: null, photos: [] }))[0];
       if (urlKey) byUrl.set(urlKey, saved);
     }
     if (c.ad_allowed && c.plan_url && !saved.plan_photo && /^https?:\/\//i.test(c.plan_url)) {
@@ -19086,7 +21686,7 @@ server.registerTool("save_batch_to_proposal", {
           if (!/svg/.test(ct)) ({ buf, contentType: ct } = cropPlanBuffer(buf, ct));
           const up = await api({ op: "upload", property_id: saved.id, base64: buf.toString("base64"), content_type: ct });
           if (up?.path) {
-            await upd("properties", saved.id, { photos: [...saved.photos || [], up.path], plan_photo: up.path });
+            await upd2("properties", saved.id, { photos: [...saved.photos || [], up.path], plan_photo: up.path });
           }
         }
       } catch (e2) {
@@ -19120,13 +21720,13 @@ server.registerTool("save_batch_to_proposal", {
   const L = criteria.client_lang || clientObj.lang || "vi";
   let pz;
   if (proposal_id) {
-    pz = await upd("proposals", proposal_id, clean({
+    pz = await upd2("proposals", proposal_id, clean2({
       items: propItems,
       ...title ? { title } : {},
       ...message ? { message } : {}
     }));
   } else {
-    [pz] = await ins("proposals", {
+    [pz] = await ins2("proposals", {
       client_id: cid,
       lang: L,
       items: propItems,
@@ -19136,7 +21736,7 @@ server.registerTool("save_batch_to_proposal", {
   }
   const clientPatch = { next_action: `G\u1ECDi x\xE1c nh\u1EADn tr\u1ED1ng ${savedProps.length} c\u0103n cho ${clientObj.name}`, next_action_at: today() };
   if (mark_sent && clientObj.stage === "new") clientPatch.stage = "proposed";
-  await upd("clients", cid, clientPatch);
+  await upd2("clients", cid, clientPatch);
   let savedSearchId = null;
   try {
     const firstGeo = chosen.find((c) => +c._raw_prop?.lat && +c._raw_prop?.lon);
@@ -19156,12 +21756,12 @@ server.registerTool("save_batch_to_proposal", {
       }
     };
     const ssName = `${clientObj.name}${criteria.preferred_stations?.length ? " \xB7 " + criteria.preferred_stations.slice(0, 2).join("\u30FB") : ""}`.slice(0, 80);
-    const existingSs = await sel("saved_searches", { select: "id", filters: [{ col: "client_id", op: "eq", value: cid }], limit: 1 });
+    const existingSs = await sel2("saved_searches", { select: "id", filters: [{ col: "client_id", op: "eq", value: cid }], limit: 1 });
     if (existingSs.length) {
-      await upd("saved_searches", existingSs[0].id, { name: ssName, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() });
+      await upd2("saved_searches", existingSs[0].id, { name: ssName, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() });
       savedSearchId = existingSs[0].id;
     } else if (crit.near || crit.f.price) {
-      const [created] = await ins("saved_searches", { client_id: cid, name: ssName, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() });
+      const [created] = await ins2("saved_searches", { client_id: cid, name: ssName, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() });
       savedSearchId = created?.id || null;
     }
   } catch (e2) {
@@ -19189,7 +21789,7 @@ server.registerTool("tanuki_video_spec", {
   },
   annotations: { readOnlyHint: false }
 }, async ({ property_id, level = "2", voice_backend = "auto", render = false }) => {
-  const rows = await sel("properties", {
+  const rows = await sel2("properties", {
     select: "id,title,station,walk_min,rent,kanri,monthly_extra,shiki,rei,zero_initial,layout,size_m2,built_year,address,ad_allowed,foreigner_ok,pet_ok,furnished,kind,photos,source_url,notes",
     filters: [{ col: "id", op: "eq", value: property_id }],
     limit: 1
@@ -19280,7 +21880,7 @@ server.registerTool("query_table", {
 }, async ({ table, select, filters, order_by, ascending, limit = 20 }) => {
   const j = await api({ op: "select", table, select, filters, order: order_by ? { col: order_by, asc: !!ascending } : void 0, limit });
   const all = !select || select.trim() === "*";
-  return ok({ count: j.count, rows: all ? (j.rows || []).map((r) => dropLong(table, r)) : j.rows }, j.count > (j.rows || []).length ? `${(j.rows || []).length}/${j.count} d\xF2ng (t\u0103ng limit \u0111\u1EC3 xem th\xEAm)` : void 0);
+  return ok({ count: j.count, rows: all ? (j.rows || []).map((r) => dropLong2(table, r)) : j.rows }, j.count > (j.rows || []).length ? `${(j.rows || []).length}/${j.count} d\xF2ng (t\u0103ng limit \u0111\u1EC3 xem th\xEAm)` : void 0);
 });
 server.registerTool("mutate_table", {
   title: "Ghi b\u1EA3ng (n\xE2ng cao)",
@@ -19289,14 +21889,14 @@ server.registerTool("mutate_table", {
   annotations: { destructiveHint: true }
 }, async ({ op, table, values, filters }) => {
   const j = await api({ op, table, values, filters });
-  return ok(op === "delete" ? { deleted: j.deleted } : { count: (j.rows || []).length, rows: (j.rows || []).map((r) => dropLong(table, r)) });
+  return ok(op === "delete" ? { deleted: j.deleted } : { count: (j.rows || []).length, rows: (j.rows || []).map((r) => dropLong2(table, r)) });
 });
 server.registerTool(
   "check_connection",
   { title: "Ki\u1EC3m tra k\u1EBFt n\u1ED1i", description: "Ki\u1EC3m tra kho\xE1 AI, k\u1EBFt n\u1ED1i tool v\xE0 tr\xECnh duy\u1EC7t d\xF9ng \u0111\u1EC3 xu\u1EA5t \u1EA3nh th\u1EBB.", inputSchema: {}, annotations: { readOnlyHint: true } },
   async () => {
     const w = await api({ op: "whoami" });
-    return ok({ connected: true, key_name: w.key_name, api: API_URL, card_browser: findBrowser() || "kh\xF4ng t\xECm th\u1EA5y Chrome/Edge", card_out_dir: OUT_DIR });
+    return ok({ connected: true, key_name: w.key_name, api: API_URL2, card_browser: findBrowser() || "kh\xF4ng t\xECm th\u1EA5y Chrome/Edge", card_out_dir: OUT_DIR });
   }
 );
 await server.connect(new StdioServerTransport());

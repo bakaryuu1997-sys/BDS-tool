@@ -281,23 +281,47 @@ async function deleteSavedSearch(id) {
   await sb.from("saved_searches").delete().eq("id", id); savedSearches = savedSearches.filter((x) => x.id !== id); renderSavedSearches();
 }
 export async function loadProps() {
-  // 13/12: Supabase trả tối đa 1.000 dòng/lần → tải từng trang.
-  // 18/12: kho > 7.000 căn. Đọc theo mã căn (khoá chính, có chỉ mục) chia 4 nhóm chạy song song, mỗi nhóm đọc nối tiếp
-  // "sau mã cuối" — KHÔNG sắp xếp cả kho theo updated_at + bỏ qua N dòng (cách đó làm database quá tải → "statement timeout").
-  // Thứ tự hiển thị do app tự sắp xếp (renderProps).
-  const BOUNDS = ["00000000-0000-0000-0000-000000000000", "20000000-0000-0000-0000-000000000000", "40000000-0000-0000-0000-000000000000", "60000000-0000-0000-0000-000000000000", "80000000-0000-0000-0000-000000000000", "a0000000-0000-0000-0000-000000000000", "c0000000-0000-0000-0000-000000000000", "e0000000-0000-0000-0000-000000000000", null]; // 20/12: 8 nhóm song song
-  // 20/12: tải 2 lượt — lượt 1 chỉ các cột nhẹ (vẽ danh sách + bản đồ ngay), lượt 2 chạy nền lấy cột nặng (ghi chú, text gốc…) rồi ghép vào
+  // 22/12: Tải tức thì 2 pha:
+  //   Pha 1 (< 0.5s): tải ngay tối đa 400 căn mới cập nhật + các căn đang chạy (đã xác nhận / đang đăng web) để vẽ giao diện tức thì.
+  //   Pha 2: trên máy tính tự tải nốt kho nền (8 nhóm song song); trên điện thoại (< 768px) chỉ tải toàn bộ kho khi bấm "Tất cả" (loadAll=true) để giữ RAM nhẹ.
+  const BOUNDS = ["00000000-0000-0000-0000-000000000000", "20000000-0000-0000-0000-000000000000", "40000000-0000-0000-0000-000000000000", "60000000-0000-0000-0000-000000000000", "80000000-0000-0000-0000-000000000000", "a0000000-0000-0000-0000-000000000000", "c0000000-0000-0000-0000-000000000000", "e0000000-0000-0000-0000-000000000000", null];
   const LEAN = "id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,furnished,pet_ok,photos,hazard_url,confirmed_at,available,created_at,updated_at,plan_photo,web_published,source_url,rented_at,checked_at,check_note,ad_months,ad_allowed,web_auto,web_optout,thumbs,landlord_zero_plan,broker_fee_rate,monthly_extra,station_roma,lat,lon,foreigner_note,multi_floor,card_text,highlights";
-  // 21/12: bỏ source_text khỏi lượt tải nền 22k+ căn (chỉ lấy notes, source_title) để giảm RAM trình duyệt; mở căn sẽ tải source_text nếu thiếu.
   const HEAVY = "id,notes,source_title";
+  const my = ++heavySeq;
+  const isMobile = typeof window !== "undefined" && window.innerWidth <= 768;
+
+  // Pha 1: Hiện ngay các căn đang chạy + 400 căn mới nhất (< 500 ms)
+  if (!loadAll) {
+    try {
+      const [recentRes, runningRes] = await Promise.all([
+        sb.from("properties").select(LEAN).eq("available", true).order("updated_at", { ascending: false }).limit(400),
+        sb.from("properties").select(LEAN).or("confirmed_at.not.is.null,web_published.eq.true").order("updated_at", { ascending: false }).limit(400),
+      ]);
+      if (my !== heavySeq) return;
+      const fastMap = new Map();
+      for (const p of [...(runningRes.data || []), ...(recentRes.data || [])]) if (!fastMap.has(p.id)) fastMap.set(p.id, p);
+      if (fastMap.size) {
+        const fastList = [...fastMap.values()].sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+        state.properties = fastList;
+        renderProps();
+        state.onPropsChanged?.();
+        loadPriceDrops();
+        if (isMobile) {
+          state.heavyLoaded = true;
+          return; // Điện thoại: giữ nhẹ ~400–800 căn đầu; bấm chip "Tất cả" sẽ nạp toàn kho
+        }
+      }
+    } catch { /* rơi xuống nạp đủ 8 luồng bên dưới */ }
+  }
+
   const bucket = async (lo, hi, cols = LEAN) => {
     const out = []; let last = lo, first = true;
     for (let i = 0; i < 30; i++) {
       let q = sb.from("properties").select(cols)[first ? "gte" : "gt"]("id", last);
       if (hi) q = q.lt("id", hi);
-      if (!loadAll) q = q.or(`available.eq.true,updated_at.gte.${new Date(Date.now() - 3 * 864e5).toISOString()}`); // 20/12: không tải căn đã ẩn lâu
+      if (!loadAll) q = q.or(`available.eq.true,updated_at.gte.${new Date(Date.now() - 3 * 864e5).toISOString()}`);
       let r = await q.order("id").limit(1000);
-      if (r.error) r = await q.order("id").limit(1000); // thử lại 1 lần
+      if (r.error) r = await q.order("id").limit(1000);
       if (r.error) throw r.error;
       out.push(...r.data); first = false;
       if (r.data.length < 1000) break;
@@ -307,11 +331,11 @@ export async function loadProps() {
   };
   let data;
   try { data = (await Promise.all(BOUNDS.slice(0, -1).map((lo, i) => bucket(lo, BOUNDS[i + 1])))).flat(); }
-  catch (e) { toast("Không tải được danh sách nhà: " + (e.message || e)); return; }
+  catch (e) { if (!state.properties.length) toast("Không tải được danh sách nhà: " + (e.message || e)); return; }
+  if (my !== heavySeq) return;
   data.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
   state.properties = data; renderProps(); state.onPropsChanged?.();
   loadPriceDrops();
-  const my = ++heavySeq;
   Promise.all(BOUNDS.slice(0, -1).map((lo, i) => bucket(lo, BOUNDS[i + 1], HEAVY))).then((parts) => {
     if (my !== heavySeq) return;
     const byId = new Map(state.properties.map((p) => [p.id, p]));
