@@ -73,6 +73,15 @@ const cases = [
   ["post", "Cần tìm phòng 1K gần ga Warabi vào ở từ tháng 1, ở lâu dài", "", true, "rent"],
   ["post", "Looking for an apartment in Yokohama for 2 years, budget 80,000 yen", "", true, "rent"],
   ["post", "Vợ chồng em muốn mua nhà, seller đưa ra phương án vay tạm thời và đổi ngân hàng sau khi có vĩnh trú, có ai kinh nghiệm không", "", true, "buy"],
+  // Bổ sung 22/12: chặn 100% comment môi giới ("b ib mình hỗ trợ", "check ib", "ib em hỗ trợ ạ", bán đồ cũ) kể cả dưới bài "tìm căn hộ cho thuê"
+  ["comment", "b ib mình hỗ trợ tìm nhà theo yêu cầu nhé", "Em chào mọi người. Em muốn tìm 1 phòng đơn ở khu vực hojin này có ai có nhà cho thuê không ạ", false],
+  ["comment", "check ib giúp mình với", "Em chào mọi người. Em muốn tìm 1 phòng đơn ở khu vực hojin này có ai có nhà cho thuê không ạ", false],
+  ["comment", "Ib em hỗ trợ ạ", "Mình đang cần tìm căn hộ cho thuê khu vực ga Kawaguchi. * Khoảng cách ga: đi bộ 10 phút. * Diện tích:1LDK, 2DK", false],
+  ["comment", "Ib em tiền nhà mỗi tháng, em gửi nhà cho gia đình tham khảo ạ", "Mình đang cần tìm căn hộ cho thuê khu vực ga Kawaguchi. * Khoảng cách ga: đi bộ 10 phút.", false],
+  ["comment", "Nhà 1k tách bếp nhà tắm nhà vệ sinh tách du học sinh bao đỗ quan tâm ib ạ", "Mình đang cần tìm căn hộ cho thuê khu vực ga Kawaguchi.", false],
+  ["comment", "Good condition Low price Tokyo Yokohama area Inbox now", "Căn hộ 1K đầy đủ nội thất – từ ¥53,550/tháng!", false],
+  ["comment", "check ib giúp mình với", "Phòng 1K gần ga Warabi, 4.5 man/tháng, nhận người nước ngoài", false],
+  ["comment", "b ib mình hỗ trợ tìm nhà theo yêu cầu nhé", "Phòng 1K gần ga Warabi, 4.5 man/tháng, nhận người nước ngoài", false],
 ];
 let bad = 0;
 for (const [source, text, parent, want, kind] of cases) {

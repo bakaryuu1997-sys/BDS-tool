@@ -8,7 +8,7 @@ const flat = (s) => lc(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").repla
 
 // Có ý TÌM chỗ ở (so trên chữ đã bỏ dấu) — chỉ tìm thuê nhà / nhà Leo / mua nhà
 const SEEK = [
-  /\b(can|dang|minh|em|e|anh|chi|toi|to|ban)?\s*(can|muon|dang)?\s*(tim|kiem|thue)\s+(gap\s+)?(nha|phong|can ho|can|cho o|ch[oô] o|nha leo|1r|1k|1dk|1ldk|2r|2k|2dk|2ldk|3k|3dk|3ldk)/,
+  /\b(can|dang|minh|em|e|anh|chi|toi|to|ban)?\s*(can|muon|dang)?\s*(tim|kiem|thue)\s+(gap\s+)?((?:mot|1|2)\s+)?(nha|phong|can ho|can|cho o|ch[oô] o|nha leo|1r|1k|1dk|1ldk|2r|2k|2dk|2ldk|3k|3dk|3ldk)/,
   /\bcan\s+(thue|o|nha|phong|cho o)\b/,
   /\b(ai|co ai|bac nao|ban nao|ac nao|anh chi nao)\b.{0,25}\b(co|con)\s+(phong|nha|cho|can)\b.{0,40}\b(cho (em|minh|toi)|khong|ko|k|ib|inbox|nhan)\b/,
   /\b(xin|cho (em|minh) xin)\s+(info|thong tin|in4)\b.{0,30}\b(nha|phong|can)\b/,
@@ -31,14 +31,20 @@ const OFFER = [
 ];
 // Comment hỏi nhà dưới bài cho thuê của người khác (ngắn): "còn không ạ", "ib em", "giá sao", "interested"
 const ASK_C = [
-  /^\s*(ib|inbox|in4|info|check ib|da ib|ib e|ib em|ib minh|ib a|ib c)\b/,
+  /^\s*(ib|inbox|in4|info|ib e|ib em|ib minh|ib a|ib c)\b/,
   /\b(con (phong|khong|ko|k)\b|con khong a|con ko a|het chua|con trong khong)/,
   /\b(gia|chi phi|dau vao|phi vao nha)\s+(sao|bao nhieu|ntn|the nao)\b|\bbao nhieu\b.{0,10}\b(thang|man|yen)\b/,
   /\b(quan tam|cho (em|minh) xin|xin (gia|info|thong tin)|nhan tin (cho )?(em|minh)|(em|minh) (muon|can) (thue|o|xem)|(em|minh) dang tim|cung dang tim)\b/,
   /\b(interested|still available|is it available|how much|dm me|pm me|i want|i'm interested|available\?)\b/,
 ];
-// Comment của người cho thuê / môi giới dưới bài tìm nhà
-const OFFER_C = [/\b(minh co|em co|ben (minh|em) co|check ib|da ib|ib (minh|em) (nhe|nha|a)|inbox (minh|em) nhe|lien he|zalo|0\d{9,10})\b/, /\b(we have|i have a room|check (my|our)|contact)\b/];
+// Comment của người cho thuê / môi giới / bán đồ cũ (luôn loại kể cả dưới bài cho thuê)
+const OFFER_C = [
+  /\b(minh co|em co|ben (minh|em) co|check ib|check inbox|kiem tra (?:ib|inbox|tin nhan)|da ib|da inbox|ib (?:minh|em|e|a|anh|c|chi) (?:nhe|nha|ho tro|tu van|tim|gui)|inbox (?:minh|em) nhe|lien he|zalo|0\d{9,10})\b/,
+  /\b(ho tro|tu van)\s+(tim nha|tim phong|thue nha|mien phi|theo yeu cau|a\b|nhe\b|nha\b)/,
+  /\b(em|minh|anh|chi|ben minh|ben em)\s+(gui nha|loc truoc|ho tro|tu van|tim giup|tim nha theo yeu cau)\b/,
+  /\b(bao do|quan tam ib|good condition|low price|second ?hand|used furniture|do cu|inbox now)\b/,
+  /\b(we have|i have a room|check (my|our)|contact)\b/,
+];
 
 // Loại không làm: share house / ở ghép, KTX, homestay / ngắn ngày → lọc bỏ ngay từ đầu
 const stripNeg = (s) => s.replace(/\b(khong|ko|k|khong phai|not|no)\s+(o ghep|o chung|o cung|share ?house|sharehouse|share|ktx|kts|ky tuc xa|homestay)\b/g, "");
@@ -116,13 +122,12 @@ export function isSeeker(x, kw = {}) {
     // Bài gốc là bài về nhà mà KHÔNG phải bài người tìm nhà (= bài cho thuê / nhượng / giới thiệu căn)
     const parentIsListing = parent && HOUSING.test(parent) && LISTING.test(parent) && !(GOODS.test(parent) && !/\b(cho thue|nhuong (lai )?(nha|phong)|tien nha)\b/.test(parent))
       && !anyOf(OFFER.slice(6), parent) && !isSeeker({ source: "post", text: x.parent }).keep;
-    // "Dm me" / "ib mình" = người chào hàng (13/12: Long báo toàn môi giới) → bỏ, kể cả dưới bài cho thuê
-    if (DM_ME.test(t)) return { keep: false, reason: "comment chào hàng (dm me / ib mình)" };
+    // "Dm me" / "ib mình" / "check ib" / "hỗ trợ tìm nhà" / bán đồ cũ = môi giới hoặc spam → luôn bỏ, kể cả dưới bài cho thuê
+    if (DM_ME.test(t) || anyOf(OFFER_C, t)) return { keep: false, reason: "comment chào hàng / môi giới" };
     // Dưới bài cho thuê: "ib", "ib em ạ", "còn phòng không", "giá sao" = người hỏi thuê → khách
     if (parentIsListing && (anyOf(ASK_C, t) || hasKw(kw.ask, t)) && !anyOf(OFFER.slice(3), t)) return { keep: true, reason: "hỏi căn dưới bài cho thuê" };
-    // Còn lại (dưới bài tìm nhà / không rõ): "mình có phòng", "ib mình nhé", "liên hệ zalo" = người chào hàng → bỏ.
-    // Không xét "còn phòng / cọc 0…" của OFFER vì người hỏi cũng viết vậy.
-    if (anyOf(OFFER_C, t) || anyOf(OFFER.slice(3), t)) return { keep: false, reason: "comment chào hàng" };
+    // Còn lại (dưới bài tìm nhà / không rõ): lọc thêm dấu hiệu chào hàng.
+    if (anyOf(OFFER.slice(3), t)) return { keep: false, reason: "comment chào hàng" };
     // Dưới bài NGƯỜI TÌM NHÀ: đa số comment là môi giới ("ib em hỗ trợ tìm nhà", "ngân sách tầm bao nhiêu?") → chỉ giữ người cũng đang tìm
     if (parent && isSeeker({ source: "post", text: x.parent }).keep && !/\b(cung|minh cung|em cung)\s+(dang\s+)?(can|tim|kiem|muon)\b|\bxin ke\b|\bcho (em|minh) (hong|ke|xin ke)\b|\bme too\b|\bi'?m also looking\b/.test(t))
       return { keep: false, reason: "comment dưới bài tìm nhà (thường là môi giới)" };
@@ -134,8 +139,8 @@ export function isSeeker(x, kw = {}) {
   const seek = anyOf(SEEK, t), offer = anyOf(OFFER, t);
   if (seek && !offer) return { keep: true, reason: "bài tìm nhà" };
   if (seek && offer) {
-    // "cần tìm người ở ghép" bị loại ở trên; "mình cần tìm phòng, ai có phòng trống cho em" vẫn là tìm nhà
-    const strong = /\b(can|minh|em|toi)\s+(dang\s+)?(can\s+)?tim\s+(phong|nha|cho o)\b|\btim kiem\s+(mot\s+)?(can ho|phong|nha)\b|\blooking for\b|\bneed (a|an)\b/.test(t) && !/\b(tim|can)\s+(them\s+)?(\d+\s+)?(nguoi|ban|bn)\b/.test(t) && !/\b((?<!(can ho|nha|phong|mot can) )cho thue|sang nhuong|nhuong (lai|phong|nha|can|cho))\b/.test(t); // "cần tìm nhà nhượng" là người tìm nhà
+    // "cần tìm người ở ghép" bị loại ở trên; "mình cần tìm căn hộ cho thuê" / "em muốn tìm 1 phòng đơn... nhà cho thuê" vẫn là tìm nhà
+    const strong = /\b(can|minh|em|e|toi)\s+(dang\s+)?(can\s+|muon\s+)?tim\s+(?:(?:mot|1|2)\s+)?(phong|nha|can ho|cho o)\b|\btim kiem\s+(mot\s+)?(can ho|phong|nha)\b|\blooking for\b|\bneed (a|an)\b/.test(t) && !/\b(tim|can)\s+(them\s+)?(\d+\s+)?(nguoi|ban|bn)\b/.test(t) && !/\b((?<!(can ho|nha|phong|mot can) )cho thue|sang nhuong|nhuong (lai|phong|nha|can|cho))\b/.test(t); // "cần tìm nhà nhượng" là người tìm nhà
     return strong ? { keep: true, reason: "bài tìm nhà (có nhắc phòng trống)" } : { keep: false, reason: "giống tin cho thuê / tìm người ở ghép" };
   }
   return { keep: false, reason: offer ? "tin cho thuê / quảng cáo" : "không thấy ý tìm nhà" };
