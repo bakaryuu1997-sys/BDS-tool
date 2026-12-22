@@ -2,7 +2,7 @@
 import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
-  dealScore, canPost, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
+  dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
@@ -1985,33 +1985,70 @@ export const TOOLS = [
   {
     name: "list_properties",
     title: "Liệt kê căn nhà",
-    description: "Tìm căn trong kho theo từ khoá (ga, tên toà, địa chỉ) hoặc trạng thái (available/stale/rented/all).",
+    description: "Tìm căn trong kho theo từ khoá (ga, tên toà, địa chỉ), trạng thái (available/stale/rented/all), xếp hạng sort=best, và lọc đăng công khai postable=true (CHỈ trả căn can_post=true: còn trống, không moshikomi, xác nhận ≤ 7 ngày, Kanto, ad_allowed=true, foreigner_ok=true, đủ ảnh ≥ 4 tấm).",
     readOnly: true,
     parameters: {
       type: "object",
       properties: {
         status: { type: "string", enum: ["available", "stale", "rented", "all"] },
         query: { type: "string", description: "Từ khoá tìm theo tiêu đề / ga / địa chỉ" },
+        sort: { type: "string", enum: ["new", "best"], description: "new = mới cập nhật (mặc định), best = tốt nhất để đăng (AD cao, đầu vào thấp, đủ ảnh)" },
+        postable: { type: "boolean", description: "true = CHỈ trả căn đăng công khai được (can_post=true, còn trống, không moshikomi, ad_allowed=true, foreigner_ok=true, đủ ảnh ≥ min_photos)" },
+        kanto_only: { type: "boolean", description: "true = chỉ căn Kanto (Tokyo/Saitama/Chiba/Kanagawa). Mặc định true khi postable=true hoặc sort=best" },
+        ad_only: { type: "boolean", description: "true = chỉ căn có AD > 0. Mặc định true khi postable=true hoặc sort=best" },
+        foreigner_ok: { type: "boolean", description: "true = chỉ căn đã xác nhận foreigner_ok=true. Mặc định true khi postable=true" },
+        min_photos: { type: "integer", description: "Số ảnh tối thiểu. Mặc định 4 khi postable=true, 0 khi thường" },
         limit: { type: "integer", description: "Mặc định 20, tối đa 100" },
       },
     },
-    handler: async (key, { status = "available", query, limit = 20 } = {}) => {
+    handler: async (key, { status = "available", query, sort = "new", postable = false, kanto_only, ad_only, foreigner_ok, min_photos, limit = 20 } = {}) => {
       const lim = Math.min(100, Math.max(1, Number(limit) || 20));
-      const filters = status === "available" ? [{ col: "available", op: "eq", value: true }]
+      const pickMode = sort === "best" || !!postable;
+      const useKanto = kanto_only ?? pickMode;
+      const useAd = ad_only ?? pickMode;
+      const useForeigner = foreigner_ok ?? !!postable;
+      const minP = min_photos != null ? Math.max(0, Number(min_photos) || 0) : (postable ? 4 : 0);
+
+      const filters = status === "available" || postable ? [{ col: "available", op: "eq", value: true }]
         : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
+      if (postable) filters.push({ col: "ad_allowed", op: "eq", value: true });
+      if (useForeigner) filters.push({ col: "foreigner_ok", op: "eq", value: true });
+      if (useAd) filters.push({ col: "ad_months", op: "gt", value: 0 });
+
       const rows = await sel(key, "properties", {
-        select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,ad_months,notes,source_url",
+        select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,check_note,created_at,updated_at,photos,plan_photo,ad_months,notes,source_url",
         filters,
-        order: { col: "updated_at", asc: false },
-        limit: query || status === "stale" ? 500 : lim,
+        order: postable || sort === "best" ? { col: "confirmed_at", asc: false } : { col: "updated_at", asc: false },
+        limit: query || status === "stale" || pickMode ? 500 : lim,
       });
+
       let list = rows;
       if (status === "stale") list = list.filter(isStale);
       if (query) {
         const q = String(query).toLowerCase();
         list = list.filter((p) => [p.title, p.station, p.address, p.notes].join(" ").toLowerCase().includes(q));
       }
-      return slim({ count: list.length, rows: list.slice(0, lim).map(propSummary) });
+      if (postable) {
+        list = list.filter((p) => canPost(p) && !extractPropMeta(p).moshikomi && p.foreigner_ok === true);
+      }
+      if (useKanto) list = list.filter(isKanto);
+      if (useAd) list = list.filter((p) => +p.ad_months > 0);
+      if (useForeigner) list = list.filter((p) => p.foreigner_ok === true);
+      if (minP > 0) list = list.filter((p) => (p.photos || []).length >= minP);
+      if (sort === "best" || postable) list = [...list].sort(dealCmp);
+
+      return slim({
+        count: list.length,
+        filters_applied: { postable: !!postable, kanto_only: !!useKanto, ad_only: !!useAd, foreigner_ok: !!useForeigner, min_photos: minP, sort },
+        rows: list.slice(0, lim).map((p) => {
+          const s = propSummary(p);
+          if (postable) {
+            s.photo_urls = (p.photos || []).slice(0, 8).map(photoUrl);
+            if (p.plan_photo) s.plan_photo_url = photoUrl(p.plan_photo);
+          }
+          return s;
+        }),
+      });
     },
   },
   {
@@ -2651,6 +2688,269 @@ export const TOOLS = [
       if (v.status) v.status_at = new Date().toISOString();
       const r = await upd(key, "fb_leads", id, v);
       return slim({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id });
+    },
+  },
+  {
+    name: "tanuki_video_spec",
+    title: "Tạo kịch bản & dựng video Tanuki Boss (6 phong cách vui/trend)",
+    description: "Tạo spec JSON chuẩn Japan Home Support / Tanuki Boss (タヌキ社長) đồng nhất thương hiệu & giọng đọc khoá (avocado_v2:vd7409_ja_jp_80feffae tốc độ 112 / clone Qwen3-TTS), xoay vòng 6 phong cách không lặp (nidomi, quiz_price, honest_roast, budget_challenge, suitcase_pov, vs_debate), nhận custom_beats và station_kana. Khi render=true, tự đẩy lệnh dựng MP4 1080×1920 + kiểm tra [audio-check] PASS cho GPU RTX 2050 trên máy Long (kiểm tra kết quả bằng tanuki_render_status).",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["property_id"],
+      properties: {
+        property_id: { type: "string", description: "UUID của căn trong BDS Tools (lấy từ list_properties postable=true)" },
+        style: { type: "string", enum: ["auto", "nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"], description: "auto = tự xoay vòng không trùng 2 video gần nhất" },
+        station_kana: { type: "string", description: "Hiragana của tên ga khó đọc (VD: 'こたけむかいはら') để giọng đọc chuẩn 100%" },
+        level: { type: "string", enum: ["1", "2", "3"], description: "Mặc định 2" },
+        voice_backend: { type: "string", enum: ["qwen3-tts", "avocado_v2", "auto", "custom_audio", "voicevox", "edge-tts"], description: "Mặc định qwen3-tts (clone giọng mẫu avocado_v2 trên RTX 2050)" },
+        custom_beats: {
+          type: "array",
+          description: "Mảng 6 nhịp thoại vui/bắt trend AI tự sáng tạo ghi đè (giữ nguyên ảnh phòng, lưới 2×2, mặt bằng, Tanuki rig, giọng khoá)",
+          items: {
+            type: "object",
+            properties: {
+              beat: { type: "string" },
+              pose: { type: "string", enum: ["shock", "point", "happy", "hmm", "approve", "wave"] },
+              chip: { type: "string" },
+              photo_tag: { type: "string" },
+              sub_ja: { type: "string" },
+              sub_en: { type: "string" },
+              voice_ja: { type: "string" },
+              audio_url: { type: "string", description: "Tuỳ chọn: URL mp3/wav giọng thật tạo trực tiếp bằng avocado_v2:vd7409_ja_jp_80feffae" },
+            },
+          },
+        },
+        render: { type: "boolean", description: "true = đẩy lệnh dựng MP4 1080×1920 + kiểm tra [audio-check] PASS tới worker GPU cục bộ trên máy Long" },
+        wait_sec: { type: "integer", description: "Tuỳ chọn: chờ tối đa N giây (0–25) xem worker đã xong chưa; mặc định 0" },
+      },
+    },
+    handler: async (key, { property_id, style = "auto", station_kana, level = "2", voice_backend = "qwen3-tts", custom_beats, render = false, wait_sec = 0 } = {}) => {
+      const p = await one(key, "properties", property_id);
+      const meta = extractPropMeta(p);
+      const postableOk = canPost(p) && !meta.moshikomi && p.foreigner_ok === true;
+      const STYLES = ["nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"];
+      let chosenStyle = STYLES.includes(style) ? style : "";
+      if (!chosenStyle) {
+        const recentJobs = await sel(key, "ext_jobs", {
+          select: "args",
+          filters: [{ col: "kind", op: "eq", value: "tanuki-render" }],
+          order: { col: "created_at", asc: false },
+          limit: 3,
+        }).catch(() => []);
+        const recent = new Set(recentJobs.map((j) => j.args?.spec?.style).filter(Boolean));
+        const pool = STYLES.filter((s) => !recent.has(s));
+        chosenStyle = pool[Math.floor(Math.random() * pool.length)] || STYLES[0];
+      }
+
+      const envFee = /leopalace21\.com/.test(p.source_url || "") && !(+p.monthly_extra) ? 550 : (+p.monthly_extra || 0);
+      const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
+      const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+      const isRei0 = +p.rei === 0 || /礼金ゼロ/.test(p.notes || "");
+      const isShiki0 = +p.shiki === 0 || !!p.zero_initial;
+      const shortName = cleanTitle(p).split(" · ").pop() || cleanTitle(p) || "Apartment";
+      const st = cleanStationName(p) || p.station || "駅";
+      const stSpoken = (station_kana || st).replace(/駅$/, "");
+      const walk = +p.walk_min || 0;
+      const areaShort = (p.address || "").match(/(東京都[^区市]*[区市]|横浜市|川崎市|さいたま市|千葉市|埼玉県[^市]*市|千葉県[^市]*市|神奈川県[^市]*市)/)?.[1]?.replace(/^東京都/, "東京") || st.replace(/駅$/, "");
+      const yen = (n) => "¥" + Math.round(+n || 0).toLocaleString("ja-JP");
+      const yenSpoken = (n) => {
+        const v = Math.round(+n || 0);
+        if (v >= 10000) { const m = Math.floor(v / 10000), r = v % 10000; return r ? `${m}万${r}円` : `${m}万円`; }
+        return `${v}円`;
+      };
+      const spokenYen = yenSpoken(monthly);
+      const badge = isRei0 && isShiki0 ? "敷礼0円" : isRei0 ? "礼金0円" : isShiki0 ? "敷金0円" : (p.furnished ? "家具家電付" : "注目物件");
+      const honestMinus = walk >= 13 ? `駅まで徒歩${walk}分` : ((+p.size_m2 || 99) < 18 ? `コンパクト ${p.size_m2}㎡` : ((+p.built_year || 9999) < 2008 ? `築${p.built_year}年` : `駅まで徒歩${walk}分`));
+
+      const rawPhotos = Array.isArray(p.photos) ? p.photos.filter(Boolean) : [];
+      const planKey = p.plan_photo || "";
+      const roomUrls = rawPhotos.filter((k) => k !== planKey).slice(0, 6).map((k) => (/^https?:\/\//i.test(k) ? k : photoUrl(k)));
+      const planUrl = planKey ? (/^https?:\/\//i.test(planKey) ? planKey : photoUrl(planKey)) : "";
+      const p0 = roomUrls[0] || "", p1 = roomUrls[1] || p0, p2 = roomUrls[2] || p0, p3 = roomUrls[3] || p0, p4 = roomUrls[4] || p1, p5 = roomUrls[5] || p2;
+      const grid4 = roomUrls.length >= 4 ? [[roomUrls[0], "メインのお部屋"], [roomUrls[1], "室内・設備"], [roomUrls[2], "キッチン・水まわり"], [roomUrls[3], "お風呂・収納"]] : undefined;
+      const grid2 = roomUrls.length >= 6 ? [[roomUrls[4], "トイレ・設備"], [roomUrls[5], "外観・共用部"]] : undefined;
+      const planPoints = [
+        ["〇", `${p.layout || "1K"}・${p.size_m2 || ""}㎡`],
+        ["〇", p.furnished ? "家具家電つき・すぐ住める" : "バストイレ別・きれい"],
+        ["〇", isShiki0 && isRei0 ? "敷金0・礼金0で初期費用◎" : isShiki0 ? "敷金0円・外国人OK" : "外国人OK・オンライン可"],
+        ["〇", `${st} 徒歩${walk}分`],
+        ["△", honestMinus],
+      ];
+      const costLines = [
+        ["敷金 / 礼金", `${isShiki0 ? "¥0" : `${p.shiki || 0}ヶ月`} / ${isRei0 ? "¥0" : `${p.rei || 0}ヶ月`}`],
+        ["仲介手数料", isLeo ? "¥0（レオパレス）" : "要確認"],
+        ["月額合計", yen(monthly)],
+      ];
+      const furnJa = p.furnished ? "家具家電つき" : "設備ばっちり";
+      const zeroJa = isShiki0 && isRei0 ? "敷金も礼金もゼロ" : isRei0 ? "礼金ゼロ" : isShiki0 ? "敷金ゼロ" : "外国人オッケー";
+      const layJa = (p.layout || "ワンケー").replace(/1K/i, "ワンケー").replace(/1R/i, "ワンルーム");
+
+      const byStyle = {
+        nidomi: [
+          { beat: "hook", pose: "shock", sfx: "oh", chip: "社長が二度見!?", photo: p0, photo_tag: `${areaShort} · ${p.layout || ""} ${p.size_m2 || ""}㎡`, sub_ja: `${areaShort}で月${yen(monthly)}・${badge}!?`, sub_en: `${yen(monthly)}/mo · ${st} ${walk}m · ${badge}`, voice_ja: `家賃を聞いて、タヌキ社長が二度見しました。えっ、${areaShort}で${spokenYen}？しかも${zeroJa}？` },
+          { beat: "check_1", pose: "point", sfx: "ding", chip: "室内ぜんぶ見せ", photo: grid4 ? undefined : p1, photos: grid4, photo_tag: `〇 ${furnJa}・${p.size_m2 || ""}㎡`, sub_ja: `${furnJa}で暮らしやすさ合格！`, sub_en: p.furnished ? "Furnished & move-in ready!" : "Bright layout & clean finish!", voice_ja: `${furnJa}の${layJa}です。お部屋の広さも設備も、はい合格！` },
+          { beat: "check_2", pose: "happy", sfx: "pop", chip: "水まわり合格", photo: grid2 ? undefined : p2, photos: grid2, photo_tag: "〇 外国人OK・オンライン可", sub_ja: "バストイレべつべつ＆外国人OK！", sub_en: "Foreigner-friendly · Online contract OK", voice_ja: "お風呂とトイレもべつべつで、外国人の方もオンラインで手続きできます。ここも合格！" },
+          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "正直に言います", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : undefined, photo_tag: `△ ${honestMinus}`, sub_ja: `でも正直に言います。${honestMinus}！`, sub_en: `Honest note: ${honestMinus}`, voice_ja: `でも、正直に言います。${stSpoken}駅まで徒歩${walk}分です。` },
+          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "社長の判定", photo: p1, photo_tag: `〇 ${badge}`, stamp: "合格 / PASS", stamp_sub: "条件＋初期費用でおすすめ！", show_cost: true, cost_lines: costLines, sub_ja: "ひとり暮らしなら、あり？なし？", sub_en: "Would you live here? Yes or No?", voice_ja: `ひとり暮らしなら、あり？なし？${zeroJa}で初期費用も抑えやすいです。` },
+          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "コメント歓迎", photo: p5, photo_tag: "EN · 日本語 · VI OK", sub_ja: "住みたい駅名をコメントしてね！", sub_en: "Comment your station · Any language OK", voice_ja: `コメントで教えてくださいね。あ、家賃をもう一度言います。${spokenYen}です。` },
+        ],
+        quiz_price: [
+          { beat: "hook", pose: "shock", sfx: "oh", chip: "家賃当てクイズ", photo: p0, photo_tag: `${areaShort} · ${p.layout || ""} ${p.size_m2 || ""}㎡`, sub_ja: "この部屋、家賃いくらだと思う？3秒で予想！", sub_en: "Guess the rent in 3 sec!", voice_ja: `ちょっと待って！${areaShort}のこのお部屋、家賃いくらだと思います？3秒で当ててみて！` },
+          { beat: "check_1", pose: "point", sfx: "ding", chip: "ヒント① 室内", photo: grid4 ? undefined : p1, photos: grid4, photo_tag: `〇 ${furnJa}・${p.size_m2 || ""}㎡`, sub_ja: `ヒント！${furnJa}・広さ${p.size_m2 || ""}㎡！`, sub_en: `Clue 1: ${p.size_m2 || ""}㎡ · ${p.furnished ? "Furnished" : "Clean interior"}`, voice_ja: `ヒント出しますよ。${furnJa}で広さは${p.size_m2 || 20}平米。キッチンもお風呂もしっかりしてます。` },
+          { beat: "check_2", pose: "happy", sfx: "pop", chip: "ヒント② 条件", photo: grid2 ? undefined : p2, photos: grid2, photo_tag: `〇 ${badge}・外国人OK`, sub_ja: `さらに${badge}＆外国人OK！いくら？`, sub_en: `Clue 2: ${badge} & Foreigners OK!`, voice_ja: `しかも${zeroJa}で外国人の方もオッケー！さあ、予想できました？` },
+          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "正解の前に注意点", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : undefined, photo_tag: `△ ${honestMinus}`, sub_ja: `正解の前に正直トーク：${honestMinus}`, sub_en: `Before the answer: ${honestMinus}`, voice_ja: `正解の前にひとつだけ正直に言います。${stSpoken}駅まで徒歩${walk}分です。` },
+          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "正解発表！", photo: p1, photo_tag: `正解 ${yen(monthly)}/月`, stamp: "合格 / PASS", stamp_sub: `正解は 月${yen(monthly)}！`, show_cost: true, cost_lines: costLines, sub_ja: `正解は月${yen(monthly)}！予想当たった？`, sub_en: `Answer: ${yen(monthly)}/mo! Did you guess right?`, voice_ja: `正解は、月${spokenYen}でした！予想より高かった？安かった？` },
+          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "予想をコメント", photo: p5, photo_tag: "EN · 日本語 · VI OK", sub_ja: "当たった人＆希望の駅をコメントしてね！", sub_en: "Comment your guess or your station!", voice_ja: "予想が当たった人も、ほかの駅を探したい人も、コメントで教えてね！" },
+        ],
+        honest_roast: [
+          { beat: "hook", pose: "hmm", sfx: "oh", chip: "社長の本音審査", photo: p0, photo_tag: `${areaShort} · 月${yen(monthly)}`, sub_ja: "いいことばかり言う不動産屋、怪しくない？", sub_en: "Honest review! Downsides first", voice_ja: "いいことばっかり言う不動産屋、ちょっと怪しくないですか？タヌキ社長が本音でツッコミます！" },
+          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "まず弱点から！", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : undefined, photo_tag: `△ ${honestMinus}`, sub_ja: `先に弱点！正直、${honestMinus}。`, sub_en: `Downside first: ${honestMinus}`, voice_ja: `いきなり弱点から言いますね。${stSpoken}駅まで徒歩${walk}分です。` },
+          { beat: "check_1", pose: "point", sfx: "ding", chip: "でも中身が強い", photo: grid4 ? undefined : p1, photos: grid4, photo_tag: `〇 ${furnJa}・${p.size_m2 || ""}㎡`, sub_ja: `でも中を見たら…${furnJa}でレベル高い！`, sub_en: `BUT inside: ${p.size_m2 || ""}㎡ & super clean!`, voice_ja: `でもね、中を見たらびっくり。${furnJa}で室内きれい、キッチンもちゃんと使えます。` },
+          { beat: "check_2", pose: "happy", sfx: "pop", chip: "初期費用も強い", photo: grid2 ? undefined : p2, photos: grid2, photo_tag: `〇 ${badge}・外国人OK`, sub_ja: `しかも${badge}＆外国人OK！`, sub_en: `Plus ${badge} & foreigner-friendly!`, voice_ja: `しかも${zeroJa}で外国人の方も審査相談しやすいんです。` },
+          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "本音の結論", photo: p1, photo_tag: `〇 月${yen(monthly)}`, stamp: "合格 / PASS", stamp_sub: "弱点ありでもコスパ勝ち！", show_cost: true, cost_lines: costLines, sub_ja: `月${yen(monthly)}なら全然アリじゃない？`, sub_en: `At ${yen(monthly)}/mo — totally worth it?`, voice_ja: `弱点はあるけど、月${spokenYen}でこの条件ならタヌキ社長的には合格です！` },
+          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "本音コメント", photo: p5, photo_tag: "EN · 日本語 · VI OK", sub_ja: "みんなはアリ？ナシ？希望駅もコメントへ！", sub_en: "Deal or pass? Drop your station below!", voice_ja: "みんなはアリ？ナシ？本音でチェックしてほしい駅があればコメントしてね！" },
+        ],
+        budget_challenge: [
+          { beat: "hook", pose: "shock", sfx: "oh", chip: "予算チャレンジ", photo: p0, photo_tag: `月${yen(monthly)} · ${badge}`, sub_ja: `月${yen(monthly)}で本当にまともな部屋あるの？`, sub_en: `Can you live well for ${yen(monthly)}/mo?`, voice_ja: `${areaShort}で月${spokenYen}って、ほんとにちゃんと住める部屋あるの？タヌキ社長が検証します！` },
+          { beat: "check_1", pose: "point", sfx: "ding", chip: "検証① お部屋", photo: grid4 ? undefined : p1, photos: grid4, photo_tag: `〇 ${p.layout || ""} ${p.size_m2 || ""}㎡`, sub_ja: `${p.size_m2 || ""}㎡＋${furnJa}！想像以上に快適`, sub_en: `${p.size_m2 || ""}㎡ · Better than expected!`, voice_ja: `見てください、${furnJa}でこの明るさ！ひとり暮らしなら余裕でくつろげます。` },
+          { beat: "check_2", pose: "happy", sfx: "pop", chip: "検証② 初期費用", photo: grid2 ? undefined : p2, photos: grid2, photo_tag: `〇 ${badge}`, sub_ja: `${badge}だから貯金を守れる！`, sub_en: `${badge} keeps your upfront cost low!`, voice_ja: `さらに${zeroJa}！初期費用で貯金が消える心配を減らせます。` },
+          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "唯一のガマン点", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : undefined, photo_tag: `△ ${honestMinus}`, sub_ja: `ガマンポイントは1つ：${honestMinus}`, sub_en: `One tradeoff: ${honestMinus}`, voice_ja: `ただひとつだけガマンポイント。${stSpoken}駅まで徒歩${walk}分です。` },
+          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "検証結果", photo: p1, photo_tag: "〇 検証クリア！", stamp: "合格 / PASS", stamp_sub: `月${yen(monthly)}チャレンジ成功！`, show_cost: true, cost_lines: costLines, sub_ja: "結論：家賃を抑えたい人の大正解！", sub_en: "Verdict: Smart pick for saving monthly rent", voice_ja: `検証結果、大成功！毎月${spokenYen}でここまで揃うなら大満足です。` },
+          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "予算を教えて", photo: p5, photo_tag: "EN · 日本語 · VI OK", sub_ja: "あなたの希望予算と駅名をコメントしてね！", sub_en: "Drop your budget & station — I'll hunt next!", voice_ja: "次に検証してほしい予算と駅名、コメントでリクエストしてね！" },
+        ],
+        suitcase_pov: [
+          { beat: "hook", pose: "shock", sfx: "oh", chip: "引っ越しPOV", photo: p0, photo_tag: `${areaShort} · ${badge}`, sub_ja: "スーツケース1個で日本生活スタートできる部屋！", sub_en: "POV: Moving to Japan with just 1 suitcase!", voice_ja: "これから日本に引っ越す人、見て！スーツケースひとつで住めちゃうお部屋、見つけました！" },
+          { beat: "check_1", pose: "point", sfx: "ding", chip: "買い出し不要!?", photo: grid4 ? undefined : p1, photos: grid4, photo_tag: `〇 ${furnJa}`, sub_ja: `${furnJa}だから初日からぐっすり！`, sub_en: p.furnished ? "Bed, AC, appliances ready on Day 1!" : "Ready to move in smoothly!", voice_ja: p.furnished ? "家具も家電も最初から揃ってるから、初日に買い出しへ走らなくてオッケー！" : "お部屋がすっきりしていて、新生活を気持ちよくスタートできます！" },
+          { beat: "check_2", pose: "happy", sfx: "pop", chip: "外国人サポート", photo: grid2 ? undefined : p2, photos: grid2, photo_tag: "〇 外国人OK・オンライン契約", sub_ja: "外国人OK＆オンライン契約で安心！", sub_en: "Foreigners welcome · Online contract OK!", voice_ja: "外国人の方も大歓迎で、オンライン契約にも対応してますよ。" },
+          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "チェック項目", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : undefined, photo_tag: `△ ${honestMinus}`, sub_ja: `ここだけチェック：${honestMinus}`, sub_en: `Quick heads-up: ${honestMinus}`, voice_ja: `ひとつだけ事前にチェック！${stSpoken}駅まで徒歩${walk}分です。` },
+          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "社長のおすすめ", photo: p1, photo_tag: `〇 月${yen(monthly)}`, stamp: "合格 / PASS", stamp_sub: "新生活スタートにぴったり！", show_cost: true, cost_lines: costLines, sub_ja: `月${yen(monthly)}・${badge}でラクラク入居！`, sub_en: `${yen(monthly)}/mo · ${badge} · Easy move-in!`, voice_ja: `月${spokenYen}で${zeroJa}。日本での新生活にタヌキ社長から合格スタンプ！` },
+          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "駅名をコメント", photo: p5, photo_tag: "EN · 日本語 · VI OK", sub_ja: "引っ越し時期と駅名をコメントしてね！", sub_en: "Comment your move-in month & station!", voice_ja: "引っ越し予定の月と駅名をコメントしてくれたら、ぴったりのお部屋探しますよ！" },
+        ],
+        vs_debate: [
+          { beat: "hook", pose: "shock", sfx: "oh", chip: "あり？なし？", photo: p0, photo_tag: `月${yen(monthly)} · 徒歩${walk}分`, sub_ja: `徒歩${walk}分だけど月${yen(monthly)}＆${badge}…あり？なし？`, sub_en: `${walk}m walk BUT ${yen(monthly)}/mo & ${badge} — Yes or No?`, voice_ja: `みんなにガチで聞いていい？駅から徒歩${walk}分だけど、${areaShort}で月${spokenYen}の${zeroJa}…これ、あり？なし？` },
+          { beat: "check_1", pose: "point", sfx: "ding", chip: "あり派の理由", photo: grid4 ? undefined : p1, photos: grid4, photo_tag: `〇 ${furnJa}・${p.size_m2 || ""}㎡`, sub_ja: `あり派：${furnJa}＆部屋がキレイすぎ！`, sub_en: `Team YES: ${p.size_m2 || ""}㎡ & super clean!`, voice_ja: `あり派の理由はこちら。室内こんなにキレイで${furnJa}です。` },
+          { beat: "check_2", pose: "happy", sfx: "pop", chip: "さらに追い風", photo: grid2 ? undefined : p2, photos: grid2, photo_tag: "〇 外国人OK・バストイレ別", sub_ja: "バストイレべつべつ＋外国人OK！", sub_en: "Separate bath/toilet + Foreigners OK!", voice_ja: "お風呂とトイレもべつべつで、外国人の方も相談オッケー。" },
+          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "なし派の理由", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : undefined, photo_tag: `△ ${honestMinus}`, sub_ja: `なし派：やっぱり${honestMinus}が気になる？`, sub_en: `Team NO: ${honestMinus}`, voice_ja: `なし派の気持ちもわかります。雨の日に${stSpoken}駅まで徒歩${walk}分は悩むよね。` },
+          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "社長はあり派！", photo: p1, photo_tag: `〇 月${yen(monthly)}`, stamp: "合格 / PASS", stamp_sub: "この条件ならあり派！", show_cost: true, cost_lines: costLines, sub_ja: `タヌキ社長はあり派！月${yen(monthly)}は貴重`, sub_en: `Tanuki votes YES at ${yen(monthly)}/mo!`, voice_ja: `タヌキ社長は断然あり派！${spokenYen}で${zeroJa}は貴重です。` },
+          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "コメントで投票", photo: p5, photo_tag: "EN · 日本語 · VI OK", sub_ja: "「あり」か「なし」コメントで教えてね！", sub_en: "Vote YES or NO + drop your station below!", voice_ja: "あなたはあり？なし？コメント欄で投票してね！" },
+        ],
+      };
+
+      let beats = byStyle[chosenStyle] || byStyle.nidomi;
+      if (Array.isArray(custom_beats) && custom_beats.length) {
+        beats = beats.map((b, i) => {
+          const ov = custom_beats[i] || custom_beats.find((x) => x.beat && x.beat === b.beat);
+          return ov ? { ...b, ...clean(ov) } : b;
+        });
+      }
+
+      const specId = `tanuki-${String(p.id).slice(0, 8)}-${chosenStyle}`;
+      const spec = {
+        schema: "jhs.tanuki.video_spec.v1",
+        level: Number(level),
+        style: chosenStyle,
+        id: specId,
+        output_base: `marketing/tanuki/out/${specId}`,
+        brand_bible: "marketing/tanuki/brand-bible.json",
+        music_db: -18.5,
+        voice: {
+          locked: true,
+          voice_id: "avocado_v2:vd7409_ja_jp_80feffae",
+          reference_sample: "marketing/tanuki/voice-pack/tanuki-voice-for-antigravity/tanuki-voice-sample-ja-young.mp3",
+          clone_model: "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+          clone_ref_wav: "marketing/tanuki/voice-pack/ref_tanuki_10s.wav",
+          language: "ja-JP",
+          persona: "young cheerful clear male (no older/deeper voice, no female voice)",
+          speed: 112,
+          backend: voice_backend,
+          verify_audio_before_publish: true,
+        },
+        property: {
+          id: p.id, building_short: shortName, station: st, walk_min: walk,
+          layout: p.layout || "", size_m2: p.size_m2 || 0, built_year: p.built_year || "",
+          monthly_total: monthly, badge,
+        },
+        beats,
+        caption: `🏠 ${areaShort} ${p.furnished ? "Furnished " : ""}${p.layout || ""} (${p.size_m2 || ""}㎡) — ${yen(monthly)}/mo\n🚃 ${walk} min walk to ${st}\n✅ ${badge} · Foreigners OK · Online contract\n\nWould you live here? Comment YES or NO — or drop your station!\n住みたい駅をコメントしてね（EN / 日本語 / VI OK）`,
+      };
+
+      const warnings = [];
+      if (!postableOk) warnings.push("⚠ Căn này chưa đạt đủ điều kiện đăng công khai (can_post=false hoặc moshikomi hoặc chưa xác nhận foreigner_ok) — chỉ dùng nháp nội bộ!");
+      if (roomUrls.length < 4) warnings.push(`⚠ Căn chỉ có ${roomUrls.length} ảnh phòng — nên chọn căn ≥ 4 ảnh từ list_properties(postable=true).`);
+
+      let job = null;
+      if (render) {
+        const [jRow] = await ins(key, "ext_jobs", {
+          kind: "tanuki-render",
+          status: "queued",
+          args: { spec, property_id: p.id, style: chosenStyle },
+        });
+        job = jRow || null;
+        const waitMax = Math.min(25, Math.max(0, Number(wait_sec) || 0));
+        if (job && waitMax > 0) {
+          const deadline = Date.now() + waitMax * 1000;
+          while (Date.now() < deadline) {
+            await new Promise((r) => setTimeout(r, 2500));
+            const [cur] = await sel(key, "ext_jobs", { select: "id,status,result,error", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 }).catch(() => []);
+            if (cur) job = cur;
+            if (cur && cur.status !== "queued" && cur.status !== "running") break;
+          }
+        }
+      }
+
+      return slim({
+        spec,
+        style: chosenStyle,
+        available_styles: STYLES,
+        photos_count: roomUrls.length,
+        has_plan: !!planUrl,
+        postable_ok: postableOk,
+        warnings: warnings.length ? warnings : undefined,
+        render_job: job ? {
+          job_id: job.id,
+          status: job.status,
+          result: job.result,
+          error: job.error,
+          note: job.status === "done"
+            ? "Đã dựng xong MP4 kèm [audio-check] PASS!"
+            : "Đã xếp hàng tới worker GPU RTX 2050 trên máy Long (~3–4 phút xong). Gọi tanuki_render_status({ job_id }) để lấy file MP4 và log [audio-check] PASS.",
+        } : undefined,
+      });
+    },
+  },
+  {
+    name: "tanuki_render_status",
+    title: "Kiểm tra tiến độ & kết quả dựng video Tanuki",
+    description: "Kiểm tra trạng thái lệnh tanuki_video_spec(render=true) đang chạy trên GPU máy Long. Khi status='done', trả về đường dẫn MP4, URL tải video, ảnh bìa và log kiểm tra âm thanh [audio-check] PASS.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        job_id: { type: "string", description: "job_id trả về từ tanuki_video_spec(render=true). Bỏ trống = xem job gần nhất." },
+      },
+    },
+    handler: async (key, { job_id } = {}) => {
+      const filters = job_id
+        ? [{ col: "id", op: "eq", value: job_id }]
+        : [{ col: "kind", op: "eq", value: "tanuki-render" }];
+      const [j] = await sel(key, "ext_jobs", {
+        select: "id,kind,status,args,result,error,created_at,updated_at",
+        filters,
+        order: { col: "created_at", asc: false },
+        limit: 1,
+      });
+      if (!j) throw Object.assign(new Error("Không tìm thấy lệnh dựng video Tanuki nào."), { status: 404 });
+      return slim({
+        job_id: j.id,
+        status: j.status,
+        style: j.args?.style,
+        property_id: j.args?.property_id,
+        created_at: j.created_at,
+        updated_at: j.updated_at,
+        result: j.result,
+        error: j.error,
+      });
     },
   },
   {

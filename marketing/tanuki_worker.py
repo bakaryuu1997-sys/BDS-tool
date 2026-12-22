@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""
+Local GPU Render Worker for Remote MCP `tanuki_video_spec(render=true)`.
+Polls Supabase `ext_jobs` (via ai-api using ~/.bds-tools/config.json) for `kind='tanuki-render'`,
+downloads HTTPS room photos / optional beat audio_url locally, runs marketing/tanuki_video.py
+(using RTX 2050 Qwen3-TTS 0.6B cloned voice + mandatory [audio-check] PASS), and writes
+the verified output paths & audio-check metrics back into `ext_jobs.result`.
+
+Usage:
+  python marketing/tanuki_worker.py          # continuous daemon (polls every 6s)
+  python marketing/tanuki_worker.py --once   # process 1 queued job and exit
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SPECS_DIR = ROOT / "marketing" / "tanuki" / "specs"
+OUT_DIR = ROOT / "marketing" / "tanuki" / "out"
+DEFAULT_API_URL = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/ai-api"
+
+
+def load_config():
+    cfg_path = Path.home() / ".bds-tools" / "config.json"
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+    api_key = os.environ.get("BDS_API_KEY") or cfg.get("api_key") or ""
+    api_url = os.environ.get("BDS_API_URL") or cfg.get("api_url") or DEFAULT_API_URL
+    if not api_key:
+        raise RuntimeError(f"Missing api_key in {cfg_path} or BDS_API_KEY env var.")
+    return api_key, api_url
+
+
+def ai_api(api_key: str, api_url: str, payload: dict):
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        api_url,
+        data=body,
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    if not data.get("ok"):
+        raise RuntimeError(data.get("error") or "ai-api error")
+    return data
+
+
+def download_if_http(url_or_path: str, dst_dir: Path, prefix: str) -> str:
+    if not url_or_path:
+        return ""
+    if not re.match(r"^https?://", url_or_path, re.I):
+        return url_or_path
+    ext = Path(url_or_path.split("?")[0]).suffix or ".jpg"
+    dst = dst_dir / f"{prefix}{ext}"
+    if not dst.exists():
+        req = urllib.request.Request(url_or_path, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            dst.write_bytes(r.read())
+    return str(dst)
+
+
+def localize_spec(spec: dict, job_dir: Path) -> Path:
+    media_dir = job_dir / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    spec = json.loads(json.dumps(spec))
+    spec_id = spec.get("id") or f"tanuki-{int(time.time())}"
+    spec["output_base"] = str(OUT_DIR / spec_id)
+    for idx, b in enumerate(spec.get("beats", [])):
+        if b.get("photo"):
+            b["photo"] = download_if_http(b["photo"], media_dir, f"b{idx:02d}_main")
+        if isinstance(b.get("photos"), list):
+            new_grid = []
+            for gi, item in enumerate(b["photos"]):
+                if isinstance(item, list) and len(item) >= 1:
+                    lp = download_if_http(item[0], media_dir, f"b{idx:02d}_g{gi}")
+                    new_grid.append([lp, item[1] if len(item) > 1 else ""])
+                elif isinstance(item, str):
+                    new_grid.append(download_if_http(item, media_dir, f"b{idx:02d}_g{gi}"))
+            b["photos"] = new_grid
+        if b.get("audio_url"):
+            b["audio_path"] = download_if_http(b["audio_url"], media_dir, f"b{idx:02d}_aud")
+    spec_file = job_dir / f"{spec_id}.json"
+    spec_file.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
+    return spec_file
+
+
+def process_job(api_key: str, api_url: str, job: dict):
+    job_id = job["id"]
+    spec = (job.get("args") or {}).get("spec")
+    if not isinstance(spec, dict):
+        ai_api(api_key, api_url, {
+            "op": "update", "table": "ext_jobs",
+            "filters": [{"col": "id", "op": "eq", "value": job_id}],
+            "values": {"status": "error", "error": "Missing args.spec in tanuki-render job"},
+        })
+        return
+
+    print(f"[tanuki-worker] Claiming job {job_id} ({spec.get('id')})...", flush=True)
+    ai_api(api_key, api_url, {
+        "op": "update", "table": "ext_jobs",
+        "filters": [{"col": "id", "op": "eq", "value": job_id}],
+        "values": {"status": "running"},
+    })
+
+    try:
+        job_dir = SPECS_DIR / f"job-{job_id[:8]}"
+        spec_file = localize_spec(spec, job_dir)
+        py_cmd = [sys.executable, str(ROOT / "marketing" / "tanuki_video.py"), str(spec_file)]
+        proc = subprocess.run(py_cmd, cwd=str(ROOT), capture_output=True, text=True, timeout=900)
+        out_log = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        if proc.returncode != 0:
+            raise RuntimeError(f"tanuki_video.py failed (exit {proc.returncode}): {out_log[-800:]}")
+
+        m_audio = re.search(r"\[audio-check\]\s+PASS:\s*max=([-\d.]+)\s*dB,\s*mean=([-\d.]+)\s*dB", out_log)
+        if not m_audio:
+            raise RuntimeError(f"Missing [audio-check] PASS in render log: {out_log[-600:]}")
+        m_dur = re.search(r"DONE:.*?\(([\d.]+)s,\s*(\d+)\s*KB\)", out_log)
+
+        spec_id = spec.get("id") or f"tanuki-{job_id[:8]}"
+        mp4_local = str(OUT_DIR / f"{spec_id}.mp4")
+        cover_local = str(OUT_DIR / f"{spec_id}-cover.jpg")
+        caption_local = str(OUT_DIR / f"{spec_id}-caption.txt")
+
+        result = {
+            "mp4_local": mp4_local,
+            "cover_local": cover_local,
+            "caption_file": caption_local,
+            "style": spec.get("style"),
+            "duration_sec": float(m_dur.group(1)) if m_dur else None,
+            "size_kb": int(m_dur.group(2)) if m_dur else None,
+            "audio_check": "PASS",
+            "max_db": float(m_audio.group(1)),
+            "mean_db": float(m_audio.group(2)),
+            "voice_id": (spec.get("voice") or {}).get("voice_id", "avocado_v2:vd7409_ja_jp_80feffae"),
+            "log_tail": out_log.strip()[-500:],
+        }
+        ai_api(api_key, api_url, {
+            "op": "update", "table": "ext_jobs",
+            "filters": [{"col": "id", "op": "eq", "value": job_id}],
+            "values": {"status": "done", "result": result, "error": None},
+        })
+        print(f"[tanuki-worker] DONE job {job_id}: {mp4_local} (PASS max={result['max_db']}dB)", flush=True)
+    except Exception as e:
+        print(f"[tanuki-worker] ERROR job {job_id}: {e}", flush=True)
+        ai_api(api_key, api_url, {
+            "op": "update", "table": "ext_jobs",
+            "filters": [{"col": "id", "op": "eq", "value": job_id}],
+            "values": {"status": "error", "error": str(e)[:1000]},
+        })
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--once", action="store_true", help="Process at most 1 queued job then exit")
+    ap.add_argument("--poll", type=float, default=6.0, help="Polling interval in seconds")
+    args = ap.parse_args()
+
+    api_key, api_url = load_config()
+    print(f"[tanuki-worker] Listening for ext_jobs(kind='tanuki-render') every {args.poll}s...", flush=True)
+    while True:
+        try:
+            res = ai_api(api_key, api_url, {
+                "op": "select",
+                "table": "ext_jobs",
+                "select": "id,kind,status,args,created_at",
+                "filters": [
+                    {"col": "kind", "op": "eq", "value": "tanuki-render"},
+                    {"col": "status", "op": "eq", "value": "queued"},
+                ],
+                "order": {"col": "created_at", "asc": True},
+                "limit": 1,
+            })
+            rows = res.get("rows") or []
+            if rows:
+                process_job(api_key, api_url, rows[0])
+                if args.once:
+                    return
+                continue
+        except Exception as e:
+            print(f"[tanuki-worker] Poll error: {e}", flush=True)
+        if args.once:
+            return
+        time.sleep(args.poll)
+
+
+if __name__ == "__main__":
+    main()

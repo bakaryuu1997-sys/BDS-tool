@@ -175,18 +175,25 @@ const isKanto = (p) => KANTO_PREFS.includes(prefOfProp(p));
 
 server.registerTool("list_properties", {
   title: "Danh sách căn nhà",
-  description: "Liệt kê căn nhà (gọn, mặc định 20 căn). status: available (còn trống, mặc định), stale (cần xác nhận lại), rented (đã hết), all. sort=best: căn tốt nhất trước (AD cao, đầu vào thấp / 0円, nhận người nước ngoài) — dùng để chọn căn đăng bài. postable=true: chỉ căn đăng được (広告転載可 + còn trống + xác nhận ≤ 7 ngày). kanto_only: chỉ căn ở 東京都/埼玉県/千葉県/神奈川県; ad_only: chỉ căn có AD > 0 — cả hai mặc định TRUE khi sort=best hoặc postable=true, còn lại mặc định false (VD xác nhận phòng trống thì thấy mọi căn). Căn can_post=false (cấm đăng) chỉ dùng trong tool / giới thiệu riêng. AD (ad_months) là nội bộ, không đưa vào bài. full=true: đủ trường. fields: chọn trường.",
+  description: "Liệt kê căn nhà (gọn, mặc định 20 căn). status: available (còn trống, mặc định), stale (cần xác nhận lại), rented (đã hết), all. sort=best: căn tốt nhất trước (AD cao, đầu vào thấp / 0円, nhận người nước ngoài) — dùng để chọn căn đăng bài. postable=true: CHỈ trả căn đăng công khai được (can_post=true: 広告転載可 + còn trống + không moshikomi + xác nhận ≤ 7 ngày + Kanto + foreigner_ok=true + đủ ảnh ≥ min_photos). kanto_only / ad_only mặc định TRUE khi sort=best hoặc postable=true. AD (ad_months) là nội bộ, không đưa vào bài.",
   inputSchema: { status: z.enum(["available", "stale", "rented", "all"]).optional(), query: z.string().optional().describe("Tìm theo tiêu đề/ga/địa chỉ"), limit: z.number().int().optional().describe("Mặc định 20"),
     fields: z.array(z.string()).optional().describe("Chỉ lấy các trường này, VD ['id','title','rent','stale']"), full: z.boolean().optional().describe("true = đủ trường (tốn token hơn)"),
-    sort: z.enum(["new", "best"]).optional().describe("new = mới cập nhật (mặc định), best = tốt nhất để đăng"), postable: z.boolean().optional().describe("true = chỉ căn đăng được công khai"),
+    sort: z.enum(["new", "best"]).optional().describe("new = mới cập nhật (mặc định), best = tốt nhất để đăng"), postable: z.boolean().optional().describe("true = CHỈ căn đăng công khai được (can_post=true, không moshikomi, foreigner_ok=true, đủ ảnh)"),
     kanto_only: z.boolean().optional().describe("true = chỉ căn Kanto (Tokyo, Saitama, Chiba, Kanagawa). Mặc định true khi sort=best hoặc postable=true"),
-    ad_only: z.boolean().optional().describe("true = chỉ căn có AD (ad_months > 0). Mặc định true khi sort=best hoặc postable=true") },
+    ad_only: z.boolean().optional().describe("true = chỉ căn có AD (ad_months > 0). Mặc định true khi sort=best hoặc postable=true"),
+    foreigner_ok: z.boolean().optional().describe("true = chỉ căn đã xác nhận foreigner_ok=true. Mặc định true khi postable=true"),
+    min_photos: z.number().int().optional().describe("Số ảnh tối thiểu. Mặc định 4 khi postable=true") },
   annotations: { readOnlyHint: true },
-}, async ({ status = "available", query, limit = 20, fields, full, sort = "new", postable, kanto_only, ad_only }) => {
+}, async ({ status = "available", query, limit = 20, fields, full, sort = "new", postable, kanto_only, ad_only, foreigner_ok, min_photos }) => {
   const pickMode = sort === "best" || !!postable;
   kanto_only ??= pickMode; ad_only ??= pickMode;
-  const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at";
-  const baseFilters = status === "available" ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
+  const useForeigner = foreigner_ok ?? !!postable;
+  const minP = min_photos != null ? Math.max(0, Number(min_photos) || 0) : (postable ? 4 : 0);
+  const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at";
+  const baseFilters = status === "available" || postable ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
+  if (postable) baseFilters.push({ col: "ad_allowed", op: "eq", value: true });
+  if (useForeigner) baseFilters.push({ col: "foreigner_ok", op: "eq", value: true });
+  if (ad_only) baseFilters.push({ col: "ad_months", op: "gt", value: 0 });
   let rows = [];
   if (sort === "new" && !query && !postable && !kanto_only && !ad_only && status !== "stale") {
     rows = await sel("properties", { select: PROP_COLS, filters: baseFilters, order: { col: "updated_at", asc: false }, limit: Math.min(1000, Math.max(limit, 50)) });
@@ -198,16 +205,18 @@ server.registerTool("list_properties", {
     }
     if (sort === "new") rows.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
   }
+  const hasMoshikomi = (p) => /申込|商談中|成約済|募集終了|契約済/.test(`${p.title || ""} ${p.notes || ""} ${p.check_note || ""}`);
   if (status === "available") rows = rows.filter((p) => p.available);
   if (status === "stale") rows = rows.filter(isStale);
   if (status === "rented") rows = rows.filter((p) => !p.available);
   if (query) { const q = query.toLowerCase(); rows = rows.filter((p) => [p.title, p.station, p.address, p.notes].join(" ").toLowerCase().includes(q)); }
-  if (postable) rows = rows.filter(canPost);
+  if (postable) rows = rows.filter((p) => canPost(p) && !hasMoshikomi(p) && p.foreigner_ok === true);
   let hidden = "";
   if (kanto_only) { const n = rows.length; rows = rows.filter(isKanto); if (n - rows.length) hidden += ` · ẩn ${n - rows.length} căn ngoài Kanto/chưa rõ khu vực`; }
   if (ad_only) { const n = rows.length; rows = rows.filter((p) => +p.ad_months > 0); if (n - rows.length) hidden += ` · ẩn ${n - rows.length} căn chưa có AD`; }
-  if (sort === "best") rows = [...rows].sort(dealCmp);
-  const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...(sort === "best" ? ["ad_months", "deal", "deal_score"] : [])];
+  if (minP > 0) { const n = rows.length; rows = rows.filter((p) => (p.photos || []).length >= minP); if (n - rows.length) hidden += ` · ẩn ${n - rows.length} căn < ${minP} ảnh`; }
+  if (sort === "best" || postable) rows = [...rows].sort(dealCmp);
+  const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...(sort === "best" || postable ? ["ad_months", "deal", "deal_score"] : [])];
   const more = rows.length > limit ? ` (hiện ${limit}, thêm limit/query để xem tiếp)` : "";
   return ok(rows.slice(0, limit).map(propSummary).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} căn${more}${hidden}`);
 });

@@ -20384,24 +20384,38 @@ var TOOLS = [
   {
     name: "list_properties",
     title: "Li\u1EC7t k\xEA c\u0103n nh\xE0",
-    description: "T\xECm c\u0103n trong kho theo t\u1EEB kho\xE1 (ga, t\xEAn to\xE0, \u0111\u1ECBa ch\u1EC9) ho\u1EB7c tr\u1EA1ng th\xE1i (available/stale/rented/all).",
+    description: "T\xECm c\u0103n trong kho theo t\u1EEB kho\xE1 (ga, t\xEAn to\xE0, \u0111\u1ECBa ch\u1EC9), tr\u1EA1ng th\xE1i (available/stale/rented/all), x\u1EBFp h\u1EA1ng sort=best, v\xE0 l\u1ECDc \u0111\u0103ng c\xF4ng khai postable=true (CH\u1EC8 tr\u1EA3 c\u0103n can_post=true: c\xF2n tr\u1ED1ng, kh\xF4ng moshikomi, x\xE1c nh\u1EADn \u2264 7 ng\xE0y, Kanto, ad_allowed=true, foreigner_ok=true, \u0111\u1EE7 \u1EA3nh \u2265 4 t\u1EA5m).",
     readOnly: true,
     parameters: {
       type: "object",
       properties: {
         status: { type: "string", enum: ["available", "stale", "rented", "all"] },
         query: { type: "string", description: "T\u1EEB kho\xE1 t\xECm theo ti\xEAu \u0111\u1EC1 / ga / \u0111\u1ECBa ch\u1EC9" },
+        sort: { type: "string", enum: ["new", "best"], description: "new = m\u1EDBi c\u1EADp nh\u1EADt (m\u1EB7c \u0111\u1ECBnh), best = t\u1ED1t nh\u1EA5t \u0111\u1EC3 \u0111\u0103ng (AD cao, \u0111\u1EA7u v\xE0o th\u1EA5p, \u0111\u1EE7 \u1EA3nh)" },
+        postable: { type: "boolean", description: "true = CH\u1EC8 tr\u1EA3 c\u0103n \u0111\u0103ng c\xF4ng khai \u0111\u01B0\u1EE3c (can_post=true, c\xF2n tr\u1ED1ng, kh\xF4ng moshikomi, ad_allowed=true, foreigner_ok=true, \u0111\u1EE7 \u1EA3nh \u2265 min_photos)" },
+        kanto_only: { type: "boolean", description: "true = ch\u1EC9 c\u0103n Kanto (Tokyo/Saitama/Chiba/Kanagawa). M\u1EB7c \u0111\u1ECBnh true khi postable=true ho\u1EB7c sort=best" },
+        ad_only: { type: "boolean", description: "true = ch\u1EC9 c\u0103n c\xF3 AD > 0. M\u1EB7c \u0111\u1ECBnh true khi postable=true ho\u1EB7c sort=best" },
+        foreigner_ok: { type: "boolean", description: "true = ch\u1EC9 c\u0103n \u0111\xE3 x\xE1c nh\u1EADn foreigner_ok=true. M\u1EB7c \u0111\u1ECBnh true khi postable=true" },
+        min_photos: { type: "integer", description: "S\u1ED1 \u1EA3nh t\u1ED1i thi\u1EC3u. M\u1EB7c \u0111\u1ECBnh 4 khi postable=true, 0 khi th\u01B0\u1EDDng" },
         limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20, t\u1ED1i \u0111a 100" }
       }
     },
-    handler: async (key, { status = "available", query, limit = 20 } = {}) => {
+    handler: async (key, { status = "available", query, sort = "new", postable = false, kanto_only, ad_only, foreigner_ok, min_photos, limit = 20 } = {}) => {
       const lim = Math.min(100, Math.max(1, Number(limit) || 20));
-      const filters = status === "available" ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
+      const pickMode = sort === "best" || !!postable;
+      const useKanto = kanto_only ?? pickMode;
+      const useAd = ad_only ?? pickMode;
+      const useForeigner = foreigner_ok ?? !!postable;
+      const minP = min_photos != null ? Math.max(0, Number(min_photos) || 0) : postable ? 4 : 0;
+      const filters = status === "available" || postable ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
+      if (postable) filters.push({ col: "ad_allowed", op: "eq", value: true });
+      if (useForeigner) filters.push({ col: "foreigner_ok", op: "eq", value: true });
+      if (useAd) filters.push({ col: "ad_months", op: "gt", value: 0 });
       const rows = await sel(key, "properties", {
-        select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,ad_months,notes,source_url",
+        select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,check_note,created_at,updated_at,photos,plan_photo,ad_months,notes,source_url",
         filters,
-        order: { col: "updated_at", asc: false },
-        limit: query || status === "stale" ? 500 : lim
+        order: postable || sort === "best" ? { col: "confirmed_at", asc: false } : { col: "updated_at", asc: false },
+        limit: query || status === "stale" || pickMode ? 500 : lim
       });
       let list = rows;
       if (status === "stale") list = list.filter(isStale);
@@ -20409,7 +20423,26 @@ var TOOLS = [
         const q = String(query).toLowerCase();
         list = list.filter((p) => [p.title, p.station, p.address, p.notes].join(" ").toLowerCase().includes(q));
       }
-      return slim({ count: list.length, rows: list.slice(0, lim).map(propSummary) });
+      if (postable) {
+        list = list.filter((p) => canPost(p) && !extractPropMeta(p).moshikomi && p.foreigner_ok === true);
+      }
+      if (useKanto) list = list.filter(isKanto);
+      if (useAd) list = list.filter((p) => +p.ad_months > 0);
+      if (useForeigner) list = list.filter((p) => p.foreigner_ok === true);
+      if (minP > 0) list = list.filter((p) => (p.photos || []).length >= minP);
+      if (sort === "best" || postable) list = [...list].sort(dealCmp);
+      return slim({
+        count: list.length,
+        filters_applied: { postable: !!postable, kanto_only: !!useKanto, ad_only: !!useAd, foreigner_ok: !!useForeigner, min_photos: minP, sort },
+        rows: list.slice(0, lim).map((p) => {
+          const s = propSummary(p);
+          if (postable) {
+            s.photo_urls = (p.photos || []).slice(0, 8).map(photoUrl);
+            if (p.plan_photo) s.plan_photo_url = photoUrl(p.plan_photo);
+          }
+          return s;
+        })
+      });
     }
   },
   {
@@ -21084,6 +21117,271 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
     }
   },
   {
+    name: "tanuki_video_spec",
+    title: "T\u1EA1o k\u1ECBch b\u1EA3n & d\u1EF1ng video Tanuki Boss (6 phong c\xE1ch vui/trend)",
+    description: "T\u1EA1o spec JSON chu\u1EA9n Japan Home Support / Tanuki Boss (\u30BF\u30CC\u30AD\u793E\u9577) \u0111\u1ED3ng nh\u1EA5t th\u01B0\u01A1ng hi\u1EC7u & gi\u1ECDng \u0111\u1ECDc kho\xE1 (avocado_v2:vd7409_ja_jp_80feffae t\u1ED1c \u0111\u1ED9 112 / clone Qwen3-TTS), xoay v\xF2ng 6 phong c\xE1ch kh\xF4ng l\u1EB7p (nidomi, quiz_price, honest_roast, budget_challenge, suitcase_pov, vs_debate), nh\u1EADn custom_beats v\xE0 station_kana. Khi render=true, t\u1EF1 \u0111\u1EA9y l\u1EC7nh d\u1EF1ng MP4 1080\xD71920 + ki\u1EC3m tra [audio-check] PASS cho GPU RTX 2050 tr\xEAn m\xE1y Long (ki\u1EC3m tra k\u1EBFt qu\u1EA3 b\u1EB1ng tanuki_render_status).",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["property_id"],
+      properties: {
+        property_id: { type: "string", description: "UUID c\u1EE7a c\u0103n trong BDS Tools (l\u1EA5y t\u1EEB list_properties postable=true)" },
+        style: { type: "string", enum: ["auto", "nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"], description: "auto = t\u1EF1 xoay v\xF2ng kh\xF4ng tr\xF9ng 2 video g\u1EA7n nh\u1EA5t" },
+        station_kana: { type: "string", description: "Hiragana c\u1EE7a t\xEAn ga kh\xF3 \u0111\u1ECDc (VD: '\u3053\u305F\u3051\u3080\u304B\u3044\u306F\u3089') \u0111\u1EC3 gi\u1ECDng \u0111\u1ECDc chu\u1EA9n 100%" },
+        level: { type: "string", enum: ["1", "2", "3"], description: "M\u1EB7c \u0111\u1ECBnh 2" },
+        voice_backend: { type: "string", enum: ["qwen3-tts", "avocado_v2", "auto", "custom_audio", "voicevox", "edge-tts"], description: "M\u1EB7c \u0111\u1ECBnh qwen3-tts (clone gi\u1ECDng m\u1EABu avocado_v2 tr\xEAn RTX 2050)" },
+        custom_beats: {
+          type: "array",
+          description: "M\u1EA3ng 6 nh\u1ECBp tho\u1EA1i vui/b\u1EAFt trend AI t\u1EF1 s\xE1ng t\u1EA1o ghi \u0111\xE8 (gi\u1EEF nguy\xEAn \u1EA3nh ph\xF2ng, l\u01B0\u1EDBi 2\xD72, m\u1EB7t b\u1EB1ng, Tanuki rig, gi\u1ECDng kho\xE1)",
+          items: {
+            type: "object",
+            properties: {
+              beat: { type: "string" },
+              pose: { type: "string", enum: ["shock", "point", "happy", "hmm", "approve", "wave"] },
+              chip: { type: "string" },
+              photo_tag: { type: "string" },
+              sub_ja: { type: "string" },
+              sub_en: { type: "string" },
+              voice_ja: { type: "string" },
+              audio_url: { type: "string", description: "Tu\u1EF3 ch\u1ECDn: URL mp3/wav gi\u1ECDng th\u1EADt t\u1EA1o tr\u1EF1c ti\u1EBFp b\u1EB1ng avocado_v2:vd7409_ja_jp_80feffae" }
+            }
+          }
+        },
+        render: { type: "boolean", description: "true = \u0111\u1EA9y l\u1EC7nh d\u1EF1ng MP4 1080\xD71920 + ki\u1EC3m tra [audio-check] PASS t\u1EDBi worker GPU c\u1EE5c b\u1ED9 tr\xEAn m\xE1y Long" },
+        wait_sec: { type: "integer", description: "Tu\u1EF3 ch\u1ECDn: ch\u1EDD t\u1ED1i \u0111a N gi\xE2y (0\u201325) xem worker \u0111\xE3 xong ch\u01B0a; m\u1EB7c \u0111\u1ECBnh 0" }
+      }
+    },
+    handler: async (key, { property_id, style = "auto", station_kana, level = "2", voice_backend = "qwen3-tts", custom_beats, render = false, wait_sec = 0 } = {}) => {
+      const p = await one(key, "properties", property_id);
+      const meta = extractPropMeta(p);
+      const postableOk = canPost(p) && !meta.moshikomi && p.foreigner_ok === true;
+      const STYLES = ["nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"];
+      let chosenStyle = STYLES.includes(style) ? style : "";
+      if (!chosenStyle) {
+        const recentJobs = await sel(key, "ext_jobs", {
+          select: "args",
+          filters: [{ col: "kind", op: "eq", value: "tanuki-render" }],
+          order: { col: "created_at", asc: false },
+          limit: 3
+        }).catch(() => []);
+        const recent = new Set(recentJobs.map((j) => j.args?.spec?.style).filter(Boolean));
+        const pool = STYLES.filter((s) => !recent.has(s));
+        chosenStyle = pool[Math.floor(Math.random() * pool.length)] || STYLES[0];
+      }
+      const envFee = /leopalace21\.com/.test(p.source_url || "") && !+p.monthly_extra ? 550 : +p.monthly_extra || 0;
+      const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
+      const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+      const isRei0 = +p.rei === 0 || /礼金ゼロ/.test(p.notes || "");
+      const isShiki0 = +p.shiki === 0 || !!p.zero_initial;
+      const shortName = cleanTitle(p).split(" \xB7 ").pop() || cleanTitle(p) || "Apartment";
+      const st = cleanStationName(p) || p.station || "\u99C5";
+      const stSpoken = (station_kana || st).replace(/駅$/, "");
+      const walk = +p.walk_min || 0;
+      const areaShort = (p.address || "").match(/(東京都[^区市]*[区市]|横浜市|川崎市|さいたま市|千葉市|埼玉県[^市]*市|千葉県[^市]*市|神奈川県[^市]*市)/)?.[1]?.replace(/^東京都/, "\u6771\u4EAC") || st.replace(/駅$/, "");
+      const yen2 = (n) => "\xA5" + Math.round(+n || 0).toLocaleString("ja-JP");
+      const yenSpoken = (n) => {
+        const v = Math.round(+n || 0);
+        if (v >= 1e4) {
+          const m = Math.floor(v / 1e4), r = v % 1e4;
+          return r ? `${m}\u4E07${r}\u5186` : `${m}\u4E07\u5186`;
+        }
+        return `${v}\u5186`;
+      };
+      const spokenYen = yenSpoken(monthly);
+      const badge = isRei0 && isShiki0 ? "\u6577\u793C0\u5186" : isRei0 ? "\u793C\u91D10\u5186" : isShiki0 ? "\u6577\u91D10\u5186" : p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u4ED8" : "\u6CE8\u76EE\u7269\u4EF6";
+      const honestMinus = walk >= 13 ? `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206` : (+p.size_m2 || 99) < 18 ? `\u30B3\u30F3\u30D1\u30AF\u30C8 ${p.size_m2}\u33A1` : (+p.built_year || 9999) < 2008 ? `\u7BC9${p.built_year}\u5E74` : `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206`;
+      const rawPhotos = Array.isArray(p.photos) ? p.photos.filter(Boolean) : [];
+      const planKey = p.plan_photo || "";
+      const roomUrls = rawPhotos.filter((k) => k !== planKey).slice(0, 6).map((k) => /^https?:\/\//i.test(k) ? k : photoUrl(k));
+      const planUrl = planKey ? /^https?:\/\//i.test(planKey) ? planKey : photoUrl(planKey) : "";
+      const p0 = roomUrls[0] || "", p1 = roomUrls[1] || p0, p2 = roomUrls[2] || p0, p3 = roomUrls[3] || p0, p4 = roomUrls[4] || p1, p5 = roomUrls[5] || p2;
+      const grid4 = roomUrls.length >= 4 ? [[roomUrls[0], "\u30E1\u30A4\u30F3\u306E\u304A\u90E8\u5C4B"], [roomUrls[1], "\u5BA4\u5185\u30FB\u8A2D\u5099"], [roomUrls[2], "\u30AD\u30C3\u30C1\u30F3\u30FB\u6C34\u307E\u308F\u308A"], [roomUrls[3], "\u304A\u98A8\u5442\u30FB\u53CE\u7D0D"]] : void 0;
+      const grid2 = roomUrls.length >= 6 ? [[roomUrls[4], "\u30C8\u30A4\u30EC\u30FB\u8A2D\u5099"], [roomUrls[5], "\u5916\u89B3\u30FB\u5171\u7528\u90E8"]] : void 0;
+      const planPoints = [
+        ["\u3007", `${p.layout || "1K"}\u30FB${p.size_m2 || ""}\u33A1`],
+        ["\u3007", p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D\u30FB\u3059\u3050\u4F4F\u3081\u308B" : "\u30D0\u30B9\u30C8\u30A4\u30EC\u5225\u30FB\u304D\u308C\u3044"],
+        ["\u3007", isShiki0 && isRei0 ? "\u6577\u91D10\u30FB\u793C\u91D10\u3067\u521D\u671F\u8CBB\u7528\u25CE" : isShiki0 ? "\u6577\u91D10\u5186\u30FB\u5916\u56FD\u4EBAOK" : "\u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u53EF"],
+        ["\u3007", `${st} \u5F92\u6B69${walk}\u5206`],
+        ["\u25B3", honestMinus]
+      ];
+      const costLines = [
+        ["\u6577\u91D1 / \u793C\u91D1", `${isShiki0 ? "\xA50" : `${p.shiki || 0}\u30F6\u6708`} / ${isRei0 ? "\xA50" : `${p.rei || 0}\u30F6\u6708`}`],
+        ["\u4EF2\u4ECB\u624B\u6570\u6599", isLeo ? "\xA50\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\uFF09" : "\u8981\u78BA\u8A8D"],
+        ["\u6708\u984D\u5408\u8A08", yen2(monthly)]
+      ];
+      const furnJa = p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D" : "\u8A2D\u5099\u3070\u3063\u3061\u308A";
+      const zeroJa = isShiki0 && isRei0 ? "\u6577\u91D1\u3082\u793C\u91D1\u3082\u30BC\u30ED" : isRei0 ? "\u793C\u91D1\u30BC\u30ED" : isShiki0 ? "\u6577\u91D1\u30BC\u30ED" : "\u5916\u56FD\u4EBA\u30AA\u30C3\u30B1\u30FC";
+      const layJa = (p.layout || "\u30EF\u30F3\u30B1\u30FC").replace(/1K/i, "\u30EF\u30F3\u30B1\u30FC").replace(/1R/i, "\u30EF\u30F3\u30EB\u30FC\u30E0");
+      const byStyle = {
+        nidomi: [
+          { beat: "hook", pose: "shock", sfx: "oh", chip: "\u793E\u9577\u304C\u4E8C\u5EA6\u898B!?", photo: p0, photo_tag: `${areaShort} \xB7 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: `${areaShort}\u3067\u6708${yen2(monthly)}\u30FB${badge}!?`, sub_en: `${yen2(monthly)}/mo \xB7 ${st} ${walk}m \xB7 ${badge}`, voice_ja: `\u5BB6\u8CC3\u3092\u805E\u3044\u3066\u3001\u30BF\u30CC\u30AD\u793E\u9577\u304C\u4E8C\u5EA6\u898B\u3057\u307E\u3057\u305F\u3002\u3048\u3063\u3001${areaShort}\u3067${spokenYen}\uFF1F\u3057\u304B\u3082${zeroJa}\uFF1F` },
+          { beat: "check_1", pose: "point", sfx: "ding", chip: "\u5BA4\u5185\u305C\u3093\u3076\u898B\u305B", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `${furnJa}\u3067\u66AE\u3089\u3057\u3084\u3059\u3055\u5408\u683C\uFF01`, sub_en: p.furnished ? "Furnished & move-in ready!" : "Bright layout & clean finish!", voice_ja: `${furnJa}\u306E${layJa}\u3067\u3059\u3002\u304A\u90E8\u5C4B\u306E\u5E83\u3055\u3082\u8A2D\u5099\u3082\u3001\u306F\u3044\u5408\u683C\uFF01` },
+          { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u6C34\u307E\u308F\u308A\u5408\u683C", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u53EF", sub_ja: "\u30D0\u30B9\u30C8\u30A4\u30EC\u3079\u3064\u3079\u3064\uFF06\u5916\u56FD\u4EBAOK\uFF01", sub_en: "Foreigner-friendly \xB7 Online contract OK", voice_ja: "\u304A\u98A8\u5442\u3068\u30C8\u30A4\u30EC\u3082\u3079\u3064\u3079\u3064\u3067\u3001\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u30AA\u30F3\u30E9\u30A4\u30F3\u3067\u624B\u7D9A\u304D\u3067\u304D\u307E\u3059\u3002\u3053\u3053\u3082\u5408\u683C\uFF01" },
+          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u3067\u3082\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${honestMinus}\uFF01`, sub_en: `Honest note: ${honestMinus}`, voice_ja: `\u3067\u3082\u3001\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
+          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306E\u5224\u5B9A", photo: p1, photo_tag: `\u3007 ${badge}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u6761\u4EF6\uFF0B\u521D\u671F\u8CBB\u7528\u3067\u304A\u3059\u3059\u3081\uFF01", show_cost: true, cost_lines: costLines, sub_ja: "\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F", sub_en: "Would you live here? Yes or No?", voice_ja: `\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F${zeroJa}\u3067\u521D\u671F\u8CBB\u7528\u3082\u6291\u3048\u3084\u3059\u3044\u3067\u3059\u3002` },
+          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u30B3\u30E1\u30F3\u30C8\u6B53\u8FCE", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u4F4F\u307F\u305F\u3044\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your station \xB7 Any language OK", voice_ja: `\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u304F\u3060\u3055\u3044\u306D\u3002\u3042\u3001\u5BB6\u8CC3\u3092\u3082\u3046\u4E00\u5EA6\u8A00\u3044\u307E\u3059\u3002${spokenYen}\u3067\u3059\u3002` }
+        ],
+        quiz_price: [
+          { beat: "hook", pose: "shock", sfx: "oh", chip: "\u5BB6\u8CC3\u5F53\u3066\u30AF\u30A4\u30BA", photo: p0, photo_tag: `${areaShort} \xB7 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: "\u3053\u306E\u90E8\u5C4B\u3001\u5BB6\u8CC3\u3044\u304F\u3089\u3060\u3068\u601D\u3046\uFF1F3\u79D2\u3067\u4E88\u60F3\uFF01", sub_en: "Guess the rent in 3 sec!", voice_ja: `\u3061\u3087\u3063\u3068\u5F85\u3063\u3066\uFF01${areaShort}\u306E\u3053\u306E\u304A\u90E8\u5C4B\u3001\u5BB6\u8CC3\u3044\u304F\u3089\u3060\u3068\u601D\u3044\u307E\u3059\uFF1F3\u79D2\u3067\u5F53\u3066\u3066\u307F\u3066\uFF01` },
+          { beat: "check_1", pose: "point", sfx: "ding", chip: "\u30D2\u30F3\u30C8\u2460 \u5BA4\u5185", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u30D2\u30F3\u30C8\uFF01${furnJa}\u30FB\u5E83\u3055${p.size_m2 || ""}\u33A1\uFF01`, sub_en: `Clue 1: ${p.size_m2 || ""}\u33A1 \xB7 ${p.furnished ? "Furnished" : "Clean interior"}`, voice_ja: `\u30D2\u30F3\u30C8\u51FA\u3057\u307E\u3059\u3088\u3002${furnJa}\u3067\u5E83\u3055\u306F${p.size_m2 || 20}\u5E73\u7C73\u3002\u30AD\u30C3\u30C1\u30F3\u3082\u304A\u98A8\u5442\u3082\u3057\u3063\u304B\u308A\u3057\u3066\u307E\u3059\u3002` },
+          { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u30D2\u30F3\u30C8\u2461 \u6761\u4EF6", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}\u30FB\u5916\u56FD\u4EBAOK`, sub_ja: `\u3055\u3089\u306B${badge}\uFF06\u5916\u56FD\u4EBAOK\uFF01\u3044\u304F\u3089\uFF1F`, sub_en: `Clue 2: ${badge} & Foreigners OK!`, voice_ja: `\u3057\u304B\u3082${zeroJa}\u3067\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u30AA\u30C3\u30B1\u30FC\uFF01\u3055\u3042\u3001\u4E88\u60F3\u3067\u304D\u307E\u3057\u305F\uFF1F` },
+          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u6B63\u89E3\u306E\u524D\u306B\u6CE8\u610F\u70B9", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u6B63\u89E3\u306E\u524D\u306B\u6B63\u76F4\u30C8\u30FC\u30AF\uFF1A${honestMinus}`, sub_en: `Before the answer: ${honestMinus}`, voice_ja: `\u6B63\u89E3\u306E\u524D\u306B\u3072\u3068\u3064\u3060\u3051\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
+          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u6B63\u89E3\u767A\u8868\uFF01", photo: p1, photo_tag: `\u6B63\u89E3 ${yen2(monthly)}/\u6708`, stamp: "\u5408\u683C / PASS", stamp_sub: `\u6B63\u89E3\u306F \u6708${yen2(monthly)}\uFF01`, show_cost: true, cost_lines: costLines, sub_ja: `\u6B63\u89E3\u306F\u6708${yen2(monthly)}\uFF01\u4E88\u60F3\u5F53\u305F\u3063\u305F\uFF1F`, sub_en: `Answer: ${yen2(monthly)}/mo! Did you guess right?`, voice_ja: `\u6B63\u89E3\u306F\u3001\u6708${spokenYen}\u3067\u3057\u305F\uFF01\u4E88\u60F3\u3088\u308A\u9AD8\u304B\u3063\u305F\uFF1F\u5B89\u304B\u3063\u305F\uFF1F` },
+          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u4E88\u60F3\u3092\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u5F53\u305F\u3063\u305F\u4EBA\uFF06\u5E0C\u671B\u306E\u99C5\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your guess or your station!", voice_ja: "\u4E88\u60F3\u304C\u5F53\u305F\u3063\u305F\u4EBA\u3082\u3001\u307B\u304B\u306E\u99C5\u3092\u63A2\u3057\u305F\u3044\u4EBA\u3082\u3001\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u306D\uFF01" }
+        ],
+        honest_roast: [
+          { beat: "hook", pose: "hmm", sfx: "oh", chip: "\u793E\u9577\u306E\u672C\u97F3\u5BE9\u67FB", photo: p0, photo_tag: `${areaShort} \xB7 \u6708${yen2(monthly)}`, sub_ja: "\u3044\u3044\u3053\u3068\u3070\u304B\u308A\u8A00\u3046\u4E0D\u52D5\u7523\u5C4B\u3001\u602A\u3057\u304F\u306A\u3044\uFF1F", sub_en: "Honest review! Downsides first", voice_ja: "\u3044\u3044\u3053\u3068\u3070\u3063\u304B\u308A\u8A00\u3046\u4E0D\u52D5\u7523\u5C4B\u3001\u3061\u3087\u3063\u3068\u602A\u3057\u304F\u306A\u3044\u3067\u3059\u304B\uFF1F\u30BF\u30CC\u30AD\u793E\u9577\u304C\u672C\u97F3\u3067\u30C4\u30C3\u30B3\u30DF\u307E\u3059\uFF01" },
+          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u307E\u305A\u5F31\u70B9\u304B\u3089\uFF01", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u5148\u306B\u5F31\u70B9\uFF01\u6B63\u76F4\u3001${honestMinus}\u3002`, sub_en: `Downside first: ${honestMinus}`, voice_ja: `\u3044\u304D\u306A\u308A\u5F31\u70B9\u304B\u3089\u8A00\u3044\u307E\u3059\u306D\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
+          { beat: "check_1", pose: "point", sfx: "ding", chip: "\u3067\u3082\u4E2D\u8EAB\u304C\u5F37\u3044", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u3067\u3082\u4E2D\u3092\u898B\u305F\u3089\u2026${furnJa}\u3067\u30EC\u30D9\u30EB\u9AD8\u3044\uFF01`, sub_en: `BUT inside: ${p.size_m2 || ""}\u33A1 & super clean!`, voice_ja: `\u3067\u3082\u306D\u3001\u4E2D\u3092\u898B\u305F\u3089\u3073\u3063\u304F\u308A\u3002${furnJa}\u3067\u5BA4\u5185\u304D\u308C\u3044\u3001\u30AD\u30C3\u30C1\u30F3\u3082\u3061\u3083\u3093\u3068\u4F7F\u3048\u307E\u3059\u3002` },
+          { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u521D\u671F\u8CBB\u7528\u3082\u5F37\u3044", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}\u30FB\u5916\u56FD\u4EBAOK`, sub_ja: `\u3057\u304B\u3082${badge}\uFF06\u5916\u56FD\u4EBAOK\uFF01`, sub_en: `Plus ${badge} & foreigner-friendly!`, voice_ja: `\u3057\u304B\u3082${zeroJa}\u3067\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u5BE9\u67FB\u76F8\u8AC7\u3057\u3084\u3059\u3044\u3093\u3067\u3059\u3002` },
+          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u672C\u97F3\u306E\u7D50\u8AD6", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u5F31\u70B9\u3042\u308A\u3067\u3082\u30B3\u30B9\u30D1\u52DD\u3061\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u6708${yen2(monthly)}\u306A\u3089\u5168\u7136\u30A2\u30EA\u3058\u3083\u306A\u3044\uFF1F`, sub_en: `At ${yen2(monthly)}/mo \u2014 totally worth it?`, voice_ja: `\u5F31\u70B9\u306F\u3042\u308B\u3051\u3069\u3001\u6708${spokenYen}\u3067\u3053\u306E\u6761\u4EF6\u306A\u3089\u30BF\u30CC\u30AD\u793E\u9577\u7684\u306B\u306F\u5408\u683C\u3067\u3059\uFF01` },
+          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u672C\u97F3\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u307F\u3093\u306A\u306F\u30A2\u30EA\uFF1F\u30CA\u30B7\uFF1F\u5E0C\u671B\u99C5\u3082\u30B3\u30E1\u30F3\u30C8\u3078\uFF01", sub_en: "Deal or pass? Drop your station below!", voice_ja: "\u307F\u3093\u306A\u306F\u30A2\u30EA\uFF1F\u30CA\u30B7\uFF1F\u672C\u97F3\u3067\u30C1\u30A7\u30C3\u30AF\u3057\u3066\u307B\u3057\u3044\u99C5\u304C\u3042\u308C\u3070\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01" }
+        ],
+        budget_challenge: [
+          { beat: "hook", pose: "shock", sfx: "oh", chip: "\u4E88\u7B97\u30C1\u30E3\u30EC\u30F3\u30B8", photo: p0, photo_tag: `\u6708${yen2(monthly)} \xB7 ${badge}`, sub_ja: `\u6708${yen2(monthly)}\u3067\u672C\u5F53\u306B\u307E\u3068\u3082\u306A\u90E8\u5C4B\u3042\u308B\u306E\uFF1F`, sub_en: `Can you live well for ${yen2(monthly)}/mo?`, voice_ja: `${areaShort}\u3067\u6708${spokenYen}\u3063\u3066\u3001\u307B\u3093\u3068\u306B\u3061\u3083\u3093\u3068\u4F4F\u3081\u308B\u90E8\u5C4B\u3042\u308B\u306E\uFF1F\u30BF\u30CC\u30AD\u793E\u9577\u304C\u691C\u8A3C\u3057\u307E\u3059\uFF01` },
+          { beat: "check_1", pose: "point", sfx: "ding", chip: "\u691C\u8A3C\u2460 \u304A\u90E8\u5C4B", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: `${p.size_m2 || ""}\u33A1\uFF0B${furnJa}\uFF01\u60F3\u50CF\u4EE5\u4E0A\u306B\u5FEB\u9069`, sub_en: `${p.size_m2 || ""}\u33A1 \xB7 Better than expected!`, voice_ja: `\u898B\u3066\u304F\u3060\u3055\u3044\u3001${furnJa}\u3067\u3053\u306E\u660E\u308B\u3055\uFF01\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u4F59\u88D5\u3067\u304F\u3064\u308D\u3052\u307E\u3059\u3002` },
+          { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u691C\u8A3C\u2461 \u521D\u671F\u8CBB\u7528", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}`, sub_ja: `${badge}\u3060\u304B\u3089\u8CAF\u91D1\u3092\u5B88\u308C\u308B\uFF01`, sub_en: `${badge} keeps your upfront cost low!`, voice_ja: `\u3055\u3089\u306B${zeroJa}\uFF01\u521D\u671F\u8CBB\u7528\u3067\u8CAF\u91D1\u304C\u6D88\u3048\u308B\u5FC3\u914D\u3092\u6E1B\u3089\u305B\u307E\u3059\u3002` },
+          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u552F\u4E00\u306E\u30AC\u30DE\u30F3\u70B9", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u30AC\u30DE\u30F3\u30DD\u30A4\u30F3\u30C8\u306F1\u3064\uFF1A${honestMinus}`, sub_en: `One tradeoff: ${honestMinus}`, voice_ja: `\u305F\u3060\u3072\u3068\u3064\u3060\u3051\u30AC\u30DE\u30F3\u30DD\u30A4\u30F3\u30C8\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
+          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u691C\u8A3C\u7D50\u679C", photo: p1, photo_tag: "\u3007 \u691C\u8A3C\u30AF\u30EA\u30A2\uFF01", stamp: "\u5408\u683C / PASS", stamp_sub: `\u6708${yen2(monthly)}\u30C1\u30E3\u30EC\u30F3\u30B8\u6210\u529F\uFF01`, show_cost: true, cost_lines: costLines, sub_ja: "\u7D50\u8AD6\uFF1A\u5BB6\u8CC3\u3092\u6291\u3048\u305F\u3044\u4EBA\u306E\u5927\u6B63\u89E3\uFF01", sub_en: "Verdict: Smart pick for saving monthly rent", voice_ja: `\u691C\u8A3C\u7D50\u679C\u3001\u5927\u6210\u529F\uFF01\u6BCE\u6708${spokenYen}\u3067\u3053\u3053\u307E\u3067\u63C3\u3046\u306A\u3089\u5927\u6E80\u8DB3\u3067\u3059\u3002` },
+          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u4E88\u7B97\u3092\u6559\u3048\u3066", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u3042\u306A\u305F\u306E\u5E0C\u671B\u4E88\u7B97\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Drop your budget & station \u2014 I'll hunt next!", voice_ja: "\u6B21\u306B\u691C\u8A3C\u3057\u3066\u307B\u3057\u3044\u4E88\u7B97\u3068\u99C5\u540D\u3001\u30B3\u30E1\u30F3\u30C8\u3067\u30EA\u30AF\u30A8\u30B9\u30C8\u3057\u3066\u306D\uFF01" }
+        ],
+        suitcase_pov: [
+          { beat: "hook", pose: "shock", sfx: "oh", chip: "\u5F15\u3063\u8D8A\u3057POV", photo: p0, photo_tag: `${areaShort} \xB7 ${badge}`, sub_ja: "\u30B9\u30FC\u30C4\u30B1\u30FC\u30B91\u500B\u3067\u65E5\u672C\u751F\u6D3B\u30B9\u30BF\u30FC\u30C8\u3067\u304D\u308B\u90E8\u5C4B\uFF01", sub_en: "POV: Moving to Japan with just 1 suitcase!", voice_ja: "\u3053\u308C\u304B\u3089\u65E5\u672C\u306B\u5F15\u3063\u8D8A\u3059\u4EBA\u3001\u898B\u3066\uFF01\u30B9\u30FC\u30C4\u30B1\u30FC\u30B9\u3072\u3068\u3064\u3067\u4F4F\u3081\u3061\u3083\u3046\u304A\u90E8\u5C4B\u3001\u898B\u3064\u3051\u307E\u3057\u305F\uFF01" },
+          { beat: "check_1", pose: "point", sfx: "ding", chip: "\u8CB7\u3044\u51FA\u3057\u4E0D\u8981!?", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}`, sub_ja: `${furnJa}\u3060\u304B\u3089\u521D\u65E5\u304B\u3089\u3050\u3063\u3059\u308A\uFF01`, sub_en: p.furnished ? "Bed, AC, appliances ready on Day 1!" : "Ready to move in smoothly!", voice_ja: p.furnished ? "\u5BB6\u5177\u3082\u5BB6\u96FB\u3082\u6700\u521D\u304B\u3089\u63C3\u3063\u3066\u308B\u304B\u3089\u3001\u521D\u65E5\u306B\u8CB7\u3044\u51FA\u3057\u3078\u8D70\u3089\u306A\u304F\u3066\u30AA\u30C3\u30B1\u30FC\uFF01" : "\u304A\u90E8\u5C4B\u304C\u3059\u3063\u304D\u308A\u3057\u3066\u3044\u3066\u3001\u65B0\u751F\u6D3B\u3092\u6C17\u6301\u3061\u3088\u304F\u30B9\u30BF\u30FC\u30C8\u3067\u304D\u307E\u3059\uFF01" },
+          { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u5916\u56FD\u4EBA\u30B5\u30DD\u30FC\u30C8", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04", sub_ja: "\u5916\u56FD\u4EBAOK\uFF06\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04\u3067\u5B89\u5FC3\uFF01", sub_en: "Foreigners welcome \xB7 Online contract OK!", voice_ja: "\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u5927\u6B53\u8FCE\u3067\u3001\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04\u306B\u3082\u5BFE\u5FDC\u3057\u3066\u307E\u3059\u3088\u3002" },
+          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u30C1\u30A7\u30C3\u30AF\u9805\u76EE", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u3053\u3053\u3060\u3051\u30C1\u30A7\u30C3\u30AF\uFF1A${honestMinus}`, sub_en: `Quick heads-up: ${honestMinus}`, voice_ja: `\u3072\u3068\u3064\u3060\u3051\u4E8B\u524D\u306B\u30C1\u30A7\u30C3\u30AF\uFF01${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
+          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306E\u304A\u3059\u3059\u3081", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u65B0\u751F\u6D3B\u30B9\u30BF\u30FC\u30C8\u306B\u3074\u3063\u305F\u308A\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u6708${yen2(monthly)}\u30FB${badge}\u3067\u30E9\u30AF\u30E9\u30AF\u5165\u5C45\uFF01`, sub_en: `${yen2(monthly)}/mo \xB7 ${badge} \xB7 Easy move-in!`, voice_ja: `\u6708${spokenYen}\u3067${zeroJa}\u3002\u65E5\u672C\u3067\u306E\u65B0\u751F\u6D3B\u306B\u30BF\u30CC\u30AD\u793E\u9577\u304B\u3089\u5408\u683C\u30B9\u30BF\u30F3\u30D7\uFF01` },
+          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u5F15\u3063\u8D8A\u3057\u6642\u671F\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your move-in month & station!", voice_ja: "\u5F15\u3063\u8D8A\u3057\u4E88\u5B9A\u306E\u6708\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u304F\u308C\u305F\u3089\u3001\u3074\u3063\u305F\u308A\u306E\u304A\u90E8\u5C4B\u63A2\u3057\u307E\u3059\u3088\uFF01" }
+        ],
+        vs_debate: [
+          { beat: "hook", pose: "shock", sfx: "oh", chip: "\u3042\u308A\uFF1F\u306A\u3057\uFF1F", photo: p0, photo_tag: `\u6708${yen2(monthly)} \xB7 \u5F92\u6B69${walk}\u5206`, sub_ja: `\u5F92\u6B69${walk}\u5206\u3060\u3051\u3069\u6708${yen2(monthly)}\uFF06${badge}\u2026\u3042\u308A\uFF1F\u306A\u3057\uFF1F`, sub_en: `${walk}m walk BUT ${yen2(monthly)}/mo & ${badge} \u2014 Yes or No?`, voice_ja: `\u307F\u3093\u306A\u306B\u30AC\u30C1\u3067\u805E\u3044\u3066\u3044\u3044\uFF1F\u99C5\u304B\u3089\u5F92\u6B69${walk}\u5206\u3060\u3051\u3069\u3001${areaShort}\u3067\u6708${spokenYen}\u306E${zeroJa}\u2026\u3053\u308C\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F` },
+          { beat: "check_1", pose: "point", sfx: "ding", chip: "\u3042\u308A\u6D3E\u306E\u7406\u7531", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u3042\u308A\u6D3E\uFF1A${furnJa}\uFF06\u90E8\u5C4B\u304C\u30AD\u30EC\u30A4\u3059\u304E\uFF01`, sub_en: `Team YES: ${p.size_m2 || ""}\u33A1 & super clean!`, voice_ja: `\u3042\u308A\u6D3E\u306E\u7406\u7531\u306F\u3053\u3061\u3089\u3002\u5BA4\u5185\u3053\u3093\u306A\u306B\u30AD\u30EC\u30A4\u3067${furnJa}\u3067\u3059\u3002` },
+          { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u3055\u3089\u306B\u8FFD\u3044\u98A8", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30D0\u30B9\u30C8\u30A4\u30EC\u5225", sub_ja: "\u30D0\u30B9\u30C8\u30A4\u30EC\u3079\u3064\u3079\u3064\uFF0B\u5916\u56FD\u4EBAOK\uFF01", sub_en: "Separate bath/toilet + Foreigners OK!", voice_ja: "\u304A\u98A8\u5442\u3068\u30C8\u30A4\u30EC\u3082\u3079\u3064\u3079\u3064\u3067\u3001\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u76F8\u8AC7\u30AA\u30C3\u30B1\u30FC\u3002" },
+          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u306A\u3057\u6D3E\u306E\u7406\u7531", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u306A\u3057\u6D3E\uFF1A\u3084\u3063\u3071\u308A${honestMinus}\u304C\u6C17\u306B\u306A\u308B\uFF1F`, sub_en: `Team NO: ${honestMinus}`, voice_ja: `\u306A\u3057\u6D3E\u306E\u6C17\u6301\u3061\u3082\u308F\u304B\u308A\u307E\u3059\u3002\u96E8\u306E\u65E5\u306B${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u306F\u60A9\u3080\u3088\u306D\u3002` },
+          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306F\u3042\u308A\u6D3E\uFF01", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u3053\u306E\u6761\u4EF6\u306A\u3089\u3042\u308A\u6D3E\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u30BF\u30CC\u30AD\u793E\u9577\u306F\u3042\u308A\u6D3E\uFF01\u6708${yen2(monthly)}\u306F\u8CB4\u91CD`, sub_en: `Tanuki votes YES at ${yen2(monthly)}/mo!`, voice_ja: `\u30BF\u30CC\u30AD\u793E\u9577\u306F\u65AD\u7136\u3042\u308A\u6D3E\uFF01${spokenYen}\u3067${zeroJa}\u306F\u8CB4\u91CD\u3067\u3059\u3002` },
+          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u30B3\u30E1\u30F3\u30C8\u3067\u6295\u7968", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u300C\u3042\u308A\u300D\u304B\u300C\u306A\u3057\u300D\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u306D\uFF01", sub_en: "Vote YES or NO + drop your station below!", voice_ja: "\u3042\u306A\u305F\u306F\u3042\u308A\uFF1F\u306A\u3057\uFF1F\u30B3\u30E1\u30F3\u30C8\u6B04\u3067\u6295\u7968\u3057\u3066\u306D\uFF01" }
+        ]
+      };
+      let beats = byStyle[chosenStyle] || byStyle.nidomi;
+      if (Array.isArray(custom_beats) && custom_beats.length) {
+        beats = beats.map((b, i) => {
+          const ov = custom_beats[i] || custom_beats.find((x) => x.beat && x.beat === b.beat);
+          return ov ? { ...b, ...clean(ov) } : b;
+        });
+      }
+      const specId = `tanuki-${String(p.id).slice(0, 8)}-${chosenStyle}`;
+      const spec = {
+        schema: "jhs.tanuki.video_spec.v1",
+        level: Number(level),
+        style: chosenStyle,
+        id: specId,
+        output_base: `marketing/tanuki/out/${specId}`,
+        brand_bible: "marketing/tanuki/brand-bible.json",
+        music_db: -18.5,
+        voice: {
+          locked: true,
+          voice_id: "avocado_v2:vd7409_ja_jp_80feffae",
+          reference_sample: "marketing/tanuki/voice-pack/tanuki-voice-for-antigravity/tanuki-voice-sample-ja-young.mp3",
+          clone_model: "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+          clone_ref_wav: "marketing/tanuki/voice-pack/ref_tanuki_10s.wav",
+          language: "ja-JP",
+          persona: "young cheerful clear male (no older/deeper voice, no female voice)",
+          speed: 112,
+          backend: voice_backend,
+          verify_audio_before_publish: true
+        },
+        property: {
+          id: p.id,
+          building_short: shortName,
+          station: st,
+          walk_min: walk,
+          layout: p.layout || "",
+          size_m2: p.size_m2 || 0,
+          built_year: p.built_year || "",
+          monthly_total: monthly,
+          badge
+        },
+        beats,
+        caption: `\u{1F3E0} ${areaShort} ${p.furnished ? "Furnished " : ""}${p.layout || ""} (${p.size_m2 || ""}\u33A1) \u2014 ${yen2(monthly)}/mo
+\u{1F683} ${walk} min walk to ${st}
+\u2705 ${badge} \xB7 Foreigners OK \xB7 Online contract
+
+Would you live here? Comment YES or NO \u2014 or drop your station!
+\u4F4F\u307F\u305F\u3044\u99C5\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF08EN / \u65E5\u672C\u8A9E / VI OK\uFF09`
+      };
+      const warnings = [];
+      if (!postableOk) warnings.push("\u26A0 C\u0103n n\xE0y ch\u01B0a \u0111\u1EA1t \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n \u0111\u0103ng c\xF4ng khai (can_post=false ho\u1EB7c moshikomi ho\u1EB7c ch\u01B0a x\xE1c nh\u1EADn foreigner_ok) \u2014 ch\u1EC9 d\xF9ng nh\xE1p n\u1ED9i b\u1ED9!");
+      if (roomUrls.length < 4) warnings.push(`\u26A0 C\u0103n ch\u1EC9 c\xF3 ${roomUrls.length} \u1EA3nh ph\xF2ng \u2014 n\xEAn ch\u1ECDn c\u0103n \u2265 4 \u1EA3nh t\u1EEB list_properties(postable=true).`);
+      let job = null;
+      if (render) {
+        const [jRow] = await ins(key, "ext_jobs", {
+          kind: "tanuki-render",
+          status: "queued",
+          args: { spec, property_id: p.id, style: chosenStyle }
+        });
+        job = jRow || null;
+        const waitMax = Math.min(25, Math.max(0, Number(wait_sec) || 0));
+        if (job && waitMax > 0) {
+          const deadline = Date.now() + waitMax * 1e3;
+          while (Date.now() < deadline) {
+            await new Promise((r) => setTimeout(r, 2500));
+            const [cur] = await sel(key, "ext_jobs", { select: "id,status,result,error", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 }).catch(() => []);
+            if (cur) job = cur;
+            if (cur && cur.status !== "queued" && cur.status !== "running") break;
+          }
+        }
+      }
+      return slim({
+        spec,
+        style: chosenStyle,
+        available_styles: STYLES,
+        photos_count: roomUrls.length,
+        has_plan: !!planUrl,
+        postable_ok: postableOk,
+        warnings: warnings.length ? warnings : void 0,
+        render_job: job ? {
+          job_id: job.id,
+          status: job.status,
+          result: job.result,
+          error: job.error,
+          note: job.status === "done" ? "\u0110\xE3 d\u1EF1ng xong MP4 k\xE8m [audio-check] PASS!" : "\u0110\xE3 x\u1EBFp h\xE0ng t\u1EDBi worker GPU RTX 2050 tr\xEAn m\xE1y Long (~3\u20134 ph\xFAt xong). G\u1ECDi tanuki_render_status({ job_id }) \u0111\u1EC3 l\u1EA5y file MP4 v\xE0 log [audio-check] PASS."
+        } : void 0
+      });
+    }
+  },
+  {
+    name: "tanuki_render_status",
+    title: "Ki\u1EC3m tra ti\u1EBFn \u0111\u1ED9 & k\u1EBFt qu\u1EA3 d\u1EF1ng video Tanuki",
+    description: "Ki\u1EC3m tra tr\u1EA1ng th\xE1i l\u1EC7nh tanuki_video_spec(render=true) \u0111ang ch\u1EA1y tr\xEAn GPU m\xE1y Long. Khi status='done', tr\u1EA3 v\u1EC1 \u0111\u01B0\u1EDDng d\u1EABn MP4, URL t\u1EA3i video, \u1EA3nh b\xECa v\xE0 log ki\u1EC3m tra \xE2m thanh [audio-check] PASS.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        job_id: { type: "string", description: "job_id tr\u1EA3 v\u1EC1 t\u1EEB tanuki_video_spec(render=true). B\u1ECF tr\u1ED1ng = xem job g\u1EA7n nh\u1EA5t." }
+      }
+    },
+    handler: async (key, { job_id } = {}) => {
+      const filters = job_id ? [{ col: "id", op: "eq", value: job_id }] : [{ col: "kind", op: "eq", value: "tanuki-render" }];
+      const [j] = await sel(key, "ext_jobs", {
+        select: "id,kind,status,args,result,error,created_at,updated_at",
+        filters,
+        order: { col: "created_at", asc: false },
+        limit: 1
+      });
+      if (!j) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y l\u1EC7nh d\u1EF1ng video Tanuki n\xE0o."), { status: 404 });
+      return slim({
+        job_id: j.id,
+        status: j.status,
+        style: j.args?.style,
+        property_id: j.args?.property_id,
+        created_at: j.created_at,
+        updated_at: j.updated_at,
+        result: j.result,
+        error: j.error
+      });
+    }
+  },
+  {
     name: "query_table",
     title: "\u0110\u1ECDc b\u1EA3ng d\u1EEF li\u1EC7u (n\xE2ng cao)",
     description: "\u0110\u1ECDc tr\u1EF1c ti\u1EBFp m\u1ED9t b\u1EA3ng khi c\xE1c tool kh\xE1c ch\u01B0a \u0111\u1EE7 (deals, screening_logs, saved_searches, channels, templates...).",
@@ -21316,7 +21614,7 @@ var prefOfProp = (p) => {
 var isKanto2 = (p) => KANTO_PREFS2.includes(prefOfProp(p));
 server.registerTool("list_properties", {
   title: "Danh s\xE1ch c\u0103n nh\xE0",
-  description: "Li\u1EC7t k\xEA c\u0103n nh\xE0 (g\u1ECDn, m\u1EB7c \u0111\u1ECBnh 20 c\u0103n). status: available (c\xF2n tr\u1ED1ng, m\u1EB7c \u0111\u1ECBnh), stale (c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i), rented (\u0111\xE3 h\u1EBFt), all. sort=best: c\u0103n t\u1ED1t nh\u1EA5t tr\u01B0\u1EDBc (AD cao, \u0111\u1EA7u v\xE0o th\u1EA5p / 0\u5186, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i) \u2014 d\xF9ng \u0111\u1EC3 ch\u1ECDn c\u0103n \u0111\u0103ng b\xE0i. postable=true: ch\u1EC9 c\u0103n \u0111\u0103ng \u0111\u01B0\u1EE3c (\u5E83\u544A\u8EE2\u8F09\u53EF + c\xF2n tr\u1ED1ng + x\xE1c nh\u1EADn \u2264 7 ng\xE0y). kanto_only: ch\u1EC9 c\u0103n \u1EDF \u6771\u4EAC\u90FD/\u57FC\u7389\u770C/\u5343\u8449\u770C/\u795E\u5948\u5DDD\u770C; ad_only: ch\u1EC9 c\u0103n c\xF3 AD > 0 \u2014 c\u1EA3 hai m\u1EB7c \u0111\u1ECBnh TRUE khi sort=best ho\u1EB7c postable=true, c\xF2n l\u1EA1i m\u1EB7c \u0111\u1ECBnh false (VD x\xE1c nh\u1EADn ph\xF2ng tr\u1ED1ng th\xEC th\u1EA5y m\u1ECDi c\u0103n). C\u0103n can_post=false (c\u1EA5m \u0111\u0103ng) ch\u1EC9 d\xF9ng trong tool / gi\u1EDBi thi\u1EC7u ri\xEAng. AD (ad_months) l\xE0 n\u1ED9i b\u1ED9, kh\xF4ng \u0111\u01B0a v\xE0o b\xE0i. full=true: \u0111\u1EE7 tr\u01B0\u1EDDng. fields: ch\u1ECDn tr\u01B0\u1EDDng.",
+  description: "Li\u1EC7t k\xEA c\u0103n nh\xE0 (g\u1ECDn, m\u1EB7c \u0111\u1ECBnh 20 c\u0103n). status: available (c\xF2n tr\u1ED1ng, m\u1EB7c \u0111\u1ECBnh), stale (c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i), rented (\u0111\xE3 h\u1EBFt), all. sort=best: c\u0103n t\u1ED1t nh\u1EA5t tr\u01B0\u1EDBc (AD cao, \u0111\u1EA7u v\xE0o th\u1EA5p / 0\u5186, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i) \u2014 d\xF9ng \u0111\u1EC3 ch\u1ECDn c\u0103n \u0111\u0103ng b\xE0i. postable=true: CH\u1EC8 tr\u1EA3 c\u0103n \u0111\u0103ng c\xF4ng khai \u0111\u01B0\u1EE3c (can_post=true: \u5E83\u544A\u8EE2\u8F09\u53EF + c\xF2n tr\u1ED1ng + kh\xF4ng moshikomi + x\xE1c nh\u1EADn \u2264 7 ng\xE0y + Kanto + foreigner_ok=true + \u0111\u1EE7 \u1EA3nh \u2265 min_photos). kanto_only / ad_only m\u1EB7c \u0111\u1ECBnh TRUE khi sort=best ho\u1EB7c postable=true. AD (ad_months) l\xE0 n\u1ED9i b\u1ED9, kh\xF4ng \u0111\u01B0a v\xE0o b\xE0i.",
   inputSchema: {
     status: external_exports.enum(["available", "stale", "rented", "all"]).optional(),
     query: external_exports.string().optional().describe("T\xECm theo ti\xEAu \u0111\u1EC1/ga/\u0111\u1ECBa ch\u1EC9"),
@@ -21324,17 +21622,24 @@ server.registerTool("list_properties", {
     fields: external_exports.array(external_exports.string()).optional().describe("Ch\u1EC9 l\u1EA5y c\xE1c tr\u01B0\u1EDDng n\xE0y, VD ['id','title','rent','stale']"),
     full: external_exports.boolean().optional().describe("true = \u0111\u1EE7 tr\u01B0\u1EDDng (t\u1ED1n token h\u01A1n)"),
     sort: external_exports.enum(["new", "best"]).optional().describe("new = m\u1EDBi c\u1EADp nh\u1EADt (m\u1EB7c \u0111\u1ECBnh), best = t\u1ED1t nh\u1EA5t \u0111\u1EC3 \u0111\u0103ng"),
-    postable: external_exports.boolean().optional().describe("true = ch\u1EC9 c\u0103n \u0111\u0103ng \u0111\u01B0\u1EE3c c\xF4ng khai"),
+    postable: external_exports.boolean().optional().describe("true = CH\u1EC8 c\u0103n \u0111\u0103ng c\xF4ng khai \u0111\u01B0\u1EE3c (can_post=true, kh\xF4ng moshikomi, foreigner_ok=true, \u0111\u1EE7 \u1EA3nh)"),
     kanto_only: external_exports.boolean().optional().describe("true = ch\u1EC9 c\u0103n Kanto (Tokyo, Saitama, Chiba, Kanagawa). M\u1EB7c \u0111\u1ECBnh true khi sort=best ho\u1EB7c postable=true"),
-    ad_only: external_exports.boolean().optional().describe("true = ch\u1EC9 c\u0103n c\xF3 AD (ad_months > 0). M\u1EB7c \u0111\u1ECBnh true khi sort=best ho\u1EB7c postable=true")
+    ad_only: external_exports.boolean().optional().describe("true = ch\u1EC9 c\u0103n c\xF3 AD (ad_months > 0). M\u1EB7c \u0111\u1ECBnh true khi sort=best ho\u1EB7c postable=true"),
+    foreigner_ok: external_exports.boolean().optional().describe("true = ch\u1EC9 c\u0103n \u0111\xE3 x\xE1c nh\u1EADn foreigner_ok=true. M\u1EB7c \u0111\u1ECBnh true khi postable=true"),
+    min_photos: external_exports.number().int().optional().describe("S\u1ED1 \u1EA3nh t\u1ED1i thi\u1EC3u. M\u1EB7c \u0111\u1ECBnh 4 khi postable=true")
   },
   annotations: { readOnlyHint: true }
-}, async ({ status = "available", query, limit = 20, fields, full, sort = "new", postable, kanto_only, ad_only }) => {
+}, async ({ status = "available", query, limit = 20, fields, full, sort = "new", postable, kanto_only, ad_only, foreigner_ok, min_photos }) => {
   const pickMode = sort === "best" || !!postable;
   kanto_only ??= pickMode;
   ad_only ??= pickMode;
-  const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at";
-  const baseFilters = status === "available" ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
+  const useForeigner = foreigner_ok ?? !!postable;
+  const minP = min_photos != null ? Math.max(0, Number(min_photos) || 0) : postable ? 4 : 0;
+  const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at";
+  const baseFilters = status === "available" || postable ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
+  if (postable) baseFilters.push({ col: "ad_allowed", op: "eq", value: true });
+  if (useForeigner) baseFilters.push({ col: "foreigner_ok", op: "eq", value: true });
+  if (ad_only) baseFilters.push({ col: "ad_months", op: "gt", value: 0 });
   let rows = [];
   if (sort === "new" && !query && !postable && !kanto_only && !ad_only && status !== "stale") {
     rows = await sel2("properties", { select: PROP_COLS, filters: baseFilters, order: { col: "updated_at", asc: false }, limit: Math.min(1e3, Math.max(limit, 50)) });
@@ -21348,6 +21653,7 @@ server.registerTool("list_properties", {
     }
     if (sort === "new") rows.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
   }
+  const hasMoshikomi = (p) => /申込|商談中|成約済|募集終了|契約済/.test(`${p.title || ""} ${p.notes || ""} ${p.check_note || ""}`);
   if (status === "available") rows = rows.filter((p) => p.available);
   if (status === "stale") rows = rows.filter(isStale);
   if (status === "rented") rows = rows.filter((p) => !p.available);
@@ -21355,7 +21661,7 @@ server.registerTool("list_properties", {
     const q = query.toLowerCase();
     rows = rows.filter((p) => [p.title, p.station, p.address, p.notes].join(" ").toLowerCase().includes(q));
   }
-  if (postable) rows = rows.filter(canPost);
+  if (postable) rows = rows.filter((p) => canPost(p) && !hasMoshikomi(p) && p.foreigner_ok === true);
   let hidden = "";
   if (kanto_only) {
     const n = rows.length;
@@ -21367,8 +21673,13 @@ server.registerTool("list_properties", {
     rows = rows.filter((p) => +p.ad_months > 0);
     if (n - rows.length) hidden += ` \xB7 \u1EA9n ${n - rows.length} c\u0103n ch\u01B0a c\xF3 AD`;
   }
-  if (sort === "best") rows = [...rows].sort(dealCmp);
-  const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...sort === "best" ? ["ad_months", "deal", "deal_score"] : []];
+  if (minP > 0) {
+    const n = rows.length;
+    rows = rows.filter((p) => (p.photos || []).length >= minP);
+    if (n - rows.length) hidden += ` \xB7 \u1EA9n ${n - rows.length} c\u0103n < ${minP} \u1EA3nh`;
+  }
+  if (sort === "best" || postable) rows = [...rows].sort(dealCmp);
+  const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...sort === "best" || postable ? ["ad_months", "deal", "deal_score"] : []];
   const more = rows.length > limit ? ` (hi\u1EC7n ${limit}, th\xEAm limit/query \u0111\u1EC3 xem ti\u1EBFp)` : "";
   return ok(rows.slice(0, limit).map(propSummary2).map((p) => pickFields(p, fields?.length ? fields : full ? null : BRIEF)), `${rows.length} c\u0103n${more}${hidden}`);
 });

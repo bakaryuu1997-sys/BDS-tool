@@ -31,6 +31,7 @@ HÃY LÀM THEO ĐÚNG QUY TRÌNH NÀY QUA MCP `bds-tools`:
      * `render`: `true`
 
 4. Kiểm tra bắt buộc trước khi bàn giao / đăng:
+   - Nếu chạy qua Remote MCP (`https://app.baryuu.com/mcp`) và `tanuki_video_spec` trả về `render_job.status = "queued"`, hãy chờ 3–4 phút rồi gọi `tanuki_render_status({ job_id })` để nhận đường dẫn file MP4 và log `[audio-check] PASS` từ GPU RTX 2050 trên máy Long.
    - Xác nhận output có `[audio-check] PASS` (tuyệt đối không đăng video câm).
    - Caption đăng bài/nhóm ngắn gọn **4–5 dòng** (giá + ga + 0円 + 1 câu hỏi tương tác `Would you live here?`), không viết dài dòng, không chèn link ngoài.
 ```
