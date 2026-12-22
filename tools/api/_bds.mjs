@@ -1991,7 +1991,7 @@ export const TOOLS = [
       properties: {
         id: { type: "string" },
         name: { type: "string" },
-        channel: { type: "string", enum: ["messenger", "zalo", "phone", "facebook", "line", "other"] },
+        channel: { type: "string", enum: ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"] },
         contact: { type: "string" },
         need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
         stage: { type: "string", enum: Object.keys(STAGES) },
@@ -2009,6 +2009,10 @@ export const TOOLS = [
     },
     handler: async (key, { id, ...fields }) => {
       const v = clean(fields);
+      if (v.channel) {
+        const ch = String(v.channel).toLowerCase().trim();
+        v.channel = ch === "fb" ? "facebook" : (["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other");
+      }
       const brief = (c) => ({
         id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget,
         move_in: c.move_in, people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at,

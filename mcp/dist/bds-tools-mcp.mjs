@@ -19307,6 +19307,8 @@ async function buildSavedSearchCrit(args = {}) {
   return { near, b: null, poly: null, f, mcp };
 }
 function matchPropWithSavedCrit(p, meta, crit = {}) {
+  if (Array.isArray(crit?.excluded_ids) && crit.excluded_ids.includes(p.id)) return false;
+  if (Array.isArray(crit?.sent_ids) && crit.sent_ids.includes(p.id)) return false;
   const f = crit?.f || {};
   const mcp = crit?.mcp || {};
   const m = monthlyRent(p);
@@ -20401,7 +20403,7 @@ var TOOLS = [
       properties: {
         id: { type: "string" },
         name: { type: "string" },
-        channel: { type: "string", enum: ["messenger", "zalo", "phone", "facebook", "line", "other"] },
+        channel: { type: "string", enum: ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"] },
         contact: { type: "string" },
         need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
         stage: { type: "string", enum: Object.keys(STAGES) },
@@ -20419,6 +20421,10 @@ var TOOLS = [
     },
     handler: async (key, { id, ...fields }) => {
       const v = clean(fields);
+      if (v.channel) {
+        const ch = String(v.channel).toLowerCase().trim();
+        v.channel = ch === "fb" ? "facebook" : ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other";
+      }
       const brief = (c) => ({
         id: c.id,
         name: c.name,
