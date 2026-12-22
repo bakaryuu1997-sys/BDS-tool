@@ -272,26 +272,72 @@ function matchCrit(p, c) {
     if (stHit) return true;
   }
   if (p.lat == null) return false;
+  if (Array.isArray(c.excluded_ids) && c.excluded_ids.includes(p.id)) return false;
   if (c.poly?.length >= 3) { const lat = +p.lat, lon = +p.lon, poly = c.poly; let ins = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [yi, xi] = poly[i], [yj, xj] = poly[j]; if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) ins = !ins; } if (!ins) return false; }
   if (c.near) { const R = 6371, dLat = ((+p.lat - c.near.lat) * Math.PI) / 180, dLon = ((+p.lon - c.near.lon) * Math.PI) / 180; const a = Math.sin(dLat / 2) ** 2 + Math.cos((c.near.lat * Math.PI) / 180) * Math.cos((+p.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2; if (2 * R * Math.asin(Math.sqrt(a)) > (c.near.maxMin ? kmForMin(c.near.maxMin) : c.near.km)) return false; }
   if (c.b) { const [s, w, n, e] = c.b; if (+p.lat < s || +p.lat > n || +p.lon < w || +p.lon > e) return false; }
   return true;
 }
 async function loadSavedSearches() { const { data } = await sb.from("saved_searches").select("*").order("created_at", { ascending: false }); savedSearches = data || []; renderSavedSearches(); }
+let exclOpen = false;
 function renderSavedSearches() {
   let box = $("#saved-search-box");
   const host = $("#near-box"); if (!host) return;
   if (!box) { box = document.createElement("div"); box.id = "saved-search-box"; box.className = "saved-search-box"; host.prepend(box); }
   if (!savedSearches.length) { box.hidden = true; return; }
   box.hidden = false;
-  box.innerHTML = `<span class="muted">💾 Tìm kiếm đã lưu:</span> ` + savedSearches.map((s) => {
+  const chipsHtml = `<span class="muted">💾 Tìm kiếm đã lưu:</span> ` + savedSearches.map((s) => {
     const isActive = s.id === activeSavedSearchId;
     const refSeen = isActive ? activeSavedSearchPrevSeen : Date.parse(s.last_seen_at || 0);
     const all = state.properties.filter((p) => matchCrit(p, s.crit)), fresh = all.filter((p) => Date.parse(p.created_at || 0) > refSeen);
-    const cls = ["ss-chip", isActive ? "is-active" : ""].filter(Boolean).join(" ");
+    const exclCnt = Array.isArray(s.crit?.excluded_ids) ? s.crit.excluded_ids.length : 0;
+    const cls = ["ss-chip", isActive ? "is-active" : "", fresh.length && !isActive ? "has-new" : ""].filter(Boolean).join(" ");
     const openCls = ["ss-open", fresh.length ? "has-new" : "", isActive ? "is-active" : ""].filter(Boolean).join(" ");
-    return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${all.length} căn hợp${fresh.length ? ` · ${fresh.length} căn mới` : ""} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${fresh.length ? `🔔 ${fresh.length} mới · ` : ""}${esc(s.name)} <span class="muted">(${all.length})</span></button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}">✕</button></span>`;
+    return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${all.length} căn hợp${fresh.length ? ` · +${fresh.length} căn mới` : ""}${exclCnt ? ` · đã loại ${exclCnt} căn` : ""} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${esc(s.name)} <span class="muted">(${all.length})</span>${fresh.length ? `<span class="ss-plus">+${fresh.length}</span>` : ""}</button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button></span>`;
   }).join(" ");
+  const active = activeSavedSearchId ? savedSearches.find((x) => x.id === activeSavedSearchId) : null;
+  const exclIds = Array.isArray(active?.crit?.excluded_ids) ? active.crit.excluded_ids : [];
+  let exclHtml = "";
+  if (active && exclIds.length) {
+    const byId = new Map(state.properties.map((p) => [p.id, p]));
+    exclHtml = `<div class="ss-excl-bar">
+      <button type="button" class="btn btn-ghost sm" data-ss-excl-toggle>${exclOpen ? "▾" : "▸"} 🚫 Đã loại ${exclIds.length} căn · Xem / Hoàn tác</button>
+      <button type="button" class="btn btn-ghost sm" data-ss-undo-all>↩ Hoàn tác tất cả</button>
+      ${exclOpen ? `<div class="ss-excl-list">${exclIds.map((pid) => {
+        const p = byId.get(pid);
+        const label = p ? `${p.title || "Căn"}${p.rent ? ` · ${man(monthlyOf(p))}` : ""}` : `Căn ${pid.slice(0, 8)}…`;
+        return `<span class="ss-excl-item"><span>${esc(label)}</span><button type="button" class="btn btn-ghost sm" data-ss-undo="${pid}">↩ Hoàn tác</button></span>`;
+      }).join("")}</div>` : ""}
+    </div>`;
+  }
+  box.innerHTML = chipsHtml + exclHtml;
+}
+async function persistSavedCrit(s) {
+  const { error } = await sb.from("saved_searches").update({ crit: s.crit }).eq("id", s.id);
+  if (error) toast("Không lưu được thay đổi: " + error.message);
+}
+async function excludeFromActiveSearch(pid) {
+  const s = activeSavedSearchId ? savedSearches.find((x) => x.id === activeSavedSearchId) : null;
+  if (!s) { toast("Hãy bấm chọn 1 chip khách trong Tìm kiếm đã lưu trước để loại căn cho khách đó."); return; }
+  s.crit = s.crit || {};
+  const list = Array.isArray(s.crit.excluded_ids) ? [...s.crit.excluded_ids] : [];
+  if (list.includes(pid)) return;
+  list.push(pid);
+  s.crit.excluded_ids = list;
+  renderProps();
+  await persistSavedCrit(s);
+  const p = state.properties.find((x) => x.id === pid);
+  const name = p ? (p.title || "căn này") : "căn này";
+  toast(`Đã loại “${name}” khỏi “${s.name}”. Bấm “Xem / Hoàn tác” dưới chip để khôi phục.`);
+}
+async function undoExcludeFromActiveSearch(pid) {
+  const s = activeSavedSearchId ? savedSearches.find((x) => x.id === activeSavedSearchId) : null;
+  if (!s || !Array.isArray(s.crit?.excluded_ids)) return;
+  s.crit.excluded_ids = pid === "__all__" ? [] : s.crit.excluded_ids.filter((x) => x !== pid);
+  if (!s.crit.excluded_ids.length) exclOpen = false;
+  renderProps();
+  await persistSavedCrit(s);
+  toast(pid === "__all__" ? "Đã hoàn tác tất cả căn đã loại." : "Đã khôi phục căn lại vào tìm kiếm.");
 }
 async function saveSearchNow() {
   if (!mapOn()) { toast("Tìm 1 ga / địa chỉ hoặc bấm 🧭 Lướt bản đồ trước."); return; }
@@ -315,8 +361,9 @@ async function openSavedSearch(id) {
   else if (c.b) { Object.assign(NEAR, { lat: null, lon: null }); BROWSE.on = true; BROWSE.b = c.b; }
   const matched = state.properties.filter((p) => matchCrit(p, c));
   const freshCnt = matched.filter((p) => Date.parse(p.created_at || 0) > activeSavedSearchPrevSeen).length;
+  exclOpen = false;
   const stEl = $("#near-status");
-  if (stEl) stEl.innerHTML = `💾 Đang mở: <b>${esc(s.name)}</b> · <b>${matched.length}</b> căn hợp${freshCnt ? ` · <b class="near-new-cnt">🆕 ${freshCnt} căn mới từ lần xem trước</b>` : " · chưa có căn mới từ lần xem trước"}${!loadAll ? ` <span class="muted">(chế độ tải nhanh — bấm “Tải toàn kho” nếu muốn quét cả 33k căn)</span>` : ""}`;
+  if (stEl) stEl.innerHTML = `💾 Đang mở: <b>${esc(s.name)}</b> · <b>${matched.length}</b> căn hợp${freshCnt ? ` · <b class="near-new-cnt">🆕 +${freshCnt} căn mới từ lần xem trước</b>` : " · chưa có căn mới từ lần xem trước"}${!loadAll ? ` <span class="muted">(chế độ tải nhanh — bấm “Tải toàn kho” nếu muốn quét cả 33k căn)</span>` : ""}`;
   renderProps(); if (c.b) setTimeout(() => fitTo(c.b), 300);
   const nowIso = new Date().toISOString();
   await sb.from("saved_searches").update({ last_seen_at: nowIso }).eq("id", id); s.last_seen_at = nowIso; renderSavedSearches();
@@ -1659,6 +1706,9 @@ export function initProps() {
     if (e.target.closest("[data-save-search]")) saveSearchNow();
     const ss = e.target.closest("[data-ss-open]"); if (ss) openSavedSearch(ss.dataset.ssOpen);
     const sd = e.target.closest("[data-ss-del]"); if (sd) deleteSavedSearch(sd.dataset.ssDel);
+    if (e.target.closest("[data-ss-excl-toggle]")) { exclOpen = !exclOpen; renderSavedSearches(); }
+    if (e.target.closest("[data-ss-undo-all]")) undoExcludeFromActiveSearch("__all__");
+    const su = e.target.closest("[data-ss-undo]"); if (su) undoExcludeFromActiveSearch(su.dataset.ssUndo);
     const gb = e.target.closest("[data-near-gmaps]"); if (gb) realTimesNow(gb);
     if (e.target.closest("[data-near-gkey]")) askGmapsKey();
   });
@@ -1667,6 +1717,8 @@ export function initProps() {
     onPropose: (clientId, ids, origin) => openProposal(clientId, ids, origin),
     onNewClient: (name, origin) => quickClient(name, origin),
     onCompare: (ids) => openCompare(ids),
+    onExclude: (pid) => excludeFromActiveSearch(pid),
+    canExclude: () => !!activeSavedSearchId,
     // ghim tím (ITANDI chưa có trong app): áp cùng bộ lọc giá / sơ đồ / ㎡ / ga; căn đã có trong app thì không vẽ trùng
     extraOk: (p, m) => (!PF2.price || (+p.rent || 0) + (+p.kanri || 0) <= +PF2.price * 10000) && (!PF2.lay || layOf(p) === PF2.lay)
       && (!PF2.size || (+p.size_m2 || 0) >= +PF2.size) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))

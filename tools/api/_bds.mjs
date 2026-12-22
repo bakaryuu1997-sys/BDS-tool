@@ -851,6 +851,7 @@ async function buildSavedSearchCrit(args = {}) {
 }
 
 function matchPropWithSavedCrit(p, meta, crit = {}) {
+  if (Array.isArray(crit?.excluded_ids) && crit.excluded_ids.includes(p.id)) return false;
   const f = crit?.f || {};
   const mcp = crit?.mcp || {};
   const m = monthlyRent(p);

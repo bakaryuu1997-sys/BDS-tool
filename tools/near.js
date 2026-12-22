@@ -174,17 +174,22 @@ function sideHtml(list) {
   const geo = list.filter(hasGeo), rows = geo.slice(0, 120);
   const capNote = geo.length > 1500 ? ` · bản đồ hiện 1.500/${geo.length} căn tốt nhất (lọc thêm để xem hết)` : geo.length > rows.length ? ` · danh sách hiện ${rows.length} căn hợp nhất` : "";
   const newCnt = newSinceTs > 0 ? geo.filter((p) => Date.parse(p.created_at || 0) > newSinceTs).length : 0;
-  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${newCnt ? ` · <span class="near-new-cnt">🆕 ${newCnt} căn mới</span>` : ""}${capNote}</p>` + rows.map((p, i) => {
+  const allowExcl = !!hooks.canExclude?.();
+  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${newCnt ? ` · <span class="near-new-cnt">🆕 +${newCnt} căn mới</span>` : ""}${capNote}</p>` + rows.map((p, i) => {
     const d = distKm(p), t = nearOn() ? travelOf(p) || travelMin(d, p) : null;
     const isNew = newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
-    return `<button type="button" class="near-item${p.id === selId ? " on" : ""}${isNew ? " is-new" : ""}" data-near-pick="${p.id}">
-      <span class="near-i-n${picked.has(p.id) ? " pk" : ""}">${picked.has(p.id) ? "✓" : i + 1}</span>
-      <span class="near-i-b"><b>${esc(p.title || "")}</b>
-      <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}</span>
-      ${ageHtml(p)}
-      ${(() => { const h = lineInfo(p); return h ? `<span class="near-i-d">🚃 Gần ${esc(h.s.name)} (${h.d < 1 ? Math.round(h.d * 1000) + " m" : h.d.toFixed(1) + " km"})${h.min != null ? ` · ≈ <b>${h.min} phút</b> tới ${esc(LINE.st[LINE.dest].name)} (ước tính)` : ""}</span>` : ""; })()}
-      ${p.station ? `<span class="near-i-st">🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : " (bus / chưa rõ)"}</span>` : ""}
-      ${t ? `<span class="near-i-d">📍 ${kmTxt(d)} tới điểm khách · ${t.mode === "google" ? `🚆 <b>${t.min} phút</b> (Google, tàu sáng ngày thường)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút (ước tính)`}</span>` : ""}</span></button>`;
+    return `<div class="near-item-wrap${isNew ? " is-new" : ""}">
+      <button type="button" class="near-item${p.id === selId ? " on" : ""}${isNew ? " is-new" : ""}" data-near-pick="${p.id}">
+        <span class="near-i-n${picked.has(p.id) ? " pk" : ""}">${picked.has(p.id) ? "✓" : i + 1}</span>
+        <span class="near-i-b"><b>${esc(p.title || "")}</b>
+        <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}</span>
+        ${ageHtml(p)}
+        ${(() => { const h = lineInfo(p); return h ? `<span class="near-i-d">🚃 Gần ${esc(h.s.name)} (${h.d < 1 ? Math.round(h.d * 1000) + " m" : h.d.toFixed(1) + " km"})${h.min != null ? ` · ≈ <b>${h.min} phút</b> tới ${esc(LINE.st[LINE.dest].name)} (ước tính)` : ""}</span>` : ""; })()}
+        ${p.station ? `<span class="near-i-st">🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : " (bus / chưa rõ)"}</span>` : ""}
+        ${t ? `<span class="near-i-d">📍 ${kmTxt(d)} tới điểm khách · ${t.mode === "google" ? `🚆 <b>${t.min} phút</b> (Google, tàu sáng ngày thường)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút (ước tính)`}</span>` : ""}</span>
+      </button>
+      ${allowExcl ? `<button type="button" class="near-excl-btn" data-near-excl="${p.id}" title="Loại căn này khỏi tìm kiếm của khách (có thể hoàn tác)">✕ Loại</button>` : ""}
+    </div>`;
   }).join("");
 }
 
@@ -234,6 +239,7 @@ export async function drawMap(list, onOpen) {
     L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "<a href=\"https://maps.gsi.go.jp/development/ichiran.html\" target=\"_blank\">地理院タイル</a>" }) /* 19/12: OSM chặn app (Access blocked) → bản đồ 国土地理院 */.addTo(map);
     wrap.addEventListener("click", (e) => {
       const o = e.target.closest("[data-near-open]"); if (o) { openCb?.(o.dataset.nearOpen); return; }
+      const ex = e.target.closest("[data-near-excl]"); if (ex) { e.stopPropagation(); hooks.onExclude?.(ex.dataset.nearExcl); return; }
       const k = e.target.closest("[data-near-pick]"); if (k) { pick(k.dataset.nearPick, true); return; }
       const t = e.target.closest("[data-near-toggle]");
       if (t) { const id = t.dataset.nearToggle; picked.has(id) ? picked.delete(id) : picked.add(id); pick(id, true, true); const side = $("#near-side"); if (side) side.innerHTML = sideHtml(lastList); renderBasket(); return; }
@@ -317,6 +323,7 @@ async function pick(id, fromList, keepView) {
       ${!nearOn() ? `<div class="near-d-r">${p.station ? `🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : ""}` : ""}</div>` : `<div class="near-d-r">📍 Từ <b>${esc(NEAR.label)}</b>: đường thẳng ${kmTxt(d)} · ${route ? `<b>đi bộ ${route.min} phút</b> (${kmTxt(route.km)} theo đường thật)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${t.min} phút</b> (ước tính)`}</div>`}
       <div class="near-d-a"><button type="button" class="btn btn-primary sm" data-near-open="${p.id}">Mở căn</button>
         <button type="button" class="btn btn-ghost sm" data-near-toggle="${p.id}">${picked.has(p.id) ? "✓ Đã chọn gửi khách" : "＋ Chọn gửi khách"}</button>
+        ${hooks.canExclude?.() ? `<button type="button" class="btn btn-ghost sm" data-near-excl="${p.id}" title="Loại căn này khỏi tìm kiếm của khách (có thể hoàn tác)">🚫 Loại căn</button>` : ""}
         <a class="btn btn-ghost sm" href="${mapsDir(p)}" target="_blank" rel="noopener">🚃 Giờ tàu thật (Google Maps)</a>
         ${p.source_url ? `<a class="btn btn-ghost sm" href="${esc(p.source_url)}" target="_blank" rel="noopener">Nguồn ↗</a>` : ""}</div>`;
   };
