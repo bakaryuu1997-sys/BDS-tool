@@ -1,0 +1,125 @@
+{
+  "schema": "jhs.tanuki.video_spec.v1",
+  "id": "tachikawa-101",
+  "output_base": "marketing/tanuki/out/tachikawa-101",
+  "music_db": -18.5,
+  "voice": {
+    "locked": true,
+    "voice_id": "avocado_v2:vd7409_ja_jp_80feffae",
+    "reference_sample": "marketing/tanuki/voice-pack/tanuki-voice-for-antigravity/tanuki-voice-sample-ja-young.mp3",
+    "language": "ja-JP",
+    "persona": "young cheerful clear male (no deeper/older voice, no female voice)",
+    "speed": 112,
+    "backend": "qwen3-tts",
+    "clone_model": "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+    "clone_ref_wav": "marketing/tanuki/voice-pack/ref_tanuki_10s.wav",
+    "verify_audio_before_publish": true,
+    "edge_tts_voice": "ja-JP-KeitaNeural",
+    "edge_tts_rate": "+12%",
+    "edge_tts_pitch": "+0Hz"
+  },
+  "property": {
+    "id": "206517aa-3225-413f-bad1-77601227a9cb",
+    "building_short": "レオパレスイル ソーレ 101",
+    "station": "武蔵砂川駅",
+    "walk_min": 10,
+    "layout": "1K",
+    "size_m2": 23.61,
+    "built_year": 2008,
+    "monthly_total": 60550,
+    "badge": "敷礼0 · 家具付き"
+  },
+  "beats": [
+    {
+      "beat": "hook",
+      "photo": "marketing/tanuki/tachikawa-101/03.jpg",
+      "pose": "shock",
+      "sfx": "oh",
+      "chip": "東京でこの価格!?",
+      "photo_tag": "東京都立川市 · 1K 23.61㎡",
+      "sub_ja": "東京で月60,550円！敷金・礼金・仲介ゼロ!?",
+      "sub_en": "Tokyo ¥60,550/mo · ¥0 deposit/key/agency fee!",
+      "voice_ja": "家賃を聞いて、タヌキ社長が二度見しました。えっ、東京で6万550円？しかも敷金も礼金もゼロ？"
+    },
+    {
+      "beat": "check_1",
+      "photos": [
+        ["marketing/tanuki/tachikawa-101/03.jpg", "広々8.1帖・家具家電付き"],
+        ["marketing/tanuki/tachikawa-101/02.jpg", "明るい窓・テーブル付き"],
+        ["marketing/tanuki/tachikawa-101/04.jpg", "IH2口キッチン"],
+        ["marketing/tanuki/tachikawa-101/05.jpg", "お風呂（浴室乾燥）"]
+      ],
+      "pose": "point",
+      "sfx": "ding",
+      "chip": "室内ぜんぶ見せ",
+      "photo_tag": "〇 家具家電付き・広い8.1帖",
+      "sub_ja": "洋室8.1帖！ベッド・机・テレビ・IH2口つき",
+      "sub_en": "Spacious 8.1J room · Bed, desk, TV & 2-burner IH",
+      "voice_ja": "家具家電つきのワンケーで、お部屋はなんと8.1じょう。IH2くちキッチン、合格。"
+    },
+    {
+      "beat": "check_2",
+      "photos": [
+        ["marketing/tanuki/tachikawa-101/06.jpg", "ウォシュレット別トイレ"],
+        ["marketing/tanuki/tachikawa-101/01.jpg", "角部屋・きれいな外観"]
+      ],
+      "pose": "happy",
+      "sfx": "pop",
+      "chip": "水まわり合格",
+      "photo_tag": "〇 バストイレ別・角部屋",
+      "sub_ja": "お風呂とトイレべつべつ＆角部屋で合格！",
+      "sub_en": "Separate bath & washlet toilet · Corner room",
+      "voice_ja": "お風呂とトイレはべつべつで、ウォシュレットつきの角部屋。ここも合格です。"
+    },
+    {
+      "beat": "honest_minus",
+      "photo": "marketing/tanuki/tachikawa-101/08.jpg",
+      "is_plan": true,
+      "plan_points": [
+        ["〇", "洋室 8.1帖（23.61㎡）"],
+        ["〇", "家具家電・ベッド下収納"],
+        ["〇", "敷金0・礼金0・仲介0"],
+        ["〇", "武蔵砂川駅 徒歩10分"],
+        ["△", "1階・新宿まで約45分"]
+      ],
+      "pose": "hmm",
+      "sfx": "pop",
+      "chip": "正直に言います",
+      "photo_tag": "△ 1階・新宿まで約45分",
+      "sub_ja": "正直に言うと1階で、新宿まで電車で約45分！",
+      "sub_en": "Honest note: 1st floor, ~45 min to Shinjuku",
+      "voice_ja": "でも、正直に言います。1階で、新宿までは電車で45分ほどかかります。"
+    },
+    {
+      "beat": "verdict_cost",
+      "photo": "marketing/tanuki/tachikawa-101/02.jpg",
+      "pose": "approve",
+      "sfx": "stamp",
+      "chip": "社長の判定",
+      "photo_tag": "〇 初期費用グッと抑えやすい",
+      "stamp": "合格 / PASS",
+      "stamp_sub": "広さ＋家具付き＋0円キャンペーン！",
+      "show_cost": true,
+      "cost_lines": [
+        ["敷金 / 礼金", "¥0 / ¥0（個人契約）"],
+        ["仲介手数料", "¥0（レオパレス）"],
+        ["月額合計（環境維持費込）", "¥60,550"]
+      ],
+      "sub_ja": "東京ひとり暮らし、あり？なし？",
+      "sub_en": "Tokyo solo living — Yes or No?",
+      "voice_ja": "東京のひとり暮らしなら、あり？なし？敷金も礼金も仲介手数料もゼロです。"
+    },
+    {
+      "beat": "cta",
+      "photo": "marketing/tanuki/tachikawa-101/01.jpg",
+      "pose": "wave",
+      "sfx": "whoosh",
+      "chip": "コメント歓迎",
+      "photo_tag": "外国人OK · オンライン可",
+      "sub_ja": "住みたい駅名をコメントしてね！",
+      "sub_en": "Comment your station · EN / JP / VI OK",
+      "voice_ja": "コメントで教えてくださいね。あ、家賃をもう一度言います。6万550円です。"
+    }
+  ],
+  "caption": "Tokyo Furnished 1K (23.61㎡) — ¥60,550/month all-in! ¥0 Deposit · ¥0 Key Money · ¥0 Agency Fee 🏠✨\n\nWould you live here? Comment YES or NO — or drop your station & budget below!\n\n📍 Musashi-Sunagawa Sta. (Seibu Haijima Line, Tachikawa, Tokyo) — 10 min walk\n💴 ¥54,000 rent + ¥6,000 common + ¥550 env. fee = ¥60,550/mo\n✅ ¥0 deposit · ¥0 key money (individual contract campaign) · ¥0 agency fee\n🛋️ Fully furnished (bed w/ storage, desk, chairs, TV, AC, appliances)\n🚿 Separate bath & washlet toilet · 2-burner IH kitchen · Corner room (8.1 tatami)\n🌏 Foreigners welcome · Online contract available (EN / 日本語 / Tiếng Việt / မြန်မာ / ID OK)\n\n東京・立川市の家具家電付き1K（23.61㎡・洋室8.1帖）！月60,550円・敷金0・礼金0・仲介手数料0✨\n気になる方は「立川」または希望の駅名・予算をコメント／DMで送ってください！\n\n#TokyoApartment #RentInTokyo #ForeignersInJapan #FurnishedApartmentTokyo #JapanHomeSupport #東京賃貸 #外国人OK #家具家電付き #敷金礼金ゼロ #一人暮らし"
+}
