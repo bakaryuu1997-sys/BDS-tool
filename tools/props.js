@@ -5,6 +5,7 @@ import { leoCampaign, fullQuoteText } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
 import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi } from "./near.js";
+import { travelMin } from "./geo.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 export { stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, isExpired, seenDays };
 const KIND = { rent: "Thuê", leo: "Nhà Leo (có đồ)", buy: "Bán", stay: "Homestay" };
@@ -278,11 +279,84 @@ function matchCrit(p, c) {
   if (c.b) { const [s, w, n, e] = c.b; if (+p.lat < s || +p.lat > n || +p.lon < w || +p.lon > e) return false; }
   return true;
 }
-async function loadSavedSearches() { const { data } = await sb.from("saved_searches").select("*").order("created_at", { ascending: false }); savedSearches = data || []; renderSavedSearches(); }
+let savedStats = new Map();
+let proposalSentByClient = new Map();
+const LEAN_PROP_COLS = "id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,furnished,pet_ok,pet_detail,lease_type,guarantor_rate,photos,hazard_url,confirmed_at,available,created_at,updated_at,plan_photo,web_published,source_url,rented_at,checked_at,check_note,ad_months,ad_allowed,web_auto,web_optout,thumbs,landlord_zero_plan,broker_fee_rate,monthly_extra,station_roma,lat,lon,foreigner_note,multi_floor,card_text,highlights,notes";
+async function refreshSavedStats() {
+  try {
+    const { data, error } = await sb.rpc("saved_search_stats");
+    if (!error && Array.isArray(data)) {
+      savedStats = new Map(data.map((r) => [r.id, { total: Number(r.total_count) || 0, fresh: Number(r.new_count) || 0 }]));
+      renderSavedSearches();
+    }
+  } catch { /* fallback local count */ }
+}
+async function loadSavedSearches() {
+  const [{ data }, { data: pzs }] = await Promise.all([
+    sb.from("saved_searches").select("*").order("created_at", { ascending: false }),
+    sb.from("proposals").select("client_id,items").limit(300),
+  ]);
+  savedSearches = data || [];
+  proposalSentByClient = new Map();
+  for (const pz of (pzs || [])) {
+    if (!pz?.client_id) continue;
+    if (!proposalSentByClient.has(pz.client_id)) proposalSentByClient.set(pz.client_id, new Set());
+    const set = proposalSentByClient.get(pz.client_id);
+    for (const it of (pz.items || [])) if (it?.property_id) set.add(it.property_id);
+  }
+  renderSavedSearches();
+  refreshSavedStats();
+}
+async function fetchPoolForSavedCrit(c) {
+  if (loadAll || !c) return 0;
+  try {
+    let q = sb.from("properties").select(LEAN_PROP_COLS).eq("available", true);
+    if (c.near?.lat != null && c.near?.lon != null) {
+      const km = Math.min(22, Math.max(2, c.near.maxMin ? kmForMin(c.near.maxMin) : (c.near.km || 3))) + 0.5;
+      const dLat = km / 111;
+      const dLon = km / (111 * Math.max(0.2, Math.cos((+c.near.lat * Math.PI) / 180)));
+      q = q.gte("lat", +c.near.lat - dLat).lte("lat", +c.near.lat + dLat).gte("lon", +c.near.lon - dLon).lte("lon", +c.near.lon + dLon);
+    } else if (Array.isArray(c.b) && c.b.length === 4) {
+      q = q.gte("lat", c.b[0]).lte("lat", c.b[2]).gte("lon", c.b[1]).lte("lon", c.b[3]);
+    } else if (Array.isArray(c.mcp?.stations) && c.mcp.stations.length) {
+      const sts = [...new Set(c.mcp.stations.flatMap((s) => [s, `${s}駅`]))];
+      q = q.in("station", sts);
+    } else {
+      return 0;
+    }
+    const { data, error } = await q.order("updated_at", { ascending: false }).limit(500);
+    if (error || !Array.isArray(data) || !data.length) return 0;
+    const byId = new Map(state.properties.map((p) => [p.id, p]));
+    let added = 0;
+    for (const p of data) {
+      if (!byId.has(p.id)) { byId.set(p.id, p); added++; }
+    }
+    if (added > 0) state.properties = [...byId.values()];
+    return added;
+  } catch { return 0; }
+}
+async function refreshShortlistNow(ids) {
+  const list = [...new Set((ids || []).filter(Boolean))].slice(0, 10);
+  if (!list.length) { toast("Hãy chọn ít nhất 1 căn trước."); return; }
+  const args = { property_ids: list, temp_hours: 24, task: "refresh-shortlist" };
+  let { error } = await sb.from("ext_jobs").insert({ kind: "refresh-shortlist", status: "queued", args });
+  if (error && /ext_jobs_kind_check/i.test(error.message || "")) {
+    ({ error } = await sb.from("ext_jobs").insert({ kind: "leo-near", status: "queued", args }));
+  }
+  if (error) { toast("Không xếp hàng lấy ảnh được: " + error.message); return; }
+  toast(`⚡ Đã gửi ${list.length} căn sang Tiện ích Cốc Cốc để kiểm tra trống & lấy ảnh tạm 24h!`);
+}
 let exclOpen = false;
 let sentFilter = "all"; // "all" | "unsent" | "sent"
 const activeSaved = () => (activeSavedSearchId ? savedSearches.find((x) => x.id === activeSavedSearchId) : null);
-const activeSentSet = () => new Set(Array.isArray(activeSaved()?.crit?.sent_ids) ? activeSaved().crit.sent_ids : []);
+const activeSentSet = () => {
+  const s = activeSaved();
+  const out = new Set(Array.isArray(s?.crit?.sent_ids) ? s.crit.sent_ids : []);
+  if (s?.client_id && proposalSentByClient.has(s.client_id)) {
+    for (const pid of proposalSentByClient.get(s.client_id)) out.add(pid);
+  }
+  return out;
+};
 const activeExclSet = () => new Set(Array.isArray(activeSaved()?.crit?.excluded_ids) ? activeSaved().crit.excluded_ids : []);
 function renderSavedSearches() {
   let box = $("#saved-search-box");
@@ -293,20 +367,24 @@ function renderSavedSearches() {
   const chipsHtml = `<span class="muted">💾 Tìm kiếm đã lưu:</span> ` + savedSearches.map((s) => {
     const isActive = s.id === activeSavedSearchId;
     const refSeen = isActive ? activeSavedSearchPrevSeen : Date.parse(s.last_seen_at || 0);
-    const all = state.properties.filter((p) => matchCrit(p, s.crit)), fresh = all.filter((p) => Date.parse(p.created_at || 0) > refSeen);
+    const localAll = state.properties.filter((p) => matchCrit(p, s.crit));
+    const localFresh = localAll.filter((p) => Date.parse(p.created_at || 0) > refSeen).length;
+    const dbStat = savedStats.get(s.id);
+    const totalN = (!loadAll && dbStat && !isActive) ? Math.max(dbStat.total, localAll.length) : localAll.length;
+    const freshN = (!loadAll && dbStat && !isActive) ? Math.max(dbStat.fresh, localFresh) : localFresh;
     const exclCnt = Array.isArray(s.crit?.excluded_ids) ? s.crit.excluded_ids.length : 0;
-    const sentCnt = Array.isArray(s.crit?.sent_ids) ? s.crit.sent_ids.length : 0;
-    const cls = ["ss-chip", isActive ? "is-active" : "", fresh.length && !isActive ? "has-new" : ""].filter(Boolean).join(" ");
-    const openCls = ["ss-open", fresh.length ? "has-new" : "", isActive ? "is-active" : ""].filter(Boolean).join(" ");
-    return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${all.length} căn hợp${fresh.length ? ` · +${fresh.length} căn mới` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${esc(s.name)} <span class="muted">(${all.length})</span>${fresh.length ? `<span class="ss-plus">+${fresh.length}</span>` : ""}</button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button></span>`;
+    const sentCnt = (Array.isArray(s.crit?.sent_ids) ? s.crit.sent_ids.length : 0) + (s.client_id && proposalSentByClient.has(s.client_id) ? proposalSentByClient.get(s.client_id).size : 0);
+    const cls = ["ss-chip", isActive ? "is-active" : "", freshN && !isActive ? "has-new" : ""].filter(Boolean).join(" ");
+    const openCls = ["ss-open", freshN ? "has-new" : "", isActive ? "is-active" : ""].filter(Boolean).join(" ");
+    return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${totalN} căn hợp toàn kho${freshN ? ` · +${freshN} căn mới` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${esc(s.name)} <span class="muted">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}</button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button></span>`;
   }).join(" ");
   const active = activeSaved();
   const exclIds = Array.isArray(active?.crit?.excluded_ids) ? active.crit.excluded_ids : [];
-  const sentIds = Array.isArray(active?.crit?.sent_ids) ? active.crit.sent_ids : [];
+  const mergedSent = activeSentSet();
   let toolsHtml = "";
   if (active) {
     const allMatched = state.properties.filter((p) => matchCrit(p, active.crit));
-    const sentInMatched = allMatched.filter((p) => sentIds.includes(p.id)).length;
+    const sentInMatched = allMatched.filter((p) => mergedSent.has(p.id)).length;
     const unsentInMatched = allMatched.length - sentInMatched;
     const byId = exclIds.length ? new Map(state.properties.map((p) => [p.id, p])) : null;
     toolsHtml = `<div class="ss-excl-bar">
@@ -385,15 +463,19 @@ async function openSavedSearch(id) {
   BROWSE.poly = c.poly || null;
   if (c.near) { Object.assign(NEAR, { lat: c.near.lat, lon: c.near.lon, km: c.near.km, maxMin: c.near.maxMin || 0, label: c.near.label }); BROWSE.on = false; }
   else if (c.b) { Object.assign(NEAR, { lat: null, lon: null }); BROWSE.on = true; BROWSE.b = c.b; }
+  const stEl = $("#near-status");
+  if (!loadAll && stEl) stEl.innerHTML = `⏳ Đang tải toàn bộ căn khu <b>${esc(s.name)}</b> từ kho 33k căn…`;
+  await fetchPoolForSavedCrit(c);
   const matched = state.properties.filter((p) => matchCrit(p, c));
   const freshCnt = matched.filter((p) => Date.parse(p.created_at || 0) > activeSavedSearchPrevSeen).length;
   exclOpen = false;
   sentFilter = "all";
-  const stEl = $("#near-status");
-  if (stEl) stEl.innerHTML = `💾 Đang mở: <b>${esc(s.name)}</b> · <b>${matched.length}</b> căn hợp${freshCnt ? ` · <b class="near-new-cnt">🆕 +${freshCnt} căn mới từ lần xem trước</b>` : " · chưa có căn mới từ lần xem trước"}${!loadAll ? ` <span class="muted">(chế độ tải nhanh — bấm “Tải toàn kho” nếu muốn quét cả 33k căn)</span>` : ""}`;
+  if (stEl) stEl.innerHTML = `💾 Đang mở: <b>${esc(s.name)}</b> · <b>${matched.length}</b> căn hợp toàn kho${freshCnt ? ` · <b class="near-new-cnt">🆕 +${freshCnt} căn mới từ lần xem trước</b>` : " · chưa có căn mới từ lần xem trước"}`;
   renderProps(); if (c.b) setTimeout(() => fitTo(c.b), 300);
   const nowIso = new Date().toISOString();
-  await sb.from("saved_searches").update({ last_seen_at: nowIso }).eq("id", id); s.last_seen_at = nowIso; renderSavedSearches();
+  await sb.from("saved_searches").update({ last_seen_at: nowIso }).eq("id", id); s.last_seen_at = nowIso;
+  savedStats.set(id, { total: matched.length, fresh: 0 });
+  renderSavedSearches();
   $("#near-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 async function deleteSavedSearch(id) {
@@ -771,7 +853,18 @@ function renderProps() {
   { const fb = $("#near-fbar-n"); if (fb) { const geoN = list.filter(hasGeo).length; fb.textContent = mapOn() ? (geoN > 1500 ? `⚠ Hiện 1.500/${geoN} căn (lọc thêm để xem hết)` : `${list.length} căn hợp`) : ""; } }
   renderSavedSearches();
   renderNearQuick(list.length);
-  drawMap(list, openProp);
+  const outerList = nearOn()
+    ? base0
+        .filter((p) => !nearOk(p) && hasGeo(p) && areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)
+          && (!exclSet.size || !exclSet.has(p.id))
+          && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : !sentSet.has(p.id))))
+        .map((p) => { const d = distKm(p); return { p, d, min: d <= 42 ? travelMin(d, p).min : 999 }; })
+        .filter((x) => x.min <= 90)
+        .sort((a, b) => a.d - b.d)
+        .slice(0, 120)
+        .map((x) => x.p)
+    : [];
+  drawMap(list, openProp, outerList);
   $$("#prop-list [data-id]").forEach((b) => b.addEventListener("click", () => { if (selMode) toggleSel(b.dataset.id); else openProp(b.dataset.id); }));
   $$("#prop-list [data-sel]").forEach((c) => c.addEventListener("change", () => toggleSel(c.dataset.sel)));
   shownIds = list.map((p) => p.id);
@@ -1754,6 +1847,7 @@ export function initProps() {
     canExclude: () => !!activeSavedSearchId,
     onToggleSent: (pid) => toggleSentInActiveSearch(pid),
     isSent: (pid) => activeSentSet().has(pid),
+    onRefreshShortlist: (ids) => refreshShortlistNow(ids),
     // ghim tím (ITANDI chưa có trong app): áp cùng bộ lọc giá / sơ đồ / ㎡ / ga; căn đã có trong app thì không vẽ trùng
     extraOk: (p, m) => (!PF2.price || (+p.rent || 0) + (+p.kanri || 0) <= +PF2.price * 10000) && (!PF2.lay || layOf(p) === PF2.lay)
       && (!PF2.size || (+p.size_m2 || 0) >= +PF2.size) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))

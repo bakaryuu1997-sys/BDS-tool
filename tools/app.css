@@ -892,6 +892,9 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .ss-sent-tabs { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .ss-sent-tabs .btn.is-on { border-color: #e8c37a; background: color-mix(in srgb, #e8c37a 22%, transparent); color: #f6dca0; font-weight: 700; }
 .near-age, .card-age { display: inline-block; font-size: .82em; color: var(--c-muted, #9aa0a6); margin-top: 2px; }
+.near-pin.outer span { background: rgba(58, 72, 92, .86) !important; color: #e2e8f0 !important; border: 1.5px dashed #9fb3c8 !important; opacity: .78; box-shadow: none !important; }
+.near-pin.outer.on span { opacity: 1; border-color: #f0cf88 !important; }
+.near-outer-tag { display: inline-block; margin-bottom: 4px; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, #64748b 25%, transparent); color: #cbd5e1; font-size: .8em; font-weight: 600; border: 1px dashed #94a3b8; }
 .near-age.is-new, .card-age.is-new { color: #2ecc71; font-weight: 600; }
 .near-new-cnt { color: #2ecc71; font-weight: 700; }
 .near-item.is-new { border-left: 3px solid #2ecc71; }

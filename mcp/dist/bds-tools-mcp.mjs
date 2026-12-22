@@ -19078,13 +19078,18 @@ var FAIL_LABEL = {
 };
 async function getClientSentAndSkipped(key, clientId) {
   if (!clientId) return { sentSet: /* @__PURE__ */ new Set(), skippedCount: 0 };
-  const [client, proposals] = await Promise.all([
+  const [client, proposals, savedList] = await Promise.all([
     one(key, "clients", clientId).catch(() => null),
-    sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: clientId }], limit: 100 }).catch(() => [])
+    sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: clientId }], limit: 100 }).catch(() => []),
+    sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], limit: 20 }).catch(() => [])
   ]);
   const sentSet = /* @__PURE__ */ new Set();
   for (const pz of proposals) {
     for (const it of pz.items || []) if (it?.property_id) sentSet.add(it.property_id);
+  }
+  for (const ss of savedList) {
+    for (const pid of ss?.crit?.sent_ids || []) if (pid) sentSet.add(pid);
+    for (const pid of ss?.crit?.excluded_ids || []) if (pid) sentSet.add(pid);
   }
   const skippedTitles = [];
   for (const line of String(client?.notes || "").split("\n")) {
@@ -20416,16 +20421,17 @@ var TOOLS = [
         next_action: { type: "string" },
         next_action_at: { type: "string", description: "YYYY-MM-DD" },
         notes: { type: "string" },
-        lang: { type: "string", enum: ["vi", "en", "ja"] }
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        allow_duplicate: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/contact v\xE0 c\u1EADp nh\u1EADt thay v\xEC t\u1EA1o b\u1EA3n sao)" }
       }
     },
-    handler: async (key, { id, ...fields }) => {
+    handler: async (key, { id, allow_duplicate = false, ...fields }) => {
       const v = clean(fields);
       if (v.channel) {
         const ch = String(v.channel).toLowerCase().trim();
         v.channel = ch === "fb" ? "facebook" : ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other";
       }
-      const brief = (c) => ({
+      const brief = (c, extra = {}) => ({
         id: c.id,
         name: c.name,
         stage: STAGES[c.stage],
@@ -20436,10 +20442,22 @@ var TOOLS = [
         people: c.people,
         lang: c.lang,
         next_action: c.next_action,
-        next_action_at: c.next_action_at
+        next_action_at: c.next_action_at,
+        ...extra
       });
       if (id) return slim(brief(await upd(key, "clients", id, v)));
       if (!v.name) throw Object.assign(new Error("C\u1EA7n name khi th\xEAm kh\xE1ch m\u1EDBi."), { status: 400 });
+      if (!allow_duplicate) {
+        const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+        const wantName = normKey(v.name);
+        const wantContact = normKey(v.contact);
+        const existingList = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 200 }).catch(() => []);
+        const dup = existingList.find((c) => wantName && normKey(c.name) === wantName || wantContact && wantContact.length >= 5 && normKey(c.contact) === wantContact);
+        if (dup) {
+          const updated = await upd(key, "clients", dup.id, v);
+          return slim(brief(updated || dup, { deduped: true, note: "\u0110\xE3 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/li\xEAn h\u1EC7 \u2192 t\u1EF1 c\u1EADp nh\u1EADt h\u1ED3 s\u01A1 c\xF3 s\u1EB5n thay v\xEC t\u1EA1o b\u1EA3n sao." }));
+        }
+      }
       const [created] = await ins(key, "clients", { need: "rent", stage: "new", next_action_at: today(), ...v });
       return slim(brief(created));
     }

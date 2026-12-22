@@ -640,13 +640,18 @@ const FAIL_LABEL = {
 
 async function getClientSentAndSkipped(key, clientId) {
   if (!clientId) return { sentSet: new Set(), skippedCount: 0 };
-  const [client, proposals] = await Promise.all([
+  const [client, proposals, savedList] = await Promise.all([
     one(key, "clients", clientId).catch(() => null),
     sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: clientId }], limit: 100 }).catch(() => []),
+    sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], limit: 20 }).catch(() => []),
   ]);
   const sentSet = new Set();
   for (const pz of proposals) {
     for (const it of (pz.items || [])) if (it?.property_id) sentSet.add(it.property_id);
+  }
+  for (const ss of savedList) {
+    for (const pid of (ss?.crit?.sent_ids || [])) if (pid) sentSet.add(pid);
+    for (const pid of (ss?.crit?.excluded_ids || [])) if (pid) sentSet.add(pid);
   }
   const skippedTitles = [];
   for (const line of String(client?.notes || "").split("\n")) {
@@ -2005,20 +2010,33 @@ export const TOOLS = [
         next_action_at: { type: "string", description: "YYYY-MM-DD" },
         notes: { type: "string" },
         lang: { type: "string", enum: ["vi", "en", "ja"] },
+        allow_duplicate: { type: "boolean", description: "Mặc định false (tự phát hiện khách trùng tên/contact và cập nhật thay vì tạo bản sao)" },
       },
     },
-    handler: async (key, { id, ...fields }) => {
+    handler: async (key, { id, allow_duplicate = false, ...fields }) => {
       const v = clean(fields);
       if (v.channel) {
         const ch = String(v.channel).toLowerCase().trim();
         v.channel = ch === "fb" ? "facebook" : (["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other");
       }
-      const brief = (c) => ({
+      const brief = (c, extra = {}) => ({
         id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget,
         move_in: c.move_in, people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at,
+        ...extra,
       });
       if (id) return slim(brief(await upd(key, "clients", id, v)));
       if (!v.name) throw Object.assign(new Error("Cần name khi thêm khách mới."), { status: 400 });
+      if (!allow_duplicate) {
+        const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+        const wantName = normKey(v.name);
+        const wantContact = normKey(v.contact);
+        const existingList = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 200 }).catch(() => []);
+        const dup = existingList.find((c) => (wantName && normKey(c.name) === wantName) || (wantContact && wantContact.length >= 5 && normKey(c.contact) === wantContact));
+        if (dup) {
+          const updated = await upd(key, "clients", dup.id, v);
+          return slim(brief(updated || dup, { deduped: true, note: "Đã phát hiện khách trùng tên/liên hệ → tự cập nhật hồ sơ có sẵn thay vì tạo bản sao." }));
+        }
+      }
       const [created] = await ins(key, "clients", { need: "rent", stage: "new", next_action_at: today(), ...v });
       return slim(brief(created));
     },

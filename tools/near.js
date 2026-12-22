@@ -175,7 +175,8 @@ function sideHtml(list) {
   const capNote = geo.length > 1500 ? ` · bản đồ hiện 1.500/${geo.length} căn tốt nhất (lọc thêm để xem hết)` : geo.length > rows.length ? ` · danh sách hiện ${rows.length} căn hợp nhất` : "";
   const newCnt = newSinceTs > 0 ? geo.filter((p) => Date.parse(p.created_at || 0) > newSinceTs).length : 0;
   const allowExcl = !!hooks.canExclude?.();
-  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${newCnt ? ` · <span class="near-new-cnt">🆕 +${newCnt} căn mới</span>` : ""}${capNote}</p>` + rows.map((p, i) => {
+  const outerNote = lastOuter.length ? ` · <span class="muted">🔭 ${lastOuter.length} pin mờ ngoài vòng (≤90p)</span>` : "";
+  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${newCnt ? ` · <span class="near-new-cnt">🆕 +${newCnt} căn mới</span>` : ""}${outerNote}${capNote}</p>` + rows.map((p, i) => {
     const d = distKm(p), t = nearOn() ? travelOf(p) || travelMin(d, p) : null;
     const isNew = newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
     const isSent = !!hooks.isSent?.(p.id);
@@ -204,6 +205,7 @@ function renderBasket() {
     <select id="near-client" aria-label="Khách nhận"><option value="">— chọn khách —</option>${cl.map((c) => `<option value="${c.id}"${c.id === keep ? " selected" : ""}>${esc(c.name || "")}${c.area ? " · " + esc(c.area) : ""}</option>`).join("")}</select>
     <input id="near-newname" type="text" placeholder="hoặc tên khách mới (VD: Daryll)" aria-label="Tên khách mới" style="max-width:14em">
     <button type="button" class="btn btn-primary sm" data-near-send>Tạo trang đề xuất (có bản đồ)</button>
+    <button type="button" class="btn btn-ghost sm" data-near-refresh title="Gửi các căn đã chọn sang Tiện ích Cốc Cốc để kiểm tra 募集中/申込 và lấy ảnh tạm 24h">⚡ Lấy ảnh &amp; Kiểm tra trống</button>
     <button type="button" class="btn btn-ghost sm" data-near-compare title="Đặt các căn đã chọn cạnh nhau: giá, ㎡, đầu vào, giờ đi, AD…">⚖ So sánh</button>
     <button type="button" class="btn btn-ghost sm" data-near-unpick>Bỏ chọn</button>`;
 }
@@ -222,9 +224,10 @@ export function nearSetPoint(g, km) {
   $("#near-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-export async function drawMap(list, onOpen) {
+let lastOuter = [];
+export async function drawMap(list, onOpen, outerList = []) {
   const box = $("#near-map"); if (!box) return;
-  openCb = onOpen; lastList = list;
+  openCb = onOpen; lastList = list; lastOuter = Array.isArray(outerList) ? outerList.slice(0, 120) : [];
   const wrap = $("#near-mapwrap"); if (wrap) wrap.hidden = !mapOn();
   const acts = $("#near-actions"); if (acts) acts.hidden = !mapOn();
   if (!mapOn()) return;
@@ -255,6 +258,7 @@ export async function drawMap(list, onOpen) {
         hooks.onPropose?.(cid, [...picked], { lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label });
         return;
       }
+      if (e.target.closest("[data-near-refresh]")) { hooks.onRefreshShortlist?.([...picked]); return; }
       if (e.target.closest("[data-near-compare]")) { hooks.onCompare?.([...picked]); return; }
       if (e.target.closest("[data-near-close]")) unpick();
     });
@@ -281,6 +285,11 @@ export async function drawMap(list, onOpen) {
       .on("click", () => pick(p.id, false)).addTo(group);
     pins.set(p.id, m);
   }
+  for (const p of lastOuter.filter(hasGeo)) {
+    const m = L.marker([+p.lat, +p.lon], { zIndexOffset: -200, icon: L.divIcon({ className: `near-pin outer${p.id === selId ? " on" : ""}`, html: `<span>${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }), mo: monthly(p) })
+      .on("click", () => pick(p.id, false)).addTo(layer);
+    pins.set(p.id, m);
+  }
   for (const it of extraPins.filter((it) => !hooks.extraOk || hooks.extraOk(it.prop, it.meta))) { // căn ITANDI chưa có trong app (từ ô tìm thẳng ITANDI) — 20/12: cũng theo bộ lọc giá / sơ đồ / ㎡
     const p = it.prop, m = it.meta, mo = (+p.rent || 0) + (+p.kanri || 0);
     L.marker([+m.lat, +m.lon], { icon: L.divIcon({ className: "near-pin it", html: `<span>${mo ? manTxt(mo) : "?"}</span>`, iconSize: null }), mo })
@@ -302,7 +311,8 @@ function unpick(silent) {
 }
 
 async function pick(id, fromList, keepView) {
-  const p = lastList.find((x) => x.id === id); if (!p || !hasGeo(p) || !map) return;
+  const isOuter = !lastList.some((x) => x.id === id);
+  const p = lastList.find((x) => x.id === id) || lastOuter.find((x) => x.id === id); if (!p || !hasGeo(p) || !map) return;
   selId = id;
   $$near(".near-pin.on").forEach((x) => x.classList.remove("on")); { const mk = pins.get(id); if (mk && pins.group?.zoomToShowLayer && !mk.getElement()) pins.group.zoomToShowLayer(mk, () => mk.getElement()?.classList.add("on")); else mk?.getElement()?.classList.add("on"); }
   $$near(".near-item").forEach((x) => x.classList.toggle("on", x.dataset.nearPick === id));
@@ -318,6 +328,7 @@ async function pick(id, fromList, keepView) {
   const paint = (route) => {
     det.hidden = false;
     det.innerHTML = `<button type="button" class="near-x" data-near-close aria-label="Đóng">✕</button>
+      ${isOuter ? `<div class="near-outer-tag">🔭 Ngoài vòng đã chọn (hợp điều kiện · trong phạm vi ≤ 90 phút tàu)</div>` : ""}
       <b class="near-d-t">${esc(p.title || "")}</b>
       <div class="near-d-m">${monthly(p) ? `<b>${manTxt(monthly(p))} man</b>/tháng (gồm phí)` : ""}${ic ? ` · đầu vào ≈ ${manTxt(ic)} man` : ""}${+p.ad_months ? ` · <b>AD ${Math.round(p.ad_months * 100)}%</b>` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}</div>
       <div class="near-d-m">${esc([p.layout, p.size_m2 && p.size_m2 + "㎡", p.station && `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`].filter(Boolean).join(" · "))}</div>
