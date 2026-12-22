@@ -1520,24 +1520,58 @@ export const TOOLS = [
         needExt.push(p);
       }));
       let job = null;
+      let queueMode = undefined;
+      let queueError = undefined;
       if (needExt.length) {
-        const rows = await ins(key, "ext_jobs", {
-          kind: "fetch-photos",
-          status: "queued",
-          args: { property_ids: needExt.map((p) => p.id) },
-        }).catch(() => []);
-        job = rows[0] || null;
+        const propIds = needExt.map((p) => p.id);
+        try {
+          const rows = await ins(key, "ext_jobs", {
+            kind: "fetch-photos",
+            status: "queued",
+            args: { property_ids: propIds },
+          });
+          job = rows[0] || null;
+          if (job) queueMode = "fetch-photos";
+        } catch (e) {
+          const msg = e?.message || String(e);
+          // Nếu DB live chưa chạy migration mở rộng ext_jobs_kind_check → fallback sang kind='leo-near' kèm args.task='fetch-photos'
+          if (/ext_jobs_kind_check|check constraint/i.test(msg)) {
+            try {
+              const rows = await ins(key, "ext_jobs", {
+                kind: "leo-near",
+                status: "queued",
+                args: { task: "fetch-photos", property_ids: propIds },
+              });
+              job = rows[0] || null;
+              if (job) queueMode = "compat-queue";
+              else queueError = "Không nhận được job_id sau khi chèn ext_jobs (compat-queue).";
+            } catch (e2) {
+              queueError = e2?.message || String(e2);
+            }
+          } else {
+            queueError = msg;
+          }
+        }
+        if (!job && !queueError) queueError = "Insert ext_jobs không trả về bản ghi.";
       }
+      const status = !needExt.length ? "done" : (job ? "queued" : "queue_failed");
+      const needExtBrief = needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url }));
       return slim({
         requested: ids.length,
         already_have: alreadyHave,
         fetched_public: fetchedPublic,
-        queued_for_extension: needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url })),
+        queued_for_extension: status === "queued" ? needExtBrief : undefined,
+        failed_to_queue: status === "queue_failed" ? needExtBrief : undefined,
         job_id: job?.id,
-        status: needExt.length ? (job ? "queued" : "queue_failed") : "done",
-        message: needExt.length
-          ? `Đã xếp hàng lấy ảnh cho ${needExt.length} căn B2B (ITANDI/ATBB). Khi tiện ích trên Cốc Cốc/Chrome đang mở tab ITANDI/ATBB chạy lượt quét kế tiếp (≤1 phút), gọi lại get_property hoặc fetch_photos để nhận photo_urls.`
-          : "Đã có đủ ảnh cho tất cả các căn.",
+        queued_ok: needExt.length ? Boolean(job) : undefined,
+        queue_mode: queueMode,
+        queue_error: queueError,
+        status,
+        message: status === "done"
+          ? "Đã có đủ ảnh cho tất cả các căn."
+          : status === "queued"
+            ? `Đã xếp hàng lấy ảnh thành công (job ${job.id}) cho ${needExt.length} căn B2B (ITANDI/ATBB). Tiện ích trên Cốc Cốc/Chrome sẽ tự chạy trong ≤1 phút khi đang mở tab ITANDI/ATBB; sau đó gọi lại get_property hoặc fetch_photos để nhận photo_urls.`
+            : `KHÔNG xếp hàng lấy ảnh được cho ${needExt.length} căn B2B. Lý do: ${queueError}`,
       });
     },
   },

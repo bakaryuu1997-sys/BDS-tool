@@ -1564,13 +1564,13 @@ async function fetchPhotosJob(args = {}) {
         const uniq = [...new Set(found)].slice(0, 10);
         const urls = [], blobs = [];
         for (const u of uniq) {
+          const isPlan = /madori|plan|間取/i.test(u);
           const sameOriginPrivate = /atbb-r\.athome\.jp|api\.itandibb\.com|itandibb\.com\/api/i.test(u);
-          if (sameOriginPrivate) {
-            const b = await toB64(u, fetchMode === "atbb" ? { headers: atbbHdr || {} } : { credentials: "include" }).catch(() => null);
-            if (b) blobs.push({ ...b, isPlan: /madori|plan|間取/i.test(u) });
-          } else {
-            urls.push({ url: u, isPlan: /madori|plan|間取/i.test(u) });
-          }
+          const b = await toB64(u, sameOriginPrivate
+            ? (fetchMode === "atbb" ? { headers: atbbHdr || {} } : { credentials: "include" })
+            : { credentials: "omit" }).catch(() => null);
+          if (b) blobs.push({ ...b, isPlan });
+          else if (!sameOriginPrivate) urls.push({ url: u, isPlan });
         }
         out[item.id] = { urls, blobs };
       } catch {}
@@ -1644,9 +1644,9 @@ async function runExtJobs() {
       await aiCall({ op: "update", table: "ext_jobs", filters: [{ col: "id", op: "eq", value: j.id }], values: { status: "running" } });
       let status = "done", result;
       try {
-        if (j.kind === "leo-near") result = await leoNear(j.args || {});
+        if (j.kind === "fetch-photos" || j.args?.task === "fetch-photos") result = await fetchPhotosJob(j.args || {});
+        else if (j.kind === "leo-near") result = await leoNear(j.args || {});
         else if (j.kind === "atbb-area") result = j.args?.lat ? await atbbNear(j.args) : await atbbRunBodies((j.args?.bodies || []).map((b) => (typeof b === "string" ? b : JSON.stringify(b))));
-        else if (j.kind === "fetch-photos") result = await fetchPhotosJob(j.args || {});
         else throw new Error("Không biết việc " + j.kind);
       }
       catch (e) { status = "error"; result = { error: String(e.message || e) }; }

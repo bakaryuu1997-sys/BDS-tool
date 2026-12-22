@@ -573,3 +573,71 @@ test("find_homes priority & fetch_photos: ưu tiên ITANDI hơn ATBB, near_misse
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
 });
+
+test("fetch_photos: tự fallback compat-queue khi vướng ext_jobs_kind_check, báo rõ lỗi thật khi queue_failed, và giải đúng Otorii/Kojiya/Kamata", async () => {
+  const b2bProp = {
+    id: "60000000-0000-0000-0000-000000000001", title: "1K · 蒲田駅 徒歩6分 · Ｋハイム 303",
+    station: "蒲田駅", walk_min: 6, source_url: "https://itandibb.com/rent_rooms/11223344", photos: [],
+  };
+
+  // Case A: Postgres báo lỗi check constraint ext_jobs_kind_check -> tự fallback sang kind='leo-near' + args.task='fetch-photos'
+  let insertedPayloads = [];
+  await withMockFetch(async () => {
+    const res = await runTool(FAKE_KEY, "fetch_photos", { property_id: b2bProp.id });
+    assert.equal(res.status, "queued");
+    assert.equal(res.queued_ok, true);
+    assert.equal(res.queue_mode, "compat-queue");
+    assert.equal(res.job_id, "job-compat-1");
+    assert.equal(res.queued_for_extension.length, 1);
+    assert.equal(insertedPayloads.length, 2);
+    assert.equal(insertedPayloads[0].kind, "fetch-photos");
+    assert.equal(insertedPayloads[1].kind, "leo-near");
+    assert.equal(insertedPayloads[1].args.task, "fetch-photos");
+    assert.deepEqual(insertedPayloads[1].args.property_ids, [b2bProp.id]);
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "select" && body.table === "properties") {
+      return new Response(JSON.stringify({ ok: true, rows: [b2bProp] }), { status: 200 });
+    }
+    if (body.op === "insert" && body.table === "ext_jobs") {
+      insertedPayloads.push(body.values);
+      if (body.values.kind === "fetch-photos") {
+        return new Response(JSON.stringify({ ok: false, error: 'new row for relation "ext_jobs" violates check constraint "ext_jobs_kind_check"' }), { status: 500 });
+      }
+      return new Response(JSON.stringify({ ok: true, rows: [{ id: "job-compat-1", ...body.values }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+
+  // Case B: Lỗi thật (không phải constraint) -> status='queue_failed', queued_ok=false, trả rõ queue_error và message KHÔNG nói "Đã xếp hàng"
+  await withMockFetch(async () => {
+    const failRes = await runTool(FAKE_KEY, "fetch_photos", { property_id: b2bProp.id });
+    assert.equal(failRes.status, "queue_failed");
+    assert.equal(failRes.queued_ok, false);
+    assert.match(failRes.queue_error, /permission denied/i);
+    assert.equal(failRes.queued_for_extension, undefined);
+    assert.equal(failRes.failed_to_queue.length, 1);
+    assert.match(failRes.message, /KHÔNG xếp hàng/i);
+    assert.equal(/Đã xếp hàng/.test(failRes.message), false);
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "select" && body.table === "properties") {
+      return new Response(JSON.stringify({ ok: true, rows: [b2bProp] }), { status: 200 });
+    }
+    if (body.op === "insert" && body.table === "ext_jobs") {
+      return new Response(JSON.stringify({ ok: false, error: "permission denied for table ext_jobs" }), { status: 403 });
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+
+  // Case C: Giải offline 3 ga Otorii / Kojiya / Kamata (không cần gọi HTTP ngoài)
+  await withMockFetch(async () => {
+    const r = await runTool(FAKE_KEY, "find_homes", {
+      stations: ["Otorii", "Kojiya", "Kamata"], budget_man: 6, walk_max: 12,
+    });
+    assert.deepEqual(r.stations_checked, ["大鳥居", "糀谷", "蒲田"]);
+  }, async (url, init) => {
+    assert.match(String(url), /\/functions\/v1\/ai-api/, "Otorii/Kojiya/Kamata phải giải offline không gọi mạng ngoài");
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});

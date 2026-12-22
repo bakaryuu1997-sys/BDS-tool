@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
       const pr = byId.get(i.property_id) as Record<string, unknown> | undefined;
       if (!pr) return null;
       const { source_url, ...pub } = pr; // Leopalace (theo link nguồn): 仲介手数料 不要 — giống tool và baryuu.com
-      return { ...pub, leo_direct: /leopalace21\.com/i.test(String(source_url || "")), note: i.note || "", photos: ((pub.photos as string[]) || []).map((path) => `${url}/storage/v1/object/public/photos/${path}`) };
+      return { ...pub, leo_direct: /leopalace21\.com/i.test(String(source_url || "")), note: i.note || "", photos: ((pub.photos as string[]) || []).map((path) => (/^https?:\/\//i.test(path) ? path : `${url}/storage/v1/object/public/photos/${path}`)) };
     }).filter(Boolean);
     const og = p.origin && isFinite(+p.origin.lat) && isFinite(+p.origin.lon) ? { lat: +p.origin.lat, lon: +p.origin.lon, label: String(p.origin.label || "").slice(0, 120) } : null;
     return json({ ok: true, title: p.title, message: p.message, lang: p.lang, created_at: p.created_at, expires_at: p.expires_at, origin: og, items: out }, 200, o);
