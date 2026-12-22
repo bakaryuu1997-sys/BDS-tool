@@ -147,15 +147,41 @@ const pinColor = (p) => ((+p.ad_months || 0) >= 3 ? "hi" : (+p.ad_months || 0) >
 const isLeoP = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
 const $$near = (s) => [...document.querySelectorAll(`#near-mapwrap ${s}`)];
 
+let newSinceTs = 0;
+export function setNewSince(ts) { newSinceTs = Number(ts) || 0; }
+export function timeAgoVi(ts) {
+  const t = typeof ts === "number" ? ts : Date.parse(ts || 0);
+  if (!t || !Number.isFinite(t)) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - t) / 1000));
+  if (diffSec < 60) return "vừa lên";
+  const m = Math.floor(diffSec / 60);
+  if (m < 60) return `${m} phút trước`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} giờ trước`;
+  const d = Math.floor(h / 24);
+  if (d < 30) return `${d} ngày trước`;
+  const dt = new Date(t);
+  return `${String(dt.getDate()).padStart(2, "0")}/${String(dt.getMonth() + 1).padStart(2, "0")}`;
+}
+function ageHtml(p) {
+  const t = Date.parse(p.created_at || p.updated_at || 0);
+  if (!t) return "";
+  const ago = timeAgoVi(t);
+  const isNew = newSinceTs > 0 ? t > newSinceTs : (Date.now() - t) < 864e5;
+  return `<span class="near-age${isNew ? " is-new" : ""}">${isNew ? `<b>🆕 MỚI</b> · ` : ""}🕒 ${esc(ago)}</span>`;
+}
 function sideHtml(list) {
   const geo = list.filter(hasGeo), rows = geo.slice(0, 120);
   const capNote = geo.length > 1500 ? ` · bản đồ hiện 1.500/${geo.length} căn tốt nhất (lọc thêm để xem hết)` : geo.length > rows.length ? ` · danh sách hiện ${rows.length} căn hợp nhất` : "";
-  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${capNote}</p>` + rows.map((p, i) => {
+  const newCnt = newSinceTs > 0 ? geo.filter((p) => Date.parse(p.created_at || 0) > newSinceTs).length : 0;
+  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${newCnt ? ` · <span class="near-new-cnt">🆕 ${newCnt} căn mới</span>` : ""}${capNote}</p>` + rows.map((p, i) => {
     const d = distKm(p), t = nearOn() ? travelOf(p) || travelMin(d, p) : null;
-    return `<button type="button" class="near-item${p.id === selId ? " on" : ""}" data-near-pick="${p.id}">
+    const isNew = newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
+    return `<button type="button" class="near-item${p.id === selId ? " on" : ""}${isNew ? " is-new" : ""}" data-near-pick="${p.id}">
       <span class="near-i-n${picked.has(p.id) ? " pk" : ""}">${picked.has(p.id) ? "✓" : i + 1}</span>
       <span class="near-i-b"><b>${esc(p.title || "")}</b>
       <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}</span>
+      ${ageHtml(p)}
       ${(() => { const h = lineInfo(p); return h ? `<span class="near-i-d">🚃 Gần ${esc(h.s.name)} (${h.d < 1 ? Math.round(h.d * 1000) + " m" : h.d.toFixed(1) + " km"})${h.min != null ? ` · ≈ <b>${h.min} phút</b> tới ${esc(LINE.st[LINE.dest].name)} (ước tính)` : ""}</span>` : ""; })()}
       ${p.station ? `<span class="near-i-st">🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : " (bus / chưa rõ)"}</span>` : ""}
       ${t ? `<span class="near-i-d">📍 ${kmTxt(d)} tới điểm khách · ${t.mode === "google" ? `🚆 <b>${t.min} phút</b> (Google, tàu sáng ngày thường)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút (ước tính)`}</span>` : ""}</span></button>`;
@@ -287,6 +313,7 @@ async function pick(id, fromList, keepView) {
       <b class="near-d-t">${esc(p.title || "")}</b>
       <div class="near-d-m">${monthly(p) ? `<b>${manTxt(monthly(p))} man</b>/tháng (gồm phí)` : ""}${ic ? ` · đầu vào ≈ ${manTxt(ic)} man` : ""}${+p.ad_months ? ` · <b>AD ${Math.round(p.ad_months * 100)}%</b>` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}</div>
       <div class="near-d-m">${esc([p.layout, p.size_m2 && p.size_m2 + "㎡", p.station && `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`].filter(Boolean).join(" · "))}</div>
+      ${ageHtml(p) ? `<div class="near-d-m">Đăng: ${ageHtml(p)}</div>` : ""}
       ${!nearOn() ? `<div class="near-d-r">${p.station ? `🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : ""}` : ""}</div>` : `<div class="near-d-r">📍 Từ <b>${esc(NEAR.label)}</b>: đường thẳng ${kmTxt(d)} · ${route ? `<b>đi bộ ${route.min} phút</b> (${kmTxt(route.km)} theo đường thật)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${t.min} phút</b> (ước tính)`}</div>`}
       <div class="near-d-a"><button type="button" class="btn btn-primary sm" data-near-open="${p.id}">Mở căn</button>
         <button type="button" class="btn btn-ghost sm" data-near-toggle="${p.id}">${picked.has(p.id) ? "✓ Đã chọn gửi khách" : "＋ Chọn gửi khách"}</button>

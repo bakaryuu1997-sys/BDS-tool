@@ -4,7 +4,7 @@ import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, 
 import { leoCampaign, fullQuoteText } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
-import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo } from "./near.js";
+import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi } from "./near.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 export { stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, isExpired, seenDays };
 const KIND = { rent: "Thuê", leo: "Nhà Leo (có đồ)", buy: "Bán", stay: "Homestay" };
@@ -223,6 +223,8 @@ function openCompare(ids) {
 }
 // ─── 20/12: 💾 tìm kiếm đã lưu + 🔔 căn mới hợp (kiểu SUUMO 新着メール) ───
 let savedSearches = [];
+let activeSavedSearchId = null;
+let activeSavedSearchPrevSeen = 0;
 const critNow = () => ({ near: nearOn() ? { lat: NEAR.lat, lon: NEAR.lon, km: NEAR.km, maxMin: NEAR.maxMin || 0, label: NEAR.label } : null,
   b: !nearOn() && BROWSE.on ? BROWSE.b : null, poly: BROWSE.poly || null,
   f: { price: PF2.price, lay: PF2.lay, size: PF2.size, walk: PF2.walk, src: PF2.src, feats: [...PF2.feats], kind: propKind } });
@@ -283,8 +285,12 @@ function renderSavedSearches() {
   if (!savedSearches.length) { box.hidden = true; return; }
   box.hidden = false;
   box.innerHTML = `<span class="muted">💾 Tìm kiếm đã lưu:</span> ` + savedSearches.map((s) => {
-    const all = state.properties.filter((p) => matchCrit(p, s.crit)), fresh = all.filter((p) => Date.parse(p.created_at || 0) > Date.parse(s.last_seen_at));
-    return `<span class="ss-chip"><button type="button" class="ss-open${fresh.length ? " has-new" : ""}" data-ss-open="${s.id}" title="${all.length} căn hợp · bấm để mở trên bản đồ">${fresh.length ? `🔔 ${fresh.length} mới · ` : ""}${esc(s.name)} <span class="muted">(${all.length})</span></button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}">✕</button></span>`;
+    const isActive = s.id === activeSavedSearchId;
+    const refSeen = isActive ? activeSavedSearchPrevSeen : Date.parse(s.last_seen_at || 0);
+    const all = state.properties.filter((p) => matchCrit(p, s.crit)), fresh = all.filter((p) => Date.parse(p.created_at || 0) > refSeen);
+    const cls = ["ss-chip", isActive ? "is-active" : ""].filter(Boolean).join(" ");
+    const openCls = ["ss-open", fresh.length ? "has-new" : "", isActive ? "is-active" : ""].filter(Boolean).join(" ");
+    return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${all.length} căn hợp${fresh.length ? ` · ${fresh.length} căn mới` : ""} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${fresh.length ? `🔔 ${fresh.length} mới · ` : ""}${esc(s.name)} <span class="muted">(${all.length})</span></button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}">✕</button></span>`;
   }).join(" ");
 }
 async function saveSearchNow() {
@@ -300,17 +306,27 @@ async function saveSearchNow() {
 async function openSavedSearch(id) {
   const s = savedSearches.find((x) => x.id === id); if (!s) return;
   const c = s.crit || {}, f = c.f || {};
+  activeSavedSearchId = id;
+  activeSavedSearchPrevSeen = Date.parse(s.last_seen_at || 0);
+  setNewSince(activeSavedSearchPrevSeen);
   Object.assign(PF2, { price: f.price || "", lay: f.lay || "", size: f.size || "", walk: f.walk || "", src: f.src || "" }); PF2.feats = new Set(f.feats || []); propKind = f.kind || "";
   BROWSE.poly = c.poly || null;
   if (c.near) { Object.assign(NEAR, { lat: c.near.lat, lon: c.near.lon, km: c.near.km, maxMin: c.near.maxMin || 0, label: c.near.label }); BROWSE.on = false; }
   else if (c.b) { Object.assign(NEAR, { lat: null, lon: null }); BROWSE.on = true; BROWSE.b = c.b; }
+  const matched = state.properties.filter((p) => matchCrit(p, c));
+  const freshCnt = matched.filter((p) => Date.parse(p.created_at || 0) > activeSavedSearchPrevSeen).length;
+  const stEl = $("#near-status");
+  if (stEl) stEl.innerHTML = `💾 Đang mở: <b>${esc(s.name)}</b> · <b>${matched.length}</b> căn hợp${freshCnt ? ` · <b class="near-new-cnt">🆕 ${freshCnt} căn mới từ lần xem trước</b>` : " · chưa có căn mới từ lần xem trước"}${!loadAll ? ` <span class="muted">(chế độ tải nhanh — bấm “Tải toàn kho” nếu muốn quét cả 33k căn)</span>` : ""}`;
   renderProps(); if (c.b) setTimeout(() => fitTo(c.b), 300);
-  await sb.from("saved_searches").update({ last_seen_at: new Date().toISOString() }).eq("id", id); s.last_seen_at = new Date().toISOString(); renderSavedSearches();
+  const nowIso = new Date().toISOString();
+  await sb.from("saved_searches").update({ last_seen_at: nowIso }).eq("id", id); s.last_seen_at = nowIso; renderSavedSearches();
   $("#near-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 async function deleteSavedSearch(id) {
   const s = savedSearches.find((x) => x.id === id); if (!s || !(await confirmDialog(`Xoá tìm kiếm “${s.name}”?`, "Xoá"))) return;
-  await sb.from("saved_searches").delete().eq("id", id); savedSearches = savedSearches.filter((x) => x.id !== id); renderSavedSearches();
+  await sb.from("saved_searches").delete().eq("id", id); savedSearches = savedSearches.filter((x) => x.id !== id);
+  if (activeSavedSearchId === id) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); }
+  renderSavedSearches();
 }
 export async function loadProps() {
   // 22/12: Chống lag & ngốn RAM khi kho > 32.000 căn:
@@ -663,6 +679,7 @@ function renderProps() {
         ${p.available && /^⚠/.test(p.check_note || "") ? `<span class="card-next stale">${esc(p.check_note)}</span>` : ""}
         ${locLine(p)}
         <span class="card-meta">${esc([p.kind === "buy" ? man(p.price || 0) : p.rent && man(monthlyOf(p)) + "/tháng", p.size_m2 && p.size_m2 + "㎡", p.zero_initial && "0円 đầu vào"].filter(Boolean).join(" · "))}</span>
+        ${p.created_at ? `<span class="card-age${(activeSavedSearchPrevSeen > 0 ? Date.parse(p.created_at) > activeSavedSearchPrevSeen : Date.now() - Date.parse(p.created_at) < 864e5) ? " is-new" : ""}">${(activeSavedSearchPrevSeen > 0 ? Date.parse(p.created_at) > activeSavedSearchPrevSeen : Date.now() - Date.parse(p.created_at) < 864e5) ? "<b>🆕 MỚI</b> · " : ""}🕒 Đăng ${esc(timeAgoVi(p.created_at))}</span>` : ""}
         ${ic ? `<span class="card-cost" title="Ước tính: cọc + lễ + môi giới + tháng đầu + bảo lãnh 50% + bảo hiểm/khoá">Đầu vào ≈ <b>${esc(man(ic))}</b></span>` : ""}
         ${isExpired(p) ? `<span class="card-next stale">⌛ Hết hạn · ${seenDays(p) >= 999 ? "không rõ ngày" : `không ai thấy lại ${seenDays(p)} ngày`} · không đăng, không gợi ý khách</span>` : isStale(p) ? `<span class="card-next stale">⚠ Cần xác nhận lại · ${ageDays(p) >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${ageDays(p)} ngày trước`}</span>` : ""}
         <span class="card-next">${n ? `${n} khách phù hợp` : "Chưa có khách phù hợp"}</span>
@@ -1634,7 +1651,8 @@ export function initProps() {
   setTimeout(loadSavedSearches, 1500);
   setTimeout(renderExtHealth, 2500); setInterval(renderExtHealth, 5 * 60e3);
   $("#near-box")?.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-nq]"); if (b) nearQuick(b.dataset.nq, b.dataset.v);
+    const b = e.target.closest("[data-nq]"); if (b) { if (activeSavedSearchId) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); } nearQuick(b.dataset.nq, b.dataset.v); }
+    if (e.target.closest("#near-clear")) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); }
     const lb = e.target.closest("[data-near-leo]"); if (lb) leoNearNow(lb);
     if (e.target.closest("[data-near-itandi]")) { const sp = searchPoint(); if (sp) liveSearchAt(sp); }
     const ab = e.target.closest("[data-near-atbb]"); if (ab) atbbNearNow(ab);
