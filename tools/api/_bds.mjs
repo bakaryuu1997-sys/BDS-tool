@@ -5,6 +5,7 @@ import {
   dealScore, canPost, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
+import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
 import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, LEAD_VIA, commentFor, messengerUrl } from "../fbleads.js";
 
 export const API_URL = `${SUPABASE_URL}/functions/v1/ai-api`;
@@ -265,22 +266,67 @@ export const SAFE_HOME_COLS = "id,title,kind,available,station,station_roma,walk
 const isLeoHome = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
 
 /* ─── Phân tích chi tiết trạng thái căn, lọc cứng & chống moshikomi ─── */
-const MOSHIKOMI_NOTE_RE = /^⚠|(申込あり|申込対応中|先行申込|ただいま申込|申込中|申込済|募集停止|募集終了|成約済|ご成約|契約済|掲載終了|ngừng tuyển|không còn|gỡ tin|đã thuê)/i;
+const MOSHIKOMI_NOTE_RE = /^⚠|(申込あり|申込対応中|先行申込|ただいま申込|申込中|申込済|一番手|二番手|2番手|商談中|募集停止|募集終了|成約済|ご成約|契約済|掲載終了|ngừng tuyển|không còn|gỡ tin|đã thuê|đã có người (?:nộp|đặt|thuê))/i;
+const MOSHIKOMI_NEG_RE = /(?:申込(?:なし|無し|無|不要|可|書|方法|先|フォーム)|お申込|Web申込|WEB申込)/g;
 const MOSHIKOMI_STATUS_RE = /(?:物件ステータス|ステータス)[\s:：]*(申込|成約|募集終了|募集停止|公開終了)/;
 
-export function isMoshikomiOrGone(p) {
+export function isMoshikomiOrGone(p, activeDealPropIds) {
   if (!p) return { gone: true, reason: "Không có dữ liệu" };
   if (p.available === false) return { gone: true, reason: "Đang đánh dấu Đã thuê / ẩn" };
+  if (activeDealPropIds?.has(p.id)) return { gone: true, reason: "Đã có hồ sơ khách (deals) trên căn này" };
   if (isExpired(p)) return { gone: true, reason: "Quá 14 ngày chưa thấy lại nguồn" };
   const cn = String(p.check_note || "");
-  if (MOSHIKOMI_NOTE_RE.test(cn)) return { gone: true, reason: `check_note: ${cn.slice(0, 80)}` };
-  const srcHead = String(p.source_text || "").normalize("NFKC").slice(0, 800);
+  if (MOSHIKOMI_NOTE_RE.test(cn) || /申込/.test(cn.replace(MOSHIKOMI_NEG_RE, ""))) {
+    return { gone: true, reason: `check_note: ${cn.slice(0, 80)}` };
+  }
+  const srcHead = String(p.source_text || "").normalize("NFKC").slice(0, 900);
   const st = srcHead.match(MOSHIKOMI_STATUS_RE);
   if (st) return { gone: true, reason: `Nguồn ghi trạng thái "${st[1]}"` };
-  if (/(?:先行申込|申込あり|申込入りました|募集終了|成約済)/.test(`${p.title || ""} ${p.notes || ""} ${srcHead}`)) {
+  const metaTxt = `${p.title || ""} ${p.notes || ""}`.replace(MOSHIKOMI_NEG_RE, "");
+  if (MOSHIKOMI_NOTE_RE.test(metaTxt) || /(?:先行申込|申込あり|申込入りました|募集終了|成約済)/.test(srcHead)) {
     return { gone: true, reason: "Tin có dấu hiệu 申込 / 募集終了" };
   }
   return { gone: false, reason: "" };
+}
+
+function buildingKeyOf(p) {
+  let t = String(p.title || "").normalize("NFKC").trim();
+  // Bỏ tiền tố "1LDK · 荻窪駅 徒歩5分 · " nếu có
+  const parts = t.split(" · ");
+  if (parts.length > 1 && /^\d/.test(parts[0])) t = parts[parts.length - 1];
+  t = t
+    .replace(/\s*[（(][^）)]*[）)]\s*$/g, "")
+    .replace(/[\s\-_]*[A-Za-z]?\d{1,4}(?:号室?|階)?$/i, "")
+    .replace(/\s+/g, "")
+    .toLowerCase();
+  const st = String(p.station || "").replace(/駅$/, "").trim();
+  return `${t || p.id}|${st}`;
+}
+
+async function fastGeocode(place) {
+  if (!place) return null;
+  const st = resolveRailStation(place);
+  if (st) return { lat: st.lat, lon: st.lon, label: `${st.name}駅`, stationName: st.name };
+  const g = await geocodeText(place);
+  const nearSt = nearestRailStation(g.lat, g.lon);
+  return {
+    ...g,
+    stationName: nearSt && nearSt.dist_km <= 0.6 ? nearSt.name : undefined,
+    finalWalkMin: nearSt && nearSt.dist_km > 0.25 ? Math.max(3, Math.round((nearSt.dist_km * 1.3 * 1000) / 80)) : 4,
+  };
+}
+
+async function loadActiveDealPropIds(key) {
+  try {
+    const rows = await sel(key, "deals", {
+      select: "property_id,stage",
+      filters: [{ col: "stage", op: "in", value: ["applied", "screening", "approved", "contracted"] }],
+      limit: 300,
+    });
+    return new Set(rows.map((r) => r.property_id).filter(Boolean));
+  } catch {
+    return new Set();
+  }
 }
 
 function parseFloorNum(p, src) {
@@ -324,10 +370,10 @@ function extractMgmtCompany(src) {
   return slim({ name, phone });
 }
 
-export function extractPropMeta(p) {
+export function extractPropMeta(p, activeDealPropIds) {
   const src = String(p.source_text || "").normalize("NFKC").replace(/　/g, " ");
   const txt = `${p.title || ""} ${p.notes || ""} ${p.highlights || ""} ${src}`;
-  const mosh = isMoshikomiOrGone(p);
+  const mosh = isMoshikomiOrGone(p, activeDealPropIds);
 
   let foreigner = "unknown";
   if (p.foreigner_note === "可" || p.foreigner_ok === true || /外(?:国[人籍]|籍)(?:の方)?(?:歓迎|可)/.test(txt)) foreigner = "ok";
@@ -393,7 +439,9 @@ function layoutMatches(p, lay) {
 function evaluatePropertyFilters(p, meta, opts) {
   const fails = [];
   if (opts.excludeMoshikomi && meta.moshikomi) fails.push("moshikomi");
+  if (!opts.include_stale && isStale(p)) fails.push("stale");
   if (opts.sentSet?.has(p.id)) fails.push("already_sent");
+  if (opts.has_photos && !(p.photos || []).length) fails.push("has_photos");
   const mRent = monthlyRent(p);
   if (opts.budget && (!mRent || mRent > opts.budget)) fails.push("budget");
   if (opts.kind === "leo" && !isLeoHome(p)) fails.push("kind");
@@ -403,15 +451,17 @@ function evaluatePropertyFilters(p, meta, opts) {
   if (opts.ad_min > 0 && (+p.ad_months || 0) < Number(opts.ad_min)) fails.push("ad_min");
   if (opts.zero_initial && !p.zero_initial && !p.landlord_zero_plan) fails.push("zero_initial");
   if (opts.walk_max && (!p.walk_min || +p.walk_min > Number(opts.walk_max))) fails.push("walk_max");
-  if (opts.foreigner_strict) {
-    if (meta.foreigner !== "ok" && meta.foreigner !== "negotiable") fails.push("foreigner_strict");
-  } else if (meta.foreigner === "ng") {
-    fails.push("foreigner_ng");
+  if (meta.foreigner === "ng") fails.push("foreigner_ng");
+  else if (opts.foreigner_strict && meta.foreigner !== "ok" && meta.foreigner !== "negotiable") fails.push("foreigner_unconfirmed");
+  if (opts.two_people || opts.strict_two_people) {
+    if (meta.two_people === "ng") fails.push("two_people_ng");
+    else if (opts.strict_two_people && !["ok", "likely"].includes(meta.two_people)) fails.push("two_people_unconfirmed");
   }
-  if (opts.two_people && meta.two_people === "ng") fails.push("two_people");
-  if (opts.strict_two_people && !["ok", "likely"].includes(meta.two_people)) fails.push("two_people");
   if (opts.children && meta.children === "ng") fails.push("children");
-  if (opts.pet && meta.pet !== "ok") fails.push("pet");
+  if (opts.pet) {
+    if (meta.pet === "ng") fails.push("pet_ng");
+    else if (meta.pet !== "ok") fails.push("pet_unconfirmed");
+  }
   if (opts.pet_type === "cat" && !meta.cat_ok) fails.push("pet_cat");
   if (opts.parking && meta.parking !== "ok") fails.push("parking");
   if (opts.washlet && !meta.washlet) fails.push("washlet");
@@ -424,7 +474,18 @@ function evaluatePropertyFilters(p, meta, opts) {
   }
   if (opts.max_initial_man && meta.ic && meta.ic.total_man > Number(opts.max_initial_man)) fails.push("max_initial");
   if (opts.max_guarantor_pct && meta.ic?.breakdown?.guarantor_pct != null && meta.ic.breakdown.guarantor_pct > Number(opts.max_guarantor_pct)) fails.push("guarantor_pct");
-  if (opts.max_min && opts.origin && (p._t1 == null || p._t1.min > Number(opts.max_min))) fails.push("max_min");
+  if (opts.strictCorridorKm && p._dMid != null && p._dMid > opts.strictCorridorKm) fails.push("corridor_km");
+  if (opts.targetStations?.length && !p._matchedStation) fails.push("station_match");
+  if (opts.transitLookup) {
+    if (!p._commute) fails.push("commute_route");
+    else {
+      if (opts.direct_only && p._commute.transfers > 0) fails.push("transfers");
+      else if (opts.max_transfers != null && p._commute.transfers > Number(opts.max_transfers)) fails.push("transfers");
+      if (opts.maxMinutes && p._commute.total_min > Number(opts.maxMinutes)) fails.push("max_min");
+    }
+  } else if (opts.maxMinutes && opts.origin && (p._t1 == null || p._t1.min > Number(opts.maxMinutes))) {
+    fails.push("max_min");
+  }
   if (opts.max_min_2 && opts.origin2 && (p._t2 == null || p._t2.min > Number(opts.max_min_2))) fails.push("max_min_2");
   if (opts.max_total_min && opts.origin && opts.origin2 && (p._totalMin == null || p._totalMin > Number(opts.max_total_min))) {
     fails.push("max_total_min");
@@ -434,7 +495,9 @@ function evaluatePropertyFilters(p, meta, opts) {
 
 const FAIL_LABEL = {
   moshikomi: "Đã có người nộp hồ sơ / hết phòng",
+  stale: "Chưa xác nhận còn trống trong 7 ngày (stale)",
   already_sent: "Đã gửi cho khách trước đó",
+  has_photos: "Chưa tải ảnh vào kho",
   budget: "Vượt ngân sách tháng",
   kind: "Không đúng loại nhà (Leo / thường)",
   layout: "Không đúng sơ đồ phòng",
@@ -442,11 +505,13 @@ const FAIL_LABEL = {
   ad_min: "AD thấp hơn mức tối thiểu",
   zero_initial: "Không phải 0 cọc 0 lễ",
   walk_max: "Đi bộ ra ga xa hơn giới hạn",
-  foreigner_strict: "Chưa ghi rõ nhận người nước ngoài (外国人可/相談)",
-  foreigner_ng: "Cấm người nước ngoài",
-  two_people: "Không nhận 2 người / chỉ cho 1 người (単身限定)",
-  children: "Không nhận trẻ em",
-  pet: "Không nhận thú cưng",
+  foreigner_unconfirmed: "Chưa ghi rõ nhận người nước ngoài (cần hỏi 管理会社)",
+  foreigner_ng: "Bị cấm rõ ràng: cấm người nước ngoài (外国人不可)",
+  two_people_ng: "Bị cấm rõ ràng: chỉ cho 1 người (単身限定)",
+  two_people_unconfirmed: "Chưa ghi rõ có cho ở 2 người không",
+  children: "Bị cấm rõ ràng: không nhận trẻ em",
+  pet_ng: "Bị cấm rõ ràng: cấm thú cưng",
+  pet_unconfirmed: "Chưa ghi nhận thú cưng",
   pet_cat: "Không nhận mèo",
   parking: "Không rõ / không có bãi đỗ xe",
   washlet: "Không ghi có washlet (温水洗浄便座)",
@@ -457,8 +522,12 @@ const FAIL_LABEL = {
   move_in: "Ngày vào ở muộn hơn yêu cầu",
   max_initial: "Tổng đầu vào cao hơn giới hạn",
   guarantor_pct: "Phí bảo lãnh vượt mức",
-  max_min: "Đi làm điểm 1 quá số phút",
-  max_min_2: "Đi làm điểm 2 quá số phút",
+  corridor_km: "Ngoài bán kính đã khoá giữa 2 điểm",
+  station_match: "Không nằm quanh các ga / đoạn tuyến đã chọn",
+  commute_route: "Vượt giới hạn chuyển tuyến tới điểm đến",
+  transfers: "Số lần chuyển tàu nhiều hơn yêu cầu",
+  max_min: "Thời gian đi làm điểm 1 quá số phút",
+  max_min_2: "Thời gian đi làm điểm 2 quá số phút",
   max_total_min: "Tổng thời gian đi làm 2 người vượt mức",
 };
 
@@ -610,20 +679,29 @@ export const TOOLS = [
   },
   {
     name: "find_homes",
-    title: "Tìm căn nhà trong kho BDS Tools (lọc cứng + 2 điểm đi làm + báo cáo khi 0 căn)",
-    description: "Tìm căn trong kho 22.000+ căn: khóa đúng ga (kể cả Toda-Koen), mặc định loại căn đã 申込/hết, hỗ trợ lọc cứng (người nước ngoài, 2 người, trẻ em, thú cưng/mèo, ngày vào, bãi xe, washlet, tắm/toilet riêng, năm xây, tầng, 1 tầng, trần đầu vào/bảo lãnh), tìm theo 2 điểm đi làm (place + place2), loại trừ căn đã gửi cho client_id, tách từng khoản đầu vào + ảnh + mã căn + link sâu, và tự chẩn đoán khi ra 0 căn.",
+    title: "Tìm căn nhà trong kho BDS Tools (lọc cứng + theo tuyến/nhiều ga/thời gian tàu + 2 điểm đi làm)",
+    description: "Tìm căn trong kho 22.000+ căn: hỗ trợ (1) quanh 1 ga/địa điểm, (2) 2 điểm đi làm (place+place2), (3) cửa-tới-cửa bằng tàu thật (commute_to+max_minutes+direct_only+max_transfers), (4) dọc tuyến tàu (line+station_from+station_to), (5) nhiều ga cùng lúc (stations[]). Mặc định loại moshikomi và căn stale >7 ngày (bật include_stale=true để xem thêm), gom theo toà nhà để không trùng phòng, tách từng khoản đầu vào và chẩn đoán chi tiết khi ít căn.",
     readOnly: true,
     parameters: {
       type: "object",
       properties: {
         place: { type: "string", description: "Ga / địa chỉ / tên trường / mã bưu điện điểm 1 (VD: 'Toda-Koen', 'Ogikubo', '早稲田大学')" },
         place2: { type: "string", description: "Điểm đi làm/học thứ 2 (vợ/chồng) để tính tổng phút đi làm của cả 2 người" },
+        commute_to: { type: "string", description: "Ga/địa điểm đích để tính thời gian đi làm cửa-tới-cửa bằng mạng lưới tàu thật (VD: 'Takadanobaba')" },
+        max_minutes: { type: "integer", description: "Tổng thời gian cửa-tới-cửa tối đa (phút: đi bộ + chờ + tàu + chuyển tuyến + đi bộ cuối)" },
+        direct_only: { type: "boolean", description: "true = chỉ lấy căn đi tàu thẳng tới commute_to (0 lần chuyển tuyến)" },
+        max_transfers: { type: "integer", description: "Số lần chuyển tàu tối đa tới commute_to (0, 1, 2)" },
+        line: { type: "string", description: "Tên tuyến tàu muốn tìm dọc tuyến (VD: 'Chuo', 'JR中央線', 'Yamanote', '東西線')" },
+        station_from: { type: "string", description: "Ga bắt đầu trên tuyến (VD: 'Koenji')" },
+        station_to: { type: "string", description: "Ga kết thúc trên tuyến (VD: 'Tachikawa')" },
+        stations: { type: "array", items: { type: "string" }, description: "Danh sách nhiều ga khách chấp nhận cùng lúc (VD: ['Koenji','Asagaya','Ogikubo'])" },
+        station_radius_km: { type: "number", description: "Bán kính quanh mỗi ga khi tìm theo tuyến/stations[] (mặc định 1.5 km)" },
         budget_man: { type: "number", description: "Ngân sách tối đa mỗi tháng gồm phí (đơn vị man, VD 8.5). Mặc định 25." },
         layout: { type: "string", enum: ["1k", "1dk", "2"], description: "1k = 1R/1K, 1dk = 1DK/1LDK, 2 = 2K trở lên" },
         people: { type: "integer", description: "Số người ở" },
         km: { type: "number", description: "Bán kính tìm quanh place (km). Nếu truyền rõ số km sẽ khóa đúng bán kính đó (không tự nới ngầm)." },
         auto_expand_km: { type: "boolean", description: "Chỉ dùng khi không truyền km (mặc định true: tự nới 3→6 km nếu ít căn và báo rõ)." },
-        max_min: { type: "integer", description: "Thời gian di chuyển tối đa tới place 1 (phút)" },
+        max_min: { type: "integer", description: "Thời gian di chuyển tối đa tới place 1 / commute_to (phút)" },
         max_min_2: { type: "integer", description: "Thời gian di chuyển tối đa tới place 2 (phút)" },
         max_total_min: { type: "integer", description: "Tổng thời gian đi làm của cả 2 người tối đa (phút)" },
         ad_min: { type: "number", description: "AD tối thiểu (tháng, mặc định 0.5; 1 = AD100%; nhập 0 để xem cả căn chưa rõ AD)" },
@@ -647,21 +725,61 @@ export const TOOLS = [
         walk_max: { type: "integer", description: "Đi bộ tới ga tối đa (phút)" },
         max_initial_man: { type: "number", description: "Tổng đầu vào tối đa gồm tháng đầu (đơn vị man)" },
         max_guarantor_pct: { type: "number", description: "Phí bảo lãnh đầu tối đa (%)" },
+        has_photos: { type: "boolean", description: "true = chỉ lấy căn đã có ảnh trong kho" },
+        include_stale: { type: "boolean", description: "Mặc định false (loại căn stale >7 ngày chưa xác nhận). Truyền true để xem cả căn chưa gọi xác nhận lại." },
+        include_moshikomi: { type: "boolean", description: "Mặc định false (tự loại căn đã có người nộp hồ sơ / hết)" },
+        max_per_building: { type: "integer", description: "Số phòng tối đa giữ lại mỗi toà nhà (mặc định 1; nhập 0 để không giới hạn)" },
         client_id: { type: "string", description: "UUID khách để tự loại các căn đã từng gửi hoặc khách đã bỏ qua" },
         exclude_sent: { type: "boolean", description: "Mặc định true khi truyền client_id" },
-        include_moshikomi: { type: "boolean", description: "Mặc định false (tự loại căn đã có người nộp hồ sơ / hết)" },
-        sort_by: { type: "string", enum: ["best", "initial_low", "commute", "ad_high", "rent_low"], description: "Thứ tự ưu tiên: best (mặc định), initial_low (đầu vào thấp), commute (đi làm ngắn), ad_high (AD cao), rent_low (tiền tháng thấp)" },
+        sort_by: { type: "string", enum: ["best", "initial_low", "commute", "ad_high", "rent_low"], description: "Thứ tự ưu tiên: best (mặc định), initial_low, commute, ad_high, rent_low" },
         limit: { type: "integer", description: "Số căn trả về (mặc định 10, tối đa 30)" },
       },
     },
     handler: async (key, args = {}) => {
       const t0 = Date.now();
       const limit = Math.min(30, Math.max(1, Math.round(Number(args.limit) || 10)));
-      const [origin, origin2, clientState] = await Promise.all([
-        args.place ? geocodeText(args.place) : null,
-        args.place2 ? geocodeText(args.place2) : null,
+      const maxMinutes = Number(args.max_minutes ?? args.max_min) || 0;
+      const commutePlace = args.commute_to || (!args.place2 && !args.line && !args.stations?.length && maxMinutes > 0 && args.km == null ? args.place : null);
+
+      const [origin, origin2, commuteOrigin, clientState, activeDealPropIds] = await Promise.all([
+        args.place ? fastGeocode(args.place) : null,
+        args.place2 ? fastGeocode(args.place2) : null,
+        commutePlace && commutePlace !== args.place ? fastGeocode(commutePlace) : null,
         args.client_id ? getClientSentAndSkipped(key, args.client_id) : Promise.resolve({ sentSet: new Set() }),
+        loadActiveDealPropIds(key),
       ]);
+      const destCommute = commuteOrigin || (commutePlace ? origin : null);
+
+      // Giải mã chế độ theo tuyến (line + station_from + station_to) hoặc nhiều ga (stations[])
+      let lineInfo = null;
+      let targetStations = [];
+      if (args.line) {
+        lineInfo = resolveRailLine(args.line, args.station_from, args.station_to);
+        if (!lineInfo) throw Object.assign(new Error(`Không tìm thấy tuyến "${args.line}". Thử tên như Chuo, Yamanote, Saikyo, Tozai, hoặc chữ Nhật JR中央線.`), { status: 400 });
+        targetStations = lineInfo.stations;
+      } else if (Array.isArray(args.stations) && args.stations.length) {
+        const resolved = await Promise.all(args.stations.slice(0, 25).map(async (s) => {
+          const st = resolveRailStation(s);
+          if (st) return { name: st.name, lat: st.lat, lon: st.lon };
+          const g = await fastGeocode(s).catch(() => null);
+          return g ? { name: g.stationName || s.replace(/駅$/, ""), lat: g.lat, lon: g.lon } : null;
+        }));
+        targetStations = resolved.filter(Boolean);
+        if (!targetStations.length) throw Object.assign(new Error("Không tìm ra ga nào trong danh sách stations[]."), { status: 400 });
+      }
+      const targetStationNames = new Set(targetStations.map((s) => s.name));
+      const stationRadiusKm = Math.min(5, Math.max(0.3, Number(args.station_radius_km) || (args.walk_max ? Math.max(0.5, (Number(args.walk_max) * 80) / 1000 / 1.3) : 1.5)));
+
+      // Bộ định tuyến tàu thật nếu có commute_to hoặc place+place2
+      let transitLookup = null;
+      if (destCommute?.stationName || destCommute) {
+        const destName = destCommute.stationName || nearestRailStation(destCommute.lat, destCommute.lon)?.name;
+        if (destName) {
+          transitLookup = buildTransitLookup(destName, { maxTransfers: args.max_transfers, directOnly: !!args.direct_only });
+        }
+      }
+      const transit1 = origin?.stationName ? buildTransitLookup(origin.stationName, { maxTransfers: 2 }) : null;
+      const transit2 = origin2?.stationName ? buildTransitLookup(origin2.stationName, { maxTransfers: 2 }) : null;
 
       const budget = Math.min(25, Number(args.budget_man) || origin?.budgetMan || 25) * 10000;
       const ppl = Number(args.people) || origin?.people || null;
@@ -670,52 +788,109 @@ export const TOOLS = [
       const kind = args.kind || "any";
       const explicitKm = args.km != null && args.km !== "";
       const requestedKm = explicitKm ? Math.min(25, Math.max(0.5, Number(args.km))) : 3;
+      const includeStale = args.include_stale === true;
       const excludeMoshikomi = args.include_moshikomi !== true;
       const excludeSent = args.client_id ? args.exclude_sent !== false : false;
+      const maxPerBuilding = args.max_per_building === 0 ? 0 : Math.min(10, Math.max(1, Number(args.max_per_building) || 1));
 
       const HOME_COLS = SAFE_HOME_COLS;
+      const want = 160;
 
-      const hasExtraJsFilter = Boolean(
-        args.foreigner_strict || args.two_people || args.strict_two_people || args.children || args.pet ||
-        args.pet_type || args.move_in || args.parking || args.washlet || args.bath_toilet_separate ||
-        args.built_year_min || args.floor_min || args.one_floor || args.max_initial_man || args.max_guarantor_pct ||
-        origin2 || args.client_id || (adMin > 0 && kind !== "rent")
-      );
-      const want = hasExtraJsFilter ? 200 : Math.max(limit * 4, 40);
-
-      let radius = requestedKm;
-      let searchLat = origin?.lat ?? null;
-      let searchLon = origin?.lon ?? null;
-      if (origin && origin2) {
-        const pairKm = kmBetween(origin.lat, origin.lon, origin2.lat, origin2.lon);
-        searchLat = (origin.lat + origin2.lat) / 2;
-        searchLon = (origin.lon + origin2.lon) / 2;
-        radius = Math.min(25, Math.max(requestedKm, pairKm / 2 + 2.5));
-      } else if (args.max_min && origin && !explicitKm) {
-        radius = Math.min(25, Math.max(2, ((Number(args.max_min) - 8) * 0.6) / 1.25));
+      // Tính tâm và bán kính fetch DB mà KHÔNG ghi đè requestedKm
+      let fetchCircles = [];
+      let midLat = null, midLon = null, pairKm = null;
+      if (targetStations.length) {
+        // Chia 1 hoặc 2 cụm nếu tuyến dài > 20 km
+        const lats = targetStations.map((s) => s.lat), lons = targetStations.map((s) => s.lon);
+        const span = kmBetween(Math.min(...lats), Math.min(...lons), Math.max(...lats), Math.max(...lons));
+        if (span <= 22 || targetStations.length <= 2) {
+          const cLat = lats.reduce((a, b) => a + b, 0) / lats.length;
+          const cLon = lons.reduce((a, b) => a + b, 0) / lons.length;
+          fetchCircles.push({ lat: cLat, lon: cLon, km: Math.min(25, Math.max(3, span / 2 + stationRadiusKm + 1)) });
+        } else {
+          const mid = Math.ceil(targetStations.length / 2);
+          for (const grp of [targetStations.slice(0, mid), targetStations.slice(mid)]) {
+            const gl = grp.map((s) => s.lat), gn = grp.map((s) => s.lon);
+            const sp = kmBetween(Math.min(...gl), Math.min(...gn), Math.max(...gl), Math.max(...gn));
+            fetchCircles.push({
+              lat: gl.reduce((a, b) => a + b, 0) / gl.length,
+              lon: gn.reduce((a, b) => a + b, 0) / gn.length,
+              km: Math.min(25, Math.max(3, sp / 2 + stationRadiusKm + 1)),
+            });
+          }
+        }
+      } else if (origin && origin2) {
+        pairKm = kmBetween(origin.lat, origin.lon, origin2.lat, origin2.lon);
+        midLat = (origin.lat + origin2.lat) / 2;
+        midLon = (origin.lon + origin2.lon) / 2;
+        const corridorKm = Math.min(25, Math.max(requestedKm, pairKm / 2 + 2));
+        fetchCircles.push({ lat: midLat, lon: midLon, km: corridorKm });
+      } else if (transitLookup && origin) {
+        const reachKm = Math.min(25, Math.max(4, (maxMinutes ? maxMinutes - 10 : 30) * 0.68));
+        fetchCircles.push({ lat: origin.lat, lon: origin.lon, km: explicitKm ? requestedKm : reachKm });
+      } else {
+        let initialR = requestedKm;
+        if (maxMinutes && origin && !explicitKm) initialR = Math.min(25, Math.max(2, ((maxMinutes - 8) * 0.6) / 1.25));
+        fetchCircles.push({ lat: origin?.lat ?? null, lon: origin?.lon ?? null, km: initialR });
       }
 
-      const rpcArgs = {
-        lat: searchLat, lon: searchLon, budget, ad_min: adMin, layout: lay,
-        size_min: args.size_min, kind, zero: !!args.zero_initial, walk_max: args.walk_max,
-        campaign: args.campaign, limit: want,
+      const rpcBase = {
+        budget, ad_min: adMin, layout: lay, size_min: args.size_min,
+        kind, zero: !!args.zero_initial, walk_max: args.walk_max, campaign: args.campaign, limit: want,
+      };
+
+      const fetchByCircles = async (circles, overrideRpc = {}) => {
+        const batches = await Promise.all(circles.map((c) =>
+          apiCall(key, { op: "find_homes", args: { ...rpcBase, ...overrideRpc, lat: c.lat, lon: c.lon, km: c.km }, select: HOME_COLS })
+            .then((r) => r.rows || []),
+        ));
+        const byId = new Map();
+        for (const list of batches) for (const p of list) if (!byId.has(p.id)) byId.set(p.id, p);
+        return [...byId.values()];
       };
 
       const attachGeo = (list) => list.map((p) => {
         const d1 = origin && p.lat != null ? kmBetween(origin.lat, origin.lon, +p.lat, +p.lon) : p._d ?? null;
         const d2 = origin2 && p.lat != null ? kmBetween(origin2.lat, origin2.lon, +p.lat, +p.lon) : null;
-        const t1 = d1 != null ? travelMin(d1, p) : null;
-        const t2 = d2 != null ? travelMin(d2, p) : null;
+        const dMid = midLat != null && p.lat != null ? kmBetween(midLat, midLon, +p.lat, +p.lon) : null;
+        const commute = transitLookup ? transitLookup.lookup(p, destCommute?.finalWalkMin ?? 4) : null;
+        const c1 = transit1 ? transit1.lookup(p, origin?.finalWalkMin ?? 4) : null;
+        const c2 = transit2 ? transit2.lookup(p, origin2?.finalWalkMin ?? 4) : null;
+        const t1 = c1 ? { mode: "rail", min: c1.total_min, detail: c1 } : (d1 != null ? travelMin(d1, p) : null);
+        const t2 = c2 ? { mode: "rail", min: c2.total_min, detail: c2 } : (d2 != null ? travelMin(d2, p) : null);
+
+        let matchedStation = null;
+        if (targetStations.length) {
+          const pSt = String(p.station || "").replace(/駅$/, "").trim();
+          const pStKnown = pSt ? resolveRailStation(pSt) : null;
+          const distToOwnSt = pStKnown && p.lat != null ? kmBetween(+p.lat, +p.lon, pStKnown.lat, pStKnown.lon) : Infinity;
+          let bestSt = null, bestD = Infinity;
+          for (const st of targetStations) {
+            const d = p.lat != null ? kmBetween(+p.lat, +p.lon, st.lat, st.lon) : Infinity;
+            const exactName = pSt && pSt === st.name && d <= Math.max(stationRadiusKm, 3.5);
+            const closeEnough = d <= stationRadiusKm && (!pStKnown || targetStationNames.has(pSt) || d <= 0.6 || d < distToOwnSt);
+            if (exactName || closeEnough) {
+              if (d < bestD) { bestD = d; bestSt = st; }
+            }
+          }
+          if (bestSt) matchedStation = { name: bestSt.name, km: Number.isFinite(bestD) ? +bestD.toFixed(2) : undefined };
+        }
+
         return {
           ...p,
           _d1: d1,
           _d2: d2,
+          _dMid: dMid,
           _t1: t1,
           _t2: t2,
-          _totalMin: t1 && t2 ? t1.min + t2.min : t1?.min ?? null,
-          _maxMin: t1 && t2 ? Math.max(t1.min, t2.min) : t1?.min ?? null,
+          _commute: commute,
+          _matchedStation: matchedStation,
+          _totalMin: t1 && t2 ? t1.min + t2.min : commute?.total_min ?? t1?.min ?? null,
+          _maxMin: t1 && t2 ? Math.max(t1.min, t2.min) : commute?.total_min ?? t1?.min ?? null,
         };
       });
+
+      const strictCorridorKm = origin && origin2 && explicitKm && !maxMinutes && !args.max_min_2 && !args.max_total_min ? requestedKm : null;
 
       const filterOpts = {
         origin, origin2, budget, layout: lay, ad_min: adMin, kind,
@@ -727,41 +902,52 @@ export const TOOLS = [
         bath_toilet_separate: !!args.bath_toilet_separate, built_year_min: args.built_year_min,
         floor_min: args.floor_min, one_floor: !!args.one_floor,
         max_initial_man: args.max_initial_man, max_guarantor_pct: args.max_guarantor_pct,
-        max_min: args.max_min, max_min_2: args.max_min_2, max_total_min: args.max_total_min,
-        excludeMoshikomi, sentSet: excludeSent ? clientState.sentSet : new Set(),
+        has_photos: !!args.has_photos, include_stale: includeStale,
+        strictCorridorKm,
+        targetStations,
+        transitLookup,
+        direct_only: !!args.direct_only,
+        max_transfers: args.max_transfers,
+        maxMinutes: maxMinutes || null,
+        max_min_2: args.max_min_2,
+        max_total_min: args.max_total_min,
+        excludeMoshikomi,
+        sentSet: excludeSent ? clientState.sentSet : new Set(),
       };
 
-      let hits = [];
+      let radius = fetchCircles[0].km;
       let radiusExpanded = false;
-      const canAutoExpand = !explicitKm && !origin2 && !args.max_min && args.auto_expand_km !== false;
-      for (;;) {
-        const raw = (await apiCall(key, { op: "find_homes", args: { ...rpcArgs, km: radius }, select: HOME_COLS })).rows || [];
-        hits = attachGeo(raw);
-        if (!origin || !canAutoExpand || hits.length >= 5 || radius >= 6) break;
+      let hits = attachGeo(await fetchByCircles(fetchCircles));
+      const canAutoExpand = !explicitKm && !origin2 && !maxMinutes && !targetStations.length && !transitLookup && args.auto_expand_km !== false;
+      while (origin && canAutoExpand && hits.length < 5 && radius < 6) {
         radius = Math.min(6, radius + 1.5);
         radiusExpanded = radius > requestedKm;
+        fetchCircles[0].km = radius;
+        hits = attachGeo(await fetchByCircles(fetchCircles));
       }
 
       let excludedMoshikomi = 0;
+      let excludedStale = 0;
       let excludedSent = 0;
-      const passed = [];
-      const seenKey = new Set();
+      const passedAll = [];
+      const seenRoom = new Set();
 
       for (const p of hits) {
-        const meta = extractPropMeta(p);
+        const meta = extractPropMeta(p, activeDealPropIds);
         const fails = evaluatePropertyFilters(p, meta, filterOpts);
         if (fails.includes("moshikomi")) excludedMoshikomi++;
+        if (fails.includes("stale")) excludedStale++;
         if (fails.includes("already_sent")) excludedSent++;
         if (fails.length) continue;
-        const dk = String(p.title || "").normalize("NFKC").replace(/\s+/g, "") + "|" + monthlyRent(p);
-        if (seenKey.has(dk)) continue;
-        seenKey.add(dk);
-        passed.push({ p, meta });
+        const rk = String(p.title || "").normalize("NFKC").replace(/\s+/g, "") + "|" + monthlyRent(p);
+        if (seenRoom.has(rk)) continue;
+        seenRoom.add(rk);
+        passedAll.push({ p, meta });
       }
 
-      // Sắp xếp theo ưu tiên Long chọn
-      const sortBy = args.sort_by || (origin2 ? "commute" : "best");
-      passed.sort((a, b) => {
+      // Sắp xếp trước khi gom theo toà nhà để luôn giữ căn tốt nhất của mỗi toà
+      const sortBy = args.sort_by || (origin2 || transitLookup ? "commute" : "best");
+      passedAll.sort((a, b) => {
         if (sortBy === "initial_low") {
           return (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9)
             || (a.p._totalMin ?? 999) - (b.p._totalMin ?? 999)
@@ -781,23 +967,47 @@ export const TOOLS = [
           return monthlyRent(a.p) - monthlyRent(b.p)
             || (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9);
         }
-        return (+b.p._score || 0) - (+a.p._score || 0);
+        // best: ưu tiên có ảnh + chưa stale + điểm RPC
+        return (((b.p.photos || []).length > 0) - ((a.p.photos || []).length > 0)) * 0.5
+          + (+b.p._score || 0) - (+a.p._score || 0);
       });
 
-      // Chẩn đoán vì sao 0 / ít căn & gợi ý nới điều kiện ít thiệt nhất
-      let diagnostics;
-      if (passed.length < 3 && origin) {
-        const diagRadius = Math.max(radius, 8);
-        const wideRaw = (await apiCall(key, {
-          op: "find_homes",
-          args: { lat: searchLat, lon: searchLon, km: diagRadius, budget: 250000, ad_min: 0, kind: "any", limit: 200 },
-          select: HOME_COLS,
-        })).rows || [];
-        const widePool = attachGeo(wideRaw)
-          .map((p) => ({ p, meta: extractPropMeta(p) }))
-          .filter(({ meta }) => !excludeMoshikomi || !meta.moshikomi);
+      // Gom theo toà nhà (tối đa maxPerBuilding phòng/toà) để 1 toà nhiều phòng không chiếm hết ga khác
+      const bldCounts = new Map();
+      const totalByBld = new Map();
+      for (const { p } of passedAll) {
+        const bk = buildingKeyOf(p);
+        totalByBld.set(bk, (totalByBld.get(bk) || 0) + 1);
+      }
+      const passed = [];
+      let dedupedBuildings = 0;
+      for (const item of passedAll) {
+        const bk = buildingKeyOf(item.p);
+        const c = bldCounts.get(bk) || 0;
+        if (maxPerBuilding > 0 && c >= maxPerBuilding) { dedupedBuildings++; continue; }
+        bldCounts.set(bk, c + 1);
+        const others = (totalByBld.get(bk) || 1) - 1;
+        passed.push({ ...item, otherRoomsInBuilding: maxPerBuilding === 1 && others > 0 ? others : undefined });
+      }
 
-        const inRadius = widePool.filter(({ p }) => (origin2 ? true : (p._d1 ?? 999) <= radius));
+      // Chẩn đoán khi < 3 căn: tận dụng widePool thông minh, hạn chế thêm vòng lặp khi đã đủ dữ liệu
+      let diagnostics;
+      if (passed.length < 3 && (origin || targetStations.length)) {
+        const needWideFetch = hits.length < 25 || budget < 250000 || adMin > 0 || kind !== "any" || !!lay || !!args.size_min;
+        let widePool;
+        if (needWideFetch) {
+          const wideCircles = fetchCircles.map((c) => ({ ...c, km: Math.max(c.km, explicitKm ? c.km : 8) }));
+          const wideRaw = await fetchByCircles(wideCircles, { budget: 250000, ad_min: 0, kind: "any", layout: null, size_min: null, zero: false, walk_max: null, limit: 200 });
+          widePool = attachGeo(wideRaw)
+            .map((p) => ({ p, meta: extractPropMeta(p, activeDealPropIds) }))
+            .filter(({ meta }) => !excludeMoshikomi || !meta.moshikomi);
+        } else {
+          widePool = hits
+            .map((p) => ({ p, meta: extractPropMeta(p, activeDealPropIds) }))
+            .filter(({ meta }) => !excludeMoshikomi || !meta.moshikomi);
+        }
+
+        const inRadius = widePool.filter(({ p }) => (origin && !origin2 && !targetStations.length && !transitLookup ? (p._d1 ?? 999) <= (explicitKm ? requestedKm : radius) : true));
         const failCounts = {};
         for (const { p, meta } of inRadius) {
           for (const f of evaluatePropertyFilters(p, meta, filterOpts)) failCounts[f] = (failCounts[f] || 0) + 1;
@@ -805,8 +1015,9 @@ export const TOOLS = [
         const countMatching = (optsOverride, pool = inRadius) =>
           pool.filter(({ p, meta }) => evaluatePropertyFilters(p, meta, { ...filterOpts, ...optsOverride }).length === 0).length;
 
-        const baseCount = passed.length;
+        const baseCount = passedAll.length;
         const relaxTests = [
+          !includeStale && { change: "Bao gồm căn chưa xác nhận lại trong 7 ngày (include_stale=true)", delta: countMatching({ include_stale: true }) - baseCount },
           kind !== "any" && { change: "Cho thêm nhà thường ngoài Leo (kind='any')", delta: countMatching({ kind: "any" }) - baseCount },
           budget < 250000 && { change: `Nới ngân sách +1 man (lên ${+(budget / 10000 + 1).toFixed(1)} man)`, delta: countMatching({ budget: budget + 10000 }) - baseCount },
           budget < 250000 && { change: `Nới ngân sách +2 man (lên ${+(budget / 10000 + 2).toFixed(1)} man)`, delta: countMatching({ budget: budget + 20000 }) - baseCount },
@@ -814,11 +1025,15 @@ export const TOOLS = [
           adMin >= 1 && { change: "Hạ AD tối thiểu xuống 50% (0.5 tháng)", delta: countMatching({ ad_min: 0.5 }) - baseCount },
           adMin > 0 && { change: "Cho xem cả căn chưa rõ AD (ad_min=0)", delta: countMatching({ ad_min: 0 }) - baseCount },
           args.foreigner_strict && { change: "Gộp cả căn chưa ghi rõ người nước ngoài (gọi hỏi 管理会社)", delta: countMatching({ foreigner_strict: false }) - baseCount },
-          !origin2 && radius < diagRadius && { change: `Nới bán kính từ ${radius} km lên ${diagRadius} km`, delta: countMatching({}, widePool) - baseCount },
+          args.direct_only && { change: "Cho phép tối đa 1 lần chuyển tàu (direct_only=false, max_transfers=1)", delta: countMatching({ direct_only: false, max_transfers: 1 }) - baseCount },
           args.zero_initial && { change: "Bỏ lọc bắt buộc 0 cọc 0 lễ", delta: countMatching({ zero_initial: false }) - baseCount },
         ].filter((x) => x && x.delta > 0).sort((a, b) => b.delta - a.delta);
 
+        // Chỉ gợi ý căn gần nhất (vượt ngân sách tối đa ~20% hoặc +1.5 man, diện tích >= 80% yêu cầu)
+        const maxNearBudget = Math.max(budget * 1.2, budget + 15000);
+        const minNearSize = args.size_min ? Number(args.size_min) * 0.8 : 0;
         const nearMisses = inRadius
+          .filter(({ p }) => monthlyRent(p) <= maxNearBudget && (!minNearSize || (+p.size_m2 || 0) >= minNearSize))
           .map(({ p, meta }) => ({ p, meta, fails: evaluatePropertyFilters(p, meta, filterOpts) }))
           .filter((x) => x.fails.length > 0 && x.fails.length <= 2)
           .sort((a, b) => a.fails.length - b.fails.length || (b.p.ad_months || 0) - (a.p.ad_months || 0))
@@ -837,26 +1052,17 @@ export const TOOLS = [
 
         diagnostics = slim({
           pool_in_radius: inRadius.length,
-          pool_in_8km: widePool.length,
+          pool_wide: widePool.length,
           blockers: Object.entries(failCounts)
             .sort((a, b) => b[1] - a[1])
-            .slice(0, 5)
+            .slice(0, 6)
             .map(([k, n]) => ({ rule: FAIL_LABEL[k] || k, rejected: n })),
           relaxation_suggestions: relaxTests.slice(0, 5).map((r) => `${r.change} (+${r.delta} căn)`),
           near_misses: nearMisses,
         });
       }
 
-      // Quét thêm nhà Leo nền nếu ít căn và có chọn Leo
-      let leoNote = "";
-      if (origin && passed.length < 5 && kind !== "rent") {
-        try {
-          const [job] = await ins(key, "ext_jobs", { kind: "leo-near", args: { lat: origin.lat, lon: origin.lon, km: Math.min(radius, 5), label: origin.label } });
-          if (job?.id) leoNote = " Đã gửi việc cho tiện ích Cốc Cốc quét thêm nhà Leo quanh điểm này (~30 giây sau tìm lại sẽ có thêm).";
-        } catch { /* bỏ qua nếu chưa bật ext_jobs */ }
-      }
-
-      const items = passed.slice(0, limit).map(({ p, meta }) => slim({
+      const items = passed.slice(0, limit).map(({ p, meta, otherRoomsInBuilding }) => slim({
         id: p.id,
         title: p.title,
         kind: isLeoHome(p) ? "Leo/có đồ" : "nhà thường",
@@ -866,6 +1072,11 @@ export const TOOLS = [
         floor: p.floor || undefined,
         address: p.address,
         station: p.station ? `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : undefined,
+        nearest_station: p._commute?.nearest_station || p._matchedStation?.name || undefined,
+        commute_line: p._commute?.line || lineInfo?.line || undefined,
+        transfers: p._commute?.transfers,
+        commute_min: p._commute?.total_min,
+        commute_detail: p._commute?.summary,
         foreigner: meta.foreigner,
         two_people: meta.two_people,
         children: meta.children !== "unknown" ? meta.children : undefined,
@@ -889,35 +1100,41 @@ export const TOOLS = [
         photos_count: (p.photos || []).length,
         photo_urls: (p.photos || []).slice(0, 6).map(photoUrl),
         plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined,
+        other_rooms_in_building: otherRoomsInBuilding,
         room_code: meta.room_code,
         deep_link: p.source_url || undefined,
         app_link: `${APP_URL}/?go=prop&id=${p.id}`,
         ...(p._t1 && origin ? {
           km: +p._d1.toFixed(2),
-          travel: `${p._t1.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t1.min} phút`,
+          travel: p._t1.detail ? `${p._t1.detail.summary}` : `${p._t1.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t1.min} phút`,
           route: `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${p.lat},${p.lon}&travelmode=transit`,
         } : {}),
         ...(p._t2 && origin2 ? {
           km_2: +p._d2.toFixed(2),
-          travel_2: `${p._t2.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t2.min} phút`,
+          travel_2: p._t2.detail ? `${p._t2.detail.summary}` : `${p._t2.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t2.min} phút`,
           total_commute_min: p._totalMin,
           route_2: `https://www.google.com/maps/dir/?api=1&origin=${origin2.lat},${origin2.lon}&destination=${p.lat},${p.lon}&travelmode=transit`,
         } : {}),
       }));
 
       return slim({
-        origin: origin?.label || undefined,
+        origin: origin?.label || (destCommute ? destCommute.label : undefined),
         origin_2: origin2?.label || undefined,
-        requested_km: origin ? requestedKm : undefined,
-        radius_km: origin ? radius : undefined,
+        line: lineInfo?.line || undefined,
+        stations_checked: targetStations.length ? targetStations.map((s) => s.name) : undefined,
+        requested_km: origin && !targetStations.length && !transitLookup ? requestedKm : undefined,
+        radius_km: origin && !targetStations.length && !transitLookup ? (origin2 ? requestedKm : radius) : undefined,
+        radius_center: origin && origin2 ? "điểm giữa 2 nơi làm" : undefined,
+        corridor_km: pairKm != null ? +pairKm.toFixed(1) : undefined,
         radius_expanded: radiusExpanded || undefined,
         budget_man: budget / 10000,
         sort_by: sortBy,
         excluded_moshikomi: excludedMoshikomi || undefined,
+        excluded_stale: excludedStale || undefined,
         excluded_already_sent: excludedSent || undefined,
+        deduped_same_building: dedupedBuildings || undefined,
         elapsed_ms: Date.now() - t0,
         count: items.length,
-        note: leoNote.trim() || undefined,
         homes: items,
         diagnostics,
       });
@@ -926,7 +1143,7 @@ export const TOOLS = [
   {
     name: "verify_property",
     title: "Xác minh tình trạng & điều kiện 1 hoặc nhiều căn",
-    description: "Kiểm tra căn còn trống hay nghi 申込, người nước ngoài, 2 người, thú cưng, được đăng quảng cáo (ad_allowed), lần xác nhận gần nhất, mã căn ATBB/ITANDI/Leo, số 管理会社 + kịch bản gọi xác minh tiếng Nhật. Đặt live_check=true để tự kiểm tra trực tiếp trang công khai (như Leopalace).",
+    description: "Kiểm tra căn còn trống hay nghi 申込 (đồng bộ cả deals, check_note, notes, source_text), người nước ngoài, 2 người, thú cưng, được đăng quảng cáo (ad_allowed), lần xác nhận gần nhất, mã căn ATBB/ITANDI/Leo, số 管理会社 + kịch bản gọi xác minh tiếng Nhật. Đặt live_check=true để tự kiểm tra trực tiếp trang công khai (như Leopalace).",
     readOnly: false,
     parameters: {
       type: "object",
@@ -939,7 +1156,10 @@ export const TOOLS = [
     handler: async (key, { property_id, property_ids, live_check = false } = {}) => {
       const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
-      const props = await sel(key, "properties", { filters: [{ col: "id", op: "in", value: ids }], limit: 10 });
+      const [props, activeDealPropIds] = await Promise.all([
+        sel(key, "properties", { filters: [{ col: "id", op: "in", value: ids }], limit: 10 }),
+        loadActiveDealPropIds(key),
+      ]);
       const byId = new Map(props.map((p) => [p.id, p]));
       const nowIso = new Date().toISOString();
 
@@ -961,7 +1181,7 @@ export const TOOLS = [
             Object.assign(p, patch);
           }
         }
-        const meta = extractPropMeta(p);
+        const meta = extractPropMeta(p, activeDealPropIds);
         const stLabel = p.station ? `${p.station}駅` : "";
         const jaScript = `お世話になっております。株式会社STハウジングのグエンと申します。${meta.room_code ? `物件番号「${meta.room_code}」の` : ""}「${p.title || ""}${stLabel ? `（${stLabel}）` : ""}」について、①現在まだ募集中（申込なし）か、②外国籍の方の入居可否、③入居条件（人数・初期費用）を確認させていただけますでしょうか。`;
 

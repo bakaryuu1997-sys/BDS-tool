@@ -1,0 +1,324 @@
+// Bộ định tuyến tàu Kanto ngoại tuyến (dữ liệu từ HeartRails Express: 141 tuyến ở Tokyo/Kanagawa/Saitama/Chiba).
+// Dùng cho: tìm theo tuyến (line + station_from + station_to), nhiều ga (stations[]), và tính cửa-tới-cửa (commute_to + max_minutes + direct_only + max_transfers).
+import RAIL_DATA from "./kanto-rail.mjs";
+import { STATIONS } from "../content.js";
+import { kmBetween } from "../geo.js";
+
+const LINE_ALIASES = [
+  [/^(?:jr\s*)?chuo(?:\s*rapid|\s*line)?$/i, ["JR中央線", "JR中央本線"]],
+  [/^(?:jr\s*)?(?:chuo[-・\s]*sobu|sobu)$/i, ["JR中央・総武線", "JR総武線", "JR総武本線"]],
+  [/^(?:jr\s*)?yamanote$/i, ["JR山手線"]],
+  [/^(?:jr\s*)?saikyo$/i, ["JR埼京線"]],
+  [/^(?:jr\s*)?keihin[- ]?tohoku$/i, ["JR京浜東北線"]],
+  [/^(?:jr\s*)?shonan[- ]?shinjuku$/i, ["JR湘南新宿ライン"]],
+  [/^(?:jr\s*)?tokaido$/i, ["JR東海道本線"]],
+  [/^(?:jr\s*)?yokosuka$/i, ["JR横須賀線"]],
+  [/^(?:jr\s*)?joban$/i, ["JR常磐線"]],
+  [/^(?:jr\s*)?musashino$/i, ["JR武蔵野線"]],
+  [/^(?:jr\s*)?keiyo$/i, ["JR京葉線"]],
+  [/^(?:jr\s*)?nambu$/i, ["JR南武線"]],
+  [/^(?:jr\s*)?yokohama$/i, ["JR横浜線"]],
+  [/^(?:jr\s*)?takasaki$/i, ["JR高崎線"]],
+  [/^(?:jr\s*)?(?:utsunomiya|tohoku)$/i, ["JR東北本線", "JR宇都宮線"]],
+  [/^(?:tokyo\s*metro\s*)?marunouchi$/i, ["東京メトロ丸ノ内線", "東京メトロ丸ノ内分岐線"]],
+  [/^(?:tokyo\s*metro\s*)?ginza$/i, ["東京メトロ銀座線"]],
+  [/^(?:tokyo\s*metro\s*)?tozai$/i, ["東京メトロ東西線"]],
+  [/^(?:tokyo\s*metro\s*)?chiyoda$/i, ["東京メトロ千代田線"]],
+  [/^(?:tokyo\s*metro\s*)?yurakucho$/i, ["東京メトロ有楽町線"]],
+  [/^(?:tokyo\s*metro\s*)?hanzomon$/i, ["東京メトロ半蔵門線"]],
+  [/^(?:tokyo\s*metro\s*)?(?:namboku|nanboku)$/i, ["東京メトロ南北線"]],
+  [/^(?:tokyo\s*metro\s*)?fukutoshin$/i, ["東京メトロ副都心線"]],
+  [/^(?:tokyo\s*metro\s*)?hibiya$/i, ["東京メトロ日比谷線"]],
+  [/^(?:toei\s*)?asakusa$/i, ["都営浅草線"]],
+  [/^(?:toei\s*)?mita$/i, ["都営三田線"]],
+  [/^(?:toei\s*)?shinjuku$/i, ["都営新宿線"]],
+  [/^(?:toei\s*)?oedo$/i, ["都営大江戸線"]],
+  [/^(?:tobu\s*)?tojo$/i, ["東武東上本線"]],
+  [/^(?:tobu\s*)?(?:isesaki|skytree)$/i, ["東武伊勢崎線"]],
+  [/^seibu\s*ikebukuro$/i, ["西武池袋線"]],
+  [/^seibu\s*shinjuku$/i, ["西武新宿線"]],
+  [/^keio$/i, ["京王線"]],
+  [/^keio\s*inokashira$/i, ["京王井の頭線"]],
+  [/^odakyu$/i, ["小田急小田原線"]],
+  [/^(?:tokyu\s*)?toyoko$/i, ["東急東横線"]],
+  [/^(?:tokyu\s*)?(?:denentoshi|den-en-toshi)$/i, ["東急田園都市線"]],
+  [/^(?:tokyu\s*)?meguro$/i, ["東急目黒線"]],
+  [/^(?:tokyu\s*)?ikegami$/i, ["東急池上線"]],
+  [/^(?:tokyu\s*)?oimachi$/i, ["東急大井町線"]],
+  [/^keikyu$/i, ["京急本線"]],
+  [/^keisei$/i, ["京成本線"]],
+  [/^(?:tsukuba\s*express|tx)$/i, ["つくばエクスプレス"]],
+  [/^nippori[- ]?toneri$/i, ["日暮里・舎人ライナー"]],
+  [/^saitama(?:\s*rapid|\s*railway)?$/i, ["埼玉高速鉄道"]],
+];
+
+// Xây đồ thị ga & tuyến 1 lần khi nạp module (< 2 ms)
+const stationMap = new Map(); // stationName -> { name, lat, lon, lines: string[] }
+const adj = new Map(); // `${station}|${line}` -> [{ to, line, min }]
+const byStationEdges = new Map(); // stationName -> string[] of nodeIds `${station}|${line}`
+
+for (const [lineName, sts] of Object.entries(RAIL_DATA)) {
+  for (let i = 0; i < sts.length; i++) {
+    const [name, lat, lon] = sts[i];
+    if (!stationMap.has(name)) stationMap.set(name, { name, lat, lon, lines: [] });
+    const info = stationMap.get(name);
+    if (!info.lines.includes(lineName)) info.lines.push(lineName);
+
+    const node = `${name}|${lineName}`;
+    if (!adj.has(node)) adj.set(node, []);
+    if (!byStationEdges.has(name)) byStationEdges.set(name, []);
+    if (!byStationEdges.get(name).includes(node)) byStationEdges.get(name).push(node);
+
+    if (i > 0) {
+      const [prevName, pLat, pLon] = sts[i - 1];
+      const prevNode = `${prevName}|${lineName}`;
+      const d = kmBetween(lat, lon, pLat, pLon);
+      // Thời gian chạy tàu giữa 2 ga kế tiếp (~40 km/h + 0.65 phút dừng ga, tối thiểu 1.5 phút)
+      const segMin = Math.max(1.5, d / 0.68 + 0.65);
+      adj.get(node).push({ to: prevNode, min: segMin });
+      if (!adj.has(prevNode)) adj.set(prevNode, []);
+      adj.get(prevNode).push({ to: node, min: segMin });
+    }
+  }
+}
+
+const normSlug = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/(?:station|eki)$/i, "").replace(/[^a-z0-9]/g, "");
+
+export function resolveRailStation(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  const cleaned = s.replace(/駅$/, "").trim();
+  if (stationMap.has(cleaned)) return stationMap.get(cleaned);
+  // Thử biến thể ケ/ヶ (VD: 阿佐ヶ谷 vs 阿佐ケ谷)
+  const keSwap = cleaned.includes("ヶ") ? cleaned.replace(/ヶ/g, "ケ") : cleaned.replace(/ケ/g, "ヶ");
+  if (stationMap.has(keSwap)) return stationMap.get(keSwap);
+
+  const slug = normSlug(s);
+  const ja = STATIONS[slug];
+  if (ja) {
+    if (stationMap.has(ja)) return stationMap.get(ja);
+    const jaSwap = ja.includes("ヶ") ? ja.replace(/ヶ/g, "ケ") : ja.replace(/ケ/g, "ヶ");
+    if (stationMap.has(jaSwap)) return stationMap.get(jaSwap);
+  }
+  return null;
+}
+
+export function resolveRailLine(lineQuery, fromQuery, toQuery) {
+  const q = String(lineQuery || "").trim().replace(/\s*line$/i, "").trim();
+  if (!q) return null;
+  const allLineNames = Object.keys(RAIL_DATA);
+
+  let candidates = [];
+  for (const [re, targets] of LINE_ALIASES) {
+    if (re.test(q)) {
+      candidates.push(...targets.filter((t) => RAIL_DATA[t]));
+    }
+  }
+  if (!candidates.length) {
+    candidates = allLineNames.filter((l) => l === q || l.includes(q));
+  }
+  if (!candidates.length) return null;
+
+  const fromSt = fromQuery ? resolveRailStation(fromQuery) : null;
+  const toSt = toQuery ? resolveRailStation(toQuery) : null;
+
+  let chosen = candidates[0];
+  if (fromSt || toSt) {
+    const both = candidates.find((l) => {
+      const names = RAIL_DATA[l].map((x) => x[0]);
+      return (!fromSt || names.includes(fromSt.name)) && (!toSt || names.includes(toSt.name));
+    });
+    if (both) chosen = both;
+  }
+
+  const rawSts = RAIL_DATA[chosen] || [];
+  let i1 = 0, i2 = rawSts.length - 1;
+  if (fromSt) {
+    const idx = rawSts.findIndex((x) => x[0] === fromSt.name);
+    if (idx >= 0) i1 = idx;
+  }
+  if (toSt) {
+    const idx = rawSts.findIndex((x) => x[0] === toSt.name);
+    if (idx >= 0) i2 = idx;
+  }
+  const lo = Math.min(i1, i2), hi = Math.max(i1, i2);
+  const slice = rawSts.slice(lo, hi + 1).map(([name, lat, lon]) => ({ name, lat, lon }));
+
+  return {
+    line: chosen,
+    stations: slice,
+    from: fromSt?.name || slice[0]?.name,
+    to: toSt?.name || slice[slice.length - 1]?.name,
+  };
+}
+
+export function nearestRailStation(lat, lon, stationHint) {
+  if (stationHint) {
+    const hinted = resolveRailStation(stationHint);
+    if (hinted && (lat == null || kmBetween(lat, lon, hinted.lat, hinted.lon) <= 3.5)) {
+      return {
+        ...hinted,
+        dist_km: lat != null ? kmBetween(lat, lon, hinted.lat, hinted.lon) : null,
+      };
+    }
+  }
+  if (lat == null || lon == null) return null;
+  let best = null;
+  let bestD = Infinity;
+  for (const st of stationMap.values()) {
+    // Lọc thô nhanh trước khi tính Haversine
+    if (Math.abs(st.lat - lat) > 0.05 || Math.abs(st.lon - lon) > 0.06) continue;
+    const d = kmBetween(lat, lon, st.lat, st.lon);
+    if (d < bestD) { bestD = d; best = st; }
+  }
+  if (!best) {
+    for (const st of stationMap.values()) {
+      const d = kmBetween(lat, lon, st.lat, st.lon);
+      if (d < bestD) { bestD = d; best = st; }
+    }
+  }
+  return best ? { ...best, dist_km: bestD } : null;
+}
+
+// Chạy 1 lần Dijkstra ngược từ ga đích (mỗi cặp ga+tuyến) để có ngay thời gian tàu & số lần chuyển từ MỌI ga Kanto (< 4 ms)
+export function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = false } = {}) {
+  const dest = resolveRailStation(destStationName);
+  if (!dest) return null;
+  const transferLimit = directOnly ? 0 : Math.max(0, Math.min(3, Number(maxTransfers ?? 2)));
+  const TRANSFER_PENALTY = 6; // phút đổi tuyến trung bình
+
+  // State: node `${station}|${line}` -> best { cost, rideMin, transfers, lineUsed }
+  // Vì muốn track cả chi phí + số lần chuyển nhỏ hơn transferLimit, lưu map theo `${node}#${transfers}`
+  const dist = new Map();
+  const pq = [];
+  const push = (item) => {
+    pq.push(item);
+    let i = pq.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (pq[p].cost <= pq[i].cost) break;
+      [pq[p], pq[i]] = [pq[i], pq[p]];
+      i = p;
+    }
+  };
+  const pop = () => {
+    const top = pq[0];
+    const last = pq.pop();
+    if (pq.length) {
+      pq[0] = last;
+      let i = 0;
+      for (;;) {
+        let l = 2 * i + 1, r = l + 1, sm = i;
+        if (l < pq.length && pq[l].cost < pq[sm].cost) sm = l;
+        if (r < pq.length && pq[r].cost < pq[sm].cost) sm = r;
+        if (sm === i) break;
+        [pq[i], pq[sm]] = [pq[sm], pq[i]];
+        i = sm;
+      }
+    }
+    return top;
+  };
+
+  for (const node of (byStationEdges.get(dest.name) || [])) {
+    const line = node.split("|")[1];
+    const k = `${node}#0`;
+    const init = { node, station: dest.name, line, cost: 0, rideMin: 0, transfers: 0, destLine: line };
+    dist.set(k, init);
+    push(init);
+  }
+
+  while (pq.length) {
+    const cur = pop();
+    const curKey = `${cur.node}#${cur.transfers}`;
+    if (dist.get(curKey)?.cost < cur.cost) continue;
+
+    // 1. Đi tiếp trên cùng tuyến
+    for (const edge of (adj.get(cur.node) || [])) {
+      const [nextSt, nextLine] = edge.to.split("|");
+      const k = `${edge.to}#${cur.transfers}`;
+      const nextCost = cur.cost + edge.min;
+      if (!dist.has(k) || nextCost < dist.get(k).cost) {
+        const next = {
+          node: edge.to,
+          station: nextSt,
+          line: nextLine,
+          cost: nextCost,
+          rideMin: cur.rideMin + edge.min,
+          transfers: cur.transfers,
+          destLine: cur.destLine,
+        };
+        dist.set(k, next);
+        push(next);
+      }
+    }
+
+    // 2. Đổi tuyến tại cùng ga
+    if (cur.transfers < transferLimit) {
+      for (const altNode of (byStationEdges.get(cur.station) || [])) {
+        if (altNode === cur.node) continue;
+        const altLine = altNode.split("|")[1];
+        const nt = cur.transfers + 1;
+        const k = `${altNode}#${nt}`;
+        const nextCost = cur.cost + TRANSFER_PENALTY;
+        if (!dist.has(k) || nextCost < dist.get(k).cost) {
+          const next = {
+            node: altNode,
+            station: cur.station,
+            line: altLine,
+            cost: nextCost,
+            rideMin: cur.rideMin,
+            transfers: nt,
+            destLine: cur.destLine,
+          };
+          dist.set(k, next);
+          push(next);
+        }
+      }
+    }
+  }
+
+  const bestByStation = new Map();
+  for (const val of dist.values()) {
+    const prev = bestByStation.get(val.station);
+    if (!prev || val.cost < prev.cost) {
+      bestByStation.set(val.station, {
+        line: val.line,
+        destLine: val.destLine,
+        rideMin: Math.round(val.rideMin),
+        transfers: val.transfers,
+        transferMin: val.transfers * TRANSFER_PENALTY,
+        cost: val.cost,
+      });
+    }
+  }
+
+  return {
+    destStation: dest,
+    lookup(prop, finalWalkMin = 4) {
+      const st = nearestRailStation(prop.lat, prop.lon, prop.station);
+      if (!st) return null;
+      const route = bestByStation.get(st.name);
+      if (!route) return null;
+      const walkToSt = prop.walk_min != null && +prop.walk_min > 0
+        ? Math.round(+prop.walk_min)
+        : st.dist_km != null
+          ? Math.max(1, Math.round((st.dist_km * 1.3 * 1000) / 80))
+          : 10;
+      const waitMin = 3;
+      const total = walkToSt + waitMin + route.rideMin + route.transferMin + finalWalkMin;
+      return {
+        nearest_station: st.name,
+        line: route.line,
+        dest_line: route.destLine !== route.line ? route.destLine : undefined,
+        transfers: route.transfers,
+        walk_to_station_min: walkToSt,
+        wait_min: waitMin,
+        train_min: route.rideMin,
+        transfer_min: route.transferMin,
+        final_walk_min: finalWalkMin,
+        total_min: total,
+        summary: `đi bộ ${walkToSt}p + chờ ${waitMin}p + tàu ${route.rideMin}p (${route.transfers === 0 ? "đi thẳng" : `${route.transfers} lần chuyển`}${route.transferMin ? ` +${route.transferMin}p` : ""}) + đi bộ cuối ${finalWalkMin}p = ${total} phút`,
+      };
+    },
+  };
+}

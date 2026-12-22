@@ -191,7 +191,148 @@ test("find_homes (Ogikubo · 2 người + tìm đơn giản): loại moshikomi, 
   });
 });
 
-test("geocodeText thực tế với HeartRails: Toda-Koen -> 戸田公園駅", async () => {
+test("geocodeText thực tế với HeartRails: Toda-Koen -> 戸田公園駅 & Tameike-sanno -> 溜池山王駅", async () => {
   const g = await geocodeText("Toda-Koen");
   assert.match(g.label, /戸田公園/);
+  const t = await geocodeText("Tameike-sanno");
+  assert.match(t.label, /溜池山王/);
+});
+
+test("find_homes: loại stale mặc định, đồng bộ moshikomi từ deals, gom theo toà và near_misses chỉ gợi ý vượt <=20%", async () => {
+  const rows = [
+    // Căn hợp lệ toà Kronos phòng 205
+    {
+      id: "10000000-0000-0000-0000-000000000001", title: "クロノス松ノ木 205", kind: "rent", available: true,
+      station: "荻窪", walk_min: 7, layout: "1DK", size_m2: 32, rent: 74000, kanri: 4000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+      lat: 35.704, lon: 139.622, created_at: NOW_ISO, _d: 0.3, _score: 9,
+    },
+    // Căn cùng toà Kronos phòng 301 -> bị gom (chỉ giữ 1 phòng/toà)
+    {
+      id: "10000000-0000-0000-0000-000000000002", title: "クロノス松ノ木 301", kind: "rent", available: true,
+      station: "荻窪", walk_min: 7, layout: "1DK", size_m2: 32, rent: 75000, kanri: 4000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+      lat: 35.704, lon: 139.622, created_at: NOW_ISO, _d: 0.3, _score: 8,
+    },
+    // Căn STALE (confirmed_at null) -> bị loại mặc định
+    {
+      id: "10000000-0000-0000-0000-000000000003", title: "Stale Ogikubo 101", kind: "rent", available: true,
+      station: "荻窪", walk_min: 5, layout: "1DK", size_m2: 33, rent: 72000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: null,
+      lat: 35.705, lon: 139.620, created_at: NOW_ISO, _d: 0.2, _score: 9.5,
+    },
+    // Căn đã có hồ sơ trong bảng deals -> phải bị loại dù check_note trống
+    {
+      id: "10000000-0000-0000-0000-000000000004", title: "Deal Applied Mansion 102", kind: "rent", available: true,
+      station: "荻窪", walk_min: 6, layout: "1DK", size_m2: 34, rent: 71000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+      lat: 35.705, lon: 139.621, created_at: NOW_ISO, _d: 0.25, _score: 9.6,
+    },
+    // Căn giá 22.5 man (gấp gần 3 lần ngân sách 8 man) -> không được lọt vào near_misses
+    {
+      id: "10000000-0000-0000-0000-000000000005", title: "Luxury Ogikubo 901", kind: "rent", available: true,
+      station: "荻窪", walk_min: 2, layout: "1LDK", size_m2: 55, rent: 220000, kanri: 5000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 2, confirmed_at: TODAY,
+      lat: 35.705, lon: 139.620, created_at: NOW_ISO, _d: 0.1, _score: 10,
+    },
+  ];
+
+  await withMockFetch(async () => {
+    const res = await runTool(FAKE_KEY, "find_homes", {
+      place: "Ogikubo", layout: "1dk", budget_man: 8, km: 3, ad_min: 1,
+    });
+    assert.equal(res.count, 1);
+    assert.equal(res.homes[0].title, "クロノス松ノ木 205");
+    assert.equal(res.homes[0].other_rooms_in_building, 1);
+    assert.equal(res.excluded_stale, 1);
+    assert.equal(res.excluded_moshikomi, 1);
+    assert.equal(res.deduped_same_building, 1);
+    // Đảm bảo căn 22.5 man không lọt vào near_misses
+    assert.equal((res.diagnostics?.near_misses || []).some((x) => /Luxury/.test(x.title)), false);
+
+    // verify_property phải bắt được Deal Applied Mansion 102 là moshikomi_suspected=true
+    const ver = await runTool(FAKE_KEY, "verify_property", {
+      property_ids: ["10000000-0000-0000-0000-000000000004"],
+    });
+    assert.equal(ver.properties[0].moshikomi_suspected, true);
+    assert.match(ver.properties[0].moshikomi_reason, /deals/);
+  }, async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "select" && body.table === "deals") {
+      return new Response(JSON.stringify({
+        ok: true,
+        rows: [{ property_id: "10000000-0000-0000-0000-000000000004", stage: "applied" }],
+      }), { status: 200 });
+    }
+    if (body.op === "select" && body.table === "properties") {
+      return new Response(JSON.stringify({ ok: true, rows: rows.filter((r) => r.id === "10000000-0000-0000-0000-000000000004") }), { status: 200 });
+    }
+    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
+
+test("find_homes: 2 nơi đi làm (Ogikubo + Tameike-sanno) giữ đúng radius_km=5, cộng commute_to / line / stations[]", async () => {
+  const sampleRooms = [
+    {
+      id: "20000000-0000-0000-0000-000000000001", title: "Nakano Direct 201", kind: "rent", available: true,
+      station: "中野", walk_min: 6, layout: "1DK", size_m2: 30, rent: 65000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+      lat: 35.7058, lon: 139.6658, created_at: NOW_ISO, _score: 8,
+    },
+    {
+      id: "20000000-0000-0000-0000-000000000002", title: "Koenji Chuo 302", kind: "rent", available: true,
+      station: "高円寺", walk_min: 7, layout: "1DK", size_m2: 32, rent: 66000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+      lat: 35.7053, lon: 139.6497, created_at: NOW_ISO, _score: 7,
+    },
+    {
+      id: "20000000-0000-0000-0000-000000000003", title: "Tachikawa West 401", kind: "rent", available: true,
+      station: "立川", walk_min: 8, layout: "1DK", size_m2: 35, rent: 62000, kanri: 3000,
+      shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY,
+      lat: 35.6982, lon: 139.4137, created_at: NOW_ISO, _score: 6,
+    },
+  ];
+
+  await withMockFetch(async () => {
+    // 1. 2 nơi đi làm: Ogikubo + Tameike-sanno, khoá km=5, auto_expand_km=false
+    const dual = await runTool(FAKE_KEY, "find_homes", {
+      place: "Ogikubo", place2: "Tameike-sanno", km: 5, auto_expand_km: false, layout: "1dk", budget_man: 8,
+    });
+    assert.match(dual.origin, /荻窪/);
+    assert.match(dual.origin_2, /溜池山王/);
+    assert.equal(dual.requested_km, 5);
+    assert.equal(dual.radius_km, 5);
+    assert.equal(dual.radius_expanded, undefined);
+    assert.ok(dual.homes[0].total_commute_min > 0);
+
+    // 2. commute_to + max_minutes + direct_only: chỉ giữ Nakano (đi thẳng 东西線 tới Takadanobaba), loại Koenji (1 chuyển) & Tachikawa (>40p)
+    const direct = await runTool(FAKE_KEY, "find_homes", {
+      commute_to: "Takadanobaba", max_minutes: 40, direct_only: true, budget_man: 7, ad_min: 1,
+    });
+    assert.equal(direct.count, 1);
+    assert.equal(direct.homes[0].nearest_station, "中野");
+    assert.equal(direct.homes[0].transfers, 0);
+    assert.ok(direct.homes[0].commute_min <= 40);
+    assert.match(direct.homes[0].commute_detail, /đi thẳng/);
+
+    // 3. line + station_from + station_to: Chuo từ Koenji tới Tachikawa -> loại Nakano (ngoài đoạn Koenji..Tachikawa)
+    const lineRes = await runTool(FAKE_KEY, "find_homes", {
+      line: "Chuo", station_from: "Koenji", station_to: "Tachikawa", budget_man: 7,
+    });
+    assert.equal(lineRes.line, "JR中央線");
+    assert.equal(lineRes.count, 2);
+    assert.equal(lineRes.homes.some((h) => h.nearest_station === "中野"), false);
+
+    // 4. stations[]: tìm nhiều ga cùng lúc
+    const multiSt = await runTool(FAKE_KEY, "find_homes", {
+      stations: ["Koenji", "Nakano"], budget_man: 7,
+    });
+    assert.equal(multiSt.count, 2);
+    assert.deepEqual(multiSt.stations_checked, ["高円寺", "中野"]);
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows: sampleRooms }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
 });
