@@ -1812,7 +1812,7 @@ export function initProps() {
       schema: "jhs.tanuki.video_spec.v1", id: `tanuki-${String(p.id).slice(0, 8)}`,
       brand_bible: "marketing/tanuki/brand-bible.json",
       property: { id: p.id, building_short: String(p.title || "").split(" · ").pop(), station: p.station || "", walk_min: +p.walk_min || 0, layout: p.layout || "", size_m2: +p.size_m2 || 0, built_year: +p.built_year || "", monthly_total: monthly, badge: +p.rei === 0 && +p.shiki === 0 ? "敷礼0円" : +p.rei === 0 ? "礼金0円" : p.furnished ? "家具家電付" : "注目物件" },
-      voice: { backend: "auto", edge_tts_voice: "ja-JP-KeitaNeural", edge_tts_rate: "+12%", edge_tts_pitch: "+4Hz" },
+      voice: { backend: "auto", edge_tts_voice: "ja-JP-NanamiNeural", edge_tts_rate: "+14%", edge_tts_pitch: "+10Hz" },
       ai_clips_manifest: "marketing/tanuki/ai-video-clips.json",
       rig_pack: "marketing/tanuki/rig-pack.json",
       note: p.ad_allowed ? "Đủ 広告転載可" : "⚠ Chưa có 広告転載可 — kiểm tra trước khi đăng công khai",

@@ -173,20 +173,19 @@ def synth_voice_wav(text, out_wav, voice_cfg):
     ok = False
     if text and voice_cfg.get("backend", "auto") in ("auto", "edge-tts"):
         try:
-            asyncio.run(_edge_tts_to_file(
-                text, tmp_mp3,
-                voice=voice_cfg.get("edge_tts_voice", "ja-JP-KeitaNeural"),
-                rate=voice_cfg.get("edge_tts_rate", "+12%"),
-                pitch=voice_cfg.get("edge_tts_pitch", "+4Hz"),
-            ))
+            v_name = voice_cfg.get("edge_tts_voice", "ja-JP-NanamiNeural")
+            v_rate = voice_cfg.get("edge_tts_rate", "+14%")
+            v_pitch = voice_cfg.get("edge_tts_pitch", "+10Hz")
+            asyncio.run(_edge_tts_to_file(text, tmp_mp3, voice=v_name, rate=v_rate, pitch=v_pitch))
             if tmp_mp3.exists() and tmp_mp3.stat().st_size > 200:
                 subprocess.run(
                     ["ffmpeg", "-y", "-i", str(tmp_mp3), "-ar", str(SR), "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
                 )
+                print(f"[tts] OK edge-tts ({v_name}, {v_rate}, {v_pitch}): {text[:24]}", flush=True)
                 ok = True
         except Exception as e:
-            print(f"[tts] edge-tts fallback ({e})")
+            print(f"[tts] FALLBACK Haruka (edge-tts error: {e})", flush=True)
         finally:
             if tmp_mp3.exists():
                 tmp_mp3.unlink(missing_ok=True)
@@ -316,18 +315,104 @@ def make_full_bleed_bg(photo_path):
     return Image.blend(im, overlay, 0.42).resize((W, H), Image.Resampling.BILINEAR)
 
 
-def prepare_card_photo(photo_path, target_w=972, target_h=900, is_plan=False):
+def prepare_card_photo(photo_path, target_w=972, target_h=860, is_plan=False, plan_points=None):
+    """CONTAIN-first card builder — NEVER crops away room edges, AC, floor, or bath!
+    - Regular photo: full uncropped photo centered over a softly blurred same-photo backdrop.
+    - Floorplan (is_plan): untouched vertical plan on left + crisp specs checklist on right.
+    """
     im = Image.open(photo_path).convert("RGB")
     if is_plan:
         bg = Image.new("RGB", (target_w, target_h), CREAM)
-        s = min((target_w - 60) / im.width, (target_h - 60) / im.height)
-        nw, nh = int(im.width * s), int(im.height * s)
+        d = ImageDraw.Draw(bg)
+        pts = plan_points or []
+        plan_area_w = int(target_w * 0.50) if pts else target_w
+        s = min((plan_area_w - 50) / im.width, (target_h - 60) / im.height)
+        nw, nh = max(1, int(im.width * s)), max(1, int(im.height * s))
         im2 = im.resize((nw, nh), Image.Resampling.LANCZOS)
-        bg.paste(im2, ((target_w - nw) // 2, (target_h - nh) // 2))
+        px = (plan_area_w - nw) // 2 + 12
+        py = (target_h - nh) // 2
+        d.rounded_rectangle([px - 10, py - 10, px + nw + 10, py + nh + 10], radius=16, fill=WHITE, outline=GOLD, width=3)
+        bg.paste(im2, (px, py))
+        if pts:
+            rx = plan_area_w + 26
+            rw = target_w - rx - 34
+            d.text((rx, 110), "間取りチェック", font=load_font(40, True), fill=EMERALD)
+            d.line([(rx, 166), (rx + rw, 166)], fill=GOLD, width=4)
+            yy = 200
+            for mark, txt in pts[:6]:
+                col = CORAL if "△" in mark or "注意" in mark else OK_GREEN
+                d.rounded_rectangle([rx, yy, rx + rw, yy + 76], radius=18, fill=WHITE, outline=col, width=3)
+                lbl_p = f"{mark} {txt}"
+                f_pt = load_font(26 if len(lbl_p) > 12 else 29, True)
+                d.text((rx + 18, yy + 22), lbl_p, font=f_pt, fill=INK)
+                yy += 94
         return bg
-    # Oversize 1.12x so Ken Burns zoom/pan stays razor crisp
-    s = max((target_w * 1.12) / im.width, (target_h * 1.12) / im.height)
-    return im.resize((int(im.width * s), int(im.height * s)), Image.Resampling.LANCZOS)
+
+    # Soft blurred same-photo backdrop inside card (zero black/beige harsh bars)
+    bt_w, bt_h = 160, 140
+    bs = max(bt_w / im.width, bt_h / im.height)
+    bg_small = im.resize((max(bt_w, int(im.width * bs)), max(bt_h, int(im.height * bs))), Image.Resampling.BILINEAR)
+    bx0, by0 = (bg_small.width - bt_w) // 2, (bg_small.height - bt_h) // 2
+    bg_small = bg_small.crop((bx0, by0, bx0 + bt_w, by0 + bt_h)).filter(ImageFilter.GaussianBlur(5))
+    bg_small = Image.blend(bg_small, Image.new("RGB", (bt_w, bt_h), CREAM), 0.30)
+    card = bg_small.resize((target_w, target_h), Image.Resampling.BILINEAR)
+
+    # FULL uncropped room photo (contain fit with subtle crisp white border!)
+    pad = 16
+    s = min((target_w - pad * 2) / im.width, (target_h - pad * 2) / im.height)
+    nw, nh = max(1, int(im.width * s)), max(1, int(im.height * s))
+    fit = im.resize((nw, nh), Image.Resampling.LANCZOS)
+    ox, oy = (target_w - nw) // 2, (target_h - nh) // 2
+    d = ImageDraw.Draw(card, "RGBA")
+    d.rounded_rectangle([ox - 4, oy - 4, ox + nw + 4, oy + nh + 4], radius=16, fill=WHITE + (245,))
+    card.paste(fit, (ox, oy))
+    return card
+
+
+def prepare_grid_card(photo_items, target_w=972, target_h=860):
+    """2x2 or 2x1 full-apartment overview collage — shows Room + Kitchen + Bath + Washstand together!"""
+    card = Image.new("RGB", (target_w, target_h), CREAM)
+    items = photo_items[:4]
+    if not items:
+        return card
+    gap = 16
+    cols = 2
+    rows = 1 if len(items) <= 2 else 2
+    cell_w = (target_w - gap * (cols + 1)) // cols
+    cell_h = (target_h - gap * (rows + 1)) // rows
+    f_lbl = load_font(26, True)
+    for i, it in enumerate(items):
+        if isinstance(it, (list, tuple)):
+            p_raw, lbl = it[0], it[1]
+        elif isinstance(it, dict):
+            p_raw, lbl = it.get("photo", ""), it.get("label", "")
+        else:
+            p_raw, lbl = str(it), ""
+        pp = Path(p_raw) if Path(p_raw).is_absolute() else ROOT / p_raw
+        if not pp.exists():
+            continue
+        r, c = divmod(i, cols)
+        cx = gap + c * (cell_w + gap)
+        cy = gap + r * (cell_h + gap)
+        # Contain-fit inside each white-bordered tile so EVERY fixture is visible
+        tile = Image.new("RGB", (cell_w, cell_h), (242, 238, 230))
+        im = Image.open(pp).convert("RGB")
+        # Blurred background inside tile for clean full fill
+        ts = max(80 / im.width, 70 / im.height)
+        tb = im.resize((max(80, int(im.width * ts)), max(70, int(im.height * ts))), Image.Resampling.BILINEAR)
+        tb = tb.crop(((tb.width - 80) // 2, (tb.height - 70) // 2, (tb.width - 80) // 2 + 80, (tb.height - 70) // 2 + 70)).filter(ImageFilter.GaussianBlur(4))
+        tb = Image.blend(tb, Image.new("RGB", (80, 70), CREAM), 0.25).resize((cell_w, cell_h), Image.Resampling.BILINEAR)
+        tile = tb
+        fs = min((cell_w - 8) / im.width, (cell_h - 8) / im.height)
+        fw, fh = max(1, int(im.width * fs)), max(1, int(im.height * fs))
+        tile.paste(im.resize((fw, fh), Image.Resampling.LANCZOS), ((cell_w - fw) // 2, (cell_h - fh) // 2))
+        mask = round_mask(cell_w, cell_h, 22)
+        card.paste(tile, (cx, cy), mask)
+        d = ImageDraw.Draw(card, "RGBA")
+        d.rounded_rectangle([cx, cy, cx + cell_w - 1, cy + cell_h - 1], radius=22, outline=EMERALD + (160,), width=3)
+        if lbl:
+            draw_badge(d, cx + 12, cy + cell_h - 54, lbl, EMERALD_DARK + (228,), WHITE, f_lbl, pad_x=16, pad_y=6, radius=14)
+    return card
 
 
 def round_mask(w, h, r=36):
@@ -566,39 +651,42 @@ def render_video(spec_path):
         bp = min(1.0, max(0.0, bt / max(0.01, bd["dur"])))
         talk = float(rms_norm[fi])
 
-        # Lazy-load current beat's photo (only 1 beat in RAM at a time, zero 1080p RGBA!)
+        # Lazy-load current beat's photo / 2x2 grid / side-by-side floorplan
         if bd["idx"] != cur_loaded_idx:
             cur_loaded_idx = bd["idx"]
             ph = bd["_photo"]
-            if ph:
-                bg_im = make_full_bleed_bg(ph)
+            bg_src = ph
+            if not bg_src and bd.get("photos"):
+                first_p = bd["photos"][0]
+                fp = first_p[0] if isinstance(first_p, (list, tuple)) else (first_p.get("photo") if isinstance(first_p, dict) else first_p)
+                bg_src = str(ROOT / fp) if fp and not Path(fp).is_absolute() else fp
+            if bg_src:
+                bg_im = make_full_bleed_bg(bg_src)
                 d_sh = ImageDraw.Draw(bg_im, "RGBA")
                 d_sh.rounded_rectangle([card_x + 12, card_y + 18, card_x + card_w + 12, card_y + card_h + 18], radius=40, fill=(0, 0, 0, 95))
                 cur_bg = bg_im
-                cur_card = prepare_card_photo(ph, card_w, card_h, is_plan=bool(bd.get("is_plan")))
             else:
-                cur_bg, cur_card = None, None
+                cur_bg = None
+            if bd.get("photos"):
+                cur_card = prepare_grid_card(bd["photos"], card_w, card_h)
+            elif ph:
+                cur_card = prepare_card_photo(ph, card_w, card_h, is_plan=bool(bd.get("is_plan")), plan_points=bd.get("plan_points"))
+            else:
+                cur_card = None
             gc.collect()
 
         # Base full-bleed blurred background (shadow already pre-baked!)
         frame = cur_bg.copy() if cur_bg else Image.new("RGB", (W, H), EMERALD_DARK)
 
-        # Main photo rounded card with smooth Ken Burns zoom + pan
+        # Main photo rounded card (ZERO cropping! Gentle 1.0->1.028 breathing zoom only on single photo!)
         if cur_card is not None:
-            src_c = cur_card
-            if bd.get("is_plan"):
-                crop_c = src_c
+            if bd.get("is_plan") or bd.get("photos") or bd.get("show_cost"):
+                crop_c = cur_card
             else:
-                zoom = 1.0 + 0.065 * bp
-                pan_dir = -1 if bd["idx"] % 2 else 1
+                zoom = 1.0 + 0.028 * bp
                 cw, ch = int(card_w / zoom), int(card_h / zoom)
-                cw = min(src_c.width, cw)
-                ch = min(src_c.height, ch)
-                max_dx = max(0, src_c.width - cw)
-                max_dy = max(0, src_c.height - ch)
-                ox = int(max_dx * (0.5 + 0.35 * pan_dir * (bp - 0.5)))
-                oy = int(max_dy * (0.45 + 0.15 * (bp - 0.5)))
-                crop_c = src_c.crop((ox, oy, ox + cw, oy + ch)).resize((card_w, card_h), Image.Resampling.LANCZOS)
+                ox, oy = (card_w - cw) // 2, (card_h - ch) // 2
+                crop_c = cur_card.crop((ox, oy, ox + cw, oy + ch)).resize((card_w, card_h), Image.Resampling.LANCZOS)
             frame.paste(crop_c, (card_x, card_y), card_mask)
             d_ring = ImageDraw.Draw(frame, "RGBA")
             d_ring.rounded_rectangle([card_x, card_y, card_x + card_w - 1, card_y + card_h - 1], radius=38, outline=GOLD_LIGHT + (210,), width=5)

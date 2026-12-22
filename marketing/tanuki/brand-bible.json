@@ -53,10 +53,14 @@
   "voice": {
     "language": "ja-JP",
     "preferred_backends": ["edge-tts", "snapdoc", "sapi-haruka"],
-    "edge_tts_voice": "ja-JP-KeitaNeural",
-    "edge_tts_rate": "+12%",
-    "edge_tts_pitch": "+4Hz",
-    "tone": "Energetic, trustworthy, slightly humorous real-estate inspector boss (やさしい日本語, short punchy sentences).",
+    "edge_tts_voice": "ja-JP-NanamiNeural",
+    "edge_tts_rate": "+14%",
+    "edge_tts_pitch": "+10Hz",
+    "presets": {
+      "nanami": { "edge_tts_voice": "ja-JP-NanamiNeural", "edge_tts_rate": "+14%", "edge_tts_pitch": "+10Hz", "desc": "Bright, cheerful, youthful energetic Japanese female host (default)" },
+      "keita": { "edge_tts_voice": "ja-JP-KeitaNeural", "edge_tts_rate": "+14%", "edge_tts_pitch": "+6Hz", "desc": "Friendly energetic male host" }
+    },
+    "tone": "Bright, youthful, enthusiastic, trustworthy real-estate inspector mascot (やさしい日本語, short lively sentences with natural excitement).",
     "music_db": -18,
     "sfx": ["whoosh", "pop", "ding", "stamp", "oh"]
   },

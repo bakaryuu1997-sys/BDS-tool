@@ -978,7 +978,7 @@ server.registerTool("tanuki_video_spec", {
     output_base: `marketing/tanuki/out/tanuki-${String(p.id).slice(0, 8)}`,
     brand_bible: "marketing/tanuki/brand-bible.json",
     music_db: -18.5,
-    voice: { backend: voice_backend, edge_tts_voice: "ja-JP-KeitaNeural", edge_tts_rate: "+12%", edge_tts_pitch: "+4Hz" },
+    voice: { backend: voice_backend, edge_tts_voice: "ja-JP-NanamiNeural", edge_tts_rate: "+14%", edge_tts_pitch: "+10Hz" },
     property: {
       id: p.id, building_short: shortName, station: st, walk_min: walk,
       layout: p.layout || "", size_m2: p.size_m2 || 0, built_year: p.built_year || "",
