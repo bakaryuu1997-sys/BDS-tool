@@ -172,6 +172,25 @@ async function refreshSavedStats() {
 }
 let savedStatsTimer = null;
 let realtimeStarted = false;
+const buildingIntelMap = new Map();
+function buildingKeyOfProp(p) {
+  const bName = String(p?.title || "").split(" · ").pop().replace(/\s+[0-9A-Za-z０-９-]{1,6}号?室?$/, "").trim() || p?.title || "";
+  return bName.normalize("NFKC").toLowerCase().replace(/[\s・\-_()（）「」【】]+/g, "").slice(0, 60);
+}
+function intelOf(p) {
+  const k = buildingKeyOfProp(p);
+  return k ? buildingIntelMap.get(k) || null : null;
+}
+function intelBadge(p) {
+  const it = intelOf(p);
+  if (!it) return "";
+  const extra = [it.guarantor_rate ? `BL ${Math.round(+it.guarantor_rate)}%` : "", it.mgmt_company || ""].filter(Boolean).join(" · ");
+  const tip = [it.building_name, it.mgmt_company && `管理: ${it.mgmt_company}`, it.guarantor_rate && `Bảo lãnh ${it.guarantor_rate}%`, it.notes].filter(Boolean).join(" · ");
+  if (it.foreigner_status === "ok") return `<span class="badge intel-ok" title="${esc(tip)}">🏆 Đã duyệt gai${extra ? " · " + esc(extra) : ""}</span>`;
+  if (it.foreigner_status === "negotiable") return `<span class="badge intel-ok" title="${esc(tip)}">🏆 Từng gọi (相談)${extra ? " · " + esc(extra) : ""}</span>`;
+  if (it.foreigner_status === "ng") return `<span class="badge intel-ng" title="${esc(tip)}">⛔ Từng từ chối gai</span>`;
+  return extra ? `<span class="badge intel-ok" title="${esc(tip)}">🏆 ${esc(extra)}</span>` : "";
+}
 function startSavedRealtime() {
   if (realtimeStarted) return;
   realtimeStarted = true;
@@ -184,16 +203,41 @@ function startSavedRealtime() {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "properties" }, bump)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "properties" }, bump)
       .on("postgres_changes", { event: "*", schema: "public", table: "saved_searches" }, () => loadSavedSearches())
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "ext_jobs" }, async (payload) => {
+        const job = payload?.new;
+        if (!job || !["done", "error"].includes(job.status)) return;
+        const isPhotoJob = ["refresh-shortlist", "fetch-photos"].includes(job.kind) || ["refresh-shortlist", "fetch-photos"].includes(job.args?.task);
+        if (!isPhotoJob) return;
+        if (job.status === "error") {
+          toast(`⚠ Tiện ích lấy ảnh báo lỗi: ${job.result?.error || "kiểm tra đăng nhập ITANDI/ATBB trên Cốc Cốc"}`);
+          return;
+        }
+        const ids = Array.isArray(job.args?.property_ids) ? job.args.property_ids : [];
+        if (ids.length) {
+          const { data } = await sb.from("properties").select(LEAN_PROP_COLS).in("id", ids);
+          if (data?.length) {
+            const byId = new Map(state.properties.map((x) => [x.id, x]));
+            for (const row of data) byId.set(row.id, row);
+            state.properties = [...byId.values()];
+            renderProps();
+          }
+        }
+        const res = job.result || {};
+        toast(`✅ Tiện ích xong: +${res.updated_photos || 0} căn có ảnh · xác nhận ${res.confirmed || 0} căn trống${res.hidden ? ` · ẩn ${res.hidden} căn 申込/hết` : ""}.`);
+      })
       .subscribe();
   } catch { /* fallback polling */ }
   setInterval(() => { if (document.visibilityState === "visible") refreshSavedStats(); }, 45_000);
 }
 async function loadSavedSearches() {
-  const [{ data }, { data: pzs }] = await Promise.all([
+  const [{ data }, { data: pzs }, { data: intelRows }] = await Promise.all([
     sb.from("saved_searches").select("*").order("created_at", { ascending: false }),
     sb.from("proposals").select("client_id,items").limit(300),
+    sb.from("building_intel").select("building_key,building_name,mgmt_company,foreigner_status,guarantor_rate,pet_policy,notes,last_confirmed_at").limit(500),
   ]);
   savedSearches = data || [];
+  buildingIntelMap.clear();
+  for (const row of (intelRows || [])) if (row?.building_key) buildingIntelMap.set(row.building_key, row);
   proposalSentByClient = new Map();
   for (const pz of (pzs || [])) {
     if (!pz?.client_id) continue;
@@ -806,7 +850,7 @@ function renderProps() {
     return `<li class="card pcard${selected.has(p.id) ? " sel" : ""}">${selMode ? `<label class="pcard-check" title="Chọn căn này"><input type="checkbox" data-sel="${p.id}"${selected.has(p.id) ? " checked" : ""} aria-label="Chọn ${esc(p.title)}"></label>` : ""}<button type="button" data-id="${p.id}">
       ${p.photos?.length ? `<img src="${esc(photoUrl(p.thumbs?.[p.photos[0]] || p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
       <span class="pcard-body">
-        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${adBadge}${p.kind === "buy" ? "" : fgBadge(p)}${p.kind === "buy" ? "" : petBadge(p)}${leaseBadge(p)}${anomBadge(p)}${priceDrop.has(p.id) ? `<span class="badge drop-b" title="Vừa giảm giá: ${esc(priceDrop.get(p.id).txt)}">📉 Giảm ${esc(priceDrop.get(p.id).diff)}</span>` : ""}${p.multi_floor ? `<span class="badge mz-b" title="${p.multi_floor === "メゾネット" ? "Căn 2 tầng (メゾネット) — khách muốn 1 tầng thì bỏ" : "Có gác xép (ロフト)"}">🪜 ${esc(p.multi_floor)}</span>` : ""}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
+        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${adBadge}${p.kind === "buy" ? "" : fgBadge(p)}${p.kind === "buy" ? "" : intelBadge(p)}${p.kind === "buy" ? "" : petBadge(p)}${leaseBadge(p)}${anomBadge(p)}${priceDrop.has(p.id) ? `<span class="badge drop-b" title="Vừa giảm giá: ${esc(priceDrop.get(p.id).txt)}">📉 Giảm ${esc(priceDrop.get(p.id).diff)}</span>` : ""}${p.multi_floor ? `<span class="badge mz-b" title="${p.multi_floor === "メゾネット" ? "Căn 2 tầng (メゾネット) — khách muốn 1 tầng thì bỏ" : "Có gác xép (ロフト)"}">🪜 ${esc(p.multi_floor)}</span>` : ""}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
         <span class="card-name">${esc(p.title)}</span>
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
         ${p.available && /^⚠/.test(p.check_note || "") ? `<span class="card-next stale">${esc(p.check_note)}</span>` : ""}
@@ -919,16 +963,17 @@ function renderCallIntel(p) {
   box.hidden = !p;
   if (!p) return;
   const fg = fgOf(p);
+  const intel = intelOf(p);
   ciState = {
-    fg: fg === "可" ? "ok" : fg === "相談" ? "negotiable" : fg === "不可" ? "ng" : "",
-    pet: p.pet_ok === true ? "1" : p.pet_ok === false ? "0" : "",
-    gr: p.guarantor_rate ? String(Math.round(+p.guarantor_rate)) : "",
+    fg: fg === "可" ? "ok" : fg === "相談" ? "negotiable" : fg === "不可" ? "ng" : (intel?.foreigner_status && intel.foreigner_status !== "unknown" ? intel.foreigner_status : ""),
+    pet: p.pet_ok === true ? "1" : p.pet_ok === false ? "0" : (intel?.pet_policy === "ok" ? "1" : intel?.pet_policy === "ng" ? "0" : ""),
+    gr: p.guarantor_rate ? String(Math.round(+p.guarantor_rate)) : (intel?.guarantor_rate ? String(Math.round(+intel.guarantor_rate)) : ""),
   };
   $$("#prop-call-intel [data-ci-fg]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ciFg === ciState.fg)));
   $$("#prop-call-intel [data-ci-pet]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ciPet === ciState.pet)));
   $$("#prop-call-intel [data-ci-gr]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ciGr === ciState.gr)));
-  const mgmtEl = $("#ci-mgmt"); if (mgmtEl) mgmtEl.value = "";
-  const noteEl = $("#ci-note"); if (noteEl) noteEl.value = "";
+  const mgmtEl = $("#ci-mgmt"); if (mgmtEl) mgmtEl.value = intel?.mgmt_company || "";
+  const noteEl = $("#ci-note"); if (noteEl) noteEl.value = intel?.notes || "";
 }
 async function saveCallIntel() {
   const p = curProp(); if (!p) return;
@@ -982,6 +1027,7 @@ async function saveCallIntel() {
         updated_at: nowIso,
       };
       await sb.from("building_intel").upsert(intelRow, { onConflict: "user_id,building_key" });
+      buildingIntelMap.set(bKey, intelRow);
     }
     renderStaleBar(p); renderProps();
     toast(`🏆 Đã lưu kết quả gọi & nạp Trí nhớ toà nhà (“${p.title}”).`);
@@ -1591,6 +1637,7 @@ export function initProps() {
     canExclude: () => true,
     onToggleSent: (pid) => toggleSentInActiveSearch(pid),
     isSent: (pid) => activeSentSet().has(pid),
+    getIntel: (p) => intelOf(p),
     onRefreshShortlist: (ids) => refreshShortlistNow(ids),
     onRelax: (what) => {
       if (what === "budget") {

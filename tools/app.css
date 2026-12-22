@@ -149,6 +149,8 @@ input[aria-invalid="true"] { border-color: var(--c-danger); }
 .card-meta { font-size: var(--t-sm); color: var(--c-ink-2); }
 .card-loc { font-size: var(--t-sm); color: var(--c-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge.fg-ok { background: color-mix(in srgb, #2e9d6b 18%, transparent); color: #2e9d6b; }
+.badge.intel-ok { background: color-mix(in srgb, #c9a96e 22%, transparent); color: #e4c17a; border: 1px solid color-mix(in srgb, #c9a96e 45%, transparent); font-weight: 700; }
+.badge.intel-ng { background: color-mix(in srgb, #d64545 20%, transparent); color: #ff7b7b; font-weight: 700; }
 .badge.fg-sd { background: color-mix(in srgb, #d08a1e 18%, transparent); color: #c27f12; }
 .badge.fg-no { opacity: .7; }
 .badge.pet-ok { background: color-mix(in srgb, #e07b39 18%, transparent); color: #c7621f; }
