@@ -64,7 +64,14 @@
       "Không dùng giọng nam già hoặc trầm hơn.",
       "Trước khi đăng BẮT BUỘC kiểm tra file MP4 có tiếng thật (ffmpeg volumedetect, max_volume > -45 dB), tuyệt đối không đăng video câm."
     ],
-    "preferred_backends": ["custom_audio_avocado_v2", "avocado_tts_api", "voicevox", "edge-tts-preview-only"],
+    "preferred_backends": ["custom_audio_avocado_v2", "qwen3_tts_local_clone", "avocado_tts_api", "voicevox", "edge-tts-preview-only"],
+    "local_voice_clone": {
+      "engine": "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+      "script": "marketing/tanuki_voice_clone.py",
+      "venv": ".venv-qwen-tts",
+      "ref_wav": "marketing/tanuki/voice-pack/ref_tanuki_10s.wav",
+      "note": "Zero-shot Japanese voice clone trực tiếp từ file mẫu gốc avocado_v2:vd7409_ja_jp_80feffae trên RTX 2050 GPU (~1.3GB VRAM)."
+    },
     "preview_fallback": {
       "note": "Chỉ dùng nghe thử nội bộ trên máy khi chưa render file audio từ avocado_v2:vd7409_ja_jp_80feffae; trước khi đăng thật BẮT BUỘC thay bằng audio từ Voice ID đã khoá.",
       "edge_tts_voice": "ja-JP-KeitaNeural",

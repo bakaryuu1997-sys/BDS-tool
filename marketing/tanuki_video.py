@@ -623,6 +623,30 @@ def render_video(spec_path):
     print(f"[tanuki] Building {spec.get('id')} -> {out_base}.mp4")
 
     # 1. Generate narration WAV per beat + measure timeline
+    # 1a. Automatic local zero-shot voice clone (Qwen3-TTS 0.6B from locked avocado_v2 reference sample)
+    cloned_map = {}
+    qwen_py = ROOT / ".venv-qwen-tts" / "Scripts" / "python.exe"
+    qwen_script = ROOT / "marketing" / "tanuki_voice_clone.py"
+    v_backend = voice_cfg.get("backend", "auto")
+    if qwen_py.exists() and qwen_script.exists() and v_backend in ("auto", "qwen3-tts", "avocado_v2"):
+        cloned_dir = work / "cloned"
+        try:
+            print("[tanuki] Cloning locked Tanuki voice locally via Qwen3-TTS 0.6B...", flush=True)
+            cmd_q = [str(qwen_py), str(qwen_script), "--spec", str(spec_path), "--out-dir", str(cloned_dir)]
+            if voice_cfg.get("clone_ref_wav"):
+                cmd_q += ["--ref-wav", str(voice_cfg["clone_ref_wav"])]
+            if voice_cfg.get("clone_ref_text"):
+                cmd_q += ["--ref-text", str(voice_cfg["clone_ref_text"])]
+            subprocess.run(cmd_q, check=True)
+            mf = cloned_dir / "manifest.json"
+            if mf.exists():
+                for i, p_str in enumerate(json.loads(mf.read_text(encoding="utf-8"))):
+                    if p_str and Path(p_str).exists():
+                        cloned_map[i] = p_str
+            print(f"[tanuki] Cloned {len(cloned_map)}/{len(beats)} beats with locked Tanuki voice!", flush=True)
+        except Exception as e:
+            print(f"[tanuki] Qwen3-TTS clone failed ({e}) -> falling back to other TTS backends", flush=True)
+
     beat_data = []
     cur_t = 0.0
     voice_segments = []
@@ -630,8 +654,9 @@ def render_video(spec_path):
     for idx, b in enumerate(beats):
         wav_path = work / f"beat_{idx:02d}.wav"
         text = b.get("voice_ja", "").strip()
-        if text or b.get("audio_path"):
-            audio = synth_voice_wav(text, wav_path, voice_cfg, custom_audio=b.get("audio_path"))
+        custom_a = b.get("audio_path") or cloned_map.get(idx)
+        if text or custom_a:
+            audio = synth_voice_wav(text, wav_path, voice_cfg, custom_audio=custom_a)
             aud_dur = len(audio) / SR
         else:
             audio = np.zeros(0, dtype=np.float32)
@@ -970,8 +995,9 @@ def render_video(spec_path):
     # 5. Write compliant bilingual caption (no AD, no phone, no external URL!)
     cap_path = Path(f"{out_base}-caption.txt")
     cap_path.write_text(spec.get("caption", ""), encoding="utf-8")
-    used_locked = any(b.get("audio_path") for b in beats) or voice_cfg.get("backend") == "avocado_v2"
-    if not used_locked:
+    if cloned_map:
+        print(f"[tanuki] VOICE: Local Qwen3-TTS 0.6B clone from locked sample ({LOCKED_VOICE_ID})", flush=True)
+    elif not (any(b.get("audio_path") for b in beats) or voice_cfg.get("backend") == "avocado_v2"):
         print(f"[tanuki] NOTE: Local preview voice used. For final publish, render voice with LOCKED Voice ID {LOCKED_VOICE_ID} (speed {LOCKED_VOICE_SPEED}) and pass beat.audio_path!", flush=True)
     print(f"[tanuki] DONE: {out_mp4} ({total_sec:.1f}s, {out_mp4.stat().st_size // 1024} KB)")
     print(f"[tanuki] COVER: {out_base}-cover.jpg")

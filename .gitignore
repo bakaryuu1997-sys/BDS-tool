@@ -29,3 +29,8 @@ marketing/tiktok/kt-*.png
 
 # Log của Playwright MCP (console, ảnh chụp tạm)
 .playwright-mcp/
+
+# Môi trường Python clone giọng cục bộ (nặng ~3GB, không đưa lên GitHub)
+.venv-qwen-tts/
+marketing/tanuki/out/
+marketing/tanuki/demo-*/
