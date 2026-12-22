@@ -19184,7 +19184,7 @@ server.registerTool("tanuki_video_spec", {
   inputSchema: {
     property_id: external_exports.string().describe("UUID c\u1EE7a c\u0103n trong BDS Tools"),
     level: external_exports.enum(["1", "2", "3"]).optional().describe("1 = sprite t\u1EF1 \u0111\u1ED9ng, 2 = k\xE8m prompt clip AI (Kling/Runway/Veo), 3 = k\xE8m c\u1EA5u h\xECnh PNGTuber/Live2D"),
-    voice_backend: external_exports.enum(["auto", "edge-tts", "snapdoc", "sapi"]).optional().describe("M\u1EB7c \u0111\u1ECBnh auto (edge-tts ja-JP-KeitaNeural \u2192 fallback Windows Haruka)"),
+    voice_backend: external_exports.enum(["auto", "avocado_v2", "custom_audio", "voicevox", "edge-tts"]).optional().describe("Gi\u1ECDng \u0111\xE3 kho\xE1: avocado_v2:vd7409_ja_jp_80feffae (ja-JP, t\u1ED1c \u0111\u1ED9 112, nam thanh ni\xEAn tr\u1EBB vui v\u1EBB). D\xF9ng custom_audio/avocado_v2 cho b\u1EA3n \u0111\u0103ng th\u1EADt."),
     render: external_exports.boolean().optional().describe("true = l\u01B0u spec JSON v\xE0 ch\u1EA1y marketing/tanuki_video.py xu\u1EA5t MP4 ngay")
   },
   annotations: { readOnlyHint: false }
@@ -19214,7 +19214,15 @@ server.registerTool("tanuki_video_spec", {
     output_base: `marketing/tanuki/out/tanuki-${String(p.id).slice(0, 8)}`,
     brand_bible: "marketing/tanuki/brand-bible.json",
     music_db: -18.5,
-    voice: { backend: voice_backend, edge_tts_voice: "ja-JP-NanamiNeural", edge_tts_rate: "+14%", edge_tts_pitch: "+10Hz" },
+    voice: {
+      locked: true,
+      voice_id: "avocado_v2:vd7409_ja_jp_80feffae",
+      language: "ja-JP",
+      persona: "young cheerful clear male (no older/deeper voice)",
+      speed: 112,
+      backend: voice_backend,
+      verify_audio_before_publish: true
+    },
     property: {
       id: p.id,
       building_short: shortName,

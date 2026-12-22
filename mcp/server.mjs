@@ -948,7 +948,7 @@ server.registerTool("tanuki_video_spec", {
   inputSchema: {
     property_id: z.string().describe("UUID của căn trong BDS Tools"),
     level: z.enum(["1", "2", "3"]).optional().describe("1 = sprite tự động, 2 = kèm prompt clip AI (Kling/Runway/Veo), 3 = kèm cấu hình PNGTuber/Live2D"),
-    voice_backend: z.enum(["auto", "edge-tts", "snapdoc", "sapi"]).optional().describe("Mặc định auto (edge-tts ja-JP-KeitaNeural → fallback Windows Haruka)"),
+    voice_backend: z.enum(["auto", "avocado_v2", "custom_audio", "voicevox", "edge-tts"]).optional().describe("Giọng đã khoá: avocado_v2:vd7409_ja_jp_80feffae (ja-JP, tốc độ 112, nam thanh niên trẻ vui vẻ). Dùng custom_audio/avocado_v2 cho bản đăng thật."),
     render: z.boolean().optional().describe("true = lưu spec JSON và chạy marketing/tanuki_video.py xuất MP4 ngay"),
   },
   annotations: { readOnlyHint: false },
@@ -978,7 +978,15 @@ server.registerTool("tanuki_video_spec", {
     output_base: `marketing/tanuki/out/tanuki-${String(p.id).slice(0, 8)}`,
     brand_bible: "marketing/tanuki/brand-bible.json",
     music_db: -18.5,
-    voice: { backend: voice_backend, edge_tts_voice: "ja-JP-NanamiNeural", edge_tts_rate: "+14%", edge_tts_pitch: "+10Hz" },
+    voice: {
+      locked: true,
+      voice_id: "avocado_v2:vd7409_ja_jp_80feffae",
+      language: "ja-JP",
+      persona: "young cheerful clear male (no older/deeper voice)",
+      speed: 112,
+      backend: voice_backend,
+      verify_audio_before_publish: true,
+    },
     property: {
       id: p.id, building_short: shortName, station: st, walk_min: walk,
       layout: p.layout || "", size_m2: p.size_m2 || 0, built_year: p.built_year || "",

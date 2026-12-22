@@ -12,9 +12,11 @@
     "appearance_lock": [
       "Warm caramel-orange and cream fur with dark brown eye mask markings",
       "Expressive bright amber eyes and fluffy rounded ears",
-      "Tailored deep emerald-green suit jacket (#10463A)",
+      "Cute emerald-and-gold Japanese cottage-roof hat (おうち帽子) with glowing window worn between the ears",
+      "Tailored deep emerald-green suit jacket (#10463A) with a golden house lapel pin",
       "Crisp cream dress shirt (#F7F3EB) and muted antique-gold necktie (#AA8446)",
       "Glossy antique-gold house key accessory",
+      "3-state real lip-sync (closed / open / wide) + periodic blinking synced to speech audio",
       "Consistent polished modern Japanese semi-flat 3D commercial mascot illustration style",
       "NO text, NO watermarks, NO extra limbs, NO costume changes"
     ]
@@ -35,8 +37,8 @@
     "height": 1920,
     "aspect": "9:16",
     "fps": 30,
-    "duration_sec_target": [16, 22],
-    "photo_layout": "full_bleed_or_blurred_bg_rounded_card_NO_black_letterbox",
+    "duration_sec_target": [18, 28],
+    "photo_layout": "contain_full_room_with_blurred_bg_and_2x2_overview_grid",
     "safe_zone": {
       "top_px": 220,
       "bottom_px": 370,
@@ -51,17 +53,24 @@
     }
   },
   "voice": {
+    "LOCKED": true,
+    "voice_id": "avocado_v2:vd7409_ja_jp_80feffae",
     "language": "ja-JP",
-    "preferred_backends": ["edge-tts", "snapdoc", "sapi-haruka"],
-    "edge_tts_voice": "ja-JP-NanamiNeural",
-    "edge_tts_rate": "+14%",
-    "edge_tts_pitch": "+10Hz",
-    "presets": {
-      "nanami": { "edge_tts_voice": "ja-JP-NanamiNeural", "edge_tts_rate": "+14%", "edge_tts_pitch": "+10Hz", "desc": "Bright, cheerful, youthful energetic Japanese female host (default)" },
-      "keita": { "edge_tts_voice": "ja-JP-KeitaNeural", "edge_tts_rate": "+14%", "edge_tts_pitch": "+6Hz", "desc": "Friendly energetic male host" }
+    "persona": "Giọng nam thanh niên trẻ, vui vẻ, rõ ràng (TUYỆT ĐỐI KHÔNG dùng giọng nam già / trầm hơn)",
+    "speed": 112,
+    "rules": [
+      "Dùng cố định Voice ID avocado_v2:vd7409_ja_jp_80feffae (tốc độ 112) cho MỌI video Tanuki sau này — không được tự ý đổi.",
+      "Không dùng giọng nam già hoặc trầm hơn.",
+      "Trước khi đăng BẮT BUỘC kiểm tra file MP4 có tiếng thật (ffmpeg volumedetect, max_volume > -45 dB), tuyệt đối không đăng video câm."
+    ],
+    "preferred_backends": ["custom_audio_avocado_v2", "avocado_tts_api", "voicevox", "edge-tts-preview-only"],
+    "preview_fallback": {
+      "note": "Chỉ dùng nghe thử nội bộ trên máy khi chưa render file audio từ avocado_v2:vd7409_ja_jp_80feffae; trước khi đăng thật BẮT BUỘC thay bằng audio từ Voice ID đã khoá.",
+      "edge_tts_voice": "ja-JP-KeitaNeural",
+      "edge_tts_rate": "+12%",
+      "edge_tts_pitch": "+0Hz"
     },
-    "tone": "Bright, youthful, enthusiastic, trustworthy real-estate inspector mascot (やさしい日本語, short lively sentences with natural excitement).",
-    "music_db": -18,
+    "music_db": -18.5,
     "sfx": ["whoosh", "pop", "ding", "stamp", "oh"]
   },
   "structure_beats": [

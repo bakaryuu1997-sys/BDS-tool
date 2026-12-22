@@ -39,6 +39,11 @@ CLIPS_DIR = TANUKI_DIR / "clips"
 W, H, FPS = 1080, 1920, 30
 SR = 44100
 
+# LOCKED Tanuki Boss Japanese voice (Long 2026-12-22 — DO NOT CHANGE)
+LOCKED_VOICE_ID = "avocado_v2:vd7409_ja_jp_80feffae"
+LOCKED_VOICE_LANG = "ja-JP"
+LOCKED_VOICE_SPEED = 112  # young cheerful clear male; never deeper/older
+
 # Brand palette (kem · luc bao · vang)
 EMERALD = (16, 70, 58)
 EMERALD_DARK = (10, 46, 38)
@@ -167,15 +172,88 @@ async def _edge_tts_to_file(text, out_mp3, voice="ja-JP-KeitaNeural", rate="+12%
     await comm.save(str(out_mp3))
 
 
-def synth_voice_wav(text, out_wav, voice_cfg):
+def _voicevox_to_wav(text, out_wav, speaker=8, speed=1.10, host="http://127.0.0.1:50021"):
+    """Optional Level-Pro Japanese mascot voice via local VOICEVOX (speaker 8=春日部つむぎ, 3=ずんだもん, 2=四国めたん)."""
+    import urllib.parse, urllib.request
+    q_url = f"{host}/audio_query?text={urllib.parse.quote(text)}&speaker={int(speaker)}"
+    req = urllib.request.Request(q_url, method="POST")
+    with urllib.request.urlopen(req, timeout=4) as r:
+        q = json.loads(r.read().decode("utf-8"))
+    q["speedScale"] = float(speed)
+    q["intonationScale"] = 1.25
+    s_url = f"{host}/synthesis?speaker={int(speaker)}"
+    req2 = urllib.request.Request(s_url, data=json.dumps(q).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req2, timeout=15) as r2:
+        raw = r2.read()
+    tmp = Path(out_wav).with_suffix(".vv.wav")
+    tmp.write_bytes(raw)
+    subprocess.run(
+        ["ffmpeg", "-y", "-i", str(tmp), "-ar", str(SR), "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
+    )
+    tmp.unlink(missing_ok=True)
+
+
+def synth_voice_wav(text, out_wav, voice_cfg, custom_audio=None):
     out_wav = Path(out_wav)
-    tmp_mp3 = out_wav.with_suffix(".mp3")
+    # 0) Custom audio file per beat (CapCut / ElevenLabs / Fish / human recording -> auto lip-sync!)
+    if custom_audio:
+        src = Path(custom_audio) if Path(custom_audio).is_absolute() else ROOT / custom_audio
+        if src.exists():
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", str(src), "-ar", str(SR), "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
+            )
+            print(f"[tts] OK custom audio: {src.name}", flush=True)
+            return read_wav_f32(out_wav)
+
+    backend = voice_cfg.get("backend", "auto")
     ok = False
-    if text and voice_cfg.get("backend", "auto") in ("auto", "edge-tts"):
+
+    # 1) VOICEVOX local mascot voice (auto-used if running at 127.0.0.1:50021 or backend=='voicevox')
+    if text and backend in ("auto", "voicevox"):
+        try:
+            _voicevox_to_wav(
+                text, out_wav,
+                speaker=voice_cfg.get("voicevox_speaker", 8),
+                speed=voice_cfg.get("voicevox_speed", 1.10),
+                host=voice_cfg.get("voicevox_host", "http://127.0.0.1:50021"),
+            )
+            print(f"[tts] OK voicevox (speaker={voice_cfg.get('voicevox_speaker', 8)}): {text[:24]}", flush=True)
+            ok = True
+        except Exception:
+            if backend == "voicevox":
+                print("[tts] VOICEVOX not running at 127.0.0.1:50021 -> fallback edge-tts", flush=True)
+
+    # 2) OpenAI TTS-1-HD if OPENAI_API_KEY is set
+    if not ok and text and backend in ("auto", "openai") and os.environ.get("OPENAI_API_KEY"):
+        try:
+            import urllib.request
+            tmp_mp3 = out_wav.with_suffix(".oai.mp3")
+            body = json.dumps({"model": "tts-1-hd", "voice": voice_cfg.get("openai_voice", "nova"), "input": text}).encode("utf-8")
+            req = urllib.request.Request(
+                "https://api.openai.com/v1/audio/speech",
+                data=body,
+                headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}", "Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=20) as r:
+                tmp_mp3.write_bytes(r.read())
+            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_mp3), "-ar", str(SR), "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+            tmp_mp3.unlink(missing_ok=True)
+            print(f"[tts] OK openai tts-1-hd: {text[:24]}", flush=True)
+            ok = True
+        except Exception as e:
+            print(f"[tts] openai fallback ({e})", flush=True)
+
+    # 3) Microsoft Edge Neural TTS — ALWAYS default pitch="+0Hz" (zero robotic pitch warp!)
+    tmp_mp3 = out_wav.with_suffix(".mp3")
+    if not ok and text and backend in ("auto", "edge-tts", "voicevox"):
         try:
             v_name = voice_cfg.get("edge_tts_voice", "ja-JP-NanamiNeural")
-            v_rate = voice_cfg.get("edge_tts_rate", "+14%")
-            v_pitch = voice_cfg.get("edge_tts_pitch", "+10Hz")
+            v_rate = voice_cfg.get("edge_tts_rate", "+6%")
+            v_pitch = voice_cfg.get("edge_tts_pitch", "+0Hz")
             asyncio.run(_edge_tts_to_file(text, tmp_mp3, voice=v_name, rate=v_rate, pitch=v_pitch))
             if tmp_mp3.exists() and tmp_mp3.stat().st_size > 200:
                 subprocess.run(
@@ -509,6 +587,27 @@ def draw_stamp(canvas, text, subtext, cx, cy, progress):
     canvas.alpha_composite(rot, (int(cx - rw // 2), int(cy - rh // 2)))
 
 
+def verify_audio_non_silent(mp4_path):
+    """Mandatory pre-publish audio guard: confirms MP4 has a real non-silent audio track."""
+    import re
+    res = subprocess.run(
+        ["ffmpeg", "-i", str(mp4_path), "-af", "volumedetect", "-f", "null", "-"],
+        capture_output=True, text=True,
+    )
+    log = res.stderr or ""
+    has_audio = "Audio:" in log
+    m_max = re.search(r"max_volume:\s*([-\d.]+)\s*dB", log)
+    m_mean = re.search(r"mean_volume:\s*([-\d.]+)\s*dB", log)
+    max_db = float(m_max.group(1)) if m_max else -999.0
+    mean_db = float(m_mean.group(1)) if m_mean else -999.0
+    ok = has_audio and max_db > -45.0 and mean_db > -65.0
+    info = {"ok": ok, "has_audio": has_audio, "max_db": max_db, "mean_db": mean_db}
+    if not ok:
+        raise RuntimeError(f"AUDIO CHECK FAILED (video cam/khong co tieng!): {info}")
+    print(f"[audio-check] PASS: max={max_db:.1f} dB, mean={mean_db:.1f} dB ({mp4_path})", flush=True)
+    return info
+
+
 def render_video(spec_path):
     spec_path = Path(spec_path).resolve()
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
@@ -531,8 +630,8 @@ def render_video(spec_path):
     for idx, b in enumerate(beats):
         wav_path = work / f"beat_{idx:02d}.wav"
         text = b.get("voice_ja", "").strip()
-        if text:
-            audio = synth_voice_wav(text, wav_path, voice_cfg)
+        if text or b.get("audio_path"):
+            audio = synth_voice_wav(text, wav_path, voice_cfg, custom_audio=b.get("audio_path"))
             aud_dur = len(audio) / SR
         else:
             audio = np.zeros(0, dtype=np.float32)
@@ -605,7 +704,25 @@ def render_video(spec_path):
     cur_bg = None
     cur_card = None
 
-    # Load sprites lazily resized to 420px tall (~0.5 MB each!)
+    # Load animated real-estate Tanuki rig (closed / open / wide / blink) + optional Level 2 AI clips
+    rig_frames = {}
+    rig_files = {
+        "closed": SPRITES_DIR / "rig_closed.png",
+        "open": SPRITES_DIR / "rig_open.png",
+        "wide": SPRITES_DIR / "rig_wide.png",
+        "blink_closed": SPRITES_DIR / "rig_blink_closed.png",
+        "blink_open": SPRITES_DIR / "rig_blink_open.png",
+    }
+    for k, rp in rig_files.items():
+        if rp.exists():
+            im_r = Image.open(rp).convert("RGBA")
+            sc_r = 440 / im_r.height
+            rig_frames[k] = im_r.resize((max(1, int(im_r.width * sc_r)), 440), Image.Resampling.LANCZOS)
+            del im_r
+    has_rig = {"closed", "open", "wide"}.issubset(rig_frames.keys())
+    if has_rig:
+        print("[tanuki] Animated lip-sync + blink + house-hat rig ACTIVE", flush=True)
+
     sprites = {}
     clips = {}
     used_poses = set(b.get("pose", "happy") for b in beat_data)
@@ -614,7 +731,7 @@ def render_video(spec_path):
         if cf:
             clips[pose] = cf
             print(f"[tanuki] Level 2 AI clip loaded for pose '{pose}' ({len(cf)} frames)")
-        else:
+        elif not has_rig:
             sp_raw = load_sprite(pose)
             r = 420 / sp_raw.height
             sprites[pose] = sp_raw.resize((max(1, int(sp_raw.width * r)), 420), Image.Resampling.LANCZOS)
@@ -752,23 +869,42 @@ def render_video(spec_path):
             tw = draw.textlength(en_txt, font=f_en_sub)
             draw.text((sx + (sw - tw) // 2, sy + sh - 52), en_txt, font=f_en_sub, fill=GOLD_LIGHT)
 
-        # Animated Tanuki Boss Character (Level 2 clip OR Level 1 procedural sprite!)
+        # Animated Tanuki Boss Character (Level 2 clip OR Real lip-sync + blink + house-hat rig!)
         pose = bd.get("pose", "happy")
-        tanuki_cx, tanuki_base_y = 240, 1738
+        tanuki_cx, tanuki_base_y = 240, 1756
+        # Natural periodic eye blink (~every 3.2s for 110ms, avoid blink right on beat cut)
+        blink_cycle = t % 3.25
+        is_blink = (bt > 0.35) and (2.92 <= blink_cycle <= 3.04)
+        # Syllable-reactive 3-state mouth open/close synced to real audio RMS!
         if pose in clips:
             cf = clips[pose]
             sp = cf[fi % len(cf)]
+        elif has_rig:
+            if talk < 0.08:
+                m_state = "blink_closed" if (is_blink and "blink_closed" in rig_frames) else "closed"
+            elif talk < 0.45:
+                m_state = "blink_open" if (is_blink and "blink_open" in rig_frames) else "open"
+            else:
+                # Rapid natural syllable flutter between open & wide on loud syllables
+                m_state = "wide" if ((fi // 2) % 3 != 0) else "open"
+                if is_blink and "blink_open" in rig_frames:
+                    m_state = "blink_open"
+            sp = rig_frames[m_state]
+            if pose == "point":
+                sp = sp.transpose(Image.FLIP_LEFT_RIGHT)
         else:
             sp = sprites[pose]
-        # Procedural motion: breathing + talk bounce + entry pop + sway
+
+        # Expressive pose-aware procedural motion: breathing + head tilt + talk bounce + entry hop
         entry = min(1.0, bt / 0.22)
         pop_scale = 0.90 + 0.10 * math.sin(entry * math.pi * 0.65) / max(0.01, math.sin(math.pi * 0.65))
-        breath = 1.0 + 0.018 * math.sin(t * 2.0 * math.pi / 3.4)
-        talk_scale_y = 1.0 + 0.042 * talk
-        talk_bounce = int(-10 * talk - 10 * math.exp(-bt * 8.0))
-        sway_deg = 2.4 * math.sin(t * 1.9 + bd["idx"]) + (2.8 * talk * math.sin(t * 13.0))
+        breath = 1.0 + 0.016 * math.sin(t * 2.0 * math.pi / 3.4)
+        talk_scale_y = 1.0 + 0.028 * talk
+        talk_bounce = int(-11 * talk - (16 if pose == "shock" else 9) * math.exp(-bt * 8.0))
+        pose_tilt = {"hmm": 5.5, "point": -3.5, "wave": -4.0, "shock": 2.0}.get(pose, 0.0)
+        sway_deg = pose_tilt + 2.2 * math.sin(t * 2.1 + bd["idx"]) + (2.4 * talk * math.sin(t * 11.0))
 
-        target_h = 330
+        target_h = 376
         ratio = target_h / sp.height
         nw = max(1, int(sp.width * ratio * pop_scale))
         nh = max(1, int(target_h * pop_scale * breath * talk_scale_y))
@@ -782,7 +918,7 @@ def render_video(spec_path):
         draw = ImageDraw.Draw(frame, "RGBA")
 
         # Expressive reaction bubble
-        draw_bubble(draw, tanuki_cx + 136, tanuki_base_y - 266 + talk_bounce // 2, pose)
+        draw_bubble(draw, tanuki_cx + 136, tanuki_base_y - 296 + talk_bounce // 2, pose)
 
         # Clean Right-of-Tanuki CTA / Series card (clear of right-side TikTok icons!)
         rx, ry, rw, rh = 446, 1418, 490, 178
@@ -829,22 +965,29 @@ def render_video(spec_path):
     import shutil
     shutil.rmtree(work, ignore_errors=True)
 
-    # 4. Write compliant bilingual caption (no AD, no phone, no external URL!)
+    # 4. Mandatory non-silent audio verification (NEVER allow publishing a mute video!)
+    audio_info = verify_audio_non_silent(out_mp4)
+    # 5. Write compliant bilingual caption (no AD, no phone, no external URL!)
     cap_path = Path(f"{out_base}-caption.txt")
     cap_path.write_text(spec.get("caption", ""), encoding="utf-8")
+    used_locked = any(b.get("audio_path") for b in beats) or voice_cfg.get("backend") == "avocado_v2"
+    if not used_locked:
+        print(f"[tanuki] NOTE: Local preview voice used. For final publish, render voice with LOCKED Voice ID {LOCKED_VOICE_ID} (speed {LOCKED_VOICE_SPEED}) and pass beat.audio_path!", flush=True)
     print(f"[tanuki] DONE: {out_mp4} ({total_sec:.1f}s, {out_mp4.stat().st_size // 1024} KB)")
     print(f"[tanuki] COVER: {out_base}-cover.jpg")
     print(f"[tanuki] CAPTION: {cap_path}")
-    return {"mp4": str(out_mp4), "cover": f"{out_base}-cover.jpg", "caption": str(cap_path), "duration_sec": round(total_sec, 1)}
+    return {"mp4": str(out_mp4), "cover": f"{out_base}-cover.jpg", "caption": str(cap_path), "duration_sec": round(total_sec, 1), "audio": audio_info, "locked_voice_id": LOCKED_VOICE_ID, "locked_voice_speed": LOCKED_VOICE_SPEED}
 
 
 if __name__ == "__main__":
-    if len(sys.argv) >= 4 and sys.argv[1] == "--cutout":
+    if len(sys.argv) >= 3 and sys.argv[1] == "--check-audio":
+        verify_audio_non_silent(sys.argv[2])
+    elif len(sys.argv) >= 4 and sys.argv[1] == "--cutout":
         dst = SPRITES_DIR / f"{sys.argv[3]}.png"
         cutout_white(sys.argv[2], dst)
         print("Saved transparent sprite:", dst)
     elif len(sys.argv) >= 2:
         render_video(sys.argv[1])
     else:
-        print("Usage: python marketing/tanuki_video.py <spec.json>")
+        print("Usage: python marketing/tanuki_video.py <spec.json> | --check-audio <file.mp4> | --cutout <raw.jpg> <pose>")
         sys.exit(1)
