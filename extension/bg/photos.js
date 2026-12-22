@@ -1,0 +1,267 @@
+// Module Ảnh tạm 24h & Hàng việc AI -> tiện ích (tách từ background.js): fetchPhotosJob, purgeExpiredTempPhotos, runExtJobs.
+/* ─── 13. (1.9.12, 19/12) Hàng việc AI → tiện ích (bảng ext_jobs) ───
+   Khi AI tìm nhà (find_homes) thấy kho ít căn, AI xếp việc "leo-near" (lấy nhà Leo ◎/○ quanh điểm khách cần).
+   Tiện ích xem hàng việc mỗi 1 phút, làm bằng phiên trang Leo đang đăng nhập, ghi kết quả lại → AI tìm lại trong database. */
+const TMP_PHOTO_TTL_MS = 24 * 3600e3; // 24 giờ tự xoá vĩnh viễn ảnh tạm lấy cho khách
+
+async function trackTempPhotos(propId, paths) {
+  if (!paths?.length) return;
+  const { tmp24Photos = [] } = await chrome.storage.local.get("tmp24Photos");
+  const expiresAt = Date.now() + TMP_PHOTO_TTL_MS;
+  const existing = new Set(tmp24Photos.map((x) => `${x.propId}|${x.path}`));
+  for (const path of paths) {
+    if (!path || /^(https?:|data:)/.test(path)) continue;
+    const k = `${propId}|${path}`;
+    if (!existing.has(k)) { tmp24Photos.push({ propId, path, expiresAt }); existing.add(k); }
+  }
+  await chrome.storage.local.set({ tmp24Photos: tmp24Photos.slice(-500) });
+}
+
+async function purgeExpiredTempPhotos() {
+  try {
+    const { key, tmp24Photos = [] } = await chrome.storage.local.get(["key", "tmp24Photos"]);
+    if (!key) return { ok: true, purged: 0 };
+    const now = Date.now();
+    const expiredByProp = new Map();
+    const keptTrack = [];
+    for (const item of tmp24Photos) {
+      if (item.expiresAt <= now) {
+        if (!expiredByProp.has(item.propId)) expiredByProp.set(item.propId, new Set());
+        expiredByProp.get(item.propId).add(item.path);
+      } else {
+        keptTrack.push(item);
+      }
+    }
+    // Quét thêm ảnh có hậu tố -tmp24. đã quá 24h trong DB (phòng trường hợp đổi máy / xoá local storage)
+    const list = await existingProps().catch(() => []);
+    const cutoff = now - TMP_PHOTO_TTL_MS;
+    for (const p of list) {
+      if (p.web_published) continue;
+      for (const ph of (p.photos || [])) {
+        const m = String(ph).match(/\/(\d{13})-tmp24\.[a-z0-9]+$/i);
+        if (m && Number(m[1]) <= cutoff) {
+          if (!expiredByProp.has(p.id)) expiredByProp.set(p.id, new Set());
+          expiredByProp.get(p.id).add(ph);
+        }
+      }
+    }
+    if (!expiredByProp.size) return { ok: true, purged: 0 };
+
+    const ids = [...expiredByProp.keys()];
+    const curRows = (await aiCall({ op: "select", table: "properties", select: "id,photos,plan_photo,web_published", filters: [{ col: "id", op: "in", value: ids }], limit: ids.length }).catch(() => ({ rows: [] }))).rows || [];
+    const byId = new Map(curRows.map((p) => [p.id, p]));
+    const filesToDelete = [];
+
+    for (const [pid, pathSet] of expiredByProp) {
+      const p = byId.get(pid);
+      // Nếu căn đã được Long bật lên web baryuu.com → giữ ảnh, không xoá
+      if (p?.web_published) continue;
+      const toDrop = [...pathSet];
+      filesToDelete.push(...toDrop);
+      if (p) {
+        const nextPhotos = (p.photos || []).filter((x) => !pathSet.has(x));
+        const nextPlan = p.plan_photo && pathSet.has(p.plan_photo) ? null : p.plan_photo;
+        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: pid }], values: { photos: nextPhotos, ...(nextPlan === null && p.plan_photo ? { plan_photo: null } : {}) } }).catch(() => {});
+      }
+    }
+    const uniqFiles = [...new Set(filesToDelete)].filter((x) => !/^(https?:|data:)/.test(x));
+    for (let i = 0; i < uniqFiles.length; i += 100) {
+      await aiCall({ op: "remove_files", paths: uniqFiles.slice(i, i + 100) }).catch(() => {});
+    }
+    await chrome.storage.local.set({ tmp24Photos: keptTrack });
+    if (uniqFiles.length) propCacheAt = 0;
+    return { ok: true, purged: uniqFiles.length };
+  } catch (e) {
+    return { ok: false, error: e?.message || String(e) };
+  }
+}
+ensureAlarm("purge-tmp24-photos", { periodInMinutes: 60 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "purge-tmp24-photos") purgeExpiredTempPhotos(); });
+
+async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
+  const ids = (Array.isArray(args.property_ids) ? args.property_ids : [args.property_id]).filter(Boolean).slice(0, 10);
+  if (!ids.length) return { ok: true, updated: 0 };
+  const r = await aiCall({ op: "select", table: "properties", select: "id,source_url,title,photos,plan_photo,available", filters: [{ col: "id", op: "in", value: ids }], limit: 10 });
+  const rows = checkStatus ? (r.rows || []) : (r.rows || []).filter((p) => !(p.photos || []).length);
+  if (!rows.length) return { ok: true, updated: 0, note: "Các căn đã có ảnh" };
+
+  let updated = 0, hidden = 0, confirmed = 0, failed = 0;
+  const details = [];
+
+  // Helper chạy trong tab B2B để đọc trạng thái 募集中/申込 + lấy ảnh phòng
+  const grabRoomInPage = async (urlList, fetchMode, hdrsJson, wantStatus) => {
+    const out = {};
+    const collect = (obj, acc, base) => {
+      if (!obj) return;
+      if (typeof obj === "string") {
+        const s = obj.trim();
+        if (/\.(?:jpg|jpeg|png|webp)(?:\?|$)/i.test(s) && !/logo|icon|sprite|favicon|avatar|badge|1x1|blank/i.test(s)) {
+          try { acc.push(new URL(s, base).href); } catch {}
+        }
+        return;
+      }
+      if (Array.isArray(obj)) { for (const x of obj) { if (acc.length >= 24) break; collect(x, acc, base); } return; }
+      if (typeof obj === "object") { for (const k of Object.keys(obj)) { if (acc.length >= 24) break; collect(obj[k], acc, base); } }
+    };
+    const toB64 = async (url, init) => {
+      const res = await fetch(url, init);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      if (!blob.type.startsWith("image/") || blob.size < 1200 || blob.size > 7 * 1024 * 1024) return null;
+      return await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok({ content_type: blob.type, base64: String(fr.result).split(",")[1] }); fr.onerror = () => ok(null); fr.readAsDataURL(blob); });
+    };
+    const atbbHdr = hdrsJson ? window.__bdsAtbbHdr : null;
+    for (const item of urlList) {
+      try {
+        const res = await fetch(item.apiUrl, fetchMode === "atbb" ? { headers: atbbHdr || {} } : { credentials: "include", headers: { accept: "application/json" } });
+        if (res.status === 401 || res.status === 403) { out[item.id] = { login: true }; continue; }
+        if (res.status === 404) { out[item.id] = { gone: true, statusLabel: "gỡ tin (404)" }; continue; }
+        if (!res.ok) continue;
+        const j = await res.json();
+        let gone = false, statusLabel = "";
+        if (wantStatus) {
+          if (fetchMode === "itandi") {
+            const st = j.status_type || "";
+            if (st && st !== "available") { gone = true; statusLabel = st === "offered" ? "申込あり" : st === "stopped" ? "募集停止" : st; }
+            else if (st === "available") statusLabel = "募集中";
+          } else {
+            const st = +(j.BukkenStatusDiv ?? j.Heya?.BukkenStatus ?? 2) || (/募集中/.test(String(j.BukkenStatus || "")) ? 2 : /申込/.test(String(j.BukkenStatus || "")) ? 3 : 2);
+            const condTxt = JSON.stringify([j.SonotaNyukyoJoken, j.SonotaNyukyoJokenFree, j.KaiinMessage, j.Biko]);
+            const fgNg = /外国(?:籍|人)(?:の方)?\s*[:：は]?\s*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定)/.test(condTxt);
+            if (st !== 2) { gone = true; statusLabel = st === 3 ? "申込対応中" : "ngừng tuyển"; }
+            else if (fgNg) { gone = true; statusLabel = "外国籍 不可"; }
+            else statusLabel = "募集中";
+          }
+        }
+        if (gone || !item.needPhotos) {
+          out[item.id] = { gone, statusLabel, urls: [], blobs: [] };
+          continue;
+        }
+        const found = [];
+        collect(j, found, item.baseUrl);
+        const uniq = [...new Set(found)].slice(0, 8);
+        const urls = [], blobs = [];
+        for (const u of uniq) {
+          const isPlan = /madori|plan|間取/i.test(u);
+          const sameOriginPrivate = /atbb-r\.athome\.jp|api\.itandibb\.com|itandibb\.com\/api/i.test(u);
+          const b = await toB64(u, sameOriginPrivate
+            ? (fetchMode === "atbb" ? { headers: atbbHdr || {} } : { credentials: "include" })
+            : { credentials: "omit" }).catch(() => null);
+          if (b) blobs.push({ ...b, isPlan });
+          else if (!sameOriginPrivate) urls.push({ url: u, isPlan });
+        }
+        out[item.id] = { gone, statusLabel, urls, blobs };
+      } catch {}
+    }
+    return out;
+  };
+
+  const applyRoom = async (p, media, siteLabel) => {
+    if (!media || media.login) return false;
+    const nowIso = new Date().toISOString();
+    const patch = {};
+    if (checkStatus) {
+      patch.checked_at = nowIso;
+      if (media.gone) {
+        patch.available = false;
+        patch.web_published = false;
+        patch.check_note = `Tự đánh dấu ${ddmm()}: ${siteLabel} ${media.statusLabel} → đã ẩn`;
+      } else if (media.statusLabel) {
+        patch.confirmed_at = today();
+        patch.check_note = `${siteLabel} xác nhận ${media.statusLabel} ${ddmm()}`;
+      }
+    }
+    const uploadedPaths = [];
+    const savedPaths = [...(media.urls || []).map((x) => x.url)];
+    let plan = p.plan_photo || (media.urls || []).find((x) => x.isPlan)?.url || null;
+    if (!media.gone && !(p.photos || []).length) {
+      for (const b of (media.blobs || []).slice(0, 8)) {
+        try {
+          const up = await aiCall({ op: "upload", property_id: p.id, base64: b.base64, content_type: b.content_type, temp: true });
+          if (up.path) {
+            savedPaths.push(up.path);
+            uploadedPaths.push(up.path);
+            if (b.isPlan && !plan) plan = up.path;
+          }
+        } catch {}
+      }
+      const cleanPhotos = [...new Set(savedPaths)].slice(0, 8);
+      if (cleanPhotos.length) {
+        patch.photos = cleanPhotos;
+        if (plan) patch.plan_photo = plan;
+      }
+    }
+    if (!Object.keys(patch).length) return false;
+    await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: p.id }], values: patch });
+    if (uploadedPaths.length) await trackTempPhotos(p.id, uploadedPaths);
+    if (patch.available === false) hidden++;
+    else if (patch.confirmed_at) confirmed++;
+    if (patch.photos?.length) updated++;
+    details.push({ id: p.id, status: media.statusLabel || undefined, photos: patch.photos?.length ?? (p.photos || []).length });
+    return true;
+  };
+
+  const itandiList = rows.filter((p) => itandiIdOf(p.source_url));
+  const atbbList = rows.filter((p) => !itandiIdOf(p.source_url) && atbbIds(p.source_url).length === 2);
+
+  if (itandiList.length) {
+    try {
+      const tabId = await itandiTab();
+      try {
+        const reqs = itandiList.map((p) => ({ id: p.id, apiUrl: `https://api.itandibb.com/api/internal/v4/rent_rooms/${itandiIdOf(p.source_url)}`, baseUrl: "https://itandibb.com", needPhotos: !(p.photos || []).length }));
+        const [res] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", args: [reqs, "itandi", false, checkStatus], func: grabRoomInPage });
+        for (const p of itandiList) {
+          const ok = await applyRoom(p, res?.result?.[p.id], "ITANDI");
+          if (res?.result?.[p.id]?.login) sessionAlert("itandi");
+          if (!ok) failed++;
+        }
+      } finally { releaseItandiTab(); }
+    } catch { failed += itandiList.length; }
+  }
+
+  if (atbbList.length) {
+    try {
+      const tab = await atbbTab();
+      if (!tab) throw new Error("Chưa mở tab ATBB");
+      const reqs = atbbList.map((p) => ({ id: p.id, apiUrl: `https://api.atbb-r.athome.jp/api/bukken-readonly/${atbbIds(p.source_url)[1]}`, baseUrl: "https://atbb-r.athome.jp", needPhotos: !(p.photos || []).length }));
+      const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", args: [reqs, "atbb", true, checkStatus], func: grabRoomInPage });
+      for (const p of atbbList) {
+        const ok = await applyRoom(p, res?.result?.[p.id], "ATBB");
+        if (res?.result?.[p.id]?.login) sessionAlert("atbb");
+        if (!ok) failed++;
+      }
+    } catch { failed += atbbList.length; }
+  }
+
+  if (updated || hidden || confirmed) propCacheAt = 0;
+  return { ok: true, requested: rows.length, updated_photos: updated, confirmed, hidden, failed, auto_delete_hours: 24, details };
+}
+
+let jobBusy = false;
+async function runExtJobs() {
+  if (jobBusy) return; jobBusy = true;
+  try {
+    const { key } = await chrome.storage.local.get("key"); if (!key) return;
+    const since = new Date(Date.now() - 15 * 60e3).toISOString();
+    const hasAtbb = (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" })).length > 0;
+    const kinds = hasAtbb ? ["leo-near", "atbb-area", "fetch-photos", "refresh-shortlist"] : ["leo-near", "fetch-photos", "refresh-shortlist"];
+    const r = await aiCall({ op: "select", table: "ext_jobs", select: "id,kind,args", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: kinds }, { col: "created_at", op: "gte", value: since }], order: { col: "created_at", asc: true }, limit: 3 });
+    for (const j of r.rows || []) {
+      await aiCall({ op: "update", table: "ext_jobs", filters: [{ col: "id", op: "eq", value: j.id }], values: { status: "running" } });
+      let status = "done", result;
+      try {
+        if (j.kind === "refresh-shortlist" || j.args?.task === "refresh-shortlist") result = await fetchPhotosJob(j.args || {}, { checkStatus: true });
+        else if (j.kind === "fetch-photos" || j.args?.task === "fetch-photos") result = await fetchPhotosJob(j.args || {}, { checkStatus: false });
+        else if (j.kind === "leo-near") result = await leoNear(j.args || {});
+        else if (j.kind === "atbb-area") result = j.args?.lat ? await atbbNear(j.args) : await atbbRunBodies((j.args?.bodies || []).map((b) => (typeof b === "string" ? b : JSON.stringify(b))));
+        else throw new Error("Không biết việc " + j.kind);
+      }
+      catch (e) { status = "error"; result = { error: String(e.message || e) }; }
+      await aiCall({ op: "update", table: "ext_jobs", filters: [{ col: "id", op: "eq", value: j.id }], values: { status, result, done_at: new Date().toISOString() } }).catch(() => {});
+    }
+  } catch {} finally { jobBusy = false; }
+}
+ensureAlarm("ext-jobs", { periodInMinutes: 1 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "ext-jobs") runExtJobs(); });
+
+
