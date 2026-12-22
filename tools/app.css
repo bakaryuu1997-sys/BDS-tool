@@ -886,12 +886,14 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .ss-excl-item { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 8px; border: 1px dashed var(--c-line, #555); font-size: .84em; background: color-mix(in srgb, #e5484d 10%, transparent); }
 .near-item-wrap { position: relative; display: flex; align-items: stretch; gap: 4px; }
 .near-item-wrap > .near-item { flex: 1 1 auto; min-width: 0; }
-.near-item-wrap.is-sent > .near-item { opacity: .74; border-left: 3px solid #3b82f6; }
+.near-item-wrap.is-sent > .near-item { background: color-mix(in srgb, #6366f1 16%, transparent); border-left: 3px solid #6366f1; }
+.near-i-n.sent { background: #6366f1 !important; color: #fff !important; }
+.near-pin.is-sent-pin span { background: #5b5bd6 !important; color: #eef2ff !important; border: 2px solid #c7d2fe !important; box-shadow: 0 2px 6px rgba(91, 91, 214, .45) !important; }
 .near-row-acts { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
 .near-sent-btn, .near-excl-btn { background: transparent; border: 1px solid var(--c-line, #444); color: var(--c-muted, #aaa); border-radius: 8px; padding: 4px 7px; font-size: .76em; cursor: pointer; white-space: nowrap; }
-.near-sent-btn:hover { border-color: #3b82f6; color: #93c5fd; background: color-mix(in srgb, #3b82f6 14%, transparent); }
-.near-sent-btn.on, .btn.is-sent-on { border-color: #3b82f6; background: color-mix(in srgb, #3b82f6 24%, transparent); color: #93c5fd; font-weight: 600; }
-.near-sent-tag { display: inline-block; padding: 1px 5px; border-radius: 6px; background: color-mix(in srgb, #3b82f6 24%, transparent); color: #93c5fd; font-size: .78em; font-weight: 700; vertical-align: 1px; }
+.near-sent-btn:hover { border-color: #6366f1; color: #c7d2fe; background: color-mix(in srgb, #6366f1 18%, transparent); }
+.near-sent-btn.on, .btn.is-sent-on { border-color: #6366f1; background: color-mix(in srgb, #6366f1 28%, transparent); color: #c7d2fe; font-weight: 700; }
+.near-sent-tag { display: inline-block; padding: 1px 6px; border-radius: 6px; background: #5b5bd6; color: #fff; font-size: .76em; font-weight: 700; vertical-align: 1px; }
 .near-excl-btn:hover { border-color: #e5484d; color: #ff8a8e; background: color-mix(in srgb, #e5484d 14%, transparent); }
 .ss-sent-tabs { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .ss-sent-tabs .btn.is-on { border-color: #e8c37a; background: color-mix(in srgb, #e8c37a 22%, transparent); color: #f6dca0; font-weight: 700; }

@@ -203,7 +203,7 @@ function sideHtml(list) {
     const isSent = !!hooks.isSent?.(p.id);
     return `<div class="near-item-wrap${isNew ? " is-new" : ""}${isSent ? " is-sent" : ""}">
       <button type="button" class="near-item${p.id === selId ? " on" : ""}${isNew ? " is-new" : ""}${isSent ? " is-sent" : ""}" data-near-pick="${p.id}">
-        <span class="near-i-n${picked.has(p.id) ? " pk" : ""}${isNew ? " nw" : ""}">${picked.has(p.id) ? "✓" : i + 1}</span>
+        <span class="near-i-n${picked.has(p.id) ? " pk" : ""}${isSent ? " sent" : isNew ? " nw" : ""}">${picked.has(p.id) ? "✓" : isSent ? "✓" : i + 1}</span>
         <span class="near-i-b"><b>${isNew ? `<span class="near-fresh-pill">🆕 MỚI</span> ` : ""}${isSent ? `<span class="near-sent-tag">✓ Đã gửi</span> ` : ""}${esc(p.title || "")}</b>
         <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}</span>
         ${ageHtml(p)}
@@ -304,7 +304,9 @@ export async function drawMap(list, onOpen, outerList = []) {
   }
   for (const p of list.filter(hasGeo).slice(0, 1500)) {
     const isFreshPin = newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
-    const m = L.marker([+p.lat, +p.lon], { zIndexOffset: isFreshPin ? 400 : 0, icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${isFreshPin ? " is-fresh-ss" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${isFreshPin ? "🆕 " : ""}${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }), mo: monthly(p) })
+    const isSentPin = !!hooks.isSent?.(p.id);
+    const pinPrefix = isSentPin ? "✓ " : isFreshPin ? "🆕 " : "";
+    const m = L.marker([+p.lat, +p.lon], { zIndexOffset: isFreshPin ? 400 : (isSentPin ? -50 : 0), icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${isSentPin ? " is-sent-pin" : ""}${isFreshPin ? " is-fresh-ss" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${pinPrefix}${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }), mo: monthly(p) })
       .on("click", () => pick(p.id, false)).addTo(group);
     pins.set(p.id, m);
   }

@@ -362,16 +362,27 @@ async function refreshShortlistNow(ids) {
 }
 let exclOpen = false;
 let sentFilter = "all"; // "all" | "unsent" | "sent"
+const LS_MANUAL_SENT = "bds-map-sent-v1";
+const LS_MANUAL_EXCL = "bds-map-excl-v1";
+const loadLsSet = (k) => { try { return new Set(JSON.parse(localStorage.getItem(k) || "[]")); } catch { return new Set(); } };
+const saveLsSet = (k, s) => { try { localStorage.setItem(k, JSON.stringify([...s].slice(-400))); } catch {} };
+let manualSentSet = loadLsSet(LS_MANUAL_SENT);
+let manualExclSet = loadLsSet(LS_MANUAL_EXCL);
 const activeSaved = () => (activeSavedSearchId ? savedSearches.find((x) => x.id === activeSavedSearchId) : null);
 const activeSentSet = () => {
   const s = activeSaved();
+  if (!s) return new Set(manualSentSet);
   const out = new Set(Array.isArray(s?.crit?.sent_ids) ? s.crit.sent_ids : []);
   if (s?.client_id && proposalSentByClient.has(s.client_id)) {
     for (const pid of proposalSentByClient.get(s.client_id)) out.add(pid);
   }
   return out;
 };
-const activeExclSet = () => new Set(Array.isArray(activeSaved()?.crit?.excluded_ids) ? activeSaved().crit.excluded_ids : []);
+const activeExclSet = () => {
+  const s = activeSaved();
+  if (!s) return new Set(manualExclSet);
+  return new Set(Array.isArray(s?.crit?.excluded_ids) ? s.crit.excluded_ids : []);
+};
 function renderSavedSearches() {
   let box = $("#saved-search-box");
   const host = $("#near-box"); if (!host) return;
@@ -396,13 +407,13 @@ function renderSavedSearches() {
     return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${totalN} căn hợp toàn kho${freshN ? ` · +${freshN} căn mới` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""}${warnTip} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${esc(s.name)} <span class="muted">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${warnHtml}</button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button></span>`;
   }).join(" ");
   const active = activeSaved();
-  const exclIds = Array.isArray(active?.crit?.excluded_ids) ? active.crit.excluded_ids : [];
+  const exclIds = active ? (Array.isArray(active?.crit?.excluded_ids) ? active.crit.excluded_ids : []) : [...manualExclSet];
   const mergedSent = activeSentSet();
   let toolsHtml = "";
-  if (active) {
-    const allMatched = state.properties.filter((p) => matchCrit(p, active.crit));
+  if (active || mergedSent.size || exclIds.length) {
+    const allMatched = active ? state.properties.filter((p) => matchCrit(p, active.crit)) : state.properties.filter((p) => p.available && nearOk(p));
     const sentInMatched = allMatched.filter((p) => mergedSent.has(p.id)).length;
-    const unsentInMatched = allMatched.length - sentInMatched;
+    const unsentInMatched = Math.max(0, allMatched.length - sentInMatched);
     const byId = exclIds.length ? new Map(state.properties.map((p) => [p.id, p])) : null;
     toolsHtml = `<div class="ss-excl-bar">
       <span class="ss-sent-tabs" role="group" aria-label="Lọc trạng thái gửi khách">
@@ -410,7 +421,7 @@ function renderSavedSearches() {
         <button type="button" class="btn btn-ghost sm${sentFilter === "unsent" ? " is-on" : ""}" data-ss-sent-f="unsent">Chưa gửi (${unsentInMatched})</button>
         <button type="button" class="btn btn-ghost sm${sentFilter === "sent" ? " is-on" : ""}" data-ss-sent-f="sent">✓ Đã gửi (${sentInMatched})</button>
       </span>
-      ${unsentInMatched > 0 ? `<button type="button" class="btn btn-ghost sm" data-ss-enrich title="Đẩy top 5 căn chưa gửi thiếu ảnh/cũ của khách này sang Tiện ích Cốc Cốc để lấy ảnh tạm 24h & kiểm tra 募集中/申込">⚡ Lấy ảnh top 5 chưa gửi</button>` : ""}
+      ${active && unsentInMatched > 0 ? `<button type="button" class="btn btn-ghost sm" data-ss-enrich title="Đẩy top 5 căn chưa gửi thiếu ảnh/cũ của khách này sang Tiện ích Cốc Cốc để lấy ảnh tạm 24h & kiểm tra 募集中/申込">⚡ Lấy ảnh top 5 chưa gửi</button>` : ""}
       ${exclIds.length ? `<button type="button" class="btn btn-ghost sm" data-ss-excl-toggle>${exclOpen ? "▾" : "▸"} 🚫 Đã loại ${exclIds.length} căn · Xem / Hoàn tác</button><button type="button" class="btn btn-ghost sm" data-ss-undo-all>↩ Hoàn tác tất cả</button>` : ""}
       ${exclOpen && exclIds.length ? `<div class="ss-excl-list">${exclIds.map((pid) => {
         const p = byId.get(pid);
@@ -423,15 +434,22 @@ function renderSavedSearches() {
 }
 async function toggleSentInActiveSearch(pid) {
   const s = activeSaved();
-  if (!s) { toast("Hãy bấm chọn 1 chip khách trong Tìm kiếm đã lưu trước để đánh dấu đã gửi."); return; }
+  const p = state.properties.find((x) => x.id === pid);
+  const name = p ? (p.title || "căn này") : "căn này";
+  if (!s) {
+    const has = manualSentSet.has(pid);
+    if (has) manualSentSet.delete(pid); else manualSentSet.add(pid);
+    saveLsSet(LS_MANUAL_SENT, manualSentSet);
+    renderProps();
+    toast(has ? `Đã bỏ dấu đã gửi cho “${name}”.` : `Đã đánh dấu ✓ Đã gửi “${name}” (đổi màu tím trên bản đồ).`);
+    return;
+  }
   s.crit = s.crit || {};
   const list = Array.isArray(s.crit.sent_ids) ? [...s.crit.sent_ids] : [];
   const has = list.includes(pid);
   s.crit.sent_ids = has ? list.filter((x) => x !== pid) : [...list, pid];
   renderProps();
   await persistSavedCrit(s);
-  const p = state.properties.find((x) => x.id === pid);
-  const name = p ? (p.title || "căn này") : "căn này";
   toast(has ? `Đã bỏ dấu đã gửi cho “${name}”.` : `Đã đánh dấu ✓ Đã gửi “${name}” cho ${s.name}.`);
 }
 async function persistSavedCrit(s) {
@@ -439,8 +457,16 @@ async function persistSavedCrit(s) {
   if (error) toast("Không lưu được thay đổi: " + error.message);
 }
 async function excludeFromActiveSearch(pid) {
-  const s = activeSavedSearchId ? savedSearches.find((x) => x.id === activeSavedSearchId) : null;
-  if (!s) { toast("Hãy bấm chọn 1 chip khách trong Tìm kiếm đã lưu trước để loại căn cho khách đó."); return; }
+  const s = activeSaved();
+  const p = state.properties.find((x) => x.id === pid);
+  const name = p ? (p.title || "căn này") : "căn này";
+  if (!s) {
+    manualExclSet.add(pid);
+    saveLsSet(LS_MANUAL_EXCL, manualExclSet);
+    renderProps();
+    toast(`Đã loại “${name}” khỏi bản đồ. Bấm “Xem / Hoàn tác” phía trên để khôi phục.`);
+    return;
+  }
   s.crit = s.crit || {};
   const list = Array.isArray(s.crit.excluded_ids) ? [...s.crit.excluded_ids] : [];
   if (list.includes(pid)) return;
@@ -448,13 +474,19 @@ async function excludeFromActiveSearch(pid) {
   s.crit.excluded_ids = list;
   renderProps();
   await persistSavedCrit(s);
-  const p = state.properties.find((x) => x.id === pid);
-  const name = p ? (p.title || "căn này") : "căn này";
   toast(`Đã loại “${name}” khỏi “${s.name}”. Bấm “Xem / Hoàn tác” dưới chip để khôi phục.`);
 }
 async function undoExcludeFromActiveSearch(pid) {
-  const s = activeSavedSearchId ? savedSearches.find((x) => x.id === activeSavedSearchId) : null;
-  if (!s || !Array.isArray(s.crit?.excluded_ids)) return;
+  const s = activeSaved();
+  if (!s) {
+    if (pid === "__all__") manualExclSet.clear(); else manualExclSet.delete(pid);
+    saveLsSet(LS_MANUAL_EXCL, manualExclSet);
+    if (!manualExclSet.size) exclOpen = false;
+    renderProps();
+    toast(pid === "__all__" ? "Đã hoàn tác tất cả căn đã loại." : "Đã khôi phục căn lại lên bản đồ.");
+    return;
+  }
+  if (!Array.isArray(s.crit?.excluded_ids)) return;
   s.crit.excluded_ids = pid === "__all__" ? [] : s.crit.excluded_ids.filter((x) => x !== pid);
   if (!s.crit.excluded_ids.length) exclOpen = false;
   renderProps();
@@ -1845,7 +1877,7 @@ export function initProps() {
   setTimeout(loadSavedSearches, 1500);
   setTimeout(renderExtHealth, 2500); setInterval(renderExtHealth, 5 * 60e3);
   $("#near-box")?.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-nq]"); if (b) { if (activeSavedSearchId) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); } nearQuick(b.dataset.nq, b.dataset.v); }
+    const b = e.target.closest("[data-nq]"); if (b) { if (b.dataset.nq === "reset" && activeSavedSearchId) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); } nearQuick(b.dataset.nq, b.dataset.v); }
     if (e.target.closest("#near-clear")) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); }
     const lb = e.target.closest("[data-near-leo]"); if (lb) leoNearNow(lb);
     if (e.target.closest("[data-near-itandi]")) { const sp = searchPoint(); if (sp) liveSearchAt(sp); }
@@ -1879,7 +1911,7 @@ export function initProps() {
     onNewClient: (name, origin) => quickClient(name, origin),
     onCompare: (ids) => openCompare(ids),
     onExclude: (pid) => excludeFromActiveSearch(pid),
-    canExclude: () => !!activeSavedSearchId,
+    canExclude: () => true,
     onToggleSent: (pid) => toggleSentInActiveSearch(pid),
     isSent: (pid) => activeSentSet().has(pid),
     onRefreshShortlist: (ids) => refreshShortlistNow(ids),
