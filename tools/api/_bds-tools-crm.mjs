@@ -1,7 +1,7 @@
 // CRM clients, proposals, saved searches, messaging & FB leads tools (split from _bds.mjs).
 import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, WEB, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
-  DAILY_GROUP_LIMIT, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
+  DAILY_GROUP_LIMIT, getDailyGroupLimit, moveInDeadlineWarnings, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
@@ -20,6 +20,91 @@ import {
   savedSearchWarnings, buildSavedSearchCrit, matchPropWithSavedCrit,
   asBool, addDaysStr, FAIL_LABEL, propSummary,
 } from "./_bds-meta.mjs";
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function normalizeMoveInFields(fields = {}) {
+  const out = {};
+  const hasAny = ["move_in", "move_in_from", "move_in_to", "move_in_text", "move_in_flexible", "move_in_status"].some((k) => k in fields);
+  if (!hasAny) return { hasAny: false, patch: out };
+  const cleanDate = (v) => (v === null || v === "" ? null : (DATE_RE.test(String(v).trim()) ? String(v).trim() : undefined));
+  if ("move_in" in fields) {
+    const d = cleanDate(fields.move_in);
+    if (d === undefined) throw Object.assign(new Error(`Ngày move_in không hợp lệ ("${fields.move_in}"). Dùng YYYY-MM-DD hoặc "" để xoá.`), { status: 400 });
+    out.move_in = d;
+    if (d === null && !fields.move_in_status && !fields.move_in_text && !fields.move_in_from && !fields.move_in_to) {
+      out.move_in_status = "unknown";
+      out.move_in_from = null;
+      out.move_in_to = null;
+      out.move_in_text = null;
+    } else if (d && !fields.move_in_status) {
+      out.move_in_status = "exact";
+    }
+  }
+  if ("move_in_from" in fields) {
+    const d = cleanDate(fields.move_in_from);
+    if (d === undefined) throw Object.assign(new Error(`move_in_from không hợp lệ ("${fields.move_in_from}").`), { status: 400 });
+    out.move_in_from = d;
+  }
+  if ("move_in_to" in fields) {
+    const d = cleanDate(fields.move_in_to);
+    if (d === undefined) throw Object.assign(new Error(`move_in_to không hợp lệ ("${fields.move_in_to}").`), { status: 400 });
+    out.move_in_to = d;
+  }
+  if ("move_in_text" in fields) {
+    const t = fields.move_in_text == null ? null : String(fields.move_in_text).trim();
+    out.move_in_text = t || null;
+  }
+  if ("move_in_flexible" in fields) out.move_in_flexible = asBool(fields.move_in_flexible);
+  if ("move_in_status" in fields && fields.move_in_status) {
+    const st = String(fields.move_in_status).trim();
+    if (!["exact", "range", "unknown", "waiting_visa"].includes(st)) throw Object.assign(new Error(`move_in_status không hợp lệ: ${st}`), { status: 400 });
+    out.move_in_status = st;
+    if (st === "unknown" || st === "waiting_visa") {
+      if (!("move_in" in out)) out.move_in = null;
+    }
+  } else if ((out.move_in_from || out.move_in_to || out.move_in_text) && !out.move_in && !out.move_in_status) {
+    out.move_in_status = "range";
+    out.move_in_flexible = true;
+  }
+  return { hasAny: true, patch: out };
+}
+function formatMoveInDisplay(obj = {}) {
+  const st = obj.move_in_status || (obj.move_in ? "exact" : (obj.move_in_from || obj.move_in_to || obj.move_in_text ? "range" : "unknown"));
+  if (st === "exact" && obj.move_in) {
+    const diff = daysUntil(obj.move_in);
+    const dm = String(obj.move_in).slice(5).split("-").reverse().join("/");
+    return `${dm}${diff >= 0 && diff <= 90 ? ` (${diff}n)` : ""}`;
+  }
+  if (st === "waiting_visa") return obj.move_in_text || "Chờ visa";
+  if (st === "range") {
+    if (obj.move_in_text) return obj.move_in_text;
+    if (obj.move_in_from && obj.move_in_to) return `${obj.move_in_from} ~ ${obj.move_in_to}`;
+    return obj.move_in_from || obj.move_in_to || "Linh hoạt";
+  }
+  return "Chưa hỏi";
+}
+function applyMoveInToCritMcp(mcp = {}, movePatch = {}) {
+  const next = { ...mcp };
+  for (const k of ["move_in", "move_in_from", "move_in_to", "move_in_text", "move_in_status", "move_in_flexible"]) {
+    if (!(k in movePatch)) continue;
+    if (movePatch[k] === null || movePatch[k] === "") delete next[k];
+    else next[k] = movePatch[k];
+  }
+  next.move_in_updated_at = new Date().toISOString();
+  return next;
+}
+async function syncClientMoveInToSearches(key, clientId, movePatch) {
+  if (!clientId || !Object.keys(movePatch).length) return 0;
+  const rows = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], limit: 20 }).catch(() => []);
+  let synced = 0;
+  for (const s of rows) {
+    const crit = JSON.parse(JSON.stringify(s.crit || {}));
+    crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, movePatch);
+    await upd(key, "saved_searches", s.id, { crit }).catch(() => {});
+    synced++;
+  }
+  return synced;
+}
 
 export const CRM_TOOLS = [
   {
@@ -48,7 +133,9 @@ export const CRM_TOOLS = [
         count: rows.length,
         rows: rows.slice(0, lim).map((c) => ({
           id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget,
-          move_in: c.move_in, people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang,
+          move_in: c.move_in, move_in_from: c.move_in_from, move_in_to: c.move_in_to, move_in_text: c.move_in_text,
+          move_in_status: c.move_in_status, move_in_display: formatMoveInDisplay(c),
+          people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang,
         })),
       });
     },
@@ -87,7 +174,12 @@ export const CRM_TOOLS = [
         stage: { type: "string", enum: Object.keys(STAGES) },
         area: { type: "string" },
         budget: { type: "string" },
-        move_in: { type: "string", description: "YYYY-MM-DD" },
+        move_in: { type: "string", description: "Ngày vào chính xác YYYY-MM-DD (truyền \"\" để xoá ngày cũ)" },
+        move_in_from: { type: "string", description: "Bắt đầu khoảng ngày vào YYYY-MM-DD (truyền \"\" để xoá)" },
+        move_in_to: { type: "string", description: "Kết thúc khoảng ngày vào YYYY-MM-DD (truyền \"\" để xoá)" },
+        move_in_text: { type: "string", description: "Mô tả khoảng linh hoạt (VD: 'T2–T3/2027', 'Cuối 12/2026', 'Sau Tết', 'Chờ visa')" },
+        move_in_flexible: { type: "boolean" },
+        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] },
         people: { type: "integer" },
         visa: { type: "string" },
         visa_expiry: { type: "string" },
@@ -98,18 +190,35 @@ export const CRM_TOOLS = [
         allow_duplicate: { type: "boolean", description: "Mặc định false (tự phát hiện khách trùng tên/contact và cập nhật thay vì tạo bản sao)" },
       },
     },
-    handler: async (key, { id, allow_duplicate = false, ...fields }) => {
-      const v = clean(fields);
+    handler: async (key, { id, allow_duplicate = false, dry_run = false, idempotency_key, ...fields }) => {
+      const mi = normalizeMoveInFields(fields);
+      const { move_in, move_in_from, move_in_to, move_in_text, move_in_flexible, move_in_status, ...restFields } = fields;
+      const v = { ...clean(restFields), ...(mi.hasAny ? mi.patch : {}) };
+      for (const dk of ["visa_expiry", "next_action_at"]) {
+        if (v[dk] === "") v[dk] = null;
+      }
       if (v.channel) {
         const ch = String(v.channel).toLowerCase().trim();
         v.channel = ch === "fb" ? "facebook" : (["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other");
       }
       const brief = (c, extra = {}) => ({
         id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget,
-        move_in: c.move_in, people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at,
+        move_in: c.move_in, move_in_from: c.move_in_from, move_in_to: c.move_in_to, move_in_text: c.move_in_text,
+        move_in_status: c.move_in_status, move_in_display: formatMoveInDisplay(c),
+        deadline_warnings: moveInDeadlineWarnings(c.move_in || c.move_in_from, c.move_in_status),
+        people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at,
         ...extra,
       });
-      if (id) return slim(brief(await upd(key, "clients", id, v)));
+      if (id) {
+        const before = await one(key, "clients", id);
+        if (dry_run) return slim({ dry_run: true, action: "update", target_table: "clients", diff: { before: brief(before), after: brief({ ...before, ...v }) } });
+        const updated = await upd(key, "clients", id, v);
+        const synced = mi.hasAny ? await syncClientMoveInToSearches(key, id, mi.patch) : 0;
+        return {
+          ...slim(brief(updated, synced ? { synced_saved_searches: synced } : {})),
+          _audit: { table: "clients", id, before, after: updated },
+        };
+      }
       if (!v.name) throw Object.assign(new Error("Cần name khi thêm khách mới."), { status: 400 });
       if (!allow_duplicate) {
         const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -118,12 +227,22 @@ export const CRM_TOOLS = [
         const existingList = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 200 }).catch(() => []);
         const dup = existingList.find((c) => (wantName && normKey(c.name) === wantName) || (wantContact && wantContact.length >= 5 && normKey(c.contact) === wantContact));
         if (dup) {
+          if (dry_run) return slim({ dry_run: true, action: "dedup_update", target_table: "clients", diff: { before: brief(dup), after: brief({ ...dup, ...v }) } });
           const updated = await upd(key, "clients", dup.id, v);
-          return slim(brief(updated || dup, { deduped: true, note: "Đã phát hiện khách trùng tên/liên hệ → tự cập nhật hồ sơ có sẵn thay vì tạo bản sao." }));
+          const synced = mi.hasAny ? await syncClientMoveInToSearches(key, dup.id, mi.patch) : 0;
+          return {
+            ...slim(brief(updated || dup, { deduped: true, ...(synced ? { synced_saved_searches: synced } : {}), note: "Đã phát hiện khách trùng tên/liên hệ → tự cập nhật hồ sơ có sẵn thay vì tạo bản sao." })),
+            _audit: { table: "clients", id: dup.id, before: dup, after: updated || dup },
+          };
         }
       }
-      const [created] = await ins(key, "clients", { need: "rent", stage: "new", next_action_at: today(), ...v });
-      return slim(brief(created));
+      const insertRow = { need: "rent", stage: "new", next_action_at: today(), ...v };
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "clients", diff: { before: null, after: insertRow } });
+      const [created] = await ins(key, "clients", insertRow);
+      return {
+        ...slim(brief(created)),
+        _audit: { table: "clients", id: created.id, before: { id: created.id, __created_only: true }, after: created },
+      };
     },
   },
   {
@@ -317,30 +436,46 @@ export const CRM_TOOLS = [
         built_year_min: { type: "integer" },
         floor_min: { type: "integer" },
         max_initial_man: { type: "number", description: "Trần tổng đầu vào (man)" },
-        move_in: { type: "string", description: "Ngày vào ở YYYY-MM-DD" },
+        move_in: { type: "string", description: "Ngày vào ở YYYY-MM-DD (truyền \"\" để xoá)" },
+        move_in_from: { type: "string", description: "Bắt đầu khoảng ngày vào YYYY-MM-DD" },
+        move_in_to: { type: "string", description: "Kết thúc khoảng ngày vào YYYY-MM-DD" },
+        move_in_text: { type: "string", description: "Khoảng thời gian tự do (VD: 'T2–T3/2027', 'Cuối 12/2026', 'Chờ visa')" },
+        move_in_flexible: { type: "boolean" },
+        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] },
       },
     },
     handler: async (key, args = {}) => {
-      const { id, name, client_id, ...cond } = args;
+      const { id, name, client_id, dry_run = false, idempotency_key, ...cond } = args;
+      const mi = normalizeMoveInFields(cond);
       const hasCond = Object.values(cond).some((v) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length));
       if (!id && !name) throw Object.assign(new Error("Cần name khi tạo Tìm kiếm đã lưu mới."), { status: 400 });
       const crit = hasCond ? await buildSavedSearchCrit(cond) : undefined;
+      if (crit && mi.hasAny) crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, mi.patch);
       if (id) {
+        const before = await one(key, "saved_searches", id);
         const patch = clean({
           name: name ? String(name).trim() : undefined,
           client_id: client_id !== undefined ? (client_id || null) : undefined,
           crit,
         });
+        if (dry_run) return slim({ dry_run: true, action: "update", target_table: "saved_searches", diff: { before, after: { ...before, ...patch } } });
         const updated = await upd(key, "saved_searches", id, patch);
-        return slim({
-          saved: true,
-          action: "updated",
-          id: updated?.id || id,
-          name: updated?.name || name,
-          client_id: updated?.client_id || null,
-          crit: updated?.crit || crit,
-          note: "Đã cập nhật chip 💾 Tìm kiếm đã lưu — bấm F5 trên app.baryuu.com sẽ hiện ngay.",
-        });
+        const cid = updated?.client_id || before.client_id;
+        if (cid && mi.hasAny) await upd(key, "clients", cid, mi.patch).catch(() => {});
+        const warnings = savedSearchWarnings(updated?.crit || crit, updated?.name || name);
+        return {
+          ...slim({
+            saved: true,
+            action: "updated",
+            id: updated?.id || id,
+            name: updated?.name || name,
+            client_id: updated?.client_id || null,
+            crit: updated?.crit || crit,
+            warnings: warnings.length ? warnings : undefined,
+            note: "Đã cập nhật chip 💾 Tìm kiếm đã lưu — bấm F5 trên app.baryuu.com sẽ hiện ngay.",
+          }),
+          _audit: { table: "saved_searches", id, before, after: updated },
+        };
       }
       const row = {
         name: String(name).trim(),
@@ -348,22 +483,29 @@ export const CRM_TOOLS = [
         crit: crit || { near: null, b: null, poly: null, f: { price: "", lay: "", size: "", walk: "", src: "", kind: "", feats: [] }, mcp: {} },
         last_seen_at: new Date().toISOString(),
       };
+      const warnings = savedSearchWarnings(row.crit, row.name);
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "saved_searches", warnings: warnings.length ? warnings : undefined, diff: { before: null, after: row } });
       const [created] = await ins(key, "saved_searches", row);
-      return slim({
-        saved: true,
-        action: "created",
-        id: created.id,
-        name: created.name,
-        client_id: created.client_id || null,
-        crit: created.crit,
-        note: "Đã tạo chip 💾 Tìm kiếm đã lưu dùng chung với giao diện app.baryuu.com.",
-      });
+      if (created.client_id && mi.hasAny) await upd(key, "clients", created.client_id, mi.patch).catch(() => {});
+      return {
+        ...slim({
+          saved: true,
+          action: "created",
+          id: created.id,
+          name: created.name,
+          client_id: created.client_id || null,
+          crit: created.crit,
+          warnings: warnings.length ? warnings : undefined,
+          note: "Đã tạo chip 💾 Tìm kiếm đã lưu dùng chung với giao diện app.baryuu.com.",
+        }),
+        _audit: { table: "saved_searches", id: created.id, before: { id: created.id, __created_only: true }, after: created },
+      };
     },
   },
   {
     name: "list_saved_searches",
     title: "Danh sách Tìm kiếm đã lưu (chip 💾 trên app.baryuu.com)",
-    description: "Xem toàn bộ Tìm kiếm đã lưu trong bảng saved_searches (có thể lọc theo client_id), gồm điều kiện có cấu trúc (ga, ngân sách, layout, diện tích, thú cưng, AD...).",
+    description: "Xem toàn bộ Tìm kiếm đã lưu trong bảng saved_searches (có thể lọc theo client_id), gồm điều kiện có cấu trúc, trạng thái ngày vào ở (exact/range/waiting_visa/unknown) và cảnh báo vùng phủ.",
     readOnly: true,
     parameters: {
       type: "object",
@@ -383,13 +525,20 @@ export const CRM_TOOLS = [
         count: rows.length,
         saved_searches: rows.map((s) => {
           const warnings = savedSearchWarnings(s.crit, s.name);
+          const mcp = s.crit?.mcp || {};
+          const miStatus = mcp.move_in_status || (mcp.move_in ? "exact" : (mcp.move_in_from || mcp.move_in_to || mcp.move_in_text ? "range" : "unknown"));
+          const dlWarns = moveInDeadlineWarnings(mcp.move_in || mcp.move_in_from, miStatus);
           return slim({
             id: s.id,
             name: s.name,
             client_id: s.client_id || undefined,
             near: s.crit?.near || undefined,
             filters: s.crit?.f || undefined,
-            mcp: s.crit?.mcp || undefined,
+            mcp,
+            move_in_status: miStatus,
+            move_in_display: formatMoveInDisplay(mcp),
+            missing_move_in_prompt: miStatus === "unknown" ? "Chưa rõ ngày vào ở — hỏi khách khoảng tháng/tuần dự kiến dọn vào" : undefined,
+            deadline_warnings: dlWarns.length ? dlWarns : undefined,
             warnings: warnings.length ? warnings : undefined,
             last_seen_at: s.last_seen_at,
             created_at: s.created_at,
@@ -429,10 +578,15 @@ export const CRM_TOOLS = [
         unexclude_ids: { type: "array", items: { type: "string" }, description: "Hoàn tác bỏ khỏi danh sách loại bỏ" },
         mark_sent_ids: { type: "array", items: { type: "string" }, description: "Đánh dấu các UUID căn là Đã gửi" },
         unmark_sent_ids: { type: "array", items: { type: "string" }, description: "Bỏ đánh dấu Đã gửi" },
-        move_in: { type: "string", description: "Cập nhật ngày dự kiến vào nhà (YYYY-MM-DD hoặc chuỗi rỗng để xoá)" },
+        move_in: { type: "string", description: "Cập nhật ngày dự kiến vào nhà (YYYY-MM-DD hoặc \"\" để xoá)" },
+        move_in_from: { type: "string", description: "Bắt đầu khoảng ngày vào YYYY-MM-DD" },
+        move_in_to: { type: "string", description: "Kết thúc khoảng ngày vào YYYY-MM-DD" },
+        move_in_text: { type: "string", description: "Mô tả khoảng linh hoạt (VD: 'T2–T3/2027', 'Chờ visa')" },
+        move_in_flexible: { type: "boolean" },
+        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] },
       },
     },
-    handler: async (key, { saved_search_id, client_id, exclude_ids, unexclude_ids, mark_sent_ids, unmark_sent_ids, move_in } = {}) => {
+    handler: async (key, { saved_search_id, client_id, exclude_ids, unexclude_ids, mark_sent_ids, unmark_sent_ids, dry_run = false, idempotency_key, ...rest } = {}) => {
       let row = null;
       if (saved_search_id) {
         row = await one(key, "saved_searches", saved_search_id);
@@ -451,20 +605,38 @@ export const CRM_TOOLS = [
       for (const id of (unmark_sent_ids || [])) if (id) sent.delete(id);
       crit.excluded_ids = [...excl];
       crit.sent_ids = [...sent];
-      if (move_in !== undefined) {
-        crit.mcp = crit.mcp || {};
-        if (String(move_in).trim()) crit.mcp.move_in = String(move_in).trim();
-        else delete crit.mcp.move_in;
+      const mi = normalizeMoveInFields(rest);
+      if (mi.hasAny) crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, mi.patch);
+
+      if (dry_run) {
+        return slim({
+          dry_run: true,
+          target_table: "saved_searches",
+          diff: {
+            before: { excluded_count: (row.crit?.excluded_ids || []).length, sent_count: (row.crit?.sent_ids || []).length, move_in_display: formatMoveInDisplay(row.crit?.mcp || {}) },
+            after: { excluded_count: crit.excluded_ids.length, sent_count: crit.sent_ids.length, move_in_display: formatMoveInDisplay(crit.mcp || {}) },
+          },
+        });
       }
       const updated = await upd(key, "saved_searches", row.id, { crit });
-      return slim({
-        ok: true,
-        saved_search_id: updated.id,
-        name: updated.name,
-        excluded_count: crit.excluded_ids.length,
-        sent_count: crit.sent_ids.length,
-        move_in: crit.mcp?.move_in,
-      });
+      let syncedClient = false;
+      if (mi.hasAny && (row.client_id || client_id)) {
+        await upd(key, "clients", row.client_id || client_id, mi.patch).then(() => { syncedClient = true; }, () => {});
+      }
+      return {
+        ...slim({
+          ok: true,
+          saved_search_id: updated.id,
+          name: updated.name,
+          excluded_count: crit.excluded_ids.length,
+          sent_count: crit.sent_ids.length,
+          move_in: crit.mcp?.move_in,
+          move_in_status: crit.mcp?.move_in_status,
+          move_in_display: formatMoveInDisplay(crit.mcp || {}),
+          synced_client: syncedClient || undefined,
+        }),
+        _audit: { table: "saved_searches", id: row.id, before: row, after: updated },
+      };
     },
   },
   {
@@ -489,19 +661,25 @@ export const CRM_TOOLS = [
         notes: { type: "string" },
       },
     },
-    handler: async (key, { id, ...fields } = {}) => {
+    handler: async (key, { id, dry_run = false, idempotency_key, ...fields } = {}) => {
       const nowIso = new Date().toISOString();
       const v = clean(fields);
       if (v.rent != null && v.ad_months != null && v.ad_expected_yen == null) {
         v.ad_expected_yen = Math.round(Number(v.rent) * Number(v.ad_months));
       }
       let targetId = id;
-      if (!targetId && v.client_id && v.property_id) {
+      let before = null;
+      if (targetId) {
+        before = await one(key, "deals", targetId).catch(() => null);
+      } else if (v.client_id && v.property_id) {
         const existing = await sel(key, "deals", {
           filters: [{ col: "client_id", op: "eq", value: v.client_id }, { col: "property_id", op: "eq", value: v.property_id }],
           limit: 1,
         }).catch(() => []);
-        if (existing[0]) targetId = existing[0].id;
+        if (existing[0]) { targetId = existing[0].id; before = existing[0]; }
+      }
+      if (dry_run) {
+        return slim({ dry_run: true, action: targetId ? "update" : "create", target_table: "deals", diff: { before, after: before ? { ...before, ...v } : { stage: "viewing", ...v } } });
       }
       let saved;
       let action;
@@ -515,11 +693,14 @@ export const CRM_TOOLS = [
         saved = created;
         action = "created";
       }
-      const clientStageMap = { viewing: "viewing", applied: "applied", screening: "applied", approved: "contract", contracted: "contract", moved_in: "moved" };
+      const clientStageMap = { viewing: "viewing", applied: "applied", screening: "screening", approved: "contract", contracted: "contract", moved_in: "moved_in" };
       if (saved?.client_id && clientStageMap[saved.stage]) {
         await upd(key, "clients", saved.client_id, { stage: clientStageMap[saved.stage] }).catch(() => {});
       }
-      return slim({ saved: true, action, deal: saved });
+      return {
+        ...slim({ saved: true, action, deal: saved }),
+        _audit: { table: "deals", id: saved.id, before: before || { id: saved.id, __created_only: true }, after: saved },
+      };
     },
   },
   {
@@ -545,12 +726,13 @@ export const CRM_TOOLS = [
         sync_building_intel: { type: "boolean", description: "Mặc định true: tự lưu kinh nghiệm vào building_intel nếu có property_id" },
       },
     },
-    handler: async (key, { sync_building_intel = true, result, ...fields } = {}) => {
+    handler: async (key, { sync_building_intel = true, result, dry_run = false, idempotency_key, ...fields } = {}) => {
       const normRes = result === "approved" ? "ok" : result === "rejected" ? "ng" : result;
       if (!["pending", "ok", "conditional", "ng"].includes(normRes)) {
         throw Object.assign(new Error(`result không hợp lệ: ${result}`), { status: 400 });
       }
       const v = clean({ ...fields, result: normRes, decided_at: fields.decided_at || today() });
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "screening_logs", diff: { before: null, after: v }, will_sync_building_intel: !!(sync_building_intel && v.property_id && normRes !== "pending") });
       const [created] = await ins(key, "screening_logs", v);
 
       let syncedIntel = false;

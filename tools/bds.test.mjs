@@ -992,10 +992,11 @@ test("extension/atbb-helpers.js: parseForeigner & parseOccupancy chặn triệt 
   assert.deepEqual({ ...parseOccupancy("2人入居不可・ペット不可") }, { twoOk: false, shareOk: null });
 });
 
-test("savedSearchWarnings: không báo nhầm Ngoài Kanto cho 東京都 (代々木), vẫn báo đúng Kyoto và >25 man", async () => {
+test("savedSearchWarnings: không báo nhầm Ngoài Kanto cho 東京都 (代々木), báo đúng >13 man (1 phần), Kyoto/Fukuoka và >25 man", async () => {
   const { savedSearchWarnings } = await import("./saved-search-utils.js");
   const yoyogi = savedSearchWarnings({ near: { lat: 35.68306, lon: 139.70204, label: "代々木駅 (東京都 · JR中央線)" }, mcp: { budget_man: 22 } }, "Guillermo · Yoyogi ≤22 man");
-  assert.equal(yoyogi.length, 0, "東京都 Yoyogi 22 man không được báo Ngoài Kanto hay >13 man");
+  assert.equal(yoyogi.some((w) => w.cls === "out"), false, "東京都 Yoyogi không được báo Ngoài Kanto");
+  assert.ok(yoyogi.some((w) => w.cls === "cap" && w.text.includes("13")), "22 man phải cảnh báo >13 man (1 phần)");
   const kyoto = savedSearchWarnings({ near: { lat: 35.01158, lon: 135.76814, label: "京都市, 京都府, 日本" }, mcp: { budget_man: 6 } }, "Meg · Kyoto");
   assert.ok(kyoto.some((w) => w.cls === "out"), "Kyoto phải báo Ngoài Kanto");
   const over25 = savedSearchWarnings({ near: { lat: 35.68, lon: 139.70, label: "新宿駅" }, mcp: { budget_man: 30 } }, "VIP ≤30 man");
@@ -1206,6 +1207,112 @@ test("Full-control Remote MCP (35 tools): save_property, set_property_status, pu
     if (body.table === "post_log") {
       if (body.op === "insert") { postLogInserted = { id: 101, ...body.values }; return new Response(JSON.stringify({ ok: true, rows: [postLogInserted] }), { status: 200 }); }
       if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: postLogInserted ? [postLogInserted] : [] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
+
+test("Hồi quy P0/P1 23/12: ngày vào ở khoảng/xoá đồng bộ 2 chiều, Chamo Fukuoka line, hạn mức FB 2/ngày + khử trùng, dry-run/idempotency/audit/undo & scope guard", async () => {
+  const clientRow = { id: "cl-clement", name: "Clément Mengès", stage: "proposed", move_in: "2027-01-12", move_in_status: "exact" };
+  const chipRow = { id: "ss-clement", name: "Clément", client_id: "cl-clement", crit: { mcp: { move_in: "2027-01-12" } } };
+  const propRow = { id: "p-undo-1", title: "1LDK テスト 101", available: true, web_published: true, confirmed_at: TODAY, ad_allowed: true, address: "東京都新宿区1-1-1", rent: 90000, kanri: 5000 };
+  const auditStore = [];
+  let propUpdates = 0;
+
+  await withMockFetch(async () => {
+    // 1. Clément: save_client(move_in: "") xoá được ngày cũ thành null + đồng bộ chip
+    const cleared = await runTool(FAKE_KEY, "save_client", { id: "cl-clement", move_in: "", move_in_status: "waiting_visa", move_in_text: "Chờ visa / chưa rõ ngày đến" });
+    assert.equal(clientRow.move_in, null, "move_in='' phải chuyển thành null");
+    assert.equal(clientRow.move_in_status, "waiting_visa");
+    assert.equal(chipRow.crit.mcp.move_in, undefined, "Chip phải đồng bộ xoá move_in cũ");
+    assert.equal(chipRow.crit.mcp.move_in_status, "waiting_visa");
+    assert.ok(cleared.audit_id, "Write tool phải trả audit_id");
+
+    // 2. Rau: lưu khoảng ngày mà không bịa ngày chính xác
+    const rau = await runTool(FAKE_KEY, "save_client", { id: "cl-clement", move_in_from: "2027-02-01", move_in_to: "2027-03-31", move_in_text: "T2–T3/2027", move_in_status: "range", move_in_flexible: true });
+    assert.equal(clientRow.move_in, null);
+    assert.equal(rau.move_in_display, "T2–T3/2027");
+
+    // 3. Chamo: tạo chip Fukuoka City Subway Airport Line tự nhiên + cảnh báo ngoài Kanto
+    const chamo = await runTool(FAKE_KEY, "save_search", { name: "Chamo · Fukuoka Airport Line Leo ≤7 man", line: "Fukuoka City Subway Airport Line", kind: "leo", budget_man: 7, ad_min: 1 });
+    assert.equal(chamo.saved, true);
+    assert.ok(chamo.warnings?.some((w) => w.code === "out_of_kanto"), "Fukuoka phải có cảnh báo ngoài Kanto");
+
+    // 4. list_channels: mặc định daily_group_limit=2, khử trùng Myanmar, ẩn nhóm 1 thành viên, đúng lang='my'
+    const ch = await runTool(FAKE_KEY, "list_channels", {});
+    assert.equal(ch.daily_group_limit, 2, "Giới hạn nhóm mặc định bắt buộc là 2/ngày");
+    assert.equal(ch.channels.length, 1, "Phải khử trùng nhóm Myanmar và ẩn nhóm 1 thành viên");
+    assert.equal(ch.channels[0].lang, "my");
+
+    // 5. dry_run=true không sửa DB, idempotency_key chống lặp, rollback_audit hoàn tác sạch
+    const dry = await runTool(FAKE_KEY, "set_property_status", { property_id: "p-undo-1", action: "mark_moshikomi", dry_run: true });
+    assert.equal(dry.dry_run, true);
+    assert.equal(propUpdates, 0, "dry_run không được ghi DB");
+
+    const real = await runTool(FAKE_KEY, "set_property_status", { property_id: "p-undo-1", action: "mark_moshikomi", idempotency_key: "idem-undo-1" });
+    assert.equal(propUpdates, 1);
+    assert.equal(propRow.available, false);
+    assert.ok(real.audit_id);
+
+    const replay = await runTool(FAKE_KEY, "set_property_status", { property_id: "p-undo-1", action: "mark_moshikomi", idempotency_key: "idem-undo-1" });
+    assert.equal(replay.idempotent_replay, true);
+    assert.equal(propUpdates, 1, "idempotency_key gọi lại không được ghi DB lần 2");
+
+    const rb = await runTool(FAKE_KEY, "rollback_audit", { audit_id: real.audit_id });
+    assert.equal(rb.rolled_back, true);
+    assert.equal(propRow.available, true, "rollback_audit phải khôi phục available=true");
+
+    // 6. Scope guard: key chỉ đọc ['read'] bị chặn 403 khi gọi publish_web
+    await assert.rejects(() => runTool("bds_readonly_test_key_0123456789abcdef", "publish_web", { property_id: "p-undo-1", publish: true }), /không có quyền "publish"/);
+  }, async (_url, init) => {
+    const authHdr = String(init.headers?.Authorization || "");
+    const body = JSON.parse(init.body);
+    if (body.op === "whoami") {
+      if (authHdr.includes("readonly")) return new Response(JSON.stringify({ ok: true, key_name: "ro-ai", scopes: ["read"] }), { status: 200 });
+      return new Response(JSON.stringify({ ok: true, key_name: "full-ai", scopes: ["read", "crm_write", "property_write", "publish", "ext_trigger"] }), { status: 200 });
+    }
+    if (body.table === "clients") {
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: [clientRow] }), { status: 200 });
+      if (body.op === "update") { Object.assign(clientRow, body.values); return new Response(JSON.stringify({ ok: true, rows: [clientRow] }), { status: 200 }); }
+    }
+    if (body.table === "saved_searches") {
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: [chipRow] }), { status: 200 });
+      if (body.op === "update") { Object.assign(chipRow, body.values); return new Response(JSON.stringify({ ok: true, rows: [chipRow] }), { status: 200 }); }
+      if (body.op === "insert") return new Response(JSON.stringify({ ok: true, rows: [{ id: "ss-chamo", ...body.values }] }), { status: 200 });
+    }
+    if (body.table === "properties") {
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: [{ ...propRow }] }), { status: 200 });
+      if (body.op === "update") { propUpdates++; Object.assign(propRow, body.values); return new Response(JSON.stringify({ ok: true, rows: [{ ...propRow }] }), { status: 200 }); }
+    }
+    if (body.table === "channels" && body.op === "select") {
+      return new Response(JSON.stringify({
+        ok: true,
+        rows: [
+          { id: "ch-own", name: "Nhóm của mình", kind: "fb_group", lang: "vi", members: 1, pinned: true, url: "https://facebook.com/groups/own1" },
+          { id: "ch-mm1", name: "Myanmar in Japan", kind: "fb_group", lang: "my", country: "mm", members: 254000, url: "https://www.facebook.com/groups/441940670146172" },
+          { id: "ch-mm2", name: "Myanmar in Japan", kind: "fb_group", lang: "my", country: "mm", members: 132000, url: "https://www.facebook.com/groups/441940670146172/" },
+        ],
+      }), { status: 200 });
+    }
+    if (body.table === "mcp_audit_logs") {
+      if (body.op === "insert") {
+        const row = { id: `aud-${auditStore.length + 1}`, created_at: NOW_ISO, ...body.values };
+        auditStore.push(row);
+        return new Response(JSON.stringify({ ok: true, rows: [row] }), { status: 200 });
+      }
+      if (body.op === "select") {
+        const idF = body.filters?.find((f) => f.col === "id")?.value;
+        const ikF = body.filters?.find((f) => f.col === "idempotency_key")?.value;
+        const tnF = body.filters?.find((f) => f.col === "tool_name")?.value;
+        const found = auditStore.filter((r) => (!idF || r.id === idF) && (!ikF || r.idempotency_key === ikF) && (!tnF || r.tool_name === tnF));
+        return new Response(JSON.stringify({ ok: true, rows: found }), { status: 200 });
+      }
+      if (body.op === "update") {
+        const idF = body.filters?.find((f) => f.col === "id")?.value;
+        const r = auditStore.find((x) => x.id === idF);
+        if (r) Object.assign(r, body.values);
+        return new Response(JSON.stringify({ ok: true, rows: r ? [r] : [] }), { status: 200 });
+      }
     }
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });

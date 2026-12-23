@@ -15,7 +15,7 @@ import { openerFor } from "./fbleads.js";
 
 const STAGES = [
   ["new", "Mới"], ["proposed", "Đã gửi nhà"], ["viewing", "Đi xem (内見)"], ["applied", "Nộp hồ sơ (申込)"],
-  ["screening", "Thẩm định (審査)"], ["contract", "Ký hợp đồng"], ["moved_in", "Đã nhận nhà"], ["lost", "Dừng"],
+  ["screening", "Thẩm định (審査)"], ["contract", "Ký hợp đồng"], ["moved_in", "Đã nhận nhà"], ["paused", "Tạm dừng"], ["lost", "Dừng"],
 ];
 const STAGE = Object.fromEntries(STAGES);
 const NEED = { rent: "Thuê nhà", leo: "Nhà Leo", buy: "Mua nhà", stay: "Homestay" };

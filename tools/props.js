@@ -330,13 +330,30 @@ const activeExclSet = () => {
   if (Array.isArray(s?.crit?.excluded_ids)) for (const id of s.crit.excluded_ids) out.add(id);
   return out;
 };
-function moveInOfSaved(s) {
-  const raw = s?.crit?.move_in || s?.crit?.mcp?.move_in || (s?.client_id ? state.clients.find((c) => c.id === s.client_id)?.move_in : "") || "";
-  return String(raw || "").trim();
+function moveInInfoOfSaved(s) {
+  const mcp = s?.crit?.mcp || {};
+  const cl = s?.client_id ? state.clients.find((c) => c.id === s.client_id) : null;
+  const move_in = String(s?.crit?.move_in || mcp.move_in || cl?.move_in || "").trim();
+  const move_in_from = String(mcp.move_in_from || cl?.move_in_from || "").trim();
+  const move_in_to = String(mcp.move_in_to || cl?.move_in_to || "").trim();
+  const move_in_text = String(mcp.move_in_text || cl?.move_in_text || "").trim();
+  const move_in_status = mcp.move_in_status || cl?.move_in_status || (move_in ? "exact" : (move_in_from || move_in_to || move_in_text ? "range" : "unknown"));
+  return { move_in, move_in_from, move_in_to, move_in_text, move_in_status };
 }
 function moveInPillHtml(s) {
-  const raw = moveInOfSaved(s);
-  if (!raw) return `<button type="button" class="ss-date ss-date-empty" data-ss-date="${s.id}" title="Bấm để nhập ngày dự kiến vào ở của khách">📅 +Ngày vào</button>`;
+  const info = moveInInfoOfSaved(s);
+  if (info.move_in_status === "waiting_visa") {
+    const lbl = info.move_in_text || "Chờ visa";
+    return `<button type="button" class="ss-date" data-ss-date="${s.id}" title="${esc(`Trạng thái: ${lbl} · bấm để cập nhật khi có lịch bay/visa`)}">⏳ ${esc(lbl)}</button>`;
+  }
+  if (info.move_in_status === "range" && !info.move_in) {
+    const lbl = info.move_in_text || (info.move_in_from && info.move_in_to ? `${info.move_in_from.slice(5)}~${info.move_in_to.slice(5)}` : info.move_in_from || info.move_in_to || "Linh hoạt");
+    return `<button type="button" class="ss-date is-soon" data-ss-date="${s.id}" title="${esc(`Khoảng dự kiến vào ở: ${lbl} · bấm để sửa hoặc chốt ngày chính xác`)}">📅 ${esc(lbl)}</button>`;
+  }
+  const raw = info.move_in;
+  if (!raw) {
+    return `<button type="button" class="ss-date ss-date-empty" data-ss-date="${s.id}" title="Chưa hỏi ngày vào ở — hỏi khách khoảng tháng/tuần dự kiến dọn vào (hoặc bấm nhập: 2027-02-01, T2–T3/2027, Chờ visa)">❓ Chưa hỏi</button>`;
+  }
   const iso = /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : "";
   let label = raw;
   let cls = "ss-date";
@@ -348,7 +365,7 @@ function moveInPillHtml(s) {
     if (days >= -3 && days <= 14) {
       cls += " is-urgent";
       label = `${d}/${m}${days >= 0 ? ` (${days}n)` : ""}`;
-      tip = `🔥 Sắp vào ở (${d}/${m}/${y}, còn ${Math.max(0, days)} ngày) · bấm để sửa`;
+      tip = `🔥 Sắp vào ở (${d}/${m}/${y}, còn ${Math.max(0, days)} ngày — gấp với lịch thẩm định 審査) · bấm để sửa`;
     } else if (days > 14 && days <= 45) {
       cls += " is-soon";
       tip = `Ngày dự kiến vào ở: ${d}/${m}/${y} (còn ${days} ngày) · bấm để sửa`;
@@ -480,11 +497,11 @@ async function renameSavedSearch(id) {
 }
 async function editSavedMoveIn(id) {
   const s = savedSearches.find((x) => x.id === id); if (!s) return;
-  const cur = moveInOfSaved(s);
-  const inp = await promptDialog("Ngày nhập nhà dự tính (VD: 2027-02-01, 15/01 hoặc để trống để xoá):", cur);
+  const info = moveInInfoOfSaved(s);
+  const cur = info.move_in || info.move_in_text || "";
+  const inp = await promptDialog("Ngày hoặc khoảng vào ở (VD: 2027-02-01, 15/01, T2–T3/2027, Sau Tết, Chờ visa; để trống để xoá):", cur);
   if (inp === null) return;
   let val = inp.trim();
-  // Cho phép gõ gọn DD/MM hoặc DD/MM/YYYY → chuẩn hoá về YYYY-MM-DD
   const dm = val.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{4}))?$/);
   if (dm) {
     const d = dm[1].padStart(2, "0"), m = dm[2].padStart(2, "0");
@@ -496,21 +513,37 @@ async function editSavedMoveIn(id) {
     val = `${y}-${m}-${d}`;
   }
   s.crit = s.crit || {};
-  if (val) {
-    s.crit.move_in = val;
-    if (s.crit.mcp) s.crit.mcp.move_in = val;
-  } else {
+  s.crit.mcp = s.crit.mcp || {};
+  let clientPatch;
+  if (!val) {
     delete s.crit.move_in;
-    if (s.crit.mcp) delete s.crit.mcp.move_in;
+    delete s.crit.mcp.move_in; delete s.crit.mcp.move_in_from; delete s.crit.mcp.move_in_to; delete s.crit.mcp.move_in_text;
+    s.crit.mcp.move_in_status = "unknown";
+    clientPatch = { move_in: null, move_in_from: null, move_in_to: null, move_in_text: null, move_in_status: "unknown", move_in_flexible: false };
+  } else if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+    s.crit.move_in = val;
+    s.crit.mcp.move_in = val;
+    s.crit.mcp.move_in_status = "exact";
+    delete s.crit.mcp.move_in_text;
+    clientPatch = { move_in: val, move_in_status: "exact", move_in_text: null, move_in_flexible: false };
+  } else {
+    const isVisa = /visa|coe|ビザ/i.test(val);
+    const st = isVisa ? "waiting_visa" : "range";
+    delete s.crit.move_in;
+    delete s.crit.mcp.move_in;
+    s.crit.mcp.move_in_text = val;
+    s.crit.mcp.move_in_status = st;
+    s.crit.mcp.move_in_flexible = true;
+    clientPatch = { move_in: null, move_in_text: val, move_in_status: st, move_in_flexible: true };
   }
   await persistSavedCrit(s);
-  if (s.client_id && val) {
+  if (s.client_id) {
     const cl = state.clients.find((c) => c.id === s.client_id);
-    if (cl) cl.move_in = val;
-    sb.from("clients").update({ move_in: val }).eq("id", s.client_id).then(() => {}, () => {});
+    if (cl) Object.assign(cl, clientPatch);
+    sb.from("clients").update(clientPatch).eq("id", s.client_id).then(() => {}, () => {});
   }
   renderSavedSearches();
-  toast(val ? `📅 Đã cập nhật ngày vào dự tính: ${val}` : "Đã xoá ngày vào dự tính.");
+  toast(val ? `📅 Đã cập nhật & đồng bộ ngày vào: ${val}` : "Đã xoá ngày vào ở (đồng bộ cả hồ sơ khách).");
 }
 async function toggleSentInActiveSearch(pid) {
   const s = activeSaved();

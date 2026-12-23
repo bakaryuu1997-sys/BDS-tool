@@ -702,8 +702,38 @@ export function chScore(c) {
   return Math.min(100, Math.round(100 * (0.5 * act + 0.5 * size) * ({ rent: 1, intl: 0.85, community: 0.75 }[chCat(c)]) * (c.rules_limit_ads ? 0.6 : 1) * (isForeignCh(c) ? 1.25 : 1)));
 }
 export const easyPost = (c) => chCat(c) === "rent" && perDay(c) >= 15 && !c.rules_limit_ads;
-export const rankChannels = (list) => list.slice().sort((a, b) => (b.pinned === true) - (a.pinned === true) || Math.min(100, chScore(b)) - Math.min(100, chScore(a)) || isForeignCh(b) - isForeignCh(a) || (a.sort || 0) - (b.sort || 0));
-export const DAILY_GROUP_LIMIT = 15; // quá nhiều nhóm/ngày dễ bị Facebook tạm khoá đăng bài
+export const rankChannels = (list) => list.slice().sort((a, b) => {
+  const aBlocked = a.spam_restricted || a.share_blocked ? 1 : 0;
+  const bBlocked = b.spam_restricted || b.share_blocked ? 1 : 0;
+  if (aBlocked !== bBlocked) return aBlocked - bBlocked;
+  const aTiny = a.members != null && +a.members > 0 && +a.members < 50 ? 1 : 0;
+  const bTiny = b.members != null && +b.members > 0 && +b.members < 50 ? 1 : 0;
+  if (aTiny !== bTiny) return aTiny - bTiny;
+  return (b.pinned === true) - (a.pinned === true) || Math.min(100, chScore(b)) - Math.min(100, chScore(a)) || isForeignCh(b) - isForeignCh(a) || (a.sort || 0) - (b.sort || 0);
+});
+export const DAILY_GROUP_LIMIT = 2; // Giới hạn an toàn thực tế: tối đa 2 bài nhóm/ngày tổng mọi tài khoản + Page (tránh khóa spam FB)
+export const getDailyGroupLimit = () => {
+  const envVal = typeof process !== "undefined" && process?.env?.DAILY_GROUP_LIMIT ? Number(process.env.DAILY_GROUP_LIMIT) : NaN;
+  return Number.isFinite(envVal) && envVal >= 1 && envVal <= 10 ? Math.round(envVal) : DAILY_GROUP_LIMIT;
+};
+export function moveInDeadlineWarnings(moveInDate, status = "exact", refDate = today()) {
+  const warns = [];
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(String(moveInDate || "")) ? String(moveInDate) : "";
+  const ref = String(refDate || today()).slice(0, 10);
+  if (ref >= "2026-12-20" && ref <= "2026-12-25") {
+    warns.push("⚠ Hạn chốt bảo lãnh cuối năm: 25/12 18:00 JST (sau mốc này hồ sơ chuyển sang đầu năm mới).");
+  }
+  if (d && d >= "2026-12-28" && d <= "2027-01-05") {
+    warns.push("⚠ Leopalace nghỉ Tết 30/12–03/01: cần chốt hợp đồng & nhận chìa khóa trước 29/12.");
+  }
+  if (d && status === "exact") {
+    const diff = Math.round((Date.parse(d + "T00:00:00") - Date.parse(ref + "T00:00:00")) / 864e5);
+    if (diff >= 0 && diff < 14) {
+      warns.push(`⚠ Ngày vào ở chỉ còn ${diff} ngày — rất gấp so với thời gian thẩm định 審査 (thường 7–14 ngày).`);
+    }
+  }
+  return warns;
+}
 
 /* ═════════ Quốc gia của nhóm ═════════ */
 export const COUNTRIES = [

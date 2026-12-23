@@ -1,7 +1,7 @@
 // Tanuki video spec, building intelligence flywheel & raw query tools (split from _bds.mjs).
 import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
-  DAILY_GROUP_LIMIT, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
+  DAILY_GROUP_LIMIT, getDailyGroupLimit, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
@@ -322,6 +322,10 @@ export const EXTRA_TOOLS = [
         limit: 1,
       });
       if (!j) throw Object.assign(new Error("Không tìm thấy lệnh dựng video Tanuki nào."), { status: 404 });
+      const expHours = Number(j.result?.download_expires_hours) || (j.result?.mp4_url ? 24 : 0);
+      const baseTs = j.done_at ? Date.parse(j.done_at) : (j.created_at ? Date.parse(j.created_at) : 0);
+      const expiresAt = expHours && baseTs ? new Date(baseTs + expHours * 3600 * 1000).toISOString() : undefined;
+      const hoursLeft = expiresAt ? +((Date.parse(expiresAt) - Date.now()) / 3600000).toFixed(1) : undefined;
       return slim({
         job_id: j.id,
         status: j.status,
@@ -331,7 +335,13 @@ export const EXTRA_TOOLS = [
         done_at: j.done_at,
         mp4_url: j.result?.mp4_url || undefined,
         cover_url: j.result?.cover_url || undefined,
-        download_expires_hours: j.result?.download_expires_hours || undefined,
+        download_expires_hours: expHours || undefined,
+        expires_at: expiresAt,
+        expires_in_hours: hoursLeft != null ? Math.max(0, hoursLeft) : undefined,
+        expired: hoursLeft != null && hoursLeft <= 0 ? true : undefined,
+        expiring_soon_warning: hoursLeft != null && hoursLeft <= 4
+          ? (hoursLeft <= 0 ? "⚠ Link tải tạm 24h đã hết hạn — hãy dựng hoặc tải lại." : `⚠ Link tải chỉ còn ${hoursLeft} giờ trước khi tự xoá.`)
+          : undefined,
         result: j.result,
         error: j.result?.error,
       });
@@ -428,57 +438,120 @@ export const EXTRA_TOOLS = [
   },
   {
     name: "list_channels",
-    title: "Danh sách nhóm Facebook / kênh đăng bài kèm lượt đăng hôm nay",
-    description: "Liệt kê các nhóm Facebook / kênh đăng bài xếp hạng theo điểm ra khách (chScore), tự đối chiếu với post_log hôm nay để biết nhóm nào chưa đăng và còn bao nhiêu lượt an toàn (tối đa DAILY_GROUP_LIMIT/ngày).",
+    title: "Danh sách nhóm Facebook / kênh đăng bài kèm lượt đăng an toàn (mặc định 2/ngày)",
+    description: "Liệt kê các nhóm Facebook / kênh đăng bài đã khử trùng URL/tên, loại nhóm bị hạn chế spam hoặc nhóm quá nhỏ (<50 thành viên) khỏi top gợi ý, và đối chiếu với post_log hôm nay theo giới hạn an toàn (mặc định 2 bài/ngày tổng mọi tài khoản + Page).",
     readOnly: true,
     parameters: {
       type: "object",
       properties: {
-        lang: { type: "string", enum: ["vi", "en"], description: "Lọc theo ngôn ngữ nhóm (vi hoặc en)" },
+        lang: { type: "string", enum: ["vi", "en", "ja", "my", "ne", "id", "mn", "lk", "ph"], description: "Lọc theo ngôn ngữ nhóm" },
         only_unposted_today: { type: "boolean", description: "true = chỉ trả các nhóm chưa đăng hôm nay" },
+        include_restricted: { type: "boolean", description: "Mặc định false (ẩn nhóm bị spam_restricted / share_blocked / <50 thành viên)" },
         limit: { type: "integer", description: "Mặc định 30, tối đa 100" },
       },
     },
-    handler: async (key, { lang, only_unposted_today = false, limit = 30 } = {}) => {
+    handler: async (key, { lang, only_unposted_today = false, include_restricted = false, limit = 30 } = {}) => {
       const t = today();
-      const [channels, logs] = await Promise.all([
+      const dailyLimit = getDailyGroupLimit();
+      const [channels, logs, recentLogs] = await Promise.all([
         sel(key, "channels", { limit: 500 }),
         sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: `${t}T00:00:00+09:00` }], limit: 200 }),
+        sel(key, "post_log", { order: { col: "created_at", asc: false }, limit: 200 }).catch(() => []),
       ]);
-      const postedToday = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
-      let list = rankChannels(channels);
+      const publishedToday = logs.filter((l) => !l.status || l.status === "published" || l.status === "approved");
+      const pendingToday = logs.filter((l) => l.status === "pending_admin");
+      const postedToday = new Set(publishedToday.filter((l) => l.channel_id).map((l) => l.channel_id));
+      const pendingIds = new Set(pendingToday.filter((l) => l.channel_id).map((l) => l.channel_id));
+      const byAccount = {};
+      for (const l of publishedToday) {
+        const acc = l.account_name || l.platform || "default";
+        byAccount[acc] = (byAccount[acc] || 0) + 1;
+      }
+      const dmByCh = new Map();
+      for (const l of recentLogs) {
+        if (l.channel_id && +l.qualified_dms > 0) dmByCh.set(l.channel_id, (dmByCh.get(l.channel_id) || 0) + (+l.qualified_dms || 0));
+      }
+
+      // Khử trùng nhóm theo Facebook group ID / URL hoặc tên chuẩn hoá (giữ bản có members cao nhất)
+      const normUrlKey = (u) => {
+        const m = String(u || "").match(/facebook\.com\/groups\/([^/?#]+)/i);
+        return m ? `fbg:${m[1].toLowerCase()}` : "";
+      };
+      const normNameKey = (n) => String(n || "").normalize("NFKC").toLowerCase().replace(/[\s\-_|・。、.,()（）👍]+/g, "");
+      const deduped = [];
+      const seenKeys = new Map();
+      for (const c of rankChannels(channels)) {
+        const keys = [normUrlKey(c.url), normNameKey(c.name)].filter(Boolean);
+        const dupIdx = keys.map((k) => seenKeys.get(k)).find((idx) => idx !== undefined);
+        if (dupIdx !== undefined) {
+          if ((+c.members || 0) > (+deduped[dupIdx].members || 0)) {
+            deduped[dupIdx] = c;
+            for (const k of keys) seenKeys.set(k, dupIdx);
+          }
+          continue;
+        }
+        const idx = deduped.length;
+        deduped.push(c);
+        for (const k of keys) seenKeys.set(k, idx);
+      }
+
+      let list = deduped;
+      if (!include_restricted) {
+        list = list.filter((c) => !c.spam_restricted && !c.share_blocked && (c.members == null || +c.members >= 50));
+      }
       if (lang) list = list.filter((c) => c.lang === lang);
-      if (only_unposted_today) list = list.filter((c) => !postedToday.has(c.id));
+      if (only_unposted_today) list = list.filter((c) => !postedToday.has(c.id) && !pendingIds.has(c.id));
       const lim = Math.min(100, Math.max(1, Number(limit) || 30));
       return slim({
         date: t,
         groups_posted_today: postedToday.size,
-        daily_group_limit: DAILY_GROUP_LIMIT,
-        remaining_today: Math.max(0, DAILY_GROUP_LIMIT - postedToday.size),
+        pending_admin_today: pendingToday.length,
+        daily_group_limit: dailyLimit,
+        remaining_today: Math.max(0, dailyLimit - postedToday.size),
+        by_account: Object.keys(byAccount).length ? byAccount : undefined,
+        deduped_removed: channels.length - deduped.length || undefined,
         count: list.length,
-        channels: list.slice(0, lim).map((c) => slim({
-          id: c.id,
-          name: c.name,
-          kind: c.kind,
-          lang: c.lang,
-          country: c.country,
-          category: c.category,
-          members: c.members,
-          pinned: c.pinned || undefined,
-          rules_limit_ads: c.rules_limit_ads || undefined,
-          share_blocked: c.share_blocked || undefined,
-          posted_today: postedToday.has(c.id),
-          score: chScore(c),
-          url: c.url,
-          note: c.note,
-        })),
+        channels: list.slice(0, lim).map((c) => {
+          const dms = dmByCh.get(c.id) || 0;
+          const baseScore = chScore(c);
+          const reasons = [
+            dms ? `${dms} DM đủ điều kiện` : null,
+            c.category === "rent" ? "nhóm chuyên nhà" : null,
+            c.members ? `${Math.round(+c.members / 1000)}k thành viên` : null,
+            c.rules_limit_ads ? "hạn chế quảng cáo (-40%)" : null,
+          ].filter(Boolean);
+          return slim({
+            id: c.id,
+            name: c.name,
+            kind: c.kind,
+            lang: c.lang,
+            country: c.country,
+            category: c.category,
+            members: c.members,
+            qualified_dms: dms || undefined,
+            pinned: c.pinned || undefined,
+            rules_limit_ads: c.rules_limit_ads || undefined,
+            spam_restricted: c.spam_restricted || undefined,
+            share_blocked: c.share_blocked || undefined,
+            allow_page_post: c.allow_page_post,
+            allow_agent_post: c.allow_agent_post,
+            posted_today: postedToday.has(c.id),
+            pending_admin: pendingIds.has(c.id) || undefined,
+            last_posted_at: c.last_posted_at || undefined,
+            score: Math.min(100, baseScore + Math.min(25, dms * 5)),
+            score_reason: reasons.join(" · ") || undefined,
+            url: c.url,
+            note: c.note,
+            group_rules: c.group_rules || undefined,
+          });
+        }),
       });
     },
   },
   {
     name: "log_post",
-    title: "Ghi nhật ký đã đăng bài (post_log)",
-    description: "Ghi nhận bài đã đăng lên nhóm Facebook, Fanpage, TikTok hoặc Zalo vào bảng post_log để theo dõi hiệu quả và không đăng vượt giới hạn nhóm/ngày.",
+    title: "Ghi nhật ký đã đăng bài (post_log) theo giới hạn an toàn 2 nhóm/ngày",
+    description: "Ghi nhận bài đã đăng / chờ duyệt admin lên nhóm Facebook, Fanpage, TikTok hoặc Zalo vào post_log kèm tài khoản đăng, trạng thái (published/pending_admin/approved/rejected) và số DM đủ điều kiện.",
     readOnly: false,
     parameters: {
       type: "object",
@@ -488,21 +561,37 @@ export const EXTRA_TOOLS = [
         channel_id: { type: "string", description: "UUID nhóm Facebook từ list_channels (nếu đăng nhóm)" },
         property_id: { type: "string", description: "UUID căn nhà đã đăng (tuỳ chọn)" },
         post_url: { type: "string", description: "Link bài đăng công khai (tuỳ chọn)" },
-        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        lang: { type: "string", enum: ["vi", "en", "ja", "my"] },
+        account_name: { type: "string", description: "Tên tài khoản / Page đăng (VD: 'Page JHS EN', 'Personal Long')" },
+        status: { type: "string", enum: ["published", "pending_admin", "approved", "rejected"], description: "Mặc định published; pending_admin = bài đang chờ admin duyệt" },
+        qualified_dms: { type: "integer", description: "Số DM khách đủ điều kiện phát sinh từ bài này" },
       },
     },
-    handler: async (key, { platform, channel_id, property_id, post_url, lang } = {}) => {
+    handler: async (key, { platform, channel_id, property_id, post_url, lang, account_name, status = "published", qualified_dms, dry_run = false } = {}) => {
       const t = today();
-      const [created] = await ins(key, "post_log", clean({ platform, channel_id, property_id, post_url, lang }));
+      const dailyLimit = getDailyGroupLimit();
+      const row = clean({ platform, channel_id, property_id, post_url, lang, account_name, status, qualified_dms: qualified_dms != null ? Math.max(0, Math.round(Number(qualified_dms))) : undefined });
+      if (dry_run) return slim({ dry_run: true, target_table: "post_log", diff: { before: null, after: row }, daily_group_limit: dailyLimit });
+      const [created] = await ins(key, "post_log", row);
+      if (channel_id && (status === "published" || status === "approved")) {
+        await upd(key, "channels", channel_id, { last_posted_at: new Date().toISOString() }).catch(() => {});
+      }
       const todayLogs = await sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: `${t}T00:00:00+09:00` }], limit: 200 }).catch(() => []);
-      const groupCount = new Set(todayLogs.filter((l) => l.channel_id).map((l) => l.channel_id)).size;
-      return slim({
-        logged: true,
-        id: created?.id,
-        groups_posted_today: groupCount,
-        daily_group_limit: DAILY_GROUP_LIMIT,
-        warning: groupCount >= DAILY_GROUP_LIMIT ? `⚠ Đã đạt giới hạn ${DAILY_GROUP_LIMIT} nhóm Facebook hôm nay — dừng đăng thêm để an toàn tài khoản.` : undefined,
-      });
+      const groupCount = new Set(todayLogs.filter((l) => l.channel_id && (!l.status || l.status === "published" || l.status === "approved")).map((l) => l.channel_id)).size;
+      const pendingCount = todayLogs.filter((l) => l.status === "pending_admin").length;
+      return {
+        ...slim({
+          logged: true,
+          id: created?.id,
+          status,
+          groups_posted_today: groupCount,
+          pending_admin_today: pendingCount || undefined,
+          daily_group_limit: dailyLimit,
+          remaining_today: Math.max(0, dailyLimit - groupCount),
+          warning: groupCount >= dailyLimit ? `⚠ Đã chạm giới hạn an toàn ${dailyLimit} nhóm Facebook hôm nay — DỪNG đăng thêm để bảo vệ tài khoản/Page.` : undefined,
+        }),
+        _audit: { table: "post_log", id: created?.id, before: { id: created?.id, __created_only: true }, after: created },
+      };
     },
   },
   {

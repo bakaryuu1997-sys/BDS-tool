@@ -616,10 +616,18 @@ export async function buildSavedSearchCrit(args = {}) {
 
   if (args.line) {
     const info = resolveRailLine(args.line, args.station_from, args.station_to);
-    if (!info) throw Object.assign(new Error(`Không tìm thấy tuyến "${args.line}". Thử Chuo, Yamanote, Saikyo, Tozai, hoặc JR中央線.`), { status: 400 });
-    resolvedStations = info.stations;
-    lineLabel = `${info.line}${args.station_from || args.station_to ? ` (${args.station_from || ""}–${args.station_to || ""})` : ""}`;
-  } else if (Array.isArray(args.stations) && args.stations.length) {
+    if (info) {
+      resolvedStations = info.stations;
+      lineLabel = `${info.line}${args.station_from || args.station_to ? ` (${args.station_from || ""}–${args.station_to || ""})` : ""}`;
+    } else if (Array.isArray(args.stations) && args.stations.length) {
+      lineLabel = String(args.line).trim();
+    } else if (args.place || args.commute_to) {
+      lineLabel = String(args.line).trim();
+    } else {
+      throw Object.assign(new Error(`Không tìm thấy tuyến "${args.line}". Thử tên như Chuo, Yamanote, Saikyo, Tozai, Fukuoka Airport Line — hoặc truyền thêm stations[] / place.`), { status: 400 });
+    }
+  }
+  if (!resolvedStations.length && Array.isArray(args.stations) && args.stations.length) {
     const res = await Promise.all(args.stations.slice(0, 25).map(async (s) => {
       const st = resolveRailStation(s);
       if (st) return { name: st.name, lat: st.lat, lon: st.lon };
@@ -710,6 +718,11 @@ export async function buildSavedSearchCrit(args = {}) {
     floor_min: args.floor_min != null ? Number(args.floor_min) : undefined,
     max_initial_man: args.max_initial_man != null ? Number(args.max_initial_man) : undefined,
     move_in: args.move_in || undefined,
+    move_in_from: args.move_in_from || undefined,
+    move_in_to: args.move_in_to || undefined,
+    move_in_text: args.move_in_text || undefined,
+    move_in_status: args.move_in_status || (args.move_in ? "exact" : (args.move_in_from || args.move_in_to || args.move_in_text ? "range" : undefined)),
+    move_in_flexible: args.move_in_flexible != null ? asBool(args.move_in_flexible) : undefined,
   });
 
   return { near, b: null, poly: null, f, mcp };

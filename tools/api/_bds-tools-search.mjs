@@ -1,7 +1,7 @@
 // Search, verification, photo queue & property listing tools (split from _bds.mjs).
 import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
-  DAILY_GROUP_LIMIT, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
+  DAILY_GROUP_LIMIT, getDailyGroupLimit, moveInDeadlineWarnings, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
@@ -41,38 +41,65 @@ export const SEARCH_TOOLS = [
     parameters: { type: "object", properties: {} },
     handler: async (key) => {
       const t = today();
+      const soon = addDaysStr(3);
+      const dailyLimit = getDailyGroupLimit();
       const countAvail = apiCall(key, { op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1 }).then((r) => r.count);
-      const [clients, confirmedProps, channels, logs, availCount] = await Promise.all([
+      const [clients, confirmedProps, channels, logs, savedSearches, availCount] = await Promise.all([
         sel(key, "clients", { limit: 1000 }),
         sel(key, "properties", {
-          select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,ad_months,created_at,updated_at",
+          select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,detail_checked_at,photos,plan_photo,ad_months,created_at,updated_at",
           filters: [{ col: "available", op: "eq", value: true }, { col: "confirmed_at", op: "gte", value: "2000-01-01" }],
           order: { col: "confirmed_at", asc: false },
           limit: 500,
         }),
         sel(key, "channels", { limit: 500 }),
         sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: `${t}T00:00:00+09:00` }], limit: 200 }),
+        sel(key, "saved_searches", { select: "id,client_id", limit: 200 }).catch(() => []),
         countAvail,
       ]);
       const active = clients.filter((c) => ACTIVE.includes(c.stage));
-      const postedIds = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
+      const pausedClients = clients.filter((c) => c.stage === "paused");
+      const ssClientIds = new Set(savedSearches.map((s) => s.client_id).filter(Boolean));
+      const publishedLogs = logs.filter((l) => !l.status || l.status === "published" || l.status === "approved");
+      const pendingLogs = logs.filter((l) => l.status === "pending_admin");
+      const postedIds = new Set(publishedLogs.filter((l) => l.channel_id).map((l) => l.channel_id));
       const brief = (c) => ({
         id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget,
+        move_in: c.move_in, move_in_status: c.move_in_status, move_in_text: c.move_in_text,
         next_action: c.next_action, next_action_at: c.next_action_at, src: c.src ? (SRC_NAME[c.src] || c.src) : undefined,
       });
+      const missingChipChecklist = active
+        .filter((c) => !ssClientIds.has(c.id) && c.need !== "buy" && c.need !== "stay")
+        .map((c) => {
+          const missing = [];
+          if (!c.area) missing.push("khu_vực");
+          if (!c.budget) missing.push("ngân_sách");
+          if (!c.visa) missing.push("visa");
+          if (!c.people) missing.push("số_người");
+          if (!c.move_in && (!c.move_in_status || c.move_in_status === "unknown")) missing.push("ngày_vào_ở");
+          if (!/(?:1R|1K|1DK|1LDK|2K|2DK|2LDK|3DK|3LDK)/i.test(`${c.notes || ""} ${c.area || ""}`)) missing.push("layout");
+          return slim({ id: c.id, name: c.name, stage: STAGES[c.stage], missing_fields: missing });
+        });
+      const eligibleChannels = rankChannels(channels).filter((c) => !postedIds.has(c.id) && c.url && !c.spam_restricted && !c.share_blocked && (c.members == null || +c.members >= 50));
       return slim({
         date: t,
         pipeline: Object.fromEntries(Object.keys(STAGES).map((k) => [STAGES[k], clients.filter((c) => c.stage === k).length])),
-        contact_today: active.filter((c) => c.next_action_at && c.next_action_at <= t).map(brief),
+        paused_clients_count: pausedClients.length,
+        overdue_actions: active.filter((c) => c.next_action_at && c.next_action_at < t).map(brief),
+        contact_today: active.filter((c) => c.next_action_at && c.next_action_at === t).map(brief),
+        upcoming_actions: active.filter((c) => c.next_action_at && c.next_action_at > t && c.next_action_at <= soon).map(brief),
         new_clients: clients.filter((c) => c.stage === "new").map(brief),
-        visa_expiring_60d: clients.filter((c) => c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && c.stage !== "lost").map((c) => ({ ...brief(c), visa_expiry: c.visa_expiry })),
+        missing_chip_checklist: missingChipChecklist.length ? missingChipChecklist : undefined,
+        visa_expiring_60d: clients.filter((c) => c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && c.stage !== "lost" && c.stage !== "paused").map((c) => ({ ...brief(c), visa_expiry: c.visa_expiry })),
         renewal_90d: clients.filter((c) => c.contract_end && daysUntil(c.contract_end) >= -7 && daysUntil(c.contract_end) <= 90).map((c) => ({ ...brief(c), contract_end: c.contract_end })),
         stale_properties: confirmedProps.filter((p) => isStale(p) && isRunning(p)).slice(0, 20).map(propSummary),
         available_properties: availCount,
         confirmed_running_properties: confirmedProps.filter((p) => !isExpired(p)).length,
         groups_posted_today: postedIds.size,
-        daily_group_limit: DAILY_GROUP_LIMIT,
-        next_groups: rankChannels(channels).filter((c) => !postedIds.has(c.id) && c.url).slice(0, 8).map((c) => ({ id: c.id, name: c.name, url: c.url, score: chScore(c) })),
+        pending_admin_today: pendingLogs.length || undefined,
+        daily_group_limit: dailyLimit,
+        remaining_today: Math.max(0, dailyLimit - postedIds.size),
+        next_groups: eligibleChannels.slice(0, 8).map((c) => ({ id: c.id, name: c.name, lang: c.lang, url: c.url, score: chScore(c) })),
       });
     },
   },
@@ -719,11 +746,20 @@ export const SEARCH_TOOLS = [
       const items = finalPassed.slice(0, limit).map((x) => formatHomeItem(x, false));
       const recheckItems = !includeStale ? finalStale.slice(0, recheckLimit).map((x) => formatHomeItem(x, true)) : [];
 
+      const coverageWarnings = savedSearchWarnings(
+        {
+          near: searchOrigin ? { lat: searchOrigin.lat, lon: searchOrigin.lon, label: searchOrigin.label } : null,
+          mcp: { place: args.place || args.commute_to || args.line, budget_man: budget / 10000 },
+        },
+        `${args.place || ""} ${args.line || ""}`,
+      );
+
       return slim({
         origin: origin?.label || (destCommute ? destCommute.label : undefined),
         origin_2: origin2?.label || undefined,
         line: lineInfo?.line || undefined,
         stations_checked: targetStations.length ? targetStations.map((s) => s.name) : undefined,
+        coverage_warnings: coverageWarnings.length ? coverageWarnings : undefined,
         requested_km: origin && !targetStations.length && !transitLookup ? requestedKm : undefined,
         radius_km: origin && !targetStations.length && !transitLookup ? (origin2 ? requestedKm : radius) : undefined,
         radius_center: origin && origin2 ? "điểm giữa 2 nơi làm" : undefined,
@@ -1217,7 +1253,7 @@ export const SEARCH_TOOLS = [
         highlights: { type: "string" },
       },
     },
-    handler: async (key, { id, mark_confirmed, ...fields } = {}) => {
+    handler: async (key, { id, mark_confirmed, dry_run = false, idempotency_key, ...fields } = {}) => {
       const nowIso = new Date().toISOString();
       const v = clean(fields);
       if (v.walk_min != null) v.walk_min = Math.max(0, Math.min(120, Math.round(Number(v.walk_min))));
@@ -1237,19 +1273,29 @@ export const SEARCH_TOOLS = [
       }
       if (id) {
         if (!Object.keys(v).length) throw Object.assign(new Error("Cần ít nhất 1 trường để cập nhật."), { status: 400 });
+        const before = await one(key, "properties", id);
+        if (dry_run) return slim({ dry_run: true, action: "update", target_table: "properties", diff: { before: propSummary(before), after: propSummary({ ...before, ...v }) } });
         v.updated_at = nowIso;
         const r = await upd(key, "properties", id, v);
-        return slim({ saved: true, action: "updated", property: propSummary(r) });
+        return {
+          ...slim({ saved: true, action: "updated", property: propSummary(r) }),
+          _audit: { table: "properties", id, before, after: r },
+        };
       }
       if (!v.title) throw Object.assign(new Error("Cần title khi thêm căn mới."), { status: 400 });
-      const [created] = await ins(key, "properties", { kind: "rent", available: true, ...v });
-      return slim({ saved: true, action: "created", property: propSummary(created) });
+      const insertRow = { kind: "rent", available: true, ...v };
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "properties", diff: { before: null, after: insertRow } });
+      const [created] = await ins(key, "properties", insertRow);
+      return {
+        ...slim({ saved: true, action: "created", property: propSummary(created) }),
+        _audit: { table: "properties", id: created.id, before: { id: created.id, __created_only: true }, after: created },
+      };
     },
   },
   {
     name: "set_property_status",
     title: "Xác nhận còn trống / đánh dấu 申込 / đã thuê nhanh (1–20 căn)",
-    description: "Cập nhật trạng thái hàng loạt cho 1 hoặc tối đa 20 căn: confirm_available (còn trống hôm nay, hết stale), mark_moshikomi (đã có người nộp hồ sơ, ẩn khỏi kết quả & web), mark_rented (đã thuê), reopen (mở lại trống).",
+    description: "Cập nhật trạng thái hàng loạt cho 1 hoặc tối đa 20 căn: confirm_available (còn trống hôm nay, hết stale), mark_moshikomi (đã có người nộp hồ sơ, ẩn khỏi kết quả & web), mark_rented (đã thuê), reopen (mở lại trống). Hỗ trợ dry_run=true xem diff và rollback_audit hoàn tác.",
     readOnly: false,
     parameters: {
       type: "object",
@@ -1261,7 +1307,7 @@ export const SEARCH_TOOLS = [
         note: { type: "string", description: "Ghi chú kiểm tra (check_note)" },
       },
     },
-    handler: async (key, { property_id, property_ids, action, note } = {}) => {
+    handler: async (key, { property_id, property_ids, action, note, dry_run = false } = {}) => {
       const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean))].slice(0, 20);
       if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
       const nowIso = new Date().toISOString();
@@ -1278,13 +1324,31 @@ export const SEARCH_TOOLS = [
       } else {
         throw Object.assign(new Error(`action không hợp lệ: ${action}`), { status: 400 });
       }
+      const beforeRows = await sel(key, "properties", {
+        select: "id,title,available,web_published,confirmed_at,detail_checked_at,checked_at,check_note,rented_at",
+        filters: [{ col: "id", op: "in", value: ids }],
+        limit: 20,
+      });
+      if (dry_run) {
+        return slim({
+          dry_run: true,
+          action,
+          target_table: "properties",
+          will_update_count: beforeRows.length,
+          diff: beforeRows.map((b) => ({ id: b.id, title: cleanTitle(b), before: { available: b.available, web_published: b.web_published, confirmed_at: b.confirmed_at }, after: { available: patch.available, web_published: patch.web_published ?? b.web_published, confirmed_at: patch.confirmed_at ?? b.confirmed_at } })),
+        });
+      }
       const res = await apiCall(key, {
         op: "update",
         table: "properties",
         filters: [{ col: "id", op: "in", value: ids }],
         values: patch,
       });
-      return slim({ ok: true, action, updated_count: (res.rows || []).length, ids: (res.rows || []).map((r) => r.id) });
+      const updatedRows = res.rows || [];
+      return {
+        ...slim({ ok: true, action, updated_count: updatedRows.length, ids: updatedRows.map((r) => r.id) }),
+        _audit: { table: "properties", id: ids.join(","), before: beforeRows, after: updatedRows.map((r) => ({ id: r.id, available: r.available, web_published: r.web_published, confirmed_at: r.confirmed_at })) },
+      };
     },
   },
   {
@@ -1300,7 +1364,7 @@ export const SEARCH_TOOLS = [
         publish: { type: "boolean", description: "true = đưa lên baryuu.com, false = gỡ khỏi web" },
       },
     },
-    handler: async (key, { property_id, publish } = {}) => {
+    handler: async (key, { property_id, publish, dry_run = false } = {}) => {
       const p = await one(key, "properties", property_id);
       const wantPub = asBool(publish);
       if (wantPub) {
@@ -1315,8 +1379,14 @@ export const SEARCH_TOOLS = [
           throw Object.assign(new Error(`Không thể đưa lên baryuu.com vì: ${reasons.join("; ")}.`), { status: 400 });
         }
       }
+      if (dry_run) {
+        return slim({ dry_run: true, target_table: "properties", diff: { before: { id: p.id, web_published: !!p.web_published }, after: { id: p.id, web_published: wantPub } } });
+      }
       const updated = await upd(key, "properties", p.id, { web_published: wantPub, updated_at: new Date().toISOString() });
-      return slim({ ok: true, id: updated.id, title: cleanTitle(updated), web_published: !!updated.web_published });
+      return {
+        ...slim({ ok: true, id: updated.id, title: cleanTitle(updated), web_published: !!updated.web_published }),
+        _audit: { table: "properties", id: p.id, before: { id: p.id, web_published: !!p.web_published }, after: { id: p.id, web_published: !!updated.web_published } },
+      };
     },
   },
   {

@@ -52,6 +52,57 @@ const LINE_ALIASES = [
   [/^saitama(?:\s*rapid|\s*railway)?$/i, ["埼玉高速鉄道"]],
 ];
 
+// Tuyến tàu chính ngoài Kanto (dùng cho save_search / nhận diện tuyến tự nhiên, kèm cảnh báo vùng phủ)
+const NON_KANTO_LINES = [
+  {
+    re: /fukuoka.*airport|airport\s*line.*fukuoka|福岡.*空港線|空港線/i,
+    line: "福岡市地下鉄空港線 (Fukuoka Airport Line)",
+    region: "Fukuoka (ngoài Kanto)",
+    stations: [
+      { name: "姪浜", lat: 33.5836, lon: 130.3253 },
+      { name: "室見", lat: 33.5844, lon: 130.3414 },
+      { name: "藤崎", lat: 33.5831, lon: 130.3522 },
+      { name: "西新", lat: 33.5836, lon: 130.3594 },
+      { name: "唐人町", lat: 33.5897, lon: 130.3717 },
+      { name: "大濠公園", lat: 33.5906, lon: 130.3806 },
+      { name: "赤坂", lat: 33.5897, lon: 130.3911 },
+      { name: "天神", lat: 33.5914, lon: 130.3989 },
+      { name: "中洲川端", lat: 33.5944, lon: 130.4064 },
+      { name: "祇園", lat: 33.5944, lon: 130.4142 },
+      { name: "博多", lat: 33.5900, lon: 130.4206 },
+      { name: "東比恵", lat: 33.5917, lon: 130.4331 },
+      { name: "福岡空港", lat: 33.5972, lon: 130.4486 },
+    ],
+  },
+  {
+    re: /kyoto.*karasuma|烏丸線/i,
+    line: "京都市営地下鉄烏丸線 (Kyoto Karasuma Line)",
+    region: "Kyoto (ngoài Kanto)",
+    stations: [
+      { name: "国際会館", lat: 35.0628, lon: 135.7850 },
+      { name: "北大路", lat: 35.0444, lon: 135.7586 },
+      { name: "今出川", lat: 35.0297, lon: 135.7592 },
+      { name: "烏丸御池", lat: 35.0106, lon: 135.7597 },
+      { name: "四条", lat: 35.0036, lon: 135.7597 },
+      { name: "京都", lat: 34.9858, lon: 135.7588 },
+      { name: "竹田", lat: 34.9561, lon: 135.7564 },
+    ],
+  },
+  {
+    re: /osaka.*midosuji|御堂筋線/i,
+    line: "大阪メトロ御堂筋線 (Osaka Midosuji Line)",
+    region: "Osaka (ngoài Kanto)",
+    stations: [
+      { name: "新大阪", lat: 34.7335, lon: 135.5003 },
+      { name: "梅田", lat: 34.7025, lon: 135.4960 },
+      { name: "本町", lat: 34.6822, lon: 135.4997 },
+      { name: "心斎橋", lat: 34.6750, lon: 135.5006 },
+      { name: "なんば", lat: 34.6664, lon: 135.5003 },
+      { name: "天王寺", lat: 34.6475, lon: 135.5136 },
+    ],
+  },
+];
+
 // Xây đồ thị ga & tuyến 1 lần khi nạp module (< 2 ms)
 const stationMap = new Map(); // stationName -> { name, lat, lon, lines: string[] }
 const adj = new Map(); // `${station}|${line}` -> [{ to, line, min }]
@@ -118,7 +169,27 @@ export function resolveRailLine(lineQuery, fromQuery, toQuery) {
   if (!candidates.length) {
     candidates = allLineNames.filter((l) => l === q || l.includes(q));
   }
-  if (!candidates.length) return null;
+  if (!candidates.length) {
+    const extLine = NON_KANTO_LINES.find((l) => l.re.test(String(lineQuery || "")));
+    if (extLine) {
+      let slice = extLine.stations;
+      const fromIdx = fromQuery ? slice.findIndex((s) => s.name === String(fromQuery).replace(/駅$/, "").trim()) : -1;
+      const toIdx = toQuery ? slice.findIndex((s) => s.name === String(toQuery).replace(/駅$/, "").trim()) : -1;
+      if (fromIdx >= 0 || toIdx >= 0) {
+        const i1 = fromIdx >= 0 ? fromIdx : 0, i2 = toIdx >= 0 ? toIdx : slice.length - 1;
+        slice = slice.slice(Math.min(i1, i2), Math.max(i1, i2) + 1);
+      }
+      return {
+        line: extLine.line,
+        stations: slice,
+        from: slice[0]?.name,
+        to: slice[slice.length - 1]?.name,
+        out_of_kanto: true,
+        region: extLine.region,
+      };
+    }
+    return null;
+  }
 
   const fromSt = fromQuery ? resolveRailStation(fromQuery) : null;
   const toSt = toQuery ? resolveRailStation(toQuery) : null;

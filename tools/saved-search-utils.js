@@ -41,6 +41,8 @@ export function savedSearchWarnings(crit = {}, name = "") {
   const bMan = crit?.mcp?.budget_man != null ? +crit.mcp.budget_man : (crit?.f?.price ? +crit.f.price : 0);
   if (bMan > 25) {
     out.push({ cls: "cap", text: "⚠ >25 man", tip: "Vượt trần thu thập 25 man/tháng — kho không có căn trên 25 man." });
+  } else if (bMan > 13) {
+    out.push({ cls: "cap", text: "⚠ >13 man (1 phần)", tip: "Kho tự quét phủ dày nhất ở mức ≤13 man (mở rộng tối đa 25 man trên ITANDI) — có thể chỉ thấy một phần thị trường." });
   }
   return out;
 }

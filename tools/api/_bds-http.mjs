@@ -58,7 +58,7 @@ export async function readJsonBody(req) {
 const ALLOWED_TABLES = new Set([
   "clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events",
   "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules", "deals", "screening_logs",
-  "building_intel",
+  "building_intel", "mcp_audit_logs",
 ]);
 const FILTER_OPS = new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]);
 const COL = /^[a-z_][a-z0-9_]*$/;
@@ -142,7 +142,7 @@ async function restFetch(auth, path, { method = "GET", headers = {}, body } = {}
 
 async function restCall(auth, body) {
   const op = String(body?.op || "");
-  if (op === "whoami") return { ok: true, user_id: auth.userId, key_name: auth.email };
+  if (op === "whoami") return { ok: true, user_id: auth.userId, key_name: auth.email, scopes: ["read", "crm_write", "property_write", "publish", "ext_trigger"] };
   if (op === "find_homes") {
     const a = body.args && typeof body.args === "object" ? body.args : {};
     const num = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -256,7 +256,7 @@ export const slim = (v) => {
 
 export const STAGES = {
   new: "Mới", proposed: "Đã gửi nhà", viewing: "Đi xem (内見)", applied: "Nộp hồ sơ (申込)",
-  screening: "Thẩm định (審査)", contract: "Ký hợp đồng", moved_in: "Đã nhận nhà", lost: "Dừng",
+  screening: "Thẩm định (審査)", contract: "Ký hợp đồng", moved_in: "Đã nhận nhà", paused: "Tạm dừng", lost: "Dừng",
 };
 export const ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
 const LONG_FIELDS = { properties: ["source_text", "card_text", "thumbs"] };

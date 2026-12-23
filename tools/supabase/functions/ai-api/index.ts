@@ -20,6 +20,7 @@ const TABLES: Record<string, string[]> = {
   deals: ["select", "insert", "update", "delete"],
   screening_logs: ["select", "insert", "update", "delete"],
   building_intel: ["select", "insert", "update", "delete"],
+  mcp_audit_logs: ["select", "insert", "update"],
 };
 const FILTER_OPS = new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]);
 const COL = /^[a-z_][a-z0-9_]*$/;
@@ -54,17 +55,18 @@ Deno.serve(async (req) => {
   if (!/^bds_[A-Za-z0-9_-]{30,}$/.test(key)) return fail("Thiếu hoặc sai khoá AI", 401);
 
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-  const { data: k } = await sb.from("ai_keys").select("id,user_id,name").eq("key_hash", await sha256(key)).is("revoked_at", null).maybeSingle();
+  const { data: k } = await sb.from("ai_keys").select("id,user_id,name,scopes").eq("key_hash", await sha256(key)).is("revoked_at", null).maybeSingle();
   if (!k) return fail("Khoá AI không đúng hoặc đã bị thu hồi", 401);
   sb.from("ai_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => {});
   const uid = k.user_id as string;
+  const scopes = Array.isArray(k.scopes) ? k.scopes : ["read", "crm_write", "property_write", "publish", "ext_trigger"];
 
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return fail("JSON không hợp lệ"); }
   const op = String(b.op || "");
 
   try {
-    if (op === "whoami") return json({ ok: true, user_id: uid, key_name: k.name });
+    if (op === "whoami") return json({ ok: true, user_id: uid, key_name: k.name, scopes });
 
     if (op === "upload") {
       const pid = String(b.property_id || "");
