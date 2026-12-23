@@ -68,12 +68,22 @@ async function runItandiWatch(force = false) {
     }
     const prioIds = [], restIds = [];
     for (const [id, list] of byRoom.entries()) { (list.some(isPriority) ? prioIds : restIds).push(id); }
-    restIds.sort((a, b) => a - b);
+    // 23/12: Ưu tiên kiểm tra căn CHƯA kiểm / cũ nhất trước (nhất là căn ≤ 10 man phục vụ khách thật), tránh căn cũ nằm hàng tuần không tới lượt
+    const roomKey = (id) => {
+      const p = byRoom.get(id)[0];
+      const low = (+p.rent || 0) + (+p.kanri || 0) <= 100000 ? 0 : 1;
+      const t = p.detail_checked_at ? Date.parse(p.detail_checked_at) : (p.checked_at ? Date.parse(p.checked_at) : 0);
+      return [low, t || 0, id];
+    };
+    restIds.sort((a, b) => {
+      const ka = roomKey(a), kb = roomKey(b);
+      return (ka[0] - kb[0]) || (ka[1] - kb[1]) || (ka[2] - kb[2]);
+    });
     const restSet = new Set(restIds);
     const ids = [...prioIds, ...restIds];
     if (!ids.length) { const msg = "Không có căn ITANDI nào đang còn trống."; await chrome.storage.local.set({ lastItandiWatch: Date.now(), itandiCursor: 0, itandiWatchStatus: msg }); return { ok: true, checked: 0, msg }; }
-    const start = resuming ? restIds.findIndex((id) => id > +s.itandiCursor) : 0;
-    const todo = resuming ? (start < 0 ? [] : restIds.slice(start)) : ids;
+    const start = resuming ? restIds.indexOf(+s.itandiCursor) + 1 : 0;
+    const todo = resuming && start > 0 ? restIds.slice(start) : ids;
     const tabId = await itandiTab();
     usedItandi = true;
     const preTab = await chrome.tabs.get(tabId).catch(() => null);
@@ -90,31 +100,32 @@ async function runItandiWatch(force = false) {
         target: { tabId }, world: "MAIN", args: [batch.map(String)],
         func: async (ids) => {
           if (/itandi-accounts\.com/.test(location.hostname) || /\/login/.test(location.pathname)) return { login: true };
-          const out = {}, geo = {}, fg = {}, mz = {}, pt = {};
-          // 19/12: 不可 = ghi rõ cấm người nước ngoài / chỉ người Nhật · 可 = tiện ích "外国籍可" · 相談 = ghi "外国籍…相談"
-          const NG = /外国(?:籍|人)(?:の方)?(?:は|:|：)?\s*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定)/;
+          const out = {}, geo = {}, fg = {}, mz = {}, pt = {}, occ = {};
+          // 23/12: 不可 = ghi rõ cấm người nước ngoài / chỉ người Nhật / bắt 永住権 · 可 = "外国籍可" · 相談 = "外国籍…相談"
+          const NG = /外国(?:籍|人)(?:の方)?(?:は|:|：|\s)*(?:不可|お断り|NG|ご遠慮|受入不可|入居不可|対象外)|日本(?:人|国籍)(?:の方)?(?:のみ|限定|必須)|国内籍(?:の方)?(?:のみ|限定)|日本語ネイティブ(?:のみ|限定)|永住権(?:必須|限定)|永住者(?:のみ|限定)/i;
           for (const id of ids) {
             try {
               const res = await fetch("https://api.itandibb.com/api/internal/v4/rent_rooms/" + id, { credentials: "include", headers: { accept: "application/json" } });
               if (res.status === 401 || res.status === 403) return { login: true };
-              if (res.status === 429) return { rateLimit: true, out, geo, fg, mz, pt };
+              if (res.status === 429) return { rateLimit: true, out, geo, fg, mz, pt, occ };
               if (res.ok) {
                 const j = await res.json(); out[id] = j.status_type || "unknown"; if (+j.address?.latitude) geo[id] = [+j.address.latitude, +j.address.longitude];
-                const t = JSON.stringify(j);
                 const ot = (j.all_options || []).map((o) => o?.text || "").join(" ") + " " + (j.room_layout_detail_text || "");
-                mz[id] = /メゾネット/.test(ot) ? "メゾネット" : /ロフト/.test(ot) ? "ロフト" : ""; // 19/12: căn 2 tầng / có gác
-                pt[id] = `${ot} ${j.remarks || ""}`; // 21/12: parsePet() chạy ở background (hỗ trợ cả ペット可, ペット相談, 猫可, 小型犬可)
-                fg[id] = NG.test(t) ? "不可" : (j.all_options || []).some((o) => /外国(?:籍|人)可/.test(o?.text || "")) ? "可" : /外国(?:籍|人)[^"]{0,15}相談/.test(t) ? "相談" : "";
+                const condText = [ot, j.remarks, j.move_in_conditions, j.special_notes, j.other_conditions, j.management_remarks].filter(Boolean).join(" ").normalize("NFKC");
+                mz[id] = /メゾネット/.test(ot) ? "メゾネット" : /ロフト/.test(ot) ? "ロフト" : "";
+                pt[id] = `${ot} ${j.remarks || ""}`;
+                fg[id] = NG.test(condText) ? "不可" : ((j.all_options || []).some((o) => /外国(?:籍|人)可/.test(o?.text || "")) || /外国(?:籍|人)(?:の方)?\s*[:：]?\s*(?:可|OK|歓迎|入居可)|外籍歓迎|国籍不問/i.test(condText)) ? "可" : /外国(?:籍|人)[^。\n"]{0,18}(?:応?相談|要相談)/i.test(condText) ? "相談" : "";
+                occ[id] = condText;
               }
               else out[id] = res.status === 404 ? "gone" : "error";
             } catch { out[id] = "error"; }
           }
-          return { out, geo, fg, mz, pt };
+          return { out, geo, fg, mz, pt, occ };
         },
       });
       if (r?.result?.login) { sessionAlert("itandi"); throw new Error("ITANDI BB chưa đăng nhập trên trình duyệt này."); }
       const st = r?.result?.out || {};
-      const hide = {}, seen = [], fgUpd = {}, mzUpd = {}, ptUpd = {};
+      const hide = {}, seen = [], fgUpd = {}, mzUpd = {}, ptUpd = {}, twoUpd = {}, shUpd = {};
       let lastDone = 0;
       for (const id of batch) {
         const v = st[id];
@@ -123,9 +134,9 @@ async function runItandiWatch(force = false) {
         const p = byRoom.get(id)[0];
         if (v === "available") {
           open++;
-          const g = r?.result?.geo?.[id]; // 1.9.5: căn chưa có toạ độ → lấy toạ độ ITANDI (để tính khoảng cách cho khách)
+          const g = r?.result?.geo?.[id];
           if (g && p.lat == null) await aiCall({ op: "update", table: "properties", filters: [{ col: "source_url", op: "like", value: `%rent_rooms/${id}` }], values: { lat: g[0], lon: g[1] } }).then(() => { p.lat = g[0]; }).catch(() => {});
-          if (!p.checked_at || Date.now() - Date.parse(p.checked_at) > 5 * 864e5 || !/còn 募集中/.test(p.check_note || "")) seen.push(p.id);
+          if (!p.detail_checked_at || !p.checked_at || Date.now() - Date.parse(p.checked_at) > 3 * 864e5 || !/còn 募集中/.test(p.check_note || "")) seen.push(p.id);
           const pvRaw = r?.result?.pt?.[id];
           const pv = pvRaw == null ? null : typeof pvRaw === "boolean" ? pvRaw : parsePet(pvRaw).ok;
           if (pv !== null && pv !== p.pet_ok) { (ptUpd[pv ? "y" : "n"] ||= []).push(p.id); p.pet_ok = pv; }
@@ -133,19 +144,26 @@ async function runItandiWatch(force = false) {
           if (mv !== undefined && (mv || null) !== (p.multi_floor || null)) { (mzUpd[mv || "none"] ||= []).push(p.id); p.multi_floor = mv || null; }
           const fv = r?.result?.fg?.[id];
           if (fv !== undefined && (fv || null) !== (p.foreigner_note || null)) { (fgUpd[fv || "none"] ||= []).push(p.id); p.foreigner_note = fv || null; }
+          const ov = parseOccupancy(r?.result?.occ?.[id] || "");
+          if (ov.twoOk !== null && ov.twoOk !== p.two_person_ok) { (twoUpd[ov.twoOk ? "y" : "n"] ||= []).push(p.id); p.two_person_ok = ov.twoOk; }
+          if (ov.shareOk !== null && ov.shareOk !== p.room_share_ok) { (shUpd[ov.shareOk ? "y" : "n"] ||= []).push(p.id); p.room_share_ok = ov.shareOk; }
         } else if (LABEL[v]) { (hide[v] ||= []).push(p.id); hidden++; }
       }
       for (const [v, pids] of Object.entries(hide))
-        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { available: false, web_published: false, checked_at: nowIso, check_note: `Tự đánh dấu ${ddmm()}: ITANDI ${LABEL[v]} → đã ẩn` } }).catch(() => {});
+        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { available: false, web_published: false, checked_at: nowIso, detail_checked_at: nowIso, check_note: `Tự đánh dấu ${ddmm()}: ITANDI ${LABEL[v]} → đã ẩn` } }).catch(() => {});
       if (seen.length)
-        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: seen }], values: { checked_at: nowIso, check_note: `ITANDI còn 募集中 ${ddmm()}` } }).catch(() => {});
+        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: seen }], values: { checked_at: nowIso, detail_checked_at: nowIso, check_note: `ITANDI còn 募集中 ${ddmm()}` } }).catch(() => {});
       for (const [pv, pids] of Object.entries(ptUpd))
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { pet_ok: pv === "y" } }).catch(() => {});
       for (const [mv, pids] of Object.entries(mzUpd))
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { multi_floor: mv === "none" ? null : mv } }).catch(() => {});
-      for (const [fv, pids] of Object.entries(fgUpd)) { // 19/12: cập nhật 可 / 相談 / không ghi; 不可 → ẩn
+      for (const [tv, pids] of Object.entries(twoUpd))
+        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { two_person_ok: tv === "y" } }).catch(() => {});
+      for (const [sv, pids] of Object.entries(shUpd))
+        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { room_share_ok: sv === "y" } }).catch(() => {});
+      for (const [fv, pids] of Object.entries(fgUpd)) {
         const note = fv === "none" ? null : fv;
-        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { foreigner_note: note, foreigner_ok: note === "可" ? true : note === "不可" ? false : null,
+        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { foreigner_note: note, foreigner_ok: note === "可" ? true : note === "不可" ? false : null, detail_checked_at: nowIso,
           ...(note === "不可" ? { available: false, web_published: false, checked_at: nowIso, check_note: `Tự đánh dấu ${ddmm()}: ITANDI 外国人不可 / 日本人のみ → đã ẩn` } : {}) } }).catch(() => {});
         if (note === "不可") hidden += pids.length;
       }
@@ -279,7 +297,10 @@ function itandiItems(json, opt = {}) {
       const built = +(String(b.construction_date_text || "").match(/(\d{4})年/) || [])[1] || null;
       const station = stM ? stM[1].replace(/〈.*?〉/g, "") + "駅" : null, walk = stM ? +stM[2] : null;
       const adAllowed = r.advertisement_reprint_available_type === "可" || r.advertisable_type === "available";
-      const rOpt = [...(r.all_options || []).map((o) => o?.text || o || ""), r.room_layout_detail_text || "", r.remarks || "", r.pet_type_text || ""].join(" ");
+      const rOpt = [...(r.all_options || []).map((o) => o?.text || o || ""), r.room_layout_detail_text || "", r.remarks || "", r.pet_type_text || "", r.move_in_conditions || "", r.special_notes || "", r.other_conditions || ""].join(" ");
+      const fg = parseForeigner(rOpt, !!opt.foreigner);
+      if (fg.ok === false) continue; // 23/12: chặn ngay từ cửa mọi căn ghi 外国籍不可 / 日本人限定
+      const occ = parseOccupancy(rOpt);
       const pt = parsePet(rOpt);
       const multiFloor = /メゾネット/.test(rOpt) ? "メゾネット" : /ロフト/.test(rOpt) ? "ロフト" : null;
       const url = `https://itandibb.com/rent_rooms/${r.property_id}`;
@@ -290,7 +311,7 @@ function itandiItems(json, opt = {}) {
           title: [r.layout_text, station && `${station}${walk ? ` 徒歩${walk}分` : ""}`, name].filter(Boolean).join(" · "),
           rent, kanri, shiki, rei, zero_initial: shiki === 0 && rei === 0, layout: r.layout_text || null, size_m2: size,
           station, walk_min: walk, address: b.address_text || null, built_year: built, ad_months: ad || null, ad_allowed: adAllowed,
-          foreigner_ok: opt.foreigner ? true : null, foreigner_note: opt.foreigner ? "可" : null, pet_ok: opt.pet ? true : pt.ok, multi_floor: multiFloor, furnished: false, monthly_extra: 0,
+          foreigner_ok: fg.ok, foreigner_note: fg.note, two_person_ok: occ.twoOk, room_share_ok: occ.shareOk, pet_ok: opt.pet ? true : pt.ok, multi_floor: multiFloor, furnished: false, monthly_extra: 0,
           notes: [`ITANDI · ${b.management_company_name || ""}`, `AD ${r.kokokuhi_text || "?"}`, `広告転載: ${r.advertisement_reprint_available_type || "chưa rõ"}`,
             pt.ok === true && pt.note && `🐾 ${pt.note}`,
             /定期借家/.test(rOpt) && `🏷 定期借家`,
@@ -376,7 +397,7 @@ async function runFreshSweep(force = false) {
     for (const [name, lat, lon] of KANTO_HUBS) {
       await chrome.storage.local.set({ freshRunning: Date.now(), freshStatus: `Đang xem căn mới quanh ${name}… +${added}` });
       let r;
-      try { r = await itandiSearchSplit({ lat, lon, km: 4, maxMan: 25, page: 1, foreigner: false }); }
+      try { r = await itandiSearchSplit({ lat, lon, km: 4, maxMan: 25, page: 1, foreigner: true }); } // 23/12: mặc định lọc cứng 外国籍可 (22045) để kho sạch 100%, không kéo căn 外国籍不可 về DB
       catch (e) { if (/đăng nhập|host permission|itandi-accounts/i.test(e.message)) throw e; if (/429|too many requests/i.test(e.message)) { paused = true; break; } fErrs.push(`${name}: ${e.message}`); continue; }
       seen += r.items.length;
       const picks = r.items.filter((it) => !it.meta.in_app && isGood(it.prop) && !OUT_KANTO.test(it.prop.address || ""));
@@ -409,7 +430,7 @@ async function runKantoDaily(force = false) {
       for (let page = h === (cur?.hub || 0) ? cur?.page || 1 : 1; page <= MAX_PAGES; page++) {
         await chrome.storage.local.set({ kantoRunning: Date.now(), kantoCursor: { hub: h, page, added, seen }, kantoStatus: `Đang gom quanh ${name} (khu ${h + 1}/${KANTO_HUBS.length}, trang ${page})… +${added} căn` });
         let r;
-        try { r = await itandiSearchSplit({ lat, lon, km: 4, maxMan: 25, page, foreigner: false }); } // 25 man: khu đông → thu bán kính
+        try { r = await itandiSearchSplit({ lat, lon, km: 4, maxMan: 25, page, foreigner: true }); } // 23/12: lọc cứng 外国籍可 (22045) giảm 75% rác DB & tránh 429
         catch (e) {
           if (/đăng nhập|host permission|itandi-accounts/i.test(e.message)) throw e;
           if (/429|too many requests/i.test(e.message)) { paused = true; break; }
@@ -466,32 +487,57 @@ async function itandiCheckIds(rows) {
   const tabId = await itandiTab();
   try {
     const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", args: [list.map((x) => x.rid)], func: async (ids) => {
-      const out = {};
+      const out = {}, meta = {};
+      const NG = /外国(?:籍|人)(?:の方)?(?:は|:|：|\s)*(?:不可|お断り|NG|ご遠慮|受入不可|入居不可|対象外)|日本(?:人|国籍)(?:の方)?(?:のみ|限定|必須)|国内籍(?:の方)?(?:のみ|限定)|日本語ネイティブ(?:のみ|限定)|永住権(?:必須|限定)|永住者(?:のみ|限定)/i;
       for (const id of ids) {
         try {
           const res = await fetch("https://api.itandibb.com/api/internal/v4/rent_rooms/" + id, { credentials: "include", headers: { accept: "application/json" } });
-          if (res.status === 401 || res.status === 403) return { login: true, out };
-          if (res.status === 429) return { rateLimit: true, out };
+          if (res.status === 401 || res.status === 403) return { login: true, out, meta };
+          if (res.status === 429) return { rateLimit: true, out, meta };
           if (res.status === 404) { out[id] = "gone"; continue; }
-          if (res.ok) { const j = await res.json(); out[id] = j.status_type || "unknown"; }
+          if (res.ok) {
+            const j = await res.json();
+            out[id] = j.status_type || "unknown";
+            const ot = (j.all_options || []).map((o) => o?.text || "").join(" ") + " " + (j.room_layout_detail_text || "");
+            const condText = [ot, j.remarks, j.move_in_conditions, j.special_notes, j.other_conditions, j.management_remarks].filter(Boolean).join(" ").normalize("NFKC");
+            const fgNote = NG.test(condText) ? "不可" : ((j.all_options || []).some((o) => /外国(?:籍|人)可/.test(o?.text || "")) || /外国(?:籍|人)(?:の方)?\s*[:：]?\s*(?:可|OK|歓迎|入居可)|外籍歓迎|国籍不問/i.test(condText)) ? "可" : /外国(?:籍|人)[^。\n"]{0,18}(?:応?相談|要相談)/i.test(condText) ? "相談" : null;
+            meta[id] = { fgNote, condText };
+          }
         } catch {}
-        await new Promise((ok) => setTimeout(ok, 250));
+        await new Promise((ok) => setTimeout(ok, 200));
       }
-      return { out };
+      return { out, meta };
     } });
     const res = r?.result || {};
     if (res.login) { sessionAlert("itandi"); throw new Error("ITANDI hết phiên"); }
-    const LABEL = { offered: "申込あり", stopped: "募集停止", gone: "gỡ tin" };
-    const now = new Date().toISOString(), hide = {}, ok = [];
-    for (const x of list) { const v = res.out?.[x.rid]; if (!v) continue; if (v === "available") ok.push(x.id); else if (LABEL[v]) (hide[v] ||= []).push(x.id); }
+    const LABEL = { offered: "申込あり", stopped: "募集停止", sales_suspended: "募集停止", gone: "gỡ tin", fg_ng: "外国籍不可" };
+    const now = new Date().toISOString(), hide = {}, ok = [], enrich = [];
+    for (const x of list) {
+      const v = res.out?.[x.rid]; if (!v) continue;
+      const m = res.meta?.[x.rid] || {};
+      if (v === "available") {
+        if (m.fgNote === "不可") { (hide.fg_ng ||= []).push(x.id); continue; }
+        ok.push(x.id);
+        const occ = parseOccupancy(m.condText || "");
+        const patch = {};
+        if (m.fgNote === "可") { patch.foreigner_ok = true; patch.foreigner_note = "可"; }
+        else if (m.fgNote === "相談") { patch.foreigner_note = "相談"; }
+        if (occ.twoOk !== null) patch.two_person_ok = occ.twoOk;
+        if (occ.shareOk !== null) patch.room_share_ok = occ.shareOk;
+        if (Object.keys(patch).length) enrich.push({ id: x.id, patch });
+      } else if (LABEL[v]) (hide[v] ||= []).push(x.id);
+    }
     let hidden = 0;
     for (const [v, ids] of Object.entries(hide)) {
-      await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: ids }], values: { available: false, web_published: false, checked_at: now, check_note: `Tự đánh dấu ${ddmm()}: ITANDI ${LABEL[v]} → đã ẩn` } }).catch(() => {});
+      await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: ids }], values: { available: false, web_published: false, checked_at: now, detail_checked_at: now, ...(v === "fg_ng" ? { foreigner_ok: false, foreigner_note: "不可" } : {}), check_note: `Tự đánh dấu ${ddmm()}: ITANDI ${LABEL[v]} → đã ẩn` } }).catch(() => {});
       hidden += ids.length;
     }
-    if (ok.length) await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: ok }], values: { checked_at: now, check_note: `ITANDI còn 募集中 ${ddmm()}` } }).catch(() => {});
+    if (ok.length) await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: ok }], values: { checked_at: now, detail_checked_at: now, check_note: `ITANDI còn 募集中 ${ddmm()}` } }).catch(() => {});
+    for (const e of enrich) {
+      await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: e.id }], values: e.patch }).catch(() => {});
+    }
     propCacheAt = 0;
-    return { ok: true, checked: Object.keys(res.out || {}).length, hidden, open: ok.length, rateLimit: !!res.rateLimit };
+    return { ok: true, checked: Object.keys(res.out || {}).length, hidden, fgHidden: (hide.fg_ng || []).length, open: ok.length, rateLimit: !!res.rateLimit };
   } finally { releaseItandiTab(); }
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {

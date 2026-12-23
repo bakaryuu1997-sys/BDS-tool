@@ -435,7 +435,7 @@ let propCache = null, propCacheAt = 0;
 async function existingProps(force = false) {
   if (!force && propCache && Date.now() - propCacheAt < 120e3) return propCache;
   // 21/12: đọc 4 nhóm mã căn song song (giống app) để Service Worker MV3 thức dậy đọc kho >12k căn nhanh ~3.5x
-  const COLS = "id,source_url,source_title,title,ad_months,rent,kanri,kind,furnished,available,checked_at,check_note,confirmed_at,web_published,created_at,photos,lat,foreigner_note,multi_floor,pet_ok,detail_checked_at";
+  const COLS = "id,source_url,source_title,title,ad_months,rent,kanri,kind,furnished,available,checked_at,check_note,confirmed_at,web_published,created_at,photos,lat,foreigner_ok,foreigner_note,two_person_ok,room_share_ok,multi_floor,pet_ok,detail_checked_at";
   const BOUNDS = ["00000000-0000-0000-0000-000000000000", "40000000-0000-0000-0000-000000000000", "80000000-0000-0000-0000-000000000000", "c0000000-0000-0000-0000-000000000000", null];
   const bucket = async (lo, hi) => {
     const out = []; let last = lo, first = true;

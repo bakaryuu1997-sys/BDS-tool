@@ -956,3 +956,38 @@ test("GEMINI_TOOLS schema hợp lệ 100% cho Gemini API (không enum rỗng, m�
     if (d.parameters) walk(d.parameters, d.name);
   }
 });
+
+test("extension/atbb-helpers.js: parseForeigner & parseOccupancy chặn triệt để 外国籍不可 và đọc chuẩn 二人入居可 / ルームシェア可", async () => {
+  const vm = await import("node:vm");
+  const fs = await import("node:fs");
+  const code = fs.readFileSync(new URL("../extension/atbb-helpers.js", import.meta.url), "utf8");
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(code + "\nthis.__exports = { parseForeigner, parseOccupancy, parsePet };", ctx);
+  const { parseForeigner, parseOccupancy } = ctx.__exports;
+
+  // Chặn 外国籍不可 / 日本人限定 / 永住権必須
+  for (const s of [
+    "備考: 外国籍不可",
+    "入居条件：外国人の方はお断りしております",
+    "日本国籍の方のみ・保証人不要",
+    "日本人限定",
+    "外国籍NG・短期解約違約金あり",
+    "永住権必須（外国籍）",
+    "日本語ネイティブ限定",
+  ]) {
+    const r = parseForeigner(s, true);
+    assert.equal(r.ok, false, `Phải chặn NG: ${s}`);
+    assert.equal(r.note, "不可", `Phải ghi 不可: ${s}`);
+  }
+  assert.deepEqual({ ...parseForeigner("設備: 外国籍可 エアコン", false) }, { ok: true, note: "可" });
+  assert.deepEqual({ ...parseForeigner("備考: 外籍歓迎・即入居", false) }, { ok: true, note: "可" });
+  assert.deepEqual({ ...parseForeigner("外国籍の方ご相談ください", false) }, { ok: null, note: "相談" });
+  assert.deepEqual({ ...parseForeigner("バストイレ別・エアコン", false) }, { ok: null, note: null });
+
+  // Đọc chuẩn 二人入居可 / 単身者限定 / ルームシェア可・不可
+  assert.deepEqual({ ...parseOccupancy("入居条件: 二人入居可 ルームシェア不可") }, { twoOk: true, shareOk: false });
+  assert.deepEqual({ ...parseOccupancy("ルームシェア可・ガスコンロ可") }, { twoOk: true, shareOk: true });
+  assert.deepEqual({ ...parseOccupancy("入居人数：単身者限定・楽器不可") }, { twoOk: false, shareOk: null });
+  assert.deepEqual({ ...parseOccupancy("2人入居不可・ペット不可") }, { twoOk: false, shareOk: null });
+});

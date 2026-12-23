@@ -242,14 +242,18 @@ export function extractPropMeta(p, activeDealPropIds) {
   const mosh = isMoshikomiOrGone(p, activeDealPropIds);
 
   let foreigner = "unknown";
-  if (p.foreigner_note === "可" || p.foreigner_ok === true || /外(?:国[人籍]|籍)(?:の方)?(?:歓迎|可)/.test(txt)) foreigner = "ok";
-  else if (p.foreigner_note === "相談" || /外(?:国[人籍]|籍)(?:の方)?相談/.test(txt)) foreigner = "negotiable";
-  else if (p.foreigner_note === "不可" || p.foreigner_ok === false || /外(?:国[人籍]|籍)(?:の方)?不可/.test(txt)) foreigner = "ng";
+  if (p.foreigner_note === "不可" || p.foreigner_ok === false || /外(?:国[人籍]|籍)(?:の方)?(?:は|:|：|\s)*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定|必須)/i.test(txt)) foreigner = "ng";
+  else if (p.foreigner_note === "可" || p.foreigner_ok === true || /外(?:国[人籍]|籍)(?:の方)?\s*[:：]?\s*(?:歓迎|可|OK)|外籍歓迎|国籍不問/i.test(txt)) foreigner = "ok";
+  else if (p.foreigner_note === "相談" || /外(?:国[人籍]|籍)[^。\n]{0,18}(?:応?相談|要相談)/i.test(txt)) foreigner = "negotiable";
 
   let two_people = "unknown";
-  if (/単身者?限定|二人入居不可|2人入居不可|2人不可/.test(txt)) two_people = "ng";
-  else if (/二人入居可|2人入居可|二人可|ルームシェア可|ファミリー可/.test(txt)) two_people = "ok";
+  if (p.two_person_ok === false || /単身者?限定|一人(?:入居|暮らし)?限定|二人入居不可|2人入居不可|2人不可/.test(txt)) two_people = "ng";
+  else if (p.two_person_ok === true || p.room_share_ok === true || /二人入居可|2人入居可|二人可|ルームシェア可|ファミリー可/.test(txt)) two_people = "ok";
   else if ((parseInt(String(p.layout || ""), 10) || 1) >= 2 || (isLeoHome(p) && (+p.size_m2 || 0) >= 30)) two_people = "likely";
+
+  let room_share = "unknown";
+  if (p.room_share_ok === false || /ルームシェア\s*[:：]?\s*(?:不可|お断り|NG|ご遠慮)/.test(txt)) room_share = "ng";
+  else if (p.room_share_ok === true || /ルームシェア\s*[:：]?\s*(?:可|OK|相談|応相談)/.test(txt)) room_share = "ok";
 
   let children = "unknown";
   if (/子供不可|子ども不可|お子様不可/.test(txt)) children = "ng";
@@ -278,6 +282,7 @@ export function extractPropMeta(p, activeDealPropIds) {
     moshikomi_reason: mosh.reason || undefined,
     foreigner,
     two_people,
+    room_share,
     children,
     pet,
     pet_detail: p.pet_detail || undefined,

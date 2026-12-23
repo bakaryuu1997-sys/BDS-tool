@@ -79,22 +79,24 @@ async function autoFillNear(n) {
   } catch (e) { note(`✕ Không tự tìm ITANDI được: ${esc(e.message || String(e))}. Mở ITANDI BB đăng nhập rồi bấm 🔎 Tìm thêm trên ITANDI.`); autoTried.delete(key); }
   finally { autoBusy = false; }
 }
-// 20/12: căn đang hiện quanh điểm khách → hỏi ITANDI trạng thái thật ngay (≤ 60 căn đầu, căn chưa kiểm tra trong 6 giờ). Căn 申込 tự ẩn.
+// 23/12: căn đang hiện quanh điểm khách → hỏi ITANDI live cả trạng thái 募集中/申込 lẫn 外国籍不可 & 二人入居可 (≤ 60 căn đầu)
 const liveChecked = new Set(); let liveBusy = false;
 async function liveCheckShown(list) {
   if (liveBusy) return;
   const rows = list.filter((p) => /itandibb\.com\/rent_rooms\/\d+/.test(p.source_url || "") && !liveChecked.has(p.id)
-    && (!p.checked_at || Date.now() - Date.parse(p.checked_at) > 6 * 36e5 || !/còn 募集中/.test(p.check_note || ""))).slice(0, 60);
+    && (!p.detail_checked_at || !p.checked_at || Date.now() - Date.parse(p.checked_at) > 6 * 36e5 || !/còn 募集中/.test(p.check_note || ""))).slice(0, 60);
   if (!rows.length) return;
   rows.forEach((p) => liveChecked.add(p.id)); liveBusy = true;
   try {
     const r = await ext({ type: "itandi-check", rows: rows.map((p) => ({ id: p.id, rid: (p.source_url.match(/rent_rooms\/(\d+)/) || [])[1] })) }, 180000);
-    if (r.hidden) {
+    if (r.hidden || r.checked) {
       const now = new Date().toISOString();
-      // ẩn ngay trên màn hình, không đợi tải lại kho
-      state.properties.forEach((p) => { if (rows.some((x) => x.id === p.id)) p.checked_at = now; });
-      await loadProps();
-      toast(`Đã kiểm tra ITANDI ${r.checked} căn đang hiện: ẩn ${r.hidden} căn đã 申込 / ngừng đăng.`);
+      state.properties.forEach((p) => { if (rows.some((x) => x.id === p.id)) { p.checked_at = now; p.detail_checked_at = now; } });
+      if (r.hidden) {
+        await loadProps();
+        const fgTxt = r.fgHidden ? ` (gồm ${r.fgHidden} căn 外国籍不可)` : "";
+        toast(`Đã kiểm tra live ITANDI ${r.checked} căn: ẩn ${r.hidden} căn hết / cấm gai${fgTxt}.`);
+      }
     }
   } catch {} finally { liveBusy = false; }
 }
@@ -160,7 +162,7 @@ function matchCrit(p, c) {
 }
 let savedStats = new Map();
 let proposalSentByClient = new Map();
-const LEAN_PROP_COLS = "id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,furnished,pet_ok,pet_detail,lease_type,guarantor_rate,photos,hazard_url,confirmed_at,available,created_at,updated_at,plan_photo,web_published,source_url,rented_at,checked_at,check_note,ad_months,ad_allowed,web_auto,web_optout,thumbs,landlord_zero_plan,broker_fee_rate,monthly_extra,station_roma,lat,lon,foreigner_note,multi_floor,card_text,highlights,notes";
+const LEAN_PROP_COLS = "id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,two_person_ok,room_share_ok,zero_initial,furnished,pet_ok,pet_detail,lease_type,guarantor_rate,photos,hazard_url,confirmed_at,detail_checked_at,available,created_at,updated_at,plan_photo,web_published,source_url,rented_at,checked_at,check_note,ad_months,ad_allowed,web_auto,web_optout,thumbs,landlord_zero_plan,broker_fee_rate,monthly_extra,station_roma,lat,lon,foreigner_note,multi_floor,card_text,highlights,notes";
 async function refreshSavedStats() {
   try {
     const { data, error } = await sb.rpc("saved_search_stats");
@@ -507,7 +509,7 @@ export async function loadProps() {
   //   - Mặc định (!loadAll): chỉ tải tối đa 800 căn còn trống mới cập nhật + 400 căn đang chạy (đã xác nhận / đăng web) → tải < 0.6s, nhẹ RAM trên cả máy tính lẫn điện thoại.
   //   - Chỉ tải toàn bộ 32k+ căn (8 nhóm song song) khi người dùng bấm "Tải toàn kho" hoặc chip "Tất cả".
   const BOUNDS = ["00000000-0000-0000-0000-000000000000", "20000000-0000-0000-0000-000000000000", "40000000-0000-0000-0000-000000000000", "60000000-0000-0000-0000-000000000000", "80000000-0000-0000-0000-000000000000", "a0000000-0000-0000-0000-000000000000", "c0000000-0000-0000-0000-000000000000", "e0000000-0000-0000-0000-000000000000", null];
-  const LEAN = "id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,furnished,pet_ok,pet_detail,lease_type,guarantor_rate,photos,hazard_url,confirmed_at,available,created_at,updated_at,plan_photo,web_published,source_url,rented_at,checked_at,check_note,ad_months,ad_allowed,web_auto,web_optout,thumbs,landlord_zero_plan,broker_fee_rate,monthly_extra,station_roma,lat,lon,foreigner_note,multi_floor,card_text,highlights,notes";
+  const LEAN = "id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,two_person_ok,room_share_ok,zero_initial,furnished,pet_ok,pet_detail,lease_type,guarantor_rate,photos,hazard_url,confirmed_at,detail_checked_at,available,created_at,updated_at,plan_photo,web_published,source_url,rented_at,checked_at,check_note,ad_months,ad_allowed,web_auto,web_optout,thumbs,landlord_zero_plan,broker_fee_rate,monthly_extra,station_roma,lat,lon,foreigner_note,multi_floor,card_text,highlights,notes";
   const HEAVY = "id,source_title";
   const my = ++heavySeq;
 
@@ -647,6 +649,9 @@ const adOk = (p) => PF2.withNoAd || PF2.leoNoAd || hasAd(p) || propKind === "buy
 const leoNoAdOk = (p) => !PF2.leoNoAd || (isLeo(p) && !hasAd(p));
 const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], post: ["Đăng được hôm nay", canPost], noad: ["⛔ Cấm đăng", (p) => !p.ad_allowed], zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["🌏 外国籍可", (p) => fgOf(p) === "可"],
   fgsd: ["🌏 可 + 相談", (p) => fgOf(p) === "可" || fgOf(p) === "相談"], fgnone: ["🌏 Không ghi", (p) => !fgOf(p)],
+  two_ok: ["👥 2 người (二人可)", (p) => p.two_person_ok === true || (p.two_person_ok !== false && /(?:二|2)人(?:入居)?(?:可|相談)|ルームシェア可/.test(`${p.notes || ""} ${p.highlights || ""}`))],
+  share_ok: ["🤝 Ở ghép (シェア可)", (p) => p.room_share_ok === true || /ルームシェア(?:可|相談)/.test(`${p.notes || ""} ${p.highlights || ""}`)],
+  verified3d: ["🟢 Mới kiểm ≤ 3 ngày", (p) => { const t = Date.parse(p.detail_checked_at || p.checked_at || p.confirmed_at || 0); return !!t && (Date.now() - t) <= 3 * 864e5; }],
   flat1: ["🏢 1 tầng (bỏ メゾネット / ロフト)", (p) => !p.multi_floor],
   maisonette: ["🪜 メゾネット (2 tầng)", (p) => p.multi_floor === "メゾネット"],
   loft: ["🪜 ロフト (gác xép)", (p) => p.multi_floor === "ロフト"],
@@ -668,7 +673,7 @@ const pass2 = (p) => (!PF2.pref || areaOf(p) === PF2.pref) && (!PF2.city || city
   && (!PF2.size || (+p.size_m2 || 0) >= +PF2.size) // 18/12: diện tích tối thiểu
   && (!PF2.fresh || addedDays(p) < +PF2.fresh)
   && (!PF2.src || srcOf(p) === PF2.src) // 18/12: căn mới thêm vào app trong N ngày
-  && (!nearOn() || p.foreigner_ok !== false) // 18/12: tìm cho khách → bỏ căn ghi rõ không nhận người nước ngoài
+  && (propFilter === "all" || p.foreigner_ok !== false) // 23/12: luôn ẩn tuyệt đối căn ghi rõ 外国籍不可 ở mọi chế độ tìm
   && [...PF2.feats].every((k) => FEATS[k][1](p));
 let pfAdvOpen = false;
 function renderFilters2(n, sc = {}) {
@@ -690,7 +695,7 @@ function renderFilters2(n, sc = {}) {
       ${sel("walk", "Đi bộ tới ga", [["", "Không giới hạn"], ["5", "≤ 5 phút"], ["10", "≤ 10 phút"], ["15", "≤ 15 phút"]])}
       ${sel("sort", "Sắp xếp", Object.entries(SORTS).filter(([k]) => nearOn() || !NEAR_SORTS.includes(k)).map(([k, [t]]) => [k, t]))}
     </div>
-    <div class="chips pf-quick" role="group" aria-label="Lọc nhanh phổ biến">${[["zero", "0 cọc 0 lễ"], ["foreign", "🌏 外国籍可"], ["pet", "🐾 ペット可/相談"], ["maisonette", "🪜 メゾネット"], ["flat1", "🏢 1 tầng"], ["ad2", "AD ≥ 2"], ["cfree1", "🎁 Free rent"], ["fresh", "🆕 Mới 24h"]].map(([k, t]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
+    <div class="chips pf-quick" role="group" aria-label="Lọc nhanh phổ biến">${[["zero", "0 cọc 0 lễ"], ["foreign", "🌏 外国籍可"], ["two_ok", "👥 2 người"], ["share_ok", "🤝 Ở ghép"], ["verified3d", "🟢 Mới kiểm ≤3 ngày"], ["pet", "🐾 ペット可/相談"], ["maisonette", "🪜 メゾネット"], ["flat1", "🏢 1 tầng"], ["ad2", "AD ≥ 2"], ["cfree1", "🎁 Free rent"], ["fresh", "🆕 Mới 24h"]].map(([k, t]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
     <details class="pf-adv" id="pf-adv"${pfAdvOpen ? " open" : ""}>
       <summary>⚙ Lọc nâng cao${advCnt ? ` <b>(${advCnt} đang bật)</b>` : ""} <span class="muted">· ${PF2.allArea ? "mọi khu vực" : "Kanto"} · ${PF2.withNoAd || PF2.leoNoAd ? "cả AD < 50%" : "AD ≥ 50%"} · ${PF2.over13 ? "mọi giá" : "≤ 25 man"}</span></summary>
       <div class="pf-sels pf-sels-adv">
@@ -721,7 +726,7 @@ const NQ_CORE = [
   ["price", "💴 Giá", [["6", "≤ 6 man"], ["8", "≤ 8"], ["10", "≤ 10"], ["12", "≤ 12"], ["15", "≤ 15"], ["20", "≤ 20"], ["25", "≤ 25"]]],
   ["lays", "🚪 Sơ đồ", [["1r", "1R"], ["1k_only", "1K"], ["1dk_only", "1DK"], ["1ldk", "1LDK"], ["2k", "2K"], ["2dk", "2DK"], ["2ldk", "2LDK"], ["3dk", "3DK"], ["3ldk", "3LDK"], ["4+", "4LDK+"]]],
   ["size", "📐 ㎡", [["20", "≥ 20"], ["25", "≥ 25"], ["30", "≥ 30"], ["40", "≥ 40"], ["50", "≥ 50"]]],
-  ["feat", "🌏 Nhanh", [["foreign", "外国籍可"], ["fgsd", "可 + 相談"], ["pet", "🐾 Pet"], ["zero", "0 cọc 0 lễ"]]],
+  ["feat", "🌏 Nhanh", [["foreign", "外国籍可"], ["fgsd", "可 + 相談"], ["two_ok", "👥 2 người"], ["share_ok", "🤝 Ở ghép"], ["verified3d", "🟢 Mới kiểm ≤3n"], ["pet", "🐾 Pet"], ["zero", "0 cọc 0 lễ"]]],
 ];
 const NQ_MORE = [
   ["feat", "🏢 Kiểu phòng", [["flat1", "1 tầng"], ["maisonette", "🪜 メゾネット"], ["loft", "ロフト"], ["fgnone", "🌏 Không ghi"]]],

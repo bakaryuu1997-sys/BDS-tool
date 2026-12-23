@@ -134,21 +134,30 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
         if (insHit) { const v = parseYen(insHit[1]); if (v && v >= 5000 && v <= 60000) meta.fire_insurance_yen = v; }
         if (/ペット\s*[:：]?\s*(?:可|相談)|小型犬可|猫可|ペット飼育可/.test(rawTxt)) meta.pet_ok = true;
         else if (/ペット\s*[:：]?\s*不可|ペット飼育不可/.test(rawTxt)) meta.pet_ok = false;
-        if (/外国(?:籍|人)\s*[:：]?\s*可|外籍歓迎/.test(rawTxt)) { meta.foreigner_ok = true; meta.foreigner_note = "可"; }
-        else if (/外国(?:籍|人)\s*[:：]?\s*相談/.test(rawTxt)) { meta.foreigner_ok = true; meta.foreigner_note = "相談"; }
+        const condSrc = fetchMode === "itandi"
+          ? [j.remarks, j.room_layout_detail_text, j.move_in_conditions, j.special_notes, j.other_conditions, j.management_remarks, (j.all_options || []).map((o) => o?.text || o || "").join(" ")].filter(Boolean).join(" ")
+          : JSON.stringify([j.SonotaNyukyoJoken, j.SonotaNyukyoJokenFree, j.KaiinMessage, j.Biko, j.NyukyoJoken]);
+        const condNorm = String(condSrc || "").normalize("NFKC");
+        const fgNgRe = /外国(?:籍|人)(?:の方)?(?:は|:|：|\s)*(?:不可|お断り|NG|ご遠慮|受入不可|入居不可|対象外)|日本(?:人|国籍)(?:の方)?(?:のみ|限定|必須)|国内籍(?:の方)?(?:のみ|限定)|日本語ネイティブ(?:のみ|限定)|永住権(?:必須|限定)|永住者(?:のみ|限定)/i;
+        if (fgNgRe.test(condNorm)) { meta.foreigner_ok = false; meta.foreigner_note = "不可"; }
+        else if (/外国(?:籍|人)(?:の方)?\s*[:：]?\s*(?:可|OK|歓迎|入居可)|外籍歓迎|国籍不問/i.test(condNorm)) { meta.foreigner_ok = true; meta.foreigner_note = "可"; }
+        else if (/外国(?:籍|人)[^。\n"]{0,18}(?:応?相談|要相談)/i.test(condNorm)) { meta.foreigner_note = "相談"; }
+        if (/単身(?:者)?(?:のみ|限定)|一人(?:入居|暮らし)?限定|(?:二|2)人(?:入居)?\s*[:：]?\s*(?:不可|お断り|NG|ご遠慮)/i.test(condNorm)) meta.two_person_ok = false;
+        else if (/(?:二|2)人(?:入居)?\s*[:：]?\s*(?:可|OK|相談|応相談)|夫婦(?:入居)?(?:可|相談)|ファミリー可/i.test(condNorm)) meta.two_person_ok = true;
+        if (/ルームシェア\s*[:：]?\s*(?:不可|お断り|NG|ご遠慮)|シェア(?:ハウス)?不可/i.test(condNorm)) meta.room_share_ok = false;
+        else if (/ルームシェア\s*[:：]?\s*(?:可|OK|相談|応相談)/i.test(condNorm)) { meta.room_share_ok = true; if (meta.two_person_ok == null) meta.two_person_ok = true; }
 
         let gone = false, statusLabel = "";
         if (wantStatus) {
           if (fetchMode === "itandi") {
             const st = j.status_type || "";
             if (st && st !== "available") { gone = true; statusLabel = st === "offered" ? "申込あり" : st === "stopped" ? "募集停止" : st; }
+            else if (meta.foreigner_ok === false) { gone = true; statusLabel = "外国籍 不可"; }
             else if (st === "available") statusLabel = "募集中";
           } else {
             const st = +(j.BukkenStatusDiv ?? j.Heya?.BukkenStatus ?? 2) || (/募集中/.test(String(j.BukkenStatus || "")) ? 2 : /申込/.test(String(j.BukkenStatus || "")) ? 3 : 2);
-            const condTxt = JSON.stringify([j.SonotaNyukyoJoken, j.SonotaNyukyoJokenFree, j.KaiinMessage, j.Biko]);
-            const fgNg = /外国(?:籍|人)(?:の方)?\s*[:：は]?\s*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定)/.test(condTxt);
             if (st !== 2) { gone = true; statusLabel = st === 3 ? "申込対応中" : "ngừng tuyển"; }
-            else if (fgNg) { gone = true; statusLabel = "外国籍 不可"; }
+            else if (meta.foreigner_ok === false) { gone = true; statusLabel = "外国籍 不可"; }
             else statusLabel = "募集中";
           }
         }
@@ -191,12 +200,17 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
       }
     }
     const m = media.meta || {};
+    patch.detail_checked_at = nowIso;
+    if (m.foreigner_ok === false) { patch.foreigner_ok = false; patch.foreigner_note = "不可"; }
     if (!media.gone) {
       if (p.guarantor_rate == null && m.guarantor_rate != null) patch.guarantor_rate = m.guarantor_rate;
       if (p.key_exchange_yen == null && m.key_exchange_yen != null) patch.key_exchange_yen = m.key_exchange_yen;
       if (p.fire_insurance_yen == null && m.fire_insurance_yen != null) patch.fire_insurance_yen = m.fire_insurance_yen;
       if (p.pet_ok == null && m.pet_ok != null) patch.pet_ok = m.pet_ok;
       if (p.foreigner_ok == null && m.foreigner_ok != null) { patch.foreigner_ok = m.foreigner_ok; if (m.foreigner_note) patch.foreigner_note = m.foreigner_note; }
+      else if (!p.foreigner_note && m.foreigner_note) patch.foreigner_note = m.foreigner_note;
+      if (m.two_person_ok != null) patch.two_person_ok = m.two_person_ok;
+      if (m.room_share_ok != null) patch.room_share_ok = m.room_share_ok;
     }
     const uploadedPaths = [];
     const savedPaths = [...(media.urls || []).map((x) => x.url)];

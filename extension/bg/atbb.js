@@ -18,8 +18,9 @@ function atbbItems(json, dom = []) {
     const sameCard = dm && squash(dm.name) && squash(T.Name).startsWith(squash(dm.name).slice(0, 6));
     const ad = monthsOf(H.Kokokuryo, rent), shiki = monthsOf(H.Shikikin, rent), rei = monthsOf(H.Reikin, rent);
     const url = `https://atbb-r.athome.jp/bukken/${T.Id || H.TateyaId}/${H.Id || H.HeyaId}/readonly`;
-    const tx = JSON.stringify(d); // 19/12: người nước ngoài · 21/12: thú cưng (ペット可/相談/猫/小型犬)
-    const fgA = /外国(?:籍|人)(?:の方)?(?:は|:|：)?\s*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定)/.test(tx) ? "不可" : /外国(?:籍|人)(?:可|OK|歓迎)/.test(tx) ? "可" : /外国(?:籍|人)[^"]{0,15}相談/.test(tx) ? "相談" : null;
+    const tx = JSON.stringify(d); // 23/12: dùng bộ lọc chung parseForeigner + parseOccupancy + parsePet
+    const fg = parseForeigner(tx);
+    const occ = parseOccupancy(tx);
     const pt = parsePet(tx);
     out.push({
       status: +H.BukkenStatus || 0,
@@ -28,7 +29,7 @@ function atbbItems(json, dom = []) {
         title: [H.Madori, station && `${station}${walk ? ` 徒歩${walk}分` : ""}`, name].filter(Boolean).join(" · "),
         rent, kanri, shiki, rei, zero_initial: shiki === 0 && rei === 0, layout: H.Madori || null, size_m2: parseFloat(String(H.SenyuMenseki || "").normalize("NFKC")) || null,
         station, walk_min: walk, address: T.Address || null, built_year: +(String(T.ChikuNengetsu || "").match(/(\d{4})/) || [])[1] || null,
-        ad_months: ad || null, ad_allowed: sameCard ? !dm.reprintNg : false, foreigner_ok: fgA === "可" ? true : fgA === "不可" ? false : null, foreigner_note: fgA, pet_ok: pt.ok, multi_floor: /メゾネット/.test(tx) ? "メゾネット" : /ロフト/.test(tx) ? "ロフト" : null, furnished: false, monthly_extra: 0,
+        ad_months: ad || null, ad_allowed: sameCard ? !dm.reprintNg : false, foreigner_ok: fg.ok, foreigner_note: fg.note, two_person_ok: occ.twoOk, room_share_ok: occ.shareOk, pet_ok: pt.ok, multi_floor: /メゾネット/.test(tx) ? "メゾネット" : /ロフト/.test(tx) ? "ロフト" : null, furnished: false, monthly_extra: 0,
         notes: [`ATBB · ${H.ChukaiMotozukeName || ""}`, `AD ${H.Kokokuryo || "?"}`, `転載: ${sameCard ? (dm.reprintNg ? "不可" : "可") : "chưa rõ"}`, pt.ok === true && pt.note && `🐾 ${pt.note}`, /定期借家/.test(tx) && `🏷 定期借家`, H.NyukyoKanobi && `入居: ${H.NyukyoKanobi}`, H.RyutsuDate && `流通 ${H.RyutsuDate}`].filter(Boolean).join(" · "),
       },
       meta: { building: squash(T.Name), room: squash(H.HeyaNo), atbb_keyword: `ATBB「${T.Name || "?"}」｜${H.HeyaNo || ""}` },
@@ -392,10 +393,14 @@ async function atbbDetailCheck(limit = 80) {
         checked++;
         const t = textOf(d.cond).normalize("NFKC");
         const pub = textOf(d.pub).normalize("NFKC");
-        const fg = NG.test(t) ? "不可" : /外国(?:籍|人)\s*[:：]?\s*(?:可|OK|歓迎)/.test(t) ? "可" : /外国(?:籍|人)[^\n]{0,10}相談/.test(t) ? "相談" : null;
+        const fgObj = parseForeigner(t);
+        const fg = fgObj.note;
+        const occ = parseOccupancy(t);
         const pt = parsePet(t);
         const v = { detail_checked_at: now };
-        if (fg) { v.foreigner_note = fg; v.foreigner_ok = fg === "可" ? true : fg === "不可" ? false : null; }
+        if (fg) { v.foreigner_note = fg; v.foreigner_ok = fgObj.ok; }
+        if (occ.twoOk !== null) v.two_person_ok = occ.twoOk;
+        if (occ.shareOk !== null) v.room_share_ok = occ.shareOk;
         if (pt.ok !== null) v.pet_ok = pt.ok;
         if (/転載不可/.test(pub)) { v.ad_allowed = false; v.web_published = false; }
         else if (/客付会社HP|転載可/.test(pub)) v.ad_allowed = true;

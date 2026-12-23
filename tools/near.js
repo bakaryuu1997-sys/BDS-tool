@@ -217,11 +217,15 @@ function sideHtml(list) {
     const isSent = !!hooks.isSent?.(p.id);
     const intel = hooks.getIntel?.(p);
     const intelTag = intel?.foreigner_status === "ok" ? `<span class="badge intel-ok">🏆 Đã duyệt gai</span> ` : intel?.foreigner_status === "ng" ? `<span class="badge intel-ng">⛔ Từng từ chối</span> ` : "";
+    const fgBadge = (p.foreigner_ok === true || p.foreigner_note === "可")
+      ? ` · 🌏 外国籍可`
+      : (p.foreigner_note === "相談" ? ` · 🌏 相談` : (!p.detail_checked_at && !p.confirmed_at ? ` · ⚠ chưa kiểm 外国籍` : ""));
+    const occBadge = p.room_share_ok === true ? ` · 🤝 Ở ghép可` : p.two_person_ok === true ? ` · 👥 2人可` : p.two_person_ok === false ? ` · ⛔ 単身のみ` : "";
     return `<div class="near-item-wrap${isNew ? " is-new" : ""}${isSent ? " is-sent" : ""}">
       <button type="button" class="near-item${p.id === selId ? " on" : ""}${isNew ? " is-new" : ""}${isSent ? " is-sent" : ""}" data-near-pick="${p.id}">
         <span class="near-i-n${picked.has(p.id) ? " pk" : ""}${isSent ? " sent" : isNew ? " nw" : ""}">${picked.has(p.id) ? "✓" : isSent ? "✓" : i + 1}</span>
         <span class="near-i-b"><b>${isNew ? `<span class="near-fresh-pill">🆕 MỚI</span> ` : ""}${isSent ? `<span class="near-sent-tag">✓ Đã gửi</span> ` : ""}${intelTag}${esc(p.title || "")}</b>
-        <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}</span>
+        <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}${fgBadge}${occBadge}</span>
         ${ageHtml(p)}
         ${(() => { const h = lineInfo(p); return h ? `<span class="near-i-d">🚃 Gần ${esc(h.s.name)} (${h.d < 1 ? Math.round(h.d * 1000) + " m" : h.d.toFixed(1) + " km"})${h.min != null ? ` · ≈ <b>${h.min} phút</b> tới ${esc(LINE.st[LINE.dest].name)} (ước tính)` : ""}</span>` : ""; })()}
         ${p.station ? `<span class="near-i-st">🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : " (bus / chưa rõ)"}</span>` : ""}
