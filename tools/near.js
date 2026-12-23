@@ -186,12 +186,16 @@ function ageHtml(p) {
 }
 function sideHtml(list) {
   const geoRaw = list.filter(hasGeo);
-  // 22/12: Khi chip có căn mới (+N), luôn ghim toàn bộ căn mới lên đầu danh sách (#1, #2...) theo mới nhất trước để thấy ngay
-  const geo = newSinceTs > 0
+  // 22/12 + 23/12: Luôn ghim căn mới (+N) và căn vừa giảm giá (📉) lên đầu danh sách để thấy ngay không cần đi tìm
+  const hasAnyDrop = geoRaw.some((p) => !!hooks.getDrop?.(p.id));
+  const geo = (newSinceTs > 0 || hasAnyDrop)
     ? [...geoRaw].sort((a, b) => {
-        const an = Date.parse(a.created_at || 0) > newSinceTs ? 1 : 0;
-        const bn = Date.parse(b.created_at || 0) > newSinceTs ? 1 : 0;
+        const an = newSinceTs > 0 && Date.parse(a.created_at || 0) > newSinceTs ? 1 : 0;
+        const bn = newSinceTs > 0 && Date.parse(b.created_at || 0) > newSinceTs ? 1 : 0;
         if (an !== bn) return bn - an;
+        const ad = hooks.getDrop?.(a.id) ? 1 : 0;
+        const bd = hooks.getDrop?.(b.id) ? 1 : 0;
+        if (ad !== bd) return bd - ad;
         if (an && bn) return Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0);
         return 0;
       })
@@ -199,6 +203,7 @@ function sideHtml(list) {
   const rows = geo.slice(0, 120);
   const capNote = geo.length > 1500 ? ` · bản đồ hiện 1.500/${geo.length} căn tốt nhất (lọc thêm để xem hết)` : geo.length > rows.length ? ` · danh sách hiện ${rows.length} căn hợp nhất` : "";
   const newCnt = newSinceTs > 0 ? geo.filter((p) => Date.parse(p.created_at || 0) > newSinceTs).length : 0;
+  const dropCnt = geo.filter((p) => !!hooks.getDrop?.(p.id)).length;
   const allowExcl = !!hooks.canExclude?.();
   const outerNote = lastOuter.length ? ` · <span class="muted">🔭 ${lastOuter.length} pin mờ ngoài vòng (≤90p)</span>` : "";
   if (!geo.length) {
@@ -211,9 +216,10 @@ function sideHtml(list) {
       </div>
     </div>`;
   }
-  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${newCnt ? ` · <span class="near-new-cnt">🆕 +${newCnt} căn mới (ở đầu danh sách)</span>` : ""}${outerNote}${capNote}</p>` + rows.map((p, i) => {
+  return `<p class="muted near-side-h"><b>${geo.length}</b> căn trên bản đồ${newCnt ? ` · <span class="near-new-cnt">🆕 +${newCnt} căn mới</span>` : ""}${dropCnt ? ` · <span class="near-drop-cnt">📉 ${dropCnt} căn giảm giá (ở đầu)</span>` : ""}${outerNote}${capNote}</p>` + rows.map((p, i) => {
     const d = distKm(p), t = nearOn() ? travelOf(p) || travelMin(d, p) : null;
     const isNew = newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
+    const drop = hooks.getDrop?.(p.id);
     const isSent = !!hooks.isSent?.(p.id);
     const intel = hooks.getIntel?.(p);
     const intelTag = intel?.foreigner_status === "ok" ? `<span class="badge intel-ok">🏆 Đã duyệt gai</span> ` : intel?.foreigner_status === "ng" ? `<span class="badge intel-ng">⛔ Từng từ chối</span> ` : "";
@@ -221,10 +227,11 @@ function sideHtml(list) {
       ? ` · 🌏 外国籍可`
       : (p.foreigner_note === "相談" ? ` · 🌏 相談` : (!p.detail_checked_at && !p.confirmed_at ? ` · ⚠ chưa kiểm 外国籍` : ""));
     const occBadge = p.room_share_ok === true ? ` · 🤝 Ở ghép可` : p.two_person_ok === true ? ` · 👥 2人可` : p.two_person_ok === false ? ` · ⛔ 単身のみ` : "";
-    return `<div class="near-item-wrap${isNew ? " is-new" : ""}${isSent ? " is-sent" : ""}">
-      <button type="button" class="near-item${p.id === selId ? " on" : ""}${isNew ? " is-new" : ""}${isSent ? " is-sent" : ""}" data-near-pick="${p.id}">
-        <span class="near-i-n${picked.has(p.id) ? " pk" : ""}${isSent ? " sent" : isNew ? " nw" : ""}">${picked.has(p.id) ? "✓" : isSent ? "✓" : i + 1}</span>
-        <span class="near-i-b"><b>${isNew ? `<span class="near-fresh-pill">🆕 MỚI</span> ` : ""}${isSent ? `<span class="near-sent-tag">✓ Đã gửi</span> ` : ""}${intelTag}${esc(p.title || "")}</b>
+    return `<div class="near-item-wrap${isNew ? " is-new" : ""}${drop ? " is-drop" : ""}${isSent ? " is-sent" : ""}">
+      <button type="button" class="near-item${p.id === selId ? " on" : ""}${isNew ? " is-new" : ""}${drop ? " is-drop" : ""}${isSent ? " is-sent" : ""}" data-near-pick="${p.id}">
+        <span class="near-i-n${picked.has(p.id) ? " pk" : ""}${isSent ? " sent" : drop ? " drop" : isNew ? " nw" : ""}">${picked.has(p.id) ? "✓" : isSent ? "✓" : drop ? "📉" : i + 1}</span>
+        <span class="near-i-b"><b>${isNew ? `<span class="near-fresh-pill">🆕 MỚI</span> ` : ""}${drop ? `<span class="near-drop-pill" title="Vừa giảm giá: ${esc(drop.txt)}">📉 Giảm ${esc(drop.diff)}</span> ` : ""}${isSent ? `<span class="near-sent-tag">✓ Đã gửi</span> ` : ""}${intelTag}${esc(p.title || "")}</b>
+        ${drop ? `<span class="near-drop-txt">📉 ${esc(drop.txt)}</span>` : ""}
         <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}${fgBadge}${occBadge}</span>
         ${ageHtml(p)}
         ${(() => { const h = lineInfo(p); return h ? `<span class="near-i-d">🚃 Gần ${esc(h.s.name)} (${h.d < 1 ? Math.round(h.d * 1000) + " m" : h.d.toFixed(1) + " km"})${h.min != null ? ` · ≈ <b>${h.min} phút</b> tới ${esc(LINE.st[LINE.dest].name)} (ước tính)` : ""}</span>` : ""; })()}
@@ -352,9 +359,10 @@ export async function drawMap(list, onOpen, outerList = []) {
   }
   for (const p of list.filter(hasGeo).slice(0, 1500)) {
     const isFreshPin = newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
+    const dropPin = hooks.getDrop?.(p.id);
     const isSentPin = !!hooks.isSent?.(p.id);
-    const pinPrefix = isSentPin ? "✓ " : isFreshPin ? "🆕 " : "";
-    const m = L.marker([+p.lat, +p.lon], { zIndexOffset: isFreshPin ? 400 : (isSentPin ? -50 : 0), icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${isSentPin ? " is-sent-pin" : ""}${isFreshPin ? " is-fresh-ss" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${pinPrefix}${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }), mo: monthly(p) })
+    const pinPrefix = isSentPin ? "✓ " : dropPin ? "📉 " : isFreshPin ? "🆕 " : "";
+    const m = L.marker([+p.lat, +p.lon], { zIndexOffset: dropPin ? 450 : isFreshPin ? 400 : (isSentPin ? -50 : 0), icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${isSentPin ? " is-sent-pin" : ""}${dropPin ? " is-drop-pin" : ""}${isFreshPin ? " is-fresh-ss" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${pinPrefix}${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }), mo: monthly(p) })
       .on("click", () => pick(p.id, false)).addTo(group);
     pins.set(p.id, m);
   }
@@ -424,6 +432,7 @@ async function pick(id, fromList, keepView) {
     det.hidden = false;
     det.innerHTML = `<button type="button" class="near-x" data-near-close aria-label="Đóng">✕</button>
       ${isOuter ? `<div class="near-outer-tag">🔭 Ngoài vòng đã chọn (hợp điều kiện · trong phạm vi ≤ 90 phút tàu)</div>` : ""}
+      ${(() => { const dr = hooks.getDrop?.(p.id); return dr ? `<div class="near-d-m"><span class="badge drop-b">📉 Vừa giảm ${esc(dr.diff)}: ${esc(dr.txt)}</span></div>` : ""; })()}
       ${(() => { const it = hooks.getIntel?.(p); return it ? `<div class="near-d-m"><span class="badge ${it.foreigner_status === "ng" ? "intel-ng" : "intel-ok"}">🏆 Trí nhớ toà nhà: ${esc([it.foreigner_status === "ok" ? "Đã duyệt người nước ngoài" : it.foreigner_status === "negotiable" ? "相談" : it.foreigner_status === "ng" ? "Từng từ chối gai" : "", it.guarantor_rate && `Bảo lãnh ${it.guarantor_rate}%`, it.mgmt_company].filter(Boolean).join(" · "))}</span></div>` : ""; })()}
       <b class="near-d-t">${esc(p.title || "")}</b>
       <div class="near-d-m">${monthly(p) ? `<b>${manTxt(monthly(p))} man</b>/tháng (gồm phí)` : ""}${ic ? ` · đầu vào ≈ ${manTxt(ic)} man` : ""}${+p.ad_months ? ` · <b>AD ${Math.round(p.ad_months * 100)}%</b>` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}</div>

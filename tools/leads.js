@@ -5,6 +5,7 @@ import { LEAD_KINDS, LEAD_KIND, LEAD_STATUSES, LEAD_STATUS, LEAD_TO_NEED, LEAD_V
 import { matchScore, isStale, isExpired, seenDays, openProp, isLeo, findForClient, areaOf } from "./props.js";
 import { stationVi, isKanto } from "./content.js";
 import { geocodeText, kmBetween, hasGeo } from "./near.js";
+import { matchMcpLayout } from "./saved-search-utils.js";
 
 /* ─── 3 căn hợp nhất với người tìm nhà ───
    18/12: trước đây chỉ xét căn Long đã xác nhận trong 7 ngày (84/3.700 căn) và không tính AD / khoảng cách.
@@ -90,8 +91,25 @@ function newMatchPeople() {
   }
   for (const c of state.clients || []) {
     if (!c.area || !["new", "proposed", "viewing"].includes(c.stage) || (c.need && !["rent", "leo"].includes(c.need))) continue;
-    const sug = suggestFor({ ...c, kind: "rent" }, { newHours: NM_HOURS, max: 3 });
-    if (sug.length) out.push({ who: c, type: "client", sug });
+    const ss = (state.savedSearches || []).find((x) => x.client_id === c.id);
+    const mcp = ss?.crit?.mcp || {}, f = ss?.crit?.f || {};
+    const exactLay = (Array.isArray(mcp.layouts) && mcp.layouts.length) ? mcp.layouts
+      : (Array.isArray(f.lays) && f.lays.length) ? f.lays
+      : (mcp.layout || "");
+    const ssKind = mcp.kind || f.kind || "";
+    const excl = new Set(Array.isArray(ss?.crit?.excluded_ids) ? ss.crit.excluded_ids : []);
+    let sug = suggestFor({ ...c, kind: "rent" }, { newHours: NM_HOURS, max: 12 });
+    if (ss) {
+      sug = sug.filter(({ p }) => {
+        if (excl.has(p.id)) return false;
+        if (exactLay && !matchMcpLayout(p, exactLay)) return false;
+        if (ssKind === "leo" && !isLeo(p)) return false;
+        if (ssKind === "rent" && isLeo(p)) return false;
+        return true;
+      });
+    }
+    sug = sug.slice(0, 3);
+    if (sug.length) out.push({ who: c, type: "client", sug, savedId: ss?.id || "" });
   }
   return out.sort((a, b) => b.sug[0].rank - a.sug[0].rank);
 }
@@ -103,18 +121,87 @@ const nmText = (x) => {
     : `Chào ${x.who.name || "bạn"}, bên mình vừa có căn mới gần ${x.who.area} hợp với bạn nè:\n${lines}\nBạn muốn mình kiểm tra phòng hay hẹn đi xem không?`;
 };
 let nmList = [];
+const nmExpanded = new Set();
+let nmShowAll = false;
+function renderNewMatchesBox() {
+  const box = $("#newmatch-box");
+  if (!box) return;
+  const html = newMatchesHtml();
+  if (!html) { box.remove(); return; }
+  box.outerHTML = html;
+}
 export function newMatchesHtml() {
   nmList = newMatchPeople();
   if (!nmList.length) return "";
-  return `<section class="box ok" id="newmatch-box">
-    <h3>🔔 Có căn mới hợp với khách (${NM_HOURS} giờ qua)<span class="count">${nmList.length}</span></h3>
-    <ul class="mini">${nmList.slice(0, 10).map((x, i) => `<li><div class="nm-row"><span class="mini-name">${x.type === "lead" ? "Facebook · " : "Khách · "}${esc(x.who.name || "(không rõ tên)")}</span>
-      <span class="mini-sub">${esc(x.who.area || "")}${x.who.budget ? " · " + esc(x.who.budget) : ""} — ${x.sug.length} căn mới: ${x.sug.map(({ p, d, check }) => `<button type="button" class="link-btn" data-nm-open="${p.id}">${esc(p.title)}</button>${d != null ? ` (${d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1).replace(".", ",") + " km"})` : ""}${check ? " ⚠" : ""}`).join(" · ")}</span>
-      <span class="nm-act"><button type="button" class="btn btn-primary sm" data-nm-copy="${i}">Copy tin nhắn</button>${x.type === "lead" ? `<button type="button" class="btn btn-ghost sm" data-lead="${x.who.id}">Mở người này</button>` : ""}</span></div></li>`).join("")}</ul>
-    <p class="muted">⚠ = căn chưa gọi 管理会社 xác nhận trong 7 ngày — gọi trước khi gửi khách.</p>
+  const shown = nmShowAll ? nmList : nmList.slice(0, 6);
+  const allOpen = shown.length > 0 && shown.every((x) => nmExpanded.has(`${x.type}:${x.who.id}`));
+  const cards = shown.map((x, idx) => {
+    const key = `${x.type}:${x.who.id}`;
+    const isOpen = nmExpanded.has(key);
+    const meta = [x.who.area, x.who.budget].filter(Boolean).join(" · ");
+    return `<article class="nm-card${isOpen ? " is-open" : ""}">
+      <div class="nm-card-top">
+        <span class="nm-card-who"><span class="badge ${x.type === "lead" ? "s-new" : "fg-ok"}">${x.type === "lead" ? "FB" : "Khách"}</span><b class="nm-card-name" title="${esc(x.who.name || "")}">${esc(x.who.name || "(không rõ tên)")}</b></span>
+        <span class="badge nm-cnt-b">${x.sug.length} căn mới</span>
+      </div>
+      <p class="nm-card-meta" title="${esc(meta)}">${esc(meta || "Chưa rõ khu vực")}</p>
+      <div class="nm-card-acts">
+        <button type="button" class="btn btn-ghost sm" data-nm-toggle="${esc(key)}" aria-expanded="${isOpen}">${isOpen ? "▴ Thu gọn" : `▸ Xem ${x.sug.length} căn`}</button>
+        <button type="button" class="btn btn-primary sm" data-nm-copy="${idx}">Copy tin</button>
+        ${x.savedId ? `<button type="button" class="btn btn-ghost sm" data-nm-map="${esc(x.savedId)}" title="Mở chip khách này trên bản đồ">🗺 Bản đồ</button>`
+          : x.type === "lead" ? `<button type="button" class="btn btn-ghost sm" data-nm-lead="${esc(x.who.id)}">Mở lead</button>`
+          : `<button type="button" class="btn btn-ghost sm" data-nm-client="${esc(x.who.id)}">Hồ sơ</button>`}
+      </div>
+      ${isOpen ? `<ul class="nm-rooms">${x.sug.map(({ p, d, check }) => {
+        const mo = monthlyRent(p);
+        return `<li class="nm-room-item">
+          <button type="button" class="link-btn nm-room-link" data-nm-open="${p.id}">${esc(p.title)}</button>
+          <span class="nm-room-meta">${mo ? `${manS(mo)} man/tháng` : ""}${d != null ? ` · ${d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1).replace(".", ",") + " km"}` : ""}${check ? ` <span class="badge stale" title="Chưa gọi 管理会社 xác nhận trong 7 ngày">⚠ gọi XN</span>` : ""}</span>
+        </li>`;
+      }).join("")}</ul>` : ""}
+    </article>`;
+  }).join("");
+  const moreBtn = nmList.length > 6
+    ? `<div class="nm-more-wrap"><button type="button" class="btn btn-ghost sm" data-nm-more>${nmShowAll ? "▴ Thu gọn (hiện 6 khách đầu)" : `▾ Xem thêm ${nmList.length - 6} khách nữa (tổng ${nmList.length})`}</button></div>`
+    : "";
+  return `<section class="box ok box-full" id="newmatch-box">
+    <div class="nm-head">
+      <h3>🔔 Có căn mới hợp với khách (${NM_HOURS} giờ qua)<span class="count">${nmList.length} khách</span></h3>
+      <span class="nm-head-acts">
+        <button type="button" class="btn btn-ghost sm" data-nm-toggle-all>${allOpen ? "▴ Thu gọn tất cả" : "▾ Mở rộng tất cả"}</button>
+      </span>
+    </div>
+    <div class="nm-grid">${cards}</div>
+    ${moreBtn}
+    <p class="muted nm-foot">Bấm “▸ Xem N căn” trên từng khung để xem chi tiết · ⚠ = căn chưa gọi 管理会社 xác nhận trong 7 ngày.</p>
   </section>`;
 }
 document.addEventListener("click", async (e) => {
+  const tg = e.target.closest("[data-nm-toggle]");
+  if (tg) {
+    const k = tg.dataset.nmToggle;
+    nmExpanded.has(k) ? nmExpanded.delete(k) : nmExpanded.add(k);
+    renderNewMatchesBox();
+    return;
+  }
+  if (e.target.closest("[data-nm-toggle-all]")) {
+    const shown = nmShowAll ? nmList : nmList.slice(0, 6);
+    const allOpen = shown.length > 0 && shown.every((x) => nmExpanded.has(`${x.type}:${x.who.id}`));
+    shown.forEach((x) => { const k = `${x.type}:${x.who.id}`; allOpen ? nmExpanded.delete(k) : nmExpanded.add(k); });
+    renderNewMatchesBox();
+    return;
+  }
+  if (e.target.closest("[data-nm-more]")) {
+    nmShowAll = !nmShowAll;
+    renderNewMatchesBox();
+    return;
+  }
+  const mp = e.target.closest("[data-nm-map]");
+  if (mp) { state.openSavedSearch?.(mp.dataset.nmMap); return; }
+  const nl = e.target.closest("[data-nm-lead]");
+  if (nl) { openLeadsTab(nl.dataset.nmLead, "new"); return; }
+  const nc = e.target.closest("[data-nm-client]");
+  if (nc) { state.openClient?.(nc.dataset.nmClient); return; }
   const c = e.target.closest("[data-nm-copy]"), o = e.target.closest("[data-nm-open]");
   if (c) { const x = nmList[+c.dataset.nmCopy]; if (x) toast((await copyText(nmText(x))) ? `Đã copy tin nhắn cho ${x.who.name || "khách"}.` : "Không copy được."); }
   if (o) openProp(o.dataset.nmOpen);
@@ -362,18 +449,22 @@ export function initLeads(opts) {
 // Ô trên tab "Hôm nay"
 export function leadsTodayHtml() {
   const list = newLeads().sort(rank);
+  if (!list.length) return "";
+  const extra = list.length > 4 ? `<button type="button" class="btn btn-ghost sm today-more-btn" data-today-more="leads-box">▾ Xem thêm ${list.length - 4} người</button>` : "";
   return `<section class="box alert" id="leads-box">
-    <h3>Người đang tìm nhà trên Facebook (chưa nhắn)<span class="count">${list.length}</span></h3>
-    ${list.length ? `<ul class="mini">${list.slice(0, 8).map((l) => `<li><button type="button" data-lead="${l.id}"><span class="mini-name">${l.via === "own" || isHot(l) ? "🔥 " : ""}${esc(l.name || "(không rõ tên)")} · ${esc(LEAD_KIND[l.kind] || "")}</span><span class="mini-sub">${esc([l.area, l.budget, l.group_name].filter(Boolean).join(" · "))} · ${l.posted_at ? "đăng " + esc(ago(l.posted_at)) : "tìm thấy " + esc(ago(l.found_at))}</span></button></li>`).join("")}</ul>`
-      : `<p class="none">Không có người mới. Tiện ích tự đọc nhóm Facebook mỗi 3 giờ khi Cốc Cốc đang mở.</p>`}
+    <h3>Người tìm nhà trên Facebook (chưa nhắn)<span class="count">${list.length}</span></h3>
+    <ul class="mini">${list.slice(0, 12).map((l, idx) => `<li${idx >= 4 ? ` class="today-extra" hidden` : ""}><button type="button" data-lead="${l.id}"><span class="mini-name">${l.via === "own" || isHot(l) ? "🔥 " : ""}${esc(l.name || "(không rõ tên)")} · ${esc(LEAD_KIND[l.kind] || "")}</span><span class="mini-sub">${esc([l.area, l.budget, l.group_name].filter(Boolean).join(" · "))} · ${l.posted_at ? "đăng " + esc(ago(l.posted_at)) : "tìm thấy " + esc(ago(l.found_at))}</span></button></li>`).join("")}</ul>
+    ${extra}
   </section>` + followTodayHtml();
 }
 function followTodayHtml() {
   const list = followLeads();
   if (!list.length) return "";
+  const extra = list.length > 4 ? `<button type="button" class="btn btn-ghost sm today-more-btn" data-today-more="follow-box">▾ Xem thêm ${list.length - 4} người</button>` : "";
   return `<section class="box warn" id="follow-box">
     <h3>Đã nhắn > 2 ngày chưa trả lời (Facebook)<span class="count">${list.length}</span></h3>
-    <ul class="mini">${list.slice(0, 8).map((l) => `<li><button type="button" data-lead="${l.id}" data-follow="1"><span class="mini-name">${esc(l.name || "(không rõ tên)")} · ${esc(LEAD_KIND[l.kind] || "")}</span><span class="mini-sub">nhắn ${esc(ago(l.status_at))} · bấm để mở, có nút "Copy tin nhắc lại"</span></button></li>`).join("")}</ul>
+    <ul class="mini">${list.slice(0, 12).map((l, idx) => `<li${idx >= 4 ? ` class="today-extra" hidden` : ""}><button type="button" data-lead="${l.id}" data-follow="1"><span class="mini-name">${esc(l.name || "(không rõ tên)")} · ${esc(LEAD_KIND[l.kind] || "")}</span><span class="mini-sub">nhắn ${esc(ago(l.status_at))} · bấm để mở, có nút "Copy tin nhắc lại"</span></button></li>`).join("")}</ul>
+    ${extra}
   </section>`;
 }
 export function openLeadsTab(id, status = "new") {

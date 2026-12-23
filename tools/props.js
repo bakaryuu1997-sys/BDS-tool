@@ -109,15 +109,34 @@ let urlMemo = { arr: null, set: new Set() };
 const appUrls = () => { if (urlMemo.arr !== state.properties) urlMemo = { arr: state.properties, set: new Set(state.properties.map((x) => x.source_url)) }; return urlMemo.set; };
 // ─── 20/12: 📉 lịch sử giá (bảng price_history, trigger ghi mỗi lần tiền nhà / phí đổi) ───
 const priceDrop = new Map();
-async function loadPriceDrops() {
-  const { data } = await sb.from("price_history").select("property_id,rent,kanri,old_rent,old_kanri,changed_at").gte("changed_at", new Date(Date.now() - 30 * 864e5).toISOString()).order("changed_at", { ascending: false }).limit(2000);
-  priceDrop.clear();
-  for (const h of data || []) {
+function ingestPriceDrops(rows) {
+  for (const h of rows || []) {
     if (priceDrop.has(h.property_id)) continue;
     const now = (+h.rent || 0) + (+h.kanri || 0), was = (+h.old_rent || 0) + (+h.old_kanri || 0);
     if (was > now && now > 0) priceDrop.set(h.property_id, { diff: man(was - now), txt: `${man(was)} → ${man(now)} (${String(h.changed_at).slice(5, 10)})` });
   }
+}
+async function loadPriceDrops() {
+  const { data } = await sb.from("price_history").select("property_id,rent,kanri,old_rent,old_kanri,changed_at").gte("changed_at", new Date(Date.now() - 30 * 864e5).toISOString()).order("changed_at", { ascending: false }).limit(2000);
+  priceDrop.clear();
+  ingestPriceDrops(data);
   if (priceDrop.size) renderProps();
+}
+async function loadPriceDropsFor(ids) {
+  const todo = [...new Set((ids || []).filter((id) => id && !priceDrop.has(id)))];
+  if (!todo.length) return;
+  try {
+    const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    for (let i = 0; i < todo.length; i += 100) {
+      const { data } = await sb.from("price_history")
+        .select("property_id,rent,kanri,old_rent,old_kanri,changed_at")
+        .in("property_id", todo.slice(i, i + 100))
+        .gte("changed_at", since)
+        .order("changed_at", { ascending: false })
+        .limit(400);
+      ingestPriceDrops(data);
+    }
+  } catch { /* bỏ qua lỗi mạng tạm */ }
 }
 // ─── 20/12: 💾 tìm kiếm đã lưu + 🔔 căn mới hợp (kiểu SUUMO 新着メール) ───
 let savedSearches = [];
@@ -226,6 +245,8 @@ async function loadSavedSearches() {
     sb.from("building_intel").select("building_key,building_name,mgmt_company,foreigner_status,guarantor_rate,pet_policy,notes,last_confirmed_at").limit(500),
   ]);
   savedSearches = data || [];
+  state.savedSearches = savedSearches;
+  state.openSavedSearch = (id, opt) => { state.goTab?.("props"); openSavedSearch(id, opt); };
   setBuildingIntel(intelRows);
   proposalSentByClient = new Map();
   for (const pz of (pzs || [])) {
@@ -237,6 +258,7 @@ async function loadSavedSearches() {
   renderSavedSearches();
   refreshSavedStats();
   startSavedRealtime();
+  state.renderToday?.();
 }
 async function fetchPoolForSavedSearch(s) {
   if (loadAll || !s?.id) return 0;
@@ -291,7 +313,7 @@ async function refreshShortlistNow(ids, silent = false) {
   return true;
 }
 let exclOpen = false;
-let sentFilter = "all"; // "all" | "unsent" | "sent"
+let sentFilter = "all"; // "all" | "unsent" | "sent" | "drop"
 const LS_MANUAL_SENT = "bds-map-sent-v1";
 const LS_MANUAL_EXCL = "bds-map-excl-v1";
 const loadLsSet = (k) => { try { return new Set(JSON.parse(localStorage.getItem(k) || "[]")); } catch { return new Set(); } };
@@ -389,7 +411,8 @@ function renderSavedSearches() {
     const dbStat = savedStats.get(s.id);
     const totalN = (!loadAll && dbStat && !isActive) ? Math.max(dbStat.total, localAll.length) : localAll.length;
     const freshN = isActive ? 0 : ((!loadAll && dbStat) ? Math.max(dbStat.fresh, localFresh) : localFresh);
-    const dropN = dbStat?.drops || 0;
+    const localDrop = localAll.filter((p) => priceDrop.has(p.id)).length;
+    const dropN = isActive ? localDrop : Math.max(dbStat?.drops || 0, localDrop);
     const exclCnt = Array.isArray(s.crit?.excluded_ids) ? s.crit.excluded_ids.length : 0;
     const sentCnt = (Array.isArray(s.crit?.sent_ids) ? s.crit.sent_ids.length : 0) + (s.client_id && proposalSentByClient.has(s.client_id) ? proposalSentByClient.get(s.client_id).size : 0);
     const warns = savedSearchWarnings(s.crit, s.name);
@@ -404,7 +427,7 @@ function renderSavedSearches() {
       </span>
       <button type="button" class="ss-row-main${freshN ? " has-new" : ""}${isActive ? " is-active" : ""}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${totalN} căn hợp toàn kho${freshN ? ` · +${freshN} căn mới` : ""}${dropN ? ` · ${dropN} căn vừa giảm giá 14 ngày qua` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""}${warnTip} · bấm để mở trên bản đồ">
         <span class="ss-row-name">${isActive ? "✓ " : ""}${esc(s.name)}</span>
-        <span class="ss-row-meta"><span class="ss-cnt">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${dropN ? `<span class="ss-drop" title="${dropN} căn vừa giảm giá">📉${dropN}</span>` : ""}${warnHtml}</span>
+        <span class="ss-row-meta"><span class="ss-cnt">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${dropN ? `<span class="ss-drop" role="button" tabindex="0" data-ss-open-drop="${s.id}" title="Bấm để lọc ngay ${dropN} căn vừa giảm giá">📉${dropN}</span>` : ""}${warnHtml}</span>
       </button>
       ${moveInPillHtml(s)}
       <button type="button" class="ss-icon" data-ss-rename="${s.id}" aria-label="Đổi tên ${esc(s.name)}" title="Đổi tên tìm kiếm này">✏</button>
@@ -422,12 +445,14 @@ function renderSavedSearches() {
     const allMatched = active ? state.properties.filter((p) => matchCrit(p, active.crit)) : state.properties.filter((p) => p.available && nearOk(p));
     const sentInMatched = allMatched.filter((p) => mergedSent.has(p.id)).length;
     const unsentInMatched = Math.max(0, allMatched.length - sentInMatched);
+    const dropInMatched = allMatched.filter((p) => priceDrop.has(p.id)).length;
     const byId = exclIds.length ? new Map(state.properties.map((p) => [p.id, p])) : null;
     toolsHtml = `<div class="ss-excl-bar">
       <span class="ss-sent-tabs" role="group" aria-label="Lọc trạng thái gửi khách">
         <button type="button" class="btn btn-ghost sm${sentFilter === "all" ? " is-on" : ""}" data-ss-sent-f="all">Tất cả (${allMatched.length})</button>
         <button type="button" class="btn btn-ghost sm${sentFilter === "unsent" ? " is-on" : ""}" data-ss-sent-f="unsent">Chưa gửi (${unsentInMatched})</button>
         <button type="button" class="btn btn-ghost sm${sentFilter === "sent" ? " is-on" : ""}" data-ss-sent-f="sent">✓ Đã gửi (${sentInMatched})</button>
+        ${(dropInMatched > 0 || sentFilter === "drop") ? `<button type="button" class="btn btn-ghost sm ss-drop-tab${sentFilter === "drop" ? " is-on" : ""}" data-ss-sent-f="drop" title="Chỉ hiện các căn vừa giảm giá">📉 Giảm giá (${dropInMatched})</button>` : ""}
       </span>
       ${active ? `<button type="button" class="btn btn-primary sm" data-ss-update title="Lưu đè bộ lọc, khoảng giá, sơ đồ, bán kính hoặc vùng vẽ đang chọn vào tìm kiếm này (giữ nguyên căn đã gửi & đã loại)">💾 Cập nhật “${esc(active.name)}”</button>` : ""}
       ${active && unsentInMatched > 0 ? `<button type="button" class="btn btn-ghost sm" data-ss-enrich title="Đẩy top 5 căn chưa gửi thiếu ảnh/cũ của khách này sang Tiện ích Cốc Cốc để lấy ảnh tạm 24h & kiểm tra 募集中/申込">⚡ Lấy ảnh top 5 chưa gửi</button>` : ""}
@@ -639,7 +664,7 @@ async function updateActiveSavedSearch() {
   refreshSavedStats();
   toast(`💾 Đã cập nhật bộ lọc cho “${s.name}” (giữ nguyên căn đã gửi & đã loại).`);
 }
-async function openSavedSearch(id) {
+async function openSavedSearch(id, { onlyDrops = false } = {}) {
   const s = savedSearches.find((x) => x.id === id); if (!s) return;
   const c = s.crit || {}, f = c.f || {};
   activeSavedSearchId = id;
@@ -665,13 +690,15 @@ async function openSavedSearch(id) {
   if (!loadAll && stEl) stEl.innerHTML = `⏳ Đang tải toàn bộ căn khu <b>${esc(s.name)}</b> từ kho 33k căn…`;
   await fetchPoolForSavedSearch(s);
   const matched = state.properties.filter((p) => matchCrit(p, c));
+  await loadPriceDropsFor(matched.map((p) => p.id));
   const freshCnt = matched.filter((p) => Date.parse(p.created_at || 0) > activeSavedSearchPrevSeen).length;
+  const dropCnt = matched.filter((p) => priceDrop.has(p.id)).length;
   exclOpen = false;
-  sentFilter = "all";
-  if (stEl) stEl.innerHTML = `💾 Đang mở: <b>${esc(s.name)}</b> · <b>${matched.length}</b> căn hợp toàn kho${freshCnt ? ` · <b class="near-new-cnt">🆕 +${freshCnt} căn mới (ghim lên đầu danh sách!)</b>` : " · chưa có căn mới từ lần xem trước"}`;
+  sentFilter = onlyDrops && dropCnt > 0 ? "drop" : "all";
+  if (stEl) stEl.innerHTML = `💾 Đang mở: <b>${esc(s.name)}</b> · <b>${matched.length}</b> căn hợp toàn kho${freshCnt ? ` · <b class="near-new-cnt">🆕 +${freshCnt} căn mới</b>` : ""}${dropCnt ? ` · <b class="near-drop-cnt">📉 ${dropCnt} căn giảm giá (ghim xanh đầu danh sách)</b>` : ""}${!freshCnt && !dropCnt ? " · chưa có căn mới từ lần xem trước" : ""}`;
   const nowIso = new Date().toISOString();
   s.last_seen_at = nowIso;
-  savedStats.set(id, { total: matched.length, fresh: 0 });
+  savedStats.set(id, { total: matched.length, fresh: 0, drops: dropCnt });
   renderProps(); if (c.b) setTimeout(() => fitTo(c.b), 300);
   await sb.from("saved_searches").update({ last_seen_at: nowIso }).eq("id", id);
   renderSavedSearches();
@@ -1004,7 +1031,7 @@ function renderProps() {
   const list = base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)
     && (!activeExactLay || matchMcpLayout(p, activeExactLay))
     && (!exclSet.size || !exclSet.has(p.id))
-    && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : !sentSet.has(p.id)))
+    && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : sentFilter === "drop" ? priceDrop.has(p.id) : !sentSet.has(p.id)))
   ).sort((SORTS[PF2.sort] || SORTS.new)[1]);
   const sc = {
     outArea: base.filter((p) => !isKanto(p) && adOk(p) && leoNoAdOk(p)).length,
@@ -1056,7 +1083,7 @@ function renderProps() {
     ? base0
         .filter((p) => !nearOk(p) && hasGeo(p) && areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)
           && (!exclSet.size || !exclSet.has(p.id))
-          && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : !sentSet.has(p.id))))
+          && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : sentFilter === "drop" ? priceDrop.has(p.id) : !sentSet.has(p.id))))
         .map((p) => { const d = distKm(p); return { p, d, min: d <= 42 ? travelMin(d, p).min : 999 }; })
         .filter((x) => x.min <= 90)
         .sort((a, b) => a.d - b.d)
@@ -1719,6 +1746,8 @@ export function initProps() {
     const ab = e.target.closest("[data-near-atbb]"); if (ab) atbbNearNow(ab);
     if (e.target.closest("[data-save-search]")) saveSearchNow();
     if (e.target.closest("[data-ss-update]")) updateActiveSavedSearch();
+    const ssDrop = e.target.closest("[data-ss-open-drop]");
+    if (ssDrop) { e.stopPropagation(); openSavedSearch(ssDrop.dataset.ssOpenDrop, { onlyDrops: true }); return; }
     const ss = e.target.closest("[data-ss-open]"); if (ss) openSavedSearch(ss.dataset.ssOpen);
     const sDate = e.target.closest("[data-ss-date]"); if (sDate) editSavedMoveIn(sDate.dataset.ssDate);
     const sr = e.target.closest("[data-ss-rename]"); if (sr) renameSavedSearch(sr.dataset.ssRename);
@@ -1811,6 +1840,7 @@ export function initProps() {
     canExclude: () => true,
     onToggleSent: (pid) => toggleSentInActiveSearch(pid),
     isSent: (pid) => activeSentSet().has(pid),
+    getDrop: (pid) => priceDrop.get(pid) || null,
     getIntel: (p) => intelOf(p),
     onRefreshShortlist: (ids) => refreshShortlistNow(ids),
     onRelax: (what) => {

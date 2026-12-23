@@ -98,6 +98,8 @@ function goTab(name) {
 }
 $$(".tabs button").forEach((b) => b.addEventListener("click", () => goTab(b.dataset.tab)));
 state.goTab = goTab; // cho tab Nhà mở thẳng tab Đăng ("Nên đăng hôm nay" → Đăng ngay)
+state.openClient = (id) => openClient(id);
+state.renderToday = renderToday;
 state.reloadProps = loadProps; state.onClientProposals = renderClientProposals; // tools/batch.js gọi sau khi lưu đề xuất
 initBatch();
 
@@ -159,14 +161,39 @@ function renderToday() {
     { cls: "alert", title: "Khách đã mở đề xuất, chưa hẹn xem", items: follow.map((f) => ({ ...f.c, _f: f })),
       sub: (c) => `Mở trang đề xuất ${fmtDate(c._f.at)}${c._f.views > 1 ? ` · ${c._f.views} lần` : ""} · gọi hỏi căn nào thích để hẹn 内見` },
   ];
-  $("#today-lists").innerHTML = lists.map((l, i) => `
-    <section class="box ${l.cls}">
+  const stale = staleProps();
+  const nonEmptyLists = lists.filter((l) => l.items.length > 0);
+  const zeroLists = lists.filter((l) => l.items.length === 0).map((l) => l.title);
+  const boxHtml = nonEmptyLists.map((l) => {
+    const isDueBox = l.title === "Cần liên hệ hôm nay";
+    const idAttr = `today-box-${lists.indexOf(l)}`;
+    const extraBtn = l.items.length > 4 ? `<button type="button" class="btn btn-ghost sm today-more-btn" data-today-more="${idAttr}">▾ Xem thêm ${Math.min(12, l.items.length) - 4} mục</button>` : "";
+    return `<section class="box ${l.cls}" id="${idAttr}">
       <h3>${l.title}<span class="count">${l.items.length}</span></h3>
-      ${l.items.length ? `<ul class="mini">${l.items.slice(0, 12).map((c) => i === 0
-        ? `<li class="mini-item"><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button><span class="mini-acts"><button type="button" class="btn btn-ghost sm" data-today-act="done" data-cid="${c.id}" title="Đã xử lý, đặt hẹn lại +7 ngày">↻ +7 ngày</button><button type="button" class="btn btn-ghost sm" data-today-act="snooze" data-cid="${c.id}" title="Dời hẹn +2 ngày">+2 ngày</button></span></li>`
-        : `<li><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button></li>`).join("")}</ul>` : `<p class="none">Không có.</p>`}
-    </section>`).join("");
-  $("#today-lists").insertAdjacentHTML("afterbegin", newMatchesHtml() + leadsTodayHtml()); // 18/12: 🔔 căn mới hợp với khách lên đầu // người tìm nhà trên Facebook: việc đầu tiên mỗi ngày
+      <ul class="mini">${l.items.slice(0, 12).map((c, idx) => isDueBox
+        ? `<li class="mini-item${idx >= 4 ? " today-extra" : ""}"${idx >= 4 ? " hidden" : ""}><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button><span class="mini-acts"><button type="button" class="btn btn-ghost sm" data-today-act="done" data-cid="${c.id}" title="Đã xử lý, đặt hẹn lại +7 ngày">↻ +7 ngày</button><button type="button" class="btn btn-ghost sm" data-today-act="snooze" data-cid="${c.id}" title="Dời hẹn +2 ngày">+2 ngày</button></span></li>`
+        : `<li${idx >= 4 ? ` class="today-extra" hidden` : ""}><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button></li>`).join("")}</ul>
+      ${extraBtn}
+    </section>`;
+  }).join("");
+  const staleHtml = stale.length ? `<section class="box warn" id="stale-box">
+      <h3>Căn cần xác nhận lại (quá 7 ngày)<span class="count">${stale.length}</span></h3>
+      <ul class="mini">${stale.slice(0, 12).map(({ p, days }, idx) => `<li${idx >= 4 ? ` class="today-extra" hidden` : ""}><button type="button" data-pid="${p.id}"><span class="mini-name">${esc(p.title)}</span><span class="mini-sub">Xác nhận ${days} ngày trước · gọi 管理会社 hỏi còn trống không</span></button></li>`).join("")}</ul>
+      ${stale.length > 4 ? `<button type="button" class="btn btn-ghost sm today-more-btn" data-today-more="stale-box">▾ Xem thêm ${Math.min(12, stale.length) - 4} căn (tổng ${stale.length})</button>` : ""}
+    </section>` : "";
+  if (!stale.length) zeroLists.push("Căn quá 7 ngày");
+  const zeroBar = zeroLists.length
+    ? `<div class="today-zero-bar box-full"><span>✓ Đang gọn — 0 việc ở các mục khác:</span>${zeroLists.map((t) => `<span class="badge">${esc(t)} (0)</span>`).join("")}</div>`
+    : "";
+  $("#today-lists").innerHTML = newMatchesHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
+  $$("#today-lists [data-today-more]").forEach((b) => b.addEventListener("click", () => {
+    const sec = document.getElementById(b.dataset.todayMore);
+    if (!sec) return;
+    const extras = $$(".today-extra", sec);
+    const opening = extras.some((el) => el.hidden);
+    extras.forEach((el) => { el.hidden = !opening; });
+    b.textContent = opening ? "▴ Thu gọn" : `▾ Xem thêm ${extras.length} mục`;
+  }));
   $$("#today-lists [data-lead]").forEach((b) => b.addEventListener("click", () => openLeadsTab(b.dataset.lead, b.dataset.follow ? "messaged" : "new")));
   $$("#today-lists [data-id]").forEach((b) => b.addEventListener("click", () => openClient(b.dataset.id)));
   $$("#today-lists [data-today-act]").forEach((b) => b.addEventListener("click", async () => {
@@ -183,13 +210,6 @@ function renderToday() {
       c.next_action_at = prevAt; renderToday(); renderClients();
     } });
   }));
-  // Căn đang "còn trống" nhưng quá 7 ngày chưa xác nhận lại → dễ thành おとり広告
-  const stale = staleProps();
-  $("#today-lists").insertAdjacentHTML("beforeend", `
-    <section class="box warn" id="stale-box">
-      <h3>Căn cần xác nhận lại (quá 7 ngày)<span class="count">${stale.length}</span></h3>
-      ${stale.length ? `<ul class="mini">${stale.slice(0, 12).map(({ p, days }) => `<li><button type="button" data-pid="${p.id}"><span class="mini-name">${esc(p.title)}</span><span class="mini-sub">Xác nhận ${days} ngày trước · gọi 管理会社 hỏi còn trống không, rồi bấm "Vẫn còn trống" hoặc "Đã cho thuê"</span></button></li>`).join("")}</ul>` : `<p class="none">Không có. Mọi căn đều mới xác nhận.</p>`}
-    </section>`);
   $$("#stale-box [data-pid]").forEach((b) => b.addEventListener("click", () => openProp(b.dataset.pid)));
   renderCare();
 }
