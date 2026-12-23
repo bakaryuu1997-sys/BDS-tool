@@ -96,8 +96,8 @@
     const floor = fl ? (fl[2] ? `${fl[1]}F/${fl[2]}F` : `${fl[1]}F`) : undefined;
 
     let foreigner_ok = null;
-    if (/外国籍?\s*[:：]?\s*不可|日本人限定|外国人入居不可/.test(text)) foreigner_ok = false;
-    else if (/外国人可|外国籍可|外国人相談|外国籍相談|外国籍ポジティブ/.test(text)) foreigner_ok = true;
+    if (/外国(?:籍|人)(?:の方)?(?:は|:|：|\s)*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定|必須)/.test(text)) foreigner_ok = false;
+    else if (/外国人可|外国籍可|外籍歓迎|国籍不問|外国人相談|外国籍相談|外国籍ポジティブ/.test(text)) foreigner_ok = true;
 
     const cat_ok = /猫可|猫相談|猫飼育可|猫または|または猫|猫1匹|猫２匹|猫2匹/.test(text);
     const dog_ok = /(?:小型犬|中型犬|大型犬|犬)\s*(?:1匹|２匹|2匹|のみ|限定)?\s*(?:可|相談)/.test(text);
@@ -108,7 +108,9 @@
     const pet_ok = (cat_ok || dog_ok || /ペット\s*(?:飼育)?\s*(?:可|OK|相談|応相談|対応)(?!否|能)/.test(text)) ? true : /ペット\s*(?:飼育)?\s*(?:不可|禁止|NG|お断り|ご遠慮)/.test(text) ? false : null;
 
     const two_ok = /二人入居可|2人入居可|ルームシェア可/.test(text);
-    const single_only = /単身者限定|単身限定|1人入居限定/.test(text);
+    const single_only = /単身者限定|単身限定|1人入居限定|二人入居不可|2人入居不可/.test(text);
+    const room_share_ok = /ルームシェア\s*[:：]?\s*(?:可|OK|相談|応相談)/.test(text) ? true : /ルームシェア\s*[:：]?\s*(?:不可|お断り|NG|ご遠慮)/.test(text) ? false : null;
+    const two_person_ok = single_only ? false : (two_ok || room_share_ok === true ? true : null);
     const children_ok = /子供可|お子様.*相談|お子様.*可/.test(text);
     const furnished = /家具付|家具家電付|家電付/.test(text);
 
@@ -184,11 +186,16 @@
         built_year,
         floor,
         foreigner_ok,
+        two_person_ok,
+        room_share_ok,
         pet_ok,
         furnished,
         ad_months: ad.ad_months,
         ad_allowed,
         monthly_extra,
+        guarantor_rate: guarM ? Math.round(normNum(guarM[1])) : null,
+        key_exchange_yen: parseYenMatch(keyM) ?? null,
+        fire_insurance_yen: parseYenMatch(insM) ?? null,
       },
       meta: {
         ad_yen: ad.ad_yen,
@@ -336,12 +343,12 @@
     return items;
   }
 
-  // Cắt lề trắng ảnh sơ đồ khi lưu 1 căn qua nút ＋ BDS Tools
-  async function fetchImageAsUpload(url, isPlan) {
+  // Nén ảnh tối đa 1080px WebP/JPEG (~60-85 KB/ảnh) và cắt lề trắng ảnh sơ đồ
+  async function fetchImageAsUpload(url, isPlan, compress = false) {
     const r = await fetch(url, { credentials: "include" });
     if (!r.ok) throw new Error("HTTP " + r.status);
     const blob = await r.blob();
-    if (!isPlan) {
+    if (!isPlan && !compress) {
       const buf = new Uint8Array(await blob.arrayBuffer());
       let bin = ""; for (let i = 0; i < buf.length; i += 8192) bin += String.fromCharCode(...buf.subarray(i, i + 8192));
       return { base64: btoa(bin), content_type: blob.type || "image/jpeg" };
@@ -351,50 +358,99 @@
     const cv = Object.assign(document.createElement("canvas"), { width: W, height: H });
     const g = cv.getContext("2d", { willReadFrequently: true });
     g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.drawImage(bm, 0, 0);
-    const d = g.getImageData(0, 0, W, H).data;
-    let x0 = W, y0 = H, x1 = -1, y1 = -1;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4;
-      if (d[i] < 215 || d[i + 1] < 215 || d[i + 2] < 215) {
-        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    let sx = 0, sy = 0, sw = W, sh = H;
+    if (isPlan) {
+      const d = g.getImageData(0, 0, W, H).data;
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        if (d[i] < 215 || d[i + 1] < 215 || d[i + 2] < 215) {
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+      if (x1 >= 0 && (x1 - x0 + 1) * (y1 - y0 + 1) < W * H * 0.96) {
+        const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.03) + 4;
+        sx = Math.max(0, x0 - pad); sy = Math.max(0, y0 - pad);
+        sw = Math.min(W - 1, x1 + pad) - sx + 1; sh = Math.min(H - 1, y1 + pad) - sy + 1;
       }
     }
-    let outCv = cv;
-    if (x1 >= 0 && (x1 - x0 + 1) * (y1 - y0 + 1) < W * H * 0.96) {
-      const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.03) + 4;
-      x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
-      const sw = x1 - x0 + 1, sh = y1 - y0 + 1;
-      outCv = Object.assign(document.createElement("canvas"), { width: sw, height: sh });
-      const og = outCv.getContext("2d"); og.fillStyle = "#fff"; og.fillRect(0, 0, sw, sh);
-      og.drawImage(cv, x0, y0, sw, sh, 0, 0, sw, sh);
+    const maxSide = compress ? 1080 : Math.max(sw, sh);
+    const scale = Math.min(1, maxSide / Math.max(sw || 1, sh || 1));
+    const dw = Math.max(1, Math.round(sw * scale)), dh = Math.max(1, Math.round(sh * scale));
+    const outCv = Object.assign(document.createElement("canvas"), { width: dw, height: dh });
+    const og = outCv.getContext("2d"); og.fillStyle = "#fff"; og.fillRect(0, 0, dw, dh);
+    og.drawImage(cv, sx, sy, sw, sh, 0, 0, dw, dh);
+    bm.close?.();
+    let outBlob = await new Promise((res) => outCv.toBlob(res, "image/webp", compress ? 0.76 : 0.88));
+    let ct = "image/webp";
+    if (!outBlob || outBlob.type !== "image/webp") {
+      outBlob = await new Promise((res) => outCv.toBlob(res, "image/jpeg", 0.78));
+      ct = "image/jpeg";
     }
-    const outBlob = await new Promise((res) => outCv.toBlob(res, "image/webp", 0.88));
     const buf = new Uint8Array(await outBlob.arrayBuffer());
     let bin = ""; for (let i = 0; i < buf.length; i += 8192) bin += String.fromCharCode(...buf.subarray(i, i + 8192));
-    return { base64: btoa(bin), content_type: "image/webp" };
+    return { base64: btoa(bin), content_type: ct };
   }
 
-  /* ─── UI: Nút đơn (trang chi tiết) + Thanh quét hàng loạt (trang tìm kiếm) ─── */
-  let btn = null, dock = null, batchRunning = false, batchStopFlag = false;
+  /* ─── UI: Thanh nút chi tiết (＋ BDS Tools + ⚡ Gửi nhanh) + Thanh quét hàng loạt ─── */
+  let bar = null, btn = null, qBtn = null, qLang = null, qToast = null, dock = null, batchRunning = false, batchStopFlag = false;
 
   function ensureDetailButton() {
     const show = isDetailPage();
-    if (!show) { if (btn) btn.hidden = true; return; }
-    if (!btn) {
+    if (!show) { if (bar) bar.hidden = true; return; }
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "bds-b2b-bar";
+      Object.assign(bar.style, {
+        position: "fixed", right: "20px", bottom: "20px", zIndex: 2147483647,
+        display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap",
+      });
+      qLang = document.createElement("select");
+      qLang.id = "bds-qsend-lang";
+      qLang.innerHTML = `<option value="vi">VI</option><option value="en">EN</option><option value="ja">JA</option>`;
+      Object.assign(qLang.style, {
+        padding: "10px 8px", borderRadius: "999px", border: "1px solid #c9a96e",
+        background: "#1c1a17", color: "#f4efe6", font: "700 13px/1.2 system-ui,sans-serif",
+        boxShadow: "0 8px 24px rgba(0,0,0,.35)", cursor: "pointer",
+      });
+      qBtn = document.createElement("button");
+      qBtn.type = "button"; qBtn.id = "bds-b2b-qsend";
+      qBtn.textContent = "⚡ Gửi nhanh";
+      qBtn.title = "1 chạm: lưu căn + nén 6 ảnh (~70KB/ảnh, tự xoá sau 7 ngày) + tạo link /p/... & copy tin nhắn gửi khách";
+      Object.assign(qBtn.style, {
+        padding: "11px 16px", borderRadius: "999px", border: "1px solid #f0cf88",
+        background: "linear-gradient(180deg,#f0cf88,#d8ad58)", color: "#1b1710",
+        font: "700 13.5px/1.2 system-ui,sans-serif", boxShadow: "0 8px 24px rgba(0,0,0,.35)", cursor: "pointer",
+      });
+      qBtn.addEventListener("click", onQuickSendClick);
       btn = document.createElement("button");
-      btn.type = "button";
-      btn.id = "bds-b2b-btn";
+      btn.type = "button"; btn.id = "bds-b2b-btn";
       btn.textContent = "＋ BDS Tools";
       Object.assign(btn.style, {
-        position: "fixed", right: "20px", bottom: "20px", zIndex: 2147483647,
-        padding: "12px 18px", borderRadius: "999px", border: "1px solid #c9a96e",
-        background: "#1c1a17", color: "#f4efe6", font: "700 14px/1.2 system-ui,sans-serif",
+        padding: "11px 16px", borderRadius: "999px", border: "1px solid #c9a96e",
+        background: "#1c1a17", color: "#f4efe6", font: "700 13.5px/1.2 system-ui,sans-serif",
         boxShadow: "0 8px 24px rgba(0,0,0,.35)", cursor: "pointer",
       });
       btn.addEventListener("click", onSaveClick);
-      document.body.appendChild(btn);
+      bar.append(qLang, qBtn, btn);
+      document.body.appendChild(bar);
     }
-    btn.hidden = false;
+    bar.hidden = false;
+  }
+  function showQuickLinkToast(msg, link) {
+    if (qToast) qToast.remove();
+    qToast = document.createElement("div");
+    Object.assign(qToast.style, {
+      position: "fixed", right: "20px", bottom: "74px", zIndex: 2147483647,
+      background: "#1c1a17", color: "#f4efe6", border: "1px solid #e8c37a", borderRadius: "12px",
+      padding: "10px 14px", maxWidth: "360px", font: "500 13px/1.45 system-ui,sans-serif",
+      boxShadow: "0 12px 28px rgba(0,0,0,.45)",
+    });
+    qToast.innerHTML = `<div style="margin-bottom:6px">${msg}</div>`
+      + (link ? `<div style="display:flex;gap:8px;align-items:center"><a href="${link}" target="_blank" rel="noopener" style="color:#f0cf88;font-weight:700;text-decoration:underline">${link} ↗</a><button type="button" id="bds-qt-x" style="margin-left:auto;background:none;border:0;color:#aaa;cursor:pointer">✕</button></div>` : "");
+    document.body.appendChild(qToast);
+    qToast.querySelector("#bds-qt-x")?.addEventListener("click", () => qToast?.remove());
+    setTimeout(() => qToast?.remove(), 12000);
   }
 
   // Thanh ⚡ (1.8): kéo thả bằng thanh tiêu đề, "–" thu gọn thành nút tròn ⚡ (cũng kéo được), nhớ vị trí + trạng thái.
@@ -694,6 +750,42 @@
     } catch (e) {
       btn.textContent = "✕ Lỗi: " + (e.message || e).slice(0, 40);
       setTimeout(() => { if (btn) { btn.disabled = false; btn.textContent = "＋ BDS Tools"; } }, 4000);
+    }
+  }
+
+  async function onQuickSendClick() {
+    if (!qBtn || qBtn.disabled) return;
+    qBtn.disabled = true;
+    const lang = qLang?.value || "vi";
+    qBtn.textContent = "⏳ Đang đọc & nén ảnh…";
+    try {
+      const parsed = parseB2bPage();
+      const sortedImgs = [...parsed.images].sort((a, b) => (b.plan ? 1 : 0) - (a.plan ? 1 : 0)).slice(0, 6);
+      const uploads = [], publicUrls = [];
+      for (const img of sortedImgs) {
+        const isPublicCdn = /^https:\/\/(?:img\d*\.athome\.jp|property-images\.itandi\.co\.jp\/public\/|.*leopalace21\.com)/i.test(img.url);
+        if (isPublicCdn) {
+          publicUrls.push({ url: img.url, plan: !!img.plan });
+          continue;
+        }
+        try {
+          const up = await fetchImageAsUpload(img.url, !!img.plan, true);
+          uploads.push({ ...up, plan: !!img.plan });
+        } catch {
+          if (/^https:\/\//i.test(img.url)) publicUrls.push({ url: img.url, plan: !!img.plan });
+        }
+      }
+      qBtn.textContent = "⏳ Đang tạo link…";
+      const res = await chrome.runtime.sendMessage({ type: "b2b-quick-send", prop: parsed.prop, uploads, publicUrls, lang });
+      if (!res?.ok) throw new Error(res?.error || "Không tạo được link gửi nhanh");
+      try { await navigator.clipboard.writeText(res.message); } catch {}
+      qBtn.textContent = `✓ Đã copy link (${res.photos} ảnh)!`;
+      showQuickLinkToast(`✅ Đã copy tin nhắn + link (${res.photos} ảnh, ảnh tạm tự xoá sau 7 ngày) — dán Ctrl+V gửi khách ngay!`, res.link);
+      setTimeout(() => { if (qBtn) { qBtn.disabled = false; qBtn.textContent = "⚡ Gửi nhanh"; } }, 3500);
+    } catch (e) {
+      qBtn.textContent = "✕ Lỗi";
+      showQuickLinkToast("✕ " + (e.message || e), "");
+      setTimeout(() => { if (qBtn) { qBtn.disabled = false; qBtn.textContent = "⚡ Gửi nhanh"; } }, 4000);
     }
   }
 

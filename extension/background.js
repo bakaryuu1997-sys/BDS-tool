@@ -59,6 +59,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "tour-now") { runTour(true); reply({ ok: true }); }
   if (m?.type === "check-groups") { checkGroups(); reply({ ok: true }); }
   if (m?.type === "b2b-save") { saveB2bProperty(m.prop, m.uploads || []).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
+  if (m?.type === "b2b-quick-send") { quickSendB2bProperty(m.prop, m.uploads || [], m.publicUrls || [], m.lang || "vi").then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "fetch-b2b") { fetchItandiTab(m.url).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "atbb-watch-detail") { watchAtbbDetail(sender.tab?.id).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (m?.type === "b2b-batch-itandi") { batchItandiScan(m.items || [], sender.tab?.id).then(reply).catch((e) => reply({ ok: false, error: e.message || String(e) })); return true; }
@@ -325,6 +326,77 @@ async function saveB2bProperty(prop, uploads) {
   if (tab) { await chrome.tabs.update(tab.id, { active: true, url }); chrome.windows.update(tab.windowId, { focused: true }); }
   else chrome.tabs.create({ url });
   return { ok: true, id: saved.id, photos: photos.length };
+}
+
+// 23/12: 1 chạm ngay trên trang chi tiết ITANDI/ATBB → lưu/cập nhật căn + nén ảnh tạm 7 ngày + tạo link /p/<slug> + trả tin nhắn gửi khách
+async function quickSendB2bProperty(prop, uploads = [], publicUrls = [], lang = "vi") {
+  const list = await existingProps().catch(() => []);
+  const old = findExisting(list, prop);
+  let savedId = old?.id || null;
+  const cleanProp = { ...prop, confirmed_at: null, web_published: false, web_optout: true };
+  delete cleanProp.photos;
+  if (!savedId) {
+    if (cleanProp.lat == null && cleanProp.address) {
+      const g = await gsiLatLon(cleanProp.address).catch(() => null);
+      if (g) Object.assign(cleanProp, g);
+    }
+    const ins = await aiCall({ op: "insert", table: "properties", values: { ...cleanProp, photos: [] } });
+    savedId = ins.rows?.[0]?.id;
+    if (ins.rows?.[0]) list.push(ins.rows[0]);
+  }
+  if (!savedId) throw new Error("Không lưu được căn vào BDS Tools");
+
+  const finalPhotos = [...(publicUrls || []).map((x) => x.url).filter((u) => /^https?:\/\//i.test(u))];
+  let planPhoto = (publicUrls || []).find((x) => x.plan)?.url || old?.plan_photo || null;
+  const uploadedPaths = [];
+  for (const u of (uploads || []).slice(0, Math.max(0, 6 - finalPhotos.length))) {
+    try {
+      const up = await aiCall({ op: "upload", property_id: savedId, base64: u.base64, content_type: u.content_type, temp: true });
+      if (up.path) {
+        finalPhotos.push(up.path);
+        uploadedPaths.push(up.path);
+        if (u.plan && !planPhoto) planPhoto = up.path;
+      }
+    } catch {}
+  }
+  const uniqPhotos = [...new Set(finalPhotos)].slice(0, 6);
+  const patch = {};
+  if (uniqPhotos.length) patch.photos = uniqPhotos;
+  if (planPhoto) patch.plan_photo = planPhoto;
+  if (prop.guarantor_rate != null) patch.guarantor_rate = prop.guarantor_rate;
+  if (prop.key_exchange_yen != null) patch.key_exchange_yen = prop.key_exchange_yen;
+  if (prop.fire_insurance_yen != null) patch.fire_insurance_yen = prop.fire_insurance_yen;
+  if (prop.two_person_ok != null) patch.two_person_ok = prop.two_person_ok;
+  if (prop.room_share_ok != null) patch.room_share_ok = prop.room_share_ok;
+  if (Object.keys(patch).length) {
+    await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: savedId }], values: patch }).catch(() => {});
+  }
+  if (uploadedPaths.length) await trackTempPhotos(savedId, uploadedPaths);
+  propCacheAt = 0;
+
+  const useLang = ["vi", "en", "ja"].includes(lang) ? lang : "vi";
+  const title = prop.title || (useLang === "en" ? "Recommended home" : useLang === "ja" ? "おすすめ物件" : "Căn nhà gợi ý");
+  const desc = useLang === "en"
+    ? "Here are the room photos, map & estimated move-in cost. Tap the button if you'd like to schedule a viewing!"
+    : useLang === "ja"
+      ? "物件写真・地図・初期費用の目安をまとめました。気になる場合は「内見したい」を押してください。"
+      : "Mình gửi bạn xem nhanh ảnh phòng, vị trí bản đồ và chi phí đầu vào ước tính. Ưng căn này bấm nút hẹn xem nhé!";
+  const pz = await aiCall({
+    op: "insert",
+    table: "proposals",
+    values: { title, message: desc, lang: useLang, items: [{ property_id: savedId, note: "" }] },
+  });
+  const slug = pz.rows?.[0]?.slug;
+  if (!slug) throw new Error("Không tạo được link /p/...");
+  const link = `https://app.baryuu.com/p/${slug}`;
+  const totalMo = (+prop.rent || 0) + (+prop.kanri || 0) + (+prop.monthly_extra || 0);
+  const moTxt = totalMo ? `${Math.round(totalMo / 1000) / 10} man` : "";
+  const message = useLang === "en"
+    ? `Hi! Here is a home${moTxt ? ` (${moTxt}/mo)` : ""} with photos, map & estimated move-in cost:\n${link}`
+    : useLang === "ja"
+      ? `ご希望に近い物件${moTxt ? `（月額${moTxt}）` : ""}の写真・地図・初期費用目安をまとめました：\n${link}`
+      : `Chào bạn, mình gửi bạn xem nhanh căn này${moTxt ? ` (${moTxt}/tháng)` : ""} kèm ảnh phòng, bản đồ và chi phí đầu vào nha:\n${link}`;
+  return { ok: true, id: savedId, slug, link, message, photos: uniqPhotos.length };
 }
 
 async function extractB2bTab(tabId, loginMsg) {
