@@ -26,10 +26,12 @@ export function savedSearchWarnings(crit = {}, name = "") {
   const out = [];
   const near = crit?.near;
   const label = `${name || ""} ${near?.label || ""} ${crit?.mcp?.place || ""}`;
-  const outGeo = near?.lat != null && near?.lon != null
+  const hasGeo = near?.lat != null && near?.lon != null;
+  const outGeo = hasGeo
     && (+near.lat < 34.8 || +near.lat > 36.6 || +near.lon < 138.8 || +near.lon > 140.95);
-  const outTxt = /(?:kyoto|osaka|hokkaido|sapporo|fukuoka|nagoya|sendai|hiroshima|kobe|京都|大阪|北海道|札幌|福岡|名古屋|仙台|広島|神戸)/i.test(label);
-  if (outGeo || outTxt) {
+  // 23/12: Loại trừ "東京都" (có chứa chữ "京都") và tin toạ độ Kanto hợp lệ khi đã có lat/lon
+  const outTxt = /(?:kyoto|osaka|hokkaido|sapporo|fukuoka|nagoya|sendai|hiroshima|kobe|(?<!東)京都|大阪|北海道|札幌|福岡|名古屋|仙台|広島|神戸)/i.test(label);
+  if (outGeo || (!hasGeo && outTxt) || (outTxt && !hasGeo)) {
     out.push({
       cls: "out",
       text: "⚠ Ngoài Kanto",
@@ -39,8 +41,6 @@ export function savedSearchWarnings(crit = {}, name = "") {
   const bMan = crit?.mcp?.budget_man != null ? +crit.mcp.budget_man : (crit?.f?.price ? +crit.f.price : 0);
   if (bMan > 25) {
     out.push({ cls: "cap", text: "⚠ >25 man", tip: "Vượt trần thu thập 25 man/tháng — kho không có căn trên 25 man." });
-  } else if (bMan > 13) {
-    out.push({ cls: "cap", text: "⚠ >13 man", tip: "Kho tự quét phủ dày nhất ≤ 13 man (tối đa 25 man trên ITANDI) — ngân sách >13 man chỉ thấy một phần." });
   }
   return out;
 }

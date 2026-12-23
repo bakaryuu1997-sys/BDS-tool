@@ -520,7 +520,8 @@ export function initNear(opts) {
       <button type="button" class="link-btn" data-near-gkey title="Dán khoá Google Maps API (lưu trên máy này)">🔑 Khoá Google</button>
       </div></details>
       <button type="button" class="btn btn-ghost sm" id="near-draw" title="Bấm từng điểm trên bản đồ để khoanh vùng (VD dọc tuyến 東上線), bấm ✓ Xong">✏️ Vẽ vùng</button>
-      <button type="button" class="btn btn-ghost sm" data-save-search title="Lưu điều kiện + khu vực này (VD cho 1 khách). Có căn mới hợp → 🔔 báo">💾 Lưu tìm kiếm</button>
+      <button type="button" class="btn btn-primary sm" data-ss-update id="near-update-btn" hidden title="Lưu đè bộ lọc, khoảng giá, sơ đồ, bán kính hoặc vùng vẽ đang chọn vào tìm kiếm đang mở (không tạo mới, giữ nguyên căn đã gửi & đã loại)">💾 Cập nhật đang mở</button>
+      <button type="button" class="btn btn-ghost sm" data-save-search id="near-save-btn" title="Tạo 1 tìm kiếm đã lưu mới (VD cho 1 khách mới). Có căn mới hợp → 🔔 báo">💾 Lưu tìm kiếm mới</button>
       <span id="near-drawbar"></span>
     </div>
     <details class="near-line" id="near-line"><summary>🚃 Tìm theo tuyến tàu (đoạn ga + thời gian tới ga đến)</summary>

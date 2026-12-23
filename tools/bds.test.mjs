@@ -991,3 +991,13 @@ test("extension/atbb-helpers.js: parseForeigner & parseOccupancy chặn triệt 
   assert.deepEqual({ ...parseOccupancy("入居人数：単身者限定・楽器不可") }, { twoOk: false, shareOk: null });
   assert.deepEqual({ ...parseOccupancy("2人入居不可・ペット不可") }, { twoOk: false, shareOk: null });
 });
+
+test("savedSearchWarnings: không báo nhầm Ngoài Kanto cho 東京都 (代々木), vẫn báo đúng Kyoto và >25 man", async () => {
+  const { savedSearchWarnings } = await import("./saved-search-utils.js");
+  const yoyogi = savedSearchWarnings({ near: { lat: 35.68306, lon: 139.70204, label: "代々木駅 (東京都 · JR中央線)" }, mcp: { budget_man: 22 } }, "Guillermo · Yoyogi ≤22 man");
+  assert.equal(yoyogi.length, 0, "東京都 Yoyogi 22 man không được báo Ngoài Kanto hay >13 man");
+  const kyoto = savedSearchWarnings({ near: { lat: 35.01158, lon: 135.76814, label: "京都市, 京都府, 日本" }, mcp: { budget_man: 6 } }, "Meg · Kyoto");
+  assert.ok(kyoto.some((w) => w.cls === "out"), "Kyoto phải báo Ngoài Kanto");
+  const over25 = savedSearchWarnings({ near: { lat: 35.68, lon: 139.70, label: "新宿駅" }, mcp: { budget_man: 30 } }, "VIP ≤30 man");
+  assert.ok(over25.some((w) => w.cls === "cap" && w.text.includes("25")), ">25 man phải báo trần 25 man");
+});

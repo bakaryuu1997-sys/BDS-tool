@@ -233,7 +233,7 @@ function startSavedRealtime() {
 }
 async function loadSavedSearches() {
   const [{ data }, { data: pzs }, { data: intelRows }] = await Promise.all([
-    sb.from("saved_searches").select("*").order("created_at", { ascending: false }),
+    sb.from("saved_searches").select("*").order("sort_order", { ascending: true, nullsFirst: false }).order("created_at", { ascending: false }),
     sb.from("proposals").select("client_id,items").limit(300),
     sb.from("building_intel").select("building_key,building_name,mgmt_company,foreigner_status,guarantor_rate,pet_policy,notes,last_confirmed_at").limit(500),
   ]);
@@ -325,13 +325,30 @@ const activeExclSet = () => {
   if (!s) return new Set(manualExclSet);
   return new Set(Array.isArray(s?.crit?.excluded_ids) ? s.crit.excluded_ids : []);
 };
+let savedShowAll = false;
+let dragSavedId = null;
+function syncMapSaveBtns() {
+  const act = activeSaved();
+  const up = $("#near-update-btn"), sv = $("#near-save-btn");
+  if (up) {
+    up.hidden = !act;
+    if (act) {
+      const short = act.name.length > 26 ? act.name.slice(0, 26) + "…" : act.name;
+      up.textContent = `💾 Cập nhật “${short}”`;
+    }
+  }
+  if (sv) sv.textContent = act ? "＋ Lưu thành mới" : "💾 Lưu tìm kiếm";
+}
 function renderSavedSearches() {
   let box = $("#saved-search-box");
   const host = $("#near-box"); if (!host) return;
   if (!box) { box = document.createElement("div"); box.id = "saved-search-box"; box.className = "saved-search-box"; host.prepend(box); }
+  syncMapSaveBtns();
   if (!savedSearches.length) { box.hidden = true; return; }
   box.hidden = false;
-  const chipsHtml = `<span class="muted">💾 Tìm kiếm đã lưu:</span> ` + savedSearches.map((s) => {
+  const visible = savedShowAll ? savedSearches : savedSearches.slice(0, 10);
+  const headHtml = `<div class="ss-head"><span>💾 <b>Tìm kiếm đã lưu (${savedSearches.length})</b></span><span class="muted">Mỗi khách 1 dòng · kéo ☰ hoặc bấm ▲▼ để đổi vị trí</span></div>`;
+  const listHtml = `<div class="ss-list">${visible.map((s, idx) => {
     const isActive = s.id === activeSavedSearchId;
     const refSeen = Date.parse(s.last_seen_at || 0);
     const localAll = state.properties.filter((p) => matchCrit(p, s.crit));
@@ -345,10 +362,24 @@ function renderSavedSearches() {
     const warns = savedSearchWarnings(s.crit, s.name);
     const warnHtml = warns.map((w) => `<span class="ss-warn ss-warn-${w.cls}" title="${esc(w.tip)}">${esc(w.text)}</span>`).join("");
     const warnTip = warns.length ? ` · ${warns.map((w) => w.tip).join(" ")}` : "";
-    const cls = ["ss-chip", isActive ? "is-active" : "", freshN && !isActive ? "has-new" : "", warns.length ? "has-warn" : ""].filter(Boolean).join(" ");
-    const openCls = ["ss-open", freshN ? "has-new" : "", isActive ? "is-active" : ""].filter(Boolean).join(" ");
-    return `<span class="${cls}"><button type="button" class="${openCls}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${totalN} căn hợp toàn kho${freshN ? ` · +${freshN} căn mới` : ""}${dropN ? ` · ${dropN} căn vừa giảm giá 14 ngày qua` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""}${warnTip} · bấm để mở trên bản đồ">${isActive ? "✓ " : ""}${esc(s.name)} <span class="muted">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${dropN ? `<span class="ss-drop" title="${dropN} căn vừa giảm giá">📉${dropN}</span>` : ""}${warnHtml}</button><button type="button" class="ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button></span>`;
-  }).join(" ");
+    const rowCls = ["ss-row", isActive ? "is-active" : "", freshN && !isActive ? "has-new" : ""].filter(Boolean).join(" ");
+    return `<div class="${rowCls}" draggable="true" data-ss-row="${s.id}">
+      <span class="ss-drag" title="Kéo thả lên / xuống để sắp xếp">☰</span>
+      <span class="ss-ord">
+        <button type="button" class="ss-mv" data-ss-up="${s.id}"${idx === 0 ? " disabled" : ""} aria-label="Đưa lên trên" title="Đưa lên trên">▲</button>
+        <button type="button" class="ss-mv" data-ss-down="${s.id}"${idx === savedSearches.length - 1 ? " disabled" : ""} aria-label="Đưa xuống dưới" title="Đưa xuống dưới">▼</button>
+      </span>
+      <button type="button" class="ss-row-main${freshN ? " has-new" : ""}${isActive ? " is-active" : ""}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${totalN} căn hợp toàn kho${freshN ? ` · +${freshN} căn mới` : ""}${dropN ? ` · ${dropN} căn vừa giảm giá 14 ngày qua` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""}${warnTip} · bấm để mở trên bản đồ">
+        <span class="ss-row-name">${isActive ? "✓ " : ""}${esc(s.name)}</span>
+        <span class="ss-row-meta"><span class="ss-cnt">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${dropN ? `<span class="ss-drop" title="${dropN} căn vừa giảm giá">📉${dropN}</span>` : ""}${warnHtml}</span>
+      </button>
+      <button type="button" class="ss-icon" data-ss-rename="${s.id}" aria-label="Đổi tên ${esc(s.name)}" title="Đổi tên tìm kiếm này">✏</button>
+      <button type="button" class="ss-icon ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button>
+    </div>`;
+  }).join("")}</div>`;
+  const moreHtml = savedSearches.length > 10
+    ? `<div class="ss-more-wrap"><button type="button" class="btn btn-ghost sm ss-more-btn" data-ss-more>${savedShowAll ? `▴ Thu gọn (hiện 10 người đầu)` : `▾ Xem thêm ${savedSearches.length - 10} người nữa (tổng ${savedSearches.length})`}</button></div>`
+    : "";
   const active = activeSaved();
   const exclIds = active ? (Array.isArray(active?.crit?.excluded_ids) ? active.crit.excluded_ids : []) : [...manualExclSet];
   const mergedSent = activeSentSet();
@@ -364,7 +395,7 @@ function renderSavedSearches() {
         <button type="button" class="btn btn-ghost sm${sentFilter === "unsent" ? " is-on" : ""}" data-ss-sent-f="unsent">Chưa gửi (${unsentInMatched})</button>
         <button type="button" class="btn btn-ghost sm${sentFilter === "sent" ? " is-on" : ""}" data-ss-sent-f="sent">✓ Đã gửi (${sentInMatched})</button>
       </span>
-      ${active ? `<button type="button" class="btn btn-primary sm" data-ss-update title="Lưu đè bộ lọc, khoảng giá, sơ đồ, bán kính hoặc vùng vẽ đang chọn vào chip này (giữ nguyên căn đã gửi & đã loại)">💾 Cập nhật “${esc(active.name)}”</button>` : ""}
+      ${active ? `<button type="button" class="btn btn-primary sm" data-ss-update title="Lưu đè bộ lọc, khoảng giá, sơ đồ, bán kính hoặc vùng vẽ đang chọn vào tìm kiếm này (giữ nguyên căn đã gửi & đã loại)">💾 Cập nhật “${esc(active.name)}”</button>` : ""}
       ${active && unsentInMatched > 0 ? `<button type="button" class="btn btn-ghost sm" data-ss-enrich title="Đẩy top 5 căn chưa gửi thiếu ảnh/cũ của khách này sang Tiện ích Cốc Cốc để lấy ảnh tạm 24h & kiểm tra 募集中/申込">⚡ Lấy ảnh top 5 chưa gửi</button>` : ""}
       ${exclIds.length ? `<button type="button" class="btn btn-ghost sm" data-ss-excl-toggle>${exclOpen ? "▾" : "▸"} 🚫 Đã loại ${exclIds.length} căn · Xem / Hoàn tác</button><button type="button" class="btn btn-ghost sm" data-ss-undo-all>↩ Hoàn tác tất cả</button>` : ""}
       ${exclOpen && exclIds.length ? `<div class="ss-excl-list">${exclIds.map((pid) => {
@@ -374,7 +405,45 @@ function renderSavedSearches() {
       }).join("")}</div>` : ""}
     </div>`;
   }
-  box.innerHTML = chipsHtml + toolsHtml;
+  box.innerHTML = headHtml + listHtml + moreHtml + toolsHtml;
+}
+async function persistSavedOrder() {
+  const updates = savedSearches.map((s, i) => {
+    s.sort_order = i;
+    return sb.from("saved_searches").update({ sort_order: i }).eq("id", s.id);
+  });
+  const res = await Promise.all(updates);
+  const err = res.find((r) => r?.error)?.error;
+  if (err) toast("Không lưu được thứ tự: " + err.message);
+}
+async function moveSavedSearch(id, delta) {
+  const i = savedSearches.findIndex((x) => x.id === id);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= savedSearches.length) return;
+  const [item] = savedSearches.splice(i, 1);
+  savedSearches.splice(j, 0, item);
+  renderSavedSearches();
+  await persistSavedOrder();
+}
+async function reorderSavedSearch(fromId, toId) {
+  if (!fromId || !toId || fromId === toId) return;
+  const i = savedSearches.findIndex((x) => x.id === fromId);
+  const j = savedSearches.findIndex((x) => x.id === toId);
+  if (i < 0 || j < 0) return;
+  const [item] = savedSearches.splice(i, 1);
+  savedSearches.splice(j, 0, item);
+  renderSavedSearches();
+  await persistSavedOrder();
+}
+async function renameSavedSearch(id) {
+  const s = savedSearches.find((x) => x.id === id); if (!s) return;
+  const name = await promptDialog("Đổi tên tìm kiếm đã lưu:", s.name);
+  if (!name || name.trim() === s.name) return;
+  const { error } = await sb.from("saved_searches").update({ name: name.trim() }).eq("id", s.id);
+  if (error) { toast("Không đổi tên được: " + error.message); return; }
+  s.name = name.trim();
+  renderSavedSearches();
+  toast(`✏ Đã đổi tên thành “${s.name}”.`);
 }
 async function toggleSentInActiveSearch(pid) {
   const s = activeSaved();
@@ -451,18 +520,35 @@ async function updateActiveSavedSearch() {
   const s = activeSaved(); if (!s) return;
   const cur = critNow();
   const prev = s.crit || {};
+  // 23/12: Dựng sạch mcp từ đúng bộ lọc hiện tại trên màn hình (tránh bộ lọc cũ như kind/size_min/walk_max/stations dính đè)
+  const samePlace = !cur.poly && cur.near?.label && cur.near.label === prev.near?.label;
+  const cleanMcp = {};
+  if (PF2.priceMin) cleanMcp.budget_min_man = +PF2.priceMin;
+  if (PF2.price) cleanMcp.budget_man = +PF2.price;
+  if (PF2.lays.size) cleanMcp.layouts = [...PF2.lays];
+  else if (PF2.lay) cleanMcp.layout = PF2.lay;
+  if (PF2.size) cleanMcp.size_min = +PF2.size;
+  if (PF2.walk) cleanMcp.walk_max = +PF2.walk;
+  if (propKind) cleanMcp.kind = propKind;
+  if (PF2.feats.has("ad3")) cleanMcp.ad_min = 3;
+  else if (PF2.feats.has("ad2")) cleanMcp.ad_min = 2;
+  else if (PF2.feats.has("ad1")) cleanMcp.ad_min = 1;
+  if (PF2.feats.has("foreign")) cleanMcp.foreigner_strict = true;
+  if (PF2.feats.has("two_ok")) cleanMcp.two_people = true;
+  if (PF2.feats.has("pet")) cleanMcp.pet = true;
+  if (PF2.feats.has("flat1")) cleanMcp.one_floor = true;
+  if (samePlace && Array.isArray(prev.mcp?.stations) && prev.mcp.stations.length) cleanMcp.stations = prev.mcp.stations;
+  if (samePlace && prev.mcp?.place) cleanMcp.place = prev.mcp.place;
   const merged = {
     ...cur,
-    mcp: { ...(prev.mcp || {}), ...(cur.mcp || {}) },
+    mcp: cleanMcp,
     ...(Array.isArray(prev.sent_ids) && prev.sent_ids.length ? { sent_ids: prev.sent_ids } : {}),
     ...(Array.isArray(prev.excluded_ids) && prev.excluded_ids.length ? { excluded_ids: prev.excluded_ids } : {}),
   };
-  if (!PF2.priceMin) delete merged.mcp.budget_min_man;
-  if (!PF2.price) delete merged.mcp.budget_man;
-  if (!PF2.lays.size) { delete merged.mcp.layouts; if (!PF2.lay) delete merged.mcp.layout; }
   const { error } = await sb.from("saved_searches").update({ crit: merged }).eq("id", s.id);
-  if (error) { toast("Không cập nhật được chip: " + error.message); return; }
+  if (error) { toast("Không cập nhật được tìm kiếm: " + error.message); return; }
   s.crit = merged;
+  userTouchedLays = false;
   await fetchPoolForSavedSearch(s);
   renderProps();
   refreshSavedStats();
@@ -475,13 +561,21 @@ async function openSavedSearch(id) {
   activeSavedSearchPrevSeen = Date.parse(s.last_seen_at || 0);
   userTouchedLays = false;
   setNewSince(activeSavedSearchPrevSeen);
-  Object.assign(PF2, { pref: "", city: "", fresh: "", priceMin: f.priceMin || (c.mcp?.budget_min_man ? String(c.mcp.budget_min_man) : ""), price: f.price || "", lay: f.lay || "", size: f.size || "", walk: f.walk || "", src: f.src || "" });
+  Object.assign(PF2, { pref: "", city: "", fresh: "", priceMin: f.priceMin || (c.mcp?.budget_min_man ? String(c.mcp.budget_min_man) : ""), price: f.price || (c.mcp?.budget_man ? String(c.mcp.budget_man) : ""), lay: f.lay || "", size: f.size || (c.mcp?.size_min ? String(c.mcp.size_min) : ""), walk: f.walk || (c.mcp?.walk_max ? String(c.mcp.walk_max) : ""), src: f.src || "" });
   const initLays = Array.isArray(c.mcp?.layouts) && c.mcp.layouts.length ? c.mcp.layouts : (Array.isArray(f.lays) && f.lays.length ? f.lays : []);
   PF2.lays = new Set(initLays.map((x) => { const k = String(x).toLowerCase(); return k === "1k" ? "1k_only" : k === "1dk" ? "1dk_only" : k; }));
-  PF2.feats = new Set(f.feats || []); propKind = f.kind || "";
+  PF2.feats = new Set(f.feats || []); propKind = f.kind || c.mcp?.kind || "";
+  $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === propKind)));
   BROWSE.poly = c.poly || null;
-  if (c.near) { Object.assign(NEAR, { lat: c.near.lat, lon: c.near.lon, km: c.near.km, maxMin: c.near.maxMin || 0, label: c.near.label }); BROWSE.on = false; }
-  else if (c.b) { Object.assign(NEAR, { lat: null, lon: null }); BROWSE.on = true; BROWSE.b = c.b; }
+  if (c.near) {
+    Object.assign(NEAR, { lat: c.near.lat, lon: c.near.lon, km: c.near.km || 3, maxMin: c.near.maxMin || 0, label: c.near.label || "" });
+    BROWSE.on = false;
+    const kmEl = $("#near-km"); if (kmEl && [...kmEl.options].some((o) => +o.value === +NEAR.km)) kmEl.value = String(NEAR.km);
+    const minEl = $("#near-min"); if (minEl && [...minEl.options].some((o) => +o.value === +NEAR.maxMin)) minEl.value = String(NEAR.maxMin);
+    const qEl = $("#near-q"); if (qEl) qEl.value = NEAR.label || "";
+    const clrEl = $("#near-clear"); if (clrEl) clrEl.hidden = false;
+  }
+  else if (c.b) { Object.assign(NEAR, { lat: null, lon: null, maxMin: 0 }); BROWSE.on = true; BROWSE.b = c.b; }
   const stEl = $("#near-status");
   if (!loadAll && stEl) stEl.innerHTML = `⏳ Đang tải toàn bộ căn khu <b>${esc(s.name)}</b> từ kho 33k căn…`;
   await fetchPoolForSavedSearch(s);
@@ -1560,19 +1654,29 @@ async function renderExtHealth() {
   }
   // 20/12: gọn — 1 dòng trạng thái 3 nguồn; chỉ báo đỏ khi lỗi trong 3 giờ gần đây hoặc hết phiên đăng nhập
   const fresh = (t) => t && Date.now() - t < 3 * 3600e3;
+  const lastItandiOk = Math.max(d.lastFreshAt || 0, d.lastKantoAt || 0, d.lastItandiWatch || 0);
   const errs = (d.errLog || []).filter((e) => Date.now() - Date.parse(e.at) < 3 * 3600e3);
+  const itandiErrAfterOk = errs.some((e) => /ITANDI/i.test(e.where + e.msg) && Date.parse(e.at) > lastItandiOk);
+  const itandiLoginBad = /đăng nhập|hết phiên/i.test(`${d.itandiWatchStatus || ""} ${d.freshStatus || ""}`);
+  const atbbBad = /hết|đăng nhập|chưa mở|chưa tìm|lỗi/i.test(d.atbbStatus || "");
   const src = [
-    ["ITANDI", /đăng nhập|hết phiên/i.test(d.itandiWatchStatus || "") || errs.some((e) => /ITANDI/i.test(e.where + e.msg)) ? "bad" : fresh(d.lastFreshAt) || fresh(d.lastKantoAt) ? "ok" : "idle", [d.freshStatus, d.kantoStatus, d.itandiWatchStatus]],
-    ["ATBB", /hết|đăng nhập|chưa mở|chưa tìm|lỗi/i.test(d.atbbStatus || "") ? "bad" : fresh(d.lastAtbbArea) ? "ok" : "idle", [d.atbbStatus]],
+    ["ITANDI", (itandiLoginBad || itandiErrAfterOk) ? "bad" : (fresh(lastItandiOk) ? "ok" : "idle"), [d.freshStatus, d.kantoStatus, d.itandiWatchStatus]],
+    ["ATBB", atbbBad ? "bad" : (fresh(d.lastAtbbArea) ? "ok" : "idle"), [d.atbbStatus]],
     ["Leo", /đăng nhập|dừng/i.test(d.leoStatus || "") ? "bad" : "ok", [d.leoStatus]],
   ];
   const icon = { ok: "🟢", idle: "⚪", bad: "🔴" }, word = { ok: "đang chạy", idle: "chờ lượt", bad: "cần xem" };
   const anyBad = src.some((x) => x[1] === "bad");
   box.hidden = false; box.className = "ext-health " + (anyBad ? "warn" : "ok");
-  box.innerHTML = `<details><summary>🧩 Tiện ích ${esc(d.version || "")} · ${src.map(([n, st]) => `${icon[st]} ${n} <span class="muted">${word[st]}</span>`).join(" · ")}</summary>
+  box.innerHTML = `<details${anyBad ? " open" : ""}><summary>🧩 Tiện ích ${esc(d.version || "")} · ${src.map(([n, st]) => `${icon[st]} ${n} <span class="muted">${word[st]}</span>`).join(" · ")}</summary>
     <ul class="eh-list">${src.map(([n, st, lines]) => `<li><b>${n}</b>: ${lines.filter(Boolean).map((l) => esc(l)).join(" · ") || "—"}</li>`).join("")}
-    ${errs.length ? `<li><b>Lỗi gần đây</b>: ${errs.slice(0, 3).map((e) => esc(`${e.where}: ${e.msg.slice(0, 120)}`)).join(" · ")}</li>` : ""}</ul>
-    ${anyBad ? `<p class="muted">🔴 thường là hết phiên đăng nhập (ITANDI / ATBB / trang Leo) hoặc chưa mở tab ATBB — đăng nhập lại, lượt sau tiện ích tự chạy tiếp.</p>` : ""}</details>`;
+    ${errs.length ? `<li><b>Lỗi gần đây</b>: ${errs.slice(0, 3).map((e) => esc(`${e.where}: ${e.msg.slice(0, 140)}`)).join(" · ")}</li>` : ""}</ul>
+    <div class="eh-acts">
+      <button type="button" class="btn btn-ghost sm" data-eh-run="fresh-run-now">▶ Quét ITANDI mới ngay</button>
+      <button type="button" class="btn btn-ghost sm" data-eh-run="itandi-watch-now">▶ Kiểm tra trống ITANDI</button>
+      <button type="button" class="btn btn-ghost sm" data-eh-run="atbb-sweep-now">▶ Quét ATBB ngay</button>
+      <button type="button" class="btn btn-ghost sm" data-eh-refresh>🔄 Làm mới</button>
+    </div>
+    ${anyBad ? `<p class="muted">🔴 thường là hết phiên đăng nhập (ITANDI / ATBB / trang Leo) hoặc chưa bấm tìm 1 lần trên tab ATBB — đăng nhập lại rồi bấm nút ▶ phía trên để chạy ngay.</p>` : ""}</details>`;
 }
 
 /* ═════════ Khởi tạo ═════════ */
@@ -1611,6 +1715,10 @@ export function initProps() {
     if (e.target.closest("[data-save-search]")) saveSearchNow();
     if (e.target.closest("[data-ss-update]")) updateActiveSavedSearch();
     const ss = e.target.closest("[data-ss-open]"); if (ss) openSavedSearch(ss.dataset.ssOpen);
+    const sr = e.target.closest("[data-ss-rename]"); if (sr) renameSavedSearch(sr.dataset.ssRename);
+    const suUp = e.target.closest("[data-ss-up]"); if (suUp) moveSavedSearch(suUp.dataset.ssUp, -1);
+    const suDn = e.target.closest("[data-ss-down]"); if (suDn) moveSavedSearch(suDn.dataset.ssDown, 1);
+    if (e.target.closest("[data-ss-more]")) { savedShowAll = !savedShowAll; renderSavedSearches(); }
     const sd = e.target.closest("[data-ss-del]"); if (sd) deleteSavedSearch(sd.dataset.ssDel);
     if (e.target.closest("[data-ss-excl-toggle]")) { exclOpen = !exclOpen; renderSavedSearches(); }
     if (e.target.closest("[data-ss-undo-all]")) undoExcludeFromActiveSearch("__all__");
@@ -1631,6 +1739,55 @@ export function initProps() {
     }
     const gb = e.target.closest("[data-near-gmaps]"); if (gb) realTimesNow(gb);
     if (e.target.closest("[data-near-gkey]")) askGmapsKey();
+  });
+  $("#near-box")?.addEventListener("dragstart", (e) => {
+    const row = e.target.closest(".ss-row[data-ss-row]"); if (!row) return;
+    dragSavedId = row.dataset.ssRow;
+    row.classList.add("is-dragging");
+    try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragSavedId); } catch {}
+  });
+  $("#near-box")?.addEventListener("dragover", (e) => {
+    const row = e.target.closest(".ss-row[data-ss-row]");
+    if (!row || !dragSavedId || row.dataset.ssRow === dragSavedId) return;
+    e.preventDefault();
+    $$("#saved-search-box .ss-row.drag-over").forEach((r) => { if (r !== row) r.classList.remove("drag-over"); });
+    row.classList.add("drag-over");
+  });
+  $("#near-box")?.addEventListener("dragleave", (e) => {
+    const row = e.target.closest(".ss-row[data-ss-row]");
+    if (row && !row.contains(e.relatedTarget)) row.classList.remove("drag-over");
+  });
+  $("#near-box")?.addEventListener("drop", (e) => {
+    const row = e.target.closest(".ss-row[data-ss-row]");
+    if (!row || !dragSavedId) return;
+    e.preventDefault();
+    row.classList.remove("drag-over");
+    const targetId = row.dataset.ssRow;
+    const fromId = dragSavedId;
+    dragSavedId = null;
+    reorderSavedSearch(fromId, targetId);
+  });
+  $("#near-box")?.addEventListener("dragend", () => {
+    dragSavedId = null;
+    $$("#saved-search-box .ss-row.is-dragging, #saved-search-box .ss-row.drag-over").forEach((r) => r.classList.remove("is-dragging", "drag-over"));
+  });
+  $("#ext-health")?.addEventListener("click", async (e) => {
+    if (e.target.closest("[data-eh-refresh]")) { renderExtHealth(); return; }
+    const btn = e.target.closest("[data-eh-run]");
+    if (!btn) return;
+    const type = btn.dataset.ehRun;
+    const oldTxt = btn.textContent;
+    btn.disabled = true; btn.textContent = "⏳ Đang chạy…";
+    try {
+      const r = await ext({ type }, 120000);
+      if (r?.error) toast("⚠ " + r.error);
+      else toast("✅ " + (r?.msg || `Đã kích hoạt ${type} xong!`));
+    } catch (err) {
+      toast("⚠ Không chạy được: " + (err?.message || err));
+    } finally {
+      btn.disabled = false; btn.textContent = oldTxt;
+      renderExtHealth();
+    }
   });
   initNear({
     getClients: () => [...state.clients].filter((c) => !["lost", "done"].includes(c.stage)).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))),
