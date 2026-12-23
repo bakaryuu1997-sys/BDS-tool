@@ -135,6 +135,9 @@ export function corridorPoly(a, b, km) {
 // 24/12: TÌM THEO ĐƯỜNG TÀU giữa 2 ga (VD 鴻巣 → 池袋 = 高崎線 tới 大宮 → 湘南新宿ライン) — căn gần 1 ga dọc đường đi.
 // Thời gian ước tính = đi bộ tới ga + quãng đường ray / 51 km/h + 3 phút chờ (+4 phút nếu phải đổi tuyến).
 const RAIL_KM_PER_MIN = 0.85;
+// căn có ga ghi trong tin nằm trên đường tàu (khớp cách máy chủ đếm: mcp.stations)
+export const routeHasStation = (p) => !!(NEAR.mode === "route" && NEAR.route?.stations?.length && p.station && NEAR.route.stations.some((x) => String(p.station).replace(/駅/g, "").includes(x.name))); // "chứa tên ga" giống máy chủ (北浦和 ⊃ 浦和)
+export const routeStationNames = () => (NEAR.mode === "route" && NEAR.route?.stations?.length ? NEAR.route.stations.map((x) => x.name) : null);
 function routeNearest(lat, lon) {
   let best = null;
   for (const st of NEAR.route.stations) { const d = kmBetween(st.lat, st.lon, lat, lon); if (!best || d < best.d) best = { d, st }; }
@@ -164,7 +167,9 @@ export function nearBadge(p) {
   return `<span class="badge near-b" title="Đường thẳng từ ${esc(NEAR.label)}. Thời gian là ƯỚC TÍNH (không phải giờ tàu thật) — bấm 🗺 để xem đường đi Google Maps.">📍 ${kmTxt(d)} · ${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút</span>`;
 }
 // Google Maps chỉ đường bằng tàu từ điểm khách tới căn (Long tự bấm xem giờ thật)
-export const mapsDir = (p) => `https://www.google.com/maps/dir/?api=1&origin=${NEAR.lat},${NEAR.lon}&destination=${+p.lat},${+p.lon}&travelmode=transit`;
+export const mapsDir = (p, pt = null) => { const o = pt || (NEAR.points?.length > 1 ? NEAR.points[0] : { lat: NEAR.lat, lon: NEAR.lon }); return `https://www.google.com/maps/dir/?api=1&origin=${+p.lat},${+p.lon}&destination=${o.lat},${o.lon}&travelmode=transit`; };
+// 24/12: chế độ 2 nơi → mỗi nơi 1 nút Google (trước đây đi từ ĐIỂM GIỮA 2 ga, VD 1 chỗ ở Ōmiya → vô nghĩa)
+const mapsBtns = (p) => (NEAR.points?.length > 1 ? NEAR.points : [null]).map((pt) => `<a class="btn btn-ghost sm" href="${mapsDir(p, pt)}" target="_blank" rel="noopener">🚃 Google${pt ? ` → ${esc(String(pt.label || "").replace(/\s*\(.*$/, ""))}` : " Maps"}</a>`).join("");
 
 // "Hợp nhất": gần là chính, rồi AD cao, đầu vào thấp, 0 cọc 0 lễ. Điểm càng cao càng tốt.
 export function fitScore(p) {
@@ -693,7 +698,7 @@ async function pick(id, fromList, keepView) {
         <div class="near-d-m">${esc(specLine)}</div>
         ${leoSibsTxt(p, clientLang) ? `<div class="near-d-m">${esc(leoSibsTxt(p, clientLang))}</div>` : ""}
         ${routeLine ? `<div class="near-d-r">${routeLine}</div>` : ""}
-        <div class="near-d-a"><a class="btn btn-ghost sm" href="${mapsDir(p)}" target="_blank" rel="noopener">🚃 Google Maps</a></div>`;
+        <div class="near-d-a">${mapsBtns(p)}</div>`;
       return;
     }
     det.innerHTML = `<button type="button" class="near-x" data-near-close aria-label="Đóng">✕</button>
@@ -706,7 +711,7 @@ async function pick(id, fromList, keepView) {
       ${leoSibsTxt(p, "vi") ? `<div class="near-d-m">${esc(leoSibsTxt(p, "vi"))}</div>` : ""}
       ${ageHtml(p) ? `<div class="near-d-m">Đăng: ${ageHtml(p)}</div>` : ""}
       ${!nearOn() ? `<div class="near-d-r">${p.station ? `🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : ""}` : ""}</div>`
-        : NEAR.points?.length > 1 ? `<div class="near-d-r">${pointTravels(p).map((x, idx) => `📍${idx + 1} <b>${esc(x.label)}</b>: ${kmTxt(x.d)} · ${x.t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${x.t.min} phút</b>`).join("<br>")}</div>`
+        : NEAR.points?.length > 1 ? `<div class="near-d-r">${NEAR.mode === "route" && pointTravels(p)[0]?.via ? `🚉 Ga gần nhất trên đường tàu: <b>${esc(pointTravels(p)[0].via)}</b><br>` : ""}${pointTravels(p).map((x, idx) => `📍${idx + 1} <b>${esc(x.label)}</b>: ${kmTxt(x.d)} · ${x.t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${x.t.min} phút</b>`).join("<br>")}</div>`
         : `<div class="near-d-r">📍 Từ <b>${esc(NEAR.label)}</b>: đường thẳng ${kmTxt(d)} · ${route ? `<b>đi bộ ${route.min} phút</b> (${kmTxt(route.km)} theo đường thật)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${t.min} phút</b> (ước tính)`}</div>`}
       <div class="near-d-a"><button type="button" class="btn btn-primary sm" data-near-qsend1="${p.id}:vi" title="Tạo link baryuu.com/p/... có ảnh + copy tin nhắn tiếng Việt">⚡ Gửi nhanh VI</button>
         <button type="button" class="btn btn-primary sm" data-near-qsend1="${p.id}:en" title="Create baryuu.com/p/... link with photos + copy English message">⚡ EN</button>
@@ -714,7 +719,7 @@ async function pick(id, fromList, keepView) {
         <button type="button" class="btn btn-ghost sm" data-near-open="${p.id}">Mở căn</button>
         <button type="button" class="btn btn-ghost sm" data-near-toggle="${p.id}">${picked.has(p.id) ? "✓ Đã chọn" : "＋ Chọn gửi"}</button>
         ${hooks.canExclude?.() ? `<button type="button" class="btn btn-ghost sm${hooks.isSent?.(p.id) ? " is-sent-on" : ""}" data-near-sent="${p.id}">${hooks.isSent?.(p.id) ? "✓ Đã gửi" : "📤 Đã gửi"}</button><button type="button" class="btn btn-ghost sm" data-near-excl="${p.id}" title="Loại căn này khỏi tìm kiếm của khách (có thể hoàn tác)">🚫 Loại</button>` : ""}
-        <a class="btn btn-ghost sm" href="${mapsDir(p)}" target="_blank" rel="noopener">🚃 Google Maps</a>
+        ${mapsBtns(p)}
         ${p.source_url ? `<a class="btn btn-ghost sm" href="${esc(p.source_url)}" target="_blank" rel="noopener">Nguồn ↗</a>` : ""}</div>`;
   };
   paint(null);

@@ -4,7 +4,7 @@ import { sb, SUPABASE_URL, APP_URL, WEB, LEGAL, AGENT, $, $$, esc, today, daysUn
 import { leoCampaign, fullQuoteText } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
-import { NEAR, corridorPoly, routePoly, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi, getUiLang, setUiLang } from "./near.js";
+import { NEAR, corridorPoly, routePoly, routeHasStation, routeStationNames, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi, getUiLang, setUiLang } from "./near.js";
 import { travelMin } from "./geo.js";
 import { matchMcpLayout, savedSearchWarnings, zeroResultHint } from "./saved-search-utils.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
@@ -143,11 +143,13 @@ let savedSearches = [];
 let activeSavedSearchId = null;
 let activeSavedSearchPrevSeen = 0;
 let userTouchedLays = false;
-const critNow = () => ({ near: nearOn() ? { lat: NEAR.lat, lon: NEAR.lon, km: NEAR.km, maxMin: NEAR.maxMin || 0, label: NEAR.label, ...(NEAR.points?.length > 1 ? { points: NEAR.points.map((x) => ({ lat: x.lat, lon: x.lon, label: x.label })), mode: NEAR.mode } : {}), ...(NEAR.mode === "route" && NEAR.route ? { route: NEAR.route } : {}) } : null,
+// đường tàu: tâm lưu = ga đầu (máy chủ cộng thêm "trong bán kính quanh tâm" → tâm phải nằm trên đường, không phải điểm giữa 2 ga)
+const critCenter = () => (NEAR.mode === "route" && NEAR.route?.stations?.length ? NEAR.route.stations[0] : { lat: NEAR.lat, lon: NEAR.lon });
+const critNow = () => ({ near: nearOn() ? { lat: critCenter().lat, lon: critCenter().lon, km: NEAR.km, maxMin: NEAR.maxMin || 0, label: NEAR.label, ...(NEAR.points?.length > 1 ? { points: NEAR.points.map((x) => ({ lat: x.lat, lon: x.lon, label: x.label })), mode: NEAR.mode } : {}), ...(NEAR.mode === "route" && NEAR.route ? { route: NEAR.route } : {}) } : null,
   b: !nearOn() && BROWSE.on ? BROWSE.b : null,
-  poly: BROWSE.poly || (nearOn() && NEAR.mode === "route" && NEAR.route ? routePoly(NEAR.route.stations, NEAR.km * 0.9) : nearOn() && NEAR.mode === "between" && NEAR.points?.length === 2 ? corridorPoly(NEAR.points[0], NEAR.points[1], NEAR.km) : null),
+  poly: BROWSE.poly || (nearOn() && NEAR.mode === "between" && NEAR.points?.length === 2 ? corridorPoly(NEAR.points[0], NEAR.points[1], NEAR.km) : null),
   f: { priceMin: PF2.priceMin, price: PF2.price, lay: PF2.lay, lays: [...PF2.lays], size: PF2.size, walk: PF2.walk, src: PF2.src, feats: [...PF2.feats], kind: propKind },
-  mcp: { ...(PF2.lays.size ? { layouts: [...PF2.lays] } : {}), ...(PF2.priceMin ? { budget_min_man: +PF2.priceMin } : {}), ...(PF2.price ? { budget_man: +PF2.price } : {}) } });
+  mcp: { ...(routeStationNames() ? { stations: routeStationNames() } : {}), ...(PF2.lays.size ? { layouts: [...PF2.lays] } : {}), ...(PF2.priceMin ? { budget_min_man: +PF2.priceMin } : {}), ...(PF2.price ? { budget_man: +PF2.price } : {}) } });
 function matchCrit(p, c) {
   if (!p.available || p.kind === "buy") return false;
   if (p.foreigner_ok === false) return false;
@@ -702,7 +704,8 @@ async function updateActiveSavedSearch() {
   if (PF2.feats.has("two_ok")) cleanMcp.two_people = true;
   if (PF2.feats.has("pet")) cleanMcp.pet = true;
   if (PF2.feats.has("flat1")) cleanMcp.one_floor = true;
-  if (samePlace && Array.isArray(prev.mcp?.stations) && prev.mcp.stations.length) cleanMcp.stations = prev.mcp.stations;
+  if (routeStationNames()) cleanMcp.stations = routeStationNames();
+  else if (samePlace && Array.isArray(prev.mcp?.stations) && prev.mcp.stations.length) cleanMcp.stations = prev.mcp.stations;
   if (samePlace && prev.mcp?.place) cleanMcp.place = prev.mcp.place;
   const merged = {
     ...cur,
@@ -905,7 +908,7 @@ const expOk = (p) => PF2.withExpired || !isExpired(p);
 const MAX13 = 250000;
 const priceOk = (p) => PF2.over13 || (+PF2.price > 25) || (+PF2.priceMin > 25) || p.kind === "buy" || !+p.rent || monthlyRent(p) <= MAX13;
 const areaOk = (p) => PF2.allArea || isKanto(p) || isLeo(p);
-const nearOk = (p) => { if (!nearOn()) return true; if (NEAR.maxMin) { const t = travelOf(p); return !!t && t.min <= NEAR.maxMin && distKm(p) <= kmForMin(NEAR.maxMin); } return distKm(p) <= NEAR.km; };
+const nearOk = (p) => { if (!nearOn()) return true; if (routeHasStation(p)) return true; if (NEAR.maxMin) { const t = travelOf(p); return !!t && t.min <= NEAR.maxMin && distKm(p) <= kmForMin(NEAR.maxMin); } return distKm(p) <= NEAR.km; };
 const adOk = (p) => PF2.withNoAd || PF2.leoNoAd || hasAd(p) || propKind === "buy";
 const leoNoAdOk = (p) => !PF2.leoNoAd || (isLeo(p) && !hasAd(p));
 const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], post: ["Đăng được hôm nay", canPost], noad: ["⛔ Cấm đăng", (p) => !p.ad_allowed], zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["🌏 外国籍可", (p) => fgOf(p) === "可"],
