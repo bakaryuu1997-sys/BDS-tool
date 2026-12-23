@@ -1,6 +1,6 @@
 // CRM clients, proposals, saved searches, messaging & FB leads tools (split from _bds.mjs).
 import {
-  SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
+  SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, WEB, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
 } from "../content.js";
@@ -67,7 +67,7 @@ export const CRM_TOOLS = [
       return slim({
         ...c,
         stage_label: STAGES[c.stage],
-        proposals: props.map((p) => ({ title: p.title, link: `${APP_URL}/p/${p.slug}`, created_at: p.created_at, items: (p.items || []).length })),
+        proposals: props.map((p) => ({ title: p.title, link: `${WEB}/p/${p.slug}`, created_at: p.created_at, items: (p.items || []).length })),
       });
     },
   },
@@ -129,7 +129,7 @@ export const CRM_TOOLS = [
   {
     name: "create_proposal",
     title: "Tạo trang đề xuất nhà (/p/...)",
-    description: "Tạo link đề xuất công khai app.baryuu.com/p/<slug> gồm các căn đã chọn cho khách.",
+    description: "Tạo link đề xuất công khai baryuu.com/p/<slug> gồm các căn đã chọn cho khách.",
     readOnly: false,
     parameters: {
       type: "object",
@@ -158,7 +158,7 @@ export const CRM_TOOLS = [
           : `Chào ${c.name}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem" nhé.`),
       });
       if (mark_sent && c.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
-      return { link: `${APP_URL}/p/${pz.slug}`, proposal_id: pz.id, client_name: c.name, count: property_ids.length };
+      return { link: `${WEB}/p/${pz.slug}`, proposal_id: pz.id, client_name: c.name, count: property_ids.length };
     },
   },
   {
@@ -224,7 +224,7 @@ export const CRM_TOOLS = [
       });
       if (mark_sent && client.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
 
-      const link = `${APP_URL}/p/${pz.slug}`;
+      const link = `${WEB}/p/${pz.slug}`;
       const yenStr = (n) => `¥${Math.round(+n || 0).toLocaleString("ja-JP")}`;
       const bundles = chosen.map(({ p, meta }) => {
         const photos = (p.photos || []).map(photoUrl);

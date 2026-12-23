@@ -1,6 +1,6 @@
 // Tab "Nhà": lưu căn, đọc text REINS/ATBB, tạo bài đăng (không dùng AI), ảnh thẻ,
 // ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
-import { sb, SUPABASE_URL, APP_URL, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv, confirmDialog, promptDialog } from "./core.js";
+import { sb, SUPABASE_URL, APP_URL, WEB, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv, confirmDialog, promptDialog } from "./core.js";
 import { leoCampaign, fullQuoteText } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
@@ -1417,11 +1417,11 @@ async function saveProposal(e) {
         stage: "sent",
         rent: firstProp?.rent ? +firstProp.rent : null,
         ad_months: firstProp?.ad_months ? +firstProp.ad_months : null,
-        notes: `Đã gửi trang đề xuất ${sentPids.length} căn: ${APP_URL}/p/${data.slug}`,
+        notes: `Đã gửi trang đề xuất ${sentPids.length} căn: ${WEB}/p/${data.slug}`,
       }).then(() => {}, () => {});
     }
   }
-  const link = `${APP_URL}/p/${data.slug}`;
+  const link = `${WEB}/p/${data.slug}`;
   $("#pz-link").textContent = link; $("#pz-link").href = link; $("#pz-result").hidden = false;
   await copyText(link); toast("Đã tạo trang đề xuất, đánh dấu Đã gửi & copy link!");
   if (origin) clearPicked();
@@ -1472,7 +1472,7 @@ async function quickSendProps(ids, lang = "vi", origin = null) {
     saveLsSet(LS_MANUAL_SENT, manualSentSet);
   }
 
-  const link = `${APP_URL}/p/${data.slug}`;
+  const link = `${WEB}/p/${data.slug}`;
   const first = props[0];
   const moTxt = first?.rent ? `${(Math.round(((+first.rent || 0) + (+first.kanri || 0) + (+first.monthly_extra || 0)) / 1000) / 10)} man` : "";
   const msg = useLang === "en"
@@ -1714,12 +1714,12 @@ export async function renderClientProposals(clientId) {
   $("#cp-list").innerHTML = (list || []).length ? list.map((pz) => {
     const e = (ev || []).filter((x) => x.proposal_id === pz.id);
     const views = e.filter((x) => x.action === "view"), wants = e.filter((x) => x.action === "want_view");
-    return `<li><a href="${APP_URL}/p/${pz.slug}" target="_blank" rel="noopener">${esc(pz.title || pz.slug)}</a>
+    return `<li><a href="${WEB}/p/${pz.slug}" target="_blank" rel="noopener">${esc(pz.title || pz.slug)}</a>
       <span class="mini-sub">${fmtDate(pz.created_at)} · ${pz.items.length} căn · ${views.length ? `khách đã mở ${views.length} lần (gần nhất ${fmtDate(views[0].created_at)})` : "khách chưa mở"}</span>
       ${wants.length ? `<span class="want">Muốn đi xem: ${wants.map((w) => esc(title(w.property_id))).join(", ")}</span>` : ""}
       <button class="btn btn-ghost sm" type="button" data-copy="${pz.slug}">Copy link</button></li>`;
   }).join("") : `<li class="muted">Chưa có trang đề xuất.</li>`;
-  $$("#cp-list [data-copy]").forEach((b) => b.addEventListener("click", async () => toast((await copyText(`${APP_URL}/p/${b.dataset.copy}`)) ? "Đã copy link." : "Không copy được.")));
+  $$("#cp-list [data-copy]").forEach((b) => b.addEventListener("click", async () => toast((await copyText(`${WEB}/p/${b.dataset.copy}`)) ? "Đã copy link." : "Không copy được.")));
 }
 
 

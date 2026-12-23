@@ -7,7 +7,7 @@ export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "bds-tools-auth" },
 });
 
-export { SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, LEGAL, AGENT, pad, iso, today, addDays, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, isLeopalace } from "./content.js";
+export { SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, WEB, LEGAL, AGENT, pad, iso, today, addDays, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, isLeopalace } from "./content.js";
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];

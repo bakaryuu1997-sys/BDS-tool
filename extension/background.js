@@ -388,7 +388,7 @@ async function quickSendB2bProperty(prop, uploads = [], publicUrls = [], lang = 
   });
   const slug = pz.rows?.[0]?.slug;
   if (!slug) throw new Error("Không tạo được link /p/...");
-  const link = `https://app.baryuu.com/p/${slug}`;
+  const link = `https://baryuu.com/p/${slug}`;
   const totalMo = (+prop.rent || 0) + (+prop.kanri || 0) + (+prop.monthly_extra || 0);
   const moTxt = totalMo ? `${Math.round(totalMo / 1000) / 10} man` : "";
   const message = useLang === "en"
