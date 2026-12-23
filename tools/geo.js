@@ -14,7 +14,10 @@ export function kmBetween(aLat, aLon, bLat, bLon) {
 export function travelMin(d, p) {
   if (!isFinite(d)) return null;
   if (d <= 1.2) return { mode: "walk", min: Math.max(1, Math.round((d * 1000 * 1.4) / 80)) }; // đường thật thường dài hơn đường thẳng ~1,4 lần
-  return { mode: "train", min: Math.round((+p.walk_min || 10) + 6 + (d * 1.25) / 0.6) };
+  // 24/12: 10 km đầu như tàu thường (dừng nhiều ga); phần xa hơn là tàu nhanh / 快速 (~60 km/h, đường ray thẳng hơn)
+  // → 北上尾→池袋 (31 km) ≈ 63 phút thay vì 81 (thực tế ~52–57)
+  const near = Math.min(d, 10), far = Math.max(0, d - 10);
+  return { mode: "train", min: Math.round((+p.walk_min || 10) + 6 + (near * 1.25) / 0.6 + (far * 1.15) / 1.0) };
 }
 
 /* ─── Đọc chữ khách dán → địa điểm + ngân sách + số người ─── */
