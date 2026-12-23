@@ -1181,3 +1181,6 @@ body.near-full-on { overflow: hidden; }
 .ss-warn-zero { background: rgba(194, 85, 58, .14); color: #e0896f; }
 .ss-warn-kind { background: rgba(214, 170, 60, .16); color: #d9b35a; }
 #today-stall .mini li { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; }
+/* 24/12: nút chọn cách tìm 2 nơi (giữa / gần cả 2 / gần 1 trong các) */
+.near-modes { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.near-modes .btn[aria-pressed="true"] { background: var(--c-accent, #c9a45c); color: #1b1710; border-color: transparent; }

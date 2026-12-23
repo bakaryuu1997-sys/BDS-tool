@@ -31,6 +31,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    from tanuki_actor import TanukiActor  # 23/12: Tanuki chuyển động (đầu / thân tách riêng, nhảy, nghiêng, gật)
+except Exception as _e:  # pragma: no cover
+    TanukiActor = None
+    print(f"[tanuki] actor module unavailable ({_e}) -> static rig", flush=True)
+
 ROOT = Path(__file__).resolve().parent.parent
 TANUKI_DIR = ROOT / "marketing" / "tanuki"
 SPRITES_DIR = TANUKI_DIR / "sprites"
@@ -194,6 +201,9 @@ def _voicevox_to_wav(text, out_wav, speaker=8, speed=1.10, host="http://127.0.0.
     tmp.unlink(missing_ok=True)
 
 
+VOICE_USED = []  # 24/12: giọng thật sự dùng cho từng nhịp → báo NHÁP nếu không phải giọng Tanuki
+
+
 def synth_voice_wav(text, out_wav, voice_cfg, custom_audio=None):
     out_wav = Path(out_wav)
     # 0) Custom audio file per beat (CapCut / ElevenLabs / Fish / human recording -> auto lip-sync!)
@@ -205,6 +215,7 @@ def synth_voice_wav(text, out_wav, voice_cfg, custom_audio=None):
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
             )
             print(f"[tts] OK custom audio: {src.name}", flush=True)
+            VOICE_USED.append("tanuki")  # audio gốc avocado_v2 hoặc bản clone qwen3-tts
             return read_wav_f32(out_wav)
 
     backend = voice_cfg.get("backend", "auto")
@@ -212,6 +223,12 @@ def synth_voice_wav(text, out_wav, voice_cfg, custom_audio=None):
         raise RuntimeError(
             f"STRICT NATIVE VOICE ERROR: beat lacks audio_path for locked voice {LOCKED_VOICE_ID} "
             f"(speed {LOCKED_VOICE_SPEED}). Never fallback to clone/edge-tts for official videos!"
+        )
+    # 24/12: chọn giọng clone (qwen3-tts) mà clone lỗi → trước đây rơi xuống giọng Windows Haruka (NỮ) không báo. Giờ dừng hẳn.
+    if backend == "qwen3-tts" and not voice_cfg.get("allow_preview_voice"):
+        raise RuntimeError(
+            "TANUKI VOICE ERROR: clone giọng Tanuki (qwen3-tts) lỗi ở nhịp này — KHÔNG tự đổi sang giọng khác. "
+            "Kiểm tra .venv-qwen-tts trên máy, hoặc truyền audio gốc avocado_v2 qua audio_path / audio_url."
         )
     ok = False
 
@@ -226,6 +243,7 @@ def synth_voice_wav(text, out_wav, voice_cfg, custom_audio=None):
             )
             print(f"[tts] OK voicevox (speaker={voice_cfg.get('voicevox_speaker', 8)}): {text[:24]}", flush=True)
             ok = True
+            VOICE_USED.append("voicevox")
         except Exception:
             if backend == "voicevox":
                 print("[tts] VOICEVOX not running at 127.0.0.1:50021 -> fallback edge-tts", flush=True)
@@ -249,6 +267,7 @@ def synth_voice_wav(text, out_wav, voice_cfg, custom_audio=None):
             tmp_mp3.unlink(missing_ok=True)
             print(f"[tts] OK openai tts-1-hd: {text[:24]}", flush=True)
             ok = True
+            VOICE_USED.append("openai")
         except Exception as e:
             print(f"[tts] openai fallback ({e})", flush=True)
 
@@ -267,11 +286,15 @@ def synth_voice_wav(text, out_wav, voice_cfg, custom_audio=None):
                 )
                 print(f"[tts] OK edge-tts ({v_name}, {v_rate}, {v_pitch}): {text[:24]}", flush=True)
                 ok = True
+                VOICE_USED.append("edge-tts")
         except Exception as e:
             print(f"[tts] FALLBACK Haruka (edge-tts error: {e})", flush=True)
         finally:
             if tmp_mp3.exists():
                 tmp_mp3.unlink(missing_ok=True)
+    if not ok and text:
+        print("[tts] WARNING: dùng giọng Windows Haruka (NỮ) — chỉ là bản nháp, KHÔNG đăng", flush=True)
+        VOICE_USED.append("windows-haruka")
     if not ok:
         # Offline fallback: Windows SAPI Microsoft Haruka Desktop (ja-JP)
         ps = (
@@ -781,6 +804,7 @@ def render_video(spec_path):
         except Exception as e:
             print(f"[tanuki] Qwen3-TTS clone failed ({e}) -> falling back to other TTS backends", flush=True)
 
+    VOICE_USED.clear()
     beat_data = []
     cur_t = 0.0
     voice_segments = []
@@ -900,6 +924,14 @@ def render_video(spec_path):
     has_rig = {"closed", "open", "wide"}.issubset(rig_frames.keys())
     if has_rig:
         print("[tanuki] Animated lip-sync + blink + house-hat rig ACTIVE", flush=True)
+    actor = None
+    if has_rig and TanukiActor is not None and not spec.get("static_tanuki"):
+        try:
+            actor = TanukiActor({k: Image.open(rp).convert("RGBA") for k, rp in rig_files.items() if rp.exists()}, target_h=int(spec.get("tanuki_height", 600)), frame_w=W, frame_h=H)
+            print("[tanuki] Tanuki ACTOR active: head/body rig, hops between beats, nods on syllables", flush=True)
+        except Exception as e:
+            print(f"[tanuki] actor init failed ({e}) -> static rig", flush=True)
+            actor = None
 
     sprites = {}
     clips = {}
@@ -978,7 +1010,7 @@ def render_video(spec_path):
             if bd.get("is_plan") or bd.get("photos") or bd.get("show_cost"):
                 crop_c = cur_card
             else:
-                zoom = 1.0 + 0.028 * bp
+                zoom = 1.0 + 0.028 * bp + (0.05 * (1 - min(1.0, bt / 0.25)) if bd["idx"] > 0 else 0.0)
                 cw, ch = int(card_w / zoom), int(card_h / zoom)
                 ox, oy = (card_w - cw) // 2, (card_h - ch) // 2
                 crop_c = cur_card.crop((ox, oy, ox + cw, oy + ch)).resize((card_w, card_h), Image.Resampling.LANCZOS)
@@ -1064,6 +1096,7 @@ def render_video(spec_path):
         blink_cycle = t % 3.25
         is_blink = (bt > 0.35) and (2.92 <= blink_cycle <= 3.04)
         # Syllable-reactive 3-state mouth open/close synced to real audio RMS!
+        m_state = "closed"
         if pose in clips:
             cf = clips[pose]
             sp = cf[fi % len(cf)]
@@ -1083,52 +1116,85 @@ def render_video(spec_path):
         else:
             sp = sprites[pose]
 
-        # Expressive pose-aware procedural motion: breathing + head tilt + talk bounce + entry hop
-        entry = min(1.0, bt / 0.22)
-        pop_scale = 0.90 + 0.10 * math.sin(entry * math.pi * 0.65) / max(0.01, math.sin(math.pi * 0.65))
-        breath = 1.0 + 0.016 * math.sin(t * 2.0 * math.pi / 3.4)
-        talk_scale_y = 1.0 + 0.028 * talk
-        talk_bounce = int(-11 * talk - (16 if pose == "shock" else 9) * math.exp(-bt * 8.0))
-        pose_tilt = {"hmm": 5.5, "point": -3.5, "wave": -4.0, "shock": 2.0}.get(pose, 0.0)
-        sway_deg = pose_tilt + 2.2 * math.sin(t * 2.1 + bd["idx"]) + (2.4 * talk * math.sin(t * 11.0))
-
-        target_h = 414
-        ratio = target_h / sp.height
-        nw = max(1, int(sp.width * ratio * pop_scale))
-        nh = max(1, int(target_h * pop_scale * breath * talk_scale_y))
-        sp_anim = sp.resize((nw, nh), Image.Resampling.LANCZOS).rotate(sway_deg, resample=Image.Resampling.BICUBIC, expand=True)
-
-        # Bright cream-gold studio medallion behind Tanuki
-        glow_r = 162
-        draw.ellipse([tanuki_cx - glow_r, tanuki_base_y - glow_r * 2 + 12, tanuki_cx + glow_r, tanuki_base_y + 12],
-                     fill=(252, 248, 238, 242), outline=(244, 212, 128), width=6)
-        frame.paste(sp_anim, (tanuki_cx - sp_anim.width // 2, tanuki_base_y - sp_anim.height + talk_bounce), sp_anim)
-        draw = ImageDraw.Draw(frame, "RGBA")
-
-        # Expressive reaction bubble
-        draw_bubble(draw, tanuki_cx + 148, tanuki_base_y - 324 + talk_bounce // 2, pose)
-
-        # Dynamic Speech-Bubble Callout right of Tanuki (clear of right-side TikTok icons & ZERO text overflow!)
-        rx, ry, rw, rh = 434, 1344, 520, 224
-        # Speech pointer triangle toward Tanuki
-        draw.polygon([(rx + 2, ry + 84), (rx - 26, ry + 104), (rx + 2, ry + 124)], fill=(252, 249, 242, 248))
-        draw.rounded_rectangle([rx, ry, rx + rw, ry + rh], radius=26, fill=(252, 249, 242, 248), outline=(240, 208, 128), width=4)
-        # Compact series badge top-left inside speech card
-        draw_badge(draw, rx + 22, ry + 18, "タヌキ社長の部屋チェック", EMERALD, WHITE, load_font(22, True), pad_x=16, pad_y=6, radius=12)
-        if bd.get("beat") == "cta":
-            f_h1, h1 = fit_text_line(draw, "駅名をコメントしてね！", rw - 44, 36, 24, bold=True)
-            draw.text((rx + 22, ry + 72), h1, font=f_h1, fill=CORAL)
-            f_h2, h2 = fit_text_line(draw, "Japan Home Support · EN / 日本語 / VI OK", rw - 44, 24, 18, bold=True)
-            draw.text((rx + 22, ry + 132), h2, font=f_h2, fill=EMERALD)
+        if actor is not None and pose not in clips:
+            # 23/12: Tanuki to, đứng mép dưới, nhảy trái ↔ phải mỗi cảnh, đầu nghiêng / gật theo giọng nói
+            info = actor.draw(frame, t=t, bt=bt, beat_idx=bd["idx"], n_beats=len(beat_data), pose=pose,
+                              mouth=m_state if has_rig else "closed", talk=talk, beat_dur=bd["dur"])
+            draw = ImageDraw.Draw(frame, "RGBA")
+            on_left = info["cx"] < W / 2
+            # bong bóng cảm xúc cạnh đầu, phía trong màn hình
+            draw_bubble(draw, int(info["cx"] + (150 if on_left else -150)), int(info["top"] + 70), pose)
+            # bong bóng lời thoại ở phía đối diện, bật ra đầu mỗi cảnh
+            pop = min(1.0, max(0.0, (bt - 0.25) / 0.22))
+            rw, rh = 520, 224
+            rx = (W - rw - 52) if on_left else 52
+            ry = 1330 + int(26 * (1 - pop))
+            if pop > 0:
+                tip_x = rx if on_left else rx + rw
+                draw.polygon([(tip_x, ry + 84), (tip_x + (-28 if on_left else 28), ry + 104), (tip_x, ry + 124)], fill=(252, 249, 242, 248))
+                draw.rounded_rectangle([rx, ry, rx + rw, ry + rh], radius=26, fill=(252, 249, 242, 248), outline=(240, 208, 128), width=4)
+                draw_badge(draw, rx + 22, ry + 18, "タヌキ社長の部屋チェック", EMERALD, WHITE, load_font(22, True), pad_x=16, pad_y=6, radius=12)
+                if bd.get("beat") == "cta":
+                    f_h1, h1 = fit_text_line(draw, "駅名をコメントしてね！", rw - 44, 36, 24, bold=True)
+                    draw.text((rx + 22, ry + 72), h1, font=f_h1, fill=CORAL)
+                    f_h2, h2 = fit_text_line(draw, "Japan Home Support · EN / 日本語 / VI OK", rw - 44, 24, 18, bold=True)
+                    draw.text((rx + 22, ry + 132), h2, font=f_h2, fill=EMERALD)
+                else:
+                    callout_txt = bd.get("chip") or ("3秒で家賃当ててみて！" if hide_price_now else "Japan Home Support")
+                    f_h1, h1 = fit_text_line(draw, callout_txt, rw - 44, 34, 22, bold=True)
+                    h1_col = CORAL if bd.get("pose") in ("shock", "hmm") else EMERALD
+                    draw.text((rx + 22, ry + 70), h1, font=f_h1, fill=h1_col)
+                    prop_line = f"{prop['building_short']}" + (f" · 築{prop['built_year']}年" if prop.get("built_year") else "")
+                    f_h2, h2 = fit_text_line(draw, prop_line, rw - 44, 24, 18, bold=True)
+                    draw.text((rx + 22, ry + 124), h2, font=f_h2, fill=INK)
+                    draw.text((rx + 22, ry + 162), "Japan Home Support · 外国人OK", font=load_font(21, True), fill=GOLD)
         else:
-            callout_txt = bd.get("chip") or ("3秒で家賃当ててみて！" if hide_price_now else "Japan Home Support")
-            f_h1, h1 = fit_text_line(draw, callout_txt, rw - 44, 34, 22, bold=True)
-            h1_col = CORAL if bd.get("pose") in ("shock", "hmm") else EMERALD
-            draw.text((rx + 22, ry + 70), h1, font=f_h1, fill=h1_col)
-            prop_line = f"{prop['building_short']}" + (f" · 築{prop['built_year']}年" if prop.get("built_year") else "")
-            f_h2, h2 = fit_text_line(draw, prop_line, rw - 44, 24, 18, bold=True)
-            draw.text((rx + 22, ry + 124), h2, font=f_h2, fill=INK)
-            draw.text((rx + 22, ry + 162), "Japan Home Support · 外国人OK", font=load_font(21, True), fill=GOLD)
+            # Expressive pose-aware procedural motion: breathing + head tilt + talk bounce + entry hop
+            entry = min(1.0, bt / 0.22)
+            pop_scale = 0.90 + 0.10 * math.sin(entry * math.pi * 0.65) / max(0.01, math.sin(math.pi * 0.65))
+            breath = 1.0 + 0.016 * math.sin(t * 2.0 * math.pi / 3.4)
+            talk_scale_y = 1.0 + 0.028 * talk
+            talk_bounce = int(-11 * talk - (16 if pose == "shock" else 9) * math.exp(-bt * 8.0))
+            pose_tilt = {"hmm": 5.5, "point": -3.5, "wave": -4.0, "shock": 2.0}.get(pose, 0.0)
+            sway_deg = pose_tilt + 2.2 * math.sin(t * 2.1 + bd["idx"]) + (2.4 * talk * math.sin(t * 11.0))
+
+            target_h = 414
+            ratio = target_h / sp.height
+            nw = max(1, int(sp.width * ratio * pop_scale))
+            nh = max(1, int(target_h * pop_scale * breath * talk_scale_y))
+            sp_anim = sp.resize((nw, nh), Image.Resampling.LANCZOS).rotate(sway_deg, resample=Image.Resampling.BICUBIC, expand=True)
+
+            # Bright cream-gold studio medallion behind Tanuki
+            glow_r = 162
+            draw.ellipse([tanuki_cx - glow_r, tanuki_base_y - glow_r * 2 + 12, tanuki_cx + glow_r, tanuki_base_y + 12],
+                         fill=(252, 248, 238, 242), outline=(244, 212, 128), width=6)
+            frame.paste(sp_anim, (tanuki_cx - sp_anim.width // 2, tanuki_base_y - sp_anim.height + talk_bounce), sp_anim)
+            draw = ImageDraw.Draw(frame, "RGBA")
+
+            # Expressive reaction bubble
+            draw_bubble(draw, tanuki_cx + 148, tanuki_base_y - 324 + talk_bounce // 2, pose)
+
+            # Dynamic Speech-Bubble Callout right of Tanuki (clear of right-side TikTok icons & ZERO text overflow!)
+            rx, ry, rw, rh = 434, 1344, 520, 224
+            # Speech pointer triangle toward Tanuki
+            draw.polygon([(rx + 2, ry + 84), (rx - 26, ry + 104), (rx + 2, ry + 124)], fill=(252, 249, 242, 248))
+            draw.rounded_rectangle([rx, ry, rx + rw, ry + rh], radius=26, fill=(252, 249, 242, 248), outline=(240, 208, 128), width=4)
+            # Compact series badge top-left inside speech card
+            draw_badge(draw, rx + 22, ry + 18, "タヌキ社長の部屋チェック", EMERALD, WHITE, load_font(22, True), pad_x=16, pad_y=6, radius=12)
+            if bd.get("beat") == "cta":
+                f_h1, h1 = fit_text_line(draw, "駅名をコメントしてね！", rw - 44, 36, 24, bold=True)
+                draw.text((rx + 22, ry + 72), h1, font=f_h1, fill=CORAL)
+                f_h2, h2 = fit_text_line(draw, "Japan Home Support · EN / 日本語 / VI OK", rw - 44, 24, 18, bold=True)
+                draw.text((rx + 22, ry + 132), h2, font=f_h2, fill=EMERALD)
+            else:
+                callout_txt = bd.get("chip") or ("3秒で家賃当ててみて！" if hide_price_now else "Japan Home Support")
+                f_h1, h1 = fit_text_line(draw, callout_txt, rw - 44, 34, 22, bold=True)
+                h1_col = CORAL if bd.get("pose") in ("shock", "hmm") else EMERALD
+                draw.text((rx + 22, ry + 70), h1, font=f_h1, fill=h1_col)
+                prop_line = f"{prop['building_short']}" + (f" · 築{prop['built_year']}年" if prop.get("built_year") else "")
+                f_h2, h2 = fit_text_line(draw, prop_line, rw - 44, 24, 18, bold=True)
+                draw.text((rx + 22, ry + 124), h2, font=f_h2, fill=INK)
+                draw.text((rx + 22, ry + 162), "Japan Home Support · 外国人OK", font=load_font(21, True), fill=GOLD)
 
         # Minimal progress bar along bottom edge of subtitle card
         bar_w = int((sw - 40) * min(1.0, t / max(0.01, total_sec)))
@@ -1172,10 +1238,16 @@ def render_video(spec_path):
         print(f"[tanuki] VOICE: Local Qwen3-TTS 0.6B clone from locked sample ({LOCKED_VOICE_ID})", flush=True)
     elif not (any(b.get("audio_path") for b in beats) or voice_cfg.get("backend") == "avocado_v2"):
         print(f"[tanuki] NOTE: Local preview voice used. For final publish, render voice with LOCKED Voice ID {LOCKED_VOICE_ID} (speed {LOCKED_VOICE_SPEED}) and pass beat.audio_path!", flush=True)
+    other_voices = sorted(set(v for v in VOICE_USED if v != "tanuki"))
+    voice_locked = not other_voices
+    if voice_locked:
+        print("[voice-check] PASS: mọi nhịp đều là giọng Tanuki (nam thanh niên trẻ)", flush=True)
+    else:
+        print(f"[voice-check] NHÁP: có nhịp dùng giọng khác ({', '.join(other_voices)}) — KHÔNG đăng bản này", flush=True)
     print(f"[tanuki] DONE: {out_mp4} ({total_sec:.1f}s, {out_mp4.stat().st_size // 1024} KB)")
     print(f"[tanuki] COVER: {out_base}-cover.jpg")
     print(f"[tanuki] CAPTION: {cap_path}")
-    return {"mp4": str(out_mp4), "cover": f"{out_base}-cover.jpg", "caption": str(cap_path), "duration_sec": round(total_sec, 1), "audio": audio_info, "locked_voice_id": LOCKED_VOICE_ID, "locked_voice_speed": LOCKED_VOICE_SPEED}
+    return {"mp4": str(out_mp4), "cover": f"{out_base}-cover.jpg", "caption": str(cap_path), "duration_sec": round(total_sec, 1), "audio": audio_info, "voice_locked": voice_locked, "other_voices": other_voices, "locked_voice_id": LOCKED_VOICE_ID, "locked_voice_speed": LOCKED_VOICE_SPEED}
 
 
 if __name__ == "__main__":

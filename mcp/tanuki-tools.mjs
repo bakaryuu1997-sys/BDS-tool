@@ -131,13 +131,13 @@ function buildStyledBeats({ style, p, monthly, yen, badge, st, stSpoken, walk, a
 
 server.registerTool("tanuki_video_spec", {
   title: "Tạo kịch bản/video Tanuki (Level 1–3, 6 phong cách vui/trend)",
-  description: "Tạo spec JSON & dựng thẳng video MP4 1080×1920 Tanuki Boss (タヌキ社長) đồng nhất trên MỌI AI client (Claude, ChatGPT, Muse, Cursor, Antigravity). Tự tải ảnh phòng thật từ Supabase, tự xoay vòng 6 phong cách nói chuyện vui/bắt trend không lặp (hoặc nhận custom_beats do AI tự viết), tự clone giọng chuẩn avocado_v2:vd7409_ja_jp_80feffae bằng Qwen3-TTS trên RTX 2050 và kiểm tra không câm trước khi xuất. Tự bỏ AD/SĐT/link ngoài.",
+  description: "Tạo spec JSON & dựng thẳng video MP4 1080×1920 Tanuki Boss (タヌキ社長) đồng nhất trên MỌI AI client (Claude, ChatGPT, Muse, Cursor, Antigravity). GIỌNG TANUKI: giọng NAM THANH NIÊN TRẺ, vui, tự nhiên đang dùng (avocado_v2:vd7409_ja_jp_80feffae, tốc độ 112; bản clone qwen3-tts trên máy Long là cùng giọng này). KHÔNG dùng giọng nữ, giọng già, edge-tts, VOICEVOX hay giọng Windows cho video đăng. Tự tải ảnh phòng thật từ Supabase, tự xoay vòng 6 phong cách nói chuyện vui/bắt trend không lặp (hoặc nhận custom_beats do AI tự viết), tự clone giọng chuẩn avocado_v2:vd7409_ja_jp_80feffae bằng Qwen3-TTS trên RTX 2050 và kiểm tra không câm trước khi xuất. Tự bỏ AD/SĐT/link ngoài.",
   inputSchema: {
     property_id: z.string().describe("UUID của căn trong BDS Tools"),
     style: z.enum(["auto", "nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"]).optional().describe("auto = tự xoay vòng không trùng 2 video gần nhất; nidomi (giật mình xem lại giá), quiz_price (đoán giá 3 giây), honest_roast (chê thật trước khen sau), budget_challenge (thử thách ngân sách), suitcase_pov (kéo vali sang Nhật), vs_debate (tranh luận あり/なし hút comment)"),
     station_kana: z.string().optional().describe("Cách đọc Hiragana của tên ga hiếm (VD: 'こたけむかいはら') để giọng AI đọc chuẩn 100%"),
     level: z.enum(["1", "2", "3"]).optional().describe("1 = sprite tự động, 2 = kèm prompt clip AI (Kling/Runway/Veo), 3 = kèm cấu hình PNGTuber/Live2D"),
-    voice_backend: z.enum(["qwen3-tts", "auto", "avocado_v2", "custom_audio", "voicevox", "edge-tts"]).optional().describe("Mặc định qwen3-tts = tự clone giọng nam trẻ vui vẻ từ mẫu gốc avocado_v2:vd7409_ja_jp_80feffae (tốc độ 112) trên GPU máy"),
+    voice_backend: z.enum(["qwen3-tts", "auto", "avocado_v2", "custom_audio", "voicevox", "edge-tts"]).optional().describe("Mặc định qwen3-tts = clone đúng giọng Tanuki (nam thanh niên trẻ, vui, tự nhiên) từ mẫu gốc avocado_v2:vd7409_ja_jp_80feffae (tốc độ 112) trên GPU máy; clone lỗi thì dừng, không tự đổi giọng. voicevox / edge-tts chỉ để xem thử, KHÔNG đăng."),
     custom_beats: z.array(z.object({
       beat: z.string().optional(),
       pose: z.enum(["shock", "point", "happy", "hmm", "approve", "wave"]).optional(),
