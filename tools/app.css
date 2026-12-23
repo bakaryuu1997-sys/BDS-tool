@@ -1180,3 +1180,4 @@ body.near-full-on { overflow: hidden; }
 /* 23/12: lý do tìm kiếm 0 căn + cảnh báo loại nhà */
 .ss-warn-zero { background: rgba(194, 85, 58, .14); color: #e0896f; }
 .ss-warn-kind { background: rgba(214, 170, 60, .16); color: #d9b35a; }
+#today-stall .mini li { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; }
