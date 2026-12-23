@@ -17,7 +17,14 @@
 <body>
   <header class="ph">
     <div class="wrap">
-      <p class="brand">Japan Home Support <span id="t-role">· Tư vấn nhà ở Nhật</span></p>
+      <div class="ph-top">
+        <p class="brand">Japan Home Support <span id="t-role">· Tư vấn nhà ở Nhật</span></p>
+        <div class="lang-sw" id="lang-sw" role="group" aria-label="Language">
+          <button type="button" data-lang="vi">VI</button>
+          <button type="button" data-lang="en">EN</button>
+          <button type="button" data-lang="ja">日本語</button>
+        </div>
+      </div>
       <h1 id="title">…</h1>
       <p class="msg" id="msg"></p>
     </div>
@@ -32,7 +39,7 @@
     </div>
   </section>
   <footer class="wrap legal">
-    <p>Japan Home Support · Long (Nguyễn Thành Long) · tư vấn nhà ở Nhật bằng tiếng Việt, English, 日本語</p>
+    <p id="t-footer">Japan Home Support · Long (Nguyễn Thành Long) · tư vấn nhà ở Nhật bằng tiếng Việt, English, 日本語</p>
     <p id="t-note">Giá và tình trạng có thể thay đổi; căn có thể đã có người đặt. Chi phí vào nhà là ước tính.</p>
   </footer>
   <div class="lb" id="lb" hidden role="dialog" aria-modal="true" aria-label="Xem ảnh lớn">

@@ -37,18 +37,30 @@ export default async function handler(req, res) {
         if (data?.ok) {
           const items = Array.isArray(data.items) ? data.items : [];
           const first = items[0] || {};
-          const title = esc(`${data.title || "Nhà đề xuất"} · Japan Home Support`);
+          const qLang = String(req.query?.lang || "").toLowerCase();
+          const lang = ["vi", "en", "ja"].includes(qLang) ? qLang : (["vi", "en", "ja"].includes(data.lang) ? data.lang : "vi");
+          const defTitle = lang === "ja" ? "おすすめ物件" : lang === "en" ? "Selected Homes" : "Nhà đề xuất";
+          const title = esc(`${data.title || defTitle} · Japan Home Support`);
+          const moVal = first.rent ? Math.round(((+first.rent || 0) + (+first.kanri || 0) + (+first.monthly_extra || 0)) / 1000) / 10 : 0;
           const priceTxt = first.kind === "buy" && first.price
-            ? `${Math.round(first.price / 10000).toLocaleString("en-US")} man`
-            : first.rent
-              ? `${Math.round(((+first.rent || 0) + (+first.kanri || 0)) / 1000) / 10} man/mo`
+            ? `${Math.round(first.price / 10000).toLocaleString("en-US")}${lang === "ja" ? "万円" : " man"}`
+            : moVal
+              ? (lang === "ja" ? `${moVal}万円/月` : lang === "en" ? `${moVal} man/mo` : `${moVal} man/tháng`)
               : "";
+          const countTxt = items.length
+            ? (lang === "ja" ? `${items.length}件` : lang === "en" ? `${items.length} home${items.length > 1 ? "s" : ""}` : `${items.length} căn`)
+            : "";
+          const defDesc = lang === "ja"
+            ? "物件写真・地図・初期費用目安をまとめました。"
+            : lang === "en"
+              ? "Selected homes in Japan with room photos, map & move-in cost breakdown."
+              : "Các căn chọn lọc kèm ảnh phòng, bản đồ và chi phí đầu vào ước tính.";
           const desc = esc([
-            items.length ? `${items.length} homes` : "",
+            countTxt,
             priceTxt,
             first.station || "",
             first.layout || "",
-          ].filter(Boolean).join(" · ") || data.message || "Selected homes in Japan with move-in cost breakdown.");
+          ].filter(Boolean).join(" · ") || data.message || defDesc);
           const img = first.photos?.[0] && /^https?:\/\//i.test(first.photos[0]) ? esc(first.photos[0]) : "https://baryuu.com/og-image.jpg";
           html = html
             .replace(/<title>[\s\S]*?<\/title>/, `<title>${title}</title>`)
