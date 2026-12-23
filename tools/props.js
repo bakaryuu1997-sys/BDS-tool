@@ -395,6 +395,18 @@ function syncMapSaveBtns() {
   if (sv) sv.textContent = act ? "＋ Lưu thành mới" : "💾 Lưu tìm kiếm";
 }
 const zeroHintCache = new Map();
+// Bể căn để thử nới điều kiện: chỉ căn trong khung vùng tìm (bán kính ×2 = cách nới rộng nhất) — tránh quét 16k căn × 8 lần
+function areaPool(crit = {}) {
+  const ps = state.properties;
+  if (crit.poly?.length >= 3) { const la = crit.poly.map((x) => +x[0]), lo = crit.poly.map((x) => +x[1]); const [s0, n0, w0, e0] = [Math.min(...la), Math.max(...la), Math.min(...lo), Math.max(...lo)]; return ps.filter((p) => p.lat != null && +p.lat >= s0 && +p.lat <= n0 && +p.lon >= w0 && +p.lon <= e0); }
+  if (crit.near?.lat != null) {
+    const n = crit.near, km = (n.maxMin ? Math.min(16, Math.max(1.5, (+n.maxMin + 15 - 12) * 0.42)) : (+n.km || 3) * 2) + 0.5;
+    const dLat = km / 111, dLon = km / (111 * Math.cos((+n.lat * Math.PI) / 180));
+    return ps.filter((p) => p.lat != null && Math.abs(+p.lat - n.lat) <= dLat && Math.abs(+p.lon - n.lon) <= dLon);
+  }
+  if (crit.b) { const [s0, w0, n0, e0] = crit.b; return ps.filter((p) => p.lat != null && +p.lat >= s0 && +p.lat <= n0 && +p.lon >= w0 && +p.lon <= e0); }
+  return ps;
+}
 function renderSavedSearches() {
   let box = $("#saved-search-box");
   const host = $("#near-box"); if (!host) return;
@@ -422,10 +434,11 @@ function renderSavedSearches() {
     const exclCnt = Array.isArray(s.crit?.excluded_ids) ? s.crit.excluded_ids.length : 0;
     const sentCnt = (Array.isArray(s.crit?.sent_ids) ? s.crit.sent_ids.length : 0) + (s.client_id && proposalSentByClient.has(s.client_id) ? proposalSentByClient.get(s.client_id).size : 0);
     const warns = savedSearchWarnings(s.crit, s.name);
-    if (!totalN && state.properties.length) {
-      const key = `${s.id}|${state.properties.length}|${loadAll}|${JSON.stringify(s.crit?.mcp || {})}|${JSON.stringify(s.crit?.f || {})}`;
+    // chỉ chẩn đoán "0 căn" khi đã có số đếm cả kho (RPC) hoặc đã tải cả kho — tránh báo nhầm lúc RPC chưa về / lỗi
+    if (!totalN && state.properties.length && (loadAll || (dbStat && !isActive))) {
+      const key = `${s.id}|${state.properties.length}|${loadAll}|${JSON.stringify(s.crit?.mcp || {})}|${JSON.stringify(s.crit?.f || {})}|${JSON.stringify(s.crit?.near || null)}|${JSON.stringify(s.crit?.poly || null)}|${JSON.stringify(s.crit?.b || null)}`;
       let hint = zeroHintCache.get(s.id);
-      if (!hint || hint.key !== key) { hint = { key, v: zeroResultHint(s.crit, (c) => state.properties.reduce((n, p) => n + (matchCrit(p, c) ? 1 : 0), 0), { partial: !loadAll, loaded: state.properties.length }) }; zeroHintCache.set(s.id, hint); }
+      if (!hint || hint.key !== key) { hint = { key, v: (() => { const pool = areaPool(s.crit); return zeroResultHint(s.crit, (c) => pool.reduce((n, p) => n + (matchCrit(p, c) ? 1 : 0), 0), { partial: !loadAll, loaded: state.properties.length }); })() }; zeroHintCache.set(s.id, hint); }
       if (hint.v) warns.push({ cls: "zero", ...hint.v });
     }
     const warnHtml = warns.map((w) => `<span class="ss-warn ss-warn-${w.cls}" title="${esc(w.tip)}">${esc(w.text)}</span>`).join("");
@@ -1836,7 +1849,8 @@ export function sourceStalls() {
   return stallCache.p;
 }
 async function sourceStallsFetch() {
-  const { data } = await sb.rpc("source_health").then((r) => r, () => ({ data: null }));
+  const { data, error } = await sb.rpc("source_health");
+  if (error) throw new Error(error.message || "source_health lỗi");
   const jh = (new Date().getUTCHours() + 9) % 24, off = jh < 8 || jh >= 22 ? 10 : 0; // ngoài giờ quét (22h–8h) nới thêm 10 giờ
   const out = {};
   for (const r of data || []) {
@@ -1850,7 +1864,7 @@ const stallText = (n, x) => `${n} không có căn mới / lượt kiểm nào ${
 
 async function renderExtHealth() {
   const box = $("#ext-health"); if (!box) return;
-  const stallP = sourceStalls().catch(() => ({}));
+  const stallP = sourceStalls().catch(() => ({ _err: true }));
   let d; try { d = await ext({ type: "ext-diag" }, 6000); } catch { d = null; }
   const stall = await stallP;
   if (!d || typeof d !== "object" || d.ok === false) {
@@ -1875,6 +1889,7 @@ async function renderExtHealth() {
   box.hidden = false; box.className = "ext-health " + (anyBad ? "warn" : "ok");
   box.innerHTML = `<details${anyBad ? " open" : ""}><summary>🧩 Tiện ích ${esc(d.version || "")} · ${src.map(([n, st]) => `${icon[st]} ${n} <span class="muted">${word[st]}</span>`).join(" · ")}</summary>
     <ul class="eh-list">${src.map(([n, st, lines]) => `<li><b>${n}</b>: ${lines.filter(Boolean).map((l) => esc(l)).join(" · ") || "—"}</li>`).join("")}
+    ${stall._err ? `<li class="muted">⚠ Chưa kiểm tra được nguồn có đứng không (máy chủ chậm) — tự thử lại sau 5 phút.</li>` : ""}
     ${d.autoEnrichStatus ? `<li><b>Ảnh căn hợp khách</b>: ${esc(d.autoEnrichStatus)}</li>` : ""}
     ${errs.length ? `<li><b>Lỗi gần đây</b>: ${errs.slice(0, 3).map((e) => esc(`${e.where}: ${e.msg.slice(0, 140)}`)).join(" · ")}</li>` : ""}</ul>
     <div class="eh-acts">

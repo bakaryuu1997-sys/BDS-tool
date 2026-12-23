@@ -134,13 +134,19 @@ async function runAtbbScheduler() {
   if (atbbSchedBusy) return;
   const s = await chrome.storage.local.get(["key", "sessAlert_atbb", "lastAtbbDetailAt", "atbbAreaRunning"]);
   if (!s.key || jstHour() < 8 || jstHour() >= 22) return;
-  if (s.sessAlert_atbb && Date.now() - s.sessAlert_atbb < 3 * 3600e3) return; // phiên hết → tạm dừng chờ Long đăng nhập
+  // phiên hết → tạm dừng chờ Long đăng nhập; nhưng nếu tab ATBB đã có mã phiên (Long vừa đăng nhập / trang tự làm mới) thì chạy tiếp ngay
+  if (s.sessAlert_atbb && Date.now() - s.sessAlert_atbb < 3 * 3600e3) {
+    const t0 = await atbbTab(); if (!t0) return;
+    const [r0] = await chrome.scripting.executeScript({ target: { tabId: t0.id }, world: "MAIN", func: () => !!window.__bdsAtbbHdr }).catch(() => [null]);
+    if (!r0?.result) return;
+    await chrome.storage.local.set({ sessAlert_atbb: 0 });
+  }
   if (s.atbbAreaRunning && Date.now() - s.atbbAreaRunning < 15 * 60e3) return;
   const tab = await atbbTab();
   if (!tab) {
     // 23/12: trước đây im lặng bỏ qua → ATBB đứng 34 giờ mà app vẫn ⚪. Giờ ghi rõ trạng thái + tự mở lại tab ATBB (ghim, chạy nền), tối đa 1 lần / 3 giờ.
-    const { atbbReopenAt = 0 } = await chrome.storage.local.get("atbbReopenAt");
-    const reopen = Date.now() - atbbReopenAt > 3 * 3600e3;
+    const { atbbReopenAt = 0, workTabsOn = true } = await chrome.storage.local.get(["atbbReopenAt", "workTabsOn"]);
+    const reopen = workTabsOn && Date.now() - atbbReopenAt > 3 * 3600e3;
     if (reopen) { await chrome.storage.local.set({ atbbReopenAt: Date.now() }); chrome.tabs.create({ url: "https://atbb-r.athome.jp/", active: false, pinned: true }).then((t) => chrome.tabs.update(t.id, { autoDiscardable: false })).catch(() => {}); }
     await chrome.storage.local.set({ atbbStatus: `ATBB: chưa mở tab ATBB — ${reopen ? "tiện ích vừa tự mở lại tab ATBB (ghim)" : "mở tab ATBB賃貸"}; nếu thấy trang đăng nhập thì đăng nhập rồi bấm tìm 1 lần.` });
     return;
@@ -150,13 +156,12 @@ async function runAtbbScheduler() {
     // 1) Ưu tiên đọc chi tiết căn chưa kiểm (ẩn 外国籍不可 / BukkenStatus≠2 / cập nhật 転載可) mỗi 10 phút
     if (Date.now() - (s.lastAtbbDetailAt || 0) >= 9 * 60e3) {
       await chrome.storage.local.set({ lastAtbbDetailAt: Date.now() });
-      const d = await atbbDetailCheck(60).catch((e) => { logErr("atbb-detail", e); return null; });
-      if (d?.checked) return; // 1 tác vụ ATBB / lượt cho nhẹ phiên đơn
+      // 23/12: trước đây "if (d?.checked) return" → còn căn chưa đọc chi tiết là lượt dừng, bước quét quận (gom căn mới) không bao giờ tới lượt
+      await atbbDetailCheck(40).catch((e) => { logErr("atbb-detail", e); return null; });
     }
     // 2) Chạy lại điều kiện đã lưu (tự bỏ qua nếu chưa đủ 28 phút)
-    const r = await runAtbbReplay(false).catch((e) => { logErr("atbb-replay", e); return null; });
-    if (r?.ran) return;
-    // 3) Quét quận ATBB xoay vòng (tự bỏ qua nếu chưa đủ 28 phút)
+    await runAtbbReplay(false).catch((e) => { logErr("atbb-replay", e); return null; });
+    // 3) Quét quận ATBB xoay vòng (tự bỏ qua nếu chưa đủ 28 phút) — mỗi lượt đều tới bước này
     await atbbSweep(false).catch((e) => logErr("atbb-area", e));
   } finally { atbbSchedBusy = false; }
 }
@@ -444,11 +449,19 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 // 21/12: token ATBB hết hạn khi tab để yên lâu (401) nhưng phiên đăng nhập vẫn còn → tải lại tab là có token mới.
 // Chỉ báo "hết phiên" khi đã tải lại mà 2 lượt liền vẫn 401.
 async function atbbStale(tab, where) {
-  const { atbb401 = 0 } = await chrome.storage.local.get("atbb401");
-  if (atbb401 >= 2) { sessionAlert("atbb"); await chrome.storage.local.set({ atbb401: 0, atbbStatus: "ATBB: phiên đã hết — đăng nhập lại ATBB賃貸." }); return { ok: false, error: "ATBB hết phiên" }; }
-  await chrome.storage.local.set({ atbb401: atbb401 + 1, atbbStatus: `ATBB (${where}): token cũ → tự tải lại tab ATBB, lượt sau chạy tiếp` });
+  await chrome.storage.local.set({ atbbStatus: `ATBB (${where}): mã phiên cũ → tự tải lại tab ATBB…` });
   await chrome.tabs.reload(tab.id).catch(() => {});
-  return { ok: false, error: "token cũ — đã tải lại tab ATBB" };
+  await sleep(12000); // trang ATBB mở lại tự gọi API → atbb-hook.js bắt mã phiên mới
+  const t2 = await chrome.tabs.get(tab.id).catch(() => null);
+  const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func: () => ({ hdr: !!window.__bdsAtbbHdr, login: !!document.querySelector('input[type="password"]') || /login/i.test(location.href) }) }).catch(() => [null]);
+  const st = r?.result || {};
+  if (st.login || /login/i.test(t2?.url || "")) {
+    sessionAlert("atbb");
+    await chrome.storage.local.set({ atbbStatus: "ATBB: phiên đã hết — đăng nhập lại ATBB賃貸 trên tab đang mở (tiện ích tự chạy tiếp sau khi đăng nhập)." });
+    return { ok: false, error: "ATBB hết phiên" };
+  }
+  await chrome.storage.local.set({ atbb401: 0, atbbStatus: st.hdr ? `ATBB (${where}): đã tải lại tab, có mã phiên mới — lượt sau chạy tiếp` : `ATBB (${where}): đã tải lại tab nhưng trang chưa gọi API — mở 物件検索 / bấm tìm 1 lần` });
+  return { ok: false, error: "token cũ — đã tải lại tab ATBB", refreshed: !!st.hdr };
 }
 // lượt nào ATBB trả kết quả bình thường → xoá bộ đếm 401
 chrome.runtime.onMessage.addListener((m) => { if (m?.type === "atbb-json-push") chrome.storage.local.set({ atbb401: 0 }).catch(() => {}); });

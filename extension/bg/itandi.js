@@ -387,6 +387,10 @@ const KANTO_HUBS = [ // 48 khu, bán kính 4 km — phủ gần hết vùng có 
   ["用賀", 35.6266, 139.6339], ["三軒茶屋", 35.6436, 139.671], ["自由が丘", 35.6076, 139.6686], ["渋谷", 35.658, 139.7016], ["経堂", 35.6513, 139.6363],
   ["荻窪", 35.7047, 139.6201], ["成増", 35.7778, 139.6312], ["中目黒", 35.6441, 139.6991],
 ];
+// 23/12: vùng ngoài 56 khu trên (đo được: 海浜幕張 / 多摩センター / 大和 / 三郷 / 橋本 / 平塚 có 0 căn ITANDI).
+// 43 khu thêm, chỉ dùng cho lượt GOM SÂU 6 giờ/lần (lượt xem căn mới 45 phút/lần vẫn 56 khu để không tăng gấp đôi số lần hỏi ITANDI).
+const KANTO_OUTER = [["小田原", 35.2564, 139.1554], ["木更津", 35.3805, 139.9257], ["成田", 35.7763, 140.3183], ["熊谷", 36.1392, 139.3897], ["横須賀中央", 35.2786, 139.6706], ["青梅", 35.7905, 139.2584], ["平塚", 35.3279, 139.3496], ["鴻巣", 36.0659, 139.5222], ["久喜", 36.0626, 139.667], ["東松山", 36.0373, 139.3998], ["五井", 35.5136, 140.0907], ["佐倉", 35.7219, 140.2238], ["入間市", 35.8358, 139.3915], ["坂戸", 35.957, 139.3943], ["新鎌ヶ谷", 35.7809, 140.0035], ["八千代中央", 35.727, 140.0995], ["金沢八景", 35.3313, 139.6205], ["志木", 35.8374, 139.5803], ["大和", 35.4695, 139.4614], ["多摩センター", 35.6247, 139.4238], ["拝島", 35.7215, 139.3436], ["橋本", 35.5949, 139.3449], ["二俣川", 35.4636, 139.5326], ["三郷", 35.8442, 139.8728], ["鎌倉", 35.319, 139.5505], ["上大岡", 35.4093, 139.5965], ["たまプラーザ", 35.5776, 139.5585], ["茅ヶ崎", 35.3304, 139.4067], ["海浜幕張", 35.6481, 140.0417], ["新座", 35.7939, 139.5655], ["豊洲", 35.6549, 139.7962], ["大泉学園", 35.7536, 139.5866], ["長津田", 35.5317, 139.4946], ["吉川", 35.8781, 139.8435], ["田無", 35.7275, 139.5391], ["清瀬", 35.772, 139.5197], ["ふじみ野", 35.8796, 139.519], ["流山おおたかの森", 35.8718, 139.925], ["北習志野", 35.7266, 140.0389], ["大船", 35.354, 139.531], ["登戸", 35.6205, 139.5701], ["桶川", 36.0008, 139.5571], ["浦安", 35.6539, 139.902]];
+const KANTO_DEEP = [...KANTO_HUBS, ...KANTO_OUTER];
 const isGood = (p) => (+p.ad_months || 0) >= MIN_AD; // xếp căn tốt lên đầu do app làm (AD cao, đầu vào thấp)
 // 1.9.8 (18/12): GẦN REALTIME — 45 phút/lần (8:00–21:00) chỉ hỏi TRANG ĐẦU (căn mới đăng nhất) của 48 khu (~48 lượt hỏi),
 // đưa căn mới có AD lên app trong khoảng 1 giờ. Lượt quét sâu 8 trang/khu vẫn giữ 6 giờ/lần. ITANDI báo 429 → dừng, lượt sau chạy lại.
@@ -429,10 +433,10 @@ async function runKantoDaily(force = false) {
   let added = cur?.added || 0, seen = cur?.seen || 0, good = 0, paused = false;
   const errs = [], MAX_PAGES = 25; // 20/12: 8 → 25 trang (100 toà/trang) để không sót căn ở khu đông
   try {
-    for (let h = cur?.hub || 0; h < KANTO_HUBS.length; h++) {
-      const [name, lat, lon] = KANTO_HUBS[h];
+    for (let h = cur?.hub || 0; h < KANTO_DEEP.length; h++) {
+      const [name, lat, lon] = KANTO_DEEP[h];
       for (let page = h === (cur?.hub || 0) ? cur?.page || 1 : 1; page <= MAX_PAGES; page++) {
-        await chrome.storage.local.set({ kantoRunning: Date.now(), kantoCursor: { hub: h, page, added, seen }, kantoStatus: `Đang gom quanh ${name} (khu ${h + 1}/${KANTO_HUBS.length}, trang ${page})… +${added} căn` });
+        await chrome.storage.local.set({ kantoRunning: Date.now(), kantoCursor: { hub: h, page, added, seen }, kantoStatus: `Đang gom quanh ${name} (khu ${h + 1}/${KANTO_DEEP.length}, trang ${page})… +${added} căn` });
         let r;
         try { r = await itandiSearchSplit({ lat, lon, km: 4, maxMan: 25, page, foreigner: true }); } // 23/12: lọc cứng 外国籍可 (22045) giảm 75% rác DB & tránh 429
         catch (e) {
@@ -448,18 +452,24 @@ async function runKantoDaily(force = false) {
         if (page * 100 >= (r.total_buildings || 0) || !r.items.length) break; // hết trang
       }
       if (paused) break;
+      // 23/12: 99 khu → lượt gom sâu dài hơn; nhường lượt "căn mới" (runFreshSweep bỏ qua khi đang gom sâu)
+      const { lastFreshAt = 0 } = await chrome.storage.local.get("lastFreshAt");
+      if (!force && h + 1 < KANTO_DEEP.length && Date.now() - lastFreshAt > 50 * 60e3) {
+        await chrome.storage.local.set({ kantoCursor: { hub: h + 1, page: 1, added, seen }, kantoStatus: `Gom tạm nghỉ ở khu ${h + 1}/${KANTO_DEEP.length} để xem căn mới · +${added} căn · lượt sau chạy tiếp` });
+        return { ok: true, yielded: true, added };
+      }
     }
     if (paused) {
       const msg = `Gom tạm dừng (ITANDI giới hạn tốc độ) · đã +${added} căn · 30 phút nữa chạy tiếp chỗ dở`;
       await chrome.storage.local.set({ kantoStatus: msg });
       return { ok: false, paused: true, added, msg };
     }
-    if (errs.length >= KANTO_HUBS.length / 2) {
-      const msg = `Gom ITANDI lỗi ${errs.length}/${KANTO_HUBS.length} khu (${errs[0]}) — 30 phút nữa thử lại`;
+    if (errs.length >= KANTO_DEEP.length / 2) {
+      const msg = `Gom ITANDI lỗi ${errs.length}/${KANTO_DEEP.length} khu (${errs[0]}) — 30 phút nữa thử lại`;
       await chrome.storage.local.set({ kantoCursor: null, kantoStatus: msg }); logErr("gom ITANDI", errs[0]);
       return { ok: false, error: msg };
     }
-    const msg = `Gom xong ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: xem ${seen} căn ở ${KANTO_HUBS.length} khu → +${added} căn có AD vào app${errs.length ? ` · lỗi ${errs.length} khu` : ""}`;
+    const msg = `Gom xong ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: xem ${seen} căn ở ${KANTO_DEEP.length} khu → +${added} căn có AD vào app${errs.length ? ` · lỗi ${errs.length} khu` : ""}`;
     await chrome.storage.local.set({ lastKantoAt: Date.now(), kantoCursor: null, kantoStatus: msg });
     return { ok: true, added, msg };
   } catch (e) {

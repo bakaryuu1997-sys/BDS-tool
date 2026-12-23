@@ -350,7 +350,7 @@ async function runAutoEnrichChips() {
       const near = c.near;
       const box = c.poly?.length >= 3
         ? [Math.min(...c.poly.map((x) => +x[0])), Math.min(...c.poly.map((x) => +x[1])), Math.max(...c.poly.map((x) => +x[0])), Math.max(...c.poly.map((x) => +x[1]))]
-        : near?.lat != null ? (() => { const km = Math.min(10, Math.max(1.5, +near.km || 3)); const dLat = km / 111, dLon = km / 90; return [+near.lat - dLat, +near.lon - dLon, +near.lat + dLat, +near.lon + dLon]; })()
+        : near?.lat != null ? (() => { const km = near.maxMin ? Math.min(16, Math.max(1.5, (+near.maxMin - 12) * 0.42)) : Math.min(10, Math.max(1.5, +near.km || 3)); const dLat = km / 111, dLon = km / 90; return [+near.lat - dLat, +near.lon - dLon, +near.lat + dLat, +near.lon + dLon]; })()
         : null;
       if (!box) continue;
       const budget = +(m.budget_man ?? f.price ?? 25) * 10000 || 250000;
@@ -365,7 +365,7 @@ async function runAutoEnrichChips() {
       const sizeMin = +(m.size_min ?? f.size ?? 0);
       if (sizeMin) filters.push({ col: "size_m2", op: "gte", value: sizeMin });
       // kiểu phòng khách cần (VD 1ldk, 2ldk, 1ldk_2ldk) → so với layout đã chuẩn hoá (bỏ S / +S)
-      const lays = [...(Array.isArray(m.layouts) && m.layouts.length ? m.layouts : Array.isArray(f.lays) && f.lays.length ? f.lays : m.layout ? [m.layout] : [])]
+      const lays = [...(Array.isArray(m.layouts) && m.layouts.length ? m.layouts : Array.isArray(f.lays) && f.lays.length ? f.lays : m.layout ? [m.layout] : f.lay ? [f.lay] : [])]
         .flatMap((x) => String(x).toUpperCase().replace(/_ONLY$/, "").split("_")).filter((x) => /^\d[A-Z]*$|^4\+$/.test(x));
       const layOk = (lay) => {
         if (!lays.length) return true;
