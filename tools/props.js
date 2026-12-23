@@ -6,7 +6,7 @@ import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
 import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi, getUiLang, setUiLang } from "./near.js";
 import { travelMin } from "./geo.js";
-import { matchMcpLayout, savedSearchWarnings } from "./saved-search-utils.js";
+import { matchMcpLayout, savedSearchWarnings, zeroResultHint } from "./saved-search-utils.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 import {
   norm, allowsJpSpouse, isFlaggedGone, matchScore, matchesFor, staleProps, isLeo, placeOf, locLine,
@@ -394,6 +394,7 @@ function syncMapSaveBtns() {
   }
   if (sv) sv.textContent = act ? "＋ Lưu thành mới" : "💾 Lưu tìm kiếm";
 }
+const zeroHintCache = new Map();
 function renderSavedSearches() {
   let box = $("#saved-search-box");
   const host = $("#near-box"); if (!host) return;
@@ -401,7 +402,9 @@ function renderSavedSearches() {
   syncMapSaveBtns();
   if (!savedSearches.length) { box.hidden = true; return; }
   box.hidden = false;
-  const visible = savedShowAll ? savedSearches : savedSearches.slice(0, 10);
+  // 23/12: thu gọn mặc định 4 dòng (+ dòng đang mở) — 15 dòng đẩy danh sách căn xuống quá sâu
+  const SS_FOLD = 4;
+  const visible = savedShowAll ? savedSearches : savedSearches.filter((x, i) => i < SS_FOLD || x.id === activeSavedSearchId);
   const headHtml = `<div class="ss-head">
       <span class="ss-head-l">💾 <b>Tìm kiếm đã lưu (${savedSearches.length})</b> <button type="button" class="btn btn-primary sm ss-new-btn" data-ss-new title="Bỏ chọn khách hiện tại, xoá bộ lọc cũ và chuyển nhanh tới ô tìm kiếm cho khách mới">＋ Tìm kiếm mới</button></span>
       <span class="muted">Mỗi khách 1 dòng · kéo ☰ hoặc bấm ▲▼ để đổi vị trí</span>
@@ -419,6 +422,12 @@ function renderSavedSearches() {
     const exclCnt = Array.isArray(s.crit?.excluded_ids) ? s.crit.excluded_ids.length : 0;
     const sentCnt = (Array.isArray(s.crit?.sent_ids) ? s.crit.sent_ids.length : 0) + (s.client_id && proposalSentByClient.has(s.client_id) ? proposalSentByClient.get(s.client_id).size : 0);
     const warns = savedSearchWarnings(s.crit, s.name);
+    if (!totalN && state.properties.length) {
+      const key = `${s.id}|${state.properties.length}|${JSON.stringify(s.crit?.mcp || {})}|${JSON.stringify(s.crit?.f || {})}`;
+      let hint = zeroHintCache.get(s.id);
+      if (!hint || hint.key !== key) { hint = { key, v: zeroResultHint(s.crit, (c) => state.properties.reduce((n, p) => n + (matchCrit(p, c) ? 1 : 0), 0)) }; zeroHintCache.set(s.id, hint); }
+      if (hint.v) warns.push({ cls: "zero", ...hint.v });
+    }
     const warnHtml = warns.map((w) => `<span class="ss-warn ss-warn-${w.cls}" title="${esc(w.tip)}">${esc(w.text)}</span>`).join("");
     const warnTip = warns.length ? ` · ${warns.map((w) => w.tip).join(" ")}` : "";
     const rowCls = ["ss-row", isActive ? "is-active" : "", freshN && !isActive ? "has-new" : ""].filter(Boolean).join(" ");
@@ -437,8 +446,8 @@ function renderSavedSearches() {
       <button type="button" class="ss-icon ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button>
     </div>`;
   }).join("")}</div>`;
-  const moreHtml = savedSearches.length > 10
-    ? `<div class="ss-more-wrap"><button type="button" class="btn btn-ghost sm ss-more-btn" data-ss-more>${savedShowAll ? `▴ Thu gọn (hiện 10 người đầu)` : `▾ Xem thêm ${savedSearches.length - 10} người nữa (tổng ${savedSearches.length})`}</button></div>`
+  const moreHtml = savedSearches.length > visible.length || savedShowAll && savedSearches.length > SS_FOLD
+    ? `<div class="ss-more-wrap"><button type="button" class="btn btn-ghost sm ss-more-btn" data-ss-more>${savedShowAll ? `▴ Thu gọn (hiện ${SS_FOLD} người đầu)` : `▾ Xem thêm ${savedSearches.length - visible.length} người nữa (tổng ${savedSearches.length})`}</button></div>`
     : "";
   const active = activeSaved();
   const exclIds = active ? (Array.isArray(active?.crit?.excluded_ids) ? active.crit.excluded_ids : []) : [...manualExclSet];
@@ -622,7 +631,8 @@ async function saveSearchNow() {
   if (!mapOn()) { toast("Tìm 1 ga / địa chỉ hoặc bấm 🧭 Lướt bản đồ trước."); return; }
   const cid = $("#near-client")?.value || "";
   const c = cid ? state.clients.find((x) => x.id === cid) : null;
-  const name = await promptDialog("Tên tìm kiếm (VD tên khách + khu):", c ? `${c.name} · ${NEAR.label || "khu vẽ"}` : NEAR.label || "Khu đang xem");
+  const kindTag = propKind === "leo" ? " · Leo" : propKind === "rent" ? " · nhà thường" : "";
+  const name = await promptDialog(`Tên tìm kiếm (VD tên khách + khu)${propKind === "leo" ? " — ⚠ đang CHỈ lọc Nhà Leo" : propKind === "rent" ? " — đang lọc Nhà thường (bỏ Leo)" : ""}:`, (c ? `${c.name} · ${NEAR.label || "khu vẽ"}` : NEAR.label || "Khu đang xem") + kindTag);
   if (!name) return;
   const { data, error } = await sb.from("saved_searches").insert({ name: name.trim(), client_id: cid || null, crit: critNow() }).select("*").single();
   if (error) { toast("Không lưu được: " + error.message); return; }
@@ -1815,9 +1825,27 @@ async function leoNearNow(btn) {
 }
 
 /* 19/12: tình trạng tiện ích ngay trên tab Nhà — gom ITANDI lỗi / kiểm tra 申込 lỗi / phiên trang Leo hết → Long biết ngay, không phải mở tiện ích */
+// 23/12: đo "nguồn có đứng không" từ chính kho dữ liệu (căn mới + lần kiểm gần nhất theo nguồn), không chỉ tin trạng thái tiện ích tự báo.
+// Trước đây ATBB đứng 34 giờ (không còn tab ATBB) mà ô tình trạng vẫn ⚪ "chờ lượt".
+const SRC_LIMIT_H = { itandi: 6, atbb: 8, leo: 30 };
+export async function sourceStalls() {
+  const { data } = await sb.rpc("source_health").then((r) => r, () => ({ data: null }));
+  const jh = (new Date().getUTCHours() + 9) % 24, off = jh < 8 || jh >= 22 ? 10 : 0; // ngoài giờ quét (22h–8h) nới thêm 10 giờ
+  const out = {};
+  for (const r of data || []) {
+    const last = Math.max(Date.parse(r.last_new || 0) || 0, Date.parse(r.last_check || 0) || 0);
+    const h = last ? (Date.now() - last) / 3600e3 : 999;
+    out[r.src] = { ...r, hours: h, stalled: h > (SRC_LIMIT_H[r.src] || 12) + off };
+  }
+  return out;
+}
+const stallText = (n, x) => `${n} không có căn mới / lượt kiểm nào ${x.hours >= 48 ? Math.round(x.hours / 24) + " ngày" : Math.round(x.hours) + " giờ"} nay`;
+
 async function renderExtHealth() {
   const box = $("#ext-health"); if (!box) return;
+  const stallP = sourceStalls().catch(() => ({}));
   let d; try { d = await ext({ type: "ext-diag" }, 6000); } catch { d = null; }
+  const stall = await stallP;
   if (!d || typeof d !== "object" || d.ok === false) {
     box.hidden = false; box.className = "ext-health warn";
     box.innerHTML = "⚠ Không thấy tiện ích BDS trên trình duyệt này — căn mới sẽ không tự lên app. Mở Cốc Cốc có cài tiện ích (bấm F5 nếu vừa cập nhật tiện ích)."; return;
@@ -1829,16 +1857,18 @@ async function renderExtHealth() {
   const itandiErrAfterOk = errs.some((e) => /ITANDI/i.test(e.where + e.msg) && Date.parse(e.at) > lastItandiOk);
   const itandiLoginBad = /đăng nhập|hết phiên/i.test(`${d.itandiWatchStatus || ""} ${d.freshStatus || ""}`);
   const atbbBad = /hết|đăng nhập|chưa mở|chưa tìm|lỗi/i.test(d.atbbStatus || "");
+  const st = (k) => stall[k]?.stalled;
   const src = [
-    ["ITANDI", (itandiLoginBad || itandiErrAfterOk) ? "bad" : (fresh(lastItandiOk) ? "ok" : "idle"), [d.freshStatus, d.kantoStatus, d.itandiWatchStatus]],
-    ["ATBB", atbbBad ? "bad" : (fresh(d.lastAtbbArea) ? "ok" : "idle"), [d.atbbStatus]],
-    ["Leo", /đăng nhập|dừng/i.test(d.leoStatus || "") ? "bad" : "ok", [d.leoStatus]],
+    ["ITANDI", (itandiLoginBad || itandiErrAfterOk || st("itandi")) ? "bad" : (fresh(lastItandiOk) ? "ok" : "idle"), [st("itandi") && "⚠ " + stallText("ITANDI", stall.itandi), d.freshStatus, d.kantoStatus, d.itandiWatchStatus]],
+    ["ATBB", (atbbBad || st("atbb")) ? "bad" : (fresh(d.lastAtbbArea) ? "ok" : "idle"), [st("atbb") && "⚠ " + stallText("ATBB", stall.atbb), d.atbbStatus, d.atbbDetailStatus]],
+    ["Leo", (/đăng nhập|dừng/i.test(d.leoStatus || "") || st("leo")) ? "bad" : "ok", [st("leo") && "⚠ " + stallText("Leo", stall.leo), d.leoStatus]],
   ];
   const icon = { ok: "🟢", idle: "⚪", bad: "🔴" }, word = { ok: "đang chạy", idle: "chờ lượt", bad: "cần xem" };
   const anyBad = src.some((x) => x[1] === "bad");
   box.hidden = false; box.className = "ext-health " + (anyBad ? "warn" : "ok");
   box.innerHTML = `<details${anyBad ? " open" : ""}><summary>🧩 Tiện ích ${esc(d.version || "")} · ${src.map(([n, st]) => `${icon[st]} ${n} <span class="muted">${word[st]}</span>`).join(" · ")}</summary>
     <ul class="eh-list">${src.map(([n, st, lines]) => `<li><b>${n}</b>: ${lines.filter(Boolean).map((l) => esc(l)).join(" · ") || "—"}</li>`).join("")}
+    ${d.autoEnrichStatus ? `<li><b>Ảnh căn hợp khách</b>: ${esc(d.autoEnrichStatus)}</li>` : ""}
     ${errs.length ? `<li><b>Lỗi gần đây</b>: ${errs.slice(0, 3).map((e) => esc(`${e.where}: ${e.msg.slice(0, 140)}`)).join(" · ")}</li>` : ""}</ul>
     <div class="eh-acts">
       <button type="button" class="btn btn-ghost sm" data-eh-run="fresh-run-now">▶ Quét ITANDI mới ngay</button>
@@ -1846,7 +1876,7 @@ async function renderExtHealth() {
       <button type="button" class="btn btn-ghost sm" data-eh-run="atbb-sweep-now">▶ Quét ATBB ngay</button>
       <button type="button" class="btn btn-ghost sm" data-eh-refresh>🔄 Làm mới</button>
     </div>
-    ${anyBad ? `<p class="muted">🔴 thường là hết phiên đăng nhập (ITANDI / ATBB / trang Leo) hoặc chưa bấm tìm 1 lần trên tab ATBB — đăng nhập lại rồi bấm nút ▶ phía trên để chạy ngay.</p>` : ""}</details>`;
+    ${anyBad ? `<p class="muted">🔴 thường do: tab ATBB / ITANDI / Leo bị đóng, hết phiên đăng nhập, hoặc máy tắt. Mở lại tab, đăng nhập (ATBB: bấm tìm 1 lần) rồi bấm nút ▶ phía trên để chạy ngay.</p>` : ""}</details>`;
 }
 
 /* ═════════ Khởi tạo ═════════ */

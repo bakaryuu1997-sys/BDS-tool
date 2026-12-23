@@ -136,7 +136,15 @@ async function runAtbbScheduler() {
   if (!s.key || jstHour() < 8 || jstHour() >= 22) return;
   if (s.sessAlert_atbb && Date.now() - s.sessAlert_atbb < 3 * 3600e3) return; // phiên hết → tạm dừng chờ Long đăng nhập
   if (s.atbbAreaRunning && Date.now() - s.atbbAreaRunning < 15 * 60e3) return;
-  const tab = await atbbTab(); if (!tab) return;
+  const tab = await atbbTab();
+  if (!tab) {
+    // 23/12: trước đây im lặng bỏ qua → ATBB đứng 34 giờ mà app vẫn ⚪. Giờ ghi rõ trạng thái + tự mở lại tab ATBB (ghim, chạy nền), tối đa 1 lần / 3 giờ.
+    const { atbbReopenAt = 0 } = await chrome.storage.local.get("atbbReopenAt");
+    const reopen = Date.now() - atbbReopenAt > 3 * 3600e3;
+    if (reopen) { await chrome.storage.local.set({ atbbReopenAt: Date.now() }); chrome.tabs.create({ url: "https://atbb-r.athome.jp/", active: false, pinned: true }).then((t) => chrome.tabs.update(t.id, { autoDiscardable: false })).catch(() => {}); }
+    await chrome.storage.local.set({ atbbStatus: `ATBB: chưa mở tab ATBB — ${reopen ? "tiện ích vừa tự mở lại tab ATBB (ghim)" : "mở tab ATBB賃貸"}; nếu thấy trang đăng nhập thì đăng nhập rồi bấm tìm 1 lần.` });
+    return;
+  }
   atbbSchedBusy = true;
   try {
     // 1) Ưu tiên đọc chi tiết căn chưa kiểm (ẩn 外国籍不可 / BukkenStatus≠2 / cập nhật 転載可) mỗi 10 phút
@@ -377,8 +385,7 @@ async function atbbDetailCheck(limit = 80) {
             if (res.status === 429) return { rateLimit: true, out, errSt: 429 };
             if (res.ok) {
               const j = await res.json();
-              const st = +(j.BukkenStatusDiv ?? j.Heya?.BukkenStatus ?? 2) || (/募集中/.test(String(j.BukkenStatus || "")) ? 2 : /申込/.test(String(j.BukkenStatus || "")) ? 3 : 2);
-              out[id] = { st, cond: [j.SonotaNyukyoJoken, j.SonotaNyukyoJokenFree, j.KaiinMessage, j.Pet, j.PetJoken, j.PetFuka, j.Biko].filter((x) => x != null), pub: j.PublishSite ?? null };
+              out[id] = { raw: { div: j.BukkenStatusDiv, heya: j.Heya?.BukkenStatus, txt: j.BukkenStatus }, cond: [j.SonotaNyukyoJoken, j.SonotaNyukyoJokenFree, j.KaiinMessage, j.Pet, j.PetJoken, j.PetFuka, j.Biko].filter((x) => x != null), pub: j.PublishSite ?? null };
             } else { errSt = res.status; }
           } catch {}
         }
@@ -390,9 +397,9 @@ async function atbbDetailCheck(limit = 80) {
       if (res.login) { await chrome.storage.local.set({ atbbDetailStatus: `ATBB chi tiết: lỗi ${res.errSt || 401} (đã kiểm ${checked})` }); return await atbbStale(tab, "chi tiết"); }
       for (const p of part) {
         const d = res.out?.[atbbIds(p.source_url)[1]]; if (!d) continue;
+        if (d.raw) d.st = atbbStatusOf(d.raw);
         checked++;
         const t = textOf(d.cond).normalize("NFKC");
-        const pub = textOf(d.pub).normalize("NFKC");
         const fgObj = parseForeigner(t);
         const fg = fgObj.note;
         const occ = parseOccupancy(t);
@@ -402,8 +409,7 @@ async function atbbDetailCheck(limit = 80) {
         if (occ.twoOk !== null) v.two_person_ok = occ.twoOk;
         if (occ.shareOk !== null) v.room_share_ok = occ.shareOk;
         if (pt.ok !== null) v.pet_ok = pt.ok;
-        if (/転載不可/.test(pub)) { v.ad_allowed = false; v.web_published = false; }
-        else if (/客付会社HP|転載可/.test(pub)) v.ad_allowed = true;
+        Object.assign(v, atbbPublishOf(d.pub));
         const statusGone = d.st && d.st !== 2;
         if (fg === "不可" || d.gone || statusGone) {
           const why = d.gone ? "không còn" : statusGone ? (ATBB_STATUS[d.st] || "ngừng tuyển") : "外国籍 不可 (その他入居条件)";

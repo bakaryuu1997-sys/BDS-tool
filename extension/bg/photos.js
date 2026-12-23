@@ -332,48 +332,59 @@ async function runExtJobs() {
 ensureAlarm("ext-jobs", { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "ext-jobs") runExtJobs(); });
 
-// 22/12 (Tầng 1A): Auto-Enrich top căn của các chip khách mỗi sáng (~09:00 JST) — tự lấy ảnh tạm 24h & kiểm tra 募集中/申込
+// 23/12: Làm giàu dữ liệu CÓ ƯU TIÊN — 81% căn trống chưa có ảnh, 41% chưa rõ 外国人; không cố làm cả 16.000 căn.
+// Mỗi 2 giờ (8h–22h): với từng tìm kiếm đã lưu của khách thật, lấy căn trong vùng tìm kiếm + đúng giá / loại nhà,
+// ưu tiên AD cao, chọn căn CHƯA có ảnh hoặc chưa kiểm 募集中 7 ngày → tải ảnh + kiểm trạng thái (tối đa 3 căn / khách, 12 căn / lượt).
 async function runAutoEnrichChips() {
-  const s = await chrome.storage.local.get(["key", "lastAutoEnrichDay"]);
+  const s = await chrome.storage.local.get(["key", "lastAutoEnrichAt"]);
   if (!s.key) return;
-  const day = today();
-  if (s.lastAutoEnrichDay === day || jstHour() < 8 || jstHour() > 22) return;
+  if (Date.now() - (s.lastAutoEnrichAt || 0) < 2 * 3600e3 || jstHour() < 8 || jstHour() >= 22) return;
+  await chrome.storage.local.set({ lastAutoEnrichAt: Date.now() });
   try {
-    const [ssRes, propRes] = await Promise.all([
-      aiCall({ op: "select", table: "saved_searches", select: "id,name,crit", limit: 30 }),
-      aiCall({ op: "select", table: "properties", select: "id,lat,lon,rent,kanri,size_m2,ad_months,photos,confirmed_at,source_url", filters: [{ col: "available", op: "eq", value: true }], order: { col: "updated_at", asc: false }, limit: 400 }),
-    ]);
-    const searches = ssRes.rows || [];
-    const props = propRes.rows || [];
-    const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
-    const picked = new Set();
-    for (const ss of searches) {
-      const c = ss.crit || {};
+    const ssRes = await aiCall({ op: "select", table: "saved_searches", select: "id,name,crit", order: { col: "sort_order", asc: true }, limit: 30 });
+    const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
+    const picked = new Set(), perSearch = [];
+    for (const ss of ssRes.rows || []) {
+      if (picked.size >= 12) break;
+      const c = ss.crit || {}, m = c.mcp || {}, f = c.f || {};
       const near = c.near;
-      if (!near?.lat || !near?.lon) continue;
-      if (+near.lat < 34.8 || +near.lat > 36.6 || +near.lon < 138.8 || +near.lon > 140.95) continue;
+      const box = c.poly?.length >= 3
+        ? [Math.min(...c.poly.map((x) => +x[0])), Math.min(...c.poly.map((x) => +x[1])), Math.max(...c.poly.map((x) => +x[0])), Math.max(...c.poly.map((x) => +x[1]))]
+        : near?.lat != null ? (() => { const km = Math.min(10, Math.max(1.5, +near.km || 3)); const dLat = km / 111, dLon = km / 90; return [+near.lat - dLat, +near.lon - dLon, +near.lat + dLat, +near.lon + dLon]; })()
+        : null;
+      if (!box) continue;
+      const budget = +(m.budget_man ?? f.price ?? 25) * 10000 || 250000;
+      const kind = m.kind || f.kind || "";
+      const filters = [
+        { col: "available", op: "eq", value: true },
+        { col: "lat", op: "gte", value: box[0] }, { col: "lat", op: "lte", value: box[2] },
+        { col: "lon", op: "gte", value: box[1] }, { col: "lon", op: "lte", value: box[3] },
+        { col: "rent", op: "lte", value: budget },
+      ];
+      if (kind === "leo") filters.push({ col: "source_url", op: "like", value: "%leopalace21.com%" });
       const excl = new Set([...(c.excluded_ids || []), ...(c.sent_ids || [])]);
-      const budget = Number(c.mcp?.budget_man || c.f?.price || 25) * 10000;
-      const km = Math.min(10, Math.max(2, Number(near.km) || 3));
-      let perChip = 0;
-      for (const p of props) {
-        if (perChip >= 2 || picked.size >= 10) break;
-        if (picked.has(p.id) || excl.has(p.id) || p.lat == null || p.lon == null) continue;
-        if (((+p.rent || 0) + (+p.kanri || 0)) > budget) continue;
+      const r = await aiCall({ op: "select", table: "properties", select: "id,rent,kanri,ad_months,photos,checked_at,detail_checked_at,source_url,foreigner_ok", filters, order: { col: "ad_months", asc: false }, limit: 150 }).catch(() => ({ rows: [] }));
+      let n = 0;
+      for (const p of r.rows || []) {
+        if (n >= 3 || picked.size >= 12) break;
+        if (picked.has(p.id) || excl.has(p.id) || p.foreigner_ok === false) continue;
+        if (kind === "rent" && /leopalace21\.com/.test(p.source_url || "")) continue;
+        if ((+p.rent || 0) + (+p.kanri || 0) > budget) continue;
         const needsPhoto = !(p.photos || []).length;
-        const stale = !p.confirmed_at || p.confirmed_at < weekAgo;
-        if (!needsPhoto && !stale) continue;
-        const dLat = (+p.lat - +near.lat) * 111;
-        const dLon = (+p.lon - +near.lon) * 90;
-        if (Math.hypot(dLat, dLon) > km) continue;
-        picked.add(p.id);
-        perChip++;
+        const unchecked = !p.checked_at || p.checked_at < weekAgo;
+        if (!needsPhoto && !unchecked) continue;
+        picked.add(p.id); n++;
       }
+      if (n) perSearch.push(`${ss.name.split(/[·\-]/)[0].trim()} ${n}`);
     }
-    await chrome.storage.local.set({ lastAutoEnrichDay: day });
-    if (picked.size) {
-      await fetchPhotosJob({ property_ids: [...picked] }, { checkStatus: true });
+    if (!picked.size) { await chrome.storage.local.set({ autoEnrichStatus: `Làm giàu căn hợp khách ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: căn hợp khách đã đủ ảnh + đã kiểm.` }); return; }
+    const ids = [...picked];
+    let updated = 0, hidden = 0;
+    for (let i = 0; i < ids.length; i += 10) { // fetchPhotosJob nhận tối đa 10 căn / lần
+      const r = await fetchPhotosJob({ property_ids: ids.slice(i, i + 10) }, { checkStatus: true }).catch((e) => { logErr("auto-enrich", e); return {}; });
+      updated += r.updated_photos || r.updated || 0; hidden += r.hidden || 0;
     }
+    await chrome.storage.local.set({ autoEnrichStatus: `Làm giàu căn hợp khách ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: ${ids.length} căn (${perSearch.join(", ")}) → ${updated} căn có ảnh mới, ẩn ${hidden} căn đã có người.` });
   } catch (e) {
     logErr("auto-enrich-chips", e);
   }

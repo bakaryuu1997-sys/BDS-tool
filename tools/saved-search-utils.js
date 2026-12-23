@@ -39,9 +39,37 @@ export function savedSearchWarnings(crit = {}, name = "") {
       tip: "ITANDI/ATBB chỉ tự thu thập Kanto (Tokyo/Saitama/Chiba/Kanagawa) ≤25 man; chọn Nhà Leo để tìm toàn Nhật Bản.",
     });
   }
+  // 23/12: loại nhà lấy âm thầm từ nút lọc đang bật lúc bấm lưu → tên không ghi Leo mà chỉ tìm Leo là dấu hiệu lưu nhầm
+  if (kind === "leo" && !/leo|レオ/i.test(name || "")) {
+    out.push({ cls: "kind", text: "⚠ Chỉ tìm Nhà Leo", tip: "Tìm kiếm này đang CHỈ lấy nhà Leopalace, nhưng tên không ghi Leo. Nếu khách cần nhà thường: mở tìm kiếm → chọn Mọi loại / Nhà thường → bấm Cập nhật." });
+  }
+  if (kind === "rent" && /\bleo\b|レオ/i.test(name || "")) {
+    out.push({ cls: "kind", text: "⚠ Đang bỏ Leo", tip: "Tên có ghi Leo nhưng tìm kiếm đang lọc Nhà thường (bỏ Leo)." });
+  }
   const bMan = crit?.mcp?.budget_man != null ? +crit.mcp.budget_man : (crit?.f?.price ? +crit.f.price : 0);
   if (bMan > 25) {
     out.push({ cls: "cap", text: "⚠ >25 man", tip: "Vượt trần thu thập 25 man/tháng — kho chỉ tự thu thập căn ≤25 man." });
   }
   return out;
+}
+
+// 23/12: tìm kiếm ra 0 căn → thử nới từng điều kiện để nói rõ lý do (6/15 tìm kiếm đang 0 căn mà Long không biết vì sao).
+// count(crit) do nơi gọi cung cấp (đếm trên kho đang tải); trả { text, tip } hoặc null.
+export function zeroResultHint(crit = {}, count) {
+  const clone = () => JSON.parse(JSON.stringify(crit || {}));
+  const f0 = crit.f || {}, m0 = crit.mcp || {};
+  const kind = m0.kind || f0.kind || "";
+  const tries = [];
+  if (kind) tries.push([kind === "leo" ? "bỏ lọc Nhà Leo" : "bỏ lọc Nhà thường", (c) => { if (c.mcp) delete c.mcp.kind; if (c.f) c.f.kind = ""; }]);
+  const budget = m0.budget_man != null ? +m0.budget_man : (f0.price ? +f0.price : 0);
+  if (budget) tries.push([`nới giá lên ${budget + 1} man`, (c) => { c.mcp = { ...(c.mcp || {}), budget_man: budget + 1 }; }]);
+  if (m0.size_min || f0.size) tries.push(["bỏ diện tích tối thiểu", (c) => { if (c.mcp) delete c.mcp.size_min; if (c.f) c.f.size = ""; }]);
+  if ((m0.layouts || []).length || m0.layout || (f0.lays || []).length || f0.lay) tries.push(["bỏ lọc kiểu phòng", (c) => { if (c.mcp) { delete c.mcp.layouts; delete c.mcp.layout; } if (c.f) { c.f.lays = []; c.f.lay = ""; } }]);
+  if (m0.walk_max || f0.walk) tries.push(["bỏ giới hạn đi bộ", (c) => { if (c.mcp) delete c.mcp.walk_max; if (c.f) c.f.walk = ""; }]);
+  if ((f0.feats || []).length) tries.push(["bỏ các nút lọc thêm (" + f0.feats.join(", ") + ")", (c) => { c.f.feats = []; }]);
+  if (m0.ad_min != null && +m0.ad_min > 0.5) tries.push([`hạ AD tối thiểu (đang ${m0.ad_min} tháng)`, (c) => { c.mcp.ad_min = 0.5; }]);
+  if (crit.near && !crit.poly) tries.push(["mở rộng bán kính ×2", (c) => { c.near = { ...c.near, km: (+c.near.km || 3) * 2, maxMin: c.near.maxMin ? +c.near.maxMin + 15 : 0 }; }]);
+  const res = tries.map(([label, fn]) => { const c = clone(); fn(c); return [label, count(c)]; }).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  if (res.length) return { text: `0 căn · ${res[0][0]} → ${res[0][1]}`, tip: "Thử nới từng điều kiện: " + res.map(([l, n]) => `${l} → ${n} căn`).join(" · ") };
+  return { text: kind === "leo" ? "0 căn · kho chưa có Leo khu này" : "0 căn · kho chưa có căn khu này", tip: "Nới từng điều kiện vẫn 0 căn → kho chưa có căn ở khu vực này. Mở tìm kiếm trên bản đồ, dùng ＋ Tìm thêm căn (ITANDI / ATBB / Leo quanh đây) để gom thêm." };
 }

@@ -173,7 +173,11 @@ async function runItandiWatch(force = false) {
     }
     propCacheAt = 0;
     const finished = !rateLimited;
-    const msg = `Kiểm tra ${done0 + checked}/${ids.length} phòng ITANDI lúc ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: ${open} còn trống · ${hidden} đã có người / gỡ tin → tự ẩn${dupHidden ? ` · ẩn ${dupHidden} dòng trùng` : ""}${rateLimited ? " · ITANDI giới hạn tốc độ (429), 30 phút nữa chạy tiếp chỗ dở" : ""}.`;
+    const hh = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+    // 23/12: trước đây khi chạy tiếp chỗ dở mà không còn phòng nào → báo "11453/11453: 0 còn trống · 0 đã có người" (trông như lỗi)
+    const msg = !todo.length
+      ? `Kiểm tra ITANDI ${hh}: vòng trước đã kiểm hết ${ids.length} phòng — vòng mới bắt đầu ở lượt sau.`
+      : `Kiểm tra ITANDI ${hh}: lượt này ${checked} phòng (tiến độ ${done0 + checked}/${ids.length}) → ${open} còn 募集中 · ${hidden} đã có người / gỡ tin → tự ẩn${dupHidden ? ` · ẩn ${dupHidden} dòng trùng` : ""}${checked < todo.length && !rateLimited ? ` · ${todo.length - checked} phòng không đọc được` : ""}${rateLimited ? " · ITANDI giới hạn tốc độ (429), 30 phút nữa chạy tiếp chỗ dở" : ""}.`;
     await chrome.storage.local.set({ ...(finished ? { lastItandiWatch: Date.now(), itandiCursor: 0 } : {}), itandiWatchStatus: msg });
     return { ok: finished, checked, total: ids.length, hidden, dupHidden, rateLimited, msg };
   } catch (e) {

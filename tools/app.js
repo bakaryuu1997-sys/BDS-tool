@@ -1,7 +1,7 @@
 // BDS Tools — CRM, nhắc việc, tính chi phí, mẫu tin nhắn.
 // Dữ liệu lưu trên Supabase (dự án bds-tools, Tokyo). Mỗi dòng có khoá theo tài khoản (RLS).
 import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, isLeopalace, toast, copyText, state, downloadCsv, confirmDialog } from "./core.js";
-import { initProps, loadProps, renderCare, renderClientProposals, staleProps, openProp } from "./props.js";
+import { initProps, loadProps, renderCare, renderClientProposals, staleProps, openProp, sourceStalls } from "./props.js";
 import { initPosts, loadPosts, renderPosts, setDemoChannels, srcLabel } from "./posts.js";
 import { initAi } from "./ai.js";
 import { initChatWidget, openDetachedChat } from "./chat-ui.js";
@@ -160,12 +160,26 @@ function renderToday() {
       sub: (c) => `Hết hạn ${fmtDate(c.contract_end)} · hỏi khách có muốn chuyển nhà không` },
     { cls: "alert", title: "Khách đã mở đề xuất, chưa hẹn xem", items: follow.map((f) => ({ ...f.c, _f: f })),
       sub: (c) => `Mở trang đề xuất ${fmtDate(c._f.at)}${c._f.views > 1 ? ` · ${c._f.views} lần` : ""} · gọi hỏi căn nào thích để hẹn 内見` },
+    // 23/12: phễu tắc sau bước gửi nhà (14 khách "Đã gửi nhà", 0 đi xem) → nhắc từng khách, chuyển bước bằng 1 lần bấm
+    { cls: "warn", title: "Đã gửi nhà, chưa thấy phản hồi (≥ 3 ngày)", acts: "funnel",
+      items: clients.filter((c) => c.stage === "proposed" && !follow.some((f) => f.c.id === c.id) && !(c.next_action_at && c.next_action_at > t)
+        && Date.now() - Date.parse(c.updated_at || c.created_at) > 3 * 864e5).sort((a, b) => String(a.updated_at).localeCompare(String(b.updated_at))),
+      sub: (c) => `Gửi nhà ~${Math.round((Date.now() - Date.parse(c.updated_at || c.created_at)) / 864e5)} ngày trước · nhắn hỏi khách thích căn nào / đổi điều kiện` },
   ];
   const stale = staleProps();
   const nonEmptyLists = lists.filter((l) => l.items.length > 0);
   const zeroLists = lists.filter((l) => l.items.length === 0).map((l) => l.title);
+  const funnelActs = (c) => `<span class="mini-acts"><button type="button" class="btn btn-ghost sm" data-today-stage="viewing" data-cid="${c.id}" title="Khách hẹn đi xem → chuyển sang Đi xem (内見)">→ Đi xem</button><button type="button" class="btn btn-ghost sm" data-today-act="snooze3" data-cid="${c.id}" title="Đã nhắn, hỏi lại sau 3 ngày">↻ +3 ngày</button><button type="button" class="btn btn-ghost sm" data-today-stage="paused" data-cid="${c.id}" title="Khách chưa cần / không trả lời → Tạm dừng">⏸ Tạm dừng</button></span>`;
   const boxHtml = nonEmptyLists.map((l) => {
     const isDueBox = l.title === "Cần liên hệ hôm nay";
+    if (l.acts === "funnel") {
+      const idAttr = `today-box-${lists.indexOf(l)}`;
+      return `<section class="box ${l.cls}" id="${idAttr}">
+      <h3>${l.title}<span class="count">${l.items.length}</span></h3>
+      <ul class="mini">${l.items.slice(0, 12).map((c, idx) => `<li class="mini-item${idx >= 4 ? " today-extra" : ""}"${idx >= 4 ? " hidden" : ""}><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(l.sub(c))}</span></button>${funnelActs(c)}</li>`).join("")}</ul>
+      ${l.items.length > 4 ? `<button type="button" class="btn btn-ghost sm today-more-btn" data-today-more="${idAttr}">▾ Xem thêm ${Math.min(12, l.items.length) - 4} mục</button>` : ""}
+    </section>`;
+    }
     const idAttr = `today-box-${lists.indexOf(l)}`;
     const extraBtn = l.items.length > 4 ? `<button type="button" class="btn btn-ghost sm today-more-btn" data-today-more="${idAttr}">▾ Xem thêm ${Math.min(12, l.items.length) - 4} mục</button>` : "";
     return `<section class="box ${l.cls}" id="${idAttr}">
@@ -185,7 +199,16 @@ function renderToday() {
   const zeroBar = zeroLists.length
     ? `<div class="today-zero-bar box-full"><span>✓ Đang gọn — 0 việc ở các mục khác:</span>${zeroLists.map((t) => `<span class="badge">${esc(t)} (0)</span>`).join("")}</div>`
     : "";
-  $("#today-lists").innerHTML = newMatchesHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
+  $("#today-lists").innerHTML = `<div id="today-stall" class="box-full" hidden></div>` + newMatchesHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
+  // 23/12: nguồn căn đứng (VD đóng mất tab ATBB) → báo ngay đầu trang Hôm nay
+  sourceStalls().then((st) => {
+    const el = $("#today-stall"); if (!el) return;
+    const bad = Object.entries(st).filter(([, x]) => x.stalled);
+    if (!bad.length) return;
+    const NAME = { itandi: "ITANDI", atbb: "ATBB", leo: "Leo" };
+    el.hidden = false; el.className = "box alert box-full";
+    el.innerHTML = `<h3>⚠ Nguồn căn đang đứng</h3><ul class="mini">${bad.map(([k, x]) => `<li><span class="mini-name">${NAME[k] || k}: không có căn mới / lượt kiểm nào ${x.hours >= 48 ? Math.round(x.hours / 24) + " ngày" : Math.round(x.hours) + " giờ"} nay</span><span class="mini-sub">Mở lại tab ${NAME[k] || k} trên Cốc Cốc và kiểm tra còn đăng nhập${k === "atbb" ? " (ATBB: bấm tìm 1 lần)" : ""} — chi tiết ở ô 🧩 Tiện ích trong tab Nhà.</span></li>`).join("")}</ul>`;
+  }).catch(() => {});
   $$("#today-lists [data-today-more]").forEach((b) => b.addEventListener("click", () => {
     const sec = document.getElementById(b.dataset.todayMore);
     if (!sec) return;
@@ -199,7 +222,7 @@ function renderToday() {
   $$("#today-lists [data-today-act]").forEach((b) => b.addEventListener("click", async () => {
     const c = clients.find((x) => x.id === b.dataset.cid); if (!c) return;
     const prevAt = c.next_action_at, prevAct = c.next_action;
-    const days = b.dataset.todayAct === "done" ? 7 : 2;
+    const days = b.dataset.todayAct === "done" ? 7 : b.dataset.todayAct === "snooze3" ? 3 : 2;
     const nextAt = addDays(days);
     b.disabled = true;
     const { error } = await sb.from("clients").update({ next_action_at: nextAt }).eq("id", c.id);
@@ -208,6 +231,18 @@ function renderToday() {
     toast(`${c.name}: dời sang ${fmtDate(nextAt)}`, { label: "Hoàn tác", run: async () => {
       await sb.from("clients").update({ next_action_at: prevAt, next_action: prevAct }).eq("id", c.id);
       c.next_action_at = prevAt; renderToday(); renderClients();
+    } });
+  }));
+  $$("#today-lists [data-today-stage]").forEach((b) => b.addEventListener("click", async () => {
+    const c = clients.find((x) => x.id === b.dataset.cid); if (!c) return;
+    const prev = c.stage, next = b.dataset.todayStage;
+    b.disabled = true;
+    const { error } = await sb.from("clients").update({ stage: next }).eq("id", c.id);
+    if (error) { b.disabled = false; toast("Không cập nhật được: " + error.message); return; }
+    c.stage = next; c.updated_at = new Date().toISOString(); renderToday(); renderClients();
+    toast(`${c.name}: ${STAGE[prev]} → ${STAGE[next]}`, { label: "Hoàn tác", run: async () => {
+      await sb.from("clients").update({ stage: prev }).eq("id", c.id);
+      c.stage = prev; renderToday(); renderClients();
     } });
   }));
   $$("#stale-box [data-pid]").forEach((b) => b.addEventListener("click", () => openProp(b.dataset.pid)));

@@ -112,9 +112,13 @@ if (lrMain !== lrEdge) fail("Tầng 4 (Sync fb-ingest): tools/leadrules.js lệc
 else pass("Tầng 4 (Sync fb-ingest): leadrules.js đồng bộ 100% giữa tools/ và Edge Function.");
 
 // 5. Chạy unit tests core (bds.test.mjs + leadrules.test.mjs)
-const t5 = runCmd(process.execPath, ["--test", "bds.test.mjs", "leadrules.test.mjs"], join(ROOT, "tools"));
+const t5 = runCmd(process.execPath, ["--test", "bds.test.mjs", "leadrules.test.mjs", "saved-search.test.mjs"], join(ROOT, "tools"));
 if (!t5.ok) fail(`Tầng 5 (Core + Gemini Schema + FB Rules Tests) lỗi:\n${t5.out.slice(-1200)}`);
 else pass("Tầng 5 (Core + Gemini Schema + FB Rules): 18/18 test suites đạt.");
+// 5b. (23/12) Phần đọc dữ liệu ITANDI / ATBB của tiện ích: 外国籍, thú cưng, 2 người, trạng thái 募集中/申込, PublishSite
+const t5b = runCmd(process.execPath, ["--test", "extension/parsers.test.mjs"], ROOT);
+if (!t5b.ok) fail(`Tầng 5b (Tiện ích: đọc dữ liệu ITANDI/ATBB) lỗi:\n${t5b.out.slice(-1200)}`);
+else pass("Tầng 5b (Tiện ích): đọc 外国籍 / ペット / 二人入居 / 募集中-申込 / PublishSite / danh sách ATBB đúng.");
 
 // 6. Kiểm tra tĩnh chống bug đã từng gặp ở props-match.js & app.css mobile
 const pmSrc = readFileSync(join(ROOT, "tools", "props-match.js"), "utf8");

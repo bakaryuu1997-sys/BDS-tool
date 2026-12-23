@@ -1176,3 +1176,7 @@ body.near-full-on { overflow: hidden; }
   .chat-quick::-webkit-scrollbar { display: none; }
   .chat-quick button { flex: 0 0 auto; }
 }
+
+/* 23/12: lý do tìm kiếm 0 căn + cảnh báo loại nhà */
+.ss-warn-zero { background: rgba(194, 85, 58, .14); color: #e0896f; }
+.ss-warn-kind { background: rgba(214, 170, 60, .16); color: #d9b35a; }

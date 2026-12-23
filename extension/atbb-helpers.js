@@ -1,6 +1,20 @@
 // Helper thuần cho ATBB & ITANDI (tách khỏi background.js, tải bằng importScripts — tương thích classic MV3 service worker)
 const atbbIds = (u) => (String(u || "").match(/atbb-r\.athome\.jp\/bukken\/(\d+)\/(\d+)/) || []).slice(1);
 const ATBB_STATUS = { 3: "申込対応中" };
+// 23/12: trạng thái phòng từ trang chi tiết ATBB. BukkenStatusDiv là số (2 = 募集中, 3 = 申込), BukkenStatus có khi là CHỮ ("募集中").
+function atbbStatusOf(raw = {}) {
+  const n = +(raw.div ?? raw.heya ?? NaN);
+  if (n) return n;
+  const t = `${raw.txt ?? ""} ${raw.heya ?? ""}`;
+  return /申込/.test(t) ? 3 : 2;
+}
+// 23/12: PublishSite = danh sách nơi được đăng ("アットホームサイト SUUMO … 客付会社HP") hoặc "転載不可"
+function atbbPublishOf(pub) {
+  const t = textOf(pub).normalize("NFKC");
+  if (/転載不可/.test(t)) return { ad_allowed: false, web_published: false };
+  if (/客付会社HP|転載可/.test(t)) return { ad_allowed: true };
+  return {};
+}
 const textOf = (v) => (v == null ? "" : Array.isArray(v) ? v.map(textOf).join(" ") : typeof v === "object" ? Object.values(v).map(textOf).join(" ") : String(v));
 function parsePet(raw) {
   const t = String(raw ?? "").normalize("NFKC");
