@@ -152,10 +152,60 @@ function pinGroup() {
     iconCreateFunction: (c) => {
       const ms = c.getAllChildMarkers().map((m) => m.options.mo || 0).filter(Boolean);
       const lo = ms.length ? Math.min(...ms) : 0, n = c.getChildCount();
-      return L.divIcon({ className: "near-cl", html: `<span><b>${n}</b>${lo ? ` · từ ${manTxt(lo)}` : ""}</span>`, iconSize: null });
+      const txt = clientLang === "en"
+        ? `<b>${n}</b>${lo ? ` · from ${pinPriceTxt(lo, "en")}` : ""}`
+        : clientLang === "ja"
+          ? `<b>${n}件</b>${lo ? ` · ${pinPriceTxt(lo, "ja")}〜` : ""}`
+          : `<b>${n}</b>${lo ? ` · từ ${manTxt(lo)}` : ""}`;
+      return L.divIcon({ className: "near-cl", html: `<span>${txt}</span>`, iconSize: null });
     } });
 }
 const manTxt = (y) => (Math.round(y / 1000) / 10).toString().replace(".", ",");
+const yenTxt = (y) => `¥${Math.round(y).toLocaleString("en-US")}`;
+const pinPriceTxt = (y, lang) => {
+  if (!y) return "?";
+  if (lang === "en") return `¥${(Math.round(y / 100) / 10).toString().replace(/\.0$/, "")}k`;
+  if (lang === "ja") return `${(Math.round(y / 1000) / 10).toString().replace(/\.0$/, "")}万`;
+  return manTxt(y);
+};
+let clientLang = ""; // "" (agent VI) | "en" | "ja"
+let tileLayer = null;
+const TILE_GSI = ["https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "<a href=\"https://maps.gsi.go.jp/development/ichiran.html\" target=\"_blank\">地理院タイル</a>" }];
+const TILE_EN = ["https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", { maxZoom: 19, subdomains: "abcd", attribution: "&copy; OpenStreetMap &copy; CARTO" }];
+function syncMapTiles() {
+  if (!map || !window.L) return;
+  const wantEn = clientLang === "en";
+  if (tileLayer && tileLayer._isEn === wantEn) return;
+  tileLayer?.remove();
+  const [url, opt] = wantEn ? TILE_EN : TILE_GSI;
+  tileLayer = L.tileLayer(url, opt).addTo(map);
+  tileLayer._isEn = wantEn;
+}
+function renderClientBar(list) {
+  const bar = $("#near-client-bar"); if (!bar) return;
+  if (!clientLang) { bar.hidden = true; bar.innerHTML = ""; return; }
+  const isEn = clientLang === "en";
+  const geoN = list.filter(hasGeo).length;
+  const pills = hooks.getClientCriteria?.(clientLang) || [];
+  const loc = nearOn()
+    ? `📍 ${NEAR.label}${NEAR.maxMin ? (isEn ? ` · ≤ ${NEAR.maxMin} min` : ` · ${NEAR.maxMin}分以内`) : (isEn ? ` · within ${NEAR.km} km` : ` · 半径${NEAR.km}km以内`)}`
+    : (BROWSE.poly ? (isEn ? "📍 Custom map area" : "📍 指定エリア内") : (isEn ? "📍 Visible map area" : "📍 表示エリア内"));
+  const dateStr = isEn
+    ? new Date().toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })
+    : new Date().toLocaleDateString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit" });
+  const cntText = isEn
+    ? `${geoN} matching ${geoN === 1 ? "apartment" : "apartments"}`
+    : `条件一致: ${geoN}件`;
+  bar.hidden = false;
+  bar.innerHTML = `<div class="ncb-top">
+      <div class="ncb-brand"><b>Japan Home Support</b><span>· ${isEn ? "Live Market Search" : "リアルタイム空室検索"} (${esc(dateStr)})</span></div>
+      <div class="ncb-right">
+        <span class="ncb-cnt${geoN === 0 ? " is-zero" : ""}">${esc(cntText)}</span>
+        <button type="button" class="btn btn-ghost sm ncb-exit" data-cview="" title="Thoát chế độ chụp gửi khách (Esc)">✕ ${isEn ? "Agent View" : "管理画面"}</button>
+      </div>
+    </div>
+    <div class="ncb-pills"><span class="ncb-pill is-loc">${esc(loc)}</span>${pills.map((t) => `<span class="ncb-pill">${esc(t)}</span>`).join("")}</div>`;
+}
 const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
 const pinColor = (p) => ((+p.ad_months || 0) >= 3 ? "hi" : (+p.ad_months || 0) >= 2 ? "mid" : "lo");
 const isLeoP = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
@@ -186,6 +236,55 @@ function ageHtml(p) {
 }
 function sideHtml(list) {
   const geoRaw = list.filter(hasGeo);
+  if (clientLang) {
+    const isEn = clientLang === "en";
+    const rows = geoRaw.slice(0, 60);
+    const outerTxt = lastOuter.length
+      ? (isEn ? ` · ${lastOuter.length} grey pins outside area (≤90 min)` : ` · エリア外グレーピン ${lastOuter.length}件（90分圏内）`)
+      : "";
+    if (!geoRaw.length) {
+      return `<div class="near-empty-smart is-client">
+        <p><b>${isEn ? "0 matching listings in the selected area" : "選択エリア内で条件に合う空室は 0 件です"}</b><br>
+        <span class="muted">${isEn
+          ? "Currently there are no available apartments matching all of the selected criteria within this area."
+          : "現在の条件にすべて一致する募集中の空室はありません。"}</span>
+        ${lastOuter.length ? `<br><span class="muted">${isEn
+          ? `${lastOuter.length} similar ${lastOuter.length === 1 ? "listing" : "listings"} found further out (within 90 min by train) — shown as grey pins on the map.`
+          : `エリア外（電車90分圏内）に類似物件が ${lastOuter.length} 件あります（地図上のグレーのピン）。`}</span>` : ""}</p>
+      </div>`;
+    }
+    const header = isEn
+      ? `<p class="muted near-side-h"><b>${geoRaw.length}</b> matching ${geoRaw.length === 1 ? "listing" : "listings"} on map${outerTxt}</p>`
+      : `<p class="muted near-side-h">地図上の該当物件 <b>${geoRaw.length}</b> 件${outerTxt}</p>`;
+    return header + rows.map((p, i) => {
+      const d = distKm(p), t = nearOn() ? travelOf(p) || travelMin(d, p) : null;
+      const mo = monthly(p);
+      const priceStr = mo ? (isEn ? `${yenTxt(mo)}/mo` : `月額 ${(Math.round(mo / 1000) / 10).toString().replace(/\.0$/, "")}万円`) : "";
+      const tags = [
+        p.zero_initial && (isEn ? "¥0 deposit & key money" : "敷礼0円"),
+        isLeoP(p) && (isEn ? "Furnished" : "家具家電付"),
+        (p.foreigner_ok === true || p.foreigner_note === "可") && (isEn ? "Foreigner OK" : "外国籍可"),
+        p.two_person_ok === true && (isEn ? "2 people OK" : "二人入居可"),
+      ].filter(Boolean).join(" · ");
+      const stStr = p.station
+        ? (isEn ? `🚉 ${esc(p.station)}${p.walk_min ? ` · ${p.walk_min} min walk` : ""}` : `🚉 ${esc(p.station)}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`)
+        : "";
+      const trStr = t
+        ? (isEn
+            ? `📍 ${kmTxt(d)} from target · ${t.mode === "walk" ? "walk" : "train"} ~${t.min} min (est.)`
+            : `📍 目的地から ${kmTxt(d)} · ${t.mode === "walk" ? "徒歩" : "電車"} 約${t.min}分（目安）`)
+        : "";
+      return `<div class="near-item-wrap">
+        <button type="button" class="near-item${p.id === selId ? " on" : ""}" data-near-pick="${p.id}">
+          <span class="near-i-n">${i + 1}</span>
+          <span class="near-i-b"><b>${esc(p.title || "")}</b>
+          <span>${esc([priceStr, p.size_m2 && `${p.size_m2}㎡`, tags].filter(Boolean).join(" · "))}</span>
+          ${stStr ? `<span class="near-i-st">${stStr}</span>` : ""}
+          ${trStr ? `<span class="near-i-d">${esc(trStr)}</span>` : ""}</span>
+        </button>
+      </div>`;
+    }).join("");
+  }
   // 22/12 + 23/12: Luôn ghim căn mới (+N) và căn vừa giảm giá (📉) lên đầu danh sách để thấy ngay không cần đi tìm
   const hasAnyDrop = geoRaw.some((p) => !!hooks.getDrop?.(p.id));
   const geo = (newSinceTs > 0 || hasAnyDrop)
@@ -293,6 +392,7 @@ export async function drawMap(list, onOpen, outerList = []) {
   const acts = $("#near-actions"); if (acts) acts.hidden = !mapOn();
   if (!mapOn()) return;
   const side = $("#near-side"); if (side) side.innerHTML = sideHtml(list);
+  renderClientBar(list);
   renderBasket();
   try { await leaflet(); } catch { if (wrap) wrap.hidden = true; return; }
   if (!map) {
@@ -301,8 +401,14 @@ export async function drawMap(list, onOpen, outerList = []) {
     let mvT = 0; // lướt: kéo / phóng xong 0,4 giây → lọc lại theo khung mới
     map.on("moveend", () => { if (!BROWSE.on || nearOn() || drawing) return; clearTimeout(mvT); mvT = setTimeout(() => { const b = map.getBounds(); BROWSE.b = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]; hooks.onChange?.(); }, 400); });
     map.on("click", (e) => { if (!drawing) return; drawPts.push([e.latlng.lat, e.latlng.lng]); redrawDraft(); renderDrawBar(); });
-    L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "<a href=\"https://maps.gsi.go.jp/development/ichiran.html\" target=\"_blank\">地理院タイル</a>" }) /* 19/12: OSM chặn app (Access blocked) → bản đồ 国土地理院 */.addTo(map);
+    syncMapTiles();
     wrap.addEventListener("click", (e) => {
+      const cv = e.target.closest("[data-cview]");
+      if (cv) {
+        const want = cv.dataset.cview;
+        setClientView(want && clientLang === want ? "" : want);
+        return;
+      }
       const o = e.target.closest("[data-near-open]"); if (o) { openCb?.(o.dataset.nearOpen); return; }
       const rx = e.target.closest("[data-near-relax]"); if (rx) { hooks.onRelax?.(rx.dataset.nearRelax); return; }
       const sn = e.target.closest("[data-near-sent]"); if (sn) { e.stopPropagation(); hooks.onToggleSent?.(sn.dataset.nearSent); return; }
@@ -336,6 +442,7 @@ export async function drawMap(list, onOpen, outerList = []) {
       if (e.target.closest("[data-near-close]")) unpick();
     });
   }
+  syncMapTiles();
   layer?.remove(); layer = L.layerGroup().addTo(map); pins = new Map();
   const group = pinGroup().addTo(layer);
   if (nearOn()) {
@@ -358,20 +465,20 @@ export async function drawMap(list, onOpen, outerList = []) {
     if (lastFit !== "line" + a + z + LINE.name) { lastFit = "line" + a + z + LINE.name; map.fitBounds(L.latLngBounds(seg.map((s) => [s.lat, s.lon])).pad(0.15)); }
   }
   for (const p of list.filter(hasGeo).slice(0, 1500)) {
-    const isFreshPin = newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
-    const dropPin = hooks.getDrop?.(p.id);
-    const isSentPin = !!hooks.isSent?.(p.id);
+    const isFreshPin = !clientLang && newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
+    const dropPin = !clientLang && hooks.getDrop?.(p.id);
+    const isSentPin = !clientLang && !!hooks.isSent?.(p.id);
     const pinPrefix = isSentPin ? "✓ " : dropPin ? "📉 " : isFreshPin ? "🆕 " : "";
-    const m = L.marker([+p.lat, +p.lon], { zIndexOffset: dropPin ? 450 : isFreshPin ? 400 : (isSentPin ? -50 : 0), icon: L.divIcon({ className: `near-pin ${pinColor(p)}${p.id === selId ? " on" : ""}${isSentPin ? " is-sent-pin" : ""}${dropPin ? " is-drop-pin" : ""}${isFreshPin ? " is-fresh-ss" : ""}${p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${pinPrefix}${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }), mo: monthly(p) })
+    const m = L.marker([+p.lat, +p.lon], { zIndexOffset: dropPin ? 450 : isFreshPin ? 400 : (isSentPin ? -50 : 0), icon: L.divIcon({ className: `near-pin ${clientLang ? "lo" : pinColor(p)}${p.id === selId ? " on" : ""}${isSentPin ? " is-sent-pin" : ""}${dropPin ? " is-drop-pin" : ""}${isFreshPin ? " is-fresh-ss" : ""}${!clientLang && p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${pinPrefix}${pinPriceTxt(monthly(p), clientLang)}</span>`, iconSize: null }), mo: monthly(p) })
       .on("click", () => pick(p.id, false)).addTo(group);
     pins.set(p.id, m);
   }
   for (const p of lastOuter.filter(hasGeo)) {
-    const m = L.marker([+p.lat, +p.lon], { zIndexOffset: -200, icon: L.divIcon({ className: `near-pin outer${p.id === selId ? " on" : ""}`, html: `<span>${monthly(p) ? manTxt(monthly(p)) : "?"}</span>`, iconSize: null }), mo: monthly(p) })
+    const m = L.marker([+p.lat, +p.lon], { zIndexOffset: -200, icon: L.divIcon({ className: `near-pin outer${p.id === selId ? " on" : ""}`, html: `<span>${pinPriceTxt(monthly(p), clientLang)}</span>`, iconSize: null }), mo: monthly(p) })
       .on("click", () => pick(p.id, false)).addTo(layer);
     pins.set(p.id, m);
   }
-  for (const it of extraPins.filter((it) => !hooks.extraOk || hooks.extraOk(it.prop, it.meta))) { // căn ITANDI chưa có trong app (từ ô tìm thẳng ITANDI) — 20/12: cũng theo bộ lọc giá / sơ đồ / ㎡
+  for (const it of (clientLang ? [] : extraPins.filter((it) => !hooks.extraOk || hooks.extraOk(it.prop, it.meta)))) { // căn ITANDI chưa có trong app (từ ô tìm thẳng ITANDI) — 20/12: cũng theo bộ lọc giá / sơ đồ / ㎡
     const p = it.prop, m = it.meta, mo = (+p.rent || 0) + (+p.kanri || 0);
     L.marker([+m.lat, +m.lon], { icon: L.divIcon({ className: "near-pin it", html: `<span>${mo ? manTxt(mo) : "?"}</span>`, iconSize: null }), mo })
       .bindPopup(`<b>${esc(p.title || "")}</b><br>${mo ? manTxt(mo) + " man/tháng" : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}<br><span class="muted">ITANDI · chưa có trong app</span><br><a href="${esc(p.source_url)}" target="_blank" rel="noopener">Mở trên ITANDI ↗</a>`)
@@ -430,6 +537,33 @@ async function pick(id, fromList, keepView) {
   const det = $("#near-detail");
   const paint = (route) => {
     det.hidden = false;
+    if (clientLang) {
+      const isEn = clientLang === "en";
+      const mo = monthly(p);
+      const priceLine = [
+        mo && (isEn ? `<b>${yenTxt(mo)}/mo</b> (incl. mgmt fee)` : `<b>月額 ${(Math.round(mo / 1000) / 10).toString().replace(/\.0$/, "")}万円</b>（管理費込）`),
+        ic && (isEn ? `Est. move-in ~${yenTxt(ic)}` : `初期費用目安 約${yenTxt(ic)}`),
+        p.zero_initial && (isEn ? "¥0 deposit & key money" : "敷礼0円"),
+      ].filter(Boolean).join(" · ");
+      const specLine = [
+        p.layout,
+        p.size_m2 && `${p.size_m2}㎡`,
+        p.station && (isEn ? `${p.station}${p.walk_min ? ` · ${p.walk_min} min walk` : ""}` : `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`),
+      ].filter(Boolean).join(" · ");
+      const routeLine = !nearOn()
+        ? (p.station ? `🚉 ${esc(p.station)}${p.walk_min ? (isEn ? ` · ${p.walk_min} min walk` : ` 徒歩${p.walk_min}分`) : ""}` : "")
+        : (isEn
+            ? `📍 From <b>${esc(NEAR.label)}</b>: ${kmTxt(d)} · ${route ? `<b>${route.min} min walk</b> (${kmTxt(route.km)})` : `${t.mode === "walk" ? "walk" : "train"} ~<b>${t.min} min</b> (est.)`}`
+            : `📍 <b>${esc(NEAR.label)}</b>から: 直線 ${kmTxt(d)} · ${route ? `<b>徒歩${route.min}分</b>（${kmTxt(route.km)}）` : `${t.mode === "walk" ? "徒歩" : "電車"} 約<b>${t.min}分</b>（目安）`}`);
+      det.innerHTML = `<button type="button" class="near-x" data-near-close aria-label="Close">✕</button>
+        ${isOuter ? `<div class="near-outer-tag">${isEn ? "🔭 Outside selected radius (within 90 min by train)" : "🔭 指定エリア外（電車90分圏内）"}</div>` : ""}
+        <b class="near-d-t">${esc(p.title || "")}</b>
+        <div class="near-d-m">${priceLine}</div>
+        <div class="near-d-m">${esc(specLine)}</div>
+        ${routeLine ? `<div class="near-d-r">${routeLine}</div>` : ""}
+        <div class="near-d-a"><a class="btn btn-ghost sm" href="${mapsDir(p)}" target="_blank" rel="noopener">🚃 Google Maps</a></div>`;
+      return;
+    }
     det.innerHTML = `<button type="button" class="near-x" data-near-close aria-label="Đóng">✕</button>
       ${isOuter ? `<div class="near-outer-tag">🔭 Ngoài vòng đã chọn (hợp điều kiện · trong phạm vi ≤ 90 phút tàu)</div>` : ""}
       ${(() => { const dr = hooks.getDrop?.(p.id); return dr ? `<div class="near-d-m"><span class="badge drop-b">📉 Vừa giảm ${esc(dr.diff)}: ${esc(dr.txt)}</span></div>` : ""; })()}
@@ -572,8 +706,13 @@ export function initNear(opts) {
         <button type="button" class="btn btn-ghost sm" id="near-tog-f" aria-pressed="true" title="Ẩn / hiện bộ lọc và ô tìm">⚙ Bộ lọc</button>
         <button type="button" class="btn btn-ghost sm" id="near-tog-s" aria-pressed="true" title="Ẩn / hiện danh sách căn bên cạnh">☰ Danh sách</button>
         <button type="button" class="btn btn-ghost sm" id="near-tog-outer" aria-pressed="true" title="Bật / tắt các pin xám mờ ngoài vòng (≤ 90 phút tàu)">🔭 Pin ngoài vòng</button>
+        <span class="near-cview" role="group" aria-label="Chế độ chụp màn hình gửi khách">
+          <button type="button" class="btn btn-ghost sm" data-cview="en" aria-pressed="false" title="Đổi bản đồ + bộ lọc + danh sách sang TIẾNG ANH và ẩn AD / ITANDI / nút nội bộ để chụp gửi khách">📸 EN (Gửi khách)</button>
+          <button type="button" class="btn btn-ghost sm" data-cview="ja" aria-pressed="false" title="Đổi bản đồ sang TIẾNG NHẬT và ẩn AD / thông tin nội bộ để chụp gửi khách">📸 日本語</button>
+        </span>
         <span class="near-fbar-n" id="near-fbar-n"></span>
       </div>
+      <div class="near-client-bar" id="near-client-bar" hidden></div>
       <div class="chips near-quick" id="near-quick"></div>
       <div class="near-basket" id="near-basket" hidden></div>
       <div class="near-grid">
@@ -677,7 +816,20 @@ export function initNear(opts) {
     if (on && !mapMode) $("#near-mode").click();
   });
   $("#near-full").addEventListener("click", () => setFull(!box.classList.contains("near-full")));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && box.classList.contains("near-full") && !document.querySelector("dialog[open]")) { if (!box.classList.contains("hide-filters")) $("#near-tog-f").click(); else setFull(false); } });
+  function setClientView(lang) {
+    clientLang = lang || "";
+    box.classList.toggle("client-view", !!clientLang);
+    $$near("[data-cview]").forEach((b) => b.setAttribute("aria-pressed", String(!!clientLang && b.dataset.cview === clientLang)));
+    keepView(() => {
+      syncMapTiles();
+      drawMap(lastList, openCb, lastOuter);
+      if (selId && (lastList.some((p) => p.id === selId) || lastOuter.some((p) => p.id === selId))) pick(selId, false, true);
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && clientLang && !document.querySelector("dialog[open]")) { setClientView(""); return; }
+    if (e.key === "Escape" && box.classList.contains("near-full") && !document.querySelector("dialog[open]")) { if (!box.classList.contains("hide-filters")) $("#near-tog-f").click(); else setFull(false); }
+  });
   $("#near-tog-f").addEventListener("click", (e) => { const hide = !box.classList.contains("hide-filters"); box.classList.toggle("hide-filters", hide); e.currentTarget.setAttribute("aria-pressed", String(!hide)); if (!box.classList.contains("near-full")) keepView(() => {}); });
   $("#near-tog-s").addEventListener("click", (e) => { const hide = !box.classList.contains("hide-side"); keepView(() => box.classList.toggle("hide-side", hide)); e.currentTarget.setAttribute("aria-pressed", String(!hide)); });
   // 🚃 tìm theo tuyến

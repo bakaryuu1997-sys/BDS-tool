@@ -1842,6 +1842,31 @@ export function initProps() {
     isSent: (pid) => activeSentSet().has(pid),
     getDrop: (pid) => priceDrop.get(pid) || null,
     getIntel: (p) => intelOf(p),
+    getClientCriteria: (lang) => {
+      const isEn = lang === "en";
+      const out = [];
+      const fmtY = (m) => `¥${Math.round(+m * 10000).toLocaleString("en-US")}`;
+      if (PF2.priceMin && PF2.price) out.push(isEn ? `💴 ${fmtY(PF2.priceMin)} – ${fmtY(PF2.price)}/mo` : `💴 ${PF2.priceMin}〜${PF2.price}万円/月`);
+      else if (PF2.price) out.push(isEn ? `💴 ≤ ${fmtY(PF2.price)}/mo` : `💴 家賃 ${PF2.price}万円以下`);
+      else if (PF2.priceMin) out.push(isEn ? `💴 ≥ ${fmtY(PF2.priceMin)}/mo` : `💴 家賃 ${PF2.priceMin}万円以上`);
+      const layMap = { "1r": "1R", "1k_only": "1K", "1k": "1R/1K", "1dk_only": "1DK", "1dk": "1DK/1LDK", "1ldk": "1LDK", "2k": "2K", "2dk": "2DK", "2ldk": "2LDK", "3dk": "3DK", "3ldk": "3LDK", "4+": "4LDK+", "2": "2K+" };
+      const lays = PF2.lays.size ? [...PF2.lays].map((k) => layMap[k] || k.toUpperCase()) : (PF2.lay ? [layMap[PF2.lay] || PF2.lay.toUpperCase()] : []);
+      if (lays.length) out.push(`🚪 ${lays.join(" · ")}`);
+      if (PF2.size) out.push(`📐 ≥ ${PF2.size}㎡`);
+      if (PF2.walk) out.push(isEn ? `🚶 ≤ ${PF2.walk} min walk` : `🚶 駅徒歩${PF2.walk}分以内`);
+      if (propKind === "leo") out.push(isEn ? "🏠 Furnished (Leopalace)" : "🏠 家具家電付（レオパレス）");
+      else if (propKind === "rent") out.push(isEn ? "🏠 Standard Apartment" : "🏠 一般賃貸");
+      if (PF2.feats.has("foreign") || PF2.feats.has("fgsd")) out.push(isEn ? "🌏 Foreigner-friendly" : "🌏 外国籍可・相談");
+      if (PF2.feats.has("two_ok")) out.push(isEn ? "👥 2 People OK" : "👥 二人入居可");
+      if (PF2.feats.has("share_ok")) out.push(isEn ? "🤝 Room share OK" : "🤝 ルームシェア可");
+      if (PF2.feats.has("pet")) out.push(isEn ? "🐾 Pet-friendly" : "🐾 ペット可・相談");
+      if (PF2.feats.has("zero")) out.push(isEn ? "✨ ¥0 Deposit & Key Money" : "✨ 敷金・礼金0円");
+      if (PF2.feats.has("flat1")) out.push(isEn ? "🏢 Single-floor" : "🏢 1フロア");
+      if (PF2.feats.has("maisonette")) out.push(isEn ? "🪜 Maisonette" : "🪜 メゾネット");
+      if (PF2.feats.has("loft")) out.push(isEn ? "🪜 Loft" : "🪜 ロフト付");
+      if (PF2.feats.has("cfree1") || PF2.feats.has("cfree2")) out.push(isEn ? "🎁 Free rent" : "🎁 フリーレント");
+      return out;
+    },
     onRefreshShortlist: (ids) => refreshShortlistNow(ids),
     onRelax: (what) => {
       if (what === "budget") {
