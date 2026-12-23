@@ -182,6 +182,19 @@ function syncMapTiles() {
   tileLayer = L.tileLayer(url, opt).addTo(map);
   tileLayer._isEn = wantEn;
 }
+const leoSibsTxt = (p, lang) => {
+  const sibs = p?._leoSiblings;
+  if (!Array.isArray(sibs) || sibs.length <= 1) return "";
+  const rest = sibs.slice(1, 5).map((r) => {
+    const rm = (String(r.title || "").match(/([0-9A-Za-z０-９-]{1,6})号?室?$/) || [])[1] || "";
+    const pr = pinPriceTxt(monthly(r), lang);
+    return `${rm ? rm + ": " : ""}${pr}${lang === "vi" ? " man" : ""}`;
+  }).join(", ");
+  const more = sibs.length > 5 ? ` (+${sibs.length - 5})` : "";
+  if (lang === "en") return `🏢 Lowest in building (${sibs.length - 1} other: ${rest}${more})`;
+  if (lang === "ja") return `🏢 棟内最安（他${sibs.length - 1}室: ${rest}${more}）`;
+  return `🏢 Giá thấp nhất toà (còn ${sibs.length - 1} phòng khác: ${rest}${more})`;
+};
 function timeAgoLang(ts, lang) {
   const t = typeof ts === "number" ? ts : Date.parse(ts || 0);
   if (!t || !Number.isFinite(t)) return "";
@@ -323,11 +336,13 @@ function sideHtml(list) {
             ? `📍 ${kmTxt(d)} from target · ${t.mode === "walk" ? "walk" : "train"} ~${t.min} min (est.)`
             : `📍 目的地から ${kmTxt(d)} · ${t.mode === "walk" ? "徒歩" : "電車"} 約${t.min}分（目安）`)
         : "";
+      const sibStr = leoSibsTxt(p, clientLang);
       return `<div class="near-item-wrap">
         <button type="button" class="near-item${p.id === selId ? " on" : ""}" data-near-pick="${p.id}">
           <span class="near-i-n">${i + 1}</span>
           <span class="near-i-b"><b>${esc(p.title || "")}</b>
           <span>${esc([priceStr, p.size_m2 && `${p.size_m2}㎡`, tags].filter(Boolean).join(" · "))}</span>
+          ${sibStr ? `<span class="near-i-st">${esc(sibStr)}</span>` : ""}
           ${agoStr ? `<span class="near-age">🕒 ${esc(agoStr)}</span>` : ""}
           ${stStr ? `<span class="near-i-st">${stStr}</span>` : ""}
           ${trStr ? `<span class="near-i-d">${esc(trStr)}</span>` : ""}</span>
@@ -382,6 +397,7 @@ function sideHtml(list) {
         <span class="near-i-b"><b>${isNew ? `<span class="near-fresh-pill">🆕 MỚI</span> ` : ""}${drop ? `<span class="near-drop-pill" title="Vừa giảm giá: ${esc(drop.txt)}">📉 Giảm ${esc(drop.diff)}</span> ` : ""}${isSent ? `<span class="near-sent-tag">✓ Đã gửi</span> ` : ""}${intelTag}${esc(p.title || "")}</b>
         ${drop ? `<span class="near-drop-txt">📉 ${esc(drop.txt)}</span>` : ""}
         <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}${fgBadge}${occBadge}</span>
+        ${leoSibsTxt(p, "vi") ? `<span class="near-i-st">${esc(leoSibsTxt(p, "vi"))}</span>` : ""}
         ${ageHtml(p)}
         ${(() => { const h = lineInfo(p); return h ? `<span class="near-i-d">🚃 Gần ${esc(h.s.name)} (${h.d < 1 ? Math.round(h.d * 1000) + " m" : h.d.toFixed(1) + " km"})${h.min != null ? ` · ≈ <b>${h.min} phút</b> tới ${esc(LINE.st[LINE.dest].name)} (ước tính)` : ""}</span>` : ""; })()}
         ${p.station ? `<span class="near-i-st">🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : " (bus / chưa rõ)"}</span>` : ""}
@@ -513,15 +529,19 @@ export async function drawMap(list, onOpen, outerList = []) {
     if (LINE.dest >= 0 && LINE.st[LINE.dest]) { const d = LINE.st[LINE.dest]; L.marker([d.lat, d.lon], { icon: L.divIcon({ className: "near-origin", html: "<span>🏁</span>", iconSize: [30, 30], iconAnchor: [15, 28] }) }).bindTooltip("Ga đến: " + d.name, { direction: "top" }).addTo(layer); }
     if (lastFit !== "line" + a + z + LINE.name) { lastFit = "line" + a + z + LINE.name; map.fitBounds(L.latLngBounds(seg.map((s) => [s.lat, s.lon])).pad(0.15)); }
   }
-  for (const p of list.filter(hasGeo).slice(0, 1500)) {
+  const mapList = list.filter(hasGeo).slice(0, 1500);
+  mapList.forEach((p, idx) => {
     const isFreshPin = !clientLang && newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
     const dropPin = !clientLang && hooks.getDrop?.(p.id);
     const isSentPin = !clientLang && !!hooks.isSent?.(p.id);
     const pinPrefix = isSentPin ? "✓ " : dropPin ? "📉 " : isFreshPin ? "🆕 " : "";
-    const m = L.marker([+p.lat, +p.lon], { zIndexOffset: dropPin ? 450 : isFreshPin ? 400 : (isSentPin ? -50 : 0), icon: L.divIcon({ className: `near-pin ${clientLang ? "lo" : pinColor(p)}${p.id === selId ? " on" : ""}${isSentPin ? " is-sent-pin" : ""}${dropPin ? " is-drop-pin" : ""}${isFreshPin ? " is-fresh-ss" : ""}${!clientLang && p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${pinPrefix}${pinPriceTxt(monthly(p), clientLang)}</span>`, iconSize: null }), mo: monthly(p) })
+    // Ghim đứng trước / rẻ hơn luôn có zIndexOffset cao hơn để không bị phòng đắt hơn đè lên ở cùng toạ độ
+    const rankZ = Math.max(0, 300 - Math.min(300, idx));
+    const zOff = dropPin ? 500 + rankZ : isFreshPin ? 400 + rankZ : (isSentPin ? -50 : rankZ);
+    const m = L.marker([+p.lat, +p.lon], { zIndexOffset: zOff, icon: L.divIcon({ className: `near-pin ${clientLang ? "lo" : pinColor(p)}${p.id === selId ? " on" : ""}${isSentPin ? " is-sent-pin" : ""}${dropPin ? " is-drop-pin" : ""}${isFreshPin ? " is-fresh-ss" : ""}${!clientLang && p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${pinPrefix}${pinPriceTxt(monthly(p), clientLang)}</span>`, iconSize: null }), mo: monthly(p) })
       .on("click", () => pick(p.id, false)).addTo(group);
     pins.set(p.id, m);
-  }
+  });
   for (const p of lastOuter.filter(hasGeo)) {
     const m = L.marker([+p.lat, +p.lon], { zIndexOffset: -200, icon: L.divIcon({ className: `near-pin outer${p.id === selId ? " on" : ""}`, html: `<span>${pinPriceTxt(monthly(p), clientLang)}</span>`, iconSize: null }), mo: monthly(p) })
       .on("click", () => pick(p.id, false)).addTo(layer);
@@ -609,6 +629,7 @@ async function pick(id, fromList, keepView) {
         <b class="near-d-t">${esc(p.title || "")}</b>
         <div class="near-d-m">${priceLine}</div>
         <div class="near-d-m">${esc(specLine)}</div>
+        ${leoSibsTxt(p, clientLang) ? `<div class="near-d-m">${esc(leoSibsTxt(p, clientLang))}</div>` : ""}
         ${routeLine ? `<div class="near-d-r">${routeLine}</div>` : ""}
         <div class="near-d-a"><a class="btn btn-ghost sm" href="${mapsDir(p)}" target="_blank" rel="noopener">🚃 Google Maps</a></div>`;
       return;
@@ -620,6 +641,7 @@ async function pick(id, fromList, keepView) {
       <b class="near-d-t">${esc(p.title || "")}</b>
       <div class="near-d-m">${monthly(p) ? `<b>${manTxt(monthly(p))} man</b>/tháng (gồm phí)` : ""}${ic ? ` · đầu vào ≈ ${manTxt(ic)} man` : ""}${+p.ad_months ? ` · <b>AD ${Math.round(p.ad_months * 100)}%</b>` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}</div>
       <div class="near-d-m">${esc([p.layout, p.size_m2 && p.size_m2 + "㎡", p.station && `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`].filter(Boolean).join(" · "))}</div>
+      ${leoSibsTxt(p, "vi") ? `<div class="near-d-m">${esc(leoSibsTxt(p, "vi"))}</div>` : ""}
       ${ageHtml(p) ? `<div class="near-d-m">Đăng: ${ageHtml(p)}</div>` : ""}
       ${!nearOn() ? `<div class="near-d-r">${p.station ? `🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : ""}` : ""}</div>`
         : NEAR.points?.length > 1 ? `<div class="near-d-r">${pointTravels(p).map((x, idx) => `📍${idx + 1} <b>${esc(x.label)}</b>: ${kmTxt(x.d)} · ${x.t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${x.t.min} phút</b>`).join("<br>")}</div>`

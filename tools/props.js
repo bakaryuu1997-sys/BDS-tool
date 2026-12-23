@@ -898,10 +898,48 @@ const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực t
   // 18/12: ưu đãi Leo (キャンペーン trên trang Leo)
   cdbl: ["🎁 ダブル割", (p) => leoCampaign(p).double], cfree1: ["🎁 Miễn ≥ 1 tháng nhà", (p) => leoCampaign(p).freeMonths >= 1],
   cfree2: ["🎁 Miễn ≥ 2 tháng nhà", (p) => leoCampaign(p).freeMonths >= 2], crei0: ["礼金 0", (p) => leoCampaign(p).rei0], ad2: ["AD ≥ 2 tháng", (p) => +p.ad_months >= 2], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
-const SORTS = { best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", dealCmp], added: ["🆕 Mới thêm vào app", (a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")) || dealCmp(a, b)], new: ["Mới cập nhật", (a, b) => String(b.updated_at).localeCompare(String(a.updated_at))], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
-  dear: ["Giá cao → thấp", (a, b) => monthlyOf(b) - monthlyOf(a)], near: ["Gần ga nhất", (a, b) => (a.walk_min || 99) - (b.walk_min || 99)],
-  ad: ["AD cao nhất", (a, b) => (+b.ad_months || 0) - (+a.ad_months || 0)], big: ["Rộng nhất", (a, b) => (+b.size_m2 || 0) - (+a.size_m2 || 0)],
-  fit: ["🎯 Hợp nhất với khách (gần + AD + đầu vào)", (a, b) => fitScore(b) - fitScore(a)], dist: ["📍 Gần địa điểm khách nhất", (a, b) => distKm(a) - distKm(b)], time: ["🚃 Đi tới điểm khách nhanh nhất (ước tính)", (a, b) => (travelOf(a)?.min ?? 999) - (travelOf(b)?.min ?? 999)] };
+const SORTS = { best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", dealCmp], added: ["🆕 Mới thêm vào app", (a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")) || monthlyOf(a) - monthlyOf(b) || dealCmp(a, b)], new: ["Mới cập nhật", (a, b) => String(b.updated_at).localeCompare(String(a.updated_at)) || monthlyOf(a) - monthlyOf(b)], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
+  dear: ["Giá cao → thấp", (a, b) => monthlyOf(b) - monthlyOf(a)], near: ["Gần ga nhất", (a, b) => (a.walk_min || 99) - (b.walk_min || 99) || monthlyOf(a) - monthlyOf(b)],
+  ad: ["AD cao nhất", (a, b) => (+b.ad_months || 0) - (+a.ad_months || 0) || monthlyOf(a) - monthlyOf(b)], big: ["Rộng nhất", (a, b) => (+b.size_m2 || 0) - (+a.size_m2 || 0) || monthlyOf(a) - monthlyOf(b)],
+  fit: ["🎯 Hợp nhất với khách (gần + AD + đầu vào)", (a, b) => fitScore(b) - fitScore(a) || monthlyOf(a) - monthlyOf(b)], dist: ["📍 Gần địa điểm khách nhất", (a, b) => distKm(a) - distKm(b) || monthlyOf(a) - monthlyOf(b)], time: ["🚃 Đi tới điểm khách nhanh nhất (ước tính)", (a, b) => (travelOf(a)?.min ?? 999) - (travelOf(b)?.min ?? 999) || monthlyOf(a) - monthlyOf(b)] };
+function leoBuildingKey(p) {
+  if (!isLeo(p)) return "";
+  const m = String(p.source_url || "").match(/leopalace21\.com\/properties\/(?:chintai|common)\/([^?#]+?)\/[^\/?#]+\/?$/i);
+  if (m) return "leo-url:" + m[1].toLowerCase();
+  const base = String(p.title || "").split(" · ").pop().replace(/\s*[0-9A-Za-z０-９-]{1,6}号?室?$/, "").trim();
+  return base ? "leo-name:" + base.normalize("NFKC").toLowerCase().replace(/\s+/g, "") : "";
+}
+// 23/12: Cùng 1 toà Leopalace có nhiều phòng → luôn gom lấy PHÒNG GIÁ THẤP NHẤT (VD 202: 7,4+0,85 thay vì 401: 8,2+0,85), giữ danh sách phòng khác trong _leoSiblings
+function collapseLeoCheapest(arr) {
+  const byBld = new Map();
+  for (const p of arr) {
+    const k = leoBuildingKey(p);
+    if (!k) continue;
+    if (!byBld.has(k)) byBld.set(k, []);
+    byBld.get(k).push(p);
+  }
+  const winnerByBld = new Map();
+  for (const [k, rooms] of byBld) {
+    const sorted = [...rooms].sort((a, b) =>
+      (monthlyOf(a) || 9e9) - (monthlyOf(b) || 9e9)
+      || (initialCost(a).total || 9e9) - (initialCost(b).total || 9e9)
+      || String(a.title || "").localeCompare(String(b.title || ""))
+    );
+    const best = sorted[0];
+    best._leoSiblings = sorted.length > 1 ? sorted : null;
+    winnerByBld.set(k, best);
+  }
+  const seen = new Set();
+  const out = [];
+  for (const p of arr) {
+    const k = leoBuildingKey(p);
+    if (!k) { out.push(p); continue; }
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(winnerByBld.get(k));
+  }
+  return out;
+}
 const NEAR_SORTS = ["fit", "dist", "time"];
 const pass2 = (p) => (!PF2.pref || areaOf(p) === PF2.pref) && (!PF2.city || cityOf(p) === PF2.city)
   && (!PF2.priceMin || monthlyOf(p) >= +PF2.priceMin * 10000)
@@ -1110,11 +1148,12 @@ function renderProps() {
   const sentSet = activeSentSet();
   const activeMcp = activeSaved()?.crit?.mcp || null;
   const activeExactLay = (!PF2.lays.size && !PF2.lay && !userTouchedLays && activeMcp) ? ((Array.isArray(activeMcp.layouts) && activeMcp.layouts.length) ? activeMcp.layouts : activeMcp.layout) : null;
-  const list = base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)
+  const listRaw = base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)
     && (!activeExactLay || matchMcpLayout(p, activeExactLay))
     && (!exclSet.size || !exclSet.has(p.id))
     && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : sentFilter === "drop" ? priceDrop.has(p.id) : !sentSet.has(p.id)))
   ).sort((SORTS[PF2.sort] || SORTS.new)[1]);
+  const list = collapseLeoCheapest(listRaw);
   const sc = {
     outArea: base.filter((p) => !isKanto(p) && adOk(p) && leoNoAdOk(p)).length,
     noAd: base.filter((p) => areaOk(p) && !hasAd(p) && p.kind !== "buy" && leoNoAdOk(p)).length,
@@ -1147,7 +1186,7 @@ function renderProps() {
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
         ${p.available && /^⚠/.test(p.check_note || "") ? `<span class="card-next stale">${esc(p.check_note)}</span>` : ""}
         ${locLine(p)}
-        <span class="card-meta">${esc([p.kind === "buy" ? man(p.price || 0) : p.rent && man(monthlyOf(p)) + "/tháng", p.size_m2 && p.size_m2 + "㎡", p.zero_initial && "0円 đầu vào"].filter(Boolean).join(" · "))}</span>
+        <span class="card-meta">${esc([p.kind === "buy" ? man(p.price || 0) : p.rent && man(monthlyOf(p)) + "/tháng", p.size_m2 && p.size_m2 + "㎡", p.zero_initial && "0円 đầu vào", p._leoSiblings?.length > 1 && `Giá thấp nhất toà (+${p._leoSiblings.length - 1} phòng khác)`].filter(Boolean).join(" · "))}</span>
         ${p.created_at ? `<span class="card-age${(activeSavedSearchPrevSeen > 0 ? Date.parse(p.created_at) > activeSavedSearchPrevSeen : Date.now() - Date.parse(p.created_at) < 864e5) ? " is-new" : ""}">${(activeSavedSearchPrevSeen > 0 ? Date.parse(p.created_at) > activeSavedSearchPrevSeen : Date.now() - Date.parse(p.created_at) < 864e5) ? "<b>🆕 MỚI</b> · " : ""}🕒 Đăng ${esc(timeAgoVi(p.created_at))}</span>` : ""}
         ${ic ? `<span class="card-cost" title="Ước tính: cọc + lễ + môi giới + tháng đầu + bảo lãnh 50% + bảo hiểm/khoá">Đầu vào ≈ <b>${esc(man(ic))}</b></span>` : ""}
         ${isExpired(p) ? `<span class="card-next stale">⌛ Hết hạn · ${seenDays(p) >= 999 ? "không rõ ngày" : `không ai thấy lại ${seenDays(p)} ngày`} · không đăng, không gợi ý khách</span>` : isStale(p) ? `<span class="card-next stale">⚠ Cần xác nhận lại · ${ageDays(p) >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${ageDays(p)} ngày trước`}</span>` : ""}
@@ -1175,15 +1214,15 @@ function renderProps() {
   renderSavedSearches();
   renderNearQuick(list.length);
   const outerCand = nearOn()
-    ? base0
+    ? collapseLeoCheapest(base0
         .filter((p) => !nearOk(p) && hasGeo(p) && areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)
           && (!exclSet.size || !exclSet.has(p.id))
           && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : sentFilter === "drop" ? priceDrop.has(p.id) : !sentSet.has(p.id))))
         .map((p) => { const d = distKm(p); return { p, d, min: d <= 42 ? travelMin(d, p).min : 999 }; })
         .filter((x) => x.min <= 90)
-        .sort((a, b) => a.d - b.d)
+        .sort((a, b) => a.d - b.d || monthlyOf(a.p) - monthlyOf(b.p))
+        .map((x) => x.p))
         .slice(0, 120)
-        .map((x) => x.p)
     : [];
   const outerList = showOuterPins ? outerCand : [];
   {

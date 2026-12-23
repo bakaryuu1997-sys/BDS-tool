@@ -484,21 +484,38 @@ export const SEARCH_TOOLS = [
           return monthlyRent(a.p) - monthlyRent(b.p)
             || (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9);
         }
-        // best: ưu tiên có ảnh + chưa stale + điểm RPC
+        // best: ưu tiên có ảnh + chưa stale + điểm RPC → bằng điểm thì giá tháng thấp nhất trước
         return (((b.p.photos || []).length > 0) - ((a.p.photos || []).length > 0)) * 0.5
-          + (+b.p._score || 0) - (+a.p._score || 0);
+          + (+b.p._score || 0) - (+a.p._score || 0)
+          || monthlyRent(a.p) - monthlyRent(b.p)
+          || (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9);
       };
       const groupByBuilding = (arr) => {
         arr.sort(cmpItems);
+        const byBld = new Map();
+        for (const item of arr) {
+          const bk = buildingKeyOf(item.p);
+          if (!byBld.has(bk)) byBld.set(bk, []);
+          byBld.get(bk).push(item);
+        }
+        // Với nhà Leo (hoặc cùng toà có nhiều phòng cùng AD), luôn ưu tiên phòng giá tháng thấp nhất trong toà
+        const ordered = [];
+        for (const items of byBld.values()) {
+          if (items.length > 1 && items.every((it) => isLeoHome(it.p))) {
+            items.sort((a, b) => monthlyRent(a.p) - monthlyRent(b.p) || (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9));
+          }
+          for (const it of items) ordered.push(it);
+        }
+        // Giữ nguyên thứ tự tổng thể theo cmpItems nhưng bảo toàn phòng rẻ nhất đứng đầu mỗi toà Leo
         const bldCounts = new Map();
         const totalByBld = new Map();
-        for (const { p } of arr) {
+        for (const { p } of ordered) {
           const bk = buildingKeyOf(p);
           totalByBld.set(bk, (totalByBld.get(bk) || 0) + 1);
         }
         const out = [];
         let deduped = 0;
-        for (const item of arr) {
+        for (const item of ordered) {
           const bk = buildingKeyOf(item.p);
           const c = bldCounts.get(bk) || 0;
           if (maxPerBuilding > 0 && c >= maxPerBuilding) { deduped++; continue; }
@@ -506,6 +523,7 @@ export const SEARCH_TOOLS = [
           const others = (totalByBld.get(bk) || 1) - 1;
           out.push({ ...item, otherRoomsInBuilding: maxPerBuilding === 1 && others > 0 ? others : undefined });
         }
+        out.sort(cmpItems);
         return { out, deduped };
       };
       const { out: passed, deduped: dedupedBuildings } = groupByBuilding(passedAll);

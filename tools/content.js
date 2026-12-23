@@ -238,8 +238,8 @@ export function dealScore(p) {
   const tier = !p.available ? "" : ad >= 3 && (zero || icMonths <= 3) ? "hot" : ad >= 2 || zero ? "good" : "";
   return { score: Math.round(s), tier, initial: Math.round(ic) };
 }
-// So sánh để xếp: điểm cao trước; bằng điểm → AD cao hơn → đầu vào thấp hơn
-export const dealCmp = (a, b) => { const x = dealScore(a), y = dealScore(b); return y.score - x.score || (+b.ad_months || 0) - (+a.ad_months || 0) || x.initial - y.initial; };
+// So sánh để xếp: điểm cao trước; bằng điểm → AD cao hơn → giá tháng thấp hơn → đầu vào thấp hơn
+export const dealCmp = (a, b) => { const x = dealScore(a), y = dealScore(b); return y.score - x.score || (+b.ad_months || 0) - (+a.ad_months || 0) || monthlyRent(a) - monthlyRent(b) || x.initial - y.initial; };
 // Đăng được công khai (nhóm FB / Page / TikTok): có 広告転載可, còn trống, đã xác nhận trong 7 ngày
 // Từ 11/12: chỉ đăng căn khu vực Kanto (Tokyo, Saitama, Chiba, Kanagawa)
 export const canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && !isExpired(p) && p.kind !== "buy" && isKanto(p);

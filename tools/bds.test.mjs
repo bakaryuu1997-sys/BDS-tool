@@ -1473,3 +1473,21 @@ test("Hồi quy 23/12 phần 2: save_property tự đồng bộ building_intel &
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
 });
+
+test("Hồi quy Leo cùng toà: luôn chọn phòng giá thấp nhất (レオパレスアヴァンティ 202: 74k+8.5k thay vì 401: 82k+8.5k)", async () => {
+  const leoRooms = [
+    { id: "leo-401", title: "1K · レオパレスアヴァンティ 401号室", kind: "leo", available: true, address: "東京都練馬区1-1-1", station: "練馬駅", walk_min: 8, layout: "1K", size_m2: 20.81, rent: 82000, kanri: 8500, shiki: 0, rei: 1, foreigner_ok: true, foreigner_note: "可", ad_months: 2, confirmed_at: TODAY, updated_at: NOW_ISO, lat: 35.738, lon: 139.654, source_url: "https://www.leopalace21.com/properties/chintai/tokyo/nerima-ku-13120/avanti-44840/401", _score: 10 },
+    { id: "leo-204", title: "1K · レオパレスアヴァンティ 204号室", kind: "leo", available: true, address: "東京都練馬区1-1-1", station: "練馬駅", walk_min: 8, layout: "1K", size_m2: 20.81, rent: 79000, kanri: 8500, shiki: 0, rei: 1, foreigner_ok: true, foreigner_note: "可", ad_months: 2, confirmed_at: TODAY, updated_at: NOW_ISO, lat: 35.738, lon: 139.654, source_url: "https://www.leopalace21.com/properties/chintai/tokyo/nerima-ku-13120/avanti-44840/204", _score: 10 },
+    { id: "leo-202", title: "1K · レオパレスアヴァンティ 202号室", kind: "leo", available: true, address: "東京都練馬区1-1-1", station: "練馬駅", walk_min: 8, layout: "1K", size_m2: 20.81, rent: 74000, kanri: 8500, shiki: 0, rei: 1, foreigner_ok: true, foreigner_note: "可", ad_months: 2, confirmed_at: TODAY, updated_at: NOW_ISO, lat: 35.738, lon: 139.654, source_url: "https://www.leopalace21.com/properties/chintai/tokyo/nerima-ku-13120/avanti-44840/202", _score: 10 },
+  ];
+  await withMockFetch(async () => {
+    const res = await runTool(FAKE_KEY, "find_homes", { place: "練馬駅", km: 3, kind: "leo", budget_man: 10 });
+    assert.equal(res.count, 1, "Cùng 1 toà Leo gom còn 1 đại diện");
+    assert.equal(res.homes[0].id, "leo-202", "Phải chọn phòng 202 giá thấp nhất (74,000+8,500), không chọn 401");
+    assert.equal(res.homes[0].other_rooms_in_building, 2);
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows: leoRooms }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
