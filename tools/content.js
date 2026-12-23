@@ -711,10 +711,10 @@ export const rankChannels = (list) => list.slice().sort((a, b) => {
   if (aTiny !== bTiny) return aTiny - bTiny;
   return (b.pinned === true) - (a.pinned === true) || Math.min(100, chScore(b)) - Math.min(100, chScore(a)) || isForeignCh(b) - isForeignCh(a) || (a.sort || 0) - (b.sort || 0);
 });
-export const DAILY_GROUP_LIMIT = 2; // Giới hạn an toàn thực tế: tối đa 2 bài nhóm/ngày tổng mọi tài khoản + Page (tránh khóa spam FB)
+export const DAILY_GROUP_LIMIT = 15; // Mặc định 15 nhóm/ngày theo yêu cầu Long (có thể đổi bằng env DAILY_GROUP_LIMIT)
 export const getDailyGroupLimit = () => {
   const envVal = typeof process !== "undefined" && process?.env?.DAILY_GROUP_LIMIT ? Number(process.env.DAILY_GROUP_LIMIT) : NaN;
-  return Number.isFinite(envVal) && envVal >= 1 && envVal <= 10 ? Math.round(envVal) : DAILY_GROUP_LIMIT;
+  return Number.isFinite(envVal) && envVal >= 1 && envVal <= 30 ? Math.round(envVal) : DAILY_GROUP_LIMIT;
 };
 export function moveInDeadlineWarnings(moveInDate, status = "exact", refDate = today()) {
   const warns = [];

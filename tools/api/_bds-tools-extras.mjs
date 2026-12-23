@@ -326,6 +326,19 @@ export const EXTRA_TOOLS = [
       const baseTs = j.done_at ? Date.parse(j.done_at) : (j.created_at ? Date.parse(j.created_at) : 0);
       const expiresAt = expHours && baseTs ? new Date(baseTs + expHours * 3600 * 1000).toISOString() : undefined;
       const hoursLeft = expiresAt ? +((Date.parse(expiresAt) - Date.now()) / 3600000).toFixed(1) : undefined;
+      const beatPhotoAudit = Array.isArray(j.result?.beat_photo_audit)
+        ? j.result.beat_photo_audit
+        : (Array.isArray(j.args?.spec?.beats)
+          ? j.args.spec.beats.map((b, idx) => slim({
+            index: idx,
+            beat: b.beat,
+            photo_tag: b.photo_tag,
+            is_plan: b.is_plan || undefined,
+            photo: b.photo || undefined,
+            photos_grid: b.photos || undefined,
+            sub_ja: b.sub_ja,
+          }))
+          : undefined);
       return slim({
         job_id: j.id,
         status: j.status,
@@ -342,6 +355,8 @@ export const EXTRA_TOOLS = [
         expiring_soon_warning: hoursLeft != null && hoursLeft <= 4
           ? (hoursLeft <= 0 ? "⚠ Link tải tạm 24h đã hết hạn — hãy dựng hoặc tải lại." : `⚠ Link tải chỉ còn ${hoursLeft} giờ trước khi tự xoá.`)
           : undefined,
+        voice_fingerprint: j.result?.voice_fingerprint || undefined,
+        beat_photo_audit: beatPhotoAudit,
         result: j.result,
         error: j.result?.error,
       });
@@ -438,8 +453,8 @@ export const EXTRA_TOOLS = [
   },
   {
     name: "list_channels",
-    title: "Danh sách nhóm Facebook / kênh đăng bài kèm lượt đăng an toàn (mặc định 2/ngày)",
-    description: "Liệt kê các nhóm Facebook / kênh đăng bài đã khử trùng URL/tên, loại nhóm bị hạn chế spam hoặc nhóm quá nhỏ (<50 thành viên) khỏi top gợi ý, và đối chiếu với post_log hôm nay theo giới hạn an toàn (mặc định 2 bài/ngày tổng mọi tài khoản + Page).",
+    title: "Danh sách nhóm Facebook / kênh đăng bài kèm lượt đăng hôm nay (mặc định 15/ngày)",
+    description: "Liệt kê các nhóm Facebook / kênh đăng bài đã khử trùng URL/tên, loại nhóm bị hạn chế spam hoặc nhóm quá nhỏ (<50 thành viên) khỏi top gợi ý, và đối chiếu với post_log hôm nay theo giới hạn mặc định 15 nhóm/ngày (cấu hình được qua DAILY_GROUP_LIMIT).",
     readOnly: true,
     parameters: {
       type: "object",
@@ -550,7 +565,7 @@ export const EXTRA_TOOLS = [
   },
   {
     name: "log_post",
-    title: "Ghi nhật ký đã đăng bài (post_log) theo giới hạn an toàn 2 nhóm/ngày",
+    title: "Ghi nhật ký đã đăng bài (post_log) theo giới hạn nhóm/ngày",
     description: "Ghi nhận bài đã đăng / chờ duyệt admin lên nhóm Facebook, Fanpage, TikTok hoặc Zalo vào post_log kèm tài khoản đăng, trạng thái (published/pending_admin/approved/rejected) và số DM đủ điều kiện.",
     readOnly: false,
     parameters: {

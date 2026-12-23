@@ -1238,9 +1238,9 @@ test("Hồi quy P0/P1 23/12: ngày vào ở khoảng/xoá đồng bộ 2 chiều
     assert.equal(chamo.saved, true);
     assert.ok(chamo.warnings?.some((w) => w.code === "out_of_kanto"), "Fukuoka phải có cảnh báo ngoài Kanto");
 
-    // 4. list_channels: mặc định daily_group_limit=2, khử trùng Myanmar, ẩn nhóm 1 thành viên, đúng lang='my'
+    // 4. list_channels: mặc định daily_group_limit=15 (theo yêu cầu Long), khử trùng Myanmar, ẩn nhóm 1 thành viên, đúng lang='my'
     const ch = await runTool(FAKE_KEY, "list_channels", {});
-    assert.equal(ch.daily_group_limit, 2, "Giới hạn nhóm mặc định bắt buộc là 2/ngày");
+    assert.equal(ch.daily_group_limit, 15, "Giới hạn nhóm mặc định là 15/ngày theo cấu hình của Long");
     assert.equal(ch.channels.length, 1, "Phải khử trùng nhóm Myanmar và ẩn nhóm 1 thành viên");
     assert.equal(ch.channels[0].lang, "my");
 
@@ -1313,6 +1313,71 @@ test("Hồi quy P0/P1 23/12: ngày vào ở khoảng/xoá đồng bộ 2 chiều
         if (r) Object.assign(r, body.values);
         return new Response(JSON.stringify({ ok: true, rows: r ? [r] : [] }), { status: 200 });
       }
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
+
+test("Hồi quy P2 23/12: queue_inbox_lead chống trùng + approve_inbox_lead tạo CRM & chip, và tanuki_render_status trả beat_photo_audit + expires_at", async () => {
+  const leadsStore = [];
+  const clientsStore = [{ id: "cl-exist", name: "Existing Client", contact: "https://fb.com/exist", stage: "proposed" }];
+  let createdSearch = null;
+
+  await withMockFetch(async () => {
+    // 1. Trùng với khách đã có trong CRM -> chặn không tạo bản sao
+    const dup = await runTool(FAKE_KEY, "queue_inbox_lead", { name: "Existing Client", content: "Hi, looking for 1LDK" });
+    assert.equal(dup.queued, false);
+    assert.equal(dup.duplicate_in, "clients");
+
+    // 2. Khách mới từ Page inbox -> đưa vào hàng chờ + cảnh báo thiếu trường + cảnh báo ngắn hạn
+    const q = await runTool(FAKE_KEY, "queue_inbox_lead", {
+      name: "Alex Inbox", source: "page_inbox", profile_url: "https://fb.com/alex",
+      content: "Need 1LDK near Shinjuku under 10 man", area: "Shinjuku", budget: "10 man",
+      move_in: "T2–T3/2027", stay_months: 6, lang: "en",
+    });
+    assert.equal(q.queued, true);
+    assert.ok(q.missing_fields.includes("visa"));
+    assert.match(q.short_term_warning, /ngắn hạn/);
+
+    // 3. Duyệt lead -> tạo khách CRM + chip tìm kiếm + chuyển lead thành converted
+    const app = await runTool(FAKE_KEY, "approve_inbox_lead", {
+      lead_id: q.lead_id, visa: "技人国", create_search: true, search_place: "Shinjuku", search_budget_man: 10,
+    });
+    assert.equal(app.approved, true);
+    assert.equal(app.move_in_display, "T2–T3/2027");
+    assert.ok(app.saved_search_id);
+    assert.equal(leadsStore[0].status, "converted");
+
+    // 4. tanuki_render_status trả beat_photo_audit + expires_at + voice_fingerprint
+    const tk = await runTool(FAKE_KEY, "tanuki_render_status", { job_id: "tk-1" });
+    assert.equal(tk.beat_photo_audit.length, 2);
+    assert.equal(tk.voice_fingerprint.status, "PASS");
+    assert.ok(tk.expires_at);
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "whoami") return new Response(JSON.stringify({ ok: true, key_name: "ai", scopes: ["read", "crm_write", "property_write", "publish", "ext_trigger"] }), { status: 200 });
+    if (body.table === "clients") {
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: clientsStore }), { status: 200 });
+      if (body.op === "insert") { const c = { id: "cl-alex", ...body.values }; clientsStore.push(c); return new Response(JSON.stringify({ ok: true, rows: [c] }), { status: 200 }); }
+    }
+    if (body.table === "fb_leads") {
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: leadsStore }), { status: 200 });
+      if (body.op === "insert") { const l = { id: "lead-alex", ...body.values }; leadsStore.push(l); return new Response(JSON.stringify({ ok: true, rows: [l] }), { status: 200 }); }
+      if (body.op === "update") { Object.assign(leadsStore[0], body.values); return new Response(JSON.stringify({ ok: true, rows: [leadsStore[0]] }), { status: 200 }); }
+    }
+    if (body.table === "saved_searches" && body.op === "insert") {
+      createdSearch = { id: "ss-alex", ...body.values };
+      return new Response(JSON.stringify({ ok: true, rows: [createdSearch] }), { status: 200 });
+    }
+    if (body.table === "ext_jobs" && body.op === "select") {
+      return new Response(JSON.stringify({
+        ok: true,
+        rows: [{
+          id: "tk-1", kind: "tanuki-render", status: "done", created_at: NOW_ISO, done_at: NOW_ISO,
+          args: { style: "quiz_price", spec: { beats: [{ beat: "hook", photo: "https://ex/1.jpg", photo_tag: "外観", sub_ja: "家賃クイズ" }, { beat: "plan", is_plan: true, photo: "https://ex/p.jpg", photo_tag: "間取り", sub_ja: "間取り" }] } },
+          result: { mp4_url: "https://ex/v.mp4", download_expires_hours: 24, voice_fingerprint: { status: "PASS", similarity_pct: 91.5 } },
+        }],
+      }), { status: 200 });
     }
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });

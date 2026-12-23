@@ -11,8 +11,10 @@ Usage:
   python marketing/tanuki_worker.py --once   # process 1 queued job and exit
 """
 import argparse
+import array
 import base64
 import json
+import math
 import os
 import re
 import subprocess
@@ -122,6 +124,83 @@ def localize_spec(spec: dict, job_dir: Path) -> Path:
     return spec_file
 
 
+def compute_audio_fingerprint(media_path: str):
+    """Compute a lightweight 12-band spectral/energy + ZCR voice fingerprint via FFmpeg (zero extra deps)."""
+    p = Path(media_path)
+    if not p.exists():
+        return None
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(p), "-t", "20", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
+        capture_output=True,
+        timeout=30,
+    )
+    if proc.returncode != 0 or len(proc.stdout) < 3200:
+        return None
+    samples = array.array("h")
+    samples.frombytes(proc.stdout[: len(proc.stdout) - (len(proc.stdout) % 2)])
+    n = len(samples)
+    if n < 1600:
+        return None
+    # Active frames only (skip silence)
+    frame_sz = 320
+    zcr_vals = []
+    band_sums = [0.0] * 10
+    active = 0
+    for off in range(0, n - frame_sz, frame_sz):
+        seg = samples[off : off + frame_sz]
+        rms = math.sqrt(sum(x * x for x in seg) / frame_sz) / 32768.0
+        if rms < 0.015:
+            continue
+        active += 1
+        zc = sum(1 for i in range(1, frame_sz) if (seg[i - 1] >= 0) != (seg[i] >= 0)) / frame_sz
+        zcr_vals.append(zc)
+        # 10 coarse lag-autocorrelation / spectral-shape taps (2..20 samples = 800Hz..8kHz)
+        denom = sum(x * x for x in seg) + 1e-6
+        for bi, lag in enumerate((2, 4, 6, 8, 12, 16, 24, 36, 52, 72)):
+            ac = sum(seg[i] * seg[i + lag] for i in range(frame_sz - lag)) / denom
+            band_sums[bi] += ac
+    if active < 5:
+        return None
+    vec = [s / active for s in band_sums] + [sum(zcr_vals) / len(zcr_vals)]
+    return {"vec": vec, "zcr": round(sum(zcr_vals) / len(zcr_vals), 4), "active_frames": active}
+
+
+def verify_voice_fingerprint(mp4_path: str, ref_path: str):
+    f_out = compute_audio_fingerprint(mp4_path)
+    f_ref = compute_audio_fingerprint(ref_path)
+    if not f_out or not f_ref:
+        return {"status": "UNVERIFIED", "note": "Không trích được mẫu âm thanh tham chiếu để đối chiếu giọng."}
+    a, b = f_out["vec"], f_ref["vec"]
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a)) + 1e-9
+    nb = math.sqrt(sum(x * x for x in b)) + 1e-9
+    sim = max(0.0, min(1.0, dot / (na * nb)))
+    score = round(sim * 100, 1)
+    status = "PASS" if score >= 82.0 else ("REVIEW" if score >= 68.0 else "WARN")
+    return {
+        "status": status,
+        "similarity_pct": score,
+        "out_zcr": f_out["zcr"],
+        "ref_zcr": f_ref["zcr"],
+        "note": "Khớp phổ giọng mẫu Tanuki" if status == "PASS" else "Nên nghe kiểm tra nhanh trước khi đăng",
+    }
+
+
+def build_beat_photo_audit(spec: dict):
+    audit = []
+    for idx, b in enumerate(spec.get("beats", [])):
+        audit.append({
+            "index": idx,
+            "beat": b.get("beat"),
+            "photo_tag": b.get("photo_tag"),
+            "is_plan": bool(b.get("is_plan")),
+            "photo": b.get("photo") or None,
+            "photos_grid": b.get("photos") or None,
+            "sub_ja": b.get("sub_ja"),
+        })
+    return audit
+
+
 def upload_tanuki_temp(api_key: str, api_url: str, local_path: str, content_type: str) -> str:
     p = Path(local_path)
     if not p.exists() or p.stat().st_size == 0 or p.stat().st_size > 30 * 1024 * 1024:
@@ -183,6 +262,9 @@ def process_job(api_key: str, api_url: str, job: dict):
 
         v_backend = (spec.get("voice") or {}).get("backend", "avocado_v2")
         all_custom = all(bool(b.get("audio_url") or b.get("audio_base64") or b.get("audio_path")) for b in spec.get("beats", []) if (b.get("voice_ja") or "").strip())
+        ref_rel = (spec.get("voice") or {}).get("reference_sample") or "marketing/tanuki/voice-pack/tanuki-voice-for-antigravity/tanuki-voice-sample-ja-young.mp3"
+        voice_fp = verify_voice_fingerprint(mp4_local, str(ROOT / ref_rel))
+        beat_audit = build_beat_photo_audit(spec)
         mp4_url = ""
         cover_url = ""
         try:
@@ -201,6 +283,8 @@ def process_job(api_key: str, api_url: str, job: dict):
             "duration_sec": float(m_dur.group(1)) if m_dur else None,
             "size_kb": int(m_dur.group(2)) if m_dur else None,
             "audio_check": "PASS",
+            "voice_fingerprint": voice_fp,
+            "beat_photo_audit": beat_audit,
             "max_db": float(m_audio.group(1)),
             "mean_db": float(m_audio.group(2)),
             "voice_id": (spec.get("voice") or {}).get("voice_id", "avocado_v2:vd7409_ja_jp_80feffae"),

@@ -22,6 +22,8 @@ const TOOL_SCOPE = {
   save_deal: "crm_write",
   save_screening_log: "crm_write",
   update_fb_lead: "crm_write",
+  queue_inbox_lead: "crm_write",
+  approve_inbox_lead: "crm_write",
   save_building_intel: "crm_write",
   log_post: "crm_write",
   save_property: "property_write",

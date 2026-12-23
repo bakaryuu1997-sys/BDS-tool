@@ -1056,4 +1056,182 @@ export const CRM_TOOLS = [
       return slim({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id });
     },
   },
+  {
+    name: "queue_inbox_lead",
+    title: "Đưa khách từ Page inbox / Messenger vào hàng chờ duyệt (chống trùng, không tự nhắn)",
+    description: "Nhập có kiểm soát tin nhắn khách mới từ Page inbox / Messenger cá nhân vào hàng chờ fb_leads (status='new') để Long duyệt trước khi chuyển vào CRM chính. Tự chống trùng theo tên/contact/profile_url trên cả clients và fb_leads, tự kiểm tra checklist trường còn thiếu (thời hạn ở ≥1 năm, visa, ngày vào ở, layout, ngân sách, số người), TUYỆT ĐỐI không tự nhắn khách.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["name", "content"],
+      properties: {
+        name: { type: "string", description: "Tên hiển thị của khách trên Facebook / Messenger" },
+        source: { type: "string", enum: ["page_inbox", "messenger"], description: "Nguồn tin nhắn (mặc định page_inbox)" },
+        profile_url: { type: "string", description: "Link trang cá nhân / Messenger thread" },
+        content: { type: "string", description: "Nội dung tin nhắn khách gửi" },
+        area: { type: "string" },
+        budget: { type: "string" },
+        people: { type: "integer" },
+        move_in: { type: "string", description: "Ngày hoặc khoảng dự kiến vào ở (VD: '2027-02-01', 'T2–T3/2027', 'Chờ visa')" },
+        visa: { type: "string" },
+        stay_months: { type: "integer", description: "Thời gian dự kiến thuê (tháng — <12 tháng sẽ cảnh báo thuê ngắn hạn)" },
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        opener: { type: "string", description: "Tin nhắn nháp gợi ý cho Long duyệt (chỉ lưu nháp, KHÔNG tự gửi)" },
+        notes: { type: "string" },
+      },
+    },
+    handler: async (key, { name, source = "page_inbox", profile_url, content, area, budget, people, move_in, visa, stay_months, lang = "en", opener, notes, dry_run = false } = {}) => {
+      const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+      const wantName = normKey(name);
+      const wantProf = normKey(profile_url);
+      const [clients, leads] = await Promise.all([
+        sel(key, "clients", { select: "id,name,contact,stage", order: { col: "updated_at", asc: false }, limit: 300 }).catch(() => []),
+        sel(key, "fb_leads", { select: "id,name,profile_url,status,client_id", order: { col: "found_at", asc: false }, limit: 300 }).catch(() => []),
+      ]);
+      const dupClient = clients.find((c) => (wantName && normKey(c.name) === wantName) || (wantProf && wantProf.length >= 10 && normKey(c.contact) === wantProf));
+      if (dupClient) {
+        return slim({ queued: false, duplicate_in: "clients", existing_client: dupClient, note: `Khách "${dupClient.name}" đã có trong CRM (stage: ${STAGES[dupClient.stage] || dupClient.stage}) — không tạo bản sao.` });
+      }
+      const dupLead = leads.find((l) => (wantName && normKey(l.name) === wantName) || (wantProf && wantProf.length >= 10 && normKey(l.profile_url) === wantProf));
+      if (dupLead) {
+        return slim({ queued: false, duplicate_in: "fb_leads", existing_lead: dupLead, note: `Khách "${dupLead.name}" đã nằm trong hàng chờ duyệt (status: ${dupLead.status}).` });
+      }
+
+      const missing = [];
+      if (!area) missing.push("khu_vực");
+      if (!budget) missing.push("ngân_sách");
+      if (!visa) missing.push("visa");
+      if (!people) missing.push("số_người");
+      if (!move_in) missing.push("ngày_vào_ở");
+      if (stay_months == null) missing.push("thời_hạn_thuê_>=1_năm");
+      if (!/(?:1R|1K|1DK|1LDK|2K|2DK|2LDK|3DK|3LDK)/i.test(`${content || ""} ${notes || ""}`)) missing.push("layout");
+      const shortTermWarn = stay_months != null && Number(stay_months) < 12 ? `⚠ Khách thuê ngắn hạn (${stay_months} tháng < 1 năm) — cần cân nhắc lọc trước khi nhận.` : undefined;
+
+      const dedupeKey = `inbox:${wantProf || wantName}:${today()}`;
+      const row = clean({
+        kind: "rent",
+        status: "new",
+        source,
+        via: "inbox",
+        name: String(name).trim(),
+        profile_url: profile_url || undefined,
+        group_name: source === "page_inbox" ? "Page Japan Home Support Inbox" : "Messenger cá nhân",
+        content: String(content).slice(0, 2000),
+        area,
+        budget,
+        people: people != null ? Math.min(20, Math.max(1, Math.round(Number(people)))) : undefined,
+        move_in: move_in || undefined,
+        need: "rent",
+        lang,
+        opener: opener || undefined,
+        notes: [notes, visa ? `Visa: ${visa}` : "", stay_months != null ? `Thời hạn thuê: ${stay_months} tháng` : ""].filter(Boolean).join(" · ") || undefined,
+        dedupe_key: dedupeKey,
+        posted_at: new Date().toISOString(),
+        found_at: new Date().toISOString(),
+      });
+      if (dry_run) return slim({ dry_run: true, target_table: "fb_leads", diff: { before: null, after: row }, missing_fields: missing, short_term_warning: shortTermWarn });
+      const [created] = await ins(key, "fb_leads", row);
+      return {
+        ...slim({
+          queued: true,
+          lead_id: created.id,
+          name: created.name,
+          status: "new (chờ duyệt)",
+          missing_fields: missing.length ? missing : undefined,
+          short_term_warning: shortTermWarn,
+          note: "Đã đưa vào hàng chờ duyệt (KHÔNG tự nhắn khách). Gọi approve_inbox_lead({ lead_id }) khi Long xác nhận chuyển thành khách CRM.",
+        }),
+        _audit: { table: "fb_leads", id: created.id, before: { id: created.id, __created_only: true }, after: created },
+      };
+    },
+  },
+  {
+    name: "approve_inbox_lead",
+    title: "Duyệt khách từ hàng chờ (fb_leads) → tạo hồ sơ CRM + tuỳ chọn tạo chip tìm kiếm",
+    description: "Sau khi Long duyệt 1 lead trong hàng chờ fb_leads, chuyển thành hồ sơ khách trong bảng clients (hỗ trợ ngày vào ở dạng khoảng), gắn fb_leads.status='converted', và tuỳ chọn tạo luôn chip saved_searches nếu truyền create_search=true.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["lead_id"],
+      properties: {
+        lead_id: { type: "string", description: "UUID lead trong fb_leads" },
+        need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
+        visa: { type: "string" },
+        area: { type: "string" },
+        budget: { type: "string" },
+        people: { type: "integer" },
+        move_in: { type: "string", description: "YYYY-MM-DD (nếu đã rõ ngày chính xác)" },
+        move_in_from: { type: "string" },
+        move_in_to: { type: "string" },
+        move_in_text: { type: "string", description: "VD: 'T2–T3/2027', 'Chờ visa'" },
+        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] },
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        notes: { type: "string" },
+        create_search: { type: "boolean", description: "true = tạo luôn chip 💾 Tìm kiếm đã lưu khi đã đủ place/budget_man" },
+        search_place: { type: "string" },
+        search_budget_man: { type: "number" },
+        search_layouts: { type: "array", items: { type: "string" } },
+        search_kind: { type: "string", enum: ["any", "rent", "leo"] },
+      },
+    },
+    handler: async (key, { lead_id, create_search = false, search_place, search_budget_man, search_layouts, search_kind, dry_run = false, idempotency_key, ...ov } = {}) => {
+      const lead = await one(key, "fb_leads", lead_id);
+      if (lead.status === "converted" && lead.client_id) {
+        return slim({ approved: false, already_converted: true, client_id: lead.client_id, note: "Lead này đã được duyệt chuyển thành khách CRM trước đó." });
+      }
+      const miInput = { ...ov };
+      if (!("move_in" in miInput) && !("move_in_text" in miInput) && lead.move_in) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(String(lead.move_in).trim())) miInput.move_in = String(lead.move_in).trim();
+        else { miInput.move_in_text = String(lead.move_in).trim(); miInput.move_in_status = /visa|coe/i.test(lead.move_in) ? "waiting_visa" : "range"; miInput.move_in_flexible = true; }
+      }
+      const mi = normalizeMoveInFields(miInput);
+      const clientRow = clean({
+        name: lead.name,
+        channel: lead.source === "messenger" ? "messenger" : "facebook",
+        contact: lead.profile_url || undefined,
+        need: ov.need || lead.need || "rent",
+        stage: "new",
+        area: ov.area || lead.area || undefined,
+        budget: ov.budget || lead.budget || undefined,
+        people: ov.people ?? lead.people ?? undefined,
+        visa: ov.visa || undefined,
+        lang: ov.lang || lead.lang || "en",
+        next_action_at: today(),
+        notes: [ov.notes, lead.notes, lead.content ? `[Inbox] ${String(lead.content).slice(0, 300)}` : ""].filter(Boolean).join("\n") || undefined,
+        ...(mi.hasAny ? mi.patch : {}),
+      });
+      if (dry_run) return slim({ dry_run: true, target_table: "clients", diff: { before: null, after: clientRow }, will_create_search: !!create_search });
+      const [createdClient] = await ins(key, "clients", clientRow);
+      await upd(key, "fb_leads", lead.id, { status: "converted", client_id: createdClient.id, status_at: new Date().toISOString() }).catch(() => {});
+
+      let createdSearch = null;
+      if (create_search && (search_place || clientRow.area)) {
+        const place = search_place || clientRow.area;
+        const crit = await buildSavedSearchCrit({
+          place,
+          budget_man: search_budget_man,
+          layouts: search_layouts,
+          kind: search_kind,
+          ...(mi.hasAny ? mi.patch : {}),
+        }).catch(() => null);
+        if (crit) {
+          const sName = `${createdClient.name.split(" ")[0]} · ${place}${search_budget_man ? ` ≤${search_budget_man} man` : ""}`;
+          const [ss] = await ins(key, "saved_searches", { name: sName, client_id: createdClient.id, crit, last_seen_at: new Date().toISOString() }).catch(() => []);
+          createdSearch = ss || null;
+        }
+      }
+      return {
+        ...slim({
+          approved: true,
+          lead_id: lead.id,
+          client_id: createdClient.id,
+          client_name: createdClient.name,
+          move_in_display: formatMoveInDisplay(createdClient),
+          saved_search_id: createdSearch?.id,
+          saved_search_name: createdSearch?.name,
+        }),
+        _audit: { table: "clients", id: createdClient.id, before: { id: createdClient.id, __created_only: true }, after: createdClient },
+      };
+    },
+  },
 ];
