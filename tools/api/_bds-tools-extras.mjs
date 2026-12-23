@@ -329,6 +329,9 @@ export const EXTRA_TOOLS = [
         property_id: j.args?.property_id,
         created_at: j.created_at,
         done_at: j.done_at,
+        mp4_url: j.result?.mp4_url || undefined,
+        cover_url: j.result?.cover_url || undefined,
+        download_expires_hours: j.result?.download_expires_hours || undefined,
         result: j.result,
         error: j.result?.error,
       });

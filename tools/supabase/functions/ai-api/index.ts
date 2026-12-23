@@ -87,6 +87,30 @@ Deno.serve(async (req) => {
       if (error) return fail(error.message, 500);
       return json({ ok: true, removed: paths.length });
     }
+    if (op === "sign_tanuki_upload") {
+      const rawName = String(b.filename || "").replace(/[^a-zA-Z0-9._-]/g, "");
+      if (!rawName || !/\.(mp4|jpg|jpeg)$/i.test(rawName) || rawName.length > 100) return fail("filename không hợp lệ (.mp4/.jpg)");
+      // Dọn tự động video tạm >24h trong tanuki-tmp để không tốn Storage
+      const { data: oldList } = await sb.storage.from("tanuki-tmp").list(uid, { limit: 100 });
+      const cutoff = Date.now() - 24 * 3600 * 1000;
+      const expired = (oldList || [])
+        .filter((f) => f.name && f.created_at && Date.parse(f.created_at) < cutoff)
+        .map((f) => `${uid}/${f.name}`);
+      if (expired.length) await sb.storage.from("tanuki-tmp").remove(expired).catch(() => {});
+      const path = `${uid}/${Date.now()}-${rawName}`;
+      const { data: signed, error } = await sb.storage.from("tanuki-tmp").createSignedUploadUrl(path);
+      if (error || !signed?.signedUrl) return fail(error?.message || "Không tạo được link upload tạm", 500);
+      const base = Deno.env.get("SUPABASE_URL")!;
+      const signedUrl = signed.signedUrl.startsWith("http") ? signed.signedUrl : `${base}/storage/v1${signed.signedUrl.startsWith("/") ? "" : "/"}${signed.signedUrl}`;
+      return json({
+        ok: true,
+        path,
+        signed_url: signedUrl,
+        token: signed.token,
+        public_url: `${base}/storage/v1/object/public/tanuki-tmp/${path}`,
+        expires_hours: 24,
+      });
+    }
 
     // 18/12: tìm căn ngay trong database (lọc + khoảng cách + xếp hạng) — chỉ hàm này, luôn khoá theo user của khoá AI
     if (op === "find_homes") {

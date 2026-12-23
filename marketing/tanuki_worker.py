@@ -122,6 +122,28 @@ def localize_spec(spec: dict, job_dir: Path) -> Path:
     return spec_file
 
 
+def upload_tanuki_temp(api_key: str, api_url: str, local_path: str, content_type: str) -> str:
+    p = Path(local_path)
+    if not p.exists() or p.stat().st_size == 0 or p.stat().st_size > 30 * 1024 * 1024:
+        return ""
+    sig = ai_api(api_key, api_url, {"op": "sign_tanuki_upload", "filename": p.name})
+    signed_url = sig.get("signed_url") or ""
+    public_url = sig.get("public_url") or ""
+    if not signed_url or not public_url:
+        return ""
+    data = p.read_bytes()
+    req = urllib.request.Request(
+        signed_url,
+        data=data,
+        headers={"Content-Type": content_type, "x-upsert": "true"},
+        method="PUT",
+    )
+    with urllib.request.urlopen(req, timeout=180) as r:
+        if r.status >= 300:
+            raise RuntimeError(f"Upload failed HTTP {r.status}")
+    return public_url
+
+
 def process_job(api_key: str, api_url: str, job: dict):
     job_id = job["id"]
     spec = (job.get("args") or {}).get("spec")
@@ -161,9 +183,19 @@ def process_job(api_key: str, api_url: str, job: dict):
 
         v_backend = (spec.get("voice") or {}).get("backend", "avocado_v2")
         all_custom = all(bool(b.get("audio_url") or b.get("audio_base64") or b.get("audio_path")) for b in spec.get("beats", []) if (b.get("voice_ja") or "").strip())
+        mp4_url = ""
+        cover_url = ""
+        try:
+            mp4_url = upload_tanuki_temp(api_key, api_url, mp4_local, "video/mp4")
+            cover_url = upload_tanuki_temp(api_key, api_url, cover_local, "image/jpeg")
+        except Exception as ue:
+            print(f"[tanuki-worker] Temp upload warning: {ue}", flush=True)
         result = {
             "mp4_local": mp4_local,
+            "mp4_url": mp4_url or None,
             "cover_local": cover_local,
+            "cover_url": cover_url or None,
+            "download_expires_hours": 24 if mp4_url else None,
             "caption_file": caption_local,
             "style": spec.get("style"),
             "duration_sec": float(m_dur.group(1)) if m_dur else None,
