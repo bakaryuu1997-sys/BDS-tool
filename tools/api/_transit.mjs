@@ -304,13 +304,17 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
       if (!st) return null;
       const route = bestByStation.get(st.name);
       if (!route) return null;
-      const walkToSt = prop.walk_min != null && +prop.walk_min > 0
+      const listedSt = String(prop.station || "").replace(/駅$/, "").trim();
+      const sameListedStation = listedSt && (listedSt === st.name || listedSt.includes(st.name) || st.name.includes(listedSt));
+      const isBusListed = /バス\d+分/.test(`${prop.station || ""} ${prop.title || ""}`);
+      const walkToSt = (!isBusListed && sameListedStation && prop.walk_min != null && +prop.walk_min > 0 && +prop.walk_min <= 40)
         ? Math.round(+prop.walk_min)
         : st.dist_km != null
-          ? Math.max(1, Math.round((st.dist_km * 1.3 * 1000) / 80))
-          : 10;
-      const waitMin = 3;
-      const total = walkToSt + waitMin + route.rideMin + route.transferMin + finalWalkMin;
+          ? Math.max(1, Math.min(35, Math.round((st.dist_km * 1.3 * 1000) / 80)))
+          : (prop.walk_min != null && +prop.walk_min > 0 ? Math.min(35, Math.round(+prop.walk_min)) : 10);
+      const waitMin = route.rideMin > 0 ? 3 : 0;
+      const finalWalk = Math.max(0, Math.round(Number(finalWalkMin) || 0));
+      const total = walkToSt + waitMin + route.rideMin + route.transferMin + finalWalk;
       return {
         nearest_station: st.name,
         line: route.line,
@@ -320,9 +324,11 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
         wait_min: waitMin,
         train_min: route.rideMin,
         transfer_min: route.transferMin,
-        final_walk_min: finalWalkMin,
+        final_walk_min: finalWalk,
         total_min: total,
-        summary: `đi bộ ${walkToSt}p + chờ ${waitMin}p + tàu ${route.rideMin}p (${route.transfers === 0 ? "đi thẳng" : `${route.transfers} lần chuyển`}${route.transferMin ? ` +${route.transferMin}p` : ""}) + đi bộ cuối ${finalWalkMin}p = ${total} phút`,
+        summary: route.rideMin > 0
+          ? `đi bộ ${walkToSt}p + chờ ${waitMin}p + tàu ${route.rideMin}p (${route.transfers === 0 ? "đi thẳng" : `${route.transfers} lần chuyển`}${route.transferMin ? ` +${route.transferMin}p` : ""}) + đi bộ cuối ${finalWalk}p = ${total} phút`
+          : `đi bộ ${walkToSt}p + đi bộ cuối ${finalWalk}p = ${total} phút`,
       };
     },
   };

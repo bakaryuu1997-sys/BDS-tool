@@ -191,8 +191,12 @@ export const SEARCH_TOOLS = [
           transitLookup = buildTransitLookup(destName, { maxTransfers: args.max_transfers, directOnly });
         }
       }
-      const transit1 = origin?.stationName ? buildTransitLookup(origin.stationName, { maxTransfers: 2 }) : null;
-      const transit2 = origin2?.stationName ? buildTransitLookup(origin2.stationName, { maxTransfers: 2 }) : null;
+      const origin1St = origin ? (origin.stationName || nearestRailStation(origin.lat, origin.lon)?.name) : null;
+      const origin2St = origin2 ? (origin2.stationName || nearestRailStation(origin2.lat, origin2.lon)?.name) : null;
+      const transit1 = (transitLookup && destCommute === origin)
+        ? transitLookup
+        : (origin1St ? buildTransitLookup(origin1St, { maxTransfers: 2 }) : null);
+      const transit2 = origin2St ? buildTransitLookup(origin2St, { maxTransfers: 2 }) : null;
 
       const budget = Math.min(25, Number(args.budget_man) || origin?.budgetMan || 25) * 10000;
       const ppl = Number(args.people) || origin?.people || null;
@@ -307,9 +311,12 @@ export const SEARCH_TOOLS = [
         const d2 = origin2 && p.lat != null ? kmBetween(origin2.lat, origin2.lon, +p.lat, +p.lon) : null;
         const dMid = midLat != null && p.lat != null ? kmBetween(midLat, midLon, +p.lat, +p.lon) : null;
         const commute = transitLookup ? transitLookup.lookup(p, destCommute?.finalWalkMin ?? 4) : null;
-        const c1 = transit1 ? transit1.lookup(p, origin?.finalWalkMin ?? 4) : null;
+        const c1 = (commute && destCommute === origin)
+          ? commute
+          : (transit1 ? transit1.lookup(p, origin?.finalWalkMin ?? 4) : null);
         const c2 = transit2 ? transit2.lookup(p, origin2?.finalWalkMin ?? 4) : null;
-        const t1 = c1 ? { mode: "rail", min: c1.total_min, detail: c1 } : (d1 != null ? travelMin(d1, p) : null);
+        const primaryCommute = commute || c1;
+        const t1 = primaryCommute ? { mode: "rail", min: primaryCommute.total_min, detail: primaryCommute } : (d1 != null ? travelMin(d1, p) : null);
         const t2 = c2 ? { mode: "rail", min: c2.total_min, detail: c2 } : (d2 != null ? travelMin(d2, p) : null);
 
         let matchedStation = null;
@@ -385,6 +392,8 @@ export const SEARCH_TOOLS = [
       let excludedSent = 0;
       const passedAll = [];
       const keyToIndex = new Map();
+      const staleOnlyAll = [];
+      const staleKeyToIndex = new Map();
       const isBetterCopy = (cand, cur) => {
         const cp = (cand.p.photos || []).length > 0 ? 1 : 0, op = (cur.p.photos || []).length > 0 ? 1 : 0;
         if (cp !== op) return cp > op;
@@ -397,6 +406,20 @@ export const SEARCH_TOOLS = [
         if ((+cand.p.ad_months || 0) !== (+cur.p.ad_months || 0)) return (+cand.p.ad_months || 0) > (+cur.p.ad_months || 0);
         return String(cand.p.confirmed_at || "") > String(cur.p.confirmed_at || "");
       };
+      const addDedup = (arr, kMap, item) => {
+        const keys = roomDedupKeys(item.p);
+        const dupIdx = keys.map((k) => kMap.get(k)).find((idx) => idx !== undefined);
+        if (dupIdx !== undefined) {
+          if (isBetterCopy(item, arr[dupIdx])) {
+            arr[dupIdx] = item;
+            for (const k of keys) kMap.set(k, dupIdx);
+          }
+          return;
+        }
+        const newIdx = arr.length;
+        arr.push(item);
+        for (const k of keys) kMap.set(k, newIdx);
+      };
 
       for (const p of hits) {
         const meta = extractPropMeta(p, activeDealPropIds);
@@ -404,24 +427,17 @@ export const SEARCH_TOOLS = [
         if (fails.includes("moshikomi")) excludedMoshikomi++;
         if (fails.includes("stale")) excludedStale++;
         if (fails.includes("already_sent")) excludedSent++;
-        if (fails.length) continue;
-        const keys = roomDedupKeys(p);
-        const dupIdx = keys.map((k) => keyToIndex.get(k)).find((idx) => idx !== undefined);
-        if (dupIdx !== undefined) {
-          if (isBetterCopy({ p, meta }, passedAll[dupIdx])) {
-            passedAll[dupIdx] = { p, meta };
-            for (const k of keys) keyToIndex.set(k, dupIdx);
-          }
+        if (fails.length === 1 && fails[0] === "stale" && !includeStale) {
+          addDedup(staleOnlyAll, staleKeyToIndex, { p, meta });
           continue;
         }
-        const newIdx = passedAll.length;
-        passedAll.push({ p, meta });
-        for (const k of keys) keyToIndex.set(k, newIdx);
+        if (fails.length) continue;
+        addDedup(passedAll, keyToIndex, { p, meta });
       }
 
       // Sắp xếp trước khi gom theo toà nhà để luôn giữ căn tốt nhất của mỗi toà
       const sortBy = args.sort_by || (origin2 || transitLookup ? "commute" : "best");
-      passedAll.sort((a, b) => {
+      const cmpItems = (a, b) => {
         if (sortBy === "initial_low") {
           return (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9)
             || (a.p._totalMin ?? 999) - (b.p._totalMin ?? 999)
@@ -444,25 +460,29 @@ export const SEARCH_TOOLS = [
         // best: ưu tiên có ảnh + chưa stale + điểm RPC
         return (((b.p.photos || []).length > 0) - ((a.p.photos || []).length > 0)) * 0.5
           + (+b.p._score || 0) - (+a.p._score || 0);
-      });
-
-      // Gom theo toà nhà (tối đa maxPerBuilding phòng/toà) để 1 toà nhiều phòng không chiếm hết ga khác
-      const bldCounts = new Map();
-      const totalByBld = new Map();
-      for (const { p } of passedAll) {
-        const bk = buildingKeyOf(p);
-        totalByBld.set(bk, (totalByBld.get(bk) || 0) + 1);
-      }
-      const passed = [];
-      let dedupedBuildings = 0;
-      for (const item of passedAll) {
-        const bk = buildingKeyOf(item.p);
-        const c = bldCounts.get(bk) || 0;
-        if (maxPerBuilding > 0 && c >= maxPerBuilding) { dedupedBuildings++; continue; }
-        bldCounts.set(bk, c + 1);
-        const others = (totalByBld.get(bk) || 1) - 1;
-        passed.push({ ...item, otherRoomsInBuilding: maxPerBuilding === 1 && others > 0 ? others : undefined });
-      }
+      };
+      const groupByBuilding = (arr) => {
+        arr.sort(cmpItems);
+        const bldCounts = new Map();
+        const totalByBld = new Map();
+        for (const { p } of arr) {
+          const bk = buildingKeyOf(p);
+          totalByBld.set(bk, (totalByBld.get(bk) || 0) + 1);
+        }
+        const out = [];
+        let deduped = 0;
+        for (const item of arr) {
+          const bk = buildingKeyOf(item.p);
+          const c = bldCounts.get(bk) || 0;
+          if (maxPerBuilding > 0 && c >= maxPerBuilding) { deduped++; continue; }
+          bldCounts.set(bk, c + 1);
+          const others = (totalByBld.get(bk) || 1) - 1;
+          out.push({ ...item, otherRoomsInBuilding: maxPerBuilding === 1 && others > 0 ? others : undefined });
+        }
+        return { out, deduped };
+      };
+      const { out: passed, deduped: dedupedBuildings } = groupByBuilding(passedAll);
+      let stalePassed = !includeStale ? groupByBuilding(staleOnlyAll).out : [];
 
       // Chẩn đoán khi < 3 căn trong MỌI chế độ (kể cả commute_to, tuyến tàu, stations[], 2 nơi đi làm)
       let diagnostics;
@@ -570,6 +590,17 @@ export const SEARCH_TOOLS = [
             });
           });
 
+        // Nếu pool chính ít/0 căn mà widePool có căn khớp 100% điều kiện (chỉ bị stale) → tách vào nhóm needs_recheck thay vì báo 0 trắng
+        if (!includeStale && stalePassed.length < limit) {
+          for (const item of inRadius) {
+            const fl = evaluatePropertyFilters(item.p, item.meta, filterOpts);
+            if (fl.length === 1 && fl[0] === "stale") {
+              addDedup(staleOnlyAll, staleKeyToIndex, item);
+            }
+          }
+          stalePassed = groupByBuilding(staleOnlyAll).out;
+        }
+
         diagnostics = slim({
           pool_in_radius: inRadius.length,
           pool_wide: widePool.length,
@@ -582,10 +613,12 @@ export const SEARCH_TOOLS = [
         });
       }
 
-      // Chỉ lấy source_text cho tối đa limit+4 căn đứng đầu khi lúc lọc không cần full text (giảm tải hàng MB JSON)
+      // Chỉ lấy source_text cho tối đa limit+4 căn đứng đầu (và top căn needs_recheck) khi lúc lọc không cần full text
       let finalPassed = passed.slice(0, limit + 4);
-      if (!needFullText && finalPassed.length) {
-        const missingIds = finalPassed.filter((x) => x.p.source_text === undefined).map((x) => x.p.id);
+      const recheckLimit = !includeStale ? Math.min(limit, 10) : 0;
+      let finalStale = recheckLimit ? stalePassed.slice(0, recheckLimit + 3) : [];
+      if (!needFullText && (finalPassed.length || finalStale.length)) {
+        const missingIds = [...new Set([...finalPassed, ...finalStale].filter((x) => x.p.source_text === undefined).map((x) => x.p.id))];
         if (missingIds.length) {
           const srcRows = await sel(key, "properties", {
             select: "id,source_text",
@@ -593,25 +626,33 @@ export const SEARCH_TOOLS = [
             limit: missingIds.length,
           }).catch(() => []);
           const srcById = new Map(srcRows.map((r) => [r.id, r.source_text]));
-          const verified = [];
-          for (const item of finalPassed) {
-            const stxt = srcById.get(item.p.id);
-            if (stxt) {
-              item.p.source_text = stxt;
-              item.meta = extractPropMeta(item.p, activeDealPropIds);
-              if (evaluatePropertyFilters(item.p, item.meta, filterOpts).length > 0) continue;
+          const reverifyList = (list, opts) => {
+            const out = [];
+            for (const item of list) {
+              const stxt = srcById.get(item.p.id);
+              if (stxt) {
+                item.p.source_text = stxt;
+                item.meta = extractPropMeta(item.p, activeDealPropIds);
+                if (evaluatePropertyFilters(item.p, item.meta, opts).length > 0) continue;
+              }
+              out.push(item);
             }
-            verified.push(item);
-          }
-          finalPassed = verified;
+            return out;
+          };
+          finalPassed = reverifyList(finalPassed, filterOpts);
+          if (finalStale.length) finalStale = reverifyList(finalStale, { ...filterOpts, include_stale: true });
         }
       }
 
       const intelIdx = await intelPromise;
-      const items = finalPassed.slice(0, limit).map(({ p, meta, otherRoomsInBuilding }) => {
+      const formatHomeItem = ({ p, meta, otherRoomsInBuilding }, isRecheckGroup = false) => {
         const dual = !!(origin && origin2);
-        const t1Text = p._t1 && searchOrigin ? (p._t1.detail ? p._t1.detail.summary : `${p._t1.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t1.min} phút`) : undefined;
+        const effCommute = p._commute || (p._t1?.detail || null);
+        const t1Text = effCommute
+          ? effCommute.summary
+          : (p._t1 && searchOrigin ? `${p._t1.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t1.min} phút` : undefined);
         const t2Text = p._t2 && origin2 ? (p._t2.detail ? p._t2.detail.summary : `${p._t2.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${p._t2.min} phút`) : undefined;
+        const staleFlag = isRecheckGroup || isStale(p);
         return slim({
         id: p.id,
         title: cleanTitle(p),
@@ -623,11 +664,11 @@ export const SEARCH_TOOLS = [
         address: p.address,
         station: cleanStationLabel(p),
         bus_info: extractBusInfo(p),
-        nearest_station: p._commute?.nearest_station || p._matchedStation?.name || cleanStationName(p).replace(/駅$/, "") || undefined,
-        commute_line: p._commute?.line || lineInfo?.line || undefined,
-        transfers: p._commute?.transfers,
-        commute_min: p._commute?.total_min,
-        commute_detail: p._commute?.summary,
+        nearest_station: effCommute?.nearest_station || p._matchedStation?.name || cleanStationName(p).replace(/駅$/, "") || undefined,
+        commute_line: effCommute?.line || lineInfo?.line || undefined,
+        transfers: effCommute?.transfers,
+        commute_min: !dual ? (effCommute?.total_min ?? p._t1?.min) : undefined,
+        commute_detail: !dual ? effCommute?.summary : undefined,
         foreigner: meta.foreigner,
         two_people: meta.two_people,
         children: meta.children !== "unknown" ? meta.children : undefined,
@@ -648,10 +689,11 @@ export const SEARCH_TOOLS = [
         can_post: !!p.ad_allowed,
         confirmed_at: p.confirmed_at || undefined,
         updated_at: p.updated_at || undefined,
-        is_stale: isStale(p),
-        stale: isStale(p) || undefined,
-        need_check: isStale(p) || undefined,
-        stale_warning: isStale(p) ? "⚠ STALE (>7 ngày chưa xác nhận lại — gọi 管理会社 trước khi gửi khách)" : undefined,
+        is_stale: staleFlag,
+        stale: staleFlag || undefined,
+        needs_recheck: staleFlag || undefined,
+        need_check: staleFlag || undefined,
+        stale_warning: staleFlag ? "⚠ STALE (>7 ngày chưa xác nhận lại — gọi 管理会社 hoặc chạy refresh_shortlist trước khi gửi khách)" : undefined,
         photos_count: (p.photos || []).length,
         photo_urls: (p.photos || []).slice(0, 6).map(photoUrl),
         plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined,
@@ -673,7 +715,9 @@ export const SEARCH_TOOLS = [
           total_commute_min: p._t1 && p._t2 ? p._t1.min + p._t2.min : p._totalMin,
           route_2: `https://www.google.com/maps/dir/?api=1&origin=${origin2.lat},${origin2.lon}&destination=${p.lat},${p.lon}&travelmode=transit`,
         } : {}),
-      }); });
+      }); };
+      const items = finalPassed.slice(0, limit).map((x) => formatHomeItem(x, false));
+      const recheckItems = !includeStale ? finalStale.slice(0, recheckLimit).map((x) => formatHomeItem(x, true)) : [];
 
       return slim({
         origin: origin?.label || (destCommute ? destCommute.label : undefined),
@@ -693,7 +737,11 @@ export const SEARCH_TOOLS = [
         deduped_same_building: dedupedBuildings || undefined,
         elapsed_ms: Date.now() - t0,
         count: items.length,
+        verified_count: items.length,
+        needs_recheck_count: !includeStale ? recheckItems.length : undefined,
+        total_matching: items.length + recheckItems.length,
         homes: items,
+        needs_recheck: recheckItems.length ? recheckItems : undefined,
         diagnostics,
       });
     },
@@ -732,9 +780,9 @@ export const SEARCH_TOOLS = [
           if (live.checked) {
             const patch = {
               checked_at: nowIso,
+              detail_checked_at: nowIso,
               check_note: live.gone ? `Tự kiểm tra ${today()}: ${live.note}` : live.note,
-              ...(live.gone ? { available: false, web_published: false } : {}),
-              ...(!live.gone && live.owner_site ? { confirmed_at: today() } : {}),
+              ...(live.gone ? { available: false, web_published: false } : { confirmed_at: today() }),
               ...(live.photos?.length && !(p.photos || []).length ? { photos: live.photos } : {}),
             };
             await upd(key, "properties", p.id, patch).catch(() => {});
@@ -923,9 +971,9 @@ export const SEARCH_TOOLS = [
         if (live.checked) {
           const patch = {
             checked_at: nowIso,
+            detail_checked_at: nowIso,
             check_note: live.gone ? `Tự kiểm tra ${today()}: ${live.note}` : live.note,
-            ...(live.gone ? { available: false, web_published: false } : {}),
-            ...(!live.gone && live.owner_site ? { confirmed_at: today() } : {}),
+            ...(live.gone ? { available: false, web_published: false } : { confirmed_at: today() }),
             ...(!live.gone && live.photos?.length && !(p.photos || []).length ? { photos: live.photos } : {}),
           };
           await upd(key, "properties", p.id, patch).catch(() => {});

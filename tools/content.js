@@ -253,15 +253,19 @@ export const prefEn = (p) => KANTO_PREFS[prefJaOf(p)] || "";
 
 /* ─── Tin cũ (おとり広告): căn "còn trống" quá 7 ngày chưa xác nhận lại ─── */
 export const STALE_DAYS = 7;
-export const ageDays = (p) => (p.confirmed_at ? Math.floor((Date.now() - new Date(String(p.confirmed_at).slice(0, 10) + "T00:00:00")) / 864e5) : 999);
-export const isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
 /* ─── Hạn dùng căn (16/12): "thấy lần cuối" = ngày mới nhất trong xác nhận tay / tiện ích kiểm tra / ngày quét về.
    Quá 14 ngày không ai thấy lại → hết hạn: ẩn khỏi tab Nhà, không đăng, không gợi ý cho khách. */
 export const EXPIRE_DAYS = 14;
 const dayMs = (v) => (v ? Date.parse(String(v).slice(0, 10) + "T00:00:00") || 0 : 0);
 // listing-check ghi checked_at cả khi KHÔNG mở được trang (cần đăng nhập / lỗi) → lần đó không tính là "thấy lại"
 const sawIt = (p) => p.checked_at && !/cần đăng nhập|Không mở được|thử lại/.test(p.check_note || "");
-export const seenDays = (p) => { const t = Math.max(dayMs(p.confirmed_at), sawIt(p) ? dayMs(p.checked_at) : 0, dayMs(p.created_at)); return t ? Math.floor((Date.now() - t) / 864e5) : 999; };
+const confirmedLive = (p) => p.checked_at && /(?:募集中|vẫn còn đăng|còn trống)/i.test(p.check_note || "") && !/cần đăng nhập|Không mở được|thử lại|申込|hết|ngừng|gỡ/i.test(p.check_note || "");
+export const ageDays = (p) => {
+  const t = Math.max(dayMs(p.confirmed_at), dayMs(p.detail_checked_at), confirmedLive(p) ? dayMs(p.checked_at) : 0);
+  return t ? Math.floor((Date.now() - t) / 864e5) : 999;
+};
+export const isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
+export const seenDays = (p) => { const t = Math.max(dayMs(p.confirmed_at), dayMs(p.detail_checked_at), sawIt(p) ? dayMs(p.checked_at) : 0, dayMs(p.created_at)); return t ? Math.floor((Date.now() - t) / 864e5) : 999; };
 export const isExpired = (p) => !!p.available && seenDays(p) > EXPIRE_DAYS;
 // Căn "đang chạy" = Long đã xác nhận tay, đã có ảnh hoặc đang lên web (khác căn tiện ích quét hàng loạt về kho)
 export const isRunning = (p) => !!p.confirmed_at || !!p.web_published || !!(p.photos || []).length;

@@ -1001,3 +1001,103 @@ test("savedSearchWarnings: không báo nhầm Ngoài Kanto cho 東京都 (代々
   const over25 = savedSearchWarnings({ near: { lat: 35.68, lon: 139.70, label: "新宿駅" }, mcp: { budget_man: 30 } }, "VIP ≤30 man");
   assert.ok(over25.some((w) => w.cls === "cap" && w.text.includes("25")), ">25 man phải báo trần 25 man");
 });
+
+test("Hồi quy 23/12: Temple University Japan định vị đúng 三軒茶屋, KHÔNG nhầm sang 久地/Kawasaki", async () => {
+  const { geocodeText } = await import("./geo.js");
+  const { fastGeocode } = await import("./api/_bds-meta.mjs");
+  const g = await geocodeText("Temple University Japan");
+  assert.equal(g.stationName, "三軒茶屋");
+  assert.ok(g.lat > 35.63 && g.lat < 35.66 && g.lon > 139.66 && g.lon < 139.69, `Sai toạ độ TUJ: ${g.lat},${g.lon}`);
+  const fg = await fastGeocode("Temple University Japan");
+  assert.equal(fg.stationName, "三軒茶屋");
+  assert.equal(fg.finalWalkMin, 7);
+});
+
+test("Hồi quy 23/12: find_homes tách homes (đã xác nhận) vs needs_recheck (stale) thay vì trả 0 trắng & nhất quán số phút đi làm", async () => {
+  const staleYoga = {
+    id: "nathan-stale-1", title: "1LDK · 用賀駅 徒歩7分 · ヨウガテラス 201", kind: "rent", available: true,
+    station: "用賀駅", walk_min: 7, address: "東京都世田谷区用賀2-10-1", layout: "1LDK", size_m2: 45,
+    rent: 180000, kanri: 10000, shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1,
+    confirmed_at: null, checked_at: NOW_ISO, updated_at: NOW_ISO, created_at: NOW_ISO,
+    lat: 35.626, lon: 139.633, _score: 8,
+  };
+  await withMockFetch(async () => {
+    const res = await runTool(FAKE_KEY, "find_homes", {
+      place: "Temple University Japan",
+      commute_to: "Temple University Japan",
+      max_minutes: 35,
+      layout: "1ldk",
+      size_min: 40,
+      budget_man: 24,
+      ad_min: 1,
+    });
+    assert.equal(res.verified_count, 0);
+    assert.equal(res.needs_recheck_count, 1, "Phải tách căn stale khớp 100% điều kiện vào needs_recheck");
+    assert.equal(res.needs_recheck[0].id, "nathan-stale-1");
+    assert.equal(res.needs_recheck[0].needs_recheck, true);
+    // Số phút commute_min phải khớp tuyệt đối với tổng trong commute_detail & travel
+    const item = res.needs_recheck[0];
+    assert.ok(typeof item.commute_min === "number" && item.commute_min > 0);
+    assert.ok(item.commute_detail.includes(`= ${item.commute_min} phút`), `Lệch phút: ${item.commute_min} vs ${item.commute_detail}`);
+    assert.equal(item.travel, item.commute_detail);
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows: [staleYoga] }), { status: 200 });
+    if (body.table === "properties" && body.op === "select") return new Response(JSON.stringify({ ok: true, rows: [staleYoga] }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
+
+test("Hồi quy 23/12: Saved search chặn tuyệt đối 1R khi chọn ['1K','1DK','1LDK'], chặn AD 50% khi ad_min=1, lọc commute thật & khử trùng phòng", async () => {
+  const { layoutMatches, matchPropWithSavedCrit, extractPropMeta } = await import("./api/_bds-meta.mjs");
+  const { matchMcpLayout } = await import("./saved-search-utils.js");
+
+  assert.equal(layoutMatches({ layout: "1R" }, ["1K", "1DK", "1LDK"]), false, "1R không được lọt vào ['1K','1DK','1LDK']");
+  assert.equal(layoutMatches({ layout: "ワンルーム" }, ["1K", "1DK", "1LDK"]), false);
+  assert.equal(layoutMatches({ layout: "1K" }, ["1K", "1DK", "1LDK"]), true);
+  assert.equal(layoutMatches({ layout: "1LDK" }, ["1DK"]), false, "1LDK không được lọt vào ['1DK']");
+  assert.equal(matchMcpLayout({ layout: "1R" }, ["1K", "1DK", "1LDK"]), false);
+
+  const daryllCrit = {
+    near: { km: 2, lat: 35.70452, lon: 139.62011, label: "荻窪駅", maxMin: 0 },
+    f: { price: "8", feats: ["ad1"] },
+    mcp: { kind: "rent", ad_min: 1, layouts: ["1K", "1DK", "1LDK"], budget_man: 8, stations: ["荻窪"], two_people: true },
+  };
+  const room1R = { id: "r-1r", title: "1R テスト 101", kind: "rent", available: true, station: "荻窪駅", layout: "1R", rent: 65000, kanri: 3000, ad_months: 1, lat: 35.7045, lon: 139.6201 };
+  const roomAd50 = { id: "r-ad50", title: "1DK テスト 102", kind: "rent", available: true, station: "荻窪駅", layout: "1DK", rent: 70000, kanri: 3000, ad_months: 0.5, lat: 35.7045, lon: 139.6201 };
+  const roomOkItandi = { id: "r-ok-it", title: "1DK テスト 201", kind: "rent", available: true, station: "荻窪駅", address: "東京都杉並区荻窪2-5-1", layout: "1DK", size_m2: 28, rent: 72000, kanri: 3000, ad_months: 1, confirmed_at: TODAY, updated_at: NOW_ISO, source_url: "https://itandibb.com/rent_rooms/12345", lat: 35.7045, lon: 139.6201 };
+  const roomOkAtbbDup = { id: "r-ok-at", title: "1DK テスト 201", kind: "rent", available: true, station: "荻窪駅", address: "東京都杉並区荻窪2-5-1", layout: "1DK", size_m2: 28, rent: 72000, kanri: 3000, ad_months: 1.5, confirmed_at: TODAY, updated_at: NOW_ISO, source_url: "https://atbb-r.athome.jp/bukken/1/2", lat: 35.7045, lon: 139.6201 };
+
+  assert.equal(matchPropWithSavedCrit(room1R, extractPropMeta(room1R), daryllCrit), false, "Phải loại 1R");
+  assert.equal(matchPropWithSavedCrit(roomAd50, extractPropMeta(roomAd50), daryllCrit), false, "Phải loại AD 50%");
+  assert.equal(matchPropWithSavedCrit(roomOkItandi, extractPropMeta(roomOkItandi), daryllCrit), true);
+
+  // check_new_matches khử trùng 2 bản ATBB + ITANDI cùng 1 phòng và ưu tiên ITANDI
+  await withMockFetch(async () => {
+    const res = await runTool(FAKE_KEY, "check_new_matches", { saved_search_id: "ss-daryll" });
+    const hits = res.matches_by_saved_search?.[0]?.new_matches || [];
+    assert.equal(hits.length, 1, "Cùng 1 phòng ATBB+ITANDI chỉ được trả 1 bản");
+    assert.equal(hits[0].id, "r-ok-it", "Phải ưu tiên bản ITANDI");
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.table === "properties") return new Response(JSON.stringify({ ok: true, rows: [room1R, roomAd50, roomOkAtbbDup, roomOkItandi] }), { status: 200 });
+    if (body.table === "saved_searches") return new Response(JSON.stringify({ ok: true, rows: [{ id: "ss-daryll", name: "Daryll", crit: daryllCrit }] }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
+
+test("Hồi quy 23/12: Căn vừa kiểm tra không bị gắn stale + extractMgmtCompany bỏ chữ rác '名称' và dữ liệu mẫu", async () => {
+  const { isStale } = await import("./content.js");
+  const { extractMgmtCompany } = await import("./api/_bds-meta.mjs");
+
+  assert.equal(isStale({ available: true, confirmed_at: null, detail_checked_at: NOW_ISO }), false, "Có detail_checked_at hôm nay không được stale");
+  assert.equal(isStale({ available: true, confirmed_at: null, checked_at: NOW_ISO, check_note: "Trang nguồn vẫn còn đăng" }), false, "Vừa kiểm tra live còn đăng không được stale");
+  assert.equal(isStale({ available: true, confirmed_at: null, checked_at: NOW_ISO, check_note: "Trang B2B cần đăng nhập" }), true, "Không mở được trang B2B vẫn phải stale");
+
+  const leoMgmt = extractMgmtCompany("管理会社\n名称\nレオパレス21 コンタクトセンター\n所在地\n東京都中野区本町3-30-4\n電話番号\n050-3652-6138");
+  assert.equal(leoMgmt?.name, "レオパレス21 コンタクトセンター");
+  assert.equal(leoMgmt?.phone, "050-3652-6138");
+
+  const sampleMgmt = extractMgmtCompany("管理会社\n株式会社テスト管理\n所在地\n東京都");
+  assert.equal(sampleMgmt, undefined, "Phải bỏ qua dữ liệu mẫu 株式会社テスト管理");
+});

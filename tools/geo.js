@@ -107,8 +107,35 @@ async function byJaFree(q) {
   if (g && (String(g.label).replace(/\s/g, "").includes(q.replace(/\s/g, "")) || /[都道府県市区町村丁目番]/.test(q))) return g;
   return (await byOsm(q).catch(() => null)) || g;
 }
+/* ─── Địa danh / trường đại học nổi tiếng dễ bị Nominatim/GSI định vị nhầm (23/12) ─── */
+export const LANDMARKS = [
+  { re: /temple\s*university(?:\s*japan)?|\btuj\b|テンプル大学/i, lat: 35.6416, lon: 139.6716, label: "Temple University Japan Campus (三軒茶屋 · 世田谷区太子堂)", stationName: "三軒茶屋", finalWalkMin: 7 },
+  { re: /sanno\s*park\s*tower|山王パークタワー/i, lat: 35.6731, lon: 139.7405, label: "Sanno Park Tower (溜池山王駅)", stationName: "溜池山王", finalWalkMin: 2 },
+  { re: /kids\s*duo\s*ogikubo/i, lat: 35.7024, lon: 139.6197, label: "Kids Duo Ogikubo Minami (荻窪駅)", stationName: "荻窪", finalWalkMin: 5 },
+  { re: /waseda\s*university|早稲田大学/i, lat: 35.7090, lon: 139.7195, label: "早稲田大学 (早稲田駅)", stationName: "早稲田", finalWalkMin: 5 },
+  { re: /university\s*of\s*tokyo|東京大学|東大本郷/i, lat: 35.7127, lon: 139.7620, label: "東京大学 本郷キャンパス (本郷三丁目駅)", stationName: "本郷三丁目", finalWalkMin: 8 },
+  { re: /keio\s*university|慶應義塾大学|慶応大学/i, lat: 35.6489, lon: 139.7429, label: "慶應義塾大学 三田キャンパス (田町駅)", stationName: "田町", finalWalkMin: 8 },
+  { re: /sophia\s*university|上智大学/i, lat: 35.6834, lon: 139.7320, label: "上智大学 (四ツ谷駅)", stationName: "四ツ谷", finalWalkMin: 2 },
+  { re: /meiji\s*university|明治大学/i, lat: 35.6976, lon: 139.7617, label: "明治大学 駿河台キャンパス (御茶ノ水駅)", stationName: "御茶ノ水", finalWalkMin: 3 },
+  { re: /hosei\s*university|法政大学/i, lat: 35.6956, lon: 139.7413, label: "法政大学 市ヶ谷キャンパス (市ヶ谷駅)", stationName: "市ヶ谷", finalWalkMin: 7 },
+  { re: /rikkyo\s*university|立教大学/i, lat: 35.7297, lon: 139.7033, label: "立教大学 池袋キャンパス (池袋駅)", stationName: "池袋", finalWalkMin: 7 },
+  { re: /aoyama\s*gakuin|青山学院大学/i, lat: 35.6606, lon: 139.7104, label: "青山学院大学 (表参道駅)", stationName: "表参道", finalWalkMin: 5 },
+  { re: /tokyo\s*tech|institute\s*of\s*science\s*tokyo|東京工業大学|東京科学大学/i, lat: 35.6050, lon: 139.6836, label: "東京科学大学 大岡山キャンパス (大岡山駅)", stationName: "大岡山", finalWalkMin: 3 },
+  { re: /takarazuka.*university|宝塚医療大学/i, lat: 35.7365, lon: 139.7825, label: "宝塚医療大学 (荒川・町屋)", stationName: "町屋", finalWalkMin: 8 },
+  { re: /haneda\s*airport|羽田空港/i, lat: 35.5494, lon: 139.7798, label: "羽田空港第1・第2ターミナル駅", stationName: "羽田空港第1・第2ターミナル", finalWalkMin: 4 },
+  { re: /narita\s*airport|成田空港/i, lat: 35.7720, lon: 140.3929, label: "成田空港駅", stationName: "成田空港", finalWalkMin: 4 },
+];
+export function matchLandmark(text) {
+  const s = String(text || "").trim();
+  if (!s) return null;
+  const hit = LANDMARKS.find((l) => l.re.test(s));
+  return hit ? { lat: hit.lat, lon: hit.lon, label: hit.label, stationName: hit.stationName, finalWalkMin: hit.finalWalkMin } : null;
+}
+
 export async function geocodeText(text) {
   const { cands, budgetMan, people } = parseNear(text);
+  const lm = matchLandmark(text);
+  if (lm) return { ...lm, budgetMan, people };
   for (const c of cands) {
     try {
       const r = c.zip ? await byZip(c.zip) : c.station ? await byStation(c.station) : c.addr ? await byGsi(c.addr)

@@ -4,7 +4,7 @@ import {
   isRunning, isExpired, dealScore, canPost, monthlyRent, STATIONS, placeAlias,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
-import { resolveRailStation, nearestRailStation } from "./_transit.mjs";
+import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
 import { sel, clean, slim, isLeoHome } from "./_bds-http.mjs";
 
 /* ─── Phân tích chi tiết trạng thái căn, lọc cứng & chống moshikomi ─── */
@@ -129,13 +129,16 @@ export const addDaysStr = (delta) => new Date(Date.now() + delta * 864e5).toISOS
 export async function fastGeocode(place) {
   if (!place) return null;
   const st = resolveRailStation(place);
-  if (st) return { lat: st.lat, lon: st.lon, label: `${st.name}駅`, stationName: st.name };
+  if (st) return { lat: st.lat, lon: st.lon, label: `${st.name}駅`, stationName: st.name, finalWalkMin: 4 };
   const g = await geocodeText(place);
+  if (g.stationName) {
+    return { ...g, finalWalkMin: g.finalWalkMin ?? 4 };
+  }
   const nearSt = nearestRailStation(g.lat, g.lon);
   return {
     ...g,
-    stationName: nearSt && nearSt.dist_km <= 1.2 ? nearSt.name : undefined,
-    finalWalkMin: nearSt && nearSt.dist_km > 0.25 ? Math.max(3, Math.round((nearSt.dist_km * 1.3 * 1000) / 80)) : 4,
+    stationName: nearSt && nearSt.dist_km <= 1.8 ? nearSt.name : undefined,
+    finalWalkMin: nearSt && nearSt.dist_km > 0.25 ? Math.max(3, Math.min(20, Math.round((nearSt.dist_km * 1.3 * 1000) / 80))) : 4,
   };
 }
 
@@ -228,9 +231,22 @@ export function extractRoomCode(p, src) {
   return undefined;
 }
 
+const BAD_MGMT_LINE_RE = /^(?:名称|会社名|商号|店舗名|管理会社名?(?:を入力)?|元付(?:会社|業者)?|お問い合わせ先|入力なし|なし|無し|未入力|不明|詳細|所在地|住所|電話番号?|TEL|FAX|営業時間|定休日|免許番号|〒|[―ー\-‐・\s]+)$/i;
+const SAMPLE_MGMT_RE = /(?:テスト管理|サンプル(?:不動産|管理)?|dummy|example|test\s*company)/i;
+
 export function extractMgmtCompany(src) {
-  const block = (src.match(/(?:元付情報|お問い合わせ先|管理会社)[\s:：]*([\s\S]{1,220})/) || [])[1] || "";
-  const name = (block.match(/^([^\n電話FAX住所〒]{2,45})/m) || [])[1]?.trim();
+  const block = (src.match(/(?:元付情報|お問い合わせ先|管理会社)[\s:：]*([\s\S]{1,260})/) || [])[1] || "";
+  if (!block) return undefined;
+  const lines = block.split(/\r?\n/).map((l) => l.replace(/^[\s:：・•]+|[\s:：]+$/g, "").trim()).filter(Boolean);
+  let name;
+  for (const line of lines.slice(0, 6)) {
+    if (line.length < 2 || line.length > 55) continue;
+    if (BAD_MGMT_LINE_RE.test(line) || SAMPLE_MGMT_RE.test(line)) continue;
+    if (/^(?:〒?\d{3}-?\d{4}|0\d{1,4}[-\s]?\d{1,4}[-\s]?\d{3,4}|https?:|東京都|神奈川県|埼玉県|千葉県|大阪府|京都府|北海道)/.test(line)) continue;
+    if (/^(?:電話番号|FAX|住所|所在地|営業時間|免許番号)/.test(line)) continue;
+    name = line;
+    break;
+  }
   const phone = (block.match(/(0\d{1,4}[-\s]?\d{1,4}[-\s]?\d{3,4})/) || [])[1]?.replace(/\s+/g, "");
   if (!name && !phone) return undefined;
   return slim({ name, phone });
@@ -298,13 +314,13 @@ export function extractPropMeta(p, activeDealPropIds) {
   };
 }
 
-export function matchOneLayout(s, lay) {
+export function matchOneLayout(s, lay, exact = false) {
   const k = String(lay || "").normalize("NFKC").trim().toLowerCase();
   if (!k) return true;
   if (k === "1r") return /^(?:1R|ワンルーム)$/.test(s);
-  if (k === "1k_only") return /^1S?K$/.test(s);
+  if (k === "1k_only" || (exact && k === "1k")) return /^1S?K$/.test(s);
   if (k === "1k") return /^1[RK]$|^1SK$/.test(s) || /ワンルーム/.test(s);
-  if (k === "1dk_only") return /^1S?DK(?:\+S)?$/.test(s);
+  if (k === "1dk_only" || (exact && k === "1dk")) return /^1S?DK(?:\+S)?$/.test(s);
   if (k === "1ldk") return /^1S?LDK(?:\+S)?$/.test(s);
   if (k === "1ldk_2ldk") return /^(?:1|2)S?LDK(?:\+S)?$/.test(s);
   if (k === "1dk" || k === "1dk_1ldk") return /^1(?:S?L?DK|LDK|SK)(?:\+S)?$/.test(s);
@@ -314,6 +330,7 @@ export function matchOneLayout(s, lay) {
   if (k === "3k") return /^3S?K$/.test(s);
   if (k === "3dk") return /^3S?DK(?:\+S)?$/.test(s);
   if (k === "3ldk") return /^3S?LDK(?:\+S)?$/.test(s);
+  if (k === "4+") return (parseInt(s, 10) || 0) >= 4;
   if (k === "2") return (parseInt(s, 10) || 1) >= 2;
   return s === k.toUpperCase();
 }
@@ -321,8 +338,10 @@ export function matchOneLayout(s, lay) {
 export function layoutMatches(p, lay) {
   if (!lay) return true;
   const s = String(p.layout || "").normalize("NFKC").replace(/\s+/g, "").toUpperCase();
-  const list = Array.isArray(lay) ? lay : String(lay).split(/[,/、\s]+/).filter(Boolean);
-  return list.length ? list.some((one) => matchOneLayout(s, one)) : true;
+  const isArr = Array.isArray(lay);
+  const list = isArr ? lay : String(lay).split(/[,/、\s]+/).filter(Boolean);
+  const exact = isArr || list.length > 1;
+  return list.length ? list.some((one) => matchOneLayout(s, one, exact)) : true;
 }
 
 export function toRpcLayout(lay) {
@@ -497,17 +516,20 @@ export async function liveCheckPublicListing(p) {
     if (key && titleNow && !titleNow.includes(key)) {
       return { checked: true, gone: true, note: `Trang nguồn không còn toà nhà này ("${titleNow.slice(0, 50)}")` };
     }
+    const isLeoHost = host.endsWith("leopalace21.com");
+    const BAD_IMG_RE = /logo|icon|sprite|blank|spacer|favicon|1x1|banner|bnr|btn|arrow|common|header|footer|campaign|feature|pickup|sns|app[_-]|qr[_-]|staff|guide|support|hero|kv_|mv_|noimage|no_image|ogp|og[-_]image|placeholder|loading|dummy|corp|share|default|top[_/-]|menu|nav|badge|mark|star|check|close|search/i;
+    const LEO_ROOM_IMG_RE = /(?:bukken|room|photo|madori|gaikan|naikan|property|chintai\/.*\/|img\d*\.leopalace21|images?\/[0-9a-z_-]{6,})/i;
     const rawImgs = [];
     const ogImg = (html.match(/<meta[^>]+property=["']og:image["'][^>]*content=["']([^"']+)/i) || [])[1];
-    if (ogImg) rawImgs.push(ogImg);
+    if (ogImg && !BAD_IMG_RE.test(ogImg) && (!isLeoHost || LEO_ROOM_IMG_RE.test(ogImg))) rawImgs.push(ogImg);
     for (const mImg of html.matchAll(/<img[^>]+(?:src|data-src)=["']([^"']+\.(?:jpg|jpeg|png|webp)(?:\?[^"']*)?)["']/gi)) {
       rawImgs.push(mImg[1]);
-      if (rawImgs.length >= 24) break;
+      if (rawImgs.length >= 40) break;
     }
     const photos = [...new Set(rawImgs
       .map((srcUrl) => { try { return new URL(srcUrl, cur).href; } catch { return null; } })
-      .filter((srcUrl) => srcUrl && /^https?:/.test(srcUrl) && !/logo|icon|sprite|blank|spacer|favicon|1x1|banner|btn|arrow/i.test(srcUrl)))].slice(0, 8);
-    return { checked: true, gone: false, note: "Trang nguồn vẫn còn đăng", owner_site: host.endsWith("leopalace21.com"), photos };
+      .filter((srcUrl) => srcUrl && /^https?:/.test(srcUrl) && !BAD_IMG_RE.test(srcUrl) && (!isLeoHost || LEO_ROOM_IMG_RE.test(srcUrl))))].slice(0, 8);
+    return { checked: true, gone: false, note: "Trang nguồn vẫn còn đăng", owner_site: isLeoHost, photos };
   } catch (e) {
     return { checked: false, reason: e?.message || "Lỗi mạng khi kiểm tra nguồn" };
   } finally {
@@ -559,10 +581,11 @@ export function savedSearchWarnings(crit = {}, name = "") {
   const warnings = [];
   const near = crit?.near;
   const label = `${name || ""} ${near?.label || ""} ${crit?.mcp?.place || ""}`;
-  const outLatLon = near?.lat != null && near?.lon != null
+  const hasGeo = near?.lat != null && near?.lon != null;
+  const outLatLon = hasGeo
     && (+near.lat < 34.8 || +near.lat > 36.6 || +near.lon < 138.8 || +near.lon > 140.95);
-  const outName = /(?:kyoto|osaka|hokkaido|sapporo|fukuoka|nagoya|sendai|hiroshima|kobe|京都|大阪|北海道|札幌|福岡|名古屋|仙台|広島|神戸)/i.test(label);
-  if (outLatLon || outName) {
+  const outName = /(?:kyoto|osaka|hokkaido|sapporo|fukuoka|nagoya|sendai|hiroshima|kobe|(?<!東)京都|大阪|北海道|札幌|福岡|名古屋|仙台|広島|神戸)/i.test(label);
+  if (outLatLon || (!hasGeo && outName)) {
     warnings.push({
       code: "out_of_kanto",
       label: "⚠ Ngoài vùng Kanto",
@@ -692,7 +715,7 @@ export async function buildSavedSearchCrit(args = {}) {
   return { near, b: null, poly: null, f, mcp };
 }
 
-export function matchPropWithSavedCrit(p, meta, crit = {}) {
+export function matchPropWithSavedCrit(p, meta, crit = {}, transitCache = null) {
   if (Array.isArray(crit?.excluded_ids) && crit.excluded_ids.includes(p.id)) return false;
   if (Array.isArray(crit?.sent_ids) && crit.sent_ids.includes(p.id)) return false;
   const f = crit?.f || {};
@@ -701,7 +724,9 @@ export function matchPropWithSavedCrit(p, meta, crit = {}) {
   const budgetMan = mcp.budget_man != null ? Number(mcp.budget_man) : (f.price ? Number(f.price) : null);
   if (budgetMan && (!m || m > budgetMan * 10000)) return false;
 
-  const lay = (Array.isArray(mcp.layouts) && mcp.layouts.length) ? mcp.layouts : (mcp.layout || f.lay);
+  const lay = (Array.isArray(mcp.layouts) && mcp.layouts.length)
+    ? mcp.layouts
+    : (Array.isArray(f.lays) && f.lays.length ? f.lays : (mcp.layout || f.lay));
   if (lay && !layoutMatches(p, lay)) return false;
 
   const sizeMin = mcp.size_min != null ? Number(mcp.size_min) : (f.size ? Number(f.size) : 0);
@@ -715,7 +740,8 @@ export function matchPropWithSavedCrit(p, meta, crit = {}) {
   if (kind === "rent" && isLeoHome(p)) return false;
 
   const feats = new Set(f.feats || []);
-  const adMin = mcp.ad_min != null ? Number(mcp.ad_min) : (feats.has("ad3") ? 3 : feats.has("ad2") ? 2 : feats.has("ad1") ? 1 : (!isLeoHome(p) ? 0.5 : 0));
+  const featAd = feats.has("ad3") ? 3 : feats.has("ad2") ? 2 : feats.has("ad1") ? 1 : 0;
+  const adMin = mcp.ad_min != null ? Math.max(Number(mcp.ad_min), featAd) : (featAd || (!isLeoHome(p) ? 0.5 : 0));
   if (adMin > 0 && (+p.ad_months || 0) < adMin) return false;
 
   if ((mcp.zero_initial || feats.has("zero")) && !p.zero_initial && !p.landlord_zero_plan) return false;
@@ -731,6 +757,28 @@ export function matchPropWithSavedCrit(p, meta, crit = {}) {
   if (mcp.built_year_min && (!p.built_year || +p.built_year < Number(mcp.built_year_min))) return false;
   if (mcp.floor_min && (!meta.floor_num || meta.floor_num < Number(mcp.floor_min))) return false;
   if (mcp.max_initial_man && meta.ic && meta.ic.total_man > Number(mcp.max_initial_man)) return false;
+  if (mcp.move_in && /^\d{4}-\d{2}-\d{2}$/.test(mcp.move_in) && meta.move_in?.date && meta.move_in.date > mcp.move_in) return false;
+
+  const maxMinutes = Number(mcp.max_minutes ?? crit?.near?.maxMin) || 0;
+  if (maxMinutes > 0 && (mcp.commute_to || (crit?.near?.lat != null && crit?.near?.lon != null))) {
+    const destName = (mcp.commute_to ? resolveRailStation(mcp.commute_to)?.name : null)
+      || (crit?.near?.lat != null && crit?.near?.lon != null ? nearestRailStation(crit.near.lat, crit.near.lon)?.name : null);
+    if (destName) {
+      const cacheKey = `${destName}|${mcp.direct_only ? 1 : 0}|${mcp.max_transfers ?? ""}`;
+      let lookup = transitCache?.get(cacheKey);
+      if (lookup === undefined) {
+        lookup = buildTransitLookup(destName, { maxTransfers: mcp.max_transfers, directOnly: asBool(mcp.direct_only) });
+        if (transitCache) transitCache.set(cacheKey, lookup);
+      }
+      if (lookup) {
+        const finalWalk = Number(mcp.final_walk_min) || 5;
+        const c = lookup.lookup(p, finalWalk);
+        if (!c || c.total_min > maxMinutes) return false;
+        if (asBool(mcp.direct_only) && c.transfers > 0) return false;
+        if (mcp.max_transfers != null && c.transfers > Number(mcp.max_transfers)) return false;
+      }
+    }
+  }
 
   if (Array.isArray(mcp.stations) && mcp.stations.length) {
     const st = String(p.station || "").replace(/駅$/, "");

@@ -472,6 +472,38 @@ export const CRM_TOOLS = [
         .map((p) => ({ p, meta: extractPropMeta(p) }))
         .filter(({ p, meta }) => p.kind !== "buy" && !meta.moshikomi && meta.foreigner !== "ng");
 
+      const transitCache = new Map();
+      const isBetterMatch = (cand, cur) => {
+        const cit = /itandibb\.com/i.test(cand.p.source_url || "") ? 1 : 0;
+        const oit = /itandibb\.com/i.test(cur.p.source_url || "") ? 1 : 0;
+        if (cit !== oit) return cit > oit;
+        const cp = (cand.p.photos || []).length > 0 ? 1 : 0, op = (cur.p.photos || []).length > 0 ? 1 : 0;
+        if (cp !== op) return cp > op;
+        const cf = isStale(cand.p) ? 0 : 1, of = isStale(cur.p) ? 0 : 1;
+        if (cf !== of) return cf > of;
+        if ((+cand.p.ad_months || 0) !== (+cur.p.ad_months || 0)) return (+cand.p.ad_months || 0) > (+cur.p.ad_months || 0);
+        return String(cand.p.confirmed_at || "") > String(cur.p.confirmed_at || "");
+      };
+      const dedupMatches = (arr) => {
+        const out = [];
+        const keyMap = new Map();
+        for (const item of arr) {
+          const keys = roomDedupKeys(item.p);
+          const idx = keys.map((k) => keyMap.get(k)).find((i) => i !== undefined);
+          if (idx !== undefined) {
+            if (isBetterMatch(item, out[idx])) {
+              out[idx] = item;
+              for (const k of keys) keyMap.set(k, idx);
+            }
+            continue;
+          }
+          const ni = out.length;
+          out.push(item);
+          for (const k of keys) keyMap.set(k, ni);
+        }
+        return out;
+      };
+
       const toHit = ({ p, meta }) => slim({
         id: p.id,
         title: cleanTitle(p),
@@ -482,6 +514,7 @@ export const CRM_TOOLS = [
         initial_man: meta.ic?.total_man,
         ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
         foreigner: meta.foreigner,
+        is_stale: isStale(p),
         photos_count: (p.photos || []).length,
         deep_link: p.source_url || undefined,
       });
@@ -501,14 +534,13 @@ export const CRM_TOOLS = [
           if (c.need === "buy" || c.need === "stay") continue;
           const sentSet = sentByClient.get(c.id) || new Set();
           const clientSearches = ssByClient.get(c.id) || [];
-          const hits = [];
+          const rawHits = [];
 
           if (clientSearches.length) {
-            for (const { p, meta } of cleanProps) {
-              if (sentSet.has(p.id)) continue;
-              if (clientSearches.some((s) => matchPropWithSavedCrit(p, meta, s.crit))) {
-                hits.push(toHit({ p, meta }));
-                if (hits.length >= lim) break;
+            for (const item of cleanProps) {
+              if (sentSet.has(item.p.id)) continue;
+              if (clientSearches.some((s) => matchPropWithSavedCrit(item.p, item.meta, s.crit, transitCache))) {
+                rawHits.push(item);
               }
             }
           } else {
@@ -523,7 +555,8 @@ export const CRM_TOOLS = [
               .filter((t) => t.length >= 2)
               .flatMap((t) => [t, ...(STATIONS[t] ? [STATIONS[t]] : []), ...placeAlias(t)]);
 
-            for (const { p, meta } of cleanProps) {
+            for (const item of cleanProps) {
+              const { p, meta } = item;
               if (sentSet.has(p.id)) continue;
               if (c.need === "leo" && !isLeoHome(p)) continue;
               const m = monthlyRent(p);
@@ -535,11 +568,11 @@ export const CRM_TOOLS = [
                 const hay = normTxt(`${p.station || ""} ${p.address || ""} ${p.title || ""}`);
                 if (!areaTerms.some((t) => t && hay.includes(normTxt(t)))) continue;
               }
-              hits.push(toHit({ p, meta }));
-              if (hits.length >= lim) break;
+              rawHits.push(item);
             }
           }
 
+          const hits = dedupMatches(rawHits).slice(0, lim).map(toHit);
           if (hits.length) {
             matchesByClient.push(slim({
               client_id: c.id,
@@ -558,14 +591,14 @@ export const CRM_TOOLS = [
       const matchesBySavedSearch = [];
       for (const s of standaloneSearches) {
         const sentSet = s.client_id ? (sentByClient.get(s.client_id) || new Set()) : new Set();
-        const hits = [];
-        for (const { p, meta } of cleanProps) {
-          if (sentSet.has(p.id)) continue;
-          if (matchPropWithSavedCrit(p, meta, s.crit)) {
-            hits.push(toHit({ p, meta }));
-            if (hits.length >= lim) break;
+        const rawHits = [];
+        for (const item of cleanProps) {
+          if (sentSet.has(item.p.id)) continue;
+          if (matchPropWithSavedCrit(item.p, item.meta, s.crit, transitCache)) {
+            rawHits.push(item);
           }
         }
+        const hits = dedupMatches(rawHits).slice(0, lim).map(toHit);
         if (hits.length) {
           matchesBySavedSearch.push(slim({
             saved_search_id: s.id,

@@ -1,13 +1,13 @@
 // Module thuần cho Tìm kiếm đã lưu (tách từ props.js): khớp layout chuẩn, cảnh báo vùng/trần giá.
-export function matchMcpLayout(p, lay) {
+export function matchMcpLayout(p, lay, exact = false) {
   if (!lay) return true;
-  if (Array.isArray(lay)) return lay.length ? lay.some((one) => matchMcpLayout(p, one)) : true;
+  if (Array.isArray(lay)) return lay.length ? lay.some((one) => matchMcpLayout(p, one, true)) : true;
   const s = String(p?.layout || "").normalize("NFKC").replace(/\s+/g, "").toUpperCase();
   const k = String(lay).normalize("NFKC").trim().toLowerCase();
   if (k === "1r") return /^1R$|ワンルーム/.test(s);
-  if (k === "1k_only") return /^1K$/.test(s);
-  if (k === "1k") return /^1[RK]$|ワンルーム/.test(s);
-  if (k === "1dk_only") return /^1S?DK$/.test(s);
+  if (k === "1k_only" || (exact && k === "1k")) return /^1S?K$/.test(s);
+  if (k === "1k") return /^1[RK]$|^1SK$|ワンルーム/.test(s);
+  if (k === "1dk_only" || (exact && k === "1dk")) return /^1S?DK(?:\+S)?$/.test(s);
   if (k === "1ldk") return /^1S?LDK(?:\+S)?$/.test(s);
   if (k === "1ldk_2ldk") return /^(?:1|2)S?LDK(?:\+S)?$/.test(s);
   if (k === "1dk" || k === "1dk_1ldk") return /^1(S?L?DK|LDK|SK)(?:\+S)?$/.test(s);
