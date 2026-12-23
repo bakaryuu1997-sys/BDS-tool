@@ -55,7 +55,7 @@ export function savedSearchWarnings(crit = {}, name = "") {
 
 // 23/12: tìm kiếm ra 0 căn → thử nới từng điều kiện để nói rõ lý do (6/15 tìm kiếm đang 0 căn mà Long không biết vì sao).
 // count(crit) do nơi gọi cung cấp (đếm trên kho đang tải); trả { text, tip } hoặc null.
-export function zeroResultHint(crit = {}, count) {
+export function zeroResultHint(crit = {}, count, { partial = false, loaded = 0 } = {}) {
   const clone = () => JSON.parse(JSON.stringify(crit || {}));
   const f0 = crit.f || {}, m0 = crit.mcp || {};
   const kind = m0.kind || f0.kind || "";
@@ -70,6 +70,9 @@ export function zeroResultHint(crit = {}, count) {
   if (m0.ad_min != null && +m0.ad_min > 0.5) tries.push([`hạ AD tối thiểu (đang ${m0.ad_min} tháng)`, (c) => { c.mcp.ad_min = 0.5; }]);
   if (crit.near && !crit.poly) tries.push(["mở rộng bán kính ×2", (c) => { c.near = { ...c.near, km: (+c.near.km || 3) * 2, maxMin: c.near.maxMin ? +c.near.maxMin + 15 : 0 }; }]);
   const res = tries.map(([label, fn]) => { const c = clone(); fn(c); return [label, count(c)]; }).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-  if (res.length) return { text: `0 căn · ${res[0][0]} → ${res[0][1]}`, tip: "Thử nới từng điều kiện: " + res.map(([l, n]) => `${l} → ${n} căn`).join(" · ") };
+  // partial: app mới tải 1 phần kho (mặc định ~1.200 căn) → số chỉ là ước tính, không kết luận "kho chưa có"
+  const est = partial ? ` (ước tính trên ${loaded.toLocaleString("vi-VN")} căn đang tải)` : "";
+  if (res.length) return { text: `0 căn · ${res[0][0]} → ${partial ? "≥ " : ""}${res[0][1]}`, tip: "Thử nới từng điều kiện" + est + ": " + res.map(([l, n]) => `${l} → ${partial ? "≥ " : ""}${n} căn`).join(" · ") };
+  if (partial) return { text: "0 căn · chưa rõ lý do", tip: `Nới từng điều kiện vẫn 0 căn${est}. Bấm "Tất cả" để app tải cả kho rồi đếm chính xác, hoặc mở tìm kiếm và dùng ＋ Tìm thêm căn quanh đây.` };
   return { text: kind === "leo" ? "0 căn · kho chưa có Leo khu này" : "0 căn · kho chưa có căn khu này", tip: "Nới từng điều kiện vẫn 0 căn → kho chưa có căn ở khu vực này. Mở tìm kiếm trên bản đồ, dùng ＋ Tìm thêm căn (ITANDI / ATBB / Leo quanh đây) để gom thêm." };
 }

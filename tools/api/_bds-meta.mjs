@@ -593,6 +593,21 @@ export function savedSearchWarnings(crit = {}, name = "") {
       detail: "ITANDI/ATBB chỉ tự thu thập khu Kanto (Tokyo/Saitama/Chiba/Kanagawa) ≤25 man; Leopalace (kind='leo') phủ toàn Nhật Bản ≤25 man.",
     });
   }
+  // 23/12: đồng bộ với tools/saved-search-utils.js — loại nhà dễ bị lưu nhầm từ nút lọc đang bật
+  if (kind === "leo" && !/leo|レオ/i.test(name || "")) {
+    warnings.push({
+      code: "leo_only_unnamed",
+      label: "⚠ Chỉ tìm Nhà Leo",
+      detail: "Tìm kiếm này CHỈ lấy nhà Leopalace (kind='leo') nhưng tên không ghi Leo — nếu khách cần nhà thường, cập nhật kind='rent' hoặc bỏ kind.",
+    });
+  }
+  if (kind === "rent" && /\bleo\b|レオ/i.test(name || "")) {
+    warnings.push({
+      code: "leo_excluded_named",
+      label: "⚠ Đang bỏ Leo",
+      detail: "Tên có ghi Leo nhưng tìm kiếm đang lọc kind='rent' (bỏ Leo).",
+    });
+  }
   const budgetMan = crit?.mcp?.budget_man != null ? Number(crit.mcp.budget_man) : (crit?.f?.price ? Number(crit.f.price) : null);
   if (budgetMan != null && budgetMan > 25) {
     warnings.push({

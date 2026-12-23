@@ -140,6 +140,8 @@ const ORIGIN = { web_form: "Form web", quiz: "Quiz 審査", proposal: "Trang đ�
 const REF_BASE = "https://baryuu.com/?ref=";
 
 /* ─── Hôm nay ─── */
+// 23/12: mốc khách đổi bước (cột stage_changed_at, trigger clients_stage_touch); khách cũ chưa có → dùng updated_at
+const stageAt = (c) => c.stage_changed_at || c.updated_at || c.created_at;
 function renderToday() {
   $("#today-date").textContent = new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   $("#pipeline").innerHTML = STAGES.filter(([k]) => k !== "lost").map(([k, label]) =>
@@ -163,8 +165,8 @@ function renderToday() {
     // 23/12: phễu tắc sau bước gửi nhà (14 khách "Đã gửi nhà", 0 đi xem) → nhắc từng khách, chuyển bước bằng 1 lần bấm
     { cls: "warn", title: "Đã gửi nhà, chưa thấy phản hồi (≥ 3 ngày)", acts: "funnel",
       items: clients.filter((c) => c.stage === "proposed" && !follow.some((f) => f.c.id === c.id) && !(c.next_action_at && c.next_action_at > t)
-        && Date.now() - Date.parse(c.updated_at || c.created_at) > 3 * 864e5).sort((a, b) => String(a.updated_at).localeCompare(String(b.updated_at))),
-      sub: (c) => `Gửi nhà ~${Math.round((Date.now() - Date.parse(c.updated_at || c.created_at)) / 864e5)} ngày trước · nhắn hỏi khách thích căn nào / đổi điều kiện` },
+        && Date.now() - Date.parse(stageAt(c)) > 3 * 864e5).sort((a, b) => String(stageAt(a)).localeCompare(String(stageAt(b)))),
+      sub: (c) => `Gửi nhà ~${Math.round((Date.now() - Date.parse(stageAt(c))) / 864e5)} ngày trước · nhắn hỏi khách thích căn nào / đổi điều kiện` },
   ];
   const stale = staleProps();
   const nonEmptyLists = lists.filter((l) => l.items.length > 0);
@@ -235,14 +237,16 @@ function renderToday() {
   }));
   $$("#today-lists [data-today-stage]").forEach((b) => b.addEventListener("click", async () => {
     const c = clients.find((x) => x.id === b.dataset.cid); if (!c) return;
-    const prev = c.stage, next = b.dataset.todayStage;
+    const prev = c.stage, next = b.dataset.todayStage, prevAt = c.stage_changed_at ?? null, prevUpd = c.updated_at;
     b.disabled = true;
     const { error } = await sb.from("clients").update({ stage: next }).eq("id", c.id);
     if (error) { b.disabled = false; toast("Không cập nhật được: " + error.message); return; }
-    c.stage = next; c.updated_at = new Date().toISOString(); renderToday(); renderClients();
+    c.stage = next; c.stage_changed_at = c.updated_at = new Date().toISOString(); renderToday(); renderClients();
     toast(`${c.name}: ${STAGE[prev]} → ${STAGE[next]}`, { label: "Hoàn tác", run: async () => {
-      await sb.from("clients").update({ stage: prev }).eq("id", c.id);
-      c.stage = prev; renderToday(); renderClients();
+      // trả lại cả mốc đổi bước cũ → khách quay lại đúng chỗ trong mục "≥ 3 ngày"
+      const { error: e2 } = await sb.from("clients").update({ stage: prev, stage_changed_at: prevAt }).eq("id", c.id);
+      if (e2) { toast("Không hoàn tác được: " + e2.message); return; }
+      c.stage = prev; c.stage_changed_at = prevAt; c.updated_at = prevUpd; renderToday(); renderClients();
     } });
   }));
   $$("#stale-box [data-pid]").forEach((b) => b.addEventListener("click", () => openProp(b.dataset.pid)));

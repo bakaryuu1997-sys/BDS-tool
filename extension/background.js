@@ -18,7 +18,7 @@ self.addEventListener("error", (e) => logErr("nền", e.error || e.message));
 self.addEventListener("unhandledrejection", (e) => logErr("nền (promise)", e.reason));
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type !== "ext-diag") return;
-  chrome.storage.local.get(["errLog", "itandiWatchStatus", "lastItandiWatch", "itandiCursor", "kantoStatus", "lastKantoAt", "kantoCursor", "freshStatus", "lastFreshAt", "leoStatus", "leoCursor", "lastLeoNear", "leoAliveAt", "atbbStatus", "atbbSearches", "lastAtbbReplay", "lastAtbbArea", "atbbDetailStatus", "autoEnrichStatus", "lastLeoSweepDone", "lastLeoNear", "watchStatus", "newPropLast", "key"]).then((s) => {
+  chrome.storage.local.get(["errLog", "itandiWatchStatus", "lastItandiWatch", "itandiCursor", "kantoStatus", "lastKantoAt", "kantoCursor", "freshStatus", "lastFreshAt", "leoStatus", "leoCursor", "lastLeoNear", "leoAliveAt", "atbbStatus", "atbbSearches", "lastAtbbReplay", "lastAtbbArea", "atbbDetailStatus", "autoEnrichStatus", "lastLeoSweepDone", "watchStatus", "newPropLast", "key"]).then((s) => {
     const { key, atbbSearches, ...rest } = s;
     // 1.9.14: điều kiện tìm ATBB đã nhớ (chỉ điều kiện, không có mã đăng nhập) → Claude đọc để dựng tìm kiếm theo quận
     rest.atbbConds = (atbbSearches || []).map((x) => { try { return JSON.parse(x.body).SearchCondition; } catch { return null; } });

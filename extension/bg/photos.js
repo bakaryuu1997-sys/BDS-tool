@@ -360,16 +360,27 @@ async function runAutoEnrichChips() {
         { col: "lat", op: "gte", value: box[0] }, { col: "lat", op: "lte", value: box[2] },
         { col: "lon", op: "gte", value: box[1] }, { col: "lon", op: "lte", value: box[3] },
         { col: "rent", op: "lte", value: budget },
+        { col: "ad_months", op: "gte", value: 0.5 }, // bỏ căn AD trống (DESC trong Postgres đưa NULL lên đầu)
       ];
+      const sizeMin = +(m.size_min ?? f.size ?? 0);
+      if (sizeMin) filters.push({ col: "size_m2", op: "gte", value: sizeMin });
+      // kiểu phòng khách cần (VD 1ldk, 2ldk, 1ldk_2ldk) → so với layout đã chuẩn hoá (bỏ S / +S)
+      const lays = [...(Array.isArray(m.layouts) && m.layouts.length ? m.layouts : Array.isArray(f.lays) && f.lays.length ? f.lays : m.layout ? [m.layout] : [])]
+        .flatMap((x) => String(x).toUpperCase().replace(/_ONLY$/, "").split("_")).filter((x) => /^\d[A-Z]*$|^4\+$/.test(x));
+      const layOk = (lay) => {
+        if (!lays.length) return true;
+        const L = String(lay || "").normalize("NFKC").toUpperCase().replace(/\s+/g, "").replace(/\+S$/, "").replace(/^(\d)S/, "$1").replace(/ワンルーム/, "1R");
+        return lays.some((w) => w === "4+" ? (parseInt(L, 10) || 0) >= 4 : w === "1K" ? /^1[RK]$/.test(L) : L === w);
+      };
       if (kind === "leo") filters.push({ col: "source_url", op: "like", value: "%leopalace21.com%" });
       const excl = new Set([...(c.excluded_ids || []), ...(c.sent_ids || [])]);
-      const r = await aiCall({ op: "select", table: "properties", select: "id,rent,kanri,ad_months,photos,checked_at,detail_checked_at,source_url,foreigner_ok", filters, order: { col: "ad_months", asc: false }, limit: 150 }).catch(() => ({ rows: [] }));
+      const r = await aiCall({ op: "select", table: "properties", select: "id,rent,kanri,ad_months,layout,photos,checked_at,detail_checked_at,source_url,foreigner_ok", filters, order: { col: "ad_months", asc: false }, limit: 150 }).catch(() => ({ rows: [] }));
       let n = 0;
       for (const p of r.rows || []) {
         if (n >= 3 || picked.size >= 12) break;
         if (picked.has(p.id) || excl.has(p.id) || p.foreigner_ok === false) continue;
         if (kind === "rent" && /leopalace21\.com/.test(p.source_url || "")) continue;
-        if ((+p.rent || 0) + (+p.kanri || 0) > budget) continue;
+        if ((+p.rent || 0) + (+p.kanri || 0) > budget || !layOk(p.layout)) continue;
         const needsPhoto = !(p.photos || []).length;
         const unchecked = !p.checked_at || p.checked_at < weekAgo;
         if (!needsPhoto && !unchecked) continue;

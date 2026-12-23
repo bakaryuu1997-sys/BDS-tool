@@ -22,3 +22,11 @@ test("0 căn và nới gì cũng 0 → báo kho chưa có căn khu này", () => 
   const h = zeroResultHint({ mcp: { kind: "leo", budget_man: 6 }, near: { lat: 35, lon: 135.7, km: 3 } }, () => 0);
   assert.match(h.text, /kho chưa có Leo/);
 });
+
+test("Kho mới tải 1 phần → chỉ ước tính, không kết luận 'kho chưa có'", () => {
+  const h = zeroResultHint({ mcp: { kind: "leo", budget_man: 6 } }, () => 0, { partial: true, loaded: 1200 });
+  assert.doesNotMatch(h.text, /kho chưa có/);
+  assert.match(h.tip, /ước tính trên 1\.200 căn/);
+  const h2 = zeroResultHint({ mcp: { kind: "leo" } }, (c) => (c.mcp?.kind ? 0 : 5), { partial: true, loaded: 1200 });
+  assert.match(h2.text, /≥ 5/);
+});
