@@ -91,7 +91,7 @@ function leoRooms(b) {
     const rent = pr ? +pr[1].replace(/,/g, "") : 0, kanri = pr && pr[2] ? +pr[2].replace(/,/g, "") : 0;
     const [sk, rk] = String(r.shikirei || "").split("/");
     const shiki = monthsOf(sk === "不要" ? "なし" : sk, rent), rei = monthsOf(rk === "不要" ? "なし" : rk, rent);
-    const room = String(r.room || "").trim(); if (!room || !rent || !pub) continue; // không có link công khai thì bỏ (máy chủ không tự kiểm tra được)
+    const room = String(r.room || "").trim(); if (!room || !rent || !pub || rent + kanri > 250000) continue; // ≤ 25 man toàn Nhật, cần link công khai
     const pt = parsePet(b.setsubi || "");
     const multiFloor = /メゾネット/.test(b.setsubi || "") ? "メゾネット" : /ロフト/.test(b.setsubi || "") ? "ロフト" : null;
     out.push({

@@ -25,24 +25,23 @@ export function matchMcpLayout(p, lay, exact = false) {
 export function savedSearchWarnings(crit = {}, name = "") {
   const out = [];
   const near = crit?.near;
+  const kind = String(crit?.mcp?.kind || crit?.f?.kind || "").toLowerCase();
   const label = `${name || ""} ${near?.label || ""} ${crit?.mcp?.place || ""}`;
   const hasGeo = near?.lat != null && near?.lon != null;
   const outGeo = hasGeo
     && (+near.lat < 34.8 || +near.lat > 36.6 || +near.lon < 138.8 || +near.lon > 140.95);
-  // 23/12: Loại trừ "東京都" (có chứa chữ "京都") và tin toạ độ Kanto hợp lệ khi đã có lat/lon
+  // 23/12: ITANDI/ATBB chỉ phủ Kanto ≤25 man; Leopalace (kind="leo") phủ TOÀN NHẬT BẢN ≤25 man nên không báo Ngoài Kanto cho Leo.
   const outTxt = /(?:kyoto|osaka|hokkaido|sapporo|fukuoka|nagoya|sendai|hiroshima|kobe|(?<!東)京都|大阪|北海道|札幌|福岡|名古屋|仙台|広島|神戸)/i.test(label);
-  if (outGeo || (!hasGeo && outTxt) || (outTxt && !hasGeo)) {
+  if (kind !== "leo" && (outGeo || (!hasGeo && outTxt))) {
     out.push({
       cls: "out",
-      text: "⚠ Ngoài Kanto",
-      tip: "Baryuu chỉ tự thu thập khu Kanto (Tokyo/Saitama/Chiba/Kanagawa) — số 0 có thể do ngoài vùng thu thập.",
+      text: "⚠ Ngoài Kanto (Leo toàn Nhật)",
+      tip: "ITANDI/ATBB chỉ tự thu thập Kanto (Tokyo/Saitama/Chiba/Kanagawa) ≤25 man; chọn Nhà Leo để tìm toàn Nhật Bản.",
     });
   }
   const bMan = crit?.mcp?.budget_man != null ? +crit.mcp.budget_man : (crit?.f?.price ? +crit.f.price : 0);
   if (bMan > 25) {
-    out.push({ cls: "cap", text: "⚠ >25 man", tip: "Vượt trần thu thập 25 man/tháng — kho không có căn trên 25 man." });
-  } else if (bMan > 13) {
-    out.push({ cls: "cap", text: "⚠ >13 man (1 phần)", tip: "Kho tự quét phủ dày nhất ở mức ≤13 man (mở rộng tối đa 25 man trên ITANDI) — có thể chỉ thấy một phần thị trường." });
+    out.push({ cls: "cap", text: "⚠ >25 man", tip: "Vượt trần thu thập 25 man/tháng — kho chỉ tự thu thập căn ≤25 man." });
   }
   return out;
 }

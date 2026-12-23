@@ -749,7 +749,7 @@ export const SEARCH_TOOLS = [
       const coverageWarnings = savedSearchWarnings(
         {
           near: searchOrigin ? { lat: searchOrigin.lat, lon: searchOrigin.lon, label: searchOrigin.label } : null,
-          mcp: { place: args.place || args.commute_to || args.line, budget_man: budget / 10000 },
+          mcp: { place: args.place || args.commute_to || args.line, kind, budget_man: budget / 10000 },
         },
         `${args.place || ""} ${args.line || ""}`,
       );
@@ -1281,14 +1281,49 @@ export const SEARCH_TOOLS = [
         v.web_published = false;
         v.rented_at = today();
       }
+      const syncIntelFromProp = async (savedProp) => {
+        const hasIntel = v.foreigner_ok !== undefined || v.foreigner_note || v.guarantor_rate != null || v.pet_detail;
+        if (!hasIntel || !savedProp?.id) return false;
+        try {
+          const meta = extractPropMeta(savedProp);
+          const bKey = buildingKeyOf(savedProp);
+          const bName = normBuildingTitle(savedProp) || cleanTitle(savedProp);
+          const fgStatus = savedProp.foreigner_note === "不可" || savedProp.foreigner_ok === false
+            ? "ng"
+            : savedProp.foreigner_note === "相談"
+              ? "negotiable"
+              : savedProp.foreigner_ok === true
+                ? "ok"
+                : undefined;
+          const existing = await sel(key, "building_intel", { filters: [{ col: "building_key", op: "eq", value: bKey }], limit: 1 }).catch(() => []);
+          const intelPatch = clean({
+            building_name: bName,
+            mgmt_company: meta.mgmt_company?.name,
+            foreigner_status: fgStatus,
+            guarantor_rate: savedProp.guarantor_rate != null ? Number(savedProp.guarantor_rate) : undefined,
+            pet_policy: savedProp.pet_detail || undefined,
+            last_confirmed_at: today(),
+            updated_at: nowIso,
+          });
+          if (existing.length) {
+            await upd(key, "building_intel", existing[0].id, { ...intelPatch, verified_count: (Number(existing[0].verified_count) || 1) + 1 });
+          } else {
+            await ins(key, "building_intel", { building_key: bKey, foreigner_status: fgStatus || "unknown", accepted_visas: [], verified_count: 1, ...intelPatch });
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      };
       if (id) {
         if (!Object.keys(v).length) throw Object.assign(new Error("Cần ít nhất 1 trường để cập nhật."), { status: 400 });
         const before = await one(key, "properties", id);
         if (dry_run) return slim({ dry_run: true, action: "update", target_table: "properties", diff: { before: propSummary(before), after: propSummary({ ...before, ...v }) } });
         v.updated_at = nowIso;
         const r = await upd(key, "properties", id, v);
+        const syncedIntel = await syncIntelFromProp(r);
         return {
-          ...slim({ saved: true, action: "updated", property: propSummary(r) }),
+          ...slim({ saved: true, action: "updated", property: propSummary(r), synced_building_intel: syncedIntel || undefined }),
           _audit: { table: "properties", id, before, after: r },
         };
       }
@@ -1296,8 +1331,9 @@ export const SEARCH_TOOLS = [
       const insertRow = { kind: "rent", available: true, ...v };
       if (dry_run) return slim({ dry_run: true, action: "create", target_table: "properties", diff: { before: null, after: insertRow } });
       const [created] = await ins(key, "properties", insertRow);
+      const syncedIntel = await syncIntelFromProp(created);
       return {
-        ...slim({ saved: true, action: "created", property: propSummary(created) }),
+        ...slim({ saved: true, action: "created", property: propSummary(created), synced_building_intel: syncedIntel || undefined }),
         _audit: { table: "properties", id: created.id, before: { id: created.id, __created_only: true }, after: created },
       };
     },
@@ -1477,6 +1513,63 @@ export const SEARCH_TOOLS = [
           summary_args: j.args?.label || (Array.isArray(j.args?.property_ids) ? `${j.args.property_ids.length} căn` : j.args?.style),
           result: j.result,
         })),
+      });
+    },
+  },
+  {
+    name: "worker_health",
+    title: "Kiểm tra sức khoẻ Tiện ích Cốc Cốc (ITANDI/ATBB/Leo) & GPU worker Tanuki",
+    description: "Kiểm tra nhanh máy tính Long có đang chạy Tiện ích Cốc Cốc và GPU worker Tanuki hay không, phát hiện job tồn/treo >5 phút, kiểm tra độ mới dữ liệu 3 nguồn (ITANDI/ATBB Kanto ≤25 man & Leopalace toàn Nhật ≤25 man).",
+    readOnly: true,
+    parameters: { type: "object", properties: {} },
+    handler: async (key) => {
+      const now = Date.now();
+      const [jobs, latestItandi, latestAtbb, latestLeo] = await Promise.all([
+        sel(key, "ext_jobs", { select: "id,kind,status,created_at,done_at,result", order: { col: "created_at", asc: false }, limit: 40 }).catch(() => []),
+        sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "source_url", op: "ilike", value: "%itandibb.com%" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => []),
+        sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "source_url", op: "ilike", value: "%athome.jp%" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => []),
+        sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "kind", op: "eq", value: "leo" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => []),
+      ]);
+      const minsAgo = (iso) => (iso ? Math.round((now - Date.parse(iso)) / 60000) : null);
+      const extJobs = jobs.filter((j) => j.kind !== "tanuki-render");
+      const tanukiJobs = jobs.filter((j) => j.kind === "tanuki-render");
+      const stuckExt = extJobs.filter((j) => j.status === "queued" && now - Date.parse(j.created_at) > 5 * 60000);
+      const stuckTanuki = tanukiJobs.filter((j) => j.status === "queued" && now - Date.parse(j.created_at) > 10 * 60000);
+      const lastExtDone = extJobs.find((j) => j.status === "done");
+      const lastTanukiDone = tanukiJobs.find((j) => j.status === "done");
+      const warnings = [];
+      if (stuckExt.length) warnings.push(`🔴 Có ${stuckExt.length} lệnh Tiện ích Cốc Cốc chờ >5 phút — kiểm tra máy Long đã mở Cốc Cốc + đăng nhập ITANDI/ATBB/Leo chưa.`);
+      if (stuckTanuki.length) warnings.push(`🔴 Có ${stuckTanuki.length} lệnh dựng video Tanuki chờ >10 phút — kiểm tra worker python marketing/tanuki_worker.py.`);
+      const itMin = minsAgo(latestItandi[0]?.updated_at);
+      const atMin = minsAgo(latestAtbb[0]?.updated_at);
+      const leoMin = minsAgo(latestLeo[0]?.updated_at);
+      if (itMin != null && itMin > 720) warnings.push(`⚠ ITANDI đã ${Math.round(itMin / 60)} giờ chưa có căn mới — kiểm tra phiên đăng nhập ITANDI trên Cốc Cốc.`);
+      if (atMin != null && atMin > 1440) warnings.push(`⚠ ATBB đã ${Math.round(atMin / 60)} giờ chưa đồng bộ — kiểm tra phiên đăng nhập ATBB trên Cốc Cốc.`);
+      return slim({
+        coverage_policy: {
+          itandi_atbb: "Toàn bộ Kanto (Tokyo · Saitama · Chiba · Kanagawa), ≤ 25 man/tháng",
+          leopalace: "Toàn Nhật Bản (47 tỉnh thành), ≤ 25 man/tháng",
+        },
+        sources_freshness: {
+          itandi_last_updated_min_ago: itMin,
+          atbb_last_updated_min_ago: atMin,
+          leo_last_updated_min_ago: leoMin,
+        },
+        coccoc_extension: {
+          status: stuckExt.length ? "attention" : "healthy",
+          queued_count: extJobs.filter((j) => j.status === "queued").length,
+          running_count: extJobs.filter((j) => j.status === "running").length,
+          stuck_over_5m: stuckExt.length,
+          last_done_at: lastExtDone?.done_at || lastExtDone?.created_at,
+          last_done_kind: lastExtDone?.kind,
+        },
+        tanuki_gpu_worker: {
+          status: stuckTanuki.length ? "attention" : "healthy",
+          queued_count: tanukiJobs.filter((j) => j.status === "queued").length,
+          stuck_over_10m: stuckTanuki.length,
+          last_done_at: lastTanukiDone?.done_at || lastTanukiDone?.created_at,
+        },
+        warnings: warnings.length ? warnings : undefined,
       });
     },
   },

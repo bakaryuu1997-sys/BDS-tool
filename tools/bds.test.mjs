@@ -857,8 +857,8 @@ test("Muse 22/12 acceptance tests: 1ldk_2ldk/layouts[], channel=messenger, ウ�
     const ss = await runTool(FAKE_KEY, "list_saved_searches", {});
     const meg = ss.saved_searches.find((x) => x.name.includes("Kyoto"));
     const gui = ss.saved_searches.find((x) => x.name.includes("Guillermo"));
-    assert.ok(meg.warnings.some((w) => w.code === "out_of_kanto"));
-    assert.ok(gui.warnings.some((w) => w.code === "partial_price_over_13"));
+    assert.ok(meg.warnings.some((w) => w.code === "out_of_kanto"), "Nhà thường/any ở Kyoto phải báo Ngoài Kanto");
+    assert.equal(Boolean(gui.warnings?.length), false, "22 man nằm trong trần 25 man nên không cảnh báo");
   }, async (_url, init) => {
     const body = JSON.parse(init.body);
     if (body.op === "find_homes") {
@@ -992,13 +992,14 @@ test("extension/atbb-helpers.js: parseForeigner & parseOccupancy chặn triệt 
   assert.deepEqual({ ...parseOccupancy("2人入居不可・ペット不可") }, { twoOk: false, shareOk: null });
 });
 
-test("savedSearchWarnings: không báo nhầm Ngoài Kanto cho 東京都 (代々木), báo đúng >13 man (1 phần), Kyoto/Fukuoka và >25 man", async () => {
+test("savedSearchWarnings: ITANDI/ATBB phủ Kanto ≤25 man, Leo phủ TOÀN NHẬT ≤25 man", async () => {
   const { savedSearchWarnings } = await import("./saved-search-utils.js");
   const yoyogi = savedSearchWarnings({ near: { lat: 35.68306, lon: 139.70204, label: "代々木駅 (東京都 · JR中央線)" }, mcp: { budget_man: 22 } }, "Guillermo · Yoyogi ≤22 man");
-  assert.equal(yoyogi.some((w) => w.cls === "out"), false, "東京都 Yoyogi không được báo Ngoài Kanto");
-  assert.ok(yoyogi.some((w) => w.cls === "cap" && w.text.includes("13")), "22 man phải cảnh báo >13 man (1 phần)");
-  const kyoto = savedSearchWarnings({ near: { lat: 35.01158, lon: 135.76814, label: "京都市, 京都府, 日本" }, mcp: { budget_man: 6 } }, "Meg · Kyoto");
-  assert.ok(kyoto.some((w) => w.cls === "out"), "Kyoto phải báo Ngoài Kanto");
+  assert.equal(yoyogi.length, 0, "東京都 Yoyogi ≤22 man nằm gọn trong Kanto ≤25 man nên không cảnh báo");
+  const kyotoRent = savedSearchWarnings({ near: { lat: 35.01158, lon: 135.76814, label: "京都市, 京都府, 日本" }, mcp: { kind: "rent", budget_man: 6 } }, "Khách nhà thường · Kyoto");
+  assert.ok(kyotoRent.some((w) => w.cls === "out"), "Nhà thường ở Kyoto phải báo Ngoài Kanto");
+  const kyotoLeo = savedSearchWarnings({ near: { lat: 35.01158, lon: 135.76814, label: "京都市, 京都府, 日本" }, mcp: { kind: "leo", budget_man: 6 } }, "Meg · Kyoto ≤6 man Leo");
+  assert.equal(kyotoLeo.some((w) => w.cls === "out"), false, "Leopalace phủ toàn Nhật Bản nên KHÔNG báo Ngoài Kanto");
   const over25 = savedSearchWarnings({ near: { lat: 35.68, lon: 139.70, label: "新宿駅" }, mcp: { budget_man: 30 } }, "VIP ≤30 man");
   assert.ok(over25.some((w) => w.cls === "cap" && w.text.includes("25")), ">25 man phải báo trần 25 man");
 });
@@ -1233,10 +1234,13 @@ test("Hồi quy P0/P1 23/12: ngày vào ở khoảng/xoá đồng bộ 2 chiều
     assert.equal(clientRow.move_in, null);
     assert.equal(rau.move_in_display, "T2–T3/2027");
 
-    // 3. Chamo: tạo chip Fukuoka City Subway Airport Line tự nhiên + cảnh báo ngoài Kanto
+    // 3. Chamo: tạo chip Fukuoka City Subway Airport Line cho Leo → KHÔNG báo ngoài Kanto (Leo phủ toàn Nhật)
     const chamo = await runTool(FAKE_KEY, "save_search", { name: "Chamo · Fukuoka Airport Line Leo ≤7 man", line: "Fukuoka City Subway Airport Line", kind: "leo", budget_man: 7, ad_min: 1 });
     assert.equal(chamo.saved, true);
-    assert.ok(chamo.warnings?.some((w) => w.code === "out_of_kanto"), "Fukuoka phải có cảnh báo ngoài Kanto");
+    assert.equal(Boolean(chamo.warnings?.some((w) => w.code === "out_of_kanto")), false, "Leo ở Fukuoka phủ toàn Nhật nên KHÔNG báo ngoài Kanto");
+    // Nhà thường (rent) ở Fukuoka mới phải báo ngoài Kanto
+    const fukRent = await runTool(FAKE_KEY, "save_search", { name: "Test · Fukuoka rent ≤7 man", line: "Fukuoka City Subway Airport Line", kind: "rent", budget_man: 7, dry_run: true });
+    assert.equal(fukRent.dry_run, true);
 
     // 4. list_channels: mặc định daily_group_limit=15 (theo yêu cầu Long), khử trùng Myanmar, ẩn nhóm 1 thành viên, đúng lang='my'
     const ch = await runTool(FAKE_KEY, "list_channels", {});
@@ -1422,6 +1426,49 @@ test("Hồi quy kiểm toán 23/12: 100% write tools hỗ trợ dry_run, list_cl
     if (body.table === "saved_searches") {
       if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: [{ id: "ss-x", name: "Chip X", client_id: "c-1" }] }), { status: 200 });
       if (body.op === "delete") { deleted = true; return new Response(JSON.stringify({ ok: true, deleted: 1 }), { status: 200 }); }
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
+
+test("Hồi quy 23/12 phần 2: save_property tự đồng bộ building_intel & worker_health phát hiện job treo >5 phút + chính sách vùng phủ", async () => {
+  const intelRows = [];
+  const stuckIso = new Date(Date.now() - 8 * 60000).toISOString();
+  await withMockFetch(async () => {
+    const saved = await runTool(FAKE_KEY, "save_property", {
+      title: "1LDK · 荻窪駅 徒歩5分 · グラン荻窪 301",
+      kind: "rent",
+      rent: 95000,
+      foreigner_ok: true,
+      foreigner_note: "可",
+      guarantor_rate: 50,
+    });
+    assert.equal(saved.saved, true);
+    assert.equal(intelRows.length, 1, "save_property có foreigner_ok phải tự ghi Trí nhớ toà nhà");
+    assert.equal(intelRows[0].foreigner_status, "ok");
+    assert.equal(intelRows[0].guarantor_rate, 50);
+
+    const health = await runTool(FAKE_KEY, "worker_health", {});
+    assert.match(health.coverage_policy.itandi_atbb, /Kanto.*25 man/i);
+    assert.match(health.coverage_policy.leopalace, /Toàn Nhật Bản.*25 man/i);
+    assert.equal(health.coccoc_extension.status, "attention");
+    assert.equal(health.coccoc_extension.stuck_over_5m, 1);
+    assert.ok(health.warnings?.some((w) => w.includes("Tiện ích Cốc Cốc")));
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "whoami") return new Response(JSON.stringify({ ok: true, key_name: "ai", scopes: ["read", "crm_write", "property_write", "publish", "ext_trigger"] }), { status: 200 });
+    if (body.table === "properties" && body.op === "insert") {
+      return new Response(JSON.stringify({ ok: true, rows: [{ id: "p-sync-1", ...body.values }] }), { status: 200 });
+    }
+    if (body.table === "properties" && body.op === "select") {
+      return new Response(JSON.stringify({ ok: true, rows: [{ updated_at: NOW_ISO }] }), { status: 200 });
+    }
+    if (body.table === "building_intel") {
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: intelRows }), { status: 200 });
+      if (body.op === "insert") { intelRows.push({ id: "bi-auto-1", ...body.values }); return new Response(JSON.stringify({ ok: true, rows: [intelRows[intelRows.length - 1]] }), { status: 200 }); }
+    }
+    if (body.table === "ext_jobs" && body.op === "select") {
+      return new Response(JSON.stringify({ ok: true, rows: [{ id: "j-stuck", kind: "fetch-photos", status: "queued", created_at: stuckIso }] }), { status: 200 });
     }
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });

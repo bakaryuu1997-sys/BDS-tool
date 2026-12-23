@@ -580,16 +580,17 @@ export function toUiLayoutBucket(lay) {
 export function savedSearchWarnings(crit = {}, name = "") {
   const warnings = [];
   const near = crit?.near;
+  const kind = String(crit?.mcp?.kind || crit?.f?.kind || "").toLowerCase();
   const label = `${name || ""} ${near?.label || ""} ${crit?.mcp?.place || ""}`;
   const hasGeo = near?.lat != null && near?.lon != null;
   const outLatLon = hasGeo
     && (+near.lat < 34.8 || +near.lat > 36.6 || +near.lon < 138.8 || +near.lon > 140.95);
   const outName = /(?:kyoto|osaka|hokkaido|sapporo|fukuoka|nagoya|sendai|hiroshima|kobe|(?<!東)京都|大阪|北海道|札幌|福岡|名古屋|仙台|広島|神戸)/i.test(label);
-  if (outLatLon || (!hasGeo && outName)) {
+  if (kind !== "leo" && (outLatLon || (!hasGeo && outName))) {
     warnings.push({
       code: "out_of_kanto",
-      label: "⚠ Ngoài vùng Kanto",
-      detail: "Baryuu chỉ tự thu thập khu Kanto (Tokyo/Saitama/Chiba/Kanagawa) — số 0 có thể do ngoài vùng thu thập.",
+      label: "⚠ Ngoài Kanto (chỉ Leo toàn Nhật)",
+      detail: "ITANDI/ATBB chỉ tự thu thập khu Kanto (Tokyo/Saitama/Chiba/Kanagawa) ≤25 man; Leopalace (kind='leo') phủ toàn Nhật Bản ≤25 man.",
     });
   }
   const budgetMan = crit?.mcp?.budget_man != null ? Number(crit.mcp.budget_man) : (crit?.f?.price ? Number(crit.f.price) : null);
@@ -597,13 +598,7 @@ export function savedSearchWarnings(crit = {}, name = "") {
     warnings.push({
       code: "above_max_price_25",
       label: "⚠ Vượt trần thu thập >25 man",
-      detail: "Hệ thống chỉ tự thu thập căn ≤ 25 man/tháng — các căn cao hơn sẽ không có trong kho.",
-    });
-  } else if (budgetMan != null && budgetMan > 13) {
-    warnings.push({
-      code: "partial_price_over_13",
-      label: "⚠ >13 man (thu thập 1 phần)",
-      detail: "Kho tự quét phủ dày nhất ở mức ≤ 13 man (mở rộng tối đa 25 man trên ITANDI) — căn >13 man có thể chỉ thấy một phần thị trường.",
+      detail: "Hệ thống chỉ tự thu thập căn ≤ 25 man/tháng (ITANDI/ATBB Kanto & Leopalace toàn Nhật).",
     });
   }
   return warnings;
