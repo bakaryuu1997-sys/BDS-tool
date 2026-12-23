@@ -1421,9 +1421,9 @@ async function saveProposal(e) {
       }).then(() => {}, () => {});
     }
   }
-  const link = `https://baryuu.com/p/${data.slug}`;
+  const link = `${APP_URL}/p/${data.slug}`;
   $("#pz-link").textContent = link; $("#pz-link").href = link; $("#pz-result").hidden = false;
-  await copyText(link); toast("Đã tạo trang đề xuất baryuu.com/p/..., đánh dấu Đã gửi & copy link!");
+  await copyText(link); toast("Đã tạo trang đề xuất, đánh dấu Đã gửi & copy link!");
   if (origin) clearPicked();
   renderProps();
   renderClientProposals(clientId);
@@ -1472,7 +1472,7 @@ async function quickSendProps(ids, lang = "vi", origin = null) {
     saveLsSet(LS_MANUAL_SENT, manualSentSet);
   }
 
-  const link = `https://baryuu.com/p/${data.slug}`;
+  const link = `${APP_URL}/p/${data.slug}`;
   const first = props[0];
   const moTxt = first?.rent ? `${(Math.round(((+first.rent || 0) + (+first.kanri || 0) + (+first.monthly_extra || 0)) / 1000) / 10)} man` : "";
   const msg = useLang === "en"
