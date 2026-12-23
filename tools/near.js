@@ -7,7 +7,7 @@ import { $, esc, man, initialCost, promptDialog } from "./core.js";
 import { kmBetween, travelMin, parseNear, geocodeText } from "./geo.js";
 export { kmBetween, travelMin, parseNear, geocodeText };
 
-export const NEAR = { lat: null, lon: null, label: "", km: 3, maxMin: 0, budgetMan: null, people: null, query: "", points: [], mode: "single" };
+export const NEAR = { lat: null, lon: null, label: "", km: 3, maxMin: 0, budgetMan: null, people: null, query: "", points: [], mode: "single", route: null };
 // 19/12: thời gian đi (ước tính) từ căn tới điểm khách — dùng cho lọc "≤ N phút" và xếp hạng
 // 20/12: giờ đi thật (Google Maps, tàu/xe buýt, sáng ngày thường 8:30) — có thì dùng thay ước tính
 const REAL = new Map(); // `${lat},${lon}|${id}` → phút
@@ -15,7 +15,7 @@ const realKey = (p) => `${(+NEAR.lat).toFixed(4)},${(+NEAR.lon).toFixed(4)}|${p.
 try { const o = JSON.parse(localStorage.getItem("bds-real-min") || "{}"); for (const [k, v] of Object.entries(o)) REAL.set(k, v); } catch {}
 export const realMinOf = (p) => (nearOn() ? REAL.get(realKey(p)) : undefined);
 export const travelOf = (p) => {
-  if (NEAR.points?.length > 1 && (NEAR.mode === "between" || NEAR.mode === "both") && hasGeo(p)) {
+  if (NEAR.points?.length > 1 && (NEAR.mode === "between" || NEAR.mode === "both" || NEAR.mode === "route") && hasGeo(p)) {
     const w = pointTravels(p).reduce((m, x) => (!m || x.t.min > m.t.min ? x : m), null);
     return w ? { mode: w.t.mode, min: w.t.min } : null;
   }
@@ -99,14 +99,15 @@ export function searchPoint() {
 export const hasGeo = (p) => p.lat != null && p.lon != null;
 // 24/12: sau khi gõ 2+ nơi → 3 nút chọn cách tìm (trước đây phải nhớ cú pháp "A + B")
 function multiModeHtml(label, n) {
-  const desc = { between: "căn <b>nằm giữa 2 nơi, dọc đường nối</b> (lệch tối đa = Bán kính; không lấy căn phía sau mỗi ga). Thời gian là ước tính đường thẳng — tuyến phải đổi tàu sẽ lâu hơn, bấm 🗺 Google để xem giờ thật", both: "căn trong phạm vi của <b>cả 2 nơi</b>", any: "căn gần <b>1 trong các</b> nơi" };
+  const desc = { route: NEAR.route ? `căn gần <b>1 ga dọc đường tàu</b>: ${esc(routeLegsTxt(NEAR.route))} · ${NEAR.route.stations.length} ga (Bán kính = cách ga). Phút tới mỗi đầu là ước tính theo đường ray — bấm 🗺 Google để xem giờ thật` : "", between: "căn <b>nằm giữa 2 nơi, dọc đường nối</b> (lệch tối đa = Bán kính; không lấy căn phía sau mỗi ga). Thời gian là ước tính đường thẳng — tuyến phải đổi tàu sẽ lâu hơn, bấm 🗺 Google để xem giờ thật", both: "căn trong phạm vi của <b>cả 2 nơi</b>", any: "căn gần <b>1 trong các</b> nơi" };
   const btn = (m, t) => `<button type="button" class="btn btn-ghost sm" data-near-mode="${m}" aria-pressed="${NEAR.mode === m}">${t}</button>`;
-  return `📍 <b>${esc(label)}</b> — ${desc[NEAR.mode] || ""}<br><span class="near-modes">${n === 2 ? btn("between", "↔ Giữa 2 nơi") : ""}${btn("both", "＋ Gần cả 2")}${btn("any", "／ Gần 1 trong các nơi")}</span>`;
+  return `📍 <b>${esc(label)}</b> — ${desc[NEAR.mode] || ""}<br><span class="near-modes">${n === 2 && NEAR.route ? btn("route", "🚃 Theo đường tàu") : ""}${n === 2 ? btn("between", "↔ Giữa 2 nơi (đường thẳng)") : ""}${btn("both", "＋ Gần cả 2")}${btn("any", "／ Gần 1 trong các nơi")}</span>`;
 }
 export const distKm = (p) => {
   if (!nearOn() || !hasGeo(p)) return Infinity;
   if (NEAR.points?.length > 1) {
     const ds = NEAR.points.map((pt) => kmBetween(pt.lat, pt.lon, +p.lat, +p.lon));
+    if (NEAR.mode === "route" && NEAR.route?.stations?.length) return routeNearest(+p.lat, +p.lon).d;
     if (NEAR.mode === "between") return corridorDist(NEAR.points[0], NEAR.points[1], +p.lat, +p.lon);
     return NEAR.mode === "both" ? Math.max(...ds) : Math.min(...ds);
   }
@@ -131,7 +132,25 @@ export function corridorPoly(a, b, km) {
   const h = km / 2;
   return [[nx * km, ny * km], [bx + nx * km, by + ny * km], [bx + ux * h, by + uy * h], [bx - nx * km, by - ny * km], [-nx * km, -ny * km], [-ux * h, -uy * h]].map(toLL);
 }
+// 24/12: TÌM THEO ĐƯỜNG TÀU giữa 2 ga (VD 鴻巣 → 池袋 = 高崎線 tới 大宮 → 湘南新宿ライン) — căn gần 1 ga dọc đường đi.
+// Thời gian ước tính = đi bộ tới ga + quãng đường ray / 51 km/h + 3 phút chờ (+4 phút nếu phải đổi tuyến).
+const RAIL_KM_PER_MIN = 0.85;
+function routeNearest(lat, lon) {
+  let best = null;
+  for (const st of NEAR.route.stations) { const d = kmBetween(st.lat, st.lon, lat, lon); if (!best || d < best.d) best = { d, st }; }
+  return best;
+}
+function routeMin(st, end, walk) {
+  if (st.name === end.name) return walk;
+  const transfer = st.leg !== end.leg && !st.transfer && !end.transfer ? 4 : 0;
+  return Math.round(walk + Math.abs(st.km - end.km) / RAIL_KM_PER_MIN + 3 + transfer);
+}
 export function pointTravels(p) {
+  if (NEAR.mode === "route" && NEAR.route?.stations?.length && hasGeo(p)) {
+    const near = routeNearest(+p.lat, +p.lon), sts = NEAR.route.stations;
+    const walk = p.station && p.walk_min && String(p.station).replace(/駅$/, "") === near.st.name ? +p.walk_min : Math.max(1, Math.round((near.d * 1.25 * 1000) / 80));
+    return [sts[0], sts[sts.length - 1]].map((end, i) => ({ label: NEAR.points?.[i]?.label || end.name, d: kmBetween(end.lat, end.lon, +p.lat, +p.lon), via: near.st.name, t: { mode: "train", min: routeMin(near.st, end, walk) } }));
+  }
   if (!NEAR.points?.length || !hasGeo(p)) return [];
   return NEAR.points.map((pt) => {
     const d = kmBetween(pt.lat, pt.lon, +p.lat, +p.lon);
@@ -433,9 +452,9 @@ function sideHtml(list) {
         ${(() => { const h = lineInfo(p); return h ? `<span class="near-i-d">🚃 Gần ${esc(h.s.name)} (${h.d < 1 ? Math.round(h.d * 1000) + " m" : h.d.toFixed(1) + " km"})${h.min != null ? ` · ≈ <b>${h.min} phút</b> tới ${esc(LINE.st[LINE.dest].name)} (ước tính)` : ""}</span>` : ""; })()}
         ${p.station ? `<span class="near-i-st">🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : " (bus / chưa rõ)"}</span>` : ""}
         ${(() => {
-          if (NEAR.points?.length > 1 && (NEAR.mode === "both" || NEAR.mode === "between")) {
+          if (NEAR.points?.length > 1 && (NEAR.mode === "both" || NEAR.mode === "between" || NEAR.mode === "route")) {
             const pts = pointTravels(p);
-            return `<span class="near-i-d">${pts.map((x, idx) => `📍${idx + 1} ${esc(x.label.replace(/駅$/, ""))}: ${x.t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${x.t.min}p</b>`).join(" · ")}</span>`;
+            return `<span class="near-i-d">${NEAR.mode === "route" && pts[0]?.via ? `🚉 gần <b>${esc(pts[0].via)}</b> · ` : ""}${pts.map((x, idx) => `📍${idx + 1} ${esc(x.label.replace(/駅$/, ""))}: ${x.t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${x.t.min}p</b>`).join(" · ")}</span>`;
           }
           if (NEAR.points?.length > 1 && NEAR.mode === "any") {
             const pts = pointTravels(p).sort((a, b) => a.d - b.d);
@@ -544,12 +563,20 @@ export async function drawMap(list, onOpen, outerList = []) {
   if (nearOn()) {
     const rad = (NEAR.maxMin ? kmForMin(NEAR.maxMin) : NEAR.km) * 1000;
     const pts = NEAR.points?.length > 1 ? NEAR.points : [{ lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label }];
+    if (NEAR.mode === "route" && NEAR.route?.stations?.length) {
+      const sts = NEAR.route.stations;
+      L.polyline(sts.map((x) => [x.lat, x.lon]), { color: "#1e7d4f", weight: 4, opacity: 0.75, interactive: false }).addTo(layer);
+      sts.forEach((x) => {
+        L.circle([x.lat, x.lon], { radius: NEAR.km * 1000, color: "#1e7d4f", weight: 1, fillOpacity: 0.05, interactive: false }).addTo(layer);
+        L.circleMarker([x.lat, x.lon], { radius: x.transfer ? 6 : 4, color: "#fff", weight: 2, fillColor: "#1e7d4f", fillOpacity: 1 }).bindTooltip(x.name + (x.transfer ? " (đổi tuyến)" : ""), { direction: "top" }).addTo(layer);
+      });
+    }
     if (NEAR.mode === "between" && pts.length > 1) {
       L.polygon(corridorPoly(pts[0], pts[1], NEAR.km), { color: "#1e7d4f", weight: 1.5, fillOpacity: 0.05, interactive: false }).addTo(layer);
       L.polyline([[pts[0].lat, pts[0].lon], [pts[1].lat, pts[1].lon]], { color: "#1e7d4f", weight: 2, dashArray: "6 8", opacity: 0.7, interactive: false }).addTo(layer);
     }
     pts.forEach((pt, idx) => {
-      if (NEAR.mode !== "between") L.circle([pt.lat, pt.lon], { radius: rad, color: NEAR.mode === "both" ? "#2d6cdf" : "#b4532a", weight: 1, fillOpacity: 0.03, interactive: false }).addTo(layer);
+      if (NEAR.mode !== "between" && NEAR.mode !== "route") L.circle([pt.lat, pt.lon], { radius: rad, color: NEAR.mode === "both" ? "#2d6cdf" : "#b4532a", weight: 1, fillOpacity: 0.03, interactive: false }).addTo(layer);
       L.marker([pt.lat, pt.lon], { zIndexOffset: 1000, icon: L.divIcon({ className: "near-origin", html: `<span>📍${pts.length > 1 ? idx + 1 : ""}</span>`, iconSize: [30, 30], iconAnchor: [15, 28] }) })
         .bindTooltip(pt.label, { direction: "top", offset: [0, -24] }).addTo(layer);
     });
@@ -759,6 +786,64 @@ async function lineStations(name) {
   const st = ((await hrJson("method=getStations&line=" + encodeURIComponent(name))).station || []).map((s) => ({ name: s.name, lat: +s.y, lon: +s.x }));
   if (st.length) lsSet(k, st); return st;
 }
+const stName = (label) => (String(label || "").match(/^\s*([^\s(（,、]+?)駅/) || [])[1] || "";
+async function stationLines(name) {
+  const k = "bds-hr-sn-" + name, c = lsGet(k); if (c?.length) return c;
+  const lines = [...new Set(((await hrJson("method=getStations&name=" + encodeURIComponent(name))).station || []).map((x) => x.line).filter((l) => l && !/新幹線/.test(l)))];
+  if (lines.length) lsSet(k, lines); return lines;
+}
+export async function buildRoute(a, b) {
+  const na = stName(a.label), nb = stName(b.label);
+  if (!na || !nb || na === nb) return null;
+  const [LA, LB] = await Promise.all([stationLines(na), stationLines(nb)]);
+  const seg = (st, i, j) => (i <= j ? st.slice(i, j + 1) : st.slice(j, i + 1).reverse());
+  const idx = (st, n) => st.findIndex((x) => x.name === n);
+  let best = null;
+  for (const l of LA.filter((x) => LB.includes(x))) { // cùng 1 tuyến
+    const st = await lineStations(l); const i = idx(st, na), j = idx(st, nb);
+    if (i >= 0 && j >= 0 && (!best || Math.abs(i - j) < best.n)) best = { n: Math.abs(i - j), legs: [{ line: l, st: seg(st, i, j) }] };
+  }
+  if (!best) for (const la of LA.slice(0, 6)) { // 1 lần đổi tàu
+    const s1 = await lineStations(la); const i = idx(s1, na); if (i < 0) continue;
+    for (const lb of LB.slice(0, 10)) {
+      if (lb === la) continue;
+      const s2 = await lineStations(lb); const j = idx(s2, nb); if (j < 0) continue;
+      for (let k = 0; k < s1.length; k++) {
+        const m = idx(s2, s1[k].name); if (m < 0) continue;
+        const n = Math.abs(i - k) + Math.abs(m - j) + 2;
+        if (!best || n < best.n) best = { n, legs: [{ line: la, st: seg(s1, i, k) }, { line: lb, st: seg(s2, m, j) }] };
+      }
+    }
+  }
+  if (!best) return null;
+  const out = []; let cum = 0;
+  best.legs.forEach((lg, li) => lg.st.forEach((x, si) => {
+    if (li > 0 && si === 0) { out[out.length - 1].transfer = true; return; } // ga đổi tàu đã có ở chặng trước
+    if (out.length) cum += kmBetween(out[out.length - 1].lat, out[out.length - 1].lon, x.lat, x.lon);
+    out.push({ name: x.name, lat: x.lat, lon: x.lon, km: +cum.toFixed(2), leg: li });
+  }));
+  return { stations: out, legs: best.legs.map((l) => ({ line: l.line, from: l.st[0].name, to: l.st[l.st.length - 1].name })) };
+}
+// Đa giác bao đường tàu (lưu vào tìm kiếm → máy chủ / AI đếm gần đúng): dải ±km quanh đường nối các ga
+export function routePoly(sts, km) {
+  if (!sts?.length) return null;
+  const o = sts[0], kx = 111.0 * Math.cos((o.lat * Math.PI) / 180), ky = 111.0;
+  const P = sts.map((x) => [(x.lon - o.lon) * kx, (x.lat - o.lat) * ky]);
+  if (P.length === 1) P.push([P[0][0] + 0.01, P[0][1]]);
+  const unit = (x, y) => { const L = Math.hypot(x, y) || 1e-9; return [x / L, y / L]; };
+  const L = [], Rr = [];
+  P.forEach((pt, i) => {
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+    const [ux, uy] = unit(b[0] - a[0], b[1] - a[1]), nx = -uy, ny = ux;
+    L.push([pt[0] + nx * km, pt[1] + ny * km]); Rr.push([pt[0] - nx * km, pt[1] - ny * km]);
+  });
+  const [sx, sy] = unit(P[1][0] - P[0][0], P[1][1] - P[0][1]), n = P.length;
+  const [ex, ey] = unit(P[n - 1][0] - P[n - 2][0], P[n - 1][1] - P[n - 2][1]);
+  const ring = [[P[0][0] - sx * km, P[0][1] - sy * km], ...L, [P[n - 1][0] + ex * km, P[n - 1][1] + ey * km], ...Rr.reverse()];
+  return ring.map(([x, y]) => [+(o.lat + y / ky).toFixed(5), +(o.lon + x / kx).toFixed(5)]);
+}
+const routeLegsTxt = (r) => r.legs.map((l) => `${l.line} (${l.from}→${l.to})`).join(" → ");
+
 export function initNear(opts) {
   const { onChange, onParsed } = opts;
   hooks = { ...opts };
@@ -833,6 +918,7 @@ export function initNear(opts) {
   st.addEventListener("click", (e) => {
     const b = e.target.closest("[data-near-mode]"); if (!b || !(NEAR.points?.length > 1)) return;
     NEAR.mode = b.dataset.nearMode;
+    if (NEAR.mode === "route") { NEAR.km = 1; const kmEl = $("#near-km"); if (kmEl) kmEl.value = "1"; }
     if (NEAR.mode === "between" && NEAR.km < 4) { NEAR.km = 4; const kmEl = $("#near-km"); if (kmEl && [...kmEl.options].some((o) => o.value === "4")) kmEl.value = "4"; }
     st.innerHTML = multiModeHtml(NEAR.label, NEAR.points.length); onChange(); renderSaved();
   });
@@ -862,8 +948,16 @@ export function initNear(opts) {
           const avgLon = okPts.reduce((s, p) => s + p.lon, 0) / okPts.length;
           const sep = multiParts.mode === "both" ? " + " : multiParts.mode === "between" ? " ↔ " : " / ";
           const label = okPts.map((p) => p.label).join(sep);
-          Object.assign(NEAR, { lat: avgLat, lon: avgLon, label, query: text, budgetMan: null, people: null, points: okPts, mode: multiParts.mode });
-          if (multiParts.mode === "between" && NEAR.km < 4) { NEAR.km = 4; const kmEl = $("#near-km"); if (kmEl && [...kmEl.options].some((o) => o.value === "4")) kmEl.value = "4"; }
+          let route = null, mode = multiParts.mode;
+          if (mode === "between" && okPts.length === 2) {
+            st.textContent = "Đang ghép đường tàu giữa 2 ga…";
+            route = await buildRoute(okPts[0], okPts[1]).catch(() => null);
+            if (my !== seq) return;
+            if (route) mode = "route";
+          }
+          Object.assign(NEAR, { lat: avgLat, lon: avgLon, label, query: text, budgetMan: null, people: null, points: okPts, mode, route });
+          if (mode === "route") { NEAR.km = 1; const kmEl = $("#near-km"); if (kmEl) kmEl.value = "1"; }
+          if (multiParts.mode === "between" && mode === "between" && NEAR.km < 4) { NEAR.km = 4; const kmEl = $("#near-km"); if (kmEl && [...kmEl.options].some((o) => o.value === "4")) kmEl.value = "4"; }
           selId = null; $("#near-clear").hidden = false;
           st.innerHTML = multiModeHtml(label, okPts.length);
           onChange(); renderSaved();

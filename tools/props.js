@@ -4,7 +4,7 @@ import { sb, SUPABASE_URL, APP_URL, WEB, LEGAL, AGENT, $, $$, esc, today, daysUn
 import { leoCampaign, fullQuoteText } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
-import { NEAR, corridorPoly, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi, getUiLang, setUiLang } from "./near.js";
+import { NEAR, corridorPoly, routePoly, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi, getUiLang, setUiLang } from "./near.js";
 import { travelMin } from "./geo.js";
 import { matchMcpLayout, savedSearchWarnings, zeroResultHint } from "./saved-search-utils.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
@@ -143,9 +143,9 @@ let savedSearches = [];
 let activeSavedSearchId = null;
 let activeSavedSearchPrevSeen = 0;
 let userTouchedLays = false;
-const critNow = () => ({ near: nearOn() ? { lat: NEAR.lat, lon: NEAR.lon, km: NEAR.km, maxMin: NEAR.maxMin || 0, label: NEAR.label, ...(NEAR.points?.length > 1 ? { points: NEAR.points.map((x) => ({ lat: x.lat, lon: x.lon, label: x.label })), mode: NEAR.mode } : {}) } : null,
+const critNow = () => ({ near: nearOn() ? { lat: NEAR.lat, lon: NEAR.lon, km: NEAR.km, maxMin: NEAR.maxMin || 0, label: NEAR.label, ...(NEAR.points?.length > 1 ? { points: NEAR.points.map((x) => ({ lat: x.lat, lon: x.lon, label: x.label })), mode: NEAR.mode } : {}), ...(NEAR.mode === "route" && NEAR.route ? { route: NEAR.route } : {}) } : null,
   b: !nearOn() && BROWSE.on ? BROWSE.b : null,
-  poly: BROWSE.poly || (nearOn() && NEAR.mode === "between" && NEAR.points?.length === 2 ? corridorPoly(NEAR.points[0], NEAR.points[1], NEAR.km) : null),
+  poly: BROWSE.poly || (nearOn() && NEAR.mode === "route" && NEAR.route ? routePoly(NEAR.route.stations, NEAR.km * 0.9) : nearOn() && NEAR.mode === "between" && NEAR.points?.length === 2 ? corridorPoly(NEAR.points[0], NEAR.points[1], NEAR.km) : null),
   f: { priceMin: PF2.priceMin, price: PF2.price, lay: PF2.lay, lays: [...PF2.lays], size: PF2.size, walk: PF2.walk, src: PF2.src, feats: [...PF2.feats], kind: propKind },
   mcp: { ...(PF2.lays.size ? { layouts: [...PF2.lays] } : {}), ...(PF2.priceMin ? { budget_min_man: +PF2.priceMin } : {}), ...(PF2.price ? { budget_man: +PF2.price } : {}) } });
 function matchCrit(p, c) {
@@ -732,9 +732,9 @@ async function openSavedSearch(id, { onlyDrops = false } = {}) {
   PF2.lays = new Set(initLays.map((x) => { const k = String(x).toLowerCase(); return k === "1k" ? "1k_only" : k === "1dk" ? "1dk_only" : k; }));
   PF2.feats = new Set(f.feats || []); propKind = f.kind || c.mcp?.kind || "";
   $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === propKind)));
-  BROWSE.poly = c.near?.mode === "between" ? null : (c.poly || null); // vùng bầu dục do NEAR vẽ lại, không phải vùng tự vẽ
+  BROWSE.poly = c.near?.mode === "between" || c.near?.mode === "route" ? null : (c.poly || null); // vùng bầu dục do NEAR vẽ lại, không phải vùng tự vẽ
   if (c.near) {
-    Object.assign(NEAR, { lat: c.near.lat, lon: c.near.lon, km: c.near.km || 3, maxMin: c.near.maxMin || 0, label: c.near.label || "", points: Array.isArray(c.near.points) ? c.near.points : [], mode: c.near.mode || "single" });
+    Object.assign(NEAR, { lat: c.near.lat, lon: c.near.lon, km: c.near.km || 3, maxMin: c.near.maxMin || 0, label: c.near.label || "", points: Array.isArray(c.near.points) ? c.near.points : [], mode: c.near.mode || "single", route: c.near.route || null });
     BROWSE.on = false;
     const kmEl = $("#near-km"); if (kmEl && [...kmEl.options].some((o) => +o.value === +NEAR.km)) kmEl.value = String(NEAR.km);
     const minEl = $("#near-min"); if (minEl && [...minEl.options].some((o) => +o.value === +NEAR.maxMin)) minEl.value = String(NEAR.maxMin);
