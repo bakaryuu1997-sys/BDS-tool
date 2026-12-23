@@ -110,29 +110,31 @@ export const CRM_TOOLS = [
   {
     name: "list_clients",
     title: "Danh sách khách",
-    description: "Xem danh sách khách trong CRM. stage: active (mặc định), all, hoặc mã bước (new, proposed, viewing, applied, screening, contract, moved_in, lost).",
+    description: "Xem danh sách khách trong CRM. stage: active (mặc định khi không gõ query), all (mặc định khi tìm theo query để không bỏ sót khách tạm dừng), hoặc mã bước (new, proposed, viewing, applied, screening, contract, moved_in, paused, lost).",
     readOnly: true,
     parameters: {
       type: "object",
       properties: {
-        stage: { type: "string", description: "active, all, hoặc tên giai đoạn" },
-        query: { type: "string", description: "Tìm theo tên, khu vực, liên hệ, visa" },
+        stage: { type: "string", enum: ["active", "all", "new", "proposed", "viewing", "applied", "screening", "contract", "moved_in", "paused", "lost"], description: "active, all, hoặc mã giai đoạn (gồm cả paused)" },
+        query: { type: "string", description: "Tìm theo tên, khu vực, liên hệ, visa (tự tìm trên mọi giai đoạn gồm cả paused nếu không chỉ định stage)" },
         limit: { type: "integer", description: "Mặc định 20" },
       },
     },
-    handler: async (key, { stage = "active", query, limit = 20 } = {}) => {
+    handler: async (key, { stage, query, limit = 20 } = {}) => {
+      const effStage = stage || (query ? "all" : "active");
       let rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1000 });
-      if (stage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage));
-      else if (stage !== "all") rows = rows.filter((c) => c.stage === stage);
+      if (effStage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage));
+      else if (effStage !== "all") rows = rows.filter((c) => c.stage === effStage);
       if (query) {
         const q = String(query).toLowerCase();
         rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
       }
       const lim = Math.min(100, Math.max(1, Number(limit) || 20));
       return slim({
+        stage_filter: effStage,
         count: rows.length,
         rows: rows.slice(0, lim).map((c) => ({
-          id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget,
+          id: c.id, name: c.name, stage: STAGES[c.stage], stage_code: c.stage, need: c.need, area: c.area, budget: c.budget,
           move_in: c.move_in, move_in_from: c.move_in_from, move_in_to: c.move_in_to, move_in_text: c.move_in_text,
           move_in_status: c.move_in_status, move_in_display: formatMoveInDisplay(c),
           people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang,
@@ -262,11 +264,11 @@ export const CRM_TOOLS = [
         mark_sent: { type: "boolean", description: "true để chuyển khách từ Mới sang Đã gửi nhà ngay" },
       },
     },
-    handler: async (key, { client_id, property_ids, title, message, lang, mark_sent = false }) => {
+    handler: async (key, { client_id, property_ids, title, message, lang, mark_sent = false, dry_run = false }) => {
       if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("Cần ít nhất 1 property_id."), { status: 400 });
       const c = await one(key, "clients", client_id);
       const L = lang || c.lang || "vi";
-      const [pz] = await ins(key, "proposals", {
+      const payload = {
         client_id,
         lang: L,
         items: property_ids.map((pid) => ({ property_id: pid, note: "" })),
@@ -275,9 +277,14 @@ export const CRM_TOOLS = [
           ? `Hi ${c.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.`
           : L === "ja" ? `${c.name}様、ご希望に合う物件をまとめました。`
           : `Chào ${c.name}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem" nhé.`),
-      });
+      };
+      if (dry_run) return slim({ dry_run: true, target_table: "proposals", client_name: c.name, count: property_ids.length, diff: { before: null, after: payload } });
+      const [pz] = await ins(key, "proposals", payload);
       if (mark_sent && c.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
-      return { link: `${WEB}/p/${pz.slug}`, proposal_id: pz.id, client_name: c.name, count: property_ids.length };
+      return {
+        link: `${WEB}/p/${pz.slug}`, proposal_id: pz.id, client_name: c.name, count: property_ids.length,
+        _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz },
+      };
     },
   },
   {
@@ -297,7 +304,7 @@ export const CRM_TOOLS = [
         allow_duplicate: { type: "boolean", description: "Mặc định false (tự loại căn đã gửi trước đó cho khách này)" },
       },
     },
-    handler: async (key, { client_id, property_ids, lang, origin_label, mark_sent = true, allow_duplicate = false } = {}) => {
+    handler: async (key, { client_id, property_ids, lang, origin_label, mark_sent = true, allow_duplicate = false, dry_run = false } = {}) => {
       if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("Cần ít nhất 1 property_id."), { status: 400 });
       const uniqueIds = [...new Set(property_ids.filter(Boolean))].slice(0, 10);
       const [{ client, sentSet }, props] = await Promise.all([
@@ -329,7 +336,7 @@ export const CRM_TOOLS = [
       const L = lang || client.lang || "vi";
       let origin = null;
       if (origin_label) origin = await geocodeText(origin_label).catch(() => null);
-      const [pz] = await ins(key, "proposals", {
+      const pzPayload = {
         client_id,
         lang: L,
         ...(origin ? { origin: { lat: origin.lat, lon: origin.lon, label: origin.label } } : {}),
@@ -340,7 +347,11 @@ export const CRM_TOOLS = [
           : L === "ja"
             ? `${client.name}様、条件に合う物件を${chosen.length}件まとめました。内見したい物件がありましたらお知らせください。`
             : `Chào ${client.name}, đây là ${chosen.length} căn phù hợp điều kiện của bạn. Căn nào bạn ưng thì bấm "Muốn đi xem" nhé.`,
-      });
+      };
+      if (dry_run) {
+        return slim({ dry_run: true, target_table: "proposals", client_name: client.name, count: chosen.length, skipped: skipped.length ? skipped : undefined, diff: { before: null, after: pzPayload } });
+      }
+      const [pz] = await ins(key, "proposals", pzPayload);
       if (mark_sent && client.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
 
       const link = `${WEB}/p/${pz.slug}`;
@@ -390,6 +401,7 @@ export const CRM_TOOLS = [
         items: bundles,
         customer_message: customerMessage,
         warning: bundles.some((b) => b.need_check) ? "Có căn chưa xác nhận trong 7 ngày (need_check=true) — nhớ gọi 管理会社 trước khi gửi." : undefined,
+        _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz },
       });
     },
   },
@@ -559,9 +571,11 @@ export const CRM_TOOLS = [
         id: { type: "string", description: "UUID tìm kiếm đã lưu cần xoá" },
       },
     },
-    handler: async (key, { id }) => {
+    handler: async (key, { id, dry_run = false }) => {
+      const before = await one(key, "saved_searches", id);
+      if (dry_run) return slim({ dry_run: true, target_table: "saved_searches", diff: { before: { id: before.id, name: before.name, client_id: before.client_id }, after: null } });
       const n = await del(key, "saved_searches", id);
-      return { deleted: n > 0, count: n, id };
+      return { deleted: n > 0, count: n, id, _audit: { table: "saved_searches", id, before, after: null } };
     },
   },
   {
@@ -774,7 +788,10 @@ export const CRM_TOOLS = [
           syncedIntel = true;
         } catch { /* ignore sync failure */ }
       }
-      return slim({ saved: true, screening_log: created, synced_building_intel: syncedIntel });
+      return {
+        ...slim({ saved: true, screening_log: created, synced_building_intel: syncedIntel }),
+        _audit: { table: "screening_logs", id: created.id, before: { id: created.id, __created_only: true }, after: created },
+      };
     },
   },
   {
@@ -1049,11 +1066,16 @@ export const CRM_TOOLS = [
         opener: { type: "string" },
       },
     },
-    handler: async (key, { id, ...fields }) => {
+    handler: async (key, { id, dry_run = false, ...fields }) => {
       const v = clean(fields);
       if (v.status) v.status_at = new Date().toISOString();
+      const before = await one(key, "fb_leads", id);
+      if (dry_run) return slim({ dry_run: true, target_table: "fb_leads", diff: { before: { id: before.id, status: before.status, kind: before.kind }, after: { id: before.id, ...v } } });
       const r = await upd(key, "fb_leads", id, v);
-      return slim({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id });
+      return {
+        ...slim({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id }),
+        _audit: { table: "fb_leads", id, before, after: r },
+      };
     },
   },
   {

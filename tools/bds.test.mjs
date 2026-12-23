@@ -1382,3 +1382,47 @@ test("Hồi quy P2 23/12: queue_inbox_lead chống trùng + approve_inbox_lead t
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
 });
+
+test("Hồi quy kiểm toán 23/12: 100% write tools hỗ trợ dry_run, list_clients tìm được khách paused theo tên, delete_saved_search dry_run không xoá", async () => {
+  const { TOOLS } = await import("./api/_bds.mjs");
+  const writes = TOOLS.filter((t) => !t.readOnly);
+  assert.equal(writes.length, 22);
+  for (const t of writes) {
+    assert.match(t.handler.toString(), /dry_run/, `Write tool ${t.name} thiếu xử lý dry_run!`);
+  }
+
+  let deleted = false;
+  await withMockFetch(async () => {
+    const byName = await runTool(FAKE_KEY, "list_clients", { query: "Shridhar" });
+    assert.equal(byName.count, 1, "Tìm theo tên phải thấy cả khách paused");
+    assert.equal(byName.rows[0].stage_code, "paused");
+
+    const byStage = await runTool(FAKE_KEY, "list_clients", { stage: "paused" });
+    assert.equal(byStage.count, 1);
+
+    const activeOnly = await runTool(FAKE_KEY, "list_clients", {});
+    assert.equal(activeOnly.count, 1, "Mặc định active vẫn ẩn khách paused");
+    assert.equal(activeOnly.rows[0].name, "Active User");
+
+    const dryDel = await runTool(FAKE_KEY, "delete_saved_search", { id: "ss-x", dry_run: true });
+    assert.equal(dryDel.dry_run, true);
+    assert.equal(deleted, false, "delete_saved_search dry_run=true tuyệt đối không được xoá");
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "whoami") return new Response(JSON.stringify({ ok: true, key_name: "ai", scopes: ["read", "crm_write", "property_write", "publish", "ext_trigger"] }), { status: 200 });
+    if (body.table === "clients" && body.op === "select") {
+      return new Response(JSON.stringify({
+        ok: true,
+        rows: [
+          { id: "c-1", name: "Active User", stage: "proposed" },
+          { id: "c-2", name: "Shridhar Reddy", stage: "paused" },
+        ],
+      }), { status: 200 });
+    }
+    if (body.table === "saved_searches") {
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: [{ id: "ss-x", name: "Chip X", client_id: "c-1" }] }), { status: 200 });
+      if (body.op === "delete") { deleted = true; return new Response(JSON.stringify({ ok: true, deleted: 1 }), { status: 200 }); }
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});

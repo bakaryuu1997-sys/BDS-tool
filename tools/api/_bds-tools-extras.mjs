@@ -66,7 +66,7 @@ export const EXTRA_TOOLS = [
         wait_sec: { type: "integer", description: "Tuỳ chọn: chờ tối đa N giây (0–25) xem worker đã xong chưa; mặc định 0" },
       },
     },
-    handler: async (key, { property_id, style = "auto", station_kana, level = "2", voice_backend = "avocado_v2", custom_beats, render = false, wait_sec = 0 } = {}) => {
+    handler: async (key, { property_id, style = "auto", station_kana, level = "2", voice_backend = "avocado_v2", custom_beats, render = false, wait_sec = 0, dry_run = false } = {}) => {
       const p = await one(key, "properties", property_id);
       const meta = extractPropMeta(p);
       const postableOk = canPost(p) && !meta.moshikomi && p.foreigner_ok === true;
@@ -260,6 +260,9 @@ export const EXTRA_TOOLS = [
       if (roomUrls.length < 4) warnings.push(`⚠ Căn chỉ có ${roomUrls.length} ảnh phòng — nên chọn căn ≥ 4 ảnh từ list_properties(postable=true).`);
 
       let job = null;
+      if (render && dry_run) {
+        return slim({ dry_run: true, target_table: "ext_jobs", would_queue_render: true, style: chosenStyle, photos_count: roomUrls.length, has_plan: !!planUrl, postable_ok: postableOk, warnings: warnings.length ? warnings : undefined, spec });
+      }
       if (render) {
         const [jRow] = await ins(key, "ext_jobs", {
           kind: "tanuki-render",
@@ -355,7 +358,7 @@ export const EXTRA_TOOLS = [
         expiring_soon_warning: hoursLeft != null && hoursLeft <= 4
           ? (hoursLeft <= 0 ? "⚠ Link tải tạm 24h đã hết hạn — hãy dựng hoặc tải lại." : `⚠ Link tải chỉ còn ${hoursLeft} giờ trước khi tự xoá.`)
           : undefined,
-        voice_fingerprint: j.result?.voice_fingerprint || undefined,
+        voice_fingerprint: j.result?.voice_fingerprint || (j.status === "done" ? { status: "NOT_COMPUTED_LEGACY", note: "Job dựng trước khi bật voice fingerprint — bản dựng mới sẽ tự đối chiếu." } : undefined),
         beat_photo_audit: beatPhotoAudit,
         result: j.result,
         error: j.result?.error,
@@ -382,6 +385,7 @@ export const EXTRA_TOOLS = [
       },
     },
     handler: async (key, args = {}) => {
+      const dry_run = asBool(args.dry_run);
       let bName = String(args.building_name || "").trim();
       let bKey = "";
       let mgmt = args.mgmt_company ? String(args.mgmt_company).trim() : "";
@@ -390,7 +394,7 @@ export const EXTRA_TOOLS = [
         const meta = extractPropMeta(p);
         bKey = buildingKeyOf(p);
         if (!bName) bName = normBuildingTitle(p) || cleanTitle(p);
-        if (!mgmt && meta.mgmt_company) mgmt = meta.mgmt_company;
+        if (!mgmt && meta.mgmt_company) mgmt = typeof meta.mgmt_company === "string" ? meta.mgmt_company : (meta.mgmt_company.name || "");
       } else {
         if (!bName) throw Object.assign(new Error("Cần property_id hoặc building_name."), { status: 400 });
         bKey = normBuildingTitle({ title: bName }) || bName.toLowerCase();
@@ -411,21 +415,21 @@ export const EXTRA_TOOLS = [
       if (existing.length) {
         const prev = existing[0];
         const mergedVisas = [...new Set([...(prev.accepted_visas || []), ...(patch.accepted_visas || [])])];
-        const updated = await upd(key, "building_intel", prev.id, {
-          ...patch,
-          accepted_visas: mergedVisas,
-          verified_count: (Number(prev.verified_count) || 1) + 1,
-        });
-        return slim({ saved: true, action: "updated", intel: updated });
+        const nextVals = { ...patch, accepted_visas: mergedVisas, verified_count: (Number(prev.verified_count) || 1) + 1 };
+        if (dry_run) return slim({ dry_run: true, action: "update", target_table: "building_intel", diff: { before: prev, after: { ...prev, ...nextVals } } });
+        const updated = await upd(key, "building_intel", prev.id, nextVals);
+        return {
+          ...slim({ saved: true, action: "updated", intel: updated }),
+          _audit: { table: "building_intel", id: prev.id, before: prev, after: updated },
+        };
       }
-      const [created] = await ins(key, "building_intel", {
-        building_key: bKey,
-        foreigner_status: "unknown",
-        accepted_visas: [],
-        verified_count: 1,
-        ...patch,
-      });
-      return slim({ saved: true, action: "created", intel: created });
+      const createVals = { building_key: bKey, foreigner_status: "unknown", accepted_visas: [], verified_count: 1, ...patch };
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "building_intel", diff: { before: null, after: createVals } });
+      const [created] = await ins(key, "building_intel", createVals);
+      return {
+        ...slim({ saved: true, action: "created", intel: created }),
+        _audit: { table: "building_intel", id: created.id, before: { id: created.id, __created_only: true }, after: created },
+      };
     },
   },
   {

@@ -164,7 +164,8 @@ export async function runTool(apiKey, name, args = {}) {
       }
     }
 
-    const res = await tool.handler(apiKey, safeArgs);
+    const { idempotency_key: _dropIdemp, ...handlerArgs } = safeArgs;
+    const res = await tool.handler(apiKey, handlerArgs);
     if (safeArgs.dry_run || res?.dry_run) return res;
 
     // Ghi audit log (lọc bỏ nội bộ _audit meta trước khi trả cho AI)

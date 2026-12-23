@@ -795,7 +795,7 @@ export const SEARCH_TOOLS = [
         live_check: { type: "boolean", description: "true để mở kiểm tra trực tiếp trang nguồn công khai (Leopalace…)" },
       },
     },
-    handler: async (key, { property_id, property_ids, live_check = false } = {}) => {
+    handler: async (key, { property_id, property_ids, live_check = false, dry_run = false } = {}) => {
       const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
       const [props, activeDealPropIds, intelIdx] = await Promise.all([
@@ -821,8 +821,12 @@ export const SEARCH_TOOLS = [
               ...(live.gone ? { available: false, web_published: false } : { confirmed_at: today() }),
               ...(live.photos?.length && !(p.photos || []).length ? { photos: live.photos } : {}),
             };
-            await upd(key, "properties", p.id, patch).catch(() => {});
-            Object.assign(p, patch);
+            if (!dry_run) {
+              await upd(key, "properties", p.id, patch).catch(() => {});
+              Object.assign(p, patch);
+            } else {
+              live.dry_run_patch = patch;
+            }
           }
         }
         const meta = extractPropMeta(p, activeDealPropIds);
@@ -859,7 +863,7 @@ export const SEARCH_TOOLS = [
           ja_call_script: jaScript,
         }));
       }
-      return slim({ count: results.length, properties: results });
+      return slim({ dry_run: dry_run || undefined, count: results.length, properties: results });
     },
   },
   {
@@ -875,7 +879,7 @@ export const SEARCH_TOOLS = [
         wait_sec: { type: "integer", description: "Số giây chờ tiện ích Cốc Cốc trả ảnh ngay (0–20, mặc định 0)" },
       },
     },
-    handler: async (key, { property_id, property_ids, wait_sec = 0 } = {}) => {
+    handler: async (key, { property_id, property_ids, wait_sec = 0, dry_run = false } = {}) => {
       const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
       const props = await sel(key, "properties", {
@@ -893,12 +897,15 @@ export const SEARCH_TOOLS = [
         }
         const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
         if (live.checked && !live.gone && live.photos?.length) {
-          await upd(key, "properties", p.id, { photos: live.photos }).catch(() => {});
+          if (!dry_run) await upd(key, "properties", p.id, { photos: live.photos }).catch(() => {});
           fetchedPublic.push(slim({ id: p.id, title: cleanTitle(p), photos_count: live.photos.length, photo_urls: live.photos.map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined }));
           return;
         }
         needExt.push(p);
       }));
+      if (dry_run) {
+        return slim({ dry_run: true, target_table: "ext_jobs", requested: ids.length, already_have: alreadyHave, fetched_public: fetchedPublic, would_queue_for_extension: needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url })) });
+      }
       let job = null;
       let queueMode = undefined;
       let queueError = undefined;
@@ -991,7 +998,7 @@ export const SEARCH_TOOLS = [
         property_ids: { type: "array", items: { type: "string" }, description: "Danh sách tối đa 10 UUID căn đã chốt" },
       },
     },
-    handler: async (key, { property_id, property_ids } = {}) => {
+    handler: async (key, { property_id, property_ids, dry_run = false } = {}) => {
       const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
       const props = await sel(key, "properties", {
@@ -1012,7 +1019,7 @@ export const SEARCH_TOOLS = [
             ...(live.gone ? { available: false, web_published: false } : { confirmed_at: today() }),
             ...(!live.gone && live.photos?.length && !(p.photos || []).length ? { photos: live.photos } : {}),
           };
-          await upd(key, "properties", p.id, patch).catch(() => {});
+          if (!dry_run) await upd(key, "properties", p.id, patch).catch(() => {});
           checkedPublic.push(slim({
             id: p.id,
             title: cleanTitle(p),
@@ -1025,6 +1032,9 @@ export const SEARCH_TOOLS = [
         }
         needExt.push(p);
       }));
+      if (dry_run) {
+        return slim({ dry_run: true, target_table: "ext_jobs", requested: ids.length, checked_public: checkedPublic, would_queue_for_extension: needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url })) });
+      }
       let job = null;
       let queueMode = undefined;
       let queueError = undefined;
@@ -1405,7 +1415,7 @@ export const SEARCH_TOOLS = [
         ad_min: { type: "number", description: "AD tối thiểu (tháng, mặc định 0.5)" },
       },
     },
-    handler: async (key, { mode, place, km = 3, budget_man = 15, ad_min = 0.5 } = {}) => {
+    handler: async (key, { mode, place, km = 3, budget_man = 15, ad_min = 0.5, dry_run = false } = {}) => {
       const g = await fastGeocode(place);
       if (!g) throw Object.assign(new Error(`Không tìm thấy toạ độ cho "${place}".`), { status: 400 });
       const kind = mode === "atbb_area" ? "atbb-area" : "leo-near";
@@ -1417,15 +1427,19 @@ export const SEARCH_TOOLS = [
         budget_man: Math.min(25, Math.max(3, Number(budget_man) || 15)),
         ad_min: Number(ad_min) >= 0 ? Number(ad_min) : 0.5,
       });
+      if (dry_run) return slim({ dry_run: true, target_table: "ext_jobs", kind, origin: g.label, args });
       const [job] = await ins(key, "ext_jobs", { kind, status: "queued", args });
-      return slim({
-        queued: true,
-        job_id: job?.id,
-        kind,
-        origin: g.label,
-        args,
-        note: "Đã xếp hàng tới Tiện ích Cốc Cốc trên máy Long (chạy trong ~1 phút khi máy mở). Gọi ext_job_status({ job_id }) để xem kết quả.",
-      });
+      return {
+        ...slim({
+          queued: true,
+          job_id: job?.id,
+          kind,
+          origin: g.label,
+          args,
+          note: "Đã xếp hàng tới Tiện ích Cốc Cốc trên máy Long (chạy trong ~1 phút khi máy mở). Gọi ext_job_status({ job_id }) để xem kết quả.",
+        }),
+        _audit: { table: "ext_jobs", id: job?.id, before: { id: job?.id, __created_only: true }, after: job },
+      };
     },
   },
   {
