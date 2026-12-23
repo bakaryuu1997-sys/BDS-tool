@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "trailingSlash": true,
+  "trailingSlash": false,
+  "rewrites": [
+    { "source": "/p/:slug", "destination": "https://app.baryuu.com/p/:slug" },
+    { "source": "/p.css", "destination": "https://app.baryuu.com/p.css" },
+    { "source": "/p.js", "destination": "https://app.baryuu.com/p.js" }
+  ],
   "headers": [
     {
       "source": "/sw.js",

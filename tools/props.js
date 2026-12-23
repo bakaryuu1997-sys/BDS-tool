@@ -126,6 +126,10 @@ const critNow = () => ({ near: nearOn() ? { lat: NEAR.lat, lon: NEAR.lon, km: NE
   mcp: { ...(PF2.lays.size ? { layouts: [...PF2.lays] } : {}), ...(PF2.priceMin ? { budget_min_man: +PF2.priceMin } : {}), ...(PF2.price ? { budget_man: +PF2.price } : {}) } });
 function matchCrit(p, c) {
   if (!p.available || p.kind === "buy") return false;
+  if (p.foreigner_ok === false) return false;
+  if (!expOk(p)) return false;
+  if (Array.isArray(c.excluded_ids) && c.excluded_ids.includes(p.id)) return false;
+  if (manualExclSet.has(p.id)) return false;
   const f = c.f || {}, m = c.mcp || {};
   const budgetMinMan = m.budget_min_man != null ? +m.budget_min_man : (f.priceMin ? +f.priceMin : 0);
   if (budgetMinMan && monthlyOf(p) < budgetMinMan * 10000) return false;
@@ -147,16 +151,15 @@ function matchCrit(p, c) {
   const minAd = m.ad_min != null ? +m.ad_min : (!isLeo(p) ? 0.5 : 0);
   if (minAd > 0 && (+p.ad_months || 0) < minAd) return false;
   if (m.max_initial_man && initialCost(p).total > +m.max_initial_man * 10000) return false;
-  if (m.two_people && /単身限定|単身者限定|二人入居不可|2人入居不可/.test(`${p.notes || ""} ${p.highlights || ""}`)) return false;
+  if (m.two_people && (p.two_person_ok === false || /単身限定|単身者限定|二人入居不可|2人入居不可/.test(`${p.notes || ""} ${p.highlights || ""}`))) return false;
+  if (p.lat == null) return false;
+  if (c.poly?.length >= 3) { const lat = +p.lat, lon = +p.lon, poly = c.poly; let ins = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [yi, xi] = poly[i], [yj, xj] = poly[j]; if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) ins = !ins; } return ins; }
   if (Array.isArray(m.stations) && m.stations.length) {
     const st = String(p.station || "").replace(/駅$/, "");
     const stHit = m.stations.some((name) => st && (st === name || st.includes(name) || name.includes(st)));
     if (stHit) return true;
   }
-  if (p.lat == null) return false;
-  if (Array.isArray(c.excluded_ids) && c.excluded_ids.includes(p.id)) return false;
-  if (c.poly?.length >= 3) { const lat = +p.lat, lon = +p.lon, poly = c.poly; let ins = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [yi, xi] = poly[i], [yj, xj] = poly[j]; if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) ins = !ins; } if (!ins) return false; }
-  if (c.near) { const R = 6371, dLat = ((+p.lat - c.near.lat) * Math.PI) / 180, dLon = ((+p.lon - c.near.lon) * Math.PI) / 180; const a = Math.sin(dLat / 2) ** 2 + Math.cos((c.near.lat * Math.PI) / 180) * Math.cos((+p.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2; if (2 * R * Math.asin(Math.sqrt(a)) > (c.near.maxMin ? kmForMin(c.near.maxMin) : c.near.km)) return false; }
+  if (c.near) { const R = 6371, dLat = ((+p.lat - c.near.lat) * Math.PI) / 180, dLon = ((+p.lon - c.near.lon) * Math.PI) / 180; const a = Math.sin(dLat / 2) ** 2 + Math.cos((c.near.lat * Math.PI) / 180) * Math.cos((+p.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2; const kmLim = c.near.maxMin ? Math.min(16, Math.max(1.5, (c.near.maxMin - 12) * 0.42)) : c.near.km; if (2 * R * Math.asin(Math.sqrt(a)) > kmLim) return false; }
   if (c.b) { const [s, w, n, e] = c.b; if (+p.lat < s || +p.lat > n || +p.lon < w || +p.lon > e) return false; }
   return true;
 }
@@ -291,16 +294,17 @@ async function fetchPoolForSavedSearch(s) {
     return added;
   } catch { return 0; }
 }
-async function refreshShortlistNow(ids) {
+async function refreshShortlistNow(ids, silent = false) {
   const list = [...new Set((ids || []).filter(Boolean))].slice(0, 10);
-  if (!list.length) { toast("Hãy chọn ít nhất 1 căn trước."); return; }
-  const args = { property_ids: list, temp_hours: 24, task: "refresh-shortlist" };
+  if (!list.length) { if (!silent) toast("Hãy chọn ít nhất 1 căn trước."); return false; }
+  const args = { property_ids: list, temp_hours: 168, task: "refresh-shortlist" };
   let { error } = await sb.from("ext_jobs").insert({ kind: "refresh-shortlist", status: "queued", args });
   if (error && /ext_jobs_kind_check/i.test(error.message || "")) {
     ({ error } = await sb.from("ext_jobs").insert({ kind: "leo-near", status: "queued", args }));
   }
-  if (error) { toast("Không xếp hàng lấy ảnh được: " + error.message); return; }
-  toast(`⚡ Đã gửi ${list.length} căn sang Tiện ích Cốc Cốc để kiểm tra trống & lấy ảnh tạm 24h!`);
+  if (error) { if (!silent) toast("Không xếp hàng lấy ảnh được: " + error.message); return false; }
+  if (!silent) toast(`⚡ Đã gửi ${list.length} căn sang Tiện ích Cốc Cốc để kiểm tra trống & nén ảnh lưu 7 ngày!`);
+  return true;
 }
 let exclOpen = false;
 let sentFilter = "all"; // "all" | "unsent" | "sent"
@@ -322,9 +326,37 @@ const activeSentSet = () => {
 };
 const activeExclSet = () => {
   const s = activeSaved();
-  if (!s) return new Set(manualExclSet);
-  return new Set(Array.isArray(s?.crit?.excluded_ids) ? s.crit.excluded_ids : []);
+  const out = new Set(manualExclSet);
+  if (Array.isArray(s?.crit?.excluded_ids)) for (const id of s.crit.excluded_ids) out.add(id);
+  return out;
 };
+function moveInOfSaved(s) {
+  const raw = s?.crit?.move_in || s?.crit?.mcp?.move_in || (s?.client_id ? state.clients.find((c) => c.id === s.client_id)?.move_in : "") || "";
+  return String(raw || "").trim();
+}
+function moveInPillHtml(s) {
+  const raw = moveInOfSaved(s);
+  if (!raw) return `<button type="button" class="ss-date ss-date-empty" data-ss-date="${s.id}" title="Bấm để nhập ngày dự kiến vào ở của khách">📅 +Ngày vào</button>`;
+  const iso = /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : "";
+  let label = raw;
+  let cls = "ss-date";
+  let tip = `Ngày dự kiến vào ở: ${raw} · bấm để sửa`;
+  if (iso) {
+    const [y, m, d] = iso.split("-");
+    label = `${d}/${m}`;
+    const days = Math.ceil((Date.parse(iso + "T00:00:00+09:00") - Date.now()) / 864e5);
+    if (days >= -3 && days <= 14) {
+      cls += " is-urgent";
+      label = `${d}/${m}${days >= 0 ? ` (${days}n)` : ""}`;
+      tip = `🔥 Sắp vào ở (${d}/${m}/${y}, còn ${Math.max(0, days)} ngày) · bấm để sửa`;
+    } else if (days > 14 && days <= 45) {
+      cls += " is-soon";
+      tip = `Ngày dự kiến vào ở: ${d}/${m}/${y} (còn ${days} ngày) · bấm để sửa`;
+    }
+  }
+  return `<button type="button" class="${cls}" data-ss-date="${s.id}" title="${esc(tip)}">📅 ${esc(label)}</button>`;
+}
+let showOuterPins = (() => { try { return localStorage.getItem("bds-show-outer") !== "0"; } catch { return true; } })();
 let savedShowAll = false;
 let dragSavedId = null;
 function syncMapSaveBtns() {
@@ -373,6 +405,7 @@ function renderSavedSearches() {
         <span class="ss-row-name">${isActive ? "✓ " : ""}${esc(s.name)}</span>
         <span class="ss-row-meta"><span class="ss-cnt">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${dropN ? `<span class="ss-drop" title="${dropN} căn vừa giảm giá">📉${dropN}</span>` : ""}${warnHtml}</span>
       </button>
+      ${moveInPillHtml(s)}
       <button type="button" class="ss-icon" data-ss-rename="${s.id}" aria-label="Đổi tên ${esc(s.name)}" title="Đổi tên tìm kiếm này">✏</button>
       <button type="button" class="ss-icon ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button>
     </div>`;
@@ -445,6 +478,40 @@ async function renameSavedSearch(id) {
   renderSavedSearches();
   toast(`✏ Đã đổi tên thành “${s.name}”.`);
 }
+async function editSavedMoveIn(id) {
+  const s = savedSearches.find((x) => x.id === id); if (!s) return;
+  const cur = moveInOfSaved(s);
+  const inp = await promptDialog("Ngày nhập nhà dự tính (VD: 2027-02-01, 15/01 hoặc để trống để xoá):", cur);
+  if (inp === null) return;
+  let val = inp.trim();
+  // Cho phép gõ gọn DD/MM hoặc DD/MM/YYYY → chuẩn hoá về YYYY-MM-DD
+  const dm = val.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{4}))?$/);
+  if (dm) {
+    const d = dm[1].padStart(2, "0"), m = dm[2].padStart(2, "0");
+    let y = dm[3] ? +dm[3] : new Date().getFullYear();
+    if (!dm[3]) {
+      const tryDate = Date.parse(`${y}-${m}-${d}T00:00:00+09:00`);
+      if (tryDate < Date.now() - 30 * 864e5) y += 1;
+    }
+    val = `${y}-${m}-${d}`;
+  }
+  s.crit = s.crit || {};
+  if (val) {
+    s.crit.move_in = val;
+    if (s.crit.mcp) s.crit.mcp.move_in = val;
+  } else {
+    delete s.crit.move_in;
+    if (s.crit.mcp) delete s.crit.mcp.move_in;
+  }
+  await persistSavedCrit(s);
+  if (s.client_id && val) {
+    const cl = state.clients.find((c) => c.id === s.client_id);
+    if (cl) cl.move_in = val;
+    sb.from("clients").update({ move_in: val }).eq("id", s.client_id).then(() => {}, () => {});
+  }
+  renderSavedSearches();
+  toast(val ? `📅 Đã cập nhật ngày vào dự tính: ${val}` : "Đã xoá ngày vào dự tính.");
+}
 async function toggleSentInActiveSearch(pid) {
   const s = activeSaved();
   const p = state.properties.find((x) => x.id === pid);
@@ -491,17 +558,17 @@ async function excludeFromActiveSearch(pid) {
 }
 async function undoExcludeFromActiveSearch(pid) {
   const s = activeSaved();
+  if (pid === "__all__") manualExclSet.clear(); else manualExclSet.delete(pid);
+  saveLsSet(LS_MANUAL_EXCL, manualExclSet);
   if (!s) {
-    if (pid === "__all__") manualExclSet.clear(); else manualExclSet.delete(pid);
-    saveLsSet(LS_MANUAL_EXCL, manualExclSet);
     if (!manualExclSet.size) exclOpen = false;
     renderProps();
     toast(pid === "__all__" ? "Đã hoàn tác tất cả căn đã loại." : "Đã khôi phục căn lại lên bản đồ.");
     return;
   }
-  if (!Array.isArray(s.crit?.excluded_ids)) return;
+  if (!Array.isArray(s.crit?.excluded_ids)) { renderProps(); return; }
   s.crit.excluded_ids = pid === "__all__" ? [] : s.crit.excluded_ids.filter((x) => x !== pid);
-  if (!s.crit.excluded_ids.length) exclOpen = false;
+  if (!s.crit.excluded_ids.length && !manualExclSet.size) exclOpen = false;
   renderProps();
   await persistSavedCrit(s);
   toast(pid === "__all__" ? "Đã hoàn tác tất cả căn đã loại." : "Đã khôi phục căn lại vào tìm kiếm.");
@@ -542,6 +609,7 @@ async function updateActiveSavedSearch() {
   const merged = {
     ...cur,
     mcp: cleanMcp,
+    ...(prev.move_in ? { move_in: prev.move_in } : {}),
     ...(Array.isArray(prev.sent_ids) && prev.sent_ids.length ? { sent_ids: prev.sent_ids } : {}),
     ...(Array.isArray(prev.excluded_ids) && prev.excluded_ids.length ? { excluded_ids: prev.excluded_ids } : {}),
   };
@@ -968,7 +1036,7 @@ function renderProps() {
   { const fb = $("#near-fbar-n"); if (fb) { const geoN = list.filter(hasGeo).length; fb.textContent = mapOn() ? (geoN > 1500 ? `⚠ Hiện 1.500/${geoN} căn (lọc thêm để xem hết)` : `${list.length} căn hợp`) : ""; } }
   renderSavedSearches();
   renderNearQuick(list.length);
-  const outerList = nearOn()
+  const outerCand = nearOn()
     ? base0
         .filter((p) => !nearOk(p) && hasGeo(p) && areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)
           && (!exclSet.size || !exclSet.has(p.id))
@@ -979,6 +1047,15 @@ function renderProps() {
         .slice(0, 120)
         .map((x) => x.p)
     : [];
+  const outerList = showOuterPins ? outerCand : [];
+  {
+    const ob = $("#near-tog-outer");
+    if (ob) {
+      ob.hidden = !nearOn();
+      ob.setAttribute("aria-pressed", String(showOuterPins));
+      ob.textContent = showOuterPins ? `🔭 Pin ngoài vòng: Bật (${outerCand.length})` : `🔭 Pin ngoài vòng: Tắt (${outerCand.length})`;
+    }
+  }
   drawMap(list, openProp, outerList);
   $$("#prop-list [data-id]").forEach((b) => b.addEventListener("click", () => { if (selMode) toggleSel(b.dataset.id); else openProp(b.dataset.id); }));
   $$("#prop-list [data-sel]").forEach((c) => c.addEventListener("change", () => toggleSel(c.dataset.sel)));
@@ -1344,12 +1421,71 @@ async function saveProposal(e) {
       }).then(() => {}, () => {});
     }
   }
-  const link = `${APP_URL}/p/${data.slug}`;
+  const link = `https://baryuu.com/p/${data.slug}`;
   $("#pz-link").textContent = link; $("#pz-link").href = link; $("#pz-result").hidden = false;
-  await copyText(link); toast("Đã tạo trang đề xuất, đánh dấu Đã gửi & copy link!");
+  await copyText(link); toast("Đã tạo trang đề xuất baryuu.com/p/..., đánh dấu Đã gửi & copy link!");
   if (origin) clearPicked();
   renderProps();
   renderClientProposals(clientId);
+}
+async function quickSendProps(ids, lang = "vi", origin = null) {
+  const pids = [...new Set((ids || []).filter(Boolean))].slice(0, 8);
+  if (!pids.length) { toast("Hãy chọn ít nhất 1 căn."); return; }
+  const props = pids.map((id) => state.properties.find((x) => x.id === id)).filter(Boolean);
+  if (!props.length) return;
+  const act = activeSaved();
+  const selClientId = $("#near-client")?.value || act?.client_id || null;
+  const c = selClientId ? state.clients.find((x) => x.id === selClientId) : null;
+  const useLang = ["vi", "en", "ja"].includes(lang) ? lang : (c?.lang || "vi");
+  const needPhotos = props.filter((p) => !(p.photos || []).length).map((p) => p.id);
+  let queuedPhotos = false;
+  if (needPhotos.length) queuedPhotos = await refreshShortlistNow(needPhotos, true);
+
+  const areaLbl = origin?.label || props[0]?.station || "";
+  const title = useLang === "en"
+    ? (c ? `Homes for ${c.name}` : (props.length === 1 ? props[0].title : `${props.length} homes${areaLbl ? ` near ${areaLbl}` : ""}`))
+    : useLang === "ja"
+      ? (c ? `${c.name}様へのご提案` : (props.length === 1 ? props[0].title : `おすすめ物件 ${props.length}件`))
+      : (c ? `Nhà đề xuất cho ${c.name}` : (props.length === 1 ? props[0].title : `${props.length} căn gợi ý${areaLbl ? ` quanh ${areaLbl}` : ""}`));
+  const message = useLang === "en"
+    ? "Here are the details, room photos, and estimated move-in cost. Tap the button on any room you'd like to view!"
+    : useLang === "ja"
+      ? "物件写真・初期費用の目安をまとめました。気になるお部屋は「内見したい」を押してください。"
+      : "Mình gửi bạn xem nhanh ảnh phòng, vị trí bản đồ và chi phí đầu vào ước tính. Ưng căn nào bấm nút hẹn xem nhé!";
+  const items = props.map((p) => ({ property_id: p.id, note: "" }));
+  const row = { ...(c ? { client_id: c.id } : {}), title, message, lang: useLang, items, ...(origin ? { origin } : {}) };
+  const { data, error } = await sb.from("proposals").insert(row).select("slug").single();
+  if (error) { toast("Không tạo được link gửi nhanh: " + error.message); return; }
+
+  // Đánh dấu Đã gửi ngay lập tức
+  if (c) {
+    if (!proposalSentByClient.has(c.id)) proposalSentByClient.set(c.id, new Set());
+    pids.forEach((pid) => proposalSentByClient.get(c.id).add(pid));
+    if (c.stage === "new") sb.from("clients").update({ stage: "proposed" }).eq("id", c.id).then(() => {}, () => {});
+  }
+  if (act && (!act.client_id || !c || act.client_id === c.id)) {
+    act.crit = act.crit || {};
+    act.crit.sent_ids = [...new Set([...(Array.isArray(act.crit.sent_ids) ? act.crit.sent_ids : []), ...pids])];
+    persistSavedCrit(act);
+  } else {
+    pids.forEach((pid) => manualSentSet.add(pid));
+    saveLsSet(LS_MANUAL_SENT, manualSentSet);
+  }
+
+  const link = `https://baryuu.com/p/${data.slug}`;
+  const first = props[0];
+  const moTxt = first?.rent ? `${(Math.round(((+first.rent || 0) + (+first.kanri || 0) + (+first.monthly_extra || 0)) / 1000) / 10)} man` : "";
+  const msg = useLang === "en"
+    ? `Hi${c ? ` ${c.name}` : ""}! Here ${props.length === 1 ? `is a home${moTxt ? ` (${moTxt}/mo)` : ""}` : `are ${props.length} matching homes`} with photos, map & estimated move-in cost. Let me know which one you'd like to check!\n${link}`
+    : useLang === "ja"
+      ? `${c ? `${c.name}様、` : ""}ご希望に近い物件${props.length === 1 ? (moTxt ? `（月額${moTxt}）` : "") : `${props.length}件`}の写真・地図・初期費用目安をまとめました。ぜひご覧ください！\n${link}`
+      : `Chào${c ? ` ${c.name}` : " bạn"}, mình gửi bạn xem nhanh ${props.length === 1 ? `căn này${moTxt ? ` (${moTxt}/tháng)` : ""}` : `${props.length} căn hợp điều kiện`} kèm ảnh phòng, bản đồ và chi phí đầu vào tại đây nha:\n${link}`;
+  await copyText(msg);
+  clearPicked();
+  renderProps();
+  toast(queuedPhotos
+    ? `⚡ Đã copy tin nhắn + link ${link} (Cốc Cốc đang tự nén & đẩy ảnh lên link trong vài giây!)`
+    : `⚡ Đã copy tin nhắn + link ${link} — dán gửi khách ngay!`);
 }
 const safeHttp = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : "");
 
@@ -1715,6 +1851,7 @@ export function initProps() {
     if (e.target.closest("[data-save-search]")) saveSearchNow();
     if (e.target.closest("[data-ss-update]")) updateActiveSavedSearch();
     const ss = e.target.closest("[data-ss-open]"); if (ss) openSavedSearch(ss.dataset.ssOpen);
+    const sDate = e.target.closest("[data-ss-date]"); if (sDate) editSavedMoveIn(sDate.dataset.ssDate);
     const sr = e.target.closest("[data-ss-rename]"); if (sr) renameSavedSearch(sr.dataset.ssRename);
     const suUp = e.target.closest("[data-ss-up]"); if (suUp) moveSavedSearch(suUp.dataset.ssUp, -1);
     const suDn = e.target.closest("[data-ss-down]"); if (suDn) moveSavedSearch(suDn.dataset.ssDown, 1);
@@ -1739,6 +1876,11 @@ export function initProps() {
     }
     const gb = e.target.closest("[data-near-gmaps]"); if (gb) realTimesNow(gb);
     if (e.target.closest("[data-near-gkey]")) askGmapsKey();
+    if (e.target.closest("#near-tog-outer")) {
+      showOuterPins = !showOuterPins;
+      try { localStorage.setItem("bds-show-outer", showOuterPins ? "1" : "0"); } catch {}
+      renderProps();
+    }
   });
   $("#near-box")?.addEventListener("dragstart", (e) => {
     const row = e.target.closest(".ss-row[data-ss-row]"); if (!row) return;
@@ -1793,6 +1935,7 @@ export function initProps() {
     getClients: () => [...state.clients].filter((c) => !["lost", "done"].includes(c.stage)).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))),
     getActiveClientId: () => activeSaved()?.client_id || "",
     onPropose: (clientId, ids, origin) => openProposal(clientId, ids, origin),
+    onQuickSend: (ids, lang, origin) => quickSendProps(ids, lang, origin),
     onNewClient: (name, origin) => quickClient(name, origin),
     onCompare: (ids) => openCompare(ids, priceDrop),
     onExclude: (pid) => excludeFromActiveSearch(pid),

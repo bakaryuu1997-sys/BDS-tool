@@ -254,11 +254,13 @@ function renderBasket() {
   if (!picked.size) return;
   const keep = $("#near-client")?.value || hooks.getActiveClientId?.() || "";
   bar.innerHTML = `<b>📦 Đã chọn: ${picked.size} căn</b>
-    <select id="near-client" aria-label="Khách nhận"><option value="">— chọn khách —</option>${cl.map((c) => `<option value="${c.id}"${c.id === keep ? " selected" : ""}>${esc(c.name || "")}${c.area ? " · " + esc(c.area) : ""}</option>`).join("")}</select>
-    <input id="near-newname" type="text" placeholder="hoặc tên khách mới (VD: Daryll)" aria-label="Tên khách mới" style="max-width:14em">
-    <button type="button" class="btn btn-primary sm" data-near-send title="Tạo link /p/... có bản đồ + tự đánh dấu Đã gửi & tạo Deal">📦 Đóng gói gửi khách (${picked.size})</button>
-    <button type="button" class="btn btn-ghost sm" data-near-refresh title="Gửi các căn đã chọn sang Tiện ích Cốc Cốc để kiểm tra 募集中/申込 và lấy ảnh tạm 24h + bảo lãnh">⚡ Lấy ảnh &amp; Kiểm tra trống</button>
-    <button type="button" class="btn btn-ghost sm" data-near-compare title="Đặt các căn đã chọn cạnh nhau: giá, ㎡, đầu vào, giờ đi, AD…">⚖ So sánh</button>
+    <select id="near-client" aria-label="Khách nhận"><option value="">— khách (tuỳ chọn) —</option>${cl.map((c) => `<option value="${c.id}"${c.id === keep ? " selected" : ""}>${esc(c.name || "")}${c.area ? " · " + esc(c.area) : ""}</option>`).join("")}</select>
+    <input id="near-newname" type="text" placeholder="hoặc tên khách mới" aria-label="Tên khách mới" style="max-width:11em">
+    <select id="near-qsend-lang" aria-label="Ngôn ngữ tin nhắn" style="max-width:5.5em"><option value="vi">🇻🇳 VI</option><option value="en">🇬🇧 EN</option><option value="ja">🇯🇵 JA</option></select>
+    <button type="button" class="btn btn-primary sm" data-near-qsend title="1 chạm: tự lấy & nén ảnh (~70KB/ảnh) + tạo link baryuu.com/p/... + copy tin nhắn gửi ngay!">⚡ Gửi nhanh (${picked.size})</button>
+    <button type="button" class="btn btn-ghost sm" data-near-send title="Mở hộp thoại chỉnh ghi chú từng căn trước khi tạo link">📦 Tuỳ chỉnh</button>
+    <button type="button" class="btn btn-ghost sm" data-near-refresh title="Gửi các căn đã chọn sang Tiện ích Cốc Cốc để kiểm tra 募集中/申込 và lấy ảnh nén 7 ngày">🖼 Lấy ảnh</button>
+    <button type="button" class="btn btn-ghost sm" data-near-compare title="Đặt các căn đã chọn cạnh nhau">⚖ So sánh</button>
     <button type="button" class="btn btn-ghost sm" data-near-unpick>Bỏ chọn</button>`;
 }
 export function clearPicked() { picked.clear(); renderBasket(); $$near(".near-i-n.pk").forEach((x) => x.classList.remove("pk")); }
@@ -309,6 +311,17 @@ export async function drawMap(list, onOpen, outerList = []) {
         if (!cid && nn && hooks.onNewClient) { (async () => { cid = await hooks.onNewClient(nn, { lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label }); if (cid) { renderBasket(); hooks.onPropose?.(cid, [...picked], { lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label }); } })(); return; }
         if (!cid) { $("#near-newname")?.focus(); return; }
         hooks.onPropose?.(cid, [...picked], { lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label });
+        return;
+      }
+      if (e.target.closest("[data-near-qsend]")) {
+        const lang = $("#near-qsend-lang")?.value || "vi";
+        hooks.onQuickSend?.([...picked], lang, nearOn() ? { lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label } : null);
+        return;
+      }
+      const q1 = e.target.closest("[data-near-qsend1]");
+      if (q1) {
+        const [pid, lang] = q1.dataset.nearQsend1.split(":");
+        hooks.onQuickSend?.([pid], lang || "vi", nearOn() ? { lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label } : null);
         return;
       }
       if (e.target.closest("[data-near-refresh]")) { hooks.onRefreshShortlist?.([...picked]); return; }
@@ -419,10 +432,13 @@ async function pick(id, fromList, keepView) {
       ${!nearOn() ? `<div class="near-d-r">${p.station ? `🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : ""}` : ""}</div>`
         : NEAR.points?.length > 1 ? `<div class="near-d-r">${pointTravels(p).map((x, idx) => `📍${idx + 1} <b>${esc(x.label)}</b>: ${kmTxt(x.d)} · ${x.t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${x.t.min} phút</b>`).join("<br>")}</div>`
         : `<div class="near-d-r">📍 Từ <b>${esc(NEAR.label)}</b>: đường thẳng ${kmTxt(d)} · ${route ? `<b>đi bộ ${route.min} phút</b> (${kmTxt(route.km)} theo đường thật)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${t.min} phút</b> (ước tính)`}</div>`}
-      <div class="near-d-a"><button type="button" class="btn btn-primary sm" data-near-open="${p.id}">Mở căn</button>
-        <button type="button" class="btn btn-ghost sm" data-near-toggle="${p.id}">${picked.has(p.id) ? "✓ Đã chọn gửi khách" : "＋ Chọn gửi khách"}</button>
-        ${hooks.canExclude?.() ? `<button type="button" class="btn btn-ghost sm${hooks.isSent?.(p.id) ? " is-sent-on" : ""}" data-near-sent="${p.id}">${hooks.isSent?.(p.id) ? "✓ Đã gửi khách" : "📤 Đánh dấu đã gửi"}</button><button type="button" class="btn btn-ghost sm" data-near-excl="${p.id}" title="Loại căn này khỏi tìm kiếm của khách (có thể hoàn tác)">🚫 Loại căn</button>` : ""}
-        <a class="btn btn-ghost sm" href="${mapsDir(p)}" target="_blank" rel="noopener">🚃 Giờ tàu thật (Google Maps)</a>
+      <div class="near-d-a"><button type="button" class="btn btn-primary sm" data-near-qsend1="${p.id}:vi" title="Tạo link baryuu.com/p/... có ảnh + copy tin nhắn tiếng Việt">⚡ Gửi nhanh VI</button>
+        <button type="button" class="btn btn-primary sm" data-near-qsend1="${p.id}:en" title="Create baryuu.com/p/... link with photos + copy English message">⚡ EN</button>
+        <button type="button" class="btn btn-ghost sm" data-near-qsend1="${p.id}:ja" title="baryuu.com/p/... リンク作成＋日本語メッセージコピー">⚡ JA</button>
+        <button type="button" class="btn btn-ghost sm" data-near-open="${p.id}">Mở căn</button>
+        <button type="button" class="btn btn-ghost sm" data-near-toggle="${p.id}">${picked.has(p.id) ? "✓ Đã chọn" : "＋ Chọn gửi"}</button>
+        ${hooks.canExclude?.() ? `<button type="button" class="btn btn-ghost sm${hooks.isSent?.(p.id) ? " is-sent-on" : ""}" data-near-sent="${p.id}">${hooks.isSent?.(p.id) ? "✓ Đã gửi" : "📤 Đã gửi"}</button><button type="button" class="btn btn-ghost sm" data-near-excl="${p.id}" title="Loại căn này khỏi tìm kiếm của khách (có thể hoàn tác)">🚫 Loại</button>` : ""}
+        <a class="btn btn-ghost sm" href="${mapsDir(p)}" target="_blank" rel="noopener">🚃 Google Maps</a>
         ${p.source_url ? `<a class="btn btn-ghost sm" href="${esc(p.source_url)}" target="_blank" rel="noopener">Nguồn ↗</a>` : ""}</div>`;
   };
   paint(null);
@@ -546,6 +562,7 @@ export function initNear(opts) {
         <button type="button" class="btn btn-ghost sm" id="near-full" aria-pressed="false" title="Bản đồ toàn màn hình (Esc để thoát)">⛶ Toàn màn hình</button>
         <button type="button" class="btn btn-ghost sm" id="near-tog-f" aria-pressed="true" title="Ẩn / hiện bộ lọc và ô tìm">⚙ Bộ lọc</button>
         <button type="button" class="btn btn-ghost sm" id="near-tog-s" aria-pressed="true" title="Ẩn / hiện danh sách căn bên cạnh">☰ Danh sách</button>
+        <button type="button" class="btn btn-ghost sm" id="near-tog-outer" aria-pressed="true" title="Bật / tắt các pin xám mờ ngoài vòng (≤ 90 phút tàu)">🔭 Pin ngoài vòng</button>
         <span class="near-fbar-n" id="near-fbar-n"></span>
       </div>
       <div class="chips near-quick" id="near-quick"></div>

@@ -77,3 +77,28 @@ tfoot th, tfoot td { font-weight: 700; color: var(--ink); border-top: 2px solid 
 .gone-box { text-align: center; padding-block: 1rem 2rem; }
 .gone-box .loading { padding: 1.5rem 0 0.8rem; }
 .gone-cta { margin: 0; }
+
+/* 23/12: Album ảnh gọn + chỉ số + nút lật + Lightbox phóng to toàn màn hình */
+.gallery-wrap { position: relative; }
+.gallery img { cursor: zoom-in; }
+.gal-pill { position: absolute; right: 10px; bottom: 10px; padding: 2px 9px; border-radius: 999px; background: rgba(18, 22, 40, .72); color: #fff; font-size: .78rem; font-weight: 700; pointer-events: none; }
+.gal-arr { position: absolute; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(18, 22, 40, .58); color: #fff; font-size: 1.35rem; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.gal-l { left: 8px; }
+.gal-r { right: 8px; }
+.gal-arr:hover { background: rgba(18, 22, 40, .82); }
+.kpi-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.kpi-row .price { margin: 0; font-size: 1.45rem; }
+.init-pill { font-size: .92rem; color: var(--ink); background: oklch(94% 0.03 84); border: 1px solid oklch(86% 0.05 84); border-radius: 999px; padding: 2px 10px; }
+.where-sub { margin: -4px 0 0; font-size: .82rem; color: var(--ink3); }
+.where a { color: var(--indigo); font-weight: 600; text-decoration: none; }
+.where a:hover { text-decoration: underline; }
+.confirmed a { color: inherit; }
+.lb[hidden] { display: none; }
+.lb { position: fixed; inset: 0; z-index: 9999; background: rgba(10, 12, 20, .94); display: grid; place-items: center; padding: 48px 16px; }
+.lb img { max-width: 100%; max-height: 86vh; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 32px rgba(0, 0, 0, .5); }
+.lb-x { position: fixed; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .16); color: #fff; font-size: 1.2rem; cursor: pointer; }
+.lb-nav { position: fixed; top: 50%; transform: translateY(-50%); width: 42px; height: 42px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .16); color: #fff; font-size: 1.6rem; cursor: pointer; display: grid; place-items: center; }
+.lb-prev { left: 12px; }
+.lb-next { right: 12px; }
+.lb-cnt { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); color: #fff; font-size: .88rem; background: rgba(255, 255, 255, .14); padding: 3px 12px; border-radius: 999px; }
+@media (max-width: 600px) { .gal-arr { display: none; } }

@@ -1,8 +1,8 @@
-// Module Ảnh tạm 24h & Hàng việc AI -> tiện ích (tách từ background.js): fetchPhotosJob, purgeExpiredTempPhotos, runExtJobs.
+// Module Ảnh tạm 7 ngày (nén ~70KB/ảnh) & Hàng việc AI -> tiện ích: fetchPhotosJob, purgeExpiredTempPhotos, runExtJobs.
 /* ─── 13. (1.9.12, 19/12) Hàng việc AI → tiện ích (bảng ext_jobs) ───
    Khi AI tìm nhà (find_homes) thấy kho ít căn, AI xếp việc "leo-near" (lấy nhà Leo ◎/○ quanh điểm khách cần).
    Tiện ích xem hàng việc mỗi 1 phút, làm bằng phiên trang Leo đang đăng nhập, ghi kết quả lại → AI tìm lại trong database. */
-const TMP_PHOTO_TTL_MS = 24 * 3600e3; // 24 giờ tự xoá vĩnh viễn ảnh tạm lấy cho khách
+const TMP_PHOTO_TTL_MS = 7 * 24 * 3600e3; // 7 ngày tự xoá vĩnh viễn ảnh tạm lấy cho khách (nén ~70KB/ảnh → luôn nhẹ <200MB)
 
 async function trackTempPhotos(propId, paths) {
   if (!paths?.length) return;
@@ -103,12 +103,33 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
       if (Array.isArray(obj)) { for (const x of obj) { if (acc.length >= 24) break; collect(x, acc, base); } return; }
       if (typeof obj === "object") { for (const k of Object.keys(obj)) { if (acc.length >= 24) break; collect(obj[k], acc, base); } }
     };
+    // Nén ảnh ngay trên máy (max 1080px, WebP/JPEG q=0.76 → chỉ còn ~50-90 KB/ảnh thay vì 1-3 MB)
     const toB64 = async (url, init) => {
       const res = await fetch(url, init);
       if (!res.ok) return null;
       const blob = await res.blob();
       if (!blob.type.startsWith("image/") || blob.size < 1200 || blob.size > 7 * 1024 * 1024) return null;
-      return await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok({ content_type: blob.type, base64: String(fr.result).split(",")[1] }); fr.onerror = () => ok(null); fr.readAsDataURL(blob); });
+      try {
+        const bmp = await createImageBitmap(blob);
+        const maxSide = 1080;
+        const scale = Math.min(1, maxSide / Math.max(bmp.width || 1, bmp.height || 1));
+        const w = Math.max(1, Math.round((bmp.width || 1) * scale));
+        const h = Math.max(1, Math.round((bmp.height || 1) * scale));
+        const cvs = document.createElement("canvas");
+        cvs.width = w; cvs.height = h;
+        const ctx = cvs.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(bmp, 0, 0, w, h);
+        bmp.close?.();
+        let dataUrl = "";
+        try { dataUrl = cvs.toDataURL("image/webp", 0.76); } catch {}
+        if (!dataUrl || !dataUrl.startsWith("data:image/webp")) dataUrl = cvs.toDataURL("image/jpeg", 0.78);
+        const ct = dataUrl.startsWith("data:image/webp") ? "image/webp" : "image/jpeg";
+        const b64 = dataUrl.split(",")[1] || "";
+        if (b64) return { content_type: ct, base64: b64, kb: Math.round((b64.length * 3) / 4 / 1024) };
+      } catch {}
+      return await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok({ content_type: blob.type, base64: String(fr.result).split(",")[1], kb: Math.round(blob.size / 1024) }); fr.onerror = () => ok(null); fr.readAsDataURL(blob); });
     };
     const atbbHdr = hdrsJson ? window.__bdsAtbbHdr : null;
     for (const item of urlList) {
@@ -167,11 +188,17 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
         }
         const found = [];
         collect(j, found, item.baseUrl);
-        const uniq = [...new Set(found)].slice(0, 8);
+        // Ưu tiên ảnh sơ đồ mặt bằng (間取り) lên đầu, giới hạn 6 ảnh/căn để nhẹ Storage
+        const uniq = [...new Set(found)].sort((a, b) => (/madori|plan|間取/i.test(b) ? 1 : 0) - (/madori|plan|間取/i.test(a) ? 1 : 0)).slice(0, 6);
         const urls = [], blobs = [];
         for (const u of uniq) {
           const isPlan = /madori|plan|間取/i.test(u);
           const sameOriginPrivate = /atbb-r\.athome\.jp|api\.itandibb\.com|itandibb\.com\/api/i.test(u);
+          // Ảnh CDN công khai mở thẳng không cần cookie → lưu URL trực tiếp (0 KB Supabase Storage!)
+          if (!sameOriginPrivate && /^https:\/\/(?:img\d*\.athome\.jp|.*leopalace21\.com|.*cloudfront\.net|.*s3[.-])/i.test(u)) {
+            urls.push({ url: u, isPlan });
+            continue;
+          }
           const b = await toB64(u, sameOriginPrivate
             ? (fetchMode === "atbb" ? { headers: atbbHdr || {} } : { credentials: "include" })
             : { credentials: "omit" }).catch(() => null);
@@ -216,7 +243,7 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
     const savedPaths = [...(media.urls || []).map((x) => x.url)];
     let plan = p.plan_photo || (media.urls || []).find((x) => x.isPlan)?.url || null;
     if (!media.gone && !(p.photos || []).length) {
-      for (const b of (media.blobs || []).slice(0, 8)) {
+      for (const b of (media.blobs || []).slice(0, 6)) {
         try {
           const up = await aiCall({ op: "upload", property_id: p.id, base64: b.base64, content_type: b.content_type, temp: true });
           if (up.path) {
@@ -226,7 +253,7 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
           }
         } catch {}
       }
-      const cleanPhotos = [...new Set(savedPaths)].slice(0, 8);
+      const cleanPhotos = [...new Set(savedPaths)].slice(0, 6);
       if (cleanPhotos.length) {
         patch.photos = cleanPhotos;
         if (plan) patch.plan_photo = plan;
@@ -275,7 +302,7 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
   }
 
   if (updated || hidden || confirmed) propCacheAt = 0;
-  return { ok: true, requested: rows.length, updated_photos: updated, confirmed, hidden, failed, auto_delete_hours: 24, details };
+  return { ok: true, requested: rows.length, updated_photos: updated, confirmed, hidden, failed, auto_delete_hours: 168, auto_delete_days: 7, details };
 }
 
 let jobBusy = false;

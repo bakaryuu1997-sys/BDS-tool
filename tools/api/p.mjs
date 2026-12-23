@@ -37,7 +37,7 @@ export default async function handler(req, res) {
         if (data?.ok) {
           const items = Array.isArray(data.items) ? data.items : [];
           const first = items[0] || {};
-          const title = esc(`${data.title || "Nhà đề xuất"} · ST Housing`);
+          const title = esc(`${data.title || "Nhà đề xuất"} · Japan Home Support`);
           const priceTxt = first.kind === "buy" && first.price
             ? `${Math.round(first.price / 10000).toLocaleString("en-US")} man`
             : first.rent

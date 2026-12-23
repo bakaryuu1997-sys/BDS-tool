@@ -8,7 +8,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const OWNER_EMAIL = Deno.env.get("NOTIFY_EMAIL") || "longhomejp124@gmail.com";
 const FROM = Deno.env.get("NOTIFY_FROM") || "BDS Tools <thongbao@baryuu.com>"; // baryuu.com đã xác minh trong Resend (DNS trên Cloudflare)
 const APP_URL = "https://app.baryuu.com";
-const ALLOWED = ["https://app.baryuu.com", "https://bds-tools-ecru.vercel.app", "http://localhost:5501"];
+const ALLOWED = ["https://baryuu.com", "https://www.baryuu.com", "https://app.baryuu.com", "https://bds-tools-ecru.vercel.app", "http://localhost:5501"];
 
 const cors = (o: string | null) => ({
   "Access-Control-Allow-Origin": o && ALLOWED.includes(o) ? o : ALLOWED[0],
@@ -21,7 +21,7 @@ const json = (b: unknown, s: number, o: string | null) =>
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const slugOk = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{10}$/.test(s);
 
-const PUBLIC_FIELDS = "id,title,address,station,walk_min,rent,kanri,monthly_extra,shiki,rei,broker_fee_rate,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,landlord_zero_plan,furnished,pet_ok,photos,hazard_url,confirmed_at,available,source_url,lat,lon"; // lat/lon: bản đồ + khoảng cách tới địa điểm khách (18/12) · source_url chỉ dùng để tính leo_direct, không trả ra ngoài
+const PUBLIC_FIELDS = "id,title,address,station,walk_min,rent,kanri,monthly_extra,shiki,rei,broker_fee_rate,guarantor_rate,key_exchange_yen,fire_insurance_yen,layout,size_m2,built_year,floor,kind,price,foreigner_ok,two_person_ok,room_share_ok,zero_initial,landlord_zero_plan,furnished,pet_ok,photos,plan_photo,hazard_url,confirmed_at,available,source_url,lat,lon"; // lat/lon: bản đồ + khoảng cách · source_url chỉ dùng để tính leo_direct, không trả ra ngoài
 
 Deno.serve(async (req) => {
   const o = req.headers.get("origin");
@@ -47,8 +47,10 @@ Deno.serve(async (req) => {
     const out = items.map((i) => {
       const pr = byId.get(i.property_id) as Record<string, unknown> | undefined;
       if (!pr) return null;
-      const { source_url, ...pub } = pr; // Leopalace (theo link nguồn): 仲介手数料 不要 — giống tool và baryuu.com
-      return { ...pub, leo_direct: /leopalace21\.com/i.test(String(source_url || "")), note: i.note || "", photos: ((pub.photos as string[]) || []).map((path) => (/^https?:\/\//i.test(path) ? path : `${url}/storage/v1/object/public/photos/${path}`)) };
+      const { source_url, plan_photo, ...pub } = pr; // Leopalace (theo link nguồn): 仲介手数料 不要 — đặt ảnh sơ đồ (plan_photo) lên đầu
+      const rawPhotos = [plan_photo, ...((pub.photos as string[]) || [])].filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+      const uniqPhotos = [...new Set(rawPhotos)].slice(0, 8).map((path) => (/^https?:\/\//i.test(path) ? path : `${url}/storage/v1/object/public/photos/${path}`));
+      return { ...pub, leo_direct: /leopalace21\.com/i.test(String(source_url || "")), note: i.note || "", photos: uniqPhotos };
     }).filter(Boolean);
     const og = p.origin && isFinite(+p.origin.lat) && isFinite(+p.origin.lon) ? { lat: +p.origin.lat, lon: +p.origin.lon, label: String(p.origin.label || "").slice(0, 120) } : null;
     return json({ ok: true, title: p.title, message: p.message, lang: p.lang, created_at: p.created_at, expires_at: p.expires_at, origin: og, items: out }, 200, o);
@@ -68,6 +70,10 @@ Deno.serve(async (req) => {
 
   if (b.action === "pass_view" && propId) {
     const reason = typeof b.note === "string" ? b.note.trim().slice(0, 80) : "";
+    if (!p.client_id) {
+      await sb.from("proposal_events").insert({ user_id: p.user_id, proposal_id: p.id, property_id: propId, action: "pass_view", note: reason || null });
+      return json({ ok: true }, 200, o);
+    }
     const [{ data: prop }, { data: client }] = await Promise.all([
       sb.from("properties").select("title").eq("id", propId).maybeSingle(),
       sb.from("clients").select("id,notes").eq("id", p.client_id).maybeSingle(),
@@ -105,17 +111,18 @@ Deno.serve(async (req) => {
   await sb.from("proposal_events").insert({ user_id: p.user_id, proposal_id: p.id, property_id: propId, action: b.action, note: typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 80) : null });
 
   // T5: Khi khách mở trang đề xuất lần đầu → chuyển từ "Mới" sang "Đã gửi nhà"
-  if (b.action === "view") {
+  if (b.action === "view" && p.client_id) {
     const { data: cl } = await sb.from("clients").select("id,stage").eq("id", p.client_id).maybeSingle();
     if (cl && cl.stage === "new") await sb.from("clients").update({ stage: "proposed" }).eq("id", cl.id);
   }
 
   if (b.action === "want_view" && propId) {
     const viewNote = typeof b.note === "string" ? b.note.trim().slice(0, 80) : "";
-    const [{ data: prop }, { data: client }] = await Promise.all([
+    const [{ data: prop }, clientRes] = await Promise.all([
       sb.from("properties").select("title,station,rent").eq("id", propId).single(),
-      sb.from("clients").select("id,name,contact,stage,next_action").eq("id", p.client_id).single(),
+      p.client_id ? sb.from("clients").select("id,name,contact,stage,next_action").eq("id", p.client_id).maybeSingle() : Promise.resolve({ data: null }),
     ]);
+    const client = clientRes.data;
     if (client) {
       const item = `${prop?.title ?? ""}${viewNote ? ` (${viewNote})` : ""}`.trim();
       const prev = String(client.next_action || "");
@@ -138,18 +145,19 @@ Deno.serve(async (req) => {
       }
     }
     const key = Deno.env.get("RESEND_API_KEY");
-    if (key && client) {
+    if (key) {
+      const who = client?.name || p.title || "Khách mở link nhanh";
       const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5">
-        <h2 style="margin:0 0 8px">${esc(client.name)} muốn đi xem nhà</h2>
+        <h2 style="margin:0 0 8px">${esc(who)} muốn đi xem nhà</h2>
         <p>Căn: <b>${esc(prop?.title ?? "")}</b>${prop?.station ? " · " + esc(prop.station) : ""}</p>
         ${viewNote ? `<p>Thời gian khách mong muốn: <b>${esc(viewNote)}</b></p>` : ""}
-        <p>Liên hệ khách: <b>${esc(client.contact ?? "")}</b></p>
-        <p><a href="${APP_URL}/#c=${client.id}" style="background:#161c38;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Mở thẻ khách</a></p>
+        ${client?.contact ? `<p>Liên hệ khách: <b>${esc(client.contact)}</b></p>` : ""}
+        <p><a href="${client ? `${APP_URL}/#c=${client.id}` : `https://baryuu.com/p/${b.s}`}" style="background:#161c38;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">${client ? "Mở thẻ khách" : "Mở trang đề xuất"}</a></p>
         <p style="color:#889;font-size:13px">Gọi hoặc nhắn ngay để hẹn lịch 内見.</p></div>`;
       try {
         const r = await fetch("https://api.resend.com/emails", {
           method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ from: FROM, to: [OWNER_EMAIL], subject: `[Muốn đi xem] ${client.name} · ${prop?.title ?? ""}`, html }),
+          body: JSON.stringify({ from: FROM, to: [OWNER_EMAIL], subject: `[Muốn đi xem] ${who} · ${prop?.title ?? ""}`, html }),
         });
         if (!r.ok) console.error("resend", r.status, await r.text());
       } catch (e) { console.error("resend", e); }
