@@ -4,7 +4,7 @@ import { sb, SUPABASE_URL, APP_URL, WEB, LEGAL, AGENT, $, $$, esc, today, daysUn
 import { leoCampaign, fullQuoteText } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
-import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi } from "./near.js";
+import { NEAR, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi, getUiLang, setUiLang } from "./near.js";
 import { travelMin } from "./geo.js";
 import { matchMcpLayout, savedSearchWarnings } from "./saved-search-utils.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
@@ -402,7 +402,10 @@ function renderSavedSearches() {
   if (!savedSearches.length) { box.hidden = true; return; }
   box.hidden = false;
   const visible = savedShowAll ? savedSearches : savedSearches.slice(0, 10);
-  const headHtml = `<div class="ss-head"><span>💾 <b>Tìm kiếm đã lưu (${savedSearches.length})</b></span><span class="muted">Mỗi khách 1 dòng · kéo ☰ hoặc bấm ▲▼ để đổi vị trí</span></div>`;
+  const headHtml = `<div class="ss-head">
+      <span class="ss-head-l">💾 <b>Tìm kiếm đã lưu (${savedSearches.length})</b> <button type="button" class="btn btn-primary sm ss-new-btn" data-ss-new title="Bỏ chọn khách hiện tại, xoá bộ lọc cũ và chuyển nhanh tới ô tìm kiếm cho khách mới">＋ Tìm kiếm mới</button></span>
+      <span class="muted">Mỗi khách 1 dòng · kéo ☰ hoặc bấm ▲▼ để đổi vị trí</span>
+    </div>`;
   const listHtml = `<div class="ss-list">${visible.map((s, idx) => {
     const isActive = s.id === activeSavedSearchId;
     const refSeen = Date.parse(s.last_seen_at || 0);
@@ -454,7 +457,7 @@ function renderSavedSearches() {
         <button type="button" class="btn btn-ghost sm${sentFilter === "sent" ? " is-on" : ""}" data-ss-sent-f="sent">✓ Đã gửi (${sentInMatched})</button>
         ${(dropInMatched > 0 || sentFilter === "drop") ? `<button type="button" class="btn btn-ghost sm ss-drop-tab${sentFilter === "drop" ? " is-on" : ""}" data-ss-sent-f="drop" title="Chỉ hiện các căn vừa giảm giá">📉 Giảm giá (${dropInMatched})</button>` : ""}
       </span>
-      ${active ? `<button type="button" class="btn btn-primary sm" data-ss-update title="Lưu đè bộ lọc, khoảng giá, sơ đồ, bán kính hoặc vùng vẽ đang chọn vào tìm kiếm này (giữ nguyên căn đã gửi & đã loại)">💾 Cập nhật “${esc(active.name)}”</button>` : ""}
+      ${active ? `<button type="button" class="btn btn-primary sm" data-ss-update title="Lưu đè bộ lọc, khoảng giá, sơ đồ, bán kính hoặc vùng vẽ đang chọn vào tìm kiếm này (giữ nguyên căn đã gửi & đã loại)">💾 Cập nhật “${esc(active.name)}”</button><button type="button" class="btn btn-ghost sm" data-ss-new title="Thoát khách đang mở, xoá bộ lọc cũ để tìm cho khách khác">＋ Tìm khách mới</button>` : ""}
       ${active && unsentInMatched > 0 ? `<button type="button" class="btn btn-ghost sm" data-ss-enrich title="Đẩy top 5 căn chưa gửi thiếu ảnh/cũ của khách này sang Tiện ích Cốc Cốc để lấy ảnh tạm 24h & kiểm tra 募集中/申込">⚡ Lấy ảnh top 5 chưa gửi</button>` : ""}
       ${exclIds.length ? `<button type="button" class="btn btn-ghost sm" data-ss-excl-toggle>${exclOpen ? "▾" : "▸"} 🚫 Đã loại ${exclIds.length} căn · Xem / Hoàn tác</button><button type="button" class="btn btn-ghost sm" data-ss-undo-all>↩ Hoàn tác tất cả</button>` : ""}
       ${exclOpen && exclIds.length ? `<div class="ss-excl-list">${exclIds.map((pid) => {
@@ -624,6 +627,35 @@ async function saveSearchNow() {
   const { data, error } = await sb.from("saved_searches").insert({ name: name.trim(), client_id: cid || null, crit: critNow() }).select("*").single();
   if (error) { toast("Không lưu được: " + error.message); return; }
   savedSearches.unshift(data); renderSavedSearches(); refreshSavedStats(); toast(`Đã lưu “${data.name}”. Có căn mới hợp sẽ hiện 🔔 ở đây.`);
+}
+function startNewSearch() {
+  activeSavedSearchId = null;
+  activeSavedSearchPrevSeen = 0;
+  userTouchedLays = false;
+  setNewSince(0);
+  sentFilter = "all";
+  exclOpen = false;
+  Object.assign(PF2, { pref: "", city: "", priceMin: "", price: "", lay: "", size: "", walk: "", fresh: "", src: "" });
+  PF2.lays.clear();
+  PF2.feats.clear();
+  propKind = "";
+  $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === "")));
+  BROWSE.poly = null;
+  BROWSE.on = false;
+  BROWSE.b = null;
+  Object.assign(NEAR, { lat: null, lon: null, label: "", query: "", km: 3, maxMin: 0, points: [], mode: "single" });
+  const qEl = $("#near-q"); if (qEl) qEl.value = "";
+  const clrEl = $("#near-clear"); if (clrEl) clrEl.hidden = true;
+  const kmEl = $("#near-km"); if (kmEl) kmEl.value = "3";
+  const minEl = $("#near-min"); if (minEl) minEl.value = "0";
+  const stEl = $("#near-status");
+  if (stEl) stEl.textContent = "✨ Đang ở tìm kiếm mới — nhập ga / khu vực (hoặc dán tin nhắn khách), chọn bộ lọc rồi bấm 💾 Lưu tìm kiếm mới.";
+  renderProps();
+  if (qEl) {
+    qEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => qEl.focus(), 200);
+  }
+  toast("✨ Sẵn sàng tìm cho khách mới! Nhập ga/khu vực vào ô tìm kiếm bên dưới.");
 }
 async function updateActiveSavedSearch() {
   const s = activeSaved(); if (!s) return;
@@ -943,23 +975,73 @@ const NQ_MORE = [
   ["min", "🚆 Đi tới điểm khách", [["15", "≤ 15 phút"], ["20", "≤ 20"], ["30", "≤ 30"], ["45", "≤ 45"], ["60", "≤ 60"]]],
   ["fresh", "🆕 Căn mới", [["1", "24 giờ"], ["3", "3 ngày"], ["7", "7 ngày"]]],
 ];
+const NQ_CORE_EN = [
+  ["price", "💴 Price", [["6", "≤ ¥60k"], ["8", "≤ ¥80k"], ["10", "≤ ¥100k"], ["12", "≤ ¥120k"], ["15", "≤ ¥150k"], ["20", "≤ ¥200k"], ["25", "≤ ¥250k"]]],
+  ["lays", "🚪 Layout", [["1r", "1R"], ["1k_only", "1K"], ["1dk_only", "1DK"], ["1ldk", "1LDK"], ["2k", "2K"], ["2dk", "2DK"], ["2ldk", "2LDK"], ["3dk", "3DK"], ["3ldk", "3LDK"], ["4+", "4LDK+"]]],
+  ["size", "📐 Area", [["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"], ["50", "≥ 50㎡"]]],
+  ["feat", "🌏 Quick", [["foreign", "Foreigner OK"], ["fgsd", "OK / Ask"], ["two_ok", "👥 2 People"], ["share_ok", "🤝 Share OK"], ["verified3d", "🟢 Verified ≤3d"], ["pet", "🐾 Pet OK"], ["zero", "¥0 Deposit & Key"]]],
+];
+const NQ_MORE_EN = [
+  ["feat", "🏢 Room Type", [["flat1", "1-Floor"], ["maisonette", "🪜 Maisonette"], ["loft", "Loft"], ["fgnone", "🌏 Unlisted"]]],
+  ["kind", "🏠 Type", [["rent", "Standard"], ["leo", "Furnished (Leo)"]]],
+  ["feat", "🎁 Perks", [["cdbl", "Double Discount"], ["cfree1", "≥1 mo Free"], ["cfree2", "≥2 mo Free"], ["crei0", "¥0 Key Money"]]],
+  ["walk", "🚶 Walk", [["10", "≤ 10 min"]]],
+  ["min", "🚆 Commute", [["15", "≤ 15 min"], ["20", "≤ 20m"], ["30", "≤ 30m"], ["45", "≤ 45m"], ["60", "≤ 60m"]]],
+  ["fresh", "🆕 Listed", [["1", "24h"], ["3", "3 days"], ["7", "7 days"]]],
+];
+const NQ_CORE_JA = [
+  ["price", "💴 家賃", [["6", "≤ 6万"], ["8", "≤ 8万"], ["10", "≤ 10万"], ["12", "≤ 12万"], ["15", "≤ 15万"], ["20", "≤ 20万"], ["25", "≤ 25万"]]],
+  ["lays", "🚪 間取り", [["1r", "1R"], ["1k_only", "1K"], ["1dk_only", "1DK"], ["1ldk", "1LDK"], ["2k", "2K"], ["2dk", "2DK"], ["2ldk", "2LDK"], ["3dk", "3DK"], ["3ldk", "3LDK"], ["4+", "4LDK+"]]],
+  ["size", "📐 面積", [["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"], ["50", "≥ 50㎡"]]],
+  ["feat", "🌏 こだわり", [["foreign", "外国籍可"], ["fgsd", "可＋相談"], ["two_ok", "👥 二人入居可"], ["share_ok", "🤝 シェア可"], ["verified3d", "🟢 3日以内確認"], ["pet", "🐾 ペット可"], ["zero", "敷礼0円"]]],
+];
+const NQ_MORE_JA = [
+  ["feat", "🏢 構造", [["flat1", "1フロア"], ["maisonette", "🪜 メゾネット"], ["loft", "ロフト"], ["fgnone", "🌏 記載なし"]]],
+  ["kind", "🏠 種別", [["rent", "一般賃貸"], ["leo", "家具付レオ"]]],
+  ["feat", "🎁 特典", [["cdbl", "ダブル割"], ["cfree1", "1ヶ月無料"], ["cfree2", "2ヶ月無料"], ["crei0", "礼金0円"]]],
+  ["walk", "🚶 駅徒歩", [["10", "10分以内"]]],
+  ["min", "🚆 所要時間", [["15", "15分以内"], ["20", "20分"], ["30", "30分"], ["45", "45分"], ["60", "60分"]]],
+  ["fresh", "🆕 新着", [["1", "24時間"], ["3", "3日"], ["7", "7日"]]],
+];
+const PROP_KIND_LABELS = {
+  vi: { "": "Mọi loại", rent: "Nhà thường", leo: "Nhà Leo (có đồ)", buy: "Bán", web: "🌐 Trên web" },
+  en: { "": "All types", rent: "Standard", leo: "Furnished (Leo)", buy: "Buy", web: "🌐 Published" },
+  ja: { "": "すべて", rent: "一般賃貸", leo: "家具付レオ", buy: "売買", web: "🌐 Web掲載" },
+};
+function applyPropsLang(lang) {
+  const norm = lang === "en" || lang === "ja" ? lang : "vi";
+  setUiLang(norm === "vi" ? "" : norm);
+  const map = PROP_KIND_LABELS[norm] || PROP_KIND_LABELS.vi;
+  $$("#prop-kind button").forEach((b) => { if (map[b.dataset.kind] != null) b.textContent = map[b.dataset.kind]; });
+  $$("[data-plang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.plang === norm)));
+  renderProps();
+}
 let nqMoreOpen = false;
 function renderNearQuick(n) {
   const box = $("#near-quick"); if (!box || !mapOn()) return;
+  const lang = getUiLang();
+  const core = lang === "en" ? NQ_CORE_EN : lang === "ja" ? NQ_CORE_JA : NQ_CORE;
+  const more = lang === "en" ? NQ_MORE_EN : lang === "ja" ? NQ_MORE_JA : NQ_MORE;
   const on = (k, v) => (k === "feat" ? PF2.feats.has(v) : k === "lays" ? PF2.lays.has(v) : k === "kind" ? propKind === v : k === "min" ? String(NEAR.maxMin || "") === v : PF2[k] === v);
   const hasAny = PF2.priceMin || PF2.price || PF2.lay || PF2.lays.size || PF2.size || PF2.walk || PF2.fresh || PF2.src || PF2.feats.size || propKind;
-  const moreCnt = NQ_MORE.reduce((acc, [k, , opts]) => acc + opts.filter(([v]) => on(k, v)).length, 0);
+  const moreCnt = more.reduce((acc, [k, , opts]) => acc + opts.filter(([v]) => on(k, v)).length, 0);
+  const phFrom = lang === "en" ? "Min" : lang === "ja" ? "下限" : "Từ";
+  const phTo = lang === "en" ? "Max" : lang === "ja" ? "上限" : "Đến";
+  const unitTxt = lang === "en" ? "×¥10k" : lang === "ja" ? "万円" : "man";
   const renderGroup = ([k, label, opts]) => {
     const extra = k === "price"
-      ? `<span class="nq-range" title="Nhập khoảng giá chính xác (VD: 18 đến 23 man)"><input type="number" step="0.5" min="0" max="50" inputmode="decimal" id="nq-pmin" placeholder="Từ" value="${esc(PF2.priceMin || "")}" aria-label="Giá tối thiểu (man)">–<input type="number" step="0.5" min="0" max="50" inputmode="decimal" id="nq-pmax" placeholder="Đến" value="${esc(PF2.price || "")}" aria-label="Giá tối đa (man)"><span>man</span></span>`
+      ? `<span class="nq-range" title="${lang === "en" ? "Exact monthly rent range (×¥10,000, e.g. 8 to 11)" : lang === "ja" ? "家賃範囲（万円）" : "Nhập khoảng giá chính xác (VD: 18 đến 23 man)"}"><input type="number" step="0.5" min="0" max="50" inputmode="decimal" id="nq-pmin" placeholder="${phFrom}" value="${esc(PF2.priceMin || "")}" aria-label="${phFrom}">–<input type="number" step="0.5" min="0" max="50" inputmode="decimal" id="nq-pmax" placeholder="${phTo}" value="${esc(PF2.price || "")}" aria-label="${phTo}"><span>${unitTxt}</span></span>`
       : "";
     return `<span class="nq-g"><span class="nq-l">${label}</span>${opts.map(([v, t]) => `<button type="button" data-nq="${k}" data-v="${v}" aria-pressed="${on(k, v)}">${esc(t)}</button>`).join("")}${extra}</span>`;
   };
-  box.innerHTML = `<div class="nq-row-core">${NQ_CORE.map(renderGroup).join("")}
-      <button type="button" class="nq-more-btn${moreCnt ? " has-on" : ""}" data-nq-more aria-expanded="${nqMoreOpen}" title="Mở rộng thêm: Kiểu phòng, AD, Loại, Nguồn, Ưu đãi, Ga, Giờ đi, Căn mới">⚙ Thêm lọc${moreCnt ? ` (${moreCnt})` : ""} ${nqMoreOpen ? "▴" : "▾"}</button>
-      <span class="near-n"><b>${n}</b> căn hợp${hasAny ? ` · <button type="button" class="link-btn" data-nq="reset" data-v="">Bỏ lọc</button>` : ""}</span>
+  const moreLabel = lang === "en" ? "⚙ More filters" : lang === "ja" ? "⚙ 詳細条件" : "⚙ Thêm lọc";
+  const cntLabel = lang === "en" ? `<b>${n}</b> matching` : lang === "ja" ? `<b>${n}</b>件一致` : `<b>${n}</b> căn hợp`;
+  const resetLabel = lang === "en" ? "Clear" : lang === "ja" ? "リセット" : "Bỏ lọc";
+  box.innerHTML = `<div class="nq-row-core">${core.map(renderGroup).join("")}
+      <button type="button" class="nq-more-btn${moreCnt ? " has-on" : ""}" data-nq-more aria-expanded="${nqMoreOpen}">${moreLabel}${moreCnt ? ` (${moreCnt})` : ""} ${nqMoreOpen ? "▴" : "▾"}</button>
+      <span class="near-n">${cntLabel}${hasAny ? ` · <button type="button" class="link-btn" data-nq="reset" data-v="">${resetLabel}</button>` : ""}</span>
     </div>`
-    + (nqMoreOpen ? `<div class="nq-more-wrap">${NQ_MORE.map(renderGroup).join("")}</div>` : "");
+    + (nqMoreOpen ? `<div class="nq-more-wrap">${more.map(renderGroup).join("")}</div>` : "");
 }
 function nearQuick(k, v) {
   propShow = 48;
@@ -1076,7 +1158,20 @@ function renderProps() {
   fillStations(shown);
   if (nearOn()) { const inArea = state.properties.filter((p) => p.available && nearOk(p)).length; if (inArea < 8) autoFillNear(inArea); }
   if (mapOn()) liveCheckShown(list);
-  { const fb = $("#near-fbar-n"); if (fb) { const geoN = list.filter(hasGeo).length; fb.textContent = mapOn() ? (geoN > 1500 ? `⚠ Hiện 1.500/${geoN} căn (lọc thêm để xem hết)` : `${list.length} căn hợp`) : ""; } }
+  const curLang = getUiLang();
+  {
+    const fb = $("#near-fbar-n");
+    if (fb) {
+      const geoN = list.filter(hasGeo).length;
+      fb.textContent = mapOn()
+        ? (curLang === "en"
+            ? (geoN > 1500 ? `Showing 1,500/${geoN}` : `${list.length} matching`)
+            : curLang === "ja"
+              ? (geoN > 1500 ? `1,500/${geoN}件表示` : `${list.length}件一致`)
+              : (geoN > 1500 ? `⚠ Hiện 1.500/${geoN} căn (lọc thêm để xem hết)` : `${list.length} căn hợp`))
+        : "";
+    }
+  }
   renderSavedSearches();
   renderNearQuick(list.length);
   const outerCand = nearOn()
@@ -1096,7 +1191,11 @@ function renderProps() {
     if (ob) {
       ob.hidden = !nearOn();
       ob.setAttribute("aria-pressed", String(showOuterPins));
-      ob.textContent = showOuterPins ? `🔭 Pin ngoài vòng: Bật (${outerCand.length})` : `🔭 Pin ngoài vòng: Tắt (${outerCand.length})`;
+      ob.textContent = curLang === "en"
+        ? (showOuterPins ? `🔭 Outer pins: On (${outerCand.length})` : `🔭 Outer pins: Off (${outerCand.length})`)
+        : curLang === "ja"
+          ? (showOuterPins ? `🔭 エリア外ピン: ON (${outerCand.length})` : `🔭 エリア外ピン: OFF (${outerCand.length})`)
+          : (showOuterPins ? `🔭 Pin ngoài vòng: Bật (${outerCand.length})` : `🔭 Pin ngoài vòng: Tắt (${outerCand.length})`);
     }
   }
   drawMap(list, openProp, outerList);
@@ -1745,6 +1844,7 @@ export function initProps() {
     if (e.target.closest("[data-near-itandi]")) { const sp = searchPoint(); if (sp) liveSearchAt(sp); }
     const ab = e.target.closest("[data-near-atbb]"); if (ab) atbbNearNow(ab);
     if (e.target.closest("[data-save-search]")) saveSearchNow();
+    if (e.target.closest("[data-ss-new]")) { startNewSearch(); return; }
     if (e.target.closest("[data-ss-update]")) updateActiveSavedSearch();
     const ssDrop = e.target.closest("[data-ss-open-drop]");
     if (ssDrop) { e.stopPropagation(); openSavedSearch(ssDrop.dataset.ssOpenDrop, { onlyDrops: true }); return; }
@@ -1829,7 +1929,12 @@ export function initProps() {
       renderExtHealth();
     }
   });
+  $("#prop-lang-sw")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-plang]");
+    if (b) applyPropsLang(b.dataset.plang);
+  });
   initNear({
+    onLangChange: (lang) => applyPropsLang(lang),
     getClients: () => [...state.clients].filter((c) => !["lost", "done"].includes(c.stage)).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))),
     getActiveClientId: () => activeSaved()?.client_id || "",
     onPropose: (clientId, ids, origin) => openProposal(clientId, ids, origin),

@@ -169,6 +169,7 @@ const pinPriceTxt = (y, lang) => {
   return manTxt(y);
 };
 let clientLang = ""; // "" (agent VI) | "en" | "ja"
+export const getUiLang = () => clientLang || "vi";
 let tileLayer = null;
 const TILE_GSI = ["https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "<a href=\"https://maps.gsi.go.jp/development/ichiran.html\" target=\"_blank\">地理院タイル</a>" }];
 const TILE_EN = ["https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", { maxZoom: 19, subdomains: "abcd", attribution: "&copy; OpenStreetMap &copy; CARTO" }];
@@ -181,12 +182,52 @@ function syncMapTiles() {
   tileLayer = L.tileLayer(url, opt).addTo(map);
   tileLayer._isEn = wantEn;
 }
+function timeAgoLang(ts, lang) {
+  const t = typeof ts === "number" ? ts : Date.parse(ts || 0);
+  if (!t || !Number.isFinite(t)) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - t) / 1000));
+  if (lang === "en") {
+    if (diffSec < 60) return "just now";
+    const m = Math.floor(diffSec / 60); if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60); if (h < 24) return `${h}h ago`;
+    const d = Math.floor(h / 24); return d < 30 ? `${d}d ago` : new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }
+  if (lang === "ja") {
+    if (diffSec < 60) return "たった今";
+    const m = Math.floor(diffSec / 60); if (m < 60) return `${m}分前`;
+    const h = Math.floor(m / 60); if (h < 24) return `${h}時間前`;
+    const d = Math.floor(h / 24); return d < 30 ? `${d}日前` : `${new Date(t).getMonth() + 1}/${new Date(t).getDate()}`;
+  }
+  return timeAgoVi(ts);
+}
+function syncChromeLang() {
+  const isEn = clientLang === "en", isJa = clientLang === "ja";
+  const box = $("#near-box");
+  const isFull = box?.classList.contains("near-full");
+  const fullBtn = $("#near-full");
+  if (fullBtn) fullBtn.textContent = isFull ? (isEn ? "⤡ Exit" : isJa ? "⤡ 閉じる" : "⤡ Thoát") : (isEn ? "⛶ Fullscreen" : isJa ? "⛶ 全画面" : "⛶ Toàn màn hình");
+  const fBtn = $("#near-tog-f");
+  if (fBtn) fBtn.textContent = isEn ? "⚙ Filters" : isJa ? "⚙ 条件" : "⚙ Bộ lọc";
+  const sBtn = $("#near-tog-s");
+  if (sBtn) sBtn.textContent = isEn ? "☰ List" : isJa ? "☰ 一覧" : "☰ Danh sách";
+  const goBtn = $("#near-go");
+  if (goBtn) goBtn.textContent = isEn ? "Search area" : isJa ? "エリア検索" : "Tìm căn gần";
+  const brBtn = $("#near-browse");
+  if (brBtn) brBtn.textContent = isEn ? "🧭 Browse map" : isJa ? "🧭 地図で探す" : "🧭 Lướt bản đồ";
+  const qEl = $("#near-q");
+  if (qEl) qEl.placeholder = isEn
+    ? "e.g. “Toda-Koen 9 man” · 2 workplaces: “Ogikubo + Shinjuku” · multi-station: “Kamata, Otorii”"
+    : isJa
+      ? "例:「戸田公園 9万」・2拠点「荻窪 + 新宿」・複数駅「蒲田, 大鳥居」"
+      : "VD: “Kawaguchi 6 man” · 2 nơi đi làm: “Ogikubo + Tameike-sanno” · nhiều ga: “Otorii, Kojiya, Kamata”";
+  const cur = getUiLang();
+  document.querySelectorAll("[data-plang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.plang === cur)));
+}
 function renderClientBar(list) {
   const bar = $("#near-client-bar"); if (!bar) return;
   if (!clientLang) { bar.hidden = true; bar.innerHTML = ""; return; }
   const isEn = clientLang === "en";
   const geoN = list.filter(hasGeo).length;
-  const pills = hooks.getClientCriteria?.(clientLang) || [];
   const loc = nearOn()
     ? `📍 ${NEAR.label}${NEAR.maxMin ? (isEn ? ` · ≤ ${NEAR.maxMin} min` : ` · ${NEAR.maxMin}分以内`) : (isEn ? ` · within ${NEAR.km} km` : ` · 半径${NEAR.km}km以内`)}`
     : (BROWSE.poly ? (isEn ? "📍 Custom map area" : "📍 指定エリア内") : (isEn ? "📍 Visible map area" : "📍 表示エリア内"));
@@ -198,13 +239,15 @@ function renderClientBar(list) {
     : `条件一致: ${geoN}件`;
   bar.hidden = false;
   bar.innerHTML = `<div class="ncb-top">
-      <div class="ncb-brand"><b>Japan Home Support</b><span>· ${isEn ? "Live Market Search" : "リアルタイム空室検索"} (${esc(dateStr)})</span></div>
-      <div class="ncb-right">
-        <span class="ncb-cnt${geoN === 0 ? " is-zero" : ""}">${esc(cntText)}</span>
-        <button type="button" class="btn btn-ghost sm ncb-exit" data-cview="" title="Thoát chế độ chụp gửi khách (Esc)">✕ ${isEn ? "Agent View" : "管理画面"}</button>
-      </div>
-    </div>
-    <div class="ncb-pills"><span class="ncb-pill is-loc">${esc(loc)}</span>${pills.map((t) => `<span class="ncb-pill">${esc(t)}</span>`).join("")}</div>`;
+      <div class="ncb-brand"><b>Japan Home Support</b><span>· ${isEn ? "Live Market Search" : "リアルタイム空室検索"} (${esc(dateStr)})</span><span class="ncb-pill is-loc">${esc(loc)}</span></div>
+      <span class="ncb-cnt${geoN === 0 ? " is-zero" : ""}">${esc(cntText)}</span>
+    </div>`;
+}
+let setUiLangRef = null;
+export function setUiLang(lang) {
+  const norm = lang === "en" || lang === "ja" ? lang : "";
+  clientLang = norm;
+  if (setUiLangRef) setUiLangRef(norm);
 }
 const monthly = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
 const pinColor = (p) => ((+p.ad_months || 0) >= 3 ? "hi" : (+p.ad_months || 0) >= 2 ? "mid" : "lo");
@@ -251,6 +294,11 @@ function sideHtml(list) {
         ${lastOuter.length ? `<br><span class="muted">${isEn
           ? `${lastOuter.length} similar ${lastOuter.length === 1 ? "listing" : "listings"} found further out (within 90 min by train) — shown as grey pins on the map.`
           : `エリア外（電車90分圏内）に類似物件が ${lastOuter.length} 件あります（地図上のグレーのピン）。`}</span>` : ""}</p>
+        <div class="near-empty-acts">
+          <button type="button" class="btn btn-ghost sm" data-near-relax="budget">${isEn ? "＋ ¥10k budget" : "＋ 家賃+1万円"}</button>
+          <button type="button" class="btn btn-ghost sm" data-near-relax="km">${isEn ? "＋ 2 km radius" : "＋ 半径+2km"}</button>
+          <button type="button" class="btn btn-ghost sm" data-near-relax="lay">${isEn ? "↺ Clear layout" : "↺ 間取り解除"}</button>
+        </div>
       </div>`;
     }
     const header = isEn
@@ -266,6 +314,7 @@ function sideHtml(list) {
         (p.foreigner_ok === true || p.foreigner_note === "可") && (isEn ? "Foreigner OK" : "外国籍可"),
         p.two_person_ok === true && (isEn ? "2 people OK" : "二人入居可"),
       ].filter(Boolean).join(" · ");
+      const agoStr = timeAgoLang(p.created_at || p.updated_at, clientLang);
       const stStr = p.station
         ? (isEn ? `🚉 ${esc(p.station)}${p.walk_min ? ` · ${p.walk_min} min walk` : ""}` : `🚉 ${esc(p.station)}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`)
         : "";
@@ -279,6 +328,7 @@ function sideHtml(list) {
           <span class="near-i-n">${i + 1}</span>
           <span class="near-i-b"><b>${esc(p.title || "")}</b>
           <span>${esc([priceStr, p.size_m2 && `${p.size_m2}㎡`, tags].filter(Boolean).join(" · "))}</span>
+          ${agoStr ? `<span class="near-age">🕒 ${esc(agoStr)}</span>` : ""}
           ${stStr ? `<span class="near-i-st">${stStr}</span>` : ""}
           ${trStr ? `<span class="near-i-d">${esc(trStr)}</span>` : ""}</span>
         </button>
@@ -403,10 +453,9 @@ export async function drawMap(list, onOpen, outerList = []) {
     map.on("click", (e) => { if (!drawing) return; drawPts.push([e.latlng.lat, e.latlng.lng]); redrawDraft(); renderDrawBar(); });
     syncMapTiles();
     wrap.addEventListener("click", (e) => {
-      const cv = e.target.closest("[data-cview]");
-      if (cv) {
-        const want = cv.dataset.cview;
-        setClientView(want && clientLang === want ? "" : want);
+      const pl = e.target.closest("[data-plang]");
+      if (pl) {
+        hooks.onLangChange?.(pl.dataset.plang);
         return;
       }
       const o = e.target.closest("[data-near-open]"); if (o) { openCb?.(o.dataset.nearOpen); return; }
@@ -706,9 +755,10 @@ export function initNear(opts) {
         <button type="button" class="btn btn-ghost sm" id="near-tog-f" aria-pressed="true" title="Ẩn / hiện bộ lọc và ô tìm">⚙ Bộ lọc</button>
         <button type="button" class="btn btn-ghost sm" id="near-tog-s" aria-pressed="true" title="Ẩn / hiện danh sách căn bên cạnh">☰ Danh sách</button>
         <button type="button" class="btn btn-ghost sm" id="near-tog-outer" aria-pressed="true" title="Bật / tắt các pin xám mờ ngoài vòng (≤ 90 phút tàu)">🔭 Pin ngoài vòng</button>
-        <span class="near-cview" role="group" aria-label="Chế độ chụp màn hình gửi khách">
-          <button type="button" class="btn btn-ghost sm" data-cview="en" aria-pressed="false" title="Đổi bản đồ + bộ lọc + danh sách sang TIẾNG ANH và ẩn AD / ITANDI / nút nội bộ để chụp gửi khách">📸 EN (Gửi khách)</button>
-          <button type="button" class="btn btn-ghost sm" data-cview="ja" aria-pressed="false" title="Đổi bản đồ sang TIẾNG NHẬT và ẩn AD / thông tin nội bộ để chụp gửi khách">📸 日本語</button>
+        <span class="near-cview" role="group" aria-label="Ngôn ngữ bản đồ & bộ lọc (VI / EN / JA)">
+          <button type="button" class="btn btn-ghost sm" data-plang="vi" aria-pressed="true" title="Tiếng Việt (đầy đủ AD & công cụ nội bộ)">🇻🇳 VI</button>
+          <button type="button" class="btn btn-ghost sm" data-plang="en" aria-pressed="false" title="English (hides AD & internal buttons — ready for client screenshot)">🇬🇧 EN</button>
+          <button type="button" class="btn btn-ghost sm" data-plang="ja" aria-pressed="false" title="日本語（AD・社内ボタン非表示・お客様向けスクショ可）">🇯🇵 日本語</button>
         </span>
         <span class="near-fbar-n" id="near-fbar-n"></span>
       </div>
@@ -816,18 +866,19 @@ export function initNear(opts) {
     if (on && !mapMode) $("#near-mode").click();
   });
   $("#near-full").addEventListener("click", () => setFull(!box.classList.contains("near-full")));
-  function setClientView(lang) {
+  setUiLangRef = (lang) => {
     clientLang = lang || "";
-    box.classList.toggle("client-view", !!clientLang);
-    $$near("[data-cview]").forEach((b) => b.setAttribute("aria-pressed", String(!!clientLang && b.dataset.cview === clientLang)));
+    box.classList.toggle("lang-client", !!clientLang);
+    syncChromeLang();
     keepView(() => {
       syncMapTiles();
-      drawMap(lastList, openCb, lastOuter);
-      if (selId && (lastList.some((p) => p.id === selId) || lastOuter.some((p) => p.id === selId))) pick(selId, false, true);
+      if (mapOn()) {
+        drawMap(lastList, openCb, lastOuter);
+        if (selId && (lastList.some((p) => p.id === selId) || lastOuter.some((p) => p.id === selId))) pick(selId, false, true);
+      }
     });
-  }
+  };
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && clientLang && !document.querySelector("dialog[open]")) { setClientView(""); return; }
     if (e.key === "Escape" && box.classList.contains("near-full") && !document.querySelector("dialog[open]")) { if (!box.classList.contains("hide-filters")) $("#near-tog-f").click(); else setFull(false); }
   });
   $("#near-tog-f").addEventListener("click", (e) => { const hide = !box.classList.contains("hide-filters"); box.classList.toggle("hide-filters", hide); e.currentTarget.setAttribute("aria-pressed", String(!hide)); if (!box.classList.contains("near-full")) keepView(() => {}); });

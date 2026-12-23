@@ -1001,30 +1001,22 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .near-item-wrap.is-drop .near-item { border-color: color-mix(in srgb, #2e9d6b 65%, var(--c-rule)); background: color-mix(in srgb, #1e7d4f 10%, var(--c-card)); }
 .near-i-n.drop { background: #1e7d4f !important; color: #fff !important; }
 .near-pin.is-drop-pin span { background: #15803d !important; color: #fff !important; border: 2px solid #86efac !important; box-shadow: 0 0 0 4px rgba(34, 197, 94, .38) !important; font-weight: 800; }
-.near-cview { display: inline-flex; gap: 4px; margin-left: 4px; }
-.near-cview button[aria-pressed="true"] { background: #2d6cdf !important; border-color: #2d6cdf !important; color: #fff !important; font-weight: 700; }
-.near-client-bar { margin: 8px 0; padding: 12px 14px; border-radius: var(--r); border: 1px solid color-mix(in srgb, var(--c-gold) 45%, var(--c-rule)); background: linear-gradient(135deg, color-mix(in srgb, var(--c-gold) 8%, var(--c-card)), var(--c-card)); display: grid; gap: 8px; }
+.near-cview { display: inline-flex; gap: 3px; margin-left: 4px; }
+.near-cview button[aria-pressed="true"],
+.prop-lang-sw button[aria-pressed="true"] { background: #2d6cdf !important; border-color: #2d6cdf !important; color: #fff !important; font-weight: 700; }
+.prop-lang-sw { margin-left: auto; }
+.ss-head-l { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ss-new-btn { padding: 2px 10px; min-height: 1.7rem; font-size: var(--t-xs); }
+.near-client-bar { margin: 6px 0; padding: 8px 12px; border-radius: var(--r); border: 1px solid color-mix(in srgb, var(--c-gold) 45%, var(--c-rule)); background: linear-gradient(135deg, color-mix(in srgb, var(--c-gold) 8%, var(--c-card)), var(--c-card)); }
 .ncb-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.ncb-brand { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: var(--t-sm); }
+.ncb-brand { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--t-sm); }
 .ncb-brand b { color: var(--c-gold); font-size: var(--t-md); letter-spacing: .02em; }
 .ncb-brand span { color: var(--c-ink-3); font-size: var(--t-xs); }
-.ncb-right { display: flex; align-items: center; gap: 8px; }
 .ncb-cnt { padding: 3px 10px; border-radius: 999px; font-size: var(--t-xs); font-weight: 700; background: color-mix(in srgb, #2e9d6b 22%, transparent); color: #36c484; }
 .ncb-cnt.is-zero { background: color-mix(in srgb, #d97706 22%, transparent); color: #fbbf24; }
-.ncb-pills { display: flex; flex-wrap: wrap; gap: 6px; }
-.ncb-pill { padding: 3px 10px; border-radius: 999px; font-size: var(--t-xs); font-weight: 600; background: color-mix(in srgb, var(--c-ink) 7%, var(--c-card)); border: 1px solid var(--c-rule); color: var(--c-ink); }
+.ncb-pill { padding: 2px 10px; border-radius: 999px; font-size: var(--t-xs); font-weight: 600; background: color-mix(in srgb, var(--c-ink) 7%, var(--c-card)); border: 1px solid var(--c-rule); color: var(--c-ink); }
 .ncb-pill.is-loc { border-color: color-mix(in srgb, var(--c-gold) 55%, var(--c-rule)); color: var(--c-gold); }
-.near-box.client-view #saved-search-box,
-.near-box.client-view .near-row,
-.near-box.client-view #near-actions,
-.near-box.client-view #near-line,
-.near-box.client-view #near-saved,
-.near-box.client-view #near-status,
-.near-box.client-view #near-quick,
-.near-box.client-view #near-basket,
-.near-box.client-view #near-fpanel,
-.near-box.client-view .near-fbar { display: none !important; }
-.near-empty-smart.is-client { text-align: left; padding: 16px; }
+.near-empty-smart.is-client { text-align: left; padding: 14px; }
 .call-intel-bar { margin: 10px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--c-accent, #e0b96b) 45%, var(--c-line, #444)); background: color-mix(in srgb, var(--c-accent, #e0b96b) 7%, var(--c-surface, #1a1a1a)); }
 .call-intel-bar .ci-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; }
 .call-intel-bar .ci-rows { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 8px; }
