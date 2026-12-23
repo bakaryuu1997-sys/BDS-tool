@@ -1167,4 +1167,233 @@ export const SEARCH_TOOLS = [
       });
     },
   },
+  {
+    name: "save_property",
+    title: "Thêm mới hoặc cập nhật căn nhà trong kho BDS Tools",
+    description: "Không truyền id = thêm căn mới (bắt buộc có title). Có id = chỉ cập nhật các trường truyền lên (rất tiện sau khi gọi 管理会社: cập nhật confirmed_at, foreigner_ok, two_person_ok, pet_ok, guarantor_rate, key_exchange_yen, fire_insurance_yen, check_note, available...). Nếu available=false sẽ tự gỡ web_published.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "UUID căn cần cập nhật (bỏ trống để thêm mới)" },
+        title: { type: "string", description: "Tên căn / toà + phòng (bắt buộc khi thêm mới)" },
+        kind: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
+        available: { type: "boolean" },
+        mark_confirmed: { type: "boolean", description: "true = đánh dấu đã xác nhận còn trống hôm nay (cập nhật confirmed_at + detail_checked_at)" },
+        confirmed_at: { type: "string", description: "YYYY-MM-DD" },
+        check_note: { type: "string" },
+        station: { type: "string" },
+        walk_min: { type: "integer" },
+        address: { type: "string" },
+        layout: { type: "string" },
+        size_m2: { type: "number" },
+        built_year: { type: "integer" },
+        floor: { type: "string" },
+        rent: { type: "integer", description: "Tiền nhà (yên/tháng)" },
+        kanri: { type: "integer", description: "Phí quản lý (yên/tháng)" },
+        monthly_extra: { type: "integer", description: "Phí cố định hàng tháng khác (yên)" },
+        shiki: { type: "number", description: "Tiền cọc (số tháng)" },
+        rei: { type: "number", description: "Tiền lễ (số tháng)" },
+        price: { type: "integer", description: "Giá bán (yên, nếu kind='buy')" },
+        zero_initial: { type: "boolean" },
+        landlord_zero_plan: { type: "boolean" },
+        broker_fee_rate: { type: "number", description: "Hệ số phí môi giới (VD 0, 0.55, 1.1)" },
+        guarantor_rate: { type: "number", description: "Phí bảo lãnh đầu (% — VD 50, 80, 100)" },
+        key_exchange_yen: { type: "integer" },
+        fire_insurance_yen: { type: "integer" },
+        cleaning_upfront_yen: { type: "integer" },
+        lease_type: { type: "string", description: "普通借家 hoặc 定期借家" },
+        furnished: { type: "boolean" },
+        foreigner_ok: { type: "boolean" },
+        foreigner_note: { type: "string", enum: ["可", "相談", "不可"] },
+        two_person_ok: { type: "boolean" },
+        room_share_ok: { type: "boolean" },
+        pet_ok: { type: "boolean" },
+        pet_detail: { type: "string" },
+        ad_allowed: { type: "boolean" },
+        ad_months: { type: "number", description: "AD theo số tháng (VD 1 = 100%, 2 = 200%)" },
+        source_url: { type: "string" },
+        notes: { type: "string" },
+        highlights: { type: "string" },
+      },
+    },
+    handler: async (key, { id, mark_confirmed, ...fields } = {}) => {
+      const nowIso = new Date().toISOString();
+      const v = clean(fields);
+      if (v.walk_min != null) v.walk_min = Math.max(0, Math.min(120, Math.round(Number(v.walk_min))));
+      if (v.rent != null) v.rent = Math.max(0, Math.round(Number(v.rent)));
+      if (v.kanri != null) v.kanri = Math.max(0, Math.round(Number(v.kanri)));
+      if (v.foreigner_note === "不可") v.foreigner_ok = false;
+      else if (v.foreigner_note === "可") v.foreigner_ok = true;
+      if (mark_confirmed) {
+        v.available = true;
+        v.confirmed_at = today();
+        v.detail_checked_at = nowIso;
+        v.checked_at = nowIso;
+      }
+      if (v.available === false) {
+        v.web_published = false;
+        v.rented_at = today();
+      }
+      if (id) {
+        if (!Object.keys(v).length) throw Object.assign(new Error("Cần ít nhất 1 trường để cập nhật."), { status: 400 });
+        v.updated_at = nowIso;
+        const r = await upd(key, "properties", id, v);
+        return slim({ saved: true, action: "updated", property: propSummary(r) });
+      }
+      if (!v.title) throw Object.assign(new Error("Cần title khi thêm căn mới."), { status: 400 });
+      const [created] = await ins(key, "properties", { kind: "rent", available: true, ...v });
+      return slim({ saved: true, action: "created", property: propSummary(created) });
+    },
+  },
+  {
+    name: "set_property_status",
+    title: "Xác nhận còn trống / đánh dấu 申込 / đã thuê nhanh (1–20 căn)",
+    description: "Cập nhật trạng thái hàng loạt cho 1 hoặc tối đa 20 căn: confirm_available (còn trống hôm nay, hết stale), mark_moshikomi (đã có người nộp hồ sơ, ẩn khỏi kết quả & web), mark_rented (đã thuê), reopen (mở lại trống).",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["action"],
+      properties: {
+        property_id: { type: "string", description: "UUID 1 căn" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Hoặc danh sách tối đa 20 UUID" },
+        action: { type: "string", enum: ["confirm_available", "mark_moshikomi", "mark_rented", "reopen"] },
+        note: { type: "string", description: "Ghi chú kiểm tra (check_note)" },
+      },
+    },
+    handler: async (key, { property_id, property_ids, action, note } = {}) => {
+      const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean))].slice(0, 20);
+      if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
+      const nowIso = new Date().toISOString();
+      const t = today();
+      let patch;
+      if (action === "confirm_available") {
+        patch = { available: true, confirmed_at: t, detail_checked_at: nowIso, checked_at: nowIso, check_note: note || `Đã xác nhận còn trống ${t}`, updated_at: nowIso };
+      } else if (action === "mark_moshikomi") {
+        patch = { available: false, web_published: false, rented_at: t, checked_at: nowIso, check_note: note ? `⚠ 申込: ${note}` : `⚠ Đã có người nộp hồ sơ (申込) · ${t}`, updated_at: nowIso };
+      } else if (action === "mark_rented") {
+        patch = { available: false, web_published: false, rented_at: t, checked_at: nowIso, check_note: note || `Đã có người thuê · ${t}`, updated_at: nowIso };
+      } else if (action === "reopen") {
+        patch = { available: true, rented_at: null, check_note: note || `Mở lại ${t}`, updated_at: nowIso };
+      } else {
+        throw Object.assign(new Error(`action không hợp lệ: ${action}`), { status: 400 });
+      }
+      const res = await apiCall(key, {
+        op: "update",
+        table: "properties",
+        filters: [{ col: "id", op: "in", value: ids }],
+        values: patch,
+      });
+      return slim({ ok: true, action, updated_count: (res.rows || []).length, ids: (res.rows || []).map((r) => r.id) });
+    },
+  },
+  {
+    name: "publish_web",
+    title: "Bật / tắt đăng căn lên mục Nhà mẫu baryuu.com",
+    description: "Đưa 1 căn lên trang công khai baryuu.com (web_published=true) hoặc gỡ xuống (false). Khi bật true, hệ thống tự kiểm tra chặt luật 宅建業法/おとり広告: phải còn trống, ad_allowed=true, xác nhận ≤ 7 ngày, không moshikomi và thuộc Kanto.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["property_id", "publish"],
+      properties: {
+        property_id: { type: "string", description: "UUID căn nhà" },
+        publish: { type: "boolean", description: "true = đưa lên baryuu.com, false = gỡ khỏi web" },
+      },
+    },
+    handler: async (key, { property_id, publish } = {}) => {
+      const p = await one(key, "properties", property_id);
+      const wantPub = asBool(publish);
+      if (wantPub) {
+        const meta = extractPropMeta(p);
+        const reasons = [];
+        if (!p.available) reasons.push("căn đang ở trạng thái đã thuê / ẩn");
+        if (meta.moshikomi) reasons.push(`nghi 申込 (${meta.moshikomi_reason || "đã có hồ sơ"})`);
+        if (!p.ad_allowed) reasons.push("chưa được phép quảng cáo (ad_allowed=false)");
+        if (isStale(p)) reasons.push("quá 7 ngày chưa xác nhận còn trống (stale — tránh おとり広告)");
+        if (!isKanto(p)) reasons.push("ngoài khu vực Kanto");
+        if (reasons.length) {
+          throw Object.assign(new Error(`Không thể đưa lên baryuu.com vì: ${reasons.join("; ")}.`), { status: 400 });
+        }
+      }
+      const updated = await upd(key, "properties", p.id, { web_published: wantPub, updated_at: new Date().toISOString() });
+      return slim({ ok: true, id: updated.id, title: cleanTitle(updated), web_published: !!updated.web_published });
+    },
+  },
+  {
+    name: "trigger_ext_scan",
+    title: "Kích hoạt Tiện ích Cốc Cốc quét thêm căn Leo / ATBB quanh 1 điểm",
+    description: "Đẩy lệnh quét trực tiếp vào hàng đợi ext_jobs cho Tiện ích BDS trên Cốc Cốc (máy Long cần đang mở): mode='leo_near' (quét Leopalace quanh ga/địa điểm) hoặc mode='atbb_area' (quét ATBB quanh ga/địa điểm). Gọi ext_job_status({ job_id }) để theo dõi tiến độ.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["mode", "place"],
+      properties: {
+        mode: { type: "string", enum: ["leo_near", "atbb_area"], description: "leo_near = quét Leopalace; atbb_area = quét ATBB" },
+        place: { type: "string", description: "Ga / địa điểm / tên trường (VD: 'Toda-Koen', 'Temple University Japan', 'Ogikubo')" },
+        km: { type: "number", description: "Bán kính quét (km, mặc định 3, tối đa 15)" },
+        budget_man: { type: "number", description: "Ngân sách tối đa (man, mặc định 15)" },
+        ad_min: { type: "number", description: "AD tối thiểu (tháng, mặc định 0.5)" },
+      },
+    },
+    handler: async (key, { mode, place, km = 3, budget_man = 15, ad_min = 0.5 } = {}) => {
+      const g = await fastGeocode(place);
+      if (!g) throw Object.assign(new Error(`Không tìm thấy toạ độ cho "${place}".`), { status: 400 });
+      const kind = mode === "atbb_area" ? "atbb-area" : "leo-near";
+      const args = clean({
+        lat: +Number(g.lat).toFixed(5),
+        lon: +Number(g.lon).toFixed(5),
+        km: Math.min(15, Math.max(1, Number(km) || 3)),
+        label: g.label || place,
+        budget_man: Math.min(25, Math.max(3, Number(budget_man) || 15)),
+        ad_min: Number(ad_min) >= 0 ? Number(ad_min) : 0.5,
+      });
+      const [job] = await ins(key, "ext_jobs", { kind, status: "queued", args });
+      return slim({
+        queued: true,
+        job_id: job?.id,
+        kind,
+        origin: g.label,
+        args,
+        note: "Đã xếp hàng tới Tiện ích Cốc Cốc trên máy Long (chạy trong ~1 phút khi máy mở). Gọi ext_job_status({ job_id }) để xem kết quả.",
+      });
+    },
+  },
+  {
+    name: "ext_job_status",
+    title: "Kiểm tra trạng thái & kết quả các lệnh hàng đợi Tiện ích (ext_jobs)",
+    description: "Xem tiến độ/kết quả của 1 job_id cụ thể (fetch_photos, refresh_shortlist, trigger_ext_scan, tanuki-render…) hoặc liệt kê N lệnh gần nhất.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        job_id: { type: "string", description: "UUID job cần kiểm tra (bỏ trống = xem danh sách gần nhất)" },
+        kind: { type: "string", enum: ["leo-near", "atbb-area", "fetch-photos", "refresh-shortlist", "tanuki-render"] },
+        limit: { type: "integer", description: "Mặc định 10, tối đa 30" },
+      },
+    },
+    handler: async (key, { job_id, kind, limit = 10 } = {}) => {
+      const filters = [];
+      if (job_id) filters.push({ col: "id", op: "eq", value: job_id });
+      if (kind) filters.push({ col: "kind", op: "eq", value: kind });
+      const rows = await sel(key, "ext_jobs", {
+        select: "id,kind,status,args,result,created_at,done_at",
+        filters,
+        order: { col: "created_at", asc: false },
+        limit: job_id ? 1 : Math.min(30, Math.max(1, Number(limit) || 10)),
+      });
+      if (job_id && !rows.length) throw Object.assign(new Error(`Không tìm thấy job ${job_id}`), { status: 404 });
+      return slim({
+        count: rows.length,
+        jobs: rows.map((j) => slim({
+          job_id: j.id,
+          kind: j.kind,
+          status: j.status,
+          created_at: j.created_at,
+          done_at: j.done_at,
+          summary_args: j.args?.label || (Array.isArray(j.args?.property_ids) ? `${j.args.property_ids.length} căn` : j.args?.style),
+          result: j.result,
+        })),
+      });
+    },
+  },
 ];

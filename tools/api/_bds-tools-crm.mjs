@@ -416,6 +416,186 @@ export const CRM_TOOLS = [
     },
   },
   {
+    name: "update_saved_search_items",
+    title: "Đánh dấu Đã gửi / Loại căn / Hoàn tác / Ngày vào nhà trên chip Tìm kiếm đã lưu",
+    description: "Cập nhật nhanh danh sách căn đã loại (excluded_ids), đã gửi (sent_ids) hoặc ngày dự kiến vào nhà (move_in) ngay trên 1 chip 💾 Tìm kiếm đã lưu mà không ảnh hưởng bộ lọc khác. Đồng bộ trực tiếp với giao diện app.baryuu.com.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        saved_search_id: { type: "string", description: "UUID tìm kiếm đã lưu (hoặc truyền client_id để lấy chip của khách)" },
+        client_id: { type: "string", description: "UUID khách (dùng khi không biết saved_search_id)" },
+        exclude_ids: { type: "array", items: { type: "string" }, description: "Thêm các UUID căn khách chê vào danh sách loại bỏ" },
+        unexclude_ids: { type: "array", items: { type: "string" }, description: "Hoàn tác bỏ khỏi danh sách loại bỏ" },
+        mark_sent_ids: { type: "array", items: { type: "string" }, description: "Đánh dấu các UUID căn là Đã gửi" },
+        unmark_sent_ids: { type: "array", items: { type: "string" }, description: "Bỏ đánh dấu Đã gửi" },
+        move_in: { type: "string", description: "Cập nhật ngày dự kiến vào nhà (YYYY-MM-DD hoặc chuỗi rỗng để xoá)" },
+      },
+    },
+    handler: async (key, { saved_search_id, client_id, exclude_ids, unexclude_ids, mark_sent_ids, unmark_sent_ids, move_in } = {}) => {
+      let row = null;
+      if (saved_search_id) {
+        row = await one(key, "saved_searches", saved_search_id);
+      } else if (client_id) {
+        const list = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: client_id }], order: { col: "created_at", asc: false }, limit: 1 });
+        row = list[0] || null;
+      }
+      if (!row) throw Object.assign(new Error("Không tìm thấy Tìm kiếm đã lưu (cần saved_search_id hoặc client_id)."), { status: 404 });
+
+      const crit = JSON.parse(JSON.stringify(row.crit || {}));
+      const excl = new Set(Array.isArray(crit.excluded_ids) ? crit.excluded_ids : []);
+      const sent = new Set(Array.isArray(crit.sent_ids) ? crit.sent_ids : []);
+      for (const id of (exclude_ids || [])) if (id) excl.add(id);
+      for (const id of (unexclude_ids || [])) if (id) excl.delete(id);
+      for (const id of (mark_sent_ids || [])) if (id) sent.add(id);
+      for (const id of (unmark_sent_ids || [])) if (id) sent.delete(id);
+      crit.excluded_ids = [...excl];
+      crit.sent_ids = [...sent];
+      if (move_in !== undefined) {
+        crit.mcp = crit.mcp || {};
+        if (String(move_in).trim()) crit.mcp.move_in = String(move_in).trim();
+        else delete crit.mcp.move_in;
+      }
+      const updated = await upd(key, "saved_searches", row.id, { crit });
+      return slim({
+        ok: true,
+        saved_search_id: updated.id,
+        name: updated.name,
+        excluded_count: crit.excluded_ids.length,
+        sent_count: crit.sent_ids.length,
+        move_in: crit.mcp?.move_in,
+      });
+    },
+  },
+  {
+    name: "save_deal",
+    title: "Thêm hoặc cập nhật hồ sơ giao dịch chốt căn (deals)",
+    description: "Quản lý tiến độ chốt căn của khách theo từng giai đoạn: sent → viewing → applied → screening → approved → contracted → moved_in → cancelled. Tự tính dự kiến AD (ad_expected_yen) và tự đồng bộ trạng thái khách nếu phù hợp.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "UUID deal cần cập nhật (bỏ trống sẽ tự gộp theo client_id + property_id hoặc tạo mới)" },
+        client_id: { type: "string", description: "UUID khách hàng" },
+        property_id: { type: "string", description: "UUID căn nhà" },
+        stage: { type: "string", enum: ["sent", "viewing", "applied", "screening", "approved", "contracted", "moved_in", "cancelled"] },
+        rent: { type: "integer", description: "Tiền nhà (yên/tháng)" },
+        ad_months: { type: "number", description: "Số tháng AD (VD 1, 2, 3)" },
+        ad_expected_yen: { type: "integer" },
+        ad_received_yen: { type: "integer" },
+        ad_paid_at: { type: "string", description: "YYYY-MM-DD" },
+        broker_fee_yen: { type: "integer" },
+        move_in_date: { type: "string", description: "YYYY-MM-DD" },
+        notes: { type: "string" },
+      },
+    },
+    handler: async (key, { id, ...fields } = {}) => {
+      const nowIso = new Date().toISOString();
+      const v = clean(fields);
+      if (v.rent != null && v.ad_months != null && v.ad_expected_yen == null) {
+        v.ad_expected_yen = Math.round(Number(v.rent) * Number(v.ad_months));
+      }
+      let targetId = id;
+      if (!targetId && v.client_id && v.property_id) {
+        const existing = await sel(key, "deals", {
+          filters: [{ col: "client_id", op: "eq", value: v.client_id }, { col: "property_id", op: "eq", value: v.property_id }],
+          limit: 1,
+        }).catch(() => []);
+        if (existing[0]) targetId = existing[0].id;
+      }
+      let saved;
+      let action;
+      if (targetId) {
+        v.updated_at = nowIso;
+        saved = await upd(key, "deals", targetId, v);
+        action = "updated";
+      } else {
+        if (!v.client_id) throw Object.assign(new Error("Cần client_id khi tạo deal mới."), { status: 400 });
+        const [created] = await ins(key, "deals", { stage: "viewing", ...v });
+        saved = created;
+        action = "created";
+      }
+      const clientStageMap = { viewing: "viewing", applied: "applied", screening: "applied", approved: "contract", contracted: "contract", moved_in: "moved" };
+      if (saved?.client_id && clientStageMap[saved.stage]) {
+        await upd(key, "clients", saved.client_id, { stage: clientStageMap[saved.stage] }).catch(() => {});
+      }
+      return slim({ saved: true, action, deal: saved });
+    },
+  },
+  {
+    name: "save_screening_log",
+    title: "Lưu lịch sử thẩm định hồ sơ (screening_logs) & tự đồng bộ Trí nhớ tòa nhà",
+    description: "Ghi lại kết quả thẩm định thuê nhà (入居審査) theo khách, visa, công ty bảo lãnh & công ty quản lý (result: pending / ok / conditional / ng). Mặc định khi có kết quả ok/conditional/ng sẽ tự bồi đắp vào building_intel.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["result"],
+      properties: {
+        deal_id: { type: "string" },
+        client_id: { type: "string" },
+        property_id: { type: "string" },
+        nationality: { type: "string", description: "Quốc tịch (VD: 'Vietnam', 'France', 'Nepal')" },
+        visa_type: { type: "string", description: "Loại visa (VD: '技人国', '特定技能', '留学', '永住者')" },
+        monthly_income_yen: { type: "integer" },
+        guarantor_company: { type: "string", description: "Công ty bảo lãnh (VD: 'GTN', 'Casa', 'JID')" },
+        mgmt_company: { type: "string", description: "Tên công ty quản lý (管理会社)" },
+        result: { type: "string", enum: ["pending", "ok", "conditional", "ng", "approved", "rejected"] },
+        reason: { type: "string", description: "Lý do đậu/trượt hoặc điều kiện kèm theo" },
+        decided_at: { type: "string", description: "YYYY-MM-DD (mặc định hôm nay)" },
+        sync_building_intel: { type: "boolean", description: "Mặc định true: tự lưu kinh nghiệm vào building_intel nếu có property_id" },
+      },
+    },
+    handler: async (key, { sync_building_intel = true, result, ...fields } = {}) => {
+      const normRes = result === "approved" ? "ok" : result === "rejected" ? "ng" : result;
+      if (!["pending", "ok", "conditional", "ng"].includes(normRes)) {
+        throw Object.assign(new Error(`result không hợp lệ: ${result}`), { status: 400 });
+      }
+      const v = clean({ ...fields, result: normRes, decided_at: fields.decided_at || today() });
+      const [created] = await ins(key, "screening_logs", v);
+
+      let syncedIntel = false;
+      if (sync_building_intel && v.property_id && normRes !== "pending") {
+        try {
+          const p = await one(key, "properties", v.property_id);
+          const meta = extractPropMeta(p);
+          const bKey = buildingKeyOf(p);
+          const bName = normBuildingTitle(p) || cleanTitle(p);
+          const fgStatus = normRes === "ok" ? "ok" : normRes === "conditional" ? "negotiable" : "ng";
+          const existing = await sel(key, "building_intel", { filters: [{ col: "building_key", op: "eq", value: bKey }], limit: 1 }).catch(() => []);
+          const visas = v.visa_type ? [v.visa_type] : [];
+          if (existing.length) {
+            const prev = existing[0];
+            await upd(key, "building_intel", prev.id, clean({
+              mgmt_company: v.mgmt_company || meta.mgmt_company?.name || prev.mgmt_company,
+              foreigner_status: fgStatus,
+              accepted_visas: normRes !== "ng" ? [...new Set([...(prev.accepted_visas || []), ...visas])] : prev.accepted_visas,
+              guarantor_company: v.guarantor_company || prev.guarantor_company,
+              notes: v.reason ? `${prev.notes ? prev.notes + " | " : ""}審査(${normRes}): ${v.reason}` : prev.notes,
+              verified_count: (Number(prev.verified_count) || 1) + 1,
+              last_confirmed_at: today(),
+              updated_at: new Date().toISOString(),
+            }));
+          } else {
+            await ins(key, "building_intel", clean({
+              building_key: bKey,
+              building_name: bName,
+              mgmt_company: v.mgmt_company || meta.mgmt_company?.name,
+              foreigner_status: fgStatus,
+              accepted_visas: normRes !== "ng" ? visas : [],
+              guarantor_company: v.guarantor_company,
+              notes: v.reason ? `審査(${normRes}): ${v.reason}` : undefined,
+              verified_count: 1,
+              last_confirmed_at: today(),
+              updated_at: new Date().toISOString(),
+            }));
+          }
+          syncedIntel = true;
+        } catch { /* ignore sync failure */ }
+      }
+      return slim({ saved: true, screening_log: created, synced_building_intel: syncedIntel });
+    },
+  },
+  {
     name: "check_new_matches",
     title: "Theo dõi khách: tìm căn mới khớp kibo / Tìm kiếm đã lưu (không trùng căn đã gửi)",
     description: "Quét các căn mới cập nhật trong N ngày gần đây khớp điều kiện có cấu trúc từ Tìm kiếm đã lưu (saved_searches) và hồ sơ khách đang active, tự loại căn đã gửi trước đó hoặc nghi 申込.",

@@ -427,15 +427,94 @@ export const EXTRA_TOOLS = [
     },
   },
   {
+    name: "list_channels",
+    title: "Danh sách nhóm Facebook / kênh đăng bài kèm lượt đăng hôm nay",
+    description: "Liệt kê các nhóm Facebook / kênh đăng bài xếp hạng theo điểm ra khách (chScore), tự đối chiếu với post_log hôm nay để biết nhóm nào chưa đăng và còn bao nhiêu lượt an toàn (tối đa DAILY_GROUP_LIMIT/ngày).",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        lang: { type: "string", enum: ["vi", "en"], description: "Lọc theo ngôn ngữ nhóm (vi hoặc en)" },
+        only_unposted_today: { type: "boolean", description: "true = chỉ trả các nhóm chưa đăng hôm nay" },
+        limit: { type: "integer", description: "Mặc định 30, tối đa 100" },
+      },
+    },
+    handler: async (key, { lang, only_unposted_today = false, limit = 30 } = {}) => {
+      const t = today();
+      const [channels, logs] = await Promise.all([
+        sel(key, "channels", { limit: 500 }),
+        sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: `${t}T00:00:00+09:00` }], limit: 200 }),
+      ]);
+      const postedToday = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
+      let list = rankChannels(channels);
+      if (lang) list = list.filter((c) => c.lang === lang);
+      if (only_unposted_today) list = list.filter((c) => !postedToday.has(c.id));
+      const lim = Math.min(100, Math.max(1, Number(limit) || 30));
+      return slim({
+        date: t,
+        groups_posted_today: postedToday.size,
+        daily_group_limit: DAILY_GROUP_LIMIT,
+        remaining_today: Math.max(0, DAILY_GROUP_LIMIT - postedToday.size),
+        count: list.length,
+        channels: list.slice(0, lim).map((c) => slim({
+          id: c.id,
+          name: c.name,
+          kind: c.kind,
+          lang: c.lang,
+          country: c.country,
+          category: c.category,
+          members: c.members,
+          pinned: c.pinned || undefined,
+          rules_limit_ads: c.rules_limit_ads || undefined,
+          share_blocked: c.share_blocked || undefined,
+          posted_today: postedToday.has(c.id),
+          score: chScore(c),
+          url: c.url,
+          note: c.note,
+        })),
+      });
+    },
+  },
+  {
+    name: "log_post",
+    title: "Ghi nhật ký đã đăng bài (post_log)",
+    description: "Ghi nhận bài đã đăng lên nhóm Facebook, Fanpage, TikTok hoặc Zalo vào bảng post_log để theo dõi hiệu quả và không đăng vượt giới hạn nhóm/ngày.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["platform"],
+      properties: {
+        platform: { type: "string", enum: ["fb_group", "fb_page", "fb_personal", "tiktok", "zalo", "other"] },
+        channel_id: { type: "string", description: "UUID nhóm Facebook từ list_channels (nếu đăng nhóm)" },
+        property_id: { type: "string", description: "UUID căn nhà đã đăng (tuỳ chọn)" },
+        post_url: { type: "string", description: "Link bài đăng công khai (tuỳ chọn)" },
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+      },
+    },
+    handler: async (key, { platform, channel_id, property_id, post_url, lang } = {}) => {
+      const t = today();
+      const [created] = await ins(key, "post_log", clean({ platform, channel_id, property_id, post_url, lang }));
+      const todayLogs = await sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: `${t}T00:00:00+09:00` }], limit: 200 }).catch(() => []);
+      const groupCount = new Set(todayLogs.filter((l) => l.channel_id).map((l) => l.channel_id)).size;
+      return slim({
+        logged: true,
+        id: created?.id,
+        groups_posted_today: groupCount,
+        daily_group_limit: DAILY_GROUP_LIMIT,
+        warning: groupCount >= DAILY_GROUP_LIMIT ? `⚠ Đã đạt giới hạn ${DAILY_GROUP_LIMIT} nhóm Facebook hôm nay — dừng đăng thêm để an toàn tài khoản.` : undefined,
+      });
+    },
+  },
+  {
     name: "query_table",
     title: "Đọc bảng dữ liệu (nâng cao)",
-    description: "Đọc trực tiếp một bảng khi các tool khác chưa đủ (deals, screening_logs, saved_searches, channels, templates...).",
+    description: "Đọc trực tiếp một bảng khi các tool khác chưa đủ (deals, screening_logs, saved_searches, channels, templates, building_intel...).",
     readOnly: true,
     parameters: {
       type: "object",
       required: ["table"],
       properties: {
-        table: { type: "string", enum: ["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules", "deals", "screening_logs"] },
+        table: { type: "string", enum: ["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules", "deals", "screening_logs", "building_intel"] },
         select: { type: "string", description: "VD: id,title,rent" },
         order_by: { type: "string" },
         ascending: { type: "boolean" },

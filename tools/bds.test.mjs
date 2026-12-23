@@ -1101,3 +1101,112 @@ test("Hồi quy 23/12: Căn vừa kiểm tra không bị gắn stale + extractMg
   const sampleMgmt = extractMgmtCompany("管理会社\n株式会社テスト管理\n所在地\n東京都");
   assert.equal(sampleMgmt, undefined, "Phải bỏ qua dữ liệu mẫu 株式会社テスト管理");
 });
+
+test("Full-control Remote MCP (35 tools): save_property, set_property_status, publish_web guard, update_saved_search_items, trigger_ext_scan, ext_job_status, save_deal, save_screening_log, list_channels, log_post", async () => {
+  const { TOOLS } = await import("./api/_bds.mjs");
+  assert.ok(TOOLS.length >= 35, `Mong đợi >=35 Remote MCP tools, hiện có ${TOOLS.length}`);
+
+  const propState = {
+    id: "prop-fc-1", title: "1LDK · 荻窪駅 徒歩5分 · テストハイツ 201", kind: "rent", available: true,
+    station: "荻窪駅", walk_min: 5, address: "東京都杉並区荻窪1-1-1", layout: "1LDK", size_m2: 35,
+    rent: 90000, kanri: 5000, shiki: 0, rei: 0, ad_months: 1, ad_allowed: false, confirmed_at: TODAY,
+    updated_at: NOW_ISO, created_at: NOW_ISO, web_published: false,
+  };
+  let ssCrit = { near: { lat: 35.7, lon: 139.6, km: 2 }, f: { price: "10" }, mcp: { budget_man: 10 }, excluded_ids: [], sent_ids: [] };
+  let dealRow = null;
+  let intelInserted = null;
+  let extJobInserted = null;
+  let postLogInserted = null;
+
+  await withMockFetch(async () => {
+    // 1. save_property (mark_confirmed + guarantor_rate)
+    const sp = await runTool(FAKE_KEY, "save_property", { id: "prop-fc-1", mark_confirmed: true, guarantor_rate: 80, foreigner_ok: true });
+    assert.equal(sp.saved, true);
+    assert.equal(sp.action, "updated");
+
+    // 2. publish_web MUST block when ad_allowed=false (an toàn pháp lý)
+    await assert.rejects(() => runTool(FAKE_KEY, "publish_web", { property_id: "prop-fc-1", publish: true }), /ad_allowed=false/);
+    propState.ad_allowed = true;
+    const pub = await runTool(FAKE_KEY, "publish_web", { property_id: "prop-fc-1", publish: true });
+    assert.equal(pub.web_published, true);
+
+    // 3. set_property_status mark_moshikomi -> available=false & web_published=false
+    const st = await runTool(FAKE_KEY, "set_property_status", { property_id: "prop-fc-1", action: "mark_moshikomi", note: "一番手あり" });
+    assert.equal(st.ok, true);
+    assert.equal(propState.available, false);
+    assert.equal(propState.web_published, false);
+
+    // 4. update_saved_search_items (exclude + mark_sent + move_in)
+    const uss = await runTool(FAKE_KEY, "update_saved_search_items", {
+      saved_search_id: "ss-1",
+      exclude_ids: ["p-bad-1"],
+      mark_sent_ids: ["p-sent-1"],
+      move_in: "2027-02-01",
+    });
+    assert.equal(uss.excluded_count, 1);
+    assert.equal(uss.sent_count, 1);
+    assert.equal(uss.move_in, "2027-02-01");
+
+    // 5. trigger_ext_scan (Temple University Japan -> 三軒茶屋) + ext_job_status
+    const sc = await runTool(FAKE_KEY, "trigger_ext_scan", { mode: "leo_near", place: "Temple University Japan", km: 4, budget_man: 11 });
+    assert.equal(sc.queued, true);
+    assert.equal(sc.kind, "leo-near");
+    assert.ok(sc.args.lat > 35.63 && sc.args.lat < 35.66);
+    const js = await runTool(FAKE_KEY, "ext_job_status", { job_id: "job-scan-1" });
+    assert.equal(js.count, 1);
+    assert.equal(js.jobs[0].kind, "leo-near");
+
+    // 6. save_deal (tự tính ad_expected_yen) + save_screening_log (tự đồng bộ building_intel)
+    const dl = await runTool(FAKE_KEY, "save_deal", { client_id: "cl-1", property_id: "prop-fc-1", stage: "applied", rent: 90000, ad_months: 2 });
+    assert.equal(dl.saved, true);
+    assert.equal(dl.deal.ad_expected_yen, 180000);
+
+    const sl = await runTool(FAKE_KEY, "save_screening_log", {
+      client_id: "cl-1", property_id: "prop-fc-1", visa_type: "技人国", guarantor_company: "GTN", result: "approved", reason: "Qua trong 2 ngày",
+    });
+    assert.equal(sl.saved, true);
+    assert.equal(sl.screening_log.result, "ok");
+    assert.equal(sl.synced_building_intel, true);
+    assert.equal(intelInserted?.foreigner_status, "ok");
+
+    // 7. list_channels + log_post
+    const ch = await runTool(FAKE_KEY, "list_channels", { only_unposted_today: true });
+    assert.equal(ch.count, 1);
+    const lp = await runTool(FAKE_KEY, "log_post", { platform: "fb_group", channel_id: "ch-1", property_id: "prop-fc-1", lang: "en" });
+    assert.equal(lp.logged, true);
+    assert.equal(postLogInserted?.platform, "fb_group");
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.table === "properties") {
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: [propState] }), { status: 200 });
+      if (body.op === "update") { Object.assign(propState, body.values); return new Response(JSON.stringify({ ok: true, rows: [propState] }), { status: 200 }); }
+    }
+    if (body.table === "saved_searches") {
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: [{ id: "ss-1", name: "Test Chip", crit: ssCrit }] }), { status: 200 });
+      if (body.op === "update") { ssCrit = body.values.crit; return new Response(JSON.stringify({ ok: true, rows: [{ id: "ss-1", name: "Test Chip", crit: ssCrit }] }), { status: 200 }); }
+    }
+    if (body.table === "ext_jobs") {
+      if (body.op === "insert") { extJobInserted = { id: "job-scan-1", ...body.values }; return new Response(JSON.stringify({ ok: true, rows: [extJobInserted] }), { status: 200 }); }
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: extJobInserted ? [extJobInserted] : [] }), { status: 200 });
+    }
+    if (body.table === "deals") {
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: dealRow ? [dealRow] : [] }), { status: 200 });
+      if (body.op === "insert") { dealRow = { id: "deal-1", ...body.values }; return new Response(JSON.stringify({ ok: true, rows: [dealRow] }), { status: 200 }); }
+    }
+    if (body.table === "screening_logs" && body.op === "insert") {
+      return new Response(JSON.stringify({ ok: true, rows: [{ id: "scr-1", ...body.values }] }), { status: 200 });
+    }
+    if (body.table === "building_intel") {
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+      if (body.op === "insert") { intelInserted = { id: "bi-sync-1", ...body.values }; return new Response(JSON.stringify({ ok: true, rows: [intelInserted] }), { status: 200 }); }
+    }
+    if (body.table === "channels" && body.op === "select") {
+      return new Response(JSON.stringify({ ok: true, rows: [{ id: "ch-1", name: "Tokyo Apartments EN", kind: "fb_group", lang: "en", members: 25000, url: "https://fb.com/g/1", pinned: true }] }), { status: 200 });
+    }
+    if (body.table === "post_log") {
+      if (body.op === "insert") { postLogInserted = { id: 101, ...body.values }; return new Response(JSON.stringify({ ok: true, rows: [postLogInserted] }), { status: 200 }); }
+      if (body.op === "select") return new Response(JSON.stringify({ ok: true, rows: postLogInserted ? [postLogInserted] : [] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
