@@ -246,7 +246,8 @@ function startSavedRealtime() {
 }
 async function loadSavedSearches() {
   const [{ data }, { data: pzs }, { data: intelRows }] = await Promise.all([
-    sb.from("saved_searches").select("*").order("sort_order", { ascending: true, nullsFirst: false }).order("created_at", { ascending: false }),
+    // 24/12: dòng chưa có thứ tự (AI vừa tạo bằng save_search) lên đầu, mới nhất trước — giống lưu từ app
+    sb.from("saved_searches").select("*").order("sort_order", { ascending: true, nullsFirst: true }).order("created_at", { ascending: false }),
     sb.from("proposals").select("client_id,items").limit(300),
     sb.from("building_intel").select("building_key,building_name,mgmt_company,foreigner_status,guarantor_rate,pet_policy,notes,last_confirmed_at").limit(500),
   ]);
@@ -530,6 +531,7 @@ function renderSavedSearches() {
   box.innerHTML = headHtml + listHtml + moreHtml + toolsHtml;
 }
 async function persistSavedOrder() {
+  savedSearches = orderedSaved(); state.savedSearches = savedSearches; // lưu đúng thứ tự đang hiện (⭐ → thường → 🔕) để số thứ tự khớp sau F5
   const updates = savedSearches.map((s, i) => {
     s.sort_order = i;
     return sb.from("saved_searches").update({ sort_order: i }).eq("id", s.id);
@@ -708,7 +710,8 @@ async function saveSearchNow() {
   if (!name) return;
   const { data, error } = await sb.from("saved_searches").insert({ name: name.trim(), client_id: cid || null, crit: critNow() }).select("*").single();
   if (error) { toast("Không lưu được: " + error.message); return; }
-  savedSearches.unshift(data); renderSavedSearches(); refreshSavedStats(); toast(`Đã lưu “${data.name}”. Có căn mới hợp sẽ hiện 🔔 ở đây.`);
+  // 24/12: tìm kiếm mới lên đầu (ngay dưới các dòng ⭐) và LƯU thứ tự — trước chỉ lên đầu tạm, F5 lại rơi xuống cuối
+  savedSearches.unshift(data); renderSavedSearches(); refreshSavedStats(); persistSavedOrder(); toast(`Đã lưu “${data.name}”. Có căn mới hợp sẽ hiện 🔔 ở đây.`);
 }
 function startNewSearch() {
   activeSavedSearchId = null;
@@ -775,6 +778,9 @@ async function updateActiveSavedSearch() {
   const { error } = await sb.from("saved_searches").update({ crit: merged }).eq("id", s.id);
   if (error) { toast("Không cập nhật được tìm kiếm: " + error.message); return; }
   s.crit = merged;
+  // 24/12: vừa cập nhật → đưa lên đầu nhóm của nó (dòng thường: ngay dưới các dòng ⭐)
+  const i0 = savedSearches.indexOf(s);
+  if (i0 > 0) { savedSearches.splice(i0, 1); savedSearches.unshift(s); renderSavedSearches(); persistSavedOrder(); }
   userTouchedLays = false;
   await fetchPoolForSavedSearch(s);
   renderProps();
