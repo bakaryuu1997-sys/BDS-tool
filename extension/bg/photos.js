@@ -310,11 +310,18 @@ async function runExtJobs() {
   if (jobBusy) return; jobBusy = true;
   try {
     const { key } = await chrome.storage.local.get("key"); if (!key) return;
+    // 24/12 (1.9.51): trước chỉ nhận việc tạo trong 15 phút → bấm lấy ảnh lúc máy nhà tắt thì việc nằm "queued" mãi.
+    // Giờ: việc tìm căn (leo-near / atbb-area) vẫn 15 phút; việc ảnh / kiểm 申込 nhận trong 6 giờ; quá hạn → đánh dấu "expired" để app báo rõ.
     const since = new Date(Date.now() - 15 * 60e3).toISOString();
+    const sincePhoto = new Date(Date.now() - 6 * 3600e3).toISOString();
+    const PHOTO_KINDS = ["fetch-photos", "refresh-shortlist"];
+    aiCall({ op: "update", table: "ext_jobs", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: ["leo-near", "atbb-area", ...PHOTO_KINDS] }, { col: "created_at", op: "lt", value: sincePhoto }], values: { status: "expired", result: { error: "Quá 6 giờ chưa có tiện ích nào chạy việc này (máy có tiện ích bị tắt?) — bấm lại nếu vẫn cần." }, done_at: new Date().toISOString() } }).catch(() => {});
     const hasAtbb = (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" })).length > 0;
-    const kinds = hasAtbb ? ["leo-near", "atbb-area", "fetch-photos", "refresh-shortlist"] : ["leo-near", "fetch-photos", "refresh-shortlist"];
-    const r = await aiCall({ op: "select", table: "ext_jobs", select: "id,kind,args", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: kinds }, { col: "created_at", op: "gte", value: since }], order: { col: "created_at", asc: true }, limit: 3 });
-    for (const j of r.rows || []) {
+    const kinds = hasAtbb ? ["leo-near", "atbb-area"] : ["leo-near"];
+    const qSel = (ks, from) => aiCall({ op: "select", table: "ext_jobs", select: "id,kind,args", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: ks }, { col: "created_at", op: "gte", value: from }], order: { col: "created_at", asc: true }, limit: 3 });
+    const [r1, r2] = await Promise.all([qSel(kinds, since), qSel(PHOTO_KINDS, sincePhoto)]);
+    const rows = [...(r1.rows || []), ...(r2.rows || [])].slice(0, 3);
+    for (const j of rows) {
       await aiCall({ op: "update", table: "ext_jobs", filters: [{ col: "id", op: "eq", value: j.id }], values: { status: "running" } });
       let status = "done", result;
       try {

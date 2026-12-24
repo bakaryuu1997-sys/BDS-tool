@@ -1,8 +1,9 @@
 // Box chat Trợ lý AI (Gemini + 13 công cụ BDS Tools).
 // Dùng chung cho: (1) box chat nổi/docked trong index.html và (2) trang tách cửa sổ riêng /chat (chat.html).
 import { sb, $, esc, toast, copyText } from "./core.js";
-import { sendHomesToClient, chatClients } from "./chat-send.js";
+import { sendHomesToClient, chatClients, invalidateChatClients } from "./chat-send.js";
 
+let seenSaveClientN = -1;
 // 24/12: thẻ căn AI vừa tìm (find_homes / list_properties / get_property) — gửi khách ngay trong khung chat
 function homesHtml(homes, idx) {
   if (!Array.isArray(homes) || !homes.length) return "";
@@ -411,10 +412,17 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
     });
     // thẻ căn: danh sách khách cho ô chọn + nút gửi / xem
     const cSels = logEl.querySelectorAll("[data-ch-client]");
-    if (cSels.length) chatClients().then((list) => {
-      const opts = list.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.fb_url ? " 💬" : ""}</option>`).join("");
-      cSels.forEach((sel) => { if (sel.options.length <= 1) sel.insertAdjacentHTML("beforeend", opts); });
-    }).catch(() => {});
+    // 24/12 (b): AI vừa lưu khách (save_client) → tải lại danh sách khách; mỗi lần vẽ dựng lại ô chọn, giữ khách đang chọn
+    const saveClientN = messages.filter((m) => Array.isArray(m.tools) && m.tools.some((t) => t?.name === "save_client")).length;
+    if (saveClientN !== seenSaveClientN) { seenSaveClientN = saveClientN; invalidateChatClients(); }
+    const fillClients = (sel, list) => {
+      const keep = sel.value;
+      sel.innerHTML = `<option value="">— Khách (không bắt buộc) —</option>` + list.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.fb_url ? " 💬" : ""}</option>`).join("");
+      if (keep) sel.value = keep;
+    };
+    if (cSels.length) chatClients().then((list) => cSels.forEach((sel) => fillClients(sel, list))).catch(() => {});
+    // bấm vào ô chọn: danh sách đã cũ hơn 60 giây (VD vừa thêm khách ở tab khác) → nạp lại nếu số khách đổi
+    cSels.forEach((sel) => sel.addEventListener("focus", () => { chatClients().then((list) => { if (sel.options.length - 1 !== list.length) fillClients(sel, list); }).catch(() => {}); }));
     logEl.querySelectorAll(".chat-homes").forEach((box) => {
       const opts = () => ({ clientId: box.querySelector("[data-ch-client]")?.value || null, lang: box.querySelector("[data-ch-lang]")?.value || "" });
       box.addEventListener("click", async (e) => {

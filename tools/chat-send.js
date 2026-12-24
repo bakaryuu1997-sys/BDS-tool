@@ -9,12 +9,27 @@ const FB_RE = /^https?:\/\/([a-z0-9-]+\.)?(facebook\.com|messenger\.com|m\.me|fb
 export const clientFbUrl = (c) => (c?.fb_url && FB_RE.test(c.fb_url) ? c.fb_url : c?.contact && FB_RE.test(String(c.contact).trim()) ? String(c.contact).trim() : "");
 const FIELDS = "id,title,rent,kanri,monthly_extra,photos,available,rented_at,check_note,checked_at,detail_checked_at,confirmed_at,created_at,source_url";
 
-let clientCache = null;
+// 24/12 (b): trước giữ danh sách khách cả phiên → khách AI vừa tạo (save_client) / link FB vừa thêm không hiện tới khi F5.
+// Giờ nhớ 60 giây + chat-ui gọi invalidateChatClients() khi AI vừa dùng save_client.
+let clientCache = null, clientAt = 0;
+export const invalidateChatClients = () => { clientCache = null; clientAt = 0; };
 export async function chatClients() {
-  if (clientCache) return clientCache;
+  if (clientCache && Date.now() - clientAt < 60e3) return clientCache;
   const { data } = await sb.from("clients").select("id,name,lang,stage,fb_url,contact").not("stage", "in", "(lost,moved_in)").order("updated_at", { ascending: false }).limit(200);
-  clientCache = data || [];
+  clientCache = data || []; clientAt = Date.now();
   return clientCache;
+}
+
+// Máy không có tiện ích (điện thoại…): nhờ máy có tiện ích (Cốc Cốc ở nhà) kiểm qua hàng việc ext_jobs, chờ tối đa ~90 giây.
+async function checkViaQueue(ids) {
+  const { data: job, error } = await sb.from("ext_jobs").insert({ kind: "refresh-shortlist", status: "queued", args: { property_ids: ids.slice(0, 10), task: "refresh-shortlist" } }).select("id").single();
+  if (error || !job) return false;
+  for (let i = 0; i < 18; i++) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const { data: j } = await sb.from("ext_jobs").select("status").eq("id", job.id).maybeSingle();
+    if (j && j.status !== "queued" && j.status !== "running") return j.status === "done";
+  }
+  return false; // để nguyên trong hàng: máy nhà bật lên sẽ tự kiểm (dùng cho lần gửi sau)
 }
 
 async function freshCheck(rows) {
@@ -24,7 +39,10 @@ async function freshCheck(rows) {
   if (toCheck.length) {
     toast(`Đang kiểm tra lại 申込 trên ITANDI (${toCheck.length} căn)…`);
     try { await ext({ type: "itandi-check", rows: toCheck.map((p) => ({ id: p.id, rid: (p.source_url.match(/rent_rooms\/(\d+)/) || [])[1] })) }, 120000); }
-    catch { extOk = false; }
+    catch {
+      toast(`Máy này không có tiện ích BDS — đang nhờ máy có tiện ích kiểm 申込 (${toCheck.length} căn, tối đa ~90 giây)…`);
+      extOk = await checkViaQueue(toCheck.map((p) => p.id)).catch(() => false);
+    }
     const { data } = await sb.from("properties").select(FIELDS).in("id", rows.map((p) => p.id));
     const m = new Map((data || []).map((r) => [r.id, r]));
     rows = rows.map((p) => m.get(p.id) || p);
@@ -35,7 +53,7 @@ async function freshCheck(rows) {
   let keep = rows.filter((p) => !gone.includes(p));
   if (gone.length) toast(`Đã bỏ ${gone.length} căn đã 申込 / hết: ${gone.slice(0, 3).map((p) => p.title).join(" · ")}`);
   if (unverified.length) {
-    const ok = await confirmDialog(`⚠ ${unverified.length} căn chưa xác nhận còn 募集中 trong 24 giờ${extOk ? "" : " (tiện ích BDS không chạy nên không kiểm tra lại được)"}:\n- ${unverified.slice(0, 5).map((p) => `${p.title} — lần cuối ${Math.round(liveCheckHours(p))} giờ trước`).join("\n- ")}\n\nCăn có thể đã 申込. Vẫn gửi những căn này?`, "Vẫn gửi", "Bỏ các căn này");
+    const ok = await confirmDialog(`⚠ ${unverified.length} căn chưa xác nhận còn 募集中 trong 24 giờ${extOk ? "" : " (không có máy nào chạy tiện ích BDS lúc này nên không kiểm tra lại được)"}:\n- ${unverified.slice(0, 5).map((p) => `${p.title} — lần cuối ${Math.round(liveCheckHours(p))} giờ trước`).join("\n- ")}\n\nCăn có thể đã 申込. Vẫn gửi những căn này?`, "Vẫn gửi", "Bỏ các căn này");
     if (!ok) keep = keep.filter((p) => !unverified.includes(p));
   }
   return keep;
@@ -68,6 +86,9 @@ export async function sendHomesToClient(ids, { clientId = null, lang = "" } = {}
   const { data, error } = await sb.from("proposals").insert(row).select("slug").single();
   if (error) { toast("Không tạo được link: " + error.message); return null; }
   if (c?.stage === "new") sb.from("clients").update({ stage: "proposed" }).eq("id", c.id).then(() => { c.stage = "proposed"; }, () => {});
+  // 24/12 (b): báo tab Nhà tô tím "đã gửi" ngay — BroadcastChannel tới cả chính cửa sổ này lẫn cửa sổ /chat tách riêng
+  const sent = { clientId: c?.id || null, ids: props.map((p) => p.id) };
+  try { const bc = new BroadcastChannel("bds-homes-sent"); bc.postMessage(sent); bc.close(); } catch {}
 
   const link = `${WEB}/p/${data.slug}`;
   const first = props[0];

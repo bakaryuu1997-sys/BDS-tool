@@ -1925,16 +1925,29 @@ async function sourceStallsFetch() {
   }
   return out;
 }
+// 24/12: việc nhờ tiện ích (lấy ảnh / kiểm 申込 / tìm quanh điểm) nằm "queued" > 10 phút = không máy nào có tiện ích đang chạy
+// (trước đây bấm lấy ảnh xong chờ mãi mà không biết hàng đợi đã kẹt).
+const JOB_NAME = { "fetch-photos": "lấy ảnh", "refresh-shortlist": "lấy ảnh + kiểm 申込", "leo-near": "tìm Leo quanh điểm", "atbb-area": "tìm ATBB quanh điểm" };
+export async function stuckExtJobs() {
+  const since = new Date(Date.now() - 24 * 3600e3).toISOString(), old = new Date(Date.now() - 10 * 60e3).toISOString();
+  const { data, error } = await sb.from("ext_jobs").select("id,kind,created_at").eq("status", "queued").in("kind", Object.keys(JOB_NAME)).gte("created_at", since).lt("created_at", old).order("created_at", { ascending: true }).limit(50);
+  if (error || !data?.length) return null;
+  const mins = Math.round((Date.now() - Date.parse(data[0].created_at)) / 60e3);
+  const kinds = [...new Set(data.map((j) => JOB_NAME[j.kind] || j.kind))];
+  return { n: data.length, mins, kinds, text: `${data.length} việc (${kinds.join(", ")}) đang chờ tiện ích — việc cũ nhất đã chờ ${mins >= 120 ? Math.round(mins / 60) + " giờ" : mins + " phút"}. Máy có tiện ích BDS (Cốc Cốc ở nhà) đang tắt hoặc tiện ích chưa chạy — mở máy / Cốc Cốc lên là tự chạy (việc quá 6 giờ sẽ tự huỷ).` };
+}
 const stallText = (n, x) => `${n} không có căn mới / lượt kiểm nào ${x.hours >= 48 ? Math.round(x.hours / 24) + " ngày" : Math.round(x.hours) + " giờ"} nay`;
 
 async function renderExtHealth() {
   const box = $("#ext-health"); if (!box) return;
   const stallP = sourceStalls().catch(() => ({ _err: true }));
+  const jobsP = stuckExtJobs().catch(() => null);
   let d; try { d = await ext({ type: "ext-diag" }, 6000); } catch { d = null; }
-  const stall = await stallP;
+  const stall = await stallP, jobs = await jobsP;
   if (!d || typeof d !== "object" || d.ok === false) {
     box.hidden = false; box.className = "ext-health warn";
-    box.innerHTML = "⚠ Không thấy tiện ích BDS trên trình duyệt này — căn mới sẽ không tự lên app. Mở Cốc Cốc có cài tiện ích (bấm F5 nếu vừa cập nhật tiện ích)."; return;
+    box.innerHTML = "⚠ Không thấy tiện ích BDS trên trình duyệt này — căn mới sẽ không tự lên app. Mở Cốc Cốc có cài tiện ích (bấm F5 nếu vừa cập nhật tiện ích)."
+      + (jobs ? `<br>⏳ ${esc(jobs.text)}` : ""); return;
   }
   // 20/12: gọn — 1 dòng trạng thái 3 nguồn; chỉ báo đỏ khi lỗi trong 3 giờ gần đây hoặc hết phiên đăng nhập
   const fresh = (t) => t && Date.now() - t < 3 * 3600e3;
@@ -1950,10 +1963,11 @@ async function renderExtHealth() {
     ["Leo", (/đăng nhập|dừng|sót \d+ tỉnh/i.test(d.leoStatus || "") || st("leo")) ? "bad" : "ok", [st("leo") && "⚠ " + stallText("Leo", stall.leo), d.leoStatus]],
   ];
   const icon = { ok: "🟢", idle: "⚪", bad: "🔴" }, word = { ok: "đang chạy", idle: "chờ lượt", bad: "cần xem" };
-  const anyBad = src.some((x) => x[1] === "bad");
+  const anyBad = src.some((x) => x[1] === "bad") || !!jobs;
   box.hidden = false; box.className = "ext-health " + (anyBad ? "warn" : "ok");
   box.innerHTML = `<details${anyBad ? " open" : ""}><summary>🧩 Tiện ích ${esc(d.version || "")} · ${src.map(([n, st]) => `${icon[st]} ${n} <span class="muted">${word[st]}</span>`).join(" · ")}</summary>
     <ul class="eh-list">${src.map(([n, st, lines]) => `<li><b>${n}</b>: ${lines.filter(Boolean).map((l) => esc(l)).join(" · ") || "—"}</li>`).join("")}
+    ${jobs ? `<li><b>⏳ Hàng đợi</b>: ${esc(jobs.text)}</li>` : ""}
     ${stall._err ? `<li class="muted">⚠ Chưa kiểm tra được nguồn có đứng không (máy chủ chậm) — tự thử lại sau 5 phút.</li>` : ""}
     ${d.autoEnrichStatus ? `<li><b>Ảnh căn hợp khách</b>: ${esc(d.autoEnrichStatus)}</li>` : ""}
     ${errs.length ? `<li><b>Lỗi gần đây</b>: ${errs.slice(0, 3).map((e) => esc(`${e.where}: ${e.msg.slice(0, 140)}`)).join(" · ")}</li>` : ""}</ul>
@@ -1965,6 +1979,22 @@ async function renderExtHealth() {
     </div>
     ${anyBad ? `<p class="muted">🔴 thường do: tab ATBB / ITANDI / Leo bị đóng, hết phiên đăng nhập, hoặc máy tắt. Mở lại tab, đăng nhập (ATBB: bấm tìm 1 lần) rồi bấm nút ▶ phía trên để chạy ngay.</p>` : ""}</details>`;
 }
+
+// 24/12 (b): căn vừa gửi từ chat AI (chat-send.js) → tô tím "đã gửi" ngay trên tab Nhà, không phải F5
+try {
+  new BroadcastChannel("bds-homes-sent").onmessage = (ev) => {
+    const { clientId, ids } = ev.data || {};
+    if (!Array.isArray(ids) || !ids.length) return;
+    if (clientId) {
+      if (!proposalSentByClient.has(clientId)) proposalSentByClient.set(clientId, new Set());
+      ids.forEach((pid) => proposalSentByClient.get(clientId).add(pid));
+      const c = state.clients.find((x) => x.id === clientId); if (c && c.stage === "new") c.stage = "proposed";
+    }
+    const act = activeSaved();
+    if (!act || !clientId || act.client_id !== clientId) { ids.forEach((pid) => manualSentSet.add(pid)); saveLsSet(LS_MANUAL_SENT, manualSentSet); }
+    try { renderSavedSearches(); renderProps(); } catch {}
+  };
+} catch {}
 
 /* ═════════ Khởi tạo ═════════ */
 // 24/12: chat AI (khung chat và cửa sổ /chat) mở căn bằng hàm này; căn chưa nằm trong phần kho đang tải thì tải về trước

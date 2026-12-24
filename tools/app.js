@@ -1,7 +1,7 @@
 // BDS Tools — CRM, nhắc việc, tính chi phí, mẫu tin nhắn.
 // Dữ liệu lưu trên Supabase (dự án bds-tools, Tokyo). Mỗi dòng có khoá theo tài khoản (RLS).
 import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, isLeopalace, toast, copyText, state, downloadCsv, confirmDialog } from "./core.js";
-import { initProps, loadProps, renderCare, renderClientProposals, staleProps, openProp, sourceStalls } from "./props.js";
+import { initProps, loadProps, renderCare, renderClientProposals, staleProps, openProp, sourceStalls, stuckExtJobs } from "./props.js";
 import { initPosts, loadPosts, renderPosts, setDemoChannels, srcLabel } from "./posts.js";
 import { initAi } from "./ai.js";
 import { initChatWidget, openDetachedChat } from "./chat-ui.js";
@@ -203,13 +203,14 @@ function renderToday() {
     : "";
   $("#today-lists").innerHTML = `<div id="today-stall" class="box-full" hidden></div>` + newMatchesHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
   // 23/12: nguồn căn đứng (VD đóng mất tab ATBB) → báo ngay đầu trang Hôm nay
-  sourceStalls().then((st) => {
+  // 24/12: + việc nhờ tiện ích (lấy ảnh…) đang kẹt trong hàng đợi
+  Promise.all([sourceStalls().catch(() => ({})), stuckExtJobs().catch(() => null)]).then(([st, jobs]) => {
     const el = $("#today-stall"); if (!el) return;
     const bad = Object.entries(st).filter(([, x]) => x.stalled);
-    if (!bad.length) return;
+    if (!bad.length && !jobs) return;
     const NAME = { itandi: "ITANDI", atbb: "ATBB", leo: "Leo" };
     el.hidden = false; el.className = "box alert box-full";
-    el.innerHTML = `<h3>⚠ Nguồn căn đang đứng</h3><ul class="mini">${bad.map(([k, x]) => `<li><span class="mini-name">${NAME[k] || k}: không có căn mới / lượt kiểm nào ${x.hours >= 48 ? Math.round(x.hours / 24) + " ngày" : Math.round(x.hours) + " giờ"} nay</span><span class="mini-sub">Mở lại tab ${NAME[k] || k} trên Cốc Cốc và kiểm tra còn đăng nhập${k === "atbb" ? " (ATBB: bấm tìm 1 lần)" : ""} — chi tiết ở ô 🧩 Tiện ích trong tab Nhà.</span></li>`).join("")}</ul>`;
+    el.innerHTML = `<h3>⚠ ${bad.length ? "Nguồn căn đang đứng" : "Việc chờ tiện ích đang kẹt"}</h3><ul class="mini">${bad.map(([k, x]) => `<li><span class="mini-name">${NAME[k] || k}: không có căn mới / lượt kiểm nào ${x.hours >= 48 ? Math.round(x.hours / 24) + " ngày" : Math.round(x.hours) + " giờ"} nay</span><span class="mini-sub">Mở lại tab ${NAME[k] || k} trên Cốc Cốc và kiểm tra còn đăng nhập${k === "atbb" ? " (ATBB: bấm tìm 1 lần)" : ""} — chi tiết ở ô 🧩 Tiện ích trong tab Nhà.</span></li>`).join("")}${jobs ? `<li><span class="mini-name">⏳ ${jobs.n} việc chờ tiện ích ${jobs.mins >= 120 ? Math.round(jobs.mins / 60) + " giờ" : jobs.mins + " phút"}</span><span class="mini-sub">${esc(jobs.text)}</span></li>` : ""}</ul>`;
   }).catch(() => {});
   $$("#today-lists [data-today-more]").forEach((b) => b.addEventListener("click", () => {
     const sec = document.getElementById(b.dataset.todayMore);
