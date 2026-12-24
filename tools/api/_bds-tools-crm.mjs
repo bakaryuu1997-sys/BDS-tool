@@ -2,7 +2,7 @@
 import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, WEB, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, getDailyGroupLimit, moveInDeadlineWarnings, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
-  dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias, sendBlockReason, liveCheckHours,
+  dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias, sendBlockReason, liveCheckHours, greetName,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
@@ -282,15 +282,16 @@ export const CRM_TOOLS = [
       });
       if (!property_ids.length) return slim({ created: false, client_name: c.name, skipped, error: "Không còn căn nào gửi được: căn đã 申込 / ẩn hoặc chưa xác nhận còn 募集中 trong 24 giờ. Chạy verify_property / trigger_ext_scan (tiện ích phải đang chạy) hoặc nhờ Long gọi 管理会社 rồi gọi lại với allow_unverified=true." });
       const L = lang || c.lang || "vi";
+      const gn = greetName(c);
       const payload = {
         client_id,
         lang: L,
         items: property_ids.map((pid) => ({ property_id: pid, note: "" })),
-        title: title || (L === "ja" ? `${c.name}様へのご提案` : L === "en" ? `Homes for ${c.name}` : `Nhà đề xuất cho ${c.name}`),
+        title: title || (L === "ja" ? (gn ? `${gn}様へのご提案` : "ご提案物件") : L === "en" ? (gn ? `Homes for ${gn}` : "Selected homes for you") : (gn ? `Nhà đề xuất cho ${gn}` : "Nhà đề xuất cho bạn")),
         message: message || (L === "en"
-          ? `Hi ${c.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.`
-          : L === "ja" ? `${c.name}様、ご希望に合う物件をまとめました。`
-          : `Chào ${c.name}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem" nhé.`),
+          ? `Hi${gn ? ` ${gn}` : ""}, here are the homes I picked for you. Tap "I'd like to view" on any you like.`
+          : L === "ja" ? `${gn ? `${gn}様、` : ""}ご希望に合う物件をまとめました。`
+          : `Chào ${gn || "bạn"}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem" nhé.`),
       };
       if (dry_run) return slim({ dry_run: true, target_table: "proposals", client_name: c.name, count: property_ids.length, skipped: skipped.length ? skipped : undefined, diff: { before: null, after: payload } });
       const [pz] = await ins(key, "proposals", payload);
@@ -351,6 +352,7 @@ export const CRM_TOOLS = [
       }
 
       const L = lang || client.lang || "vi";
+      const gn = greetName(client);
       let origin = null;
       if (origin_label) origin = await geocodeText(origin_label).catch(() => null);
       const pzPayload = {
@@ -358,12 +360,12 @@ export const CRM_TOOLS = [
         lang: L,
         ...(origin ? { origin: { lat: origin.lat, lon: origin.lon, label: origin.label } } : {}),
         items: chosen.map(({ p }) => ({ property_id: p.id, note: "" })),
-        title: L === "ja" ? `${client.name}様へのご提案` : L === "en" ? `Homes for ${client.name}` : `Nhà đề xuất cho ${client.name}`,
+        title: L === "ja" ? (gn ? `${gn}様へのご提案` : "ご提案物件") : L === "en" ? (gn ? `Homes for ${gn}` : "Selected homes for you") : (gn ? `Nhà đề xuất cho ${gn}` : "Nhà đề xuất cho bạn"),
         message: L === "en"
-          ? `Hi ${client.name}, here are ${chosen.length} selected homes matching your criteria. Tap "I'd like to view" on any you like.`
+          ? `Hi${gn ? ` ${gn}` : ""}, here are ${chosen.length} selected homes matching your criteria. Tap "I'd like to view" on any you like.`
           : L === "ja"
-            ? `${client.name}様、条件に合う物件を${chosen.length}件まとめました。内見したい物件がありましたらお知らせください。`
-            : `Chào ${client.name}, đây là ${chosen.length} căn phù hợp điều kiện của bạn. Căn nào bạn ưng thì bấm "Muốn đi xem" nhé.`,
+            ? `${gn ? `${gn}様、` : ""}条件に合う物件を${chosen.length}件まとめました。内見したい物件がありましたらお知らせください。`
+            : `Chào ${gn || "bạn"}, đây là ${chosen.length} căn phù hợp điều kiện của bạn. Căn nào bạn ưng thì bấm "Muốn đi xem" nhé.`,
       };
       if (dry_run) {
         return slim({ dry_run: true, target_table: "proposals", client_name: client.name, count: chosen.length, skipped: skipped.length ? skipped : undefined, diff: { before: null, after: pzPayload } });
@@ -401,10 +403,10 @@ export const CRM_TOOLS = [
         return `${i + 1}. ${p.title} (${p.layout || ""} · ${p.size_m2 || "?"}㎡ · ${st})\n   Hàng tháng: ${m} · Đầu vào dự kiến: ~${ic}`;
       });
       const customerMessage = L === "en"
-        ? `Hi ${client.name}, I found ${chosen.length} option(s) matching your criteria:\n\n${summaryLines.join("\n")}\n\nFull photos, map & move-in breakdown:\n${link}\n\nLet me know which one you like so I can confirm availability and book a viewing!`
+        ? `Hi${gn ? ` ${gn}` : ""}, I found ${chosen.length} option(s) matching your criteria:\n\n${summaryLines.join("\n")}\n\nFull photos, map & move-in breakdown:\n${link}\n\nLet me know which one you like so I can confirm availability and book a viewing!`
         : L === "ja"
-          ? `${client.name}様、条件に合う物件を${chosen.length}件お送りします。\n\n${summaryLines.join("\n")}\n\n写真・地図・初期費用の詳細はこちら：\n${link}\n\n気になるお部屋がございましたら、最新の空室状況を確認いたします。`
-          : `Chào ${client.name}, mình gửi bạn ${chosen.length} căn hợp điều kiện nhé:\n\n${summaryLines.join("\n")}\n\nXem ảnh, bản đồ & chi phí đầu vào từng khoản tại đây:\n${link}\n\nBạn ưng căn nào nhắn mình để mình gọi xác nhận trống và đặt lịch xem nha!`;
+          ? `${gn ? `${gn}様、` : ""}条件に合う物件を${chosen.length}件お送りします。\n\n${summaryLines.join("\n")}\n\n写真・地図・初期費用の詳細はこちら：\n${link}\n\n気になるお部屋がございましたら、最新の空室状況を確認いたします。`
+          : `Chào ${gn || "bạn"}, mình gửi bạn ${chosen.length} căn hợp điều kiện nhé:\n\n${summaryLines.join("\n")}\n\nXem ảnh, bản đồ & chi phí đầu vào từng khoản tại đây:\n${link}\n\nBạn ưng căn nào nhắn mình để mình gọi xác nhận trống và đặt lịch xem nha!`;
 
       return slim({
         created: true,

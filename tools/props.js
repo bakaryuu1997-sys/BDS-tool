@@ -506,6 +506,7 @@ function renderSavedSearches() {
         ${(dropInMatched > 0 || sentFilter === "drop") ? `<button type="button" class="btn btn-ghost sm ss-drop-tab${sentFilter === "drop" ? " is-on" : ""}" data-ss-sent-f="drop" title="Chỉ hiện các căn vừa giảm giá">📉 Giảm giá (${dropInMatched})</button>` : ""}
       </span>
       ${active ? `<button type="button" class="btn btn-primary sm" data-ss-update title="Lưu đè bộ lọc, khoảng giá, sơ đồ, bán kính hoặc vùng vẽ đang chọn vào tìm kiếm này (giữ nguyên căn đã gửi & đã loại)">💾 Cập nhật “${esc(active.name)}”</button><button type="button" class="btn btn-ghost sm" data-ss-new title="Thoát khách đang mở, xoá bộ lọc cũ để tìm cho khách khác">＋ Tìm khách mới</button>` : ""}
+      ${active && unsentInMatched > 0 ? `<button type="button" class="btn btn-primary sm" data-ss-send5 title="Kiểm tra lại 申込 → tạo 1 link baryuu.com/p/ gồm 5 căn tốt nhất chưa gửi cho khách này → copy tin nhắn (theo ngôn ngữ khách) → nút mở Messenger của khách">📤 Gửi 5 căn tốt nhất chưa gửi</button>` : ""}
       ${active && unsentInMatched > 0 ? `<button type="button" class="btn btn-ghost sm" data-ss-enrich title="Đẩy top 5 căn chưa gửi thiếu ảnh/cũ của khách này sang Tiện ích Cốc Cốc để lấy ảnh tạm 24h & kiểm tra 募集中/申込">⚡ Lấy ảnh top 5 chưa gửi</button>` : ""}
       ${exclIds.length ? `<button type="button" class="btn btn-ghost sm" data-ss-excl-toggle>${exclOpen ? "▾" : "▸"} 🚫 Đã loại ${exclIds.length} căn · Xem / Hoàn tác</button><button type="button" class="btn btn-ghost sm" data-ss-undo-all>↩ Hoàn tác tất cả</button>` : ""}
       ${exclOpen && exclIds.length ? `<div class="ss-excl-list">${exclIds.map((pid) => {
@@ -1591,18 +1592,22 @@ async function quickSendProps(ids, lang = "vi", origin = null) {
 
   const link = `${WEB}/p/${data.slug}`;
   const first = props[0];
+  // 24/12: tên gửi khách — bỏ ghi chú nội bộ "(vợ Nhật)", "Khách 用賀", phần sau "·" / "+"
+  const gName = c && !/^\s*Khách\s/i.test(c.name || "") ? (String(c.name || "").replace(/\s*[（(][^）)]*[）)]/g, "").split(/\s*[·+]\s*/)[0].trim() || "") : "";
   const moTxt = first?.rent ? `${(Math.round(((+first.rent || 0) + (+first.kanri || 0) + (+first.monthly_extra || 0)) / 1000) / 10)} man` : "";
   const msg = useLang === "en"
-    ? `Hi${c ? ` ${c.name}` : ""}! Here ${props.length === 1 ? `is a home${moTxt ? ` (${moTxt}/mo)` : ""}` : `are ${props.length} matching homes`} with photos, map & estimated move-in cost. Let me know which one you'd like to check!\n${link}`
+    ? `Hi${gName ? ` ${gName}` : ""}! Here ${props.length === 1 ? `is a home${moTxt ? ` (${moTxt}/mo)` : ""}` : `are ${props.length} matching homes`} with photos, map & estimated move-in cost. Let me know which one you'd like to check!\n${link}`
     : useLang === "ja"
-      ? `${c ? `${c.name}様、` : ""}ご希望に近い物件${props.length === 1 ? (moTxt ? `（月額${moTxt}）` : "") : `${props.length}件`}の写真・地図・初期費用目安をまとめました。ぜひご覧ください！\n${link}`
-      : `Chào${c ? ` ${c.name}` : " bạn"}, mình gửi bạn xem nhanh ${props.length === 1 ? `căn này${moTxt ? ` (${moTxt}/tháng)` : ""}` : `${props.length} căn hợp điều kiện`} kèm ảnh phòng, bản đồ và chi phí đầu vào tại đây nha:\n${link}`;
+      ? `${gName ? `${gName}様、` : ""}ご希望に近い物件${props.length === 1 ? (moTxt ? `（月額${moTxt}）` : "") : `${props.length}件`}の写真・地図・初期費用目安をまとめました。ぜひご覧ください！\n${link}`
+      : `Chào${gName ? ` ${gName}` : " bạn"}, mình gửi bạn xem nhanh ${props.length === 1 ? `căn này${moTxt ? ` (${moTxt}/tháng)` : ""}` : `${props.length} căn hợp điều kiện`} kèm ảnh phòng, bản đồ và chi phí đầu vào tại đây nha:\n${link}`;
   await copyText(msg);
   clearPicked();
   renderProps();
+  // 24/12: có link Facebook / Messenger của khách → nút mở chat ngay trong thông báo (dán tin là xong)
+  const fbUrl = clientFbUrl(c);
   toast(queuedPhotos
     ? `⚡ Đã copy tin nhắn + link ${link} (Cốc Cốc đang tự nén & đẩy ảnh lên link trong vài giây!)`
-    : `⚡ Đã copy tin nhắn + link ${link} — dán gửi khách ngay!`);
+    : `⚡ Đã copy tin nhắn + link ${link} — dán gửi khách ngay!`, fbUrl ? { label: `💬 Mở chat ${gName || c.name}`, run: () => window.open(fbUrl, "_blank", "noopener") } : undefined);
 }
 const safeHttp = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : "");
 
@@ -2011,6 +2016,16 @@ export function initProps() {
     if (e.target.closest("[data-ss-undo-all]")) undoExcludeFromActiveSearch("__all__");
     const su = e.target.closest("[data-ss-undo]"); if (su) undoExcludeFromActiveSearch(su.dataset.ssUndo);
     const sf = e.target.closest("[data-ss-sent-f]"); if (sf) { sentFilter = sf.dataset.ssSentF; renderProps(); }
+    if (e.target.closest("[data-ss-send5]")) { // 24/12: 1 bấm gửi 5 căn tốt nhất chưa gửi cho khách đang mở
+      const act = activeSaved();
+      if (act) {
+        const sent = activeSentSet();
+        const top = state.properties.filter((p) => matchCrit(p, act.crit) && !sent.has(p.id)).sort(dealCmp).slice(0, 5).map((p) => p.id);
+        const cl = act.client_id ? state.clients.find((x) => x.id === act.client_id) : null;
+        if (!top.length) toast("Không còn căn chưa gửi hợp với khách này.");
+        else quickSendProps(top, cl?.lang || "vi");
+      }
+    }
     if (e.target.closest("[data-ss-enrich]")) {
       const act = activeSaved();
       if (act) {

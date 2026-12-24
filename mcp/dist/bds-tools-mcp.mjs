@@ -8449,16 +8449,16 @@ var makeIssue = (params) => {
   };
 };
 var EMPTY_PATH = [];
-function addIssueToContext(ctx, issueData) {
+function addIssueToContext(ctx2, issueData) {
   const overrideMap = getErrorMap();
   const issue = makeIssue({
     issueData,
-    data: ctx.data,
-    path: ctx.path,
+    data: ctx2.data,
+    path: ctx2.path,
     errorMaps: [
-      ctx.common.contextualErrorMap,
+      ctx2.common.contextualErrorMap,
       // contextual error map is first priority
-      ctx.schemaErrorMap,
+      ctx2.schemaErrorMap,
       // then schema-bound map if available
       overrideMap,
       // then global override map
@@ -8466,7 +8466,7 @@ function addIssueToContext(ctx, issueData) {
       // then global default map
     ].filter((x) => !!x)
   });
-  ctx.common.issues.push(issue);
+  ctx2.common.issues.push(issue);
 }
 var ParseStatus = class _ParseStatus {
   constructor() {
@@ -8559,11 +8559,11 @@ var ParseInputLazyPath = class {
     return this._cachedPath;
   }
 };
-var handleResult = (ctx, result) => {
+var handleResult = (ctx2, result) => {
   if (isValid(result)) {
     return { success: true, data: result.value };
   } else {
-    if (!ctx.common.issues.length) {
+    if (!ctx2.common.issues.length) {
       throw new Error("Validation failed but no issues detected.");
     }
     return {
@@ -8571,7 +8571,7 @@ var handleResult = (ctx, result) => {
       get error() {
         if (this._error)
           return this._error;
-        const error = new ZodError(ctx.common.issues);
+        const error = new ZodError(ctx2.common.issues);
         this._error = error;
         return this._error;
       }
@@ -8587,17 +8587,17 @@ function processCreateParams(params) {
   }
   if (errorMap2)
     return { errorMap: errorMap2, description };
-  const customMap = (iss, ctx) => {
+  const customMap = (iss, ctx2) => {
     const { message } = params;
     if (iss.code === "invalid_enum_value") {
-      return { message: message ?? ctx.defaultError };
+      return { message: message ?? ctx2.defaultError };
     }
-    if (typeof ctx.data === "undefined") {
-      return { message: message ?? required_error ?? ctx.defaultError };
+    if (typeof ctx2.data === "undefined") {
+      return { message: message ?? required_error ?? ctx2.defaultError };
     }
     if (iss.code !== "invalid_type")
-      return { message: ctx.defaultError };
-    return { message: message ?? invalid_type_error ?? ctx.defaultError };
+      return { message: ctx2.defaultError };
+    return { message: message ?? invalid_type_error ?? ctx2.defaultError };
   };
   return { errorMap: customMap, description };
 }
@@ -8608,8 +8608,8 @@ var ZodType = class {
   _getType(input) {
     return getParsedType(input.data);
   }
-  _getOrReturnCtx(input, ctx) {
-    return ctx || {
+  _getOrReturnCtx(input, ctx2) {
+    return ctx2 || {
       common: input.parent.common,
       data: input.data,
       parsedType: getParsedType(input.data),
@@ -8649,7 +8649,7 @@ var ZodType = class {
     throw result.error;
   }
   safeParse(data, params) {
-    const ctx = {
+    const ctx2 = {
       common: {
         issues: [],
         async: params?.async ?? false,
@@ -8661,11 +8661,11 @@ var ZodType = class {
       data,
       parsedType: getParsedType(data)
     };
-    const result = this._parseSync({ data, path: ctx.path, parent: ctx });
-    return handleResult(ctx, result);
+    const result = this._parseSync({ data, path: ctx2.path, parent: ctx2 });
+    return handleResult(ctx2, result);
   }
   "~validate"(data) {
-    const ctx = {
+    const ctx2 = {
       common: {
         issues: [],
         async: !!this["~standard"].async
@@ -8678,26 +8678,26 @@ var ZodType = class {
     };
     if (!this["~standard"].async) {
       try {
-        const result = this._parseSync({ data, path: [], parent: ctx });
+        const result = this._parseSync({ data, path: [], parent: ctx2 });
         return isValid(result) ? {
           value: result.value
         } : {
-          issues: ctx.common.issues
+          issues: ctx2.common.issues
         };
       } catch (err) {
         if (err?.message?.toLowerCase()?.includes("encountered")) {
           this["~standard"].async = true;
         }
-        ctx.common = {
+        ctx2.common = {
           issues: [],
           async: true
         };
       }
     }
-    return this._parseAsync({ data, path: [], parent: ctx }).then((result) => isValid(result) ? {
+    return this._parseAsync({ data, path: [], parent: ctx2 }).then((result) => isValid(result) ? {
       value: result.value
     } : {
-      issues: ctx.common.issues
+      issues: ctx2.common.issues
     });
   }
   async parseAsync(data, params) {
@@ -8707,7 +8707,7 @@ var ZodType = class {
     throw result.error;
   }
   async safeParseAsync(data, params) {
-    const ctx = {
+    const ctx2 = {
       common: {
         issues: [],
         contextualErrorMap: params?.errorMap,
@@ -8719,9 +8719,9 @@ var ZodType = class {
       data,
       parsedType: getParsedType(data)
     };
-    const maybeAsyncResult = this._parse({ data, path: ctx.path, parent: ctx });
+    const maybeAsyncResult = this._parse({ data, path: ctx2.path, parent: ctx2 });
     const result = await (isAsync(maybeAsyncResult) ? maybeAsyncResult : Promise.resolve(maybeAsyncResult));
-    return handleResult(ctx, result);
+    return handleResult(ctx2, result);
   }
   refine(check, message) {
     const getIssueProperties = (val) => {
@@ -8733,9 +8733,9 @@ var ZodType = class {
         return message;
       }
     };
-    return this._refinement((val, ctx) => {
+    return this._refinement((val, ctx2) => {
       const result = check(val);
-      const setError = () => ctx.addIssue({
+      const setError = () => ctx2.addIssue({
         code: ZodIssueCode.custom,
         ...getIssueProperties(val)
       });
@@ -8758,9 +8758,9 @@ var ZodType = class {
     });
   }
   refinement(check, refinementData) {
-    return this._refinement((val, ctx) => {
+    return this._refinement((val, ctx2) => {
       if (!check(val)) {
-        ctx.addIssue(typeof refinementData === "function" ? refinementData(val, ctx) : refinementData);
+        ctx2.addIssue(typeof refinementData === "function" ? refinementData(val, ctx2) : refinementData);
         return false;
       } else {
         return true;
@@ -8971,21 +8971,21 @@ var ZodString = class _ZodString extends ZodType {
     }
     const parsedType = this._getType(input);
     if (parsedType !== ZodParsedType.string) {
-      const ctx2 = this._getOrReturnCtx(input);
-      addIssueToContext(ctx2, {
+      const ctx3 = this._getOrReturnCtx(input);
+      addIssueToContext(ctx3, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.string,
-        received: ctx2.parsedType
+        received: ctx3.parsedType
       });
       return INVALID;
     }
     const status = new ParseStatus();
-    let ctx = void 0;
+    let ctx2 = void 0;
     for (const check of this._def.checks) {
       if (check.kind === "min") {
         if (input.data.length < check.value) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.too_small,
             minimum: check.value,
             type: "string",
@@ -8997,8 +8997,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "max") {
         if (input.data.length > check.value) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.too_big,
             maximum: check.value,
             type: "string",
@@ -9012,9 +9012,9 @@ var ZodString = class _ZodString extends ZodType {
         const tooBig = input.data.length > check.value;
         const tooSmall = input.data.length < check.value;
         if (tooBig || tooSmall) {
-          ctx = this._getOrReturnCtx(input, ctx);
+          ctx2 = this._getOrReturnCtx(input, ctx2);
           if (tooBig) {
-            addIssueToContext(ctx, {
+            addIssueToContext(ctx2, {
               code: ZodIssueCode.too_big,
               maximum: check.value,
               type: "string",
@@ -9023,7 +9023,7 @@ var ZodString = class _ZodString extends ZodType {
               message: check.message
             });
           } else if (tooSmall) {
-            addIssueToContext(ctx, {
+            addIssueToContext(ctx2, {
               code: ZodIssueCode.too_small,
               minimum: check.value,
               type: "string",
@@ -9036,8 +9036,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "email") {
         if (!emailRegex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "email",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9049,8 +9049,8 @@ var ZodString = class _ZodString extends ZodType {
           emojiRegex = new RegExp(_emojiRegex, "u");
         }
         if (!emojiRegex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "emoji",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9059,8 +9059,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "uuid") {
         if (!uuidRegex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "uuid",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9069,8 +9069,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "nanoid") {
         if (!nanoidRegex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "nanoid",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9079,8 +9079,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "cuid") {
         if (!cuidRegex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "cuid",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9089,8 +9089,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "cuid2") {
         if (!cuid2Regex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "cuid2",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9099,8 +9099,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "ulid") {
         if (!ulidRegex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "ulid",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9111,8 +9111,8 @@ var ZodString = class _ZodString extends ZodType {
         try {
           new URL(input.data);
         } catch {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "url",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9123,8 +9123,8 @@ var ZodString = class _ZodString extends ZodType {
         check.regex.lastIndex = 0;
         const testResult = check.regex.test(input.data);
         if (!testResult) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "regex",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9135,8 +9135,8 @@ var ZodString = class _ZodString extends ZodType {
         input.data = input.data.trim();
       } else if (check.kind === "includes") {
         if (!input.data.includes(check.value, check.position)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.invalid_string,
             validation: { includes: check.value, position: check.position },
             message: check.message
@@ -9149,8 +9149,8 @@ var ZodString = class _ZodString extends ZodType {
         input.data = input.data.toUpperCase();
       } else if (check.kind === "startsWith") {
         if (!input.data.startsWith(check.value)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.invalid_string,
             validation: { startsWith: check.value },
             message: check.message
@@ -9159,8 +9159,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "endsWith") {
         if (!input.data.endsWith(check.value)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.invalid_string,
             validation: { endsWith: check.value },
             message: check.message
@@ -9170,8 +9170,8 @@ var ZodString = class _ZodString extends ZodType {
       } else if (check.kind === "datetime") {
         const regex = datetimeRegex(check);
         if (!regex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.invalid_string,
             validation: "datetime",
             message: check.message
@@ -9181,8 +9181,8 @@ var ZodString = class _ZodString extends ZodType {
       } else if (check.kind === "date") {
         const regex = dateRegex;
         if (!regex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.invalid_string,
             validation: "date",
             message: check.message
@@ -9192,8 +9192,8 @@ var ZodString = class _ZodString extends ZodType {
       } else if (check.kind === "time") {
         const regex = timeRegex(check);
         if (!regex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.invalid_string,
             validation: "time",
             message: check.message
@@ -9202,8 +9202,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "duration") {
         if (!durationRegex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "duration",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9212,8 +9212,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "ip") {
         if (!isValidIP(input.data, check.version)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "ip",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9222,8 +9222,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "jwt") {
         if (!isValidJWT(input.data, check.alg)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "jwt",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9232,8 +9232,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "cidr") {
         if (!isValidCidr(input.data, check.version)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "cidr",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9242,8 +9242,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "base64") {
         if (!base64Regex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "base64",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9252,8 +9252,8 @@ var ZodString = class _ZodString extends ZodType {
         }
       } else if (check.kind === "base64url") {
         if (!base64urlRegex.test(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             validation: "base64url",
             code: ZodIssueCode.invalid_string,
             message: check.message
@@ -9531,21 +9531,21 @@ var ZodNumber = class _ZodNumber extends ZodType {
     }
     const parsedType = this._getType(input);
     if (parsedType !== ZodParsedType.number) {
-      const ctx2 = this._getOrReturnCtx(input);
-      addIssueToContext(ctx2, {
+      const ctx3 = this._getOrReturnCtx(input);
+      addIssueToContext(ctx3, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.number,
-        received: ctx2.parsedType
+        received: ctx3.parsedType
       });
       return INVALID;
     }
-    let ctx = void 0;
+    let ctx2 = void 0;
     const status = new ParseStatus();
     for (const check of this._def.checks) {
       if (check.kind === "int") {
         if (!util.isInteger(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.invalid_type,
             expected: "integer",
             received: "float",
@@ -9556,8 +9556,8 @@ var ZodNumber = class _ZodNumber extends ZodType {
       } else if (check.kind === "min") {
         const tooSmall = check.inclusive ? input.data < check.value : input.data <= check.value;
         if (tooSmall) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.too_small,
             minimum: check.value,
             type: "number",
@@ -9570,8 +9570,8 @@ var ZodNumber = class _ZodNumber extends ZodType {
       } else if (check.kind === "max") {
         const tooBig = check.inclusive ? input.data > check.value : input.data >= check.value;
         if (tooBig) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.too_big,
             maximum: check.value,
             type: "number",
@@ -9583,8 +9583,8 @@ var ZodNumber = class _ZodNumber extends ZodType {
         }
       } else if (check.kind === "multipleOf") {
         if (floatSafeRemainder(input.data, check.value) !== 0) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.not_multiple_of,
             multipleOf: check.value,
             message: check.message
@@ -9593,8 +9593,8 @@ var ZodNumber = class _ZodNumber extends ZodType {
         }
       } else if (check.kind === "finite") {
         if (!Number.isFinite(input.data)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.not_finite,
             message: check.message
           });
@@ -9768,14 +9768,14 @@ var ZodBigInt = class _ZodBigInt extends ZodType {
     if (parsedType !== ZodParsedType.bigint) {
       return this._getInvalidInput(input);
     }
-    let ctx = void 0;
+    let ctx2 = void 0;
     const status = new ParseStatus();
     for (const check of this._def.checks) {
       if (check.kind === "min") {
         const tooSmall = check.inclusive ? input.data < check.value : input.data <= check.value;
         if (tooSmall) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.too_small,
             type: "bigint",
             minimum: check.value,
@@ -9787,8 +9787,8 @@ var ZodBigInt = class _ZodBigInt extends ZodType {
       } else if (check.kind === "max") {
         const tooBig = check.inclusive ? input.data > check.value : input.data >= check.value;
         if (tooBig) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.too_big,
             type: "bigint",
             maximum: check.value,
@@ -9799,8 +9799,8 @@ var ZodBigInt = class _ZodBigInt extends ZodType {
         }
       } else if (check.kind === "multipleOf") {
         if (input.data % check.value !== BigInt(0)) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.not_multiple_of,
             multipleOf: check.value,
             message: check.message
@@ -9814,11 +9814,11 @@ var ZodBigInt = class _ZodBigInt extends ZodType {
     return { status: status.value, value: input.data };
   }
   _getInvalidInput(input) {
-    const ctx = this._getOrReturnCtx(input);
-    addIssueToContext(ctx, {
+    const ctx2 = this._getOrReturnCtx(input);
+    addIssueToContext(ctx2, {
       code: ZodIssueCode.invalid_type,
       expected: ZodParsedType.bigint,
-      received: ctx.parsedType
+      received: ctx2.parsedType
     });
     return INVALID;
   }
@@ -9929,11 +9929,11 @@ var ZodBoolean = class extends ZodType {
     }
     const parsedType = this._getType(input);
     if (parsedType !== ZodParsedType.boolean) {
-      const ctx = this._getOrReturnCtx(input);
-      addIssueToContext(ctx, {
+      const ctx2 = this._getOrReturnCtx(input);
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.boolean,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
@@ -9954,28 +9954,28 @@ var ZodDate = class _ZodDate extends ZodType {
     }
     const parsedType = this._getType(input);
     if (parsedType !== ZodParsedType.date) {
-      const ctx2 = this._getOrReturnCtx(input);
-      addIssueToContext(ctx2, {
+      const ctx3 = this._getOrReturnCtx(input);
+      addIssueToContext(ctx3, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.date,
-        received: ctx2.parsedType
+        received: ctx3.parsedType
       });
       return INVALID;
     }
     if (Number.isNaN(input.data.getTime())) {
-      const ctx2 = this._getOrReturnCtx(input);
-      addIssueToContext(ctx2, {
+      const ctx3 = this._getOrReturnCtx(input);
+      addIssueToContext(ctx3, {
         code: ZodIssueCode.invalid_date
       });
       return INVALID;
     }
     const status = new ParseStatus();
-    let ctx = void 0;
+    let ctx2 = void 0;
     for (const check of this._def.checks) {
       if (check.kind === "min") {
         if (input.data.getTime() < check.value) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.too_small,
             message: check.message,
             inclusive: true,
@@ -9987,8 +9987,8 @@ var ZodDate = class _ZodDate extends ZodType {
         }
       } else if (check.kind === "max") {
         if (input.data.getTime() > check.value) {
-          ctx = this._getOrReturnCtx(input, ctx);
-          addIssueToContext(ctx, {
+          ctx2 = this._getOrReturnCtx(input, ctx2);
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.too_big,
             message: check.message,
             inclusive: true,
@@ -10060,11 +10060,11 @@ var ZodSymbol = class extends ZodType {
   _parse(input) {
     const parsedType = this._getType(input);
     if (parsedType !== ZodParsedType.symbol) {
-      const ctx = this._getOrReturnCtx(input);
-      addIssueToContext(ctx, {
+      const ctx2 = this._getOrReturnCtx(input);
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.symbol,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
@@ -10081,11 +10081,11 @@ var ZodUndefined = class extends ZodType {
   _parse(input) {
     const parsedType = this._getType(input);
     if (parsedType !== ZodParsedType.undefined) {
-      const ctx = this._getOrReturnCtx(input);
-      addIssueToContext(ctx, {
+      const ctx2 = this._getOrReturnCtx(input);
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.undefined,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
@@ -10102,11 +10102,11 @@ var ZodNull = class extends ZodType {
   _parse(input) {
     const parsedType = this._getType(input);
     if (parsedType !== ZodParsedType.null) {
-      const ctx = this._getOrReturnCtx(input);
-      addIssueToContext(ctx, {
+      const ctx2 = this._getOrReturnCtx(input);
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.null,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
@@ -10151,11 +10151,11 @@ ZodUnknown.create = (params) => {
 };
 var ZodNever = class extends ZodType {
   _parse(input) {
-    const ctx = this._getOrReturnCtx(input);
-    addIssueToContext(ctx, {
+    const ctx2 = this._getOrReturnCtx(input);
+    addIssueToContext(ctx2, {
       code: ZodIssueCode.invalid_type,
       expected: ZodParsedType.never,
-      received: ctx.parsedType
+      received: ctx2.parsedType
     });
     return INVALID;
   }
@@ -10170,11 +10170,11 @@ var ZodVoid = class extends ZodType {
   _parse(input) {
     const parsedType = this._getType(input);
     if (parsedType !== ZodParsedType.undefined) {
-      const ctx = this._getOrReturnCtx(input);
-      addIssueToContext(ctx, {
+      const ctx2 = this._getOrReturnCtx(input);
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.void,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
@@ -10189,21 +10189,21 @@ ZodVoid.create = (params) => {
 };
 var ZodArray = class _ZodArray extends ZodType {
   _parse(input) {
-    const { ctx, status } = this._processInputParams(input);
+    const { ctx: ctx2, status } = this._processInputParams(input);
     const def = this._def;
-    if (ctx.parsedType !== ZodParsedType.array) {
-      addIssueToContext(ctx, {
+    if (ctx2.parsedType !== ZodParsedType.array) {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.array,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
     if (def.exactLength !== null) {
-      const tooBig = ctx.data.length > def.exactLength.value;
-      const tooSmall = ctx.data.length < def.exactLength.value;
+      const tooBig = ctx2.data.length > def.exactLength.value;
+      const tooSmall = ctx2.data.length < def.exactLength.value;
       if (tooBig || tooSmall) {
-        addIssueToContext(ctx, {
+        addIssueToContext(ctx2, {
           code: tooBig ? ZodIssueCode.too_big : ZodIssueCode.too_small,
           minimum: tooSmall ? def.exactLength.value : void 0,
           maximum: tooBig ? def.exactLength.value : void 0,
@@ -10216,8 +10216,8 @@ var ZodArray = class _ZodArray extends ZodType {
       }
     }
     if (def.minLength !== null) {
-      if (ctx.data.length < def.minLength.value) {
-        addIssueToContext(ctx, {
+      if (ctx2.data.length < def.minLength.value) {
+        addIssueToContext(ctx2, {
           code: ZodIssueCode.too_small,
           minimum: def.minLength.value,
           type: "array",
@@ -10229,8 +10229,8 @@ var ZodArray = class _ZodArray extends ZodType {
       }
     }
     if (def.maxLength !== null) {
-      if (ctx.data.length > def.maxLength.value) {
-        addIssueToContext(ctx, {
+      if (ctx2.data.length > def.maxLength.value) {
+        addIssueToContext(ctx2, {
           code: ZodIssueCode.too_big,
           maximum: def.maxLength.value,
           type: "array",
@@ -10241,15 +10241,15 @@ var ZodArray = class _ZodArray extends ZodType {
         status.dirty();
       }
     }
-    if (ctx.common.async) {
-      return Promise.all([...ctx.data].map((item, i) => {
-        return def.type._parseAsync(new ParseInputLazyPath(ctx, item, ctx.path, i));
+    if (ctx2.common.async) {
+      return Promise.all([...ctx2.data].map((item, i) => {
+        return def.type._parseAsync(new ParseInputLazyPath(ctx2, item, ctx2.path, i));
       })).then((result2) => {
         return ParseStatus.mergeArray(status, result2);
       });
     }
-    const result = [...ctx.data].map((item, i) => {
-      return def.type._parseSync(new ParseInputLazyPath(ctx, item, ctx.path, i));
+    const result = [...ctx2.data].map((item, i) => {
+      return def.type._parseSync(new ParseInputLazyPath(ctx2, item, ctx2.path, i));
     });
     return ParseStatus.mergeArray(status, result);
   }
@@ -10332,19 +10332,19 @@ var ZodObject = class _ZodObject extends ZodType {
   _parse(input) {
     const parsedType = this._getType(input);
     if (parsedType !== ZodParsedType.object) {
-      const ctx2 = this._getOrReturnCtx(input);
-      addIssueToContext(ctx2, {
+      const ctx3 = this._getOrReturnCtx(input);
+      addIssueToContext(ctx3, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.object,
-        received: ctx2.parsedType
+        received: ctx3.parsedType
       });
       return INVALID;
     }
-    const { status, ctx } = this._processInputParams(input);
+    const { status, ctx: ctx2 } = this._processInputParams(input);
     const { shape, keys: shapeKeys } = this._getCached();
     const extraKeys = [];
     if (!(this._def.catchall instanceof ZodNever && this._def.unknownKeys === "strip")) {
-      for (const key in ctx.data) {
+      for (const key in ctx2.data) {
         if (!shapeKeys.includes(key)) {
           extraKeys.push(key);
         }
@@ -10353,11 +10353,11 @@ var ZodObject = class _ZodObject extends ZodType {
     const pairs = [];
     for (const key of shapeKeys) {
       const keyValidator = shape[key];
-      const value = ctx.data[key];
+      const value = ctx2.data[key];
       pairs.push({
         key: { status: "valid", value: key },
-        value: keyValidator._parse(new ParseInputLazyPath(ctx, value, ctx.path, key)),
-        alwaysSet: key in ctx.data
+        value: keyValidator._parse(new ParseInputLazyPath(ctx2, value, ctx2.path, key)),
+        alwaysSet: key in ctx2.data
       });
     }
     if (this._def.catchall instanceof ZodNever) {
@@ -10366,12 +10366,12 @@ var ZodObject = class _ZodObject extends ZodType {
         for (const key of extraKeys) {
           pairs.push({
             key: { status: "valid", value: key },
-            value: { status: "valid", value: ctx.data[key] }
+            value: { status: "valid", value: ctx2.data[key] }
           });
         }
       } else if (unknownKeys === "strict") {
         if (extraKeys.length > 0) {
-          addIssueToContext(ctx, {
+          addIssueToContext(ctx2, {
             code: ZodIssueCode.unrecognized_keys,
             keys: extraKeys
           });
@@ -10384,18 +10384,18 @@ var ZodObject = class _ZodObject extends ZodType {
     } else {
       const catchall = this._def.catchall;
       for (const key of extraKeys) {
-        const value = ctx.data[key];
+        const value = ctx2.data[key];
         pairs.push({
           key: { status: "valid", value: key },
           value: catchall._parse(
-            new ParseInputLazyPath(ctx, value, ctx.path, key)
+            new ParseInputLazyPath(ctx2, value, ctx2.path, key)
             //, ctx.child(key), value, getParsedType(value)
           ),
-          alwaysSet: key in ctx.data
+          alwaysSet: key in ctx2.data
         });
       }
     }
-    if (ctx.common.async) {
+    if (ctx2.common.async) {
       return Promise.resolve().then(async () => {
         const syncPairs = [];
         for (const pair of pairs) {
@@ -10424,8 +10424,8 @@ var ZodObject = class _ZodObject extends ZodType {
       ...this._def,
       unknownKeys: "strict",
       ...message !== void 0 ? {
-        errorMap: (issue, ctx) => {
-          const defaultError = this._def.errorMap?.(issue, ctx).message ?? ctx.defaultError;
+        errorMap: (issue, ctx2) => {
+          const defaultError = this._def.errorMap?.(issue, ctx2).message ?? ctx2.defaultError;
           if (issue.code === "unrecognized_keys")
             return {
               message: errorUtil.errToObj(message).message ?? defaultError
@@ -10654,7 +10654,7 @@ ZodObject.lazycreate = (shape, params) => {
 };
 var ZodUnion = class extends ZodType {
   _parse(input) {
-    const { ctx } = this._processInputParams(input);
+    const { ctx: ctx2 } = this._processInputParams(input);
     const options = this._def.options;
     function handleResults(results) {
       for (const result of results) {
@@ -10664,31 +10664,31 @@ var ZodUnion = class extends ZodType {
       }
       for (const result of results) {
         if (result.result.status === "dirty") {
-          ctx.common.issues.push(...result.ctx.common.issues);
+          ctx2.common.issues.push(...result.ctx.common.issues);
           return result.result;
         }
       }
       const unionErrors = results.map((result) => new ZodError(result.ctx.common.issues));
-      addIssueToContext(ctx, {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_union,
         unionErrors
       });
       return INVALID;
     }
-    if (ctx.common.async) {
+    if (ctx2.common.async) {
       return Promise.all(options.map(async (option) => {
         const childCtx = {
-          ...ctx,
+          ...ctx2,
           common: {
-            ...ctx.common,
+            ...ctx2.common,
             issues: []
           },
           parent: null
         };
         return {
           result: await option._parseAsync({
-            data: ctx.data,
-            path: ctx.path,
+            data: ctx2.data,
+            path: ctx2.path,
             parent: childCtx
           }),
           ctx: childCtx
@@ -10699,16 +10699,16 @@ var ZodUnion = class extends ZodType {
       const issues = [];
       for (const option of options) {
         const childCtx = {
-          ...ctx,
+          ...ctx2,
           common: {
-            ...ctx.common,
+            ...ctx2.common,
             issues: []
           },
           parent: null
         };
         const result = option._parseSync({
-          data: ctx.data,
-          path: ctx.path,
+          data: ctx2.data,
+          path: ctx2.path,
           parent: childCtx
         });
         if (result.status === "valid") {
@@ -10721,11 +10721,11 @@ var ZodUnion = class extends ZodType {
         }
       }
       if (dirty) {
-        ctx.common.issues.push(...dirty.ctx.common.issues);
+        ctx2.common.issues.push(...dirty.ctx.common.issues);
         return dirty.result;
       }
       const unionErrors = issues.map((issues2) => new ZodError(issues2));
-      addIssueToContext(ctx, {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_union,
         unionErrors
       });
@@ -10776,37 +10776,37 @@ var getDiscriminator = (type) => {
 };
 var ZodDiscriminatedUnion = class _ZodDiscriminatedUnion extends ZodType {
   _parse(input) {
-    const { ctx } = this._processInputParams(input);
-    if (ctx.parsedType !== ZodParsedType.object) {
-      addIssueToContext(ctx, {
+    const { ctx: ctx2 } = this._processInputParams(input);
+    if (ctx2.parsedType !== ZodParsedType.object) {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.object,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
     const discriminator = this.discriminator;
-    const discriminatorValue = ctx.data[discriminator];
+    const discriminatorValue = ctx2.data[discriminator];
     const option = this.optionsMap.get(discriminatorValue);
     if (!option) {
-      addIssueToContext(ctx, {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_union_discriminator,
         options: Array.from(this.optionsMap.keys()),
         path: [discriminator]
       });
       return INVALID;
     }
-    if (ctx.common.async) {
+    if (ctx2.common.async) {
       return option._parseAsync({
-        data: ctx.data,
-        path: ctx.path,
-        parent: ctx
+        data: ctx2.data,
+        path: ctx2.path,
+        parent: ctx2
       });
     } else {
       return option._parseSync({
-        data: ctx.data,
-        path: ctx.path,
-        parent: ctx
+        data: ctx2.data,
+        path: ctx2.path,
+        parent: ctx2
       });
     }
   }
@@ -10890,14 +10890,14 @@ function mergeValues(a, b) {
 }
 var ZodIntersection = class extends ZodType {
   _parse(input) {
-    const { status, ctx } = this._processInputParams(input);
+    const { status, ctx: ctx2 } = this._processInputParams(input);
     const handleParsed = (parsedLeft, parsedRight) => {
       if (isAborted(parsedLeft) || isAborted(parsedRight)) {
         return INVALID;
       }
       const merged = mergeValues(parsedLeft.value, parsedRight.value);
       if (!merged.valid) {
-        addIssueToContext(ctx, {
+        addIssueToContext(ctx2, {
           code: ZodIssueCode.invalid_intersection_types
         });
         return INVALID;
@@ -10907,28 +10907,28 @@ var ZodIntersection = class extends ZodType {
       }
       return { status: status.value, value: merged.data };
     };
-    if (ctx.common.async) {
+    if (ctx2.common.async) {
       return Promise.all([
         this._def.left._parseAsync({
-          data: ctx.data,
-          path: ctx.path,
-          parent: ctx
+          data: ctx2.data,
+          path: ctx2.path,
+          parent: ctx2
         }),
         this._def.right._parseAsync({
-          data: ctx.data,
-          path: ctx.path,
-          parent: ctx
+          data: ctx2.data,
+          path: ctx2.path,
+          parent: ctx2
         })
       ]).then(([left, right]) => handleParsed(left, right));
     } else {
       return handleParsed(this._def.left._parseSync({
-        data: ctx.data,
-        path: ctx.path,
-        parent: ctx
+        data: ctx2.data,
+        path: ctx2.path,
+        parent: ctx2
       }), this._def.right._parseSync({
-        data: ctx.data,
-        path: ctx.path,
-        parent: ctx
+        data: ctx2.data,
+        path: ctx2.path,
+        parent: ctx2
       }));
     }
   }
@@ -10943,17 +10943,17 @@ ZodIntersection.create = (left, right, params) => {
 };
 var ZodTuple = class _ZodTuple extends ZodType {
   _parse(input) {
-    const { status, ctx } = this._processInputParams(input);
-    if (ctx.parsedType !== ZodParsedType.array) {
-      addIssueToContext(ctx, {
+    const { status, ctx: ctx2 } = this._processInputParams(input);
+    if (ctx2.parsedType !== ZodParsedType.array) {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.array,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
-    if (ctx.data.length < this._def.items.length) {
-      addIssueToContext(ctx, {
+    if (ctx2.data.length < this._def.items.length) {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.too_small,
         minimum: this._def.items.length,
         inclusive: true,
@@ -10963,8 +10963,8 @@ var ZodTuple = class _ZodTuple extends ZodType {
       return INVALID;
     }
     const rest = this._def.rest;
-    if (!rest && ctx.data.length > this._def.items.length) {
-      addIssueToContext(ctx, {
+    if (!rest && ctx2.data.length > this._def.items.length) {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.too_big,
         maximum: this._def.items.length,
         inclusive: true,
@@ -10973,13 +10973,13 @@ var ZodTuple = class _ZodTuple extends ZodType {
       });
       status.dirty();
     }
-    const items = [...ctx.data].map((item, itemIndex) => {
+    const items = [...ctx2.data].map((item, itemIndex) => {
       const schema = this._def.items[itemIndex] || this._def.rest;
       if (!schema)
         return null;
-      return schema._parse(new ParseInputLazyPath(ctx, item, ctx.path, itemIndex));
+      return schema._parse(new ParseInputLazyPath(ctx2, item, ctx2.path, itemIndex));
     }).filter((x) => !!x);
-    if (ctx.common.async) {
+    if (ctx2.common.async) {
       return Promise.all(items).then((results) => {
         return ParseStatus.mergeArray(status, results);
       });
@@ -11016,26 +11016,26 @@ var ZodRecord = class _ZodRecord extends ZodType {
     return this._def.valueType;
   }
   _parse(input) {
-    const { status, ctx } = this._processInputParams(input);
-    if (ctx.parsedType !== ZodParsedType.object) {
-      addIssueToContext(ctx, {
+    const { status, ctx: ctx2 } = this._processInputParams(input);
+    if (ctx2.parsedType !== ZodParsedType.object) {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.object,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
     const pairs = [];
     const keyType = this._def.keyType;
     const valueType = this._def.valueType;
-    for (const key in ctx.data) {
+    for (const key in ctx2.data) {
       pairs.push({
-        key: keyType._parse(new ParseInputLazyPath(ctx, key, ctx.path, key)),
-        value: valueType._parse(new ParseInputLazyPath(ctx, ctx.data[key], ctx.path, key)),
-        alwaysSet: key in ctx.data
+        key: keyType._parse(new ParseInputLazyPath(ctx2, key, ctx2.path, key)),
+        value: valueType._parse(new ParseInputLazyPath(ctx2, ctx2.data[key], ctx2.path, key)),
+        alwaysSet: key in ctx2.data
       });
     }
-    if (ctx.common.async) {
+    if (ctx2.common.async) {
       return ParseStatus.mergeObjectAsync(status, pairs);
     } else {
       return ParseStatus.mergeObjectSync(status, pairs);
@@ -11069,24 +11069,24 @@ var ZodMap = class extends ZodType {
     return this._def.valueType;
   }
   _parse(input) {
-    const { status, ctx } = this._processInputParams(input);
-    if (ctx.parsedType !== ZodParsedType.map) {
-      addIssueToContext(ctx, {
+    const { status, ctx: ctx2 } = this._processInputParams(input);
+    if (ctx2.parsedType !== ZodParsedType.map) {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.map,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
     const keyType = this._def.keyType;
     const valueType = this._def.valueType;
-    const pairs = [...ctx.data.entries()].map(([key, value], index) => {
+    const pairs = [...ctx2.data.entries()].map(([key, value], index) => {
       return {
-        key: keyType._parse(new ParseInputLazyPath(ctx, key, ctx.path, [index, "key"])),
-        value: valueType._parse(new ParseInputLazyPath(ctx, value, ctx.path, [index, "value"]))
+        key: keyType._parse(new ParseInputLazyPath(ctx2, key, ctx2.path, [index, "key"])),
+        value: valueType._parse(new ParseInputLazyPath(ctx2, value, ctx2.path, [index, "value"]))
       };
     });
-    if (ctx.common.async) {
+    if (ctx2.common.async) {
       const finalMap = /* @__PURE__ */ new Map();
       return Promise.resolve().then(async () => {
         for (const pair of pairs) {
@@ -11129,19 +11129,19 @@ ZodMap.create = (keyType, valueType, params) => {
 };
 var ZodSet = class _ZodSet extends ZodType {
   _parse(input) {
-    const { status, ctx } = this._processInputParams(input);
-    if (ctx.parsedType !== ZodParsedType.set) {
-      addIssueToContext(ctx, {
+    const { status, ctx: ctx2 } = this._processInputParams(input);
+    if (ctx2.parsedType !== ZodParsedType.set) {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.set,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
     const def = this._def;
     if (def.minSize !== null) {
-      if (ctx.data.size < def.minSize.value) {
-        addIssueToContext(ctx, {
+      if (ctx2.data.size < def.minSize.value) {
+        addIssueToContext(ctx2, {
           code: ZodIssueCode.too_small,
           minimum: def.minSize.value,
           type: "set",
@@ -11153,8 +11153,8 @@ var ZodSet = class _ZodSet extends ZodType {
       }
     }
     if (def.maxSize !== null) {
-      if (ctx.data.size > def.maxSize.value) {
-        addIssueToContext(ctx, {
+      if (ctx2.data.size > def.maxSize.value) {
+        addIssueToContext(ctx2, {
           code: ZodIssueCode.too_big,
           maximum: def.maxSize.value,
           type: "set",
@@ -11177,8 +11177,8 @@ var ZodSet = class _ZodSet extends ZodType {
       }
       return { status: status.value, value: parsedSet };
     }
-    const elements = [...ctx.data.values()].map((item, i) => valueType._parse(new ParseInputLazyPath(ctx, item, ctx.path, i)));
-    if (ctx.common.async) {
+    const elements = [...ctx2.data.values()].map((item, i) => valueType._parse(new ParseInputLazyPath(ctx2, item, ctx2.path, i)));
+    if (ctx2.common.async) {
       return Promise.all(elements).then((elements2) => finalizeSet(elements2));
     } else {
       return finalizeSet(elements);
@@ -11218,20 +11218,20 @@ var ZodFunction = class _ZodFunction extends ZodType {
     this.validate = this.implement;
   }
   _parse(input) {
-    const { ctx } = this._processInputParams(input);
-    if (ctx.parsedType !== ZodParsedType.function) {
-      addIssueToContext(ctx, {
+    const { ctx: ctx2 } = this._processInputParams(input);
+    if (ctx2.parsedType !== ZodParsedType.function) {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.function,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
     function makeArgsIssue(args, error) {
       return makeIssue({
         data: args,
-        path: ctx.path,
-        errorMaps: [ctx.common.contextualErrorMap, ctx.schemaErrorMap, getErrorMap(), en_default].filter((x) => !!x),
+        path: ctx2.path,
+        errorMaps: [ctx2.common.contextualErrorMap, ctx2.schemaErrorMap, getErrorMap(), en_default].filter((x) => !!x),
         issueData: {
           code: ZodIssueCode.invalid_arguments,
           argumentsError: error
@@ -11241,16 +11241,16 @@ var ZodFunction = class _ZodFunction extends ZodType {
     function makeReturnsIssue(returns, error) {
       return makeIssue({
         data: returns,
-        path: ctx.path,
-        errorMaps: [ctx.common.contextualErrorMap, ctx.schemaErrorMap, getErrorMap(), en_default].filter((x) => !!x),
+        path: ctx2.path,
+        errorMaps: [ctx2.common.contextualErrorMap, ctx2.schemaErrorMap, getErrorMap(), en_default].filter((x) => !!x),
         issueData: {
           code: ZodIssueCode.invalid_return_type,
           returnTypeError: error
         }
       });
     }
-    const params = { errorMap: ctx.common.contextualErrorMap };
-    const fn = ctx.data;
+    const params = { errorMap: ctx2.common.contextualErrorMap };
+    const fn = ctx2.data;
     if (this._def.returns instanceof ZodPromise) {
       const me = this;
       return OK(async function(...args) {
@@ -11322,9 +11322,9 @@ var ZodLazy = class extends ZodType {
     return this._def.getter();
   }
   _parse(input) {
-    const { ctx } = this._processInputParams(input);
+    const { ctx: ctx2 } = this._processInputParams(input);
     const lazySchema = this._def.getter();
-    return lazySchema._parse({ data: ctx.data, path: ctx.path, parent: ctx });
+    return lazySchema._parse({ data: ctx2.data, path: ctx2.path, parent: ctx2 });
   }
 };
 ZodLazy.create = (getter, params) => {
@@ -11337,9 +11337,9 @@ ZodLazy.create = (getter, params) => {
 var ZodLiteral = class extends ZodType {
   _parse(input) {
     if (input.data !== this._def.value) {
-      const ctx = this._getOrReturnCtx(input);
-      addIssueToContext(ctx, {
-        received: ctx.data,
+      const ctx2 = this._getOrReturnCtx(input);
+      addIssueToContext(ctx2, {
+        received: ctx2.data,
         code: ZodIssueCode.invalid_literal,
         expected: this._def.value
       });
@@ -11368,11 +11368,11 @@ function createZodEnum(values, params) {
 var ZodEnum = class _ZodEnum extends ZodType {
   _parse(input) {
     if (typeof input.data !== "string") {
-      const ctx = this._getOrReturnCtx(input);
+      const ctx2 = this._getOrReturnCtx(input);
       const expectedValues = this._def.values;
-      addIssueToContext(ctx, {
+      addIssueToContext(ctx2, {
         expected: util.joinValues(expectedValues),
-        received: ctx.parsedType,
+        received: ctx2.parsedType,
         code: ZodIssueCode.invalid_type
       });
       return INVALID;
@@ -11381,10 +11381,10 @@ var ZodEnum = class _ZodEnum extends ZodType {
       this._cache = new Set(this._def.values);
     }
     if (!this._cache.has(input.data)) {
-      const ctx = this._getOrReturnCtx(input);
+      const ctx2 = this._getOrReturnCtx(input);
       const expectedValues = this._def.values;
-      addIssueToContext(ctx, {
-        received: ctx.data,
+      addIssueToContext(ctx2, {
+        received: ctx2.data,
         code: ZodIssueCode.invalid_enum_value,
         options: expectedValues
       });
@@ -11433,12 +11433,12 @@ ZodEnum.create = createZodEnum;
 var ZodNativeEnum = class extends ZodType {
   _parse(input) {
     const nativeEnumValues = util.getValidEnumValues(this._def.values);
-    const ctx = this._getOrReturnCtx(input);
-    if (ctx.parsedType !== ZodParsedType.string && ctx.parsedType !== ZodParsedType.number) {
+    const ctx2 = this._getOrReturnCtx(input);
+    if (ctx2.parsedType !== ZodParsedType.string && ctx2.parsedType !== ZodParsedType.number) {
       const expectedValues = util.objectValues(nativeEnumValues);
-      addIssueToContext(ctx, {
+      addIssueToContext(ctx2, {
         expected: util.joinValues(expectedValues),
-        received: ctx.parsedType,
+        received: ctx2.parsedType,
         code: ZodIssueCode.invalid_type
       });
       return INVALID;
@@ -11448,8 +11448,8 @@ var ZodNativeEnum = class extends ZodType {
     }
     if (!this._cache.has(input.data)) {
       const expectedValues = util.objectValues(nativeEnumValues);
-      addIssueToContext(ctx, {
-        received: ctx.data,
+      addIssueToContext(ctx2, {
+        received: ctx2.data,
         code: ZodIssueCode.invalid_enum_value,
         options: expectedValues
       });
@@ -11473,20 +11473,20 @@ var ZodPromise = class extends ZodType {
     return this._def.type;
   }
   _parse(input) {
-    const { ctx } = this._processInputParams(input);
-    if (ctx.parsedType !== ZodParsedType.promise && ctx.common.async === false) {
-      addIssueToContext(ctx, {
+    const { ctx: ctx2 } = this._processInputParams(input);
+    if (ctx2.parsedType !== ZodParsedType.promise && ctx2.common.async === false) {
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.promise,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
-    const promisified = ctx.parsedType === ZodParsedType.promise ? ctx.data : Promise.resolve(ctx.data);
+    const promisified = ctx2.parsedType === ZodParsedType.promise ? ctx2.data : Promise.resolve(ctx2.data);
     return OK(promisified.then((data) => {
       return this._def.type.parseAsync(data, {
-        path: ctx.path,
-        errorMap: ctx.common.contextualErrorMap
+        path: ctx2.path,
+        errorMap: ctx2.common.contextualErrorMap
       });
     }));
   }
@@ -11506,11 +11506,11 @@ var ZodEffects = class extends ZodType {
     return this._def.schema._def.typeName === ZodFirstPartyTypeKind.ZodEffects ? this._def.schema.sourceType() : this._def.schema;
   }
   _parse(input) {
-    const { status, ctx } = this._processInputParams(input);
+    const { status, ctx: ctx2 } = this._processInputParams(input);
     const effect = this._def.effect || null;
     const checkCtx = {
       addIssue: (arg) => {
-        addIssueToContext(ctx, arg);
+        addIssueToContext(ctx2, arg);
         if (arg.fatal) {
           status.abort();
         } else {
@@ -11518,20 +11518,20 @@ var ZodEffects = class extends ZodType {
         }
       },
       get path() {
-        return ctx.path;
+        return ctx2.path;
       }
     };
     checkCtx.addIssue = checkCtx.addIssue.bind(checkCtx);
     if (effect.type === "preprocess") {
-      const processed = effect.transform(ctx.data, checkCtx);
-      if (ctx.common.async) {
+      const processed = effect.transform(ctx2.data, checkCtx);
+      if (ctx2.common.async) {
         return Promise.resolve(processed).then(async (processed2) => {
           if (status.value === "aborted")
             return INVALID;
           const result = await this._def.schema._parseAsync({
             data: processed2,
-            path: ctx.path,
-            parent: ctx
+            path: ctx2.path,
+            parent: ctx2
           });
           if (result.status === "aborted")
             return INVALID;
@@ -11546,8 +11546,8 @@ var ZodEffects = class extends ZodType {
           return INVALID;
         const result = this._def.schema._parseSync({
           data: processed,
-          path: ctx.path,
-          parent: ctx
+          path: ctx2.path,
+          parent: ctx2
         });
         if (result.status === "aborted")
           return INVALID;
@@ -11561,7 +11561,7 @@ var ZodEffects = class extends ZodType {
     if (effect.type === "refinement") {
       const executeRefinement = (acc) => {
         const result = effect.refinement(acc, checkCtx);
-        if (ctx.common.async) {
+        if (ctx2.common.async) {
           return Promise.resolve(result);
         }
         if (result instanceof Promise) {
@@ -11569,11 +11569,11 @@ var ZodEffects = class extends ZodType {
         }
         return acc;
       };
-      if (ctx.common.async === false) {
+      if (ctx2.common.async === false) {
         const inner = this._def.schema._parseSync({
-          data: ctx.data,
-          path: ctx.path,
-          parent: ctx
+          data: ctx2.data,
+          path: ctx2.path,
+          parent: ctx2
         });
         if (inner.status === "aborted")
           return INVALID;
@@ -11582,7 +11582,7 @@ var ZodEffects = class extends ZodType {
         executeRefinement(inner.value);
         return { status: status.value, value: inner.value };
       } else {
-        return this._def.schema._parseAsync({ data: ctx.data, path: ctx.path, parent: ctx }).then((inner) => {
+        return this._def.schema._parseAsync({ data: ctx2.data, path: ctx2.path, parent: ctx2 }).then((inner) => {
           if (inner.status === "aborted")
             return INVALID;
           if (inner.status === "dirty")
@@ -11594,11 +11594,11 @@ var ZodEffects = class extends ZodType {
       }
     }
     if (effect.type === "transform") {
-      if (ctx.common.async === false) {
+      if (ctx2.common.async === false) {
         const base = this._def.schema._parseSync({
-          data: ctx.data,
-          path: ctx.path,
-          parent: ctx
+          data: ctx2.data,
+          path: ctx2.path,
+          parent: ctx2
         });
         if (!isValid(base))
           return INVALID;
@@ -11608,7 +11608,7 @@ var ZodEffects = class extends ZodType {
         }
         return { status: status.value, value: result };
       } else {
-        return this._def.schema._parseAsync({ data: ctx.data, path: ctx.path, parent: ctx }).then((base) => {
+        return this._def.schema._parseAsync({ data: ctx2.data, path: ctx2.path, parent: ctx2 }).then((base) => {
           if (!isValid(base))
             return INVALID;
           return Promise.resolve(effect.transform(base.value, checkCtx)).then((result) => ({
@@ -11677,15 +11677,15 @@ ZodNullable.create = (type, params) => {
 };
 var ZodDefault = class extends ZodType {
   _parse(input) {
-    const { ctx } = this._processInputParams(input);
-    let data = ctx.data;
-    if (ctx.parsedType === ZodParsedType.undefined) {
+    const { ctx: ctx2 } = this._processInputParams(input);
+    let data = ctx2.data;
+    if (ctx2.parsedType === ZodParsedType.undefined) {
       data = this._def.defaultValue();
     }
     return this._def.innerType._parse({
       data,
-      path: ctx.path,
-      parent: ctx
+      path: ctx2.path,
+      parent: ctx2
     });
   }
   removeDefault() {
@@ -11702,11 +11702,11 @@ ZodDefault.create = (type, params) => {
 };
 var ZodCatch = class extends ZodType {
   _parse(input) {
-    const { ctx } = this._processInputParams(input);
+    const { ctx: ctx2 } = this._processInputParams(input);
     const newCtx = {
-      ...ctx,
+      ...ctx2,
       common: {
-        ...ctx.common,
+        ...ctx2.common,
         issues: []
       }
     };
@@ -11757,11 +11757,11 @@ var ZodNaN = class extends ZodType {
   _parse(input) {
     const parsedType = this._getType(input);
     if (parsedType !== ZodParsedType.nan) {
-      const ctx = this._getOrReturnCtx(input);
-      addIssueToContext(ctx, {
+      const ctx2 = this._getOrReturnCtx(input);
+      addIssueToContext(ctx2, {
         code: ZodIssueCode.invalid_type,
         expected: ZodParsedType.nan,
-        received: ctx.parsedType
+        received: ctx2.parsedType
       });
       return INVALID;
     }
@@ -11777,12 +11777,12 @@ ZodNaN.create = (params) => {
 var BRAND = Symbol("zod_brand");
 var ZodBranded = class extends ZodType {
   _parse(input) {
-    const { ctx } = this._processInputParams(input);
-    const data = ctx.data;
+    const { ctx: ctx2 } = this._processInputParams(input);
+    const data = ctx2.data;
     return this._def.type._parse({
       data,
-      path: ctx.path,
-      parent: ctx
+      path: ctx2.path,
+      parent: ctx2
     });
   }
   unwrap() {
@@ -11791,13 +11791,13 @@ var ZodBranded = class extends ZodType {
 };
 var ZodPipeline = class _ZodPipeline extends ZodType {
   _parse(input) {
-    const { status, ctx } = this._processInputParams(input);
-    if (ctx.common.async) {
+    const { status, ctx: ctx2 } = this._processInputParams(input);
+    if (ctx2.common.async) {
       const handleAsync = async () => {
         const inResult = await this._def.in._parseAsync({
-          data: ctx.data,
-          path: ctx.path,
-          parent: ctx
+          data: ctx2.data,
+          path: ctx2.path,
+          parent: ctx2
         });
         if (inResult.status === "aborted")
           return INVALID;
@@ -11807,17 +11807,17 @@ var ZodPipeline = class _ZodPipeline extends ZodType {
         } else {
           return this._def.out._parseAsync({
             data: inResult.value,
-            path: ctx.path,
-            parent: ctx
+            path: ctx2.path,
+            parent: ctx2
           });
         }
       };
       return handleAsync();
     } else {
       const inResult = this._def.in._parseSync({
-        data: ctx.data,
-        path: ctx.path,
-        parent: ctx
+        data: ctx2.data,
+        path: ctx2.path,
+        parent: ctx2
       });
       if (inResult.status === "aborted")
         return INVALID;
@@ -11830,8 +11830,8 @@ var ZodPipeline = class _ZodPipeline extends ZodType {
       } else {
         return this._def.out._parseSync({
           data: inResult.value,
-          path: ctx.path,
-          parent: ctx
+          path: ctx2.path,
+          parent: ctx2
         });
       }
     }
@@ -11873,21 +11873,21 @@ function cleanParams(params, data) {
 }
 function custom(check, _params = {}, fatal) {
   if (check)
-    return ZodAny.create().superRefine((data, ctx) => {
+    return ZodAny.create().superRefine((data, ctx2) => {
       const r = check(data);
       if (r instanceof Promise) {
         return r.then((r2) => {
           if (!r2) {
             const params = cleanParams(_params, data);
             const _fatal = params.fatal ?? fatal ?? true;
-            ctx.addIssue({ code: "custom", ...params, fatal: _fatal });
+            ctx2.addIssue({ code: "custom", ...params, fatal: _fatal });
           }
         });
       }
       if (!r) {
         const params = cleanParams(_params, data);
         const _fatal = params.fatal ?? fatal ?? true;
-        ctx.addIssue({ code: "custom", ...params, fatal: _fatal });
+        ctx2.addIssue({ code: "custom", ...params, fatal: _fatal });
       }
       return;
     });
@@ -14799,12 +14799,12 @@ var McpZodTypeKind;
 })(McpZodTypeKind || (McpZodTypeKind = {}));
 var Completable = class extends ZodType {
   _parse(input) {
-    const { ctx } = this._processInputParams(input);
-    const data = ctx.data;
+    const { ctx: ctx2 } = this._processInputParams(input);
+    const data = ctx2.data;
     return this._def.type._parse({
       data,
-      path: ctx.path,
-      parent: ctx
+      path: ctx2.path,
+      parent: ctx2
     });
   }
   unwrap() {
@@ -14828,18 +14828,18 @@ function processCreateParams2(params) {
   }
   if (errorMap2)
     return { errorMap: errorMap2, description };
-  const customMap = (iss, ctx) => {
+  const customMap = (iss, ctx2) => {
     var _a, _b;
     const { message } = params;
     if (iss.code === "invalid_enum_value") {
-      return { message: message !== null && message !== void 0 ? message : ctx.defaultError };
+      return { message: message !== null && message !== void 0 ? message : ctx2.defaultError };
     }
-    if (typeof ctx.data === "undefined") {
-      return { message: (_a = message !== null && message !== void 0 ? message : required_error) !== null && _a !== void 0 ? _a : ctx.defaultError };
+    if (typeof ctx2.data === "undefined") {
+      return { message: (_a = message !== null && message !== void 0 ? message : required_error) !== null && _a !== void 0 ? _a : ctx2.defaultError };
     }
     if (iss.code !== "invalid_type")
-      return { message: ctx.defaultError };
-    return { message: (_b = message !== null && message !== void 0 ? message : invalid_type_error) !== null && _b !== void 0 ? _b : ctx.defaultError };
+      return { message: ctx2.defaultError };
+    return { message: (_b = message !== null && message !== void 0 ? message : invalid_type_error) !== null && _b !== void 0 ? _b : ctx2.defaultError };
   };
   return { errorMap: customMap, description };
 }
@@ -15528,11 +15528,10 @@ var StdioServerTransport = class {
 };
 
 // server.mjs
-import { readFileSync as readFileSync3, existsSync as existsSync3, writeFileSync as writeFileSync2, mkdirSync as mkdirSync2, statSync as statSync2 } from "node:fs";
+import { readFileSync as readFileSync5, existsSync as existsSync5, writeFileSync as writeFileSync4, mkdirSync as mkdirSync4, statSync as statSync3 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { join as join3, extname, resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+import { join as join5, extname as extname2, resolve, dirname as dirname2 } from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // ../tools/content.js
 var COMPANY = { name: "\u682A\u5F0F\u4F1A\u793EST\u30CF\u30A6\u30B8\u30F3\u30B0", name_en: "ST Housing Co., Ltd.", zip: "\u3012169-0075", address: "\u6771\u4EAC\u90FD\u65B0\u5BBF\u533A\u9AD8\u7530\u99AC\u58341-17-18 ST\u9AD8\u7530\u99AC\u5834\u30D3\u30EB7F", address_en: "ST Takadanobaba Bldg. 7F, 1-17-18 Takadanobaba, Shinjuku-ku, Tokyo 169-0075", tel: "03-5286-6606", license: "" };
@@ -15713,24 +15712,49 @@ function dealScore(p) {
 }
 var dealCmp = (a, b) => {
   const x = dealScore(a), y = dealScore(b);
-  return y.score - x.score || (+b.ad_months || 0) - (+a.ad_months || 0) || x.initial - y.initial;
+  return y.score - x.score || (+b.ad_months || 0) - (+a.ad_months || 0) || monthlyRent(a) - monthlyRent(b) || x.initial - y.initial;
 };
-var canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && !isExpired(p) && p.kind !== "buy" && isKanto(p);
+var canPost = (p) => !!p.ad_allowed && !!p.available && !isStale(p) && !isExpired(p) && p.kind !== "buy" && isKanto2(p);
 var KANTO_PREFS = { "\u6771\u4EAC\u90FD": "Tokyo", "\u57FC\u7389\u770C": "Saitama", "\u5343\u8449\u770C": "Chiba", "\u795E\u5948\u5DDD\u770C": "Kanagawa" };
 var prefJaOf = (p) => (String(p.address || "").match(/(東京都|北海道|大阪府|京都府|神奈川県|和歌山県|鹿児島県|[^\s\d0-9〒]{2,3}県)/) || [])[1] || "";
-var isKanto = (p) => {
+var isKanto2 = (p) => {
   const k = prefJaOf(p);
   return !k || k in KANTO_PREFS;
 };
 var prefEn = (p) => KANTO_PREFS[prefJaOf(p)] || "";
 var STALE_DAYS = 7;
-var ageDays = (p) => p.confirmed_at ? Math.floor((Date.now() - /* @__PURE__ */ new Date(String(p.confirmed_at).slice(0, 10) + "T00:00:00")) / 864e5) : 999;
-var isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
 var EXPIRE_DAYS = 14;
 var dayMs = (v) => v ? Date.parse(String(v).slice(0, 10) + "T00:00:00") || 0 : 0;
 var sawIt = (p) => p.checked_at && !/cần đăng nhập|Không mở được|thử lại/.test(p.check_note || "");
+var confirmedLive = (p) => p.checked_at && /(?:募集中|vẫn còn đăng|còn trống)/i.test(p.check_note || "") && !/cần đăng nhập|Không mở được|thử lại|申込|hết|ngừng|gỡ/i.test(p.check_note || "");
+var ageDays = (p) => {
+  const t = Math.max(dayMs(p.confirmed_at), dayMs(p.detail_checked_at), confirmedLive(p) ? dayMs(p.checked_at) : 0);
+  return t ? Math.floor((Date.now() - t) / 864e5) : 999;
+};
+var isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
+var greetName = (c) => c && !/^\s*Khách\s/i.test(c.name || "") ? String(c.name || "").replace(/\s*[（(][^）)]*[）)]/g, "").split(/\s*[·+]\s*/)[0].trim() : "";
+var LIVE_CHECK_HOURS = 24;
+var tsMs = (v) => v ? Date.parse(v) || 0 : 0;
+var liveCheckHours = (p) => {
+  const t = Math.max(
+    p.confirmed_at ? Date.parse(String(p.confirmed_at).slice(0, 10) + "T12:00:00+09:00") || 0 : 0,
+    tsMs(p.detail_checked_at),
+    confirmedLive(p) ? tsMs(p.checked_at) : 0,
+    tsMs(p.created_at)
+  );
+  return t ? (Date.now() - t) / 36e5 : 9999;
+};
+function sendBlockReason(p) {
+  if (!p) return "kh\xF4ng t\xECm th\u1EA5y c\u0103n";
+  if (!p.available || p.rented_at) return "c\u0103n \u0111\xE3 \u1EA9n / \u0111\xE3 c\xF3 ng\u01B0\u1EDDi thu\xEA / \u7533\u8FBC";
+  if (/申込|募集停止|募集終了|成約/.test(p.check_note || "") && !/còn 募集中/.test(p.check_note || "")) return "ghi ch\xFA ki\u1EC3m tra b\xE1o \u7533\u8FBC / ng\u1EEBng tuy\u1EC3n";
+  const lim = /leopalace21\.com/i.test(p.source_url || "") ? 48 : LIVE_CHECK_HOURS;
+  const h = liveCheckHours(p);
+  if (h > lim) return `ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D trong ${lim} gi\u1EDD (l\u1EA7n cu\u1ED1i ${h >= 48 ? Math.round(h / 24) + " ng\xE0y" : Math.round(h) + " gi\u1EDD"} tr\u01B0\u1EDBc) \u2014 ki\u1EC3m tra \u7533\u8FBC tr\u01B0\u1EDBc khi g\u1EEDi`;
+  return "";
+}
 var seenDays = (p) => {
-  const t = Math.max(dayMs(p.confirmed_at), sawIt(p) ? dayMs(p.checked_at) : 0, dayMs(p.created_at));
+  const t = Math.max(dayMs(p.confirmed_at), dayMs(p.detail_checked_at), sawIt(p) ? dayMs(p.checked_at) : 0, dayMs(p.created_at));
   return t ? Math.floor((Date.now() - t) / 864e5) : 999;
 };
 var isExpired = (p) => !!p.available && seenDays(p) > EXPIRE_DAYS;
@@ -16272,19 +16296,49 @@ function withSrc(t, code) {
   if (!code) return t;
   return t.replace(/(?:https?:\/\/)?(?:www\.)?baryuu\.com(\/(?:en|ja)\/)?(?=$|[\s),.。])/gm, (_, p) => `https://baryuu.com${p || "/"}?src=${code}`);
 }
-var chCat = (c) => c.category === "community" ? "community" : c.category === "intl" ? "intl" : "rent";
-var CAT_NAME = { rent: "Nh\xF3m nh\xE0", community: "C\u1ED9ng \u0111\u1ED3ng Vi\u1EC7t", intl: "Ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i" };
-var perDay = (c) => c.posts_month ? c.posts_month / 30 : 0;
-var isForeignCh = (c) => !!c.country && c.country !== "vn" || chCat(c) === "intl" || c.lang === "en";
+var chCat2 = (c) => c.category === "community" ? "community" : c.category === "intl" ? "intl" : "rent";
+var CAT_NAME2 = { rent: "Nh\xF3m nh\xE0", community: "C\u1ED9ng \u0111\u1ED3ng Vi\u1EC7t", intl: "Ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i" };
+var perDay2 = (c) => c.posts_month ? c.posts_month / 30 : 0;
+var isForeignCh = (c) => !!c.country && c.country !== "vn" || chCat2(c) === "intl" || c.lang === "en";
 function chScore(c) {
   if (!c.members && !c.posts_month) return isForeignCh(c) ? 20 : 0;
-  const act = Math.min(perDay(c), 120) / 120;
+  const act = Math.min(perDay2(c), 120) / 120;
   const size = c.members ? Math.max(0, Math.min(Math.log10(c.members) - 3, 2.7)) / 2.7 : 0;
-  return Math.min(100, Math.round(100 * (0.5 * act + 0.5 * size) * { rent: 1, intl: 0.85, community: 0.75 }[chCat(c)] * (c.rules_limit_ads ? 0.6 : 1) * (isForeignCh(c) ? 1.25 : 1)));
+  return Math.min(100, Math.round(100 * (0.5 * act + 0.5 * size) * { rent: 1, intl: 0.85, community: 0.75 }[chCat2(c)] * (c.rules_limit_ads ? 0.6 : 1) * (isForeignCh(c) ? 1.25 : 1)));
 }
-var easyPost = (c) => chCat(c) === "rent" && perDay(c) >= 15 && !c.rules_limit_ads;
-var rankChannels = (list) => list.slice().sort((a, b) => (b.pinned === true) - (a.pinned === true) || Math.min(100, chScore(b)) - Math.min(100, chScore(a)) || isForeignCh(b) - isForeignCh(a) || (a.sort || 0) - (b.sort || 0));
+var easyPost = (c) => chCat2(c) === "rent" && perDay2(c) >= 15 && !c.rules_limit_ads;
+var rankChannels2 = (list) => list.slice().sort((a, b) => {
+  const aBlocked = a.spam_restricted || a.share_blocked ? 1 : 0;
+  const bBlocked = b.spam_restricted || b.share_blocked ? 1 : 0;
+  if (aBlocked !== bBlocked) return aBlocked - bBlocked;
+  const aTiny = a.members != null && +a.members > 0 && +a.members < 50 ? 1 : 0;
+  const bTiny = b.members != null && +b.members > 0 && +b.members < 50 ? 1 : 0;
+  if (aTiny !== bTiny) return aTiny - bTiny;
+  return (b.pinned === true) - (a.pinned === true) || Math.min(100, chScore(b)) - Math.min(100, chScore(a)) || isForeignCh(b) - isForeignCh(a) || (a.sort || 0) - (b.sort || 0);
+});
 var DAILY_GROUP_LIMIT = 15;
+var getDailyGroupLimit = () => {
+  const envVal = typeof process !== "undefined" && process?.env?.DAILY_GROUP_LIMIT ? Number(process.env.DAILY_GROUP_LIMIT) : NaN;
+  return Number.isFinite(envVal) && envVal >= 1 && envVal <= 30 ? Math.round(envVal) : DAILY_GROUP_LIMIT;
+};
+function moveInDeadlineWarnings(moveInDate, status = "exact", refDate = today()) {
+  const warns = [];
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(String(moveInDate || "")) ? String(moveInDate) : "";
+  const ref = String(refDate || today()).slice(0, 10);
+  if (ref >= "2026-12-20" && ref <= "2026-12-25") {
+    warns.push("\u26A0 H\u1EA1n ch\u1ED1t b\u1EA3o l\xE3nh cu\u1ED1i n\u0103m: 25/12 18:00 JST (sau m\u1ED1c n\xE0y h\u1ED3 s\u01A1 chuy\u1EC3n sang \u0111\u1EA7u n\u0103m m\u1EDBi).");
+  }
+  if (d && d >= "2026-12-28" && d <= "2027-01-05") {
+    warns.push("\u26A0 Leopalace ngh\u1EC9 T\u1EBFt 30/12\u201303/01: c\u1EA7n ch\u1ED1t h\u1EE3p \u0111\u1ED3ng & nh\u1EADn ch\xECa kh\xF3a tr\u01B0\u1EDBc 29/12.");
+  }
+  if (d && status === "exact") {
+    const diff = Math.round((Date.parse(d + "T00:00:00") - Date.parse(ref + "T00:00:00")) / 864e5);
+    if (diff >= 0 && diff < 14) {
+      warns.push(`\u26A0 Ng\xE0y v\xE0o \u1EDF ch\u1EC9 c\xF2n ${diff} ng\xE0y \u2014 r\u1EA5t g\u1EA5p so v\u1EDBi th\u1EDDi gian th\u1EA9m \u0111\u1ECBnh \u5BE9\u67FB (th\u01B0\u1EDDng 7\u201314 ng\xE0y).`);
+    }
+  }
+  return warns;
+}
 var COUNTRIES = [
   ["vn", "Vi\u1EC7t Nam"],
   ["intl", "Qu\u1ED1c t\u1EBF (ti\u1EBFng Anh)"],
@@ -16969,7 +17023,8 @@ function kmBetween(aLat, aLon, bLat, bLon) {
 function travelMin(d, p) {
   if (!isFinite(d)) return null;
   if (d <= 1.2) return { mode: "walk", min: Math.max(1, Math.round(d * 1e3 * 1.4 / 80)) };
-  return { mode: "train", min: Math.round((+p.walk_min || 10) + 6 + d * 1.25 / 0.6) };
+  const near = Math.min(d, 10), far = Math.max(0, d - 10);
+  return { mode: "train", min: Math.round((+p.walk_min || 10) + 6 + near * 1.25 / 0.6 + far * 1.15 / 1) };
 }
 var JP_ADDR = /((?:東京都|北海道|(?:大阪|京都)府|[^\s、。,]{2,3}県)?[^\s、。,]{1,8}?[市区町村郡][^\s、。,]{0,24})/;
 function matchStationsLongest(raw) {
@@ -17071,8 +17126,33 @@ async function byJaFree(q) {
   if (g && (String(g.label).replace(/\s/g, "").includes(q.replace(/\s/g, "")) || /[都道府県市区町村丁目番]/.test(q))) return g;
   return await byOsm(q).catch(() => null) || g;
 }
+var LANDMARKS = [
+  { re: /temple\s*university(?:\s*japan)?|\btuj\b|テンプル大学/i, lat: 35.6416, lon: 139.6716, label: "Temple University Japan Campus (\u4E09\u8ED2\u8336\u5C4B \xB7 \u4E16\u7530\u8C37\u533A\u592A\u5B50\u5802)", stationName: "\u4E09\u8ED2\u8336\u5C4B", finalWalkMin: 7 },
+  { re: /sanno\s*park\s*tower|山王パークタワー/i, lat: 35.6731, lon: 139.7405, label: "Sanno Park Tower (\u6E9C\u6C60\u5C71\u738B\u99C5)", stationName: "\u6E9C\u6C60\u5C71\u738B", finalWalkMin: 2 },
+  { re: /kids\s*duo\s*ogikubo/i, lat: 35.7024, lon: 139.6197, label: "Kids Duo Ogikubo Minami (\u837B\u7AAA\u99C5)", stationName: "\u837B\u7AAA", finalWalkMin: 5 },
+  { re: /waseda\s*university|早稲田大学/i, lat: 35.709, lon: 139.7195, label: "\u65E9\u7A32\u7530\u5927\u5B66 (\u65E9\u7A32\u7530\u99C5)", stationName: "\u65E9\u7A32\u7530", finalWalkMin: 5 },
+  { re: /university\s*of\s*tokyo|東京大学|東大本郷/i, lat: 35.7127, lon: 139.762, label: "\u6771\u4EAC\u5927\u5B66 \u672C\u90F7\u30AD\u30E3\u30F3\u30D1\u30B9 (\u672C\u90F7\u4E09\u4E01\u76EE\u99C5)", stationName: "\u672C\u90F7\u4E09\u4E01\u76EE", finalWalkMin: 8 },
+  { re: /keio\s*university|慶應義塾大学|慶応大学/i, lat: 35.6489, lon: 139.7429, label: "\u6176\u61C9\u7FA9\u587E\u5927\u5B66 \u4E09\u7530\u30AD\u30E3\u30F3\u30D1\u30B9 (\u7530\u753A\u99C5)", stationName: "\u7530\u753A", finalWalkMin: 8 },
+  { re: /sophia\s*university|上智大学/i, lat: 35.6834, lon: 139.732, label: "\u4E0A\u667A\u5927\u5B66 (\u56DB\u30C4\u8C37\u99C5)", stationName: "\u56DB\u30C4\u8C37", finalWalkMin: 2 },
+  { re: /meiji\s*university|明治大学/i, lat: 35.6976, lon: 139.7617, label: "\u660E\u6CBB\u5927\u5B66 \u99FF\u6CB3\u53F0\u30AD\u30E3\u30F3\u30D1\u30B9 (\u5FA1\u8336\u30CE\u6C34\u99C5)", stationName: "\u5FA1\u8336\u30CE\u6C34", finalWalkMin: 3 },
+  { re: /hosei\s*university|法政大学/i, lat: 35.6956, lon: 139.7413, label: "\u6CD5\u653F\u5927\u5B66 \u5E02\u30F6\u8C37\u30AD\u30E3\u30F3\u30D1\u30B9 (\u5E02\u30F6\u8C37\u99C5)", stationName: "\u5E02\u30F6\u8C37", finalWalkMin: 7 },
+  { re: /rikkyo\s*university|立教大学/i, lat: 35.7297, lon: 139.7033, label: "\u7ACB\u6559\u5927\u5B66 \u6C60\u888B\u30AD\u30E3\u30F3\u30D1\u30B9 (\u6C60\u888B\u99C5)", stationName: "\u6C60\u888B", finalWalkMin: 7 },
+  { re: /aoyama\s*gakuin|青山学院大学/i, lat: 35.6606, lon: 139.7104, label: "\u9752\u5C71\u5B66\u9662\u5927\u5B66 (\u8868\u53C2\u9053\u99C5)", stationName: "\u8868\u53C2\u9053", finalWalkMin: 5 },
+  { re: /tokyo\s*tech|institute\s*of\s*science\s*tokyo|東京工業大学|東京科学大学/i, lat: 35.605, lon: 139.6836, label: "\u6771\u4EAC\u79D1\u5B66\u5927\u5B66 \u5927\u5CA1\u5C71\u30AD\u30E3\u30F3\u30D1\u30B9 (\u5927\u5CA1\u5C71\u99C5)", stationName: "\u5927\u5CA1\u5C71", finalWalkMin: 3 },
+  { re: /takarazuka.*university|宝塚医療大学/i, lat: 35.7365, lon: 139.7825, label: "\u5B9D\u585A\u533B\u7642\u5927\u5B66 (\u8352\u5DDD\u30FB\u753A\u5C4B)", stationName: "\u753A\u5C4B", finalWalkMin: 8 },
+  { re: /haneda\s*airport|羽田空港/i, lat: 35.5494, lon: 139.7798, label: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30FB\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB\u99C5", stationName: "\u7FBD\u7530\u7A7A\u6E2F\u7B2C1\u30FB\u7B2C2\u30BF\u30FC\u30DF\u30CA\u30EB", finalWalkMin: 4 },
+  { re: /narita\s*airport|成田空港/i, lat: 35.772, lon: 140.3929, label: "\u6210\u7530\u7A7A\u6E2F\u99C5", stationName: "\u6210\u7530\u7A7A\u6E2F", finalWalkMin: 4 }
+];
+function matchLandmark(text) {
+  const s = String(text || "").trim();
+  if (!s) return null;
+  const hit = LANDMARKS.find((l) => l.re.test(s));
+  return hit ? { lat: hit.lat, lon: hit.lon, label: hit.label, stationName: hit.stationName, finalWalkMin: hit.finalWalkMin } : null;
+}
 async function geocodeText(text) {
   const { cands, budgetMan, people } = parseNear(text);
+  const lm = matchLandmark(text);
+  if (lm) return { ...lm, budgetMan, people };
   for (const c of cands) {
     try {
       const r = c.zip ? await byZip(c.zip) : c.station ? await byStation(c.station) : c.addr ? await byGsi(c.addr) : /[ぁ-んァ-ン一-龯]/.test(c.free) ? await byJaFree(c.free) : await byOsm(c.free);
@@ -17603,7 +17683,7 @@ function commentFor(l) {
 // render.mjs
 var import_qrcode_generator = __toESM(require_qrcode(), 1);
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync as existsSync2, mkdirSync, readFileSync as readFileSync2, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -17624,7 +17704,7 @@ function findBrowser() {
     "/usr/bin/chromium",
     "/usr/bin/chromium-browser"
   ].filter(Boolean);
-  return list.find((p) => existsSync(p)) || null;
+  return list.find((p) => existsSync2(p)) || null;
 }
 var qrCache = "";
 function qrSvg() {
@@ -17666,12 +17746,12 @@ function renderCardPng(p, template, outDir, lang = "vi") {
   ];
   return new Promise((resolve2, reject) => {
     execFile(browser, args, { timeout: 6e4, windowsHide: true }, (err) => {
-      if (!existsSync(png)) return reject(new Error("Ch\u1EE5p \u1EA3nh th\u1EA5t b\u1EA1i" + (err ? ": " + err.message : "")));
+      if (!existsSync2(png)) return reject(new Error("Ch\u1EE5p \u1EA3nh th\u1EA5t b\u1EA1i" + (err ? ": " + err.message : "")));
       resolve2({ png, html, width: sz.w, height: sz.h });
     });
   });
 }
-function cropPlanBuffer(buf, contentType) {
+function cropPlanBuffer2(buf, contentType) {
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const ext = /png/i.test(contentType) ? ".png" : /webp/i.test(contentType) ? ".webp" : ".jpg";
   const inPath = join(tmpdir(), `bds-plan-in-${stamp}${ext}`);
@@ -17693,7 +17773,7 @@ function cropPlanBuffer(buf, contentType) {
   try {
     writeFileSync(inPath, buf);
     execFileSync("python", ["-c", py, inPath, outPath], { timeout: 15e3, windowsHide: true });
-    if (existsSync(outPath)) return { buf: readFileSync(outPath), contentType: "image/webp" };
+    if (existsSync2(outPath)) return { buf: readFileSync2(outPath), contentType: "image/webp" };
   } catch {
   } finally {
     try {
@@ -17709,7 +17789,7 @@ function cropPlanBuffer(buf, contentType) {
 }
 
 // b2b-match.mjs
-import { readdirSync, readFileSync as readFileSync2, statSync, existsSync as existsSync2 } from "node:fs";
+import { readdirSync, readFileSync as readFileSync3, statSync as statSync2, existsSync as existsSync3 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
 import { join as join2, basename } from "node:path";
 
@@ -18188,7 +18268,7 @@ var defaultScanDirs = () => {
   const dirs = [join2(dl, "bds-scans"), dl];
   try {
     for (const d of readdirSync(dl, { withFileTypes: true })) {
-      if (d.isDirectory() && existsSync2(join2(dl, d.name, "bds-scans"))) dirs.push(join2(dl, d.name, "bds-scans"));
+      if (d.isDirectory() && existsSync3(join2(dl, d.name, "bds-scans"))) dirs.push(join2(dl, d.name, "bds-scans"));
     }
   } catch {
   }
@@ -18199,7 +18279,7 @@ function listBatchFiles(dirs = defaultScanDirs(), limit = 15) {
   const seen = /* @__PURE__ */ new Set();
   const out = [];
   for (const dir of dirs) {
-    if (!dir || !existsSync2(dir)) continue;
+    if (!dir || !existsSync3(dir)) continue;
     let names = [];
     try {
       names = readdirSync(dir);
@@ -18212,8 +18292,8 @@ function listBatchFiles(dirs = defaultScanDirs(), limit = 15) {
       if (seen.has(full)) continue;
       seen.add(full);
       try {
-        const st = statSync(full);
-        const raw = JSON.parse(readFileSync2(full, "utf8"));
+        const st = statSync2(full);
+        const raw = JSON.parse(readFileSync3(full, "utf8"));
         out.push({
           file: full,
           name: basename(full),
@@ -18234,14 +18314,14 @@ function listBatchFiles(dirs = defaultScanDirs(), limit = 15) {
 }
 function loadBatch(batchFile, dirs = defaultScanDirs()) {
   if (batchFile) {
-    if (!existsSync2(batchFile)) throw new Error(`Kh\xF4ng th\u1EA5y file batch: ${batchFile}`);
-    return { file: batchFile, data: JSON.parse(readFileSync2(batchFile, "utf8")) };
+    if (!existsSync3(batchFile)) throw new Error(`Kh\xF4ng th\u1EA5y file batch: ${batchFile}`);
+    return { file: batchFile, data: JSON.parse(readFileSync3(batchFile, "utf8")) };
   }
   const list = listBatchFiles(dirs, 1);
   if (!list.length) {
     throw new Error("Ch\u01B0a th\u1EA5y file bds-batch-*.json n\xE0o trong Downloads/bds-scans. H\xE3y m\u1EDF ATBB ho\u1EB7c ITANDI BB tr\xEAn Chrome r\u1ED3i b\u1EA5m n\xFAt '\u26A1 Qu\xE9t danh s\xE1ch'.");
   }
-  return { file: list[0].file, data: JSON.parse(readFileSync2(list[0].file, "utf8")) };
+  return { file: list[0].file, data: JSON.parse(readFileSync3(list[0].file, "utf8")) };
 }
 
 // ../tools/api/kanto-rail.mjs
@@ -18294,6 +18374,55 @@ var LINE_ALIASES = [
   [/^(?:tsukuba\s*express|tx)$/i, ["\u3064\u304F\u3070\u30A8\u30AF\u30B9\u30D7\u30EC\u30B9"]],
   [/^nippori[- ]?toneri$/i, ["\u65E5\u66AE\u91CC\u30FB\u820E\u4EBA\u30E9\u30A4\u30CA\u30FC"]],
   [/^saitama(?:\s*rapid|\s*railway)?$/i, ["\u57FC\u7389\u9AD8\u901F\u9244\u9053"]]
+];
+var NON_KANTO_LINES = [
+  {
+    re: /fukuoka.*airport|airport\s*line.*fukuoka|福岡.*空港線|空港線/i,
+    line: "\u798F\u5CA1\u5E02\u5730\u4E0B\u9244\u7A7A\u6E2F\u7DDA (Fukuoka Airport Line)",
+    region: "Fukuoka (ngo\xE0i Kanto)",
+    stations: [
+      { name: "\u59EA\u6D5C", lat: 33.5836, lon: 130.3253 },
+      { name: "\u5BA4\u898B", lat: 33.5844, lon: 130.3414 },
+      { name: "\u85E4\u5D0E", lat: 33.5831, lon: 130.3522 },
+      { name: "\u897F\u65B0", lat: 33.5836, lon: 130.3594 },
+      { name: "\u5510\u4EBA\u753A", lat: 33.5897, lon: 130.3717 },
+      { name: "\u5927\u6FE0\u516C\u5712", lat: 33.5906, lon: 130.3806 },
+      { name: "\u8D64\u5742", lat: 33.5897, lon: 130.3911 },
+      { name: "\u5929\u795E", lat: 33.5914, lon: 130.3989 },
+      { name: "\u4E2D\u6D32\u5DDD\u7AEF", lat: 33.5944, lon: 130.4064 },
+      { name: "\u7947\u5712", lat: 33.5944, lon: 130.4142 },
+      { name: "\u535A\u591A", lat: 33.59, lon: 130.4206 },
+      { name: "\u6771\u6BD4\u6075", lat: 33.5917, lon: 130.4331 },
+      { name: "\u798F\u5CA1\u7A7A\u6E2F", lat: 33.5972, lon: 130.4486 }
+    ]
+  },
+  {
+    re: /kyoto.*karasuma|烏丸線/i,
+    line: "\u4EAC\u90FD\u5E02\u55B6\u5730\u4E0B\u9244\u70CF\u4E38\u7DDA (Kyoto Karasuma Line)",
+    region: "Kyoto (ngo\xE0i Kanto)",
+    stations: [
+      { name: "\u56FD\u969B\u4F1A\u9928", lat: 35.0628, lon: 135.785 },
+      { name: "\u5317\u5927\u8DEF", lat: 35.0444, lon: 135.7586 },
+      { name: "\u4ECA\u51FA\u5DDD", lat: 35.0297, lon: 135.7592 },
+      { name: "\u70CF\u4E38\u5FA1\u6C60", lat: 35.0106, lon: 135.7597 },
+      { name: "\u56DB\u6761", lat: 35.0036, lon: 135.7597 },
+      { name: "\u4EAC\u90FD", lat: 34.9858, lon: 135.7588 },
+      { name: "\u7AF9\u7530", lat: 34.9561, lon: 135.7564 }
+    ]
+  },
+  {
+    re: /osaka.*midosuji|御堂筋線/i,
+    line: "\u5927\u962A\u30E1\u30C8\u30ED\u5FA1\u5802\u7B4B\u7DDA (Osaka Midosuji Line)",
+    region: "Osaka (ngo\xE0i Kanto)",
+    stations: [
+      { name: "\u65B0\u5927\u962A", lat: 34.7335, lon: 135.5003 },
+      { name: "\u6885\u7530", lat: 34.7025, lon: 135.496 },
+      { name: "\u672C\u753A", lat: 34.6822, lon: 135.4997 },
+      { name: "\u5FC3\u658E\u6A4B", lat: 34.675, lon: 135.5006 },
+      { name: "\u306A\u3093\u3070", lat: 34.6664, lon: 135.5003 },
+      { name: "\u5929\u738B\u5BFA", lat: 34.6475, lon: 135.5136 }
+    ]
+  }
 ];
 var stationMap = /* @__PURE__ */ new Map();
 var adj = /* @__PURE__ */ new Map();
@@ -18350,7 +18479,27 @@ function resolveRailLine(lineQuery, fromQuery, toQuery) {
   if (!candidates.length) {
     candidates = allLineNames.filter((l) => l === q || l.includes(q));
   }
-  if (!candidates.length) return null;
+  if (!candidates.length) {
+    const extLine = NON_KANTO_LINES.find((l) => l.re.test(String(lineQuery || "")));
+    if (extLine) {
+      let slice2 = extLine.stations;
+      const fromIdx = fromQuery ? slice2.findIndex((s) => s.name === String(fromQuery).replace(/駅$/, "").trim()) : -1;
+      const toIdx = toQuery ? slice2.findIndex((s) => s.name === String(toQuery).replace(/駅$/, "").trim()) : -1;
+      if (fromIdx >= 0 || toIdx >= 0) {
+        const i12 = fromIdx >= 0 ? fromIdx : 0, i22 = toIdx >= 0 ? toIdx : slice2.length - 1;
+        slice2 = slice2.slice(Math.min(i12, i22), Math.max(i12, i22) + 1);
+      }
+      return {
+        line: extLine.line,
+        stations: slice2,
+        from: slice2[0]?.name,
+        to: slice2[slice2.length - 1]?.name,
+        out_of_kanto: true,
+        region: extLine.region
+      };
+    }
+    return null;
+  }
   const fromSt = fromQuery ? resolveRailStation(fromQuery) : null;
   const toSt = toQuery ? resolveRailStation(toQuery) : null;
   let chosen = candidates[0];
@@ -18523,9 +18672,13 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
       if (!st) return null;
       const route = bestByStation.get(st.name);
       if (!route) return null;
-      const walkToSt = prop.walk_min != null && +prop.walk_min > 0 ? Math.round(+prop.walk_min) : st.dist_km != null ? Math.max(1, Math.round(st.dist_km * 1.3 * 1e3 / 80)) : 10;
-      const waitMin = 3;
-      const total = walkToSt + waitMin + route.rideMin + route.transferMin + finalWalkMin;
+      const listedSt = String(prop.station || "").replace(/駅$/, "").trim();
+      const sameListedStation = listedSt && (listedSt === st.name || listedSt.includes(st.name) || st.name.includes(listedSt));
+      const isBusListed = /バス\d+分/.test(`${prop.station || ""} ${prop.title || ""}`);
+      const walkToSt = !isBusListed && sameListedStation && prop.walk_min != null && +prop.walk_min > 0 && +prop.walk_min <= 40 ? Math.round(+prop.walk_min) : st.dist_km != null ? Math.max(1, Math.min(35, Math.round(st.dist_km * 1.3 * 1e3 / 80))) : prop.walk_min != null && +prop.walk_min > 0 ? Math.min(35, Math.round(+prop.walk_min)) : 10;
+      const waitMin = route.rideMin > 0 ? 3 : 0;
+      const finalWalk = Math.max(0, Math.round(Number(finalWalkMin) || 0));
+      const total = walkToSt + waitMin + route.rideMin + route.transferMin + finalWalk;
       return {
         nearest_station: st.name,
         line: route.line,
@@ -18535,15 +18688,15 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
         wait_min: waitMin,
         train_min: route.rideMin,
         transfer_min: route.transferMin,
-        final_walk_min: finalWalkMin,
+        final_walk_min: finalWalk,
         total_min: total,
-        summary: `\u0111i b\u1ED9 ${walkToSt}p + ch\u1EDD ${waitMin}p + t\xE0u ${route.rideMin}p (${route.transfers === 0 ? "\u0111i th\u1EB3ng" : `${route.transfers} l\u1EA7n chuy\u1EC3n`}${route.transferMin ? ` +${route.transferMin}p` : ""}) + \u0111i b\u1ED9 cu\u1ED1i ${finalWalkMin}p = ${total} ph\xFAt`
+        summary: route.rideMin > 0 ? `\u0111i b\u1ED9 ${walkToSt}p + ch\u1EDD ${waitMin}p + t\xE0u ${route.rideMin}p (${route.transfers === 0 ? "\u0111i th\u1EB3ng" : `${route.transfers} l\u1EA7n chuy\u1EC3n`}${route.transferMin ? ` +${route.transferMin}p` : ""}) + \u0111i b\u1ED9 cu\u1ED1i ${finalWalk}p = ${total} ph\xFAt` : `\u0111i b\u1ED9 ${walkToSt}p + \u0111i b\u1ED9 cu\u1ED1i ${finalWalk}p = ${total} ph\xFAt`
       };
     }
   };
 }
 
-// ../tools/api/_bds.mjs
+// ../tools/api/_bds-http.mjs
 var API_URL = `${SUPABASE_URL}/functions/v1/ai-api`;
 var BDS_INSTRUCTIONS = `BDS Tools c\u1EE7a Nguy\u1EC5n Th\xE0nh Long (Japan Home Support \xB7 \u682A\u5F0F\u4F1A\u793EST\u30CF\u30A6\u30B8\u30F3\u30B0, m\xF4i gi\u1EDBi nh\xE0 \u1EDF Kanto cho ng\u01B0\u1EDDi Vi\u1EC7t v\xE0 ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i).
 Quy t\u1EAFc ngh\u1EC1 b\u1EAFt bu\u1ED9c:
@@ -18567,7 +18720,8 @@ var ALLOWED_TABLES = /* @__PURE__ */ new Set([
   "lead_rules",
   "deals",
   "screening_logs",
-  "building_intel"
+  "building_intel",
+  "mcp_audit_logs"
 ]);
 var FILTER_OPS = /* @__PURE__ */ new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]);
 var COL = /^[a-z_][a-z0-9_]*$/;
@@ -18626,7 +18780,7 @@ async function restFetch(auth, path, { method = "GET", headers = {}, body } = {}
 }
 async function restCall(auth, body) {
   const op = String(body?.op || "");
-  if (op === "whoami") return { ok: true, user_id: auth.userId, key_name: auth.email };
+  if (op === "whoami") return { ok: true, user_id: auth.userId, key_name: auth.email, scopes: ["read", "crm_write", "property_write", "publish", "ext_trigger"] };
   if (op === "find_homes") {
     const a = body.args && typeof body.args === "object" ? body.args : {};
     const num = (v) => v === null || v === void 0 || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
@@ -18713,7 +18867,7 @@ async function apiCall(auth, body) {
   }
 }
 var sel = async (key, table, { filters = [], order, limit = 500, offset = 0, select = "*" } = {}) => (await apiCall(key, { op: "select", table, filters, order, limit, offset, select })).rows || [];
-var one = async (key, table, id) => {
+var one2 = async (key, table, id) => {
   const rows = await sel(key, table, { filters: [{ col: "id", op: "eq", value: id }], limit: 1 });
   if (!rows.length) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y ${table} id=${id}`), { status: 404 });
   return rows[0];
@@ -18739,6 +18893,7 @@ var STAGES = {
   screening: "Th\u1EA9m \u0111\u1ECBnh (\u5BE9\u67FB)",
   contract: "K\xFD h\u1EE3p \u0111\u1ED3ng",
   moved_in: "\u0110\xE3 nh\u1EADn nh\xE0",
+  paused: "T\u1EA1m d\u1EEBng",
   lost: "D\u1EEBng"
 };
 var ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
@@ -18754,9 +18909,11 @@ var dropLong = (table, row) => {
   if (table === "fb_leads" && typeof r.content === "string" && r.content.length > 300) r.content = r.content.slice(0, 300) + "\u2026";
   return r;
 };
-var SAFE_HOME_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,pet_ok,pet_detail,lease_type,guarantor_rate,cleaning_upfront_yen,key_exchange_yen,fire_insurance_yen,detail_checked_at,ad_allowed,ad_months,confirmed_at,checked_at,check_note,notes,source_title,source_url,source_text,highlights,photos,plan_photo,lat,lon,created_at,updated_at";
+var SAFE_HOME_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,two_person_ok,room_share_ok,pet_ok,pet_detail,lease_type,guarantor_rate,cleaning_upfront_yen,key_exchange_yen,fire_insurance_yen,detail_checked_at,ad_allowed,ad_months,confirmed_at,checked_at,check_note,notes,source_title,source_url,source_text,highlights,photos,plan_photo,lat,lon,created_at,updated_at";
 var HOME_COLS_LITE = SAFE_HOME_COLS.replace(",source_text,", ",");
 var isLeoHome = (p) => p.kind === "leo" || p.kind === "rent" && !!p.furnished;
+
+// ../tools/api/_bds-meta.mjs
 var MOSHIKOMI_NOTE_RE = /^⚠|(申込あり|申込対応中|先行申込|ただいま申込|申込中|申込済|一番手|二番手|2番手|商談中|募集停止|募集終了|成約済|ご成約|契約済|掲載終了|ngừng tuyển|không còn|gỡ tin|đã thuê|đã có người (?:nộp|đặt|thuê))/i;
 var MOSHIKOMI_NEG_RE = /(?:申込(?:なし|無し|無|不要|可|書|方法|先|フォーム)|お申込|Web申込|WEB申込)/g;
 var MOSHIKOMI_STATUS_RE = /(?:物件ステータス|ステータス)[\s:：]*(申込|成約|募集終了|募集停止|公開終了)/;
@@ -18852,13 +19009,16 @@ var addDaysStr = (delta) => new Date(Date.now() + delta * 864e5).toISOString().s
 async function fastGeocode(place) {
   if (!place) return null;
   const st = resolveRailStation(place);
-  if (st) return { lat: st.lat, lon: st.lon, label: `${st.name}\u99C5`, stationName: st.name };
+  if (st) return { lat: st.lat, lon: st.lon, label: `${st.name}\u99C5`, stationName: st.name, finalWalkMin: 4 };
   const g = await geocodeText(place);
+  if (g.stationName) {
+    return { ...g, finalWalkMin: g.finalWalkMin ?? 4 };
+  }
   const nearSt = nearestRailStation(g.lat, g.lon);
   return {
     ...g,
-    stationName: nearSt && nearSt.dist_km <= 1.2 ? nearSt.name : void 0,
-    finalWalkMin: nearSt && nearSt.dist_km > 0.25 ? Math.max(3, Math.round(nearSt.dist_km * 1.3 * 1e3 / 80)) : 4
+    stationName: nearSt && nearSt.dist_km <= 1.8 ? nearSt.name : void 0,
+    finalWalkMin: nearSt && nearSt.dist_km > 0.25 ? Math.max(3, Math.min(20, Math.round(nearSt.dist_km * 1.3 * 1e3 / 80))) : 4
   };
 }
 async function loadBuildingIntelIndex(key) {
@@ -18938,9 +19098,21 @@ function extractRoomCode(p, src) {
   if (leo) return `LEO-${leo[1]}`;
   return void 0;
 }
+var BAD_MGMT_LINE_RE = /^(?:名称|会社名|商号|店舗名|管理会社名?(?:を入力)?|元付(?:会社|業者)?|お問い合わせ先|入力なし|なし|無し|未入力|不明|詳細|所在地|住所|電話番号?|TEL|FAX|営業時間|定休日|免許番号|〒|[―ー\-‐・\s]+)$/i;
+var SAMPLE_MGMT_RE = /(?:テスト管理|サンプル(?:不動産|管理)?|dummy|example|test\s*company)/i;
 function extractMgmtCompany(src) {
-  const block = (src.match(/(?:元付情報|お問い合わせ先|管理会社)[\s:：]*([\s\S]{1,220})/) || [])[1] || "";
-  const name = (block.match(/^([^\n電話FAX住所〒]{2,45})/m) || [])[1]?.trim();
+  const block = (src.match(/(?:元付情報|お問い合わせ先|管理会社)[\s:：]*([\s\S]{1,260})/) || [])[1] || "";
+  if (!block) return void 0;
+  const lines = block.split(/\r?\n/).map((l) => l.replace(/^[\s:：・•]+|[\s:：]+$/g, "").trim()).filter(Boolean);
+  let name;
+  for (const line of lines.slice(0, 6)) {
+    if (line.length < 2 || line.length > 55) continue;
+    if (BAD_MGMT_LINE_RE.test(line) || SAMPLE_MGMT_RE.test(line)) continue;
+    if (/^(?:〒?\d{3}-?\d{4}|0\d{1,4}[-\s]?\d{1,4}[-\s]?\d{3,4}|https?:|東京都|神奈川県|埼玉県|千葉県|大阪府|京都府|北海道)/.test(line)) continue;
+    if (/^(?:電話番号|FAX|住所|所在地|営業時間|免許番号)/.test(line)) continue;
+    name = line;
+    break;
+  }
   const phone = (block.match(/(0\d{1,4}[-\s]?\d{1,4}[-\s]?\d{3,4})/) || [])[1]?.replace(/\s+/g, "");
   if (!name && !phone) return void 0;
   return slim({ name, phone });
@@ -18950,13 +19122,16 @@ function extractPropMeta(p, activeDealPropIds) {
   const txt = `${p.title || ""} ${p.notes || ""} ${p.highlights || ""} ${src}`;
   const mosh = isMoshikomiOrGone(p, activeDealPropIds);
   let foreigner = "unknown";
-  if (p.foreigner_note === "\u53EF" || p.foreigner_ok === true || /外(?:国[人籍]|籍)(?:の方)?(?:歓迎|可)/.test(txt)) foreigner = "ok";
-  else if (p.foreigner_note === "\u76F8\u8AC7" || /外(?:国[人籍]|籍)(?:の方)?相談/.test(txt)) foreigner = "negotiable";
-  else if (p.foreigner_note === "\u4E0D\u53EF" || p.foreigner_ok === false || /外(?:国[人籍]|籍)(?:の方)?不可/.test(txt)) foreigner = "ng";
+  if (p.foreigner_note === "\u4E0D\u53EF" || p.foreigner_ok === false || /外(?:国[人籍]|籍)(?:の方)?(?:は|:|：|\s)*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定|必須)/i.test(txt)) foreigner = "ng";
+  else if (p.foreigner_note === "\u53EF" || p.foreigner_ok === true || /外(?:国[人籍]|籍)(?:の方)?\s*[:：]?\s*(?:歓迎|可|OK)|外籍歓迎|国籍不問/i.test(txt)) foreigner = "ok";
+  else if (p.foreigner_note === "\u76F8\u8AC7" || /外(?:国[人籍]|籍)[^。\n]{0,18}(?:応?相談|要相談)/i.test(txt)) foreigner = "negotiable";
   let two_people = "unknown";
-  if (/単身者?限定|二人入居不可|2人入居不可|2人不可/.test(txt)) two_people = "ng";
-  else if (/二人入居可|2人入居可|二人可|ルームシェア可|ファミリー可/.test(txt)) two_people = "ok";
+  if (p.two_person_ok === false || /単身者?限定|一人(?:入居|暮らし)?限定|二人入居不可|2人入居不可|2人不可/.test(txt)) two_people = "ng";
+  else if (p.two_person_ok === true || p.room_share_ok === true || /二人入居可|2人入居可|二人可|ルームシェア可|ファミリー可/.test(txt)) two_people = "ok";
   else if ((parseInt(String(p.layout || ""), 10) || 1) >= 2 || isLeoHome(p) && (+p.size_m2 || 0) >= 30) two_people = "likely";
+  let room_share = "unknown";
+  if (p.room_share_ok === false || /ルームシェア\s*[:：]?\s*(?:不可|お断り|NG|ご遠慮)/.test(txt)) room_share = "ng";
+  else if (p.room_share_ok === true || /ルームシェア\s*[:：]?\s*(?:可|OK|相談|応相談)/.test(txt)) room_share = "ok";
   let children = "unknown";
   if (/子供不可|子ども不可|お子様不可/.test(txt)) children = "ng";
   else if (/子供可|子ども可|お子様可|ファミリー/.test(txt)) children = "ok";
@@ -18980,6 +19155,7 @@ function extractPropMeta(p, activeDealPropIds) {
     moshikomi_reason: mosh.reason || void 0,
     foreigner,
     two_people,
+    room_share,
     children,
     pet,
     pet_detail: p.pet_detail || void 0,
@@ -18994,13 +19170,13 @@ function extractPropMeta(p, activeDealPropIds) {
     ic
   };
 }
-function matchOneLayout(s, lay) {
+function matchOneLayout(s, lay, exact = false) {
   const k = String(lay || "").normalize("NFKC").trim().toLowerCase();
   if (!k) return true;
   if (k === "1r") return /^(?:1R|ワンルーム)$/.test(s);
-  if (k === "1k_only") return /^1S?K$/.test(s);
+  if (k === "1k_only" || exact && k === "1k") return /^1S?K$/.test(s);
   if (k === "1k") return /^1[RK]$|^1SK$/.test(s) || /ワンルーム/.test(s);
-  if (k === "1dk_only") return /^1S?DK(?:\+S)?$/.test(s);
+  if (k === "1dk_only" || exact && k === "1dk") return /^1S?DK(?:\+S)?$/.test(s);
   if (k === "1ldk") return /^1S?LDK(?:\+S)?$/.test(s);
   if (k === "1ldk_2ldk") return /^(?:1|2)S?LDK(?:\+S)?$/.test(s);
   if (k === "1dk" || k === "1dk_1ldk") return /^1(?:S?L?DK|LDK|SK)(?:\+S)?$/.test(s);
@@ -19010,14 +19186,17 @@ function matchOneLayout(s, lay) {
   if (k === "3k") return /^3S?K$/.test(s);
   if (k === "3dk") return /^3S?DK(?:\+S)?$/.test(s);
   if (k === "3ldk") return /^3S?LDK(?:\+S)?$/.test(s);
+  if (k === "4+") return (parseInt(s, 10) || 0) >= 4;
   if (k === "2") return (parseInt(s, 10) || 1) >= 2;
   return s === k.toUpperCase();
 }
 function layoutMatches(p, lay) {
   if (!lay) return true;
   const s = String(p.layout || "").normalize("NFKC").replace(/\s+/g, "").toUpperCase();
-  const list = Array.isArray(lay) ? lay : String(lay).split(/[,/、\s]+/).filter(Boolean);
-  return list.length ? list.some((one3) => matchOneLayout(s, one3)) : true;
+  const isArr = Array.isArray(lay);
+  const list = isArr ? lay : String(lay).split(/[,/、\s]+/).filter(Boolean);
+  const exact = isArr || list.length > 1;
+  return list.length ? list.some((one4) => matchOneLayout(s, one4, exact)) : true;
 }
 function toRpcLayout(lay) {
   if (!lay || Array.isArray(lay)) return null;
@@ -19187,12 +19366,15 @@ async function liveCheckPublicListing(p) {
     if (key && titleNow && !titleNow.includes(key)) {
       return { checked: true, gone: true, note: `Trang ngu\u1ED3n kh\xF4ng c\xF2n to\xE0 nh\xE0 n\xE0y ("${titleNow.slice(0, 50)}")` };
     }
+    const isLeoHost = host.endsWith("leopalace21.com");
+    const BAD_IMG_RE = /logo|icon|sprite|blank|spacer|favicon|1x1|banner|bnr|btn|arrow|common|header|footer|campaign|feature|pickup|sns|app[_-]|qr[_-]|staff|guide|support|hero|kv_|mv_|noimage|no_image|ogp|og[-_]image|placeholder|loading|dummy|corp|share|default|top[_/-]|menu|nav|badge|mark|star|check|close|search/i;
+    const LEO_ROOM_IMG_RE = /(?:bukken|room|photo|madori|gaikan|naikan|property|chintai\/.*\/|img\d*\.leopalace21|images?\/[0-9a-z_-]{6,})/i;
     const rawImgs = [];
     const ogImg = (html.match(/<meta[^>]+property=["']og:image["'][^>]*content=["']([^"']+)/i) || [])[1];
-    if (ogImg) rawImgs.push(ogImg);
+    if (ogImg && !BAD_IMG_RE.test(ogImg) && (!isLeoHost || LEO_ROOM_IMG_RE.test(ogImg))) rawImgs.push(ogImg);
     for (const mImg of html.matchAll(/<img[^>]+(?:src|data-src)=["']([^"']+\.(?:jpg|jpeg|png|webp)(?:\?[^"']*)?)["']/gi)) {
       rawImgs.push(mImg[1]);
-      if (rawImgs.length >= 24) break;
+      if (rawImgs.length >= 40) break;
     }
     const photos = [...new Set(rawImgs.map((srcUrl) => {
       try {
@@ -19200,8 +19382,8 @@ async function liveCheckPublicListing(p) {
       } catch {
         return null;
       }
-    }).filter((srcUrl) => srcUrl && /^https?:/.test(srcUrl) && !/logo|icon|sprite|blank|spacer|favicon|1x1|banner|btn|arrow/i.test(srcUrl)))].slice(0, 8);
-    return { checked: true, gone: false, note: "Trang ngu\u1ED3n v\u1EABn c\xF2n \u0111\u0103ng", owner_site: host.endsWith("leopalace21.com"), photos };
+    }).filter((srcUrl) => srcUrl && /^https?:/.test(srcUrl) && !BAD_IMG_RE.test(srcUrl) && (!isLeoHost || LEO_ROOM_IMG_RE.test(srcUrl))))].slice(0, 8);
+    return { checked: true, gone: false, note: "Trang ngu\u1ED3n v\u1EABn c\xF2n \u0111\u0103ng", owner_site: isLeoHost, photos };
   } catch (e2) {
     return { checked: false, reason: e2?.message || "L\u1ED7i m\u1EA1ng khi ki\u1EC3m tra ngu\u1ED3n" };
   } finally {
@@ -19275,14 +19457,30 @@ function toUiLayoutBucket(lay) {
 function savedSearchWarnings(crit = {}, name = "") {
   const warnings = [];
   const near = crit?.near;
+  const kind = String(crit?.mcp?.kind || crit?.f?.kind || "").toLowerCase();
   const label = `${name || ""} ${near?.label || ""} ${crit?.mcp?.place || ""}`;
-  const outLatLon = near?.lat != null && near?.lon != null && (+near.lat < 34.8 || +near.lat > 36.6 || +near.lon < 138.8 || +near.lon > 140.95);
-  const outName = /(?:kyoto|osaka|hokkaido|sapporo|fukuoka|nagoya|sendai|hiroshima|kobe|京都|大阪|北海道|札幌|福岡|名古屋|仙台|広島|神戸)/i.test(label);
-  if (outLatLon || outName) {
+  const hasGeo = near?.lat != null && near?.lon != null;
+  const outLatLon = hasGeo && (+near.lat < 34.8 || +near.lat > 36.6 || +near.lon < 138.8 || +near.lon > 140.95);
+  const outName = /(?:kyoto|osaka|hokkaido|sapporo|fukuoka|nagoya|sendai|hiroshima|kobe|(?<!東)京都|大阪|北海道|札幌|福岡|名古屋|仙台|広島|神戸)/i.test(label);
+  if (kind !== "leo" && (outLatLon || !hasGeo && outName)) {
     warnings.push({
       code: "out_of_kanto",
-      label: "\u26A0 Ngo\xE0i v\xF9ng Kanto",
-      detail: "Baryuu ch\u1EC9 t\u1EF1 thu th\u1EADp khu Kanto (Tokyo/Saitama/Chiba/Kanagawa) \u2014 s\u1ED1 0 c\xF3 th\u1EC3 do ngo\xE0i v\xF9ng thu th\u1EADp."
+      label: "\u26A0 Ngo\xE0i Kanto (ch\u1EC9 Leo to\xE0n Nh\u1EADt)",
+      detail: "ITANDI/ATBB ch\u1EC9 t\u1EF1 thu th\u1EADp khu Kanto (Tokyo/Saitama/Chiba/Kanagawa) \u226425 man; Leopalace (kind='leo') ph\u1EE7 to\xE0n Nh\u1EADt B\u1EA3n \u226425 man."
+    });
+  }
+  if (kind === "leo" && !/leo|レオ/i.test(name || "")) {
+    warnings.push({
+      code: "leo_only_unnamed",
+      label: "\u26A0 Ch\u1EC9 t\xECm Nh\xE0 Leo",
+      detail: "T\xECm ki\u1EBFm n\xE0y CH\u1EC8 l\u1EA5y nh\xE0 Leopalace (kind='leo') nh\u01B0ng t\xEAn kh\xF4ng ghi Leo \u2014 n\u1EBFu kh\xE1ch c\u1EA7n nh\xE0 th\u01B0\u1EDDng, c\u1EADp nh\u1EADt kind='rent' ho\u1EB7c b\u1ECF kind."
+    });
+  }
+  if (kind === "rent" && /\bleo\b|レオ/i.test(name || "")) {
+    warnings.push({
+      code: "leo_excluded_named",
+      label: "\u26A0 \u0110ang b\u1ECF Leo",
+      detail: "T\xEAn c\xF3 ghi Leo nh\u01B0ng t\xECm ki\u1EBFm \u0111ang l\u1ECDc kind='rent' (b\u1ECF Leo)."
     });
   }
   const budgetMan = crit?.mcp?.budget_man != null ? Number(crit.mcp.budget_man) : crit?.f?.price ? Number(crit.f.price) : null;
@@ -19290,13 +19488,7 @@ function savedSearchWarnings(crit = {}, name = "") {
     warnings.push({
       code: "above_max_price_25",
       label: "\u26A0 V\u01B0\u1EE3t tr\u1EA7n thu th\u1EADp >25 man",
-      detail: "H\u1EC7 th\u1ED1ng ch\u1EC9 t\u1EF1 thu th\u1EADp c\u0103n \u2264 25 man/th\xE1ng \u2014 c\xE1c c\u0103n cao h\u01A1n s\u1EBD kh\xF4ng c\xF3 trong kho."
-    });
-  } else if (budgetMan != null && budgetMan > 13) {
-    warnings.push({
-      code: "partial_price_over_13",
-      label: "\u26A0 >13 man (thu th\u1EADp 1 ph\u1EA7n)",
-      detail: "Kho t\u1EF1 qu\xE9t ph\u1EE7 d\xE0y nh\u1EA5t \u1EDF m\u1EE9c \u2264 13 man (m\u1EDF r\u1ED9ng t\u1ED1i \u0111a 25 man tr\xEAn ITANDI) \u2014 c\u0103n >13 man c\xF3 th\u1EC3 ch\u1EC9 th\u1EA5y m\u1ED9t ph\u1EA7n th\u1ECB tr\u01B0\u1EDDng."
+      detail: "H\u1EC7 th\u1ED1ng ch\u1EC9 t\u1EF1 thu th\u1EADp c\u0103n \u2264 25 man/th\xE1ng (ITANDI/ATBB Kanto & Leopalace to\xE0n Nh\u1EADt)."
     });
   }
   return warnings;
@@ -19307,10 +19499,18 @@ async function buildSavedSearchCrit(args = {}) {
   let lineLabel = "";
   if (args.line) {
     const info = resolveRailLine(args.line, args.station_from, args.station_to);
-    if (!info) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y tuy\u1EBFn "${args.line}". Th\u1EED Chuo, Yamanote, Saikyo, Tozai, ho\u1EB7c JR\u4E2D\u592E\u7DDA.`), { status: 400 });
-    resolvedStations = info.stations;
-    lineLabel = `${info.line}${args.station_from || args.station_to ? ` (${args.station_from || ""}\u2013${args.station_to || ""})` : ""}`;
-  } else if (Array.isArray(args.stations) && args.stations.length) {
+    if (info) {
+      resolvedStations = info.stations;
+      lineLabel = `${info.line}${args.station_from || args.station_to ? ` (${args.station_from || ""}\u2013${args.station_to || ""})` : ""}`;
+    } else if (Array.isArray(args.stations) && args.stations.length) {
+      lineLabel = String(args.line).trim();
+    } else if (args.place || args.commute_to) {
+      lineLabel = String(args.line).trim();
+    } else {
+      throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y tuy\u1EBFn "${args.line}". Th\u1EED t\xEAn nh\u01B0 Chuo, Yamanote, Saikyo, Tozai, Fukuoka Airport Line \u2014 ho\u1EB7c truy\u1EC1n th\xEAm stations[] / place.`), { status: 400 });
+    }
+  }
+  if (!resolvedStations.length && Array.isArray(args.stations) && args.stations.length) {
     const res = await Promise.all(args.stations.slice(0, 25).map(async (s) => {
       const st = resolveRailStation(s);
       if (st) return { name: st.name, lat: st.lat, lon: st.lon };
@@ -19392,11 +19592,16 @@ async function buildSavedSearchCrit(args = {}) {
     built_year_min: args.built_year_min != null ? Number(args.built_year_min) : void 0,
     floor_min: args.floor_min != null ? Number(args.floor_min) : void 0,
     max_initial_man: args.max_initial_man != null ? Number(args.max_initial_man) : void 0,
-    move_in: args.move_in || void 0
+    move_in: args.move_in || void 0,
+    move_in_from: args.move_in_from || void 0,
+    move_in_to: args.move_in_to || void 0,
+    move_in_text: args.move_in_text || void 0,
+    move_in_status: args.move_in_status || (args.move_in ? "exact" : args.move_in_from || args.move_in_to || args.move_in_text ? "range" : void 0),
+    move_in_flexible: args.move_in_flexible != null ? asBool(args.move_in_flexible) : void 0
   });
   return { near, b: null, poly: null, f, mcp };
 }
-function matchPropWithSavedCrit(p, meta, crit = {}) {
+function matchPropWithSavedCrit(p, meta, crit = {}, transitCache = null) {
   if (Array.isArray(crit?.excluded_ids) && crit.excluded_ids.includes(p.id)) return false;
   if (Array.isArray(crit?.sent_ids) && crit.sent_ids.includes(p.id)) return false;
   const f = crit?.f || {};
@@ -19404,7 +19609,7 @@ function matchPropWithSavedCrit(p, meta, crit = {}) {
   const m = monthlyRent(p);
   const budgetMan = mcp.budget_man != null ? Number(mcp.budget_man) : f.price ? Number(f.price) : null;
   if (budgetMan && (!m || m > budgetMan * 1e4)) return false;
-  const lay = Array.isArray(mcp.layouts) && mcp.layouts.length ? mcp.layouts : mcp.layout || f.lay;
+  const lay = Array.isArray(mcp.layouts) && mcp.layouts.length ? mcp.layouts : Array.isArray(f.lays) && f.lays.length ? f.lays : mcp.layout || f.lay;
   if (lay && !layoutMatches(p, lay)) return false;
   const sizeMin = mcp.size_min != null ? Number(mcp.size_min) : f.size ? Number(f.size) : 0;
   if (sizeMin && (+p.size_m2 || 0) < sizeMin) return false;
@@ -19414,7 +19619,8 @@ function matchPropWithSavedCrit(p, meta, crit = {}) {
   if (kind === "leo" && !isLeoHome(p)) return false;
   if (kind === "rent" && isLeoHome(p)) return false;
   const feats = new Set(f.feats || []);
-  const adMin = mcp.ad_min != null ? Number(mcp.ad_min) : feats.has("ad3") ? 3 : feats.has("ad2") ? 2 : feats.has("ad1") ? 1 : !isLeoHome(p) ? 0.5 : 0;
+  const featAd = feats.has("ad3") ? 3 : feats.has("ad2") ? 2 : feats.has("ad1") ? 1 : 0;
+  const adMin = mcp.ad_min != null ? Math.max(Number(mcp.ad_min), featAd) : featAd || (!isLeoHome(p) ? 0.5 : 0);
   if (adMin > 0 && (+p.ad_months || 0) < adMin) return false;
   if ((mcp.zero_initial || feats.has("zero")) && !p.zero_initial && !p.landlord_zero_plan) return false;
   if ((mcp.foreigner_strict || feats.has("foreign")) && meta.foreigner !== "ok" && meta.foreigner !== "negotiable") return false;
@@ -19429,6 +19635,26 @@ function matchPropWithSavedCrit(p, meta, crit = {}) {
   if (mcp.built_year_min && (!p.built_year || +p.built_year < Number(mcp.built_year_min))) return false;
   if (mcp.floor_min && (!meta.floor_num || meta.floor_num < Number(mcp.floor_min))) return false;
   if (mcp.max_initial_man && meta.ic && meta.ic.total_man > Number(mcp.max_initial_man)) return false;
+  if (mcp.move_in && /^\d{4}-\d{2}-\d{2}$/.test(mcp.move_in) && meta.move_in?.date && meta.move_in.date > mcp.move_in) return false;
+  const maxMinutes = Number(mcp.max_minutes ?? crit?.near?.maxMin) || 0;
+  if (maxMinutes > 0 && (mcp.commute_to || crit?.near?.lat != null && crit?.near?.lon != null)) {
+    const destName = (mcp.commute_to ? resolveRailStation(mcp.commute_to)?.name : null) || (crit?.near?.lat != null && crit?.near?.lon != null ? nearestRailStation(crit.near.lat, crit.near.lon)?.name : null);
+    if (destName) {
+      const cacheKey = `${destName}|${mcp.direct_only ? 1 : 0}|${mcp.max_transfers ?? ""}`;
+      let lookup = transitCache?.get(cacheKey);
+      if (lookup === void 0) {
+        lookup = buildTransitLookup(destName, { maxTransfers: mcp.max_transfers, directOnly: asBool(mcp.direct_only) });
+        if (transitCache) transitCache.set(cacheKey, lookup);
+      }
+      if (lookup) {
+        const finalWalk = Number(mcp.final_walk_min) || 5;
+        const c = lookup.lookup(p, finalWalk);
+        if (!c || c.total_min > maxMinutes) return false;
+        if (asBool(mcp.direct_only) && c.transfers > 0) return false;
+        if (mcp.max_transfers != null && c.transfers > Number(mcp.max_transfers)) return false;
+      }
+    }
+  }
   if (Array.isArray(mcp.stations) && mcp.stations.length) {
     const st = String(p.station || "").replace(/駅$/, "");
     const stHit = mcp.stations.some((name) => st && (st === name || st.includes(name) || name.includes(st)));
@@ -19451,7 +19677,9 @@ function matchPropWithSavedCrit(p, meta, crit = {}) {
   }
   return true;
 }
-var TOOLS = [
+
+// ../tools/api/_bds-tools-search.mjs
+var SEARCH_TOOLS = [
   {
     name: "check_connection",
     title: "Ki\u1EC3m tra k\u1EBFt n\u1ED1i BDS Tools",
@@ -19471,21 +19699,28 @@ var TOOLS = [
     parameters: { type: "object", properties: {} },
     handler: async (key) => {
       const t = today();
+      const soon = addDaysStr(3);
+      const dailyLimit = getDailyGroupLimit();
       const countAvail = apiCall(key, { op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1 }).then((r) => r.count);
-      const [clients, confirmedProps, channels, logs, availCount] = await Promise.all([
+      const [clients, confirmedProps, channels, logs, savedSearches, availCount] = await Promise.all([
         sel(key, "clients", { limit: 1e3 }),
         sel(key, "properties", {
-          select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,ad_months,created_at,updated_at",
+          select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,detail_checked_at,photos,plan_photo,ad_months,created_at,updated_at",
           filters: [{ col: "available", op: "eq", value: true }, { col: "confirmed_at", op: "gte", value: "2000-01-01" }],
           order: { col: "confirmed_at", asc: false },
           limit: 500
         }),
         sel(key, "channels", { limit: 500 }),
         sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: `${t}T00:00:00+09:00` }], limit: 200 }),
+        sel(key, "saved_searches", { select: "id,client_id", limit: 200 }).catch(() => []),
         countAvail
       ]);
       const active = clients.filter((c) => ACTIVE.includes(c.stage));
-      const postedIds = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
+      const pausedClients = clients.filter((c) => c.stage === "paused");
+      const ssClientIds = new Set(savedSearches.map((s) => s.client_id).filter(Boolean));
+      const publishedLogs = logs.filter((l) => !l.status || l.status === "published" || l.status === "approved");
+      const pendingLogs = logs.filter((l) => l.status === "pending_admin");
+      const postedIds = new Set(publishedLogs.filter((l) => l.channel_id).map((l) => l.channel_id));
       const brief = (c) => ({
         id: c.id,
         name: c.name,
@@ -19493,23 +19728,43 @@ var TOOLS = [
         need: c.need,
         area: c.area,
         budget: c.budget,
+        move_in: c.move_in,
+        move_in_status: c.move_in_status,
+        move_in_text: c.move_in_text,
         next_action: c.next_action,
         next_action_at: c.next_action_at,
         src: c.src ? SRC_NAME[c.src] || c.src : void 0
       });
+      const missingChipChecklist = active.filter((c) => !ssClientIds.has(c.id) && c.need !== "buy" && c.need !== "stay").map((c) => {
+        const missing = [];
+        if (!c.area) missing.push("khu_v\u1EF1c");
+        if (!c.budget) missing.push("ng\xE2n_s\xE1ch");
+        if (!c.visa) missing.push("visa");
+        if (!c.people) missing.push("s\u1ED1_ng\u01B0\u1EDDi");
+        if (!c.move_in && (!c.move_in_status || c.move_in_status === "unknown")) missing.push("ng\xE0y_v\xE0o_\u1EDF");
+        if (!/(?:1R|1K|1DK|1LDK|2K|2DK|2LDK|3DK|3LDK)/i.test(`${c.notes || ""} ${c.area || ""}`)) missing.push("layout");
+        return slim({ id: c.id, name: c.name, stage: STAGES[c.stage], missing_fields: missing });
+      });
+      const eligibleChannels = rankChannels2(channels).filter((c) => !postedIds.has(c.id) && c.url && !c.spam_restricted && !c.share_blocked && (c.members == null || +c.members >= 50));
       return slim({
         date: t,
         pipeline: Object.fromEntries(Object.keys(STAGES).map((k) => [STAGES[k], clients.filter((c) => c.stage === k).length])),
-        contact_today: active.filter((c) => c.next_action_at && c.next_action_at <= t).map(brief),
+        paused_clients_count: pausedClients.length,
+        overdue_actions: active.filter((c) => c.next_action_at && c.next_action_at < t).map(brief),
+        contact_today: active.filter((c) => c.next_action_at && c.next_action_at === t).map(brief),
+        upcoming_actions: active.filter((c) => c.next_action_at && c.next_action_at > t && c.next_action_at <= soon).map(brief),
         new_clients: clients.filter((c) => c.stage === "new").map(brief),
-        visa_expiring_60d: clients.filter((c) => c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && c.stage !== "lost").map((c) => ({ ...brief(c), visa_expiry: c.visa_expiry })),
+        missing_chip_checklist: missingChipChecklist.length ? missingChipChecklist : void 0,
+        visa_expiring_60d: clients.filter((c) => c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && c.stage !== "lost" && c.stage !== "paused").map((c) => ({ ...brief(c), visa_expiry: c.visa_expiry })),
         renewal_90d: clients.filter((c) => c.contract_end && daysUntil(c.contract_end) >= -7 && daysUntil(c.contract_end) <= 90).map((c) => ({ ...brief(c), contract_end: c.contract_end })),
         stale_properties: confirmedProps.filter((p) => isStale(p) && isRunning(p)).slice(0, 20).map(propSummary),
         available_properties: availCount,
         confirmed_running_properties: confirmedProps.filter((p) => !isExpired(p)).length,
         groups_posted_today: postedIds.size,
-        daily_group_limit: DAILY_GROUP_LIMIT,
-        next_groups: rankChannels(channels).filter((c) => !postedIds.has(c.id) && c.url).slice(0, 8).map((c) => ({ id: c.id, name: c.name, url: c.url, score: chScore(c) }))
+        pending_admin_today: pendingLogs.length || void 0,
+        daily_group_limit: dailyLimit,
+        remaining_today: Math.max(0, dailyLimit - postedIds.size),
+        next_groups: eligibleChannels.slice(0, 8).map((c) => ({ id: c.id, name: c.name, lang: c.lang, url: c.url, score: chScore(c) }))
       });
     }
   },
@@ -19623,8 +19878,10 @@ var TOOLS = [
           transitLookup = buildTransitLookup(destName, { maxTransfers: args.max_transfers, directOnly });
         }
       }
-      const transit1 = origin?.stationName ? buildTransitLookup(origin.stationName, { maxTransfers: 2 }) : null;
-      const transit2 = origin2?.stationName ? buildTransitLookup(origin2.stationName, { maxTransfers: 2 }) : null;
+      const origin1St = origin ? origin.stationName || nearestRailStation(origin.lat, origin.lon)?.name : null;
+      const origin2St = origin2 ? origin2.stationName || nearestRailStation(origin2.lat, origin2.lon)?.name : null;
+      const transit1 = transitLookup && destCommute === origin ? transitLookup : origin1St ? buildTransitLookup(origin1St, { maxTransfers: 2 }) : null;
+      const transit2 = origin2St ? buildTransitLookup(origin2St, { maxTransfers: 2 }) : null;
       const budget = Math.min(25, Number(args.budget_man) || origin?.budgetMan || 25) * 1e4;
       const ppl = Number(args.people) || origin?.people || null;
       const lay = Array.isArray(args.layouts) && args.layouts.length ? args.layouts : args.layout || (ppl >= 3 ? "2" : null);
@@ -19724,9 +19981,10 @@ var TOOLS = [
         const d2 = origin2 && p.lat != null ? kmBetween(origin2.lat, origin2.lon, +p.lat, +p.lon) : null;
         const dMid = midLat != null && p.lat != null ? kmBetween(midLat, midLon, +p.lat, +p.lon) : null;
         const commute = transitLookup ? transitLookup.lookup(p, destCommute?.finalWalkMin ?? 4) : null;
-        const c1 = transit1 ? transit1.lookup(p, origin?.finalWalkMin ?? 4) : null;
+        const c1 = commute && destCommute === origin ? commute : transit1 ? transit1.lookup(p, origin?.finalWalkMin ?? 4) : null;
         const c2 = transit2 ? transit2.lookup(p, origin2?.finalWalkMin ?? 4) : null;
-        const t1 = c1 ? { mode: "rail", min: c1.total_min, detail: c1 } : d1 != null ? travelMin(d1, p) : null;
+        const primaryCommute = commute || c1;
+        const t1 = primaryCommute ? { mode: "rail", min: primaryCommute.total_min, detail: primaryCommute } : d1 != null ? travelMin(d1, p) : null;
         const t2 = c2 ? { mode: "rail", min: c2.total_min, detail: c2 } : d2 != null ? travelMin(d2, p) : null;
         let matchedStation = null;
         if (targetStations.length) {
@@ -19815,6 +20073,8 @@ var TOOLS = [
       let excludedSent = 0;
       const passedAll = [];
       const keyToIndex = /* @__PURE__ */ new Map();
+      const staleOnlyAll = [];
+      const staleKeyToIndex = /* @__PURE__ */ new Map();
       const isBetterCopy = (cand, cur) => {
         const cp = (cand.p.photos || []).length > 0 ? 1 : 0, op = (cur.p.photos || []).length > 0 ? 1 : 0;
         if (cp !== op) return cp > op;
@@ -19826,28 +20086,35 @@ var TOOLS = [
         if ((+cand.p.ad_months || 0) !== (+cur.p.ad_months || 0)) return (+cand.p.ad_months || 0) > (+cur.p.ad_months || 0);
         return String(cand.p.confirmed_at || "") > String(cur.p.confirmed_at || "");
       };
+      const addDedup = (arr, kMap, item) => {
+        const keys = roomDedupKeys(item.p);
+        const dupIdx = keys.map((k) => kMap.get(k)).find((idx) => idx !== void 0);
+        if (dupIdx !== void 0) {
+          if (isBetterCopy(item, arr[dupIdx])) {
+            arr[dupIdx] = item;
+            for (const k of keys) kMap.set(k, dupIdx);
+          }
+          return;
+        }
+        const newIdx = arr.length;
+        arr.push(item);
+        for (const k of keys) kMap.set(k, newIdx);
+      };
       for (const p of hits) {
         const meta = extractPropMeta(p, activeDealPropIds);
         const fails = evaluatePropertyFilters(p, meta, filterOpts);
         if (fails.includes("moshikomi")) excludedMoshikomi++;
         if (fails.includes("stale")) excludedStale++;
         if (fails.includes("already_sent")) excludedSent++;
-        if (fails.length) continue;
-        const keys = roomDedupKeys(p);
-        const dupIdx = keys.map((k) => keyToIndex.get(k)).find((idx) => idx !== void 0);
-        if (dupIdx !== void 0) {
-          if (isBetterCopy({ p, meta }, passedAll[dupIdx])) {
-            passedAll[dupIdx] = { p, meta };
-            for (const k of keys) keyToIndex.set(k, dupIdx);
-          }
+        if (fails.length === 1 && fails[0] === "stale" && !includeStale) {
+          addDedup(staleOnlyAll, staleKeyToIndex, { p, meta });
           continue;
         }
-        const newIdx = passedAll.length;
-        passedAll.push({ p, meta });
-        for (const k of keys) keyToIndex.set(k, newIdx);
+        if (fails.length) continue;
+        addDedup(passedAll, keyToIndex, { p, meta });
       }
       const sortBy = args.sort_by || (origin2 || transitLookup ? "commute" : "best");
-      passedAll.sort((a, b) => {
+      const cmpItems = (a, b) => {
         if (sortBy === "initial_low") {
           return (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9) || (a.p._totalMin ?? 999) - (b.p._totalMin ?? 999) || (+b.p.ad_months || 0) - (+a.p.ad_months || 0);
         }
@@ -19860,27 +20127,47 @@ var TOOLS = [
         if (sortBy === "rent_low") {
           return monthlyRent(a.p) - monthlyRent(b.p) || (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9);
         }
-        return (((b.p.photos || []).length > 0) - ((a.p.photos || []).length > 0)) * 0.5 + (+b.p._score || 0) - (+a.p._score || 0);
-      });
-      const bldCounts = /* @__PURE__ */ new Map();
-      const totalByBld = /* @__PURE__ */ new Map();
-      for (const { p } of passedAll) {
-        const bk = buildingKeyOf(p);
-        totalByBld.set(bk, (totalByBld.get(bk) || 0) + 1);
-      }
-      const passed = [];
-      let dedupedBuildings = 0;
-      for (const item of passedAll) {
-        const bk = buildingKeyOf(item.p);
-        const c = bldCounts.get(bk) || 0;
-        if (maxPerBuilding > 0 && c >= maxPerBuilding) {
-          dedupedBuildings++;
-          continue;
+        return (((b.p.photos || []).length > 0) - ((a.p.photos || []).length > 0)) * 0.5 + (+b.p._score || 0) - (+a.p._score || 0) || monthlyRent(a.p) - monthlyRent(b.p) || (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9);
+      };
+      const groupByBuilding = (arr) => {
+        arr.sort(cmpItems);
+        const byBld = /* @__PURE__ */ new Map();
+        for (const item of arr) {
+          const bk = buildingKeyOf(item.p);
+          if (!byBld.has(bk)) byBld.set(bk, []);
+          byBld.get(bk).push(item);
         }
-        bldCounts.set(bk, c + 1);
-        const others = (totalByBld.get(bk) || 1) - 1;
-        passed.push({ ...item, otherRoomsInBuilding: maxPerBuilding === 1 && others > 0 ? others : void 0 });
-      }
+        const ordered = [];
+        for (const items2 of byBld.values()) {
+          if (items2.length > 1 && items2.every((it) => isLeoHome(it.p))) {
+            items2.sort((a, b) => monthlyRent(a.p) - monthlyRent(b.p) || (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9));
+          }
+          for (const it of items2) ordered.push(it);
+        }
+        const bldCounts = /* @__PURE__ */ new Map();
+        const totalByBld = /* @__PURE__ */ new Map();
+        for (const { p } of ordered) {
+          const bk = buildingKeyOf(p);
+          totalByBld.set(bk, (totalByBld.get(bk) || 0) + 1);
+        }
+        const out = [];
+        let deduped = 0;
+        for (const item of ordered) {
+          const bk = buildingKeyOf(item.p);
+          const c = bldCounts.get(bk) || 0;
+          if (maxPerBuilding > 0 && c >= maxPerBuilding) {
+            deduped++;
+            continue;
+          }
+          bldCounts.set(bk, c + 1);
+          const others = (totalByBld.get(bk) || 1) - 1;
+          out.push({ ...item, otherRoomsInBuilding: maxPerBuilding === 1 && others > 0 ? others : void 0 });
+        }
+        out.sort(cmpItems);
+        return { out, deduped };
+      };
+      const { out: passed, deduped: dedupedBuildings } = groupByBuilding(passedAll);
+      let stalePassed = !includeStale ? groupByBuilding(staleOnlyAll).out : [];
       let diagnostics;
       if (passed.length < 3) {
         const alreadyHasLinePool = targetStations.length > 0 && hits.length > 0;
@@ -19965,6 +20252,15 @@ var TOOLS = [
             deep_link: p.source_url || void 0
           });
         });
+        if (!includeStale && stalePassed.length < limit) {
+          for (const item of inRadius) {
+            const fl = evaluatePropertyFilters(item.p, item.meta, filterOpts);
+            if (fl.length === 1 && fl[0] === "stale") {
+              addDedup(staleOnlyAll, staleKeyToIndex, item);
+            }
+          }
+          stalePassed = groupByBuilding(staleOnlyAll).out;
+        }
         diagnostics = slim({
           pool_in_radius: inRadius.length,
           pool_wide: widePool.length,
@@ -19974,8 +20270,10 @@ var TOOLS = [
         });
       }
       let finalPassed = passed.slice(0, limit + 4);
-      if (!needFullText && finalPassed.length) {
-        const missingIds = finalPassed.filter((x) => x.p.source_text === void 0).map((x) => x.p.id);
+      const recheckLimit = !includeStale ? Math.min(limit, 10) : 0;
+      let finalStale = recheckLimit ? stalePassed.slice(0, recheckLimit + 3) : [];
+      if (!needFullText && (finalPassed.length || finalStale.length)) {
+        const missingIds = [...new Set([...finalPassed, ...finalStale].filter((x) => x.p.source_text === void 0).map((x) => x.p.id))];
         if (missingIds.length) {
           const srcRows = await sel(key, "properties", {
             select: "id,source_text",
@@ -19983,24 +20281,30 @@ var TOOLS = [
             limit: missingIds.length
           }).catch(() => []);
           const srcById = new Map(srcRows.map((r) => [r.id, r.source_text]));
-          const verified = [];
-          for (const item of finalPassed) {
-            const stxt = srcById.get(item.p.id);
-            if (stxt) {
-              item.p.source_text = stxt;
-              item.meta = extractPropMeta(item.p, activeDealPropIds);
-              if (evaluatePropertyFilters(item.p, item.meta, filterOpts).length > 0) continue;
+          const reverifyList = (list, opts) => {
+            const out = [];
+            for (const item of list) {
+              const stxt = srcById.get(item.p.id);
+              if (stxt) {
+                item.p.source_text = stxt;
+                item.meta = extractPropMeta(item.p, activeDealPropIds);
+                if (evaluatePropertyFilters(item.p, item.meta, opts).length > 0) continue;
+              }
+              out.push(item);
             }
-            verified.push(item);
-          }
-          finalPassed = verified;
+            return out;
+          };
+          finalPassed = reverifyList(finalPassed, filterOpts);
+          if (finalStale.length) finalStale = reverifyList(finalStale, { ...filterOpts, include_stale: true });
         }
       }
       const intelIdx = await intelPromise;
-      const items = finalPassed.slice(0, limit).map(({ p, meta, otherRoomsInBuilding }) => {
+      const formatHomeItem = ({ p, meta, otherRoomsInBuilding }, isRecheckGroup = false) => {
         const dual = !!(origin && origin2);
-        const t1Text = p._t1 && searchOrigin ? p._t1.detail ? p._t1.detail.summary : `${p._t1.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${p._t1.min} ph\xFAt` : void 0;
+        const effCommute = p._commute || (p._t1?.detail || null);
+        const t1Text = effCommute ? effCommute.summary : p._t1 && searchOrigin ? `${p._t1.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${p._t1.min} ph\xFAt` : void 0;
         const t2Text = p._t2 && origin2 ? p._t2.detail ? p._t2.detail.summary : `${p._t2.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${p._t2.min} ph\xFAt` : void 0;
+        const staleFlag = isRecheckGroup || isStale(p);
         return slim({
           id: p.id,
           title: cleanTitle(p),
@@ -20012,11 +20316,11 @@ var TOOLS = [
           address: p.address,
           station: cleanStationLabel(p),
           bus_info: extractBusInfo(p),
-          nearest_station: p._commute?.nearest_station || p._matchedStation?.name || cleanStationName(p).replace(/駅$/, "") || void 0,
-          commute_line: p._commute?.line || lineInfo?.line || void 0,
-          transfers: p._commute?.transfers,
-          commute_min: p._commute?.total_min,
-          commute_detail: p._commute?.summary,
+          nearest_station: effCommute?.nearest_station || p._matchedStation?.name || cleanStationName(p).replace(/駅$/, "") || void 0,
+          commute_line: effCommute?.line || lineInfo?.line || void 0,
+          transfers: effCommute?.transfers,
+          commute_min: !dual ? effCommute?.total_min ?? p._t1?.min : void 0,
+          commute_detail: !dual ? effCommute?.summary : void 0,
           foreigner: meta.foreigner,
           two_people: meta.two_people,
           children: meta.children !== "unknown" ? meta.children : void 0,
@@ -20037,10 +20341,14 @@ var TOOLS = [
           can_post: !!p.ad_allowed,
           confirmed_at: p.confirmed_at || void 0,
           updated_at: p.updated_at || void 0,
-          is_stale: isStale(p),
-          stale: isStale(p) || void 0,
-          need_check: isStale(p) || void 0,
-          stale_warning: isStale(p) ? "\u26A0 STALE (>7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn l\u1EA1i \u2014 g\u1ECDi \u7BA1\u7406\u4F1A\u793E tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch)" : void 0,
+          is_stale: staleFlag,
+          stale: staleFlag || void 0,
+          needs_recheck: staleFlag || void 0,
+          need_check: staleFlag || void 0,
+          stale_warning: staleFlag ? "\u26A0 STALE (>7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn l\u1EA1i \u2014 g\u1ECDi \u7BA1\u7406\u4F1A\u793E ho\u1EB7c ch\u1EA1y refresh_shortlist tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch)" : void 0,
+          live_check_hours: Math.round(liveCheckHours(p)),
+          recheck_before_send: sendBlockReason(p) ? true : void 0,
+          send_warning: sendBlockReason(p) || void 0,
           photos_count: (p.photos || []).length,
           photo_urls: (p.photos || []).slice(0, 6).map(photoUrl),
           plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0,
@@ -20063,12 +20371,22 @@ var TOOLS = [
             route_2: `https://www.google.com/maps/dir/?api=1&origin=${origin2.lat},${origin2.lon}&destination=${p.lat},${p.lon}&travelmode=transit`
           } : {}
         });
-      });
+      };
+      const items = finalPassed.slice(0, limit).map((x) => formatHomeItem(x, false));
+      const recheckItems = !includeStale ? finalStale.slice(0, recheckLimit).map((x) => formatHomeItem(x, true)) : [];
+      const coverageWarnings = savedSearchWarnings(
+        {
+          near: searchOrigin ? { lat: searchOrigin.lat, lon: searchOrigin.lon, label: searchOrigin.label } : null,
+          mcp: { place: args.place || args.commute_to || args.line, kind, budget_man: budget / 1e4 }
+        },
+        `${args.place || ""} ${args.line || ""}`
+      );
       return slim({
         origin: origin?.label || (destCommute ? destCommute.label : void 0),
         origin_2: origin2?.label || void 0,
         line: lineInfo?.line || void 0,
         stations_checked: targetStations.length ? targetStations.map((s) => s.name) : void 0,
+        coverage_warnings: coverageWarnings.length ? coverageWarnings : void 0,
         requested_km: origin && !targetStations.length && !transitLookup ? requestedKm : void 0,
         radius_km: origin && !targetStations.length && !transitLookup ? origin2 ? requestedKm : radius : void 0,
         radius_center: origin && origin2 ? "\u0111i\u1EC3m gi\u1EEFa 2 n\u01A1i l\xE0m" : void 0,
@@ -20082,7 +20400,11 @@ var TOOLS = [
         deduped_same_building: dedupedBuildings || void 0,
         elapsed_ms: Date.now() - t0,
         count: items.length,
+        verified_count: items.length,
+        needs_recheck_count: !includeStale ? recheckItems.length : void 0,
+        total_matching: items.length + recheckItems.length,
         homes: items,
+        needs_recheck: recheckItems.length ? recheckItems : void 0,
         diagnostics
       });
     }
@@ -20100,7 +20422,7 @@ var TOOLS = [
         live_check: { type: "boolean", description: "true \u0111\u1EC3 m\u1EDF ki\u1EC3m tra tr\u1EF1c ti\u1EBFp trang ngu\u1ED3n c\xF4ng khai (Leopalace\u2026)" }
       }
     },
-    handler: async (key, { property_id, property_ids, live_check = false } = {}) => {
+    handler: async (key, { property_id, property_ids, live_check = false, dry_run = false } = {}) => {
       const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
       const [props, activeDealPropIds, intelIdx] = await Promise.all([
@@ -20123,14 +20445,18 @@ var TOOLS = [
           if (live.checked) {
             const patch = {
               checked_at: nowIso,
+              detail_checked_at: nowIso,
               check_note: live.gone ? `T\u1EF1 ki\u1EC3m tra ${today()}: ${live.note}` : live.note,
-              ...live.gone ? { available: false, web_published: false } : {},
-              ...!live.gone && live.owner_site ? { confirmed_at: today() } : {},
+              ...live.gone ? { available: false, web_published: false } : { confirmed_at: today() },
               ...live.photos?.length && !(p.photos || []).length ? { photos: live.photos } : {}
             };
-            await upd(key, "properties", p.id, patch).catch(() => {
-            });
-            Object.assign(p, patch);
+            if (!dry_run) {
+              await upd(key, "properties", p.id, patch).catch(() => {
+              });
+              Object.assign(p, patch);
+            } else {
+              live.dry_run_patch = patch;
+            }
           }
         }
         const meta = extractPropMeta(p, activeDealPropIds);
@@ -20166,7 +20492,7 @@ var TOOLS = [
           ja_call_script: jaScript
         }));
       }
-      return slim({ count: results.length, properties: results });
+      return slim({ dry_run: dry_run || void 0, count: results.length, properties: results });
     }
   },
   {
@@ -20182,7 +20508,7 @@ var TOOLS = [
         wait_sec: { type: "integer", description: "S\u1ED1 gi\xE2y ch\u1EDD ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c tr\u1EA3 \u1EA3nh ngay (0\u201320, m\u1EB7c \u0111\u1ECBnh 0)" }
       }
     },
-    handler: async (key, { property_id, property_ids, wait_sec = 0 } = {}) => {
+    handler: async (key, { property_id, property_ids, wait_sec = 0, dry_run = false } = {}) => {
       const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
       const props = await sel(key, "properties", {
@@ -20200,13 +20526,16 @@ var TOOLS = [
         }
         const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
         if (live.checked && !live.gone && live.photos?.length) {
-          await upd(key, "properties", p.id, { photos: live.photos }).catch(() => {
+          if (!dry_run) await upd(key, "properties", p.id, { photos: live.photos }).catch(() => {
           });
           fetchedPublic.push(slim({ id: p.id, title: cleanTitle(p), photos_count: live.photos.length, photo_urls: live.photos.map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0 }));
           return;
         }
         needExt.push(p);
       }));
+      if (dry_run) {
+        return slim({ dry_run: true, target_table: "ext_jobs", requested: ids.length, already_have: alreadyHave, fetched_public: fetchedPublic, would_queue_for_extension: needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url })) });
+      }
       let job = null;
       let queueMode = void 0;
       let queueError = void 0;
@@ -20296,7 +20625,7 @@ var TOOLS = [
         property_ids: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch t\u1ED1i \u0111a 10 UUID c\u0103n \u0111\xE3 ch\u1ED1t" }
       }
     },
-    handler: async (key, { property_id, property_ids } = {}) => {
+    handler: async (key, { property_id, property_ids, dry_run = false } = {}) => {
       const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
       const props = await sel(key, "properties", {
@@ -20312,12 +20641,12 @@ var TOOLS = [
         if (live.checked) {
           const patch = {
             checked_at: nowIso,
+            detail_checked_at: nowIso,
             check_note: live.gone ? `T\u1EF1 ki\u1EC3m tra ${today()}: ${live.note}` : live.note,
-            ...live.gone ? { available: false, web_published: false } : {},
-            ...!live.gone && live.owner_site ? { confirmed_at: today() } : {},
+            ...live.gone ? { available: false, web_published: false } : { confirmed_at: today() },
             ...!live.gone && live.photos?.length && !(p.photos || []).length ? { photos: live.photos } : {}
           };
-          await upd(key, "properties", p.id, patch).catch(() => {
+          if (!dry_run) await upd(key, "properties", p.id, patch).catch(() => {
           });
           checkedPublic.push(slim({
             id: p.id,
@@ -20331,6 +20660,9 @@ var TOOLS = [
         }
         needExt.push(p);
       }));
+      if (dry_run) {
+        return slim({ dry_run: true, target_table: "ext_jobs", requested: ids.length, checked_public: checkedPublic, would_queue_for_extension: needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url })) });
+      }
       let job = null;
       let queueMode = void 0;
       let queueError = void 0;
@@ -20396,7 +20728,7 @@ var TOOLS = [
       }
     },
     handler: async (key, { id, include_source_text }) => {
-      const p = await one(key, "properties", id);
+      const p = await one2(key, "properties", id);
       const meta = extractPropMeta(p);
       const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
       const effExtra = +p.monthly_extra || 0 || (isLeo ? 550 : 0);
@@ -20481,7 +20813,7 @@ var TOOLS = [
       if (postable) {
         list = list.filter((p) => canPost(p) && !extractPropMeta(p).moshikomi && p.foreigner_ok === true);
       }
-      if (useKanto) list = list.filter(isKanto);
+      if (useKanto) list = list.filter(isKanto2);
       if (useAd) list = list.filter((p) => +p.ad_months > 0);
       if (useForeigner) list = list.filter((p) => p.foreigner_ok === true);
       if (minP > 0) list = list.filter((p) => (p.photos || []).length >= minP);
@@ -20501,37 +20833,488 @@ var TOOLS = [
     }
   },
   {
-    name: "list_clients",
-    title: "Danh s\xE1ch kh\xE1ch",
-    description: "Xem danh s\xE1ch kh\xE1ch trong CRM. stage: active (m\u1EB7c \u0111\u1ECBnh), all, ho\u1EB7c m\xE3 b\u01B0\u1EDBc (new, proposed, viewing, applied, screening, contract, moved_in, lost).",
+    name: "save_property",
+    title: "Th\xEAm m\u1EDBi ho\u1EB7c c\u1EADp nh\u1EADt c\u0103n nh\xE0 trong kho BDS Tools",
+    description: "Kh\xF4ng truy\u1EC1n id = th\xEAm c\u0103n m\u1EDBi (b\u1EAFt bu\u1ED9c c\xF3 title). C\xF3 id = ch\u1EC9 c\u1EADp nh\u1EADt c\xE1c tr\u01B0\u1EDDng truy\u1EC1n l\xEAn (r\u1EA5t ti\u1EC7n sau khi g\u1ECDi \u7BA1\u7406\u4F1A\u793E: c\u1EADp nh\u1EADt confirmed_at, foreigner_ok, two_person_ok, pet_ok, guarantor_rate, key_exchange_yen, fire_insurance_yen, check_note, available...). N\u1EBFu available=false s\u1EBD t\u1EF1 g\u1EE1 web_published.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "UUID c\u0103n c\u1EA7n c\u1EADp nh\u1EADt (b\u1ECF tr\u1ED1ng \u0111\u1EC3 th\xEAm m\u1EDBi)" },
+        title: { type: "string", description: "T\xEAn c\u0103n / to\xE0 + ph\xF2ng (b\u1EAFt bu\u1ED9c khi th\xEAm m\u1EDBi)" },
+        kind: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
+        available: { type: "boolean" },
+        mark_confirmed: { type: "boolean", description: "true = \u0111\xE1nh d\u1EA5u \u0111\xE3 x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng h\xF4m nay (c\u1EADp nh\u1EADt confirmed_at + detail_checked_at)" },
+        confirmed_at: { type: "string", description: "YYYY-MM-DD" },
+        check_note: { type: "string" },
+        station: { type: "string" },
+        walk_min: { type: "integer" },
+        address: { type: "string" },
+        layout: { type: "string" },
+        size_m2: { type: "number" },
+        built_year: { type: "integer" },
+        floor: { type: "string" },
+        rent: { type: "integer", description: "Ti\u1EC1n nh\xE0 (y\xEAn/th\xE1ng)" },
+        kanri: { type: "integer", description: "Ph\xED qu\u1EA3n l\xFD (y\xEAn/th\xE1ng)" },
+        monthly_extra: { type: "integer", description: "Ph\xED c\u1ED1 \u0111\u1ECBnh h\xE0ng th\xE1ng kh\xE1c (y\xEAn)" },
+        shiki: { type: "number", description: "Ti\u1EC1n c\u1ECDc (s\u1ED1 th\xE1ng)" },
+        rei: { type: "number", description: "Ti\u1EC1n l\u1EC5 (s\u1ED1 th\xE1ng)" },
+        price: { type: "integer", description: "Gi\xE1 b\xE1n (y\xEAn, n\u1EBFu kind='buy')" },
+        zero_initial: { type: "boolean" },
+        landlord_zero_plan: { type: "boolean" },
+        broker_fee_rate: { type: "number", description: "H\u1EC7 s\u1ED1 ph\xED m\xF4i gi\u1EDBi (VD 0, 0.55, 1.1)" },
+        guarantor_rate: { type: "number", description: "Ph\xED b\u1EA3o l\xE3nh \u0111\u1EA7u (% \u2014 VD 50, 80, 100)" },
+        key_exchange_yen: { type: "integer" },
+        fire_insurance_yen: { type: "integer" },
+        cleaning_upfront_yen: { type: "integer" },
+        lease_type: { type: "string", description: "\u666E\u901A\u501F\u5BB6 ho\u1EB7c \u5B9A\u671F\u501F\u5BB6" },
+        furnished: { type: "boolean" },
+        foreigner_ok: { type: "boolean" },
+        foreigner_note: { type: "string", enum: ["\u53EF", "\u76F8\u8AC7", "\u4E0D\u53EF"] },
+        two_person_ok: { type: "boolean" },
+        room_share_ok: { type: "boolean" },
+        pet_ok: { type: "boolean" },
+        pet_detail: { type: "string" },
+        ad_allowed: { type: "boolean" },
+        ad_months: { type: "number", description: "AD theo s\u1ED1 th\xE1ng (VD 1 = 100%, 2 = 200%)" },
+        source_url: { type: "string" },
+        notes: { type: "string" },
+        highlights: { type: "string" }
+      }
+    },
+    handler: async (key, { id, mark_confirmed, dry_run = false, idempotency_key, ...fields } = {}) => {
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const v = clean(fields);
+      if (v.walk_min != null) v.walk_min = Math.max(0, Math.min(120, Math.round(Number(v.walk_min))));
+      if (v.rent != null) v.rent = Math.max(0, Math.round(Number(v.rent)));
+      if (v.kanri != null) v.kanri = Math.max(0, Math.round(Number(v.kanri)));
+      if (v.foreigner_note === "\u4E0D\u53EF") v.foreigner_ok = false;
+      else if (v.foreigner_note === "\u53EF") v.foreigner_ok = true;
+      if (mark_confirmed) {
+        v.available = true;
+        v.confirmed_at = today();
+        v.detail_checked_at = nowIso;
+        v.checked_at = nowIso;
+      }
+      if (v.available === false) {
+        v.web_published = false;
+        v.rented_at = today();
+      }
+      const syncIntelFromProp = async (savedProp) => {
+        const hasIntel = v.foreigner_ok !== void 0 || v.foreigner_note || v.guarantor_rate != null || v.pet_detail;
+        if (!hasIntel || !savedProp?.id) return false;
+        try {
+          const meta = extractPropMeta(savedProp);
+          const bKey = buildingKeyOf(savedProp);
+          const bName = normBuildingTitle(savedProp) || cleanTitle(savedProp);
+          const fgStatus = savedProp.foreigner_note === "\u4E0D\u53EF" || savedProp.foreigner_ok === false ? "ng" : savedProp.foreigner_note === "\u76F8\u8AC7" ? "negotiable" : savedProp.foreigner_ok === true ? "ok" : void 0;
+          const existing = await sel(key, "building_intel", { filters: [{ col: "building_key", op: "eq", value: bKey }], limit: 1 }).catch(() => []);
+          const intelPatch = clean({
+            building_name: bName,
+            mgmt_company: meta.mgmt_company?.name,
+            foreigner_status: fgStatus,
+            guarantor_rate: savedProp.guarantor_rate != null ? Number(savedProp.guarantor_rate) : void 0,
+            pet_policy: savedProp.pet_detail || void 0,
+            last_confirmed_at: today(),
+            updated_at: nowIso
+          });
+          if (existing.length) {
+            await upd(key, "building_intel", existing[0].id, { ...intelPatch, verified_count: (Number(existing[0].verified_count) || 1) + 1 });
+          } else {
+            await ins(key, "building_intel", { building_key: bKey, foreigner_status: fgStatus || "unknown", accepted_visas: [], verified_count: 1, ...intelPatch });
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      if (id) {
+        if (!Object.keys(v).length) throw Object.assign(new Error("C\u1EA7n \xEDt nh\u1EA5t 1 tr\u01B0\u1EDDng \u0111\u1EC3 c\u1EADp nh\u1EADt."), { status: 400 });
+        const before = await one2(key, "properties", id);
+        if (dry_run) return slim({ dry_run: true, action: "update", target_table: "properties", diff: { before: propSummary(before), after: propSummary({ ...before, ...v }) } });
+        v.updated_at = nowIso;
+        const r = await upd(key, "properties", id, v);
+        const syncedIntel2 = await syncIntelFromProp(r);
+        return {
+          ...slim({ saved: true, action: "updated", property: propSummary(r), synced_building_intel: syncedIntel2 || void 0 }),
+          _audit: { table: "properties", id, before, after: r }
+        };
+      }
+      if (!v.title) throw Object.assign(new Error("C\u1EA7n title khi th\xEAm c\u0103n m\u1EDBi."), { status: 400 });
+      const insertRow = { kind: "rent", available: true, ...v };
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "properties", diff: { before: null, after: insertRow } });
+      const [created] = await ins(key, "properties", insertRow);
+      const syncedIntel = await syncIntelFromProp(created);
+      return {
+        ...slim({ saved: true, action: "created", property: propSummary(created), synced_building_intel: syncedIntel || void 0 }),
+        _audit: { table: "properties", id: created.id, before: { id: created.id, __created_only: true }, after: created }
+      };
+    }
+  },
+  {
+    name: "set_property_status",
+    title: "X\xE1c nh\u1EADn c\xF2n tr\u1ED1ng / \u0111\xE1nh d\u1EA5u \u7533\u8FBC / \u0111\xE3 thu\xEA nhanh (1\u201320 c\u0103n)",
+    description: "C\u1EADp nh\u1EADt tr\u1EA1ng th\xE1i h\xE0ng lo\u1EA1t cho 1 ho\u1EB7c t\u1ED1i \u0111a 20 c\u0103n: confirm_available (c\xF2n tr\u1ED1ng h\xF4m nay, h\u1EBFt stale), mark_moshikomi (\u0111\xE3 c\xF3 ng\u01B0\u1EDDi n\u1ED9p h\u1ED3 s\u01A1, \u1EA9n kh\u1ECFi k\u1EBFt qu\u1EA3 & web), mark_rented (\u0111\xE3 thu\xEA), reopen (m\u1EDF l\u1EA1i tr\u1ED1ng). H\u1ED7 tr\u1EE3 dry_run=true xem diff v\xE0 rollback_audit ho\xE0n t\xE1c.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["action"],
+      properties: {
+        property_id: { type: "string", description: "UUID 1 c\u0103n" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Ho\u1EB7c danh s\xE1ch t\u1ED1i \u0111a 20 UUID" },
+        action: { type: "string", enum: ["confirm_available", "mark_moshikomi", "mark_rented", "reopen"] },
+        note: { type: "string", description: "Ghi ch\xFA ki\u1EC3m tra (check_note)" }
+      }
+    },
+    handler: async (key, { property_id, property_ids, action, note, dry_run = false } = {}) => {
+      const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean))].slice(0, 20);
+      if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const t = today();
+      let patch;
+      if (action === "confirm_available") {
+        patch = { available: true, confirmed_at: t, detail_checked_at: nowIso, checked_at: nowIso, check_note: note || `\u0110\xE3 x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng ${t}`, updated_at: nowIso };
+      } else if (action === "mark_moshikomi") {
+        patch = { available: false, web_published: false, rented_at: t, checked_at: nowIso, check_note: note ? `\u26A0 \u7533\u8FBC: ${note}` : `\u26A0 \u0110\xE3 c\xF3 ng\u01B0\u1EDDi n\u1ED9p h\u1ED3 s\u01A1 (\u7533\u8FBC) \xB7 ${t}`, updated_at: nowIso };
+      } else if (action === "mark_rented") {
+        patch = { available: false, web_published: false, rented_at: t, checked_at: nowIso, check_note: note || `\u0110\xE3 c\xF3 ng\u01B0\u1EDDi thu\xEA \xB7 ${t}`, updated_at: nowIso };
+      } else if (action === "reopen") {
+        patch = { available: true, rented_at: null, check_note: note || `M\u1EDF l\u1EA1i ${t}`, updated_at: nowIso };
+      } else {
+        throw Object.assign(new Error(`action kh\xF4ng h\u1EE3p l\u1EC7: ${action}`), { status: 400 });
+      }
+      const beforeRows = await sel(key, "properties", {
+        select: "id,title,available,web_published,confirmed_at,detail_checked_at,checked_at,check_note,rented_at",
+        filters: [{ col: "id", op: "in", value: ids }],
+        limit: 20
+      });
+      if (dry_run) {
+        return slim({
+          dry_run: true,
+          action,
+          target_table: "properties",
+          will_update_count: beforeRows.length,
+          diff: beforeRows.map((b) => ({ id: b.id, title: cleanTitle(b), before: { available: b.available, web_published: b.web_published, confirmed_at: b.confirmed_at }, after: { available: patch.available, web_published: patch.web_published ?? b.web_published, confirmed_at: patch.confirmed_at ?? b.confirmed_at } }))
+        });
+      }
+      const res = await apiCall(key, {
+        op: "update",
+        table: "properties",
+        filters: [{ col: "id", op: "in", value: ids }],
+        values: patch
+      });
+      const updatedRows = res.rows || [];
+      return {
+        ...slim({ ok: true, action, updated_count: updatedRows.length, ids: updatedRows.map((r) => r.id) }),
+        _audit: { table: "properties", id: ids.join(","), before: beforeRows, after: updatedRows.map((r) => ({ id: r.id, available: r.available, web_published: r.web_published, confirmed_at: r.confirmed_at })) }
+      };
+    }
+  },
+  {
+    name: "publish_web",
+    title: "B\u1EADt / t\u1EAFt \u0111\u0103ng c\u0103n l\xEAn m\u1EE5c Nh\xE0 m\u1EABu baryuu.com",
+    description: "\u0110\u01B0a 1 c\u0103n l\xEAn trang c\xF4ng khai baryuu.com (web_published=true) ho\u1EB7c g\u1EE1 xu\u1ED1ng (false). Khi b\u1EADt true, h\u1EC7 th\u1ED1ng t\u1EF1 ki\u1EC3m tra ch\u1EB7t lu\u1EADt \u5B85\u5EFA\u696D\u6CD5/\u304A\u3068\u308A\u5E83\u544A: ph\u1EA3i c\xF2n tr\u1ED1ng, ad_allowed=true, x\xE1c nh\u1EADn \u2264 7 ng\xE0y, kh\xF4ng moshikomi v\xE0 thu\u1ED9c Kanto.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["property_id", "publish"],
+      properties: {
+        property_id: { type: "string", description: "UUID c\u0103n nh\xE0" },
+        publish: { type: "boolean", description: "true = \u0111\u01B0a l\xEAn baryuu.com, false = g\u1EE1 kh\u1ECFi web" }
+      }
+    },
+    handler: async (key, { property_id, publish, dry_run = false } = {}) => {
+      const p = await one2(key, "properties", property_id);
+      const wantPub = asBool(publish);
+      if (wantPub) {
+        const meta = extractPropMeta(p);
+        const reasons = [];
+        if (!p.available) reasons.push("c\u0103n \u0111ang \u1EDF tr\u1EA1ng th\xE1i \u0111\xE3 thu\xEA / \u1EA9n");
+        if (meta.moshikomi) reasons.push(`nghi \u7533\u8FBC (${meta.moshikomi_reason || "\u0111\xE3 c\xF3 h\u1ED3 s\u01A1"})`);
+        if (!p.ad_allowed) reasons.push("ch\u01B0a \u0111\u01B0\u1EE3c ph\xE9p qu\u1EA3ng c\xE1o (ad_allowed=false)");
+        if (isStale(p)) reasons.push("qu\xE1 7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng (stale \u2014 tr\xE1nh \u304A\u3068\u308A\u5E83\u544A)");
+        if (!isKanto2(p)) reasons.push("ngo\xE0i khu v\u1EF1c Kanto");
+        if (reasons.length) {
+          throw Object.assign(new Error(`Kh\xF4ng th\u1EC3 \u0111\u01B0a l\xEAn baryuu.com v\xEC: ${reasons.join("; ")}.`), { status: 400 });
+        }
+      }
+      if (dry_run) {
+        return slim({ dry_run: true, target_table: "properties", diff: { before: { id: p.id, web_published: !!p.web_published }, after: { id: p.id, web_published: wantPub } } });
+      }
+      const updated = await upd(key, "properties", p.id, { web_published: wantPub, updated_at: (/* @__PURE__ */ new Date()).toISOString() });
+      return {
+        ...slim({ ok: true, id: updated.id, title: cleanTitle(updated), web_published: !!updated.web_published }),
+        _audit: { table: "properties", id: p.id, before: { id: p.id, web_published: !!p.web_published }, after: { id: p.id, web_published: !!updated.web_published } }
+      };
+    }
+  },
+  {
+    name: "trigger_ext_scan",
+    title: "K\xEDch ho\u1EA1t Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c qu\xE9t th\xEAm c\u0103n Leo / ATBB quanh 1 \u0111i\u1EC3m",
+    description: "\u0110\u1EA9y l\u1EC7nh qu\xE9t tr\u1EF1c ti\u1EBFp v\xE0o h\xE0ng \u0111\u1EE3i ext_jobs cho Ti\u1EC7n \xEDch BDS tr\xEAn C\u1ED1c C\u1ED1c (m\xE1y Long c\u1EA7n \u0111ang m\u1EDF): mode='leo_near' (qu\xE9t Leopalace quanh ga/\u0111\u1ECBa \u0111i\u1EC3m) ho\u1EB7c mode='atbb_area' (qu\xE9t ATBB quanh ga/\u0111\u1ECBa \u0111i\u1EC3m). G\u1ECDi ext_job_status({ job_id }) \u0111\u1EC3 theo d\xF5i ti\u1EBFn \u0111\u1ED9.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["mode", "place"],
+      properties: {
+        mode: { type: "string", enum: ["leo_near", "atbb_area"], description: "leo_near = qu\xE9t Leopalace; atbb_area = qu\xE9t ATBB" },
+        place: { type: "string", description: "Ga / \u0111\u1ECBa \u0111i\u1EC3m / t\xEAn tr\u01B0\u1EDDng (VD: 'Toda-Koen', 'Temple University Japan', 'Ogikubo')" },
+        km: { type: "number", description: "B\xE1n k\xEDnh qu\xE9t (km, m\u1EB7c \u0111\u1ECBnh 3, t\u1ED1i \u0111a 15)" },
+        budget_man: { type: "number", description: "Ng\xE2n s\xE1ch t\u1ED1i \u0111a (man, m\u1EB7c \u0111\u1ECBnh 15)" },
+        ad_min: { type: "number", description: "AD t\u1ED1i thi\u1EC3u (th\xE1ng, m\u1EB7c \u0111\u1ECBnh 0.5)" }
+      }
+    },
+    handler: async (key, { mode, place, km = 3, budget_man = 15, ad_min = 0.5, dry_run = false } = {}) => {
+      const g = await fastGeocode(place);
+      if (!g) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y to\u1EA1 \u0111\u1ED9 cho "${place}".`), { status: 400 });
+      const kind = mode === "atbb_area" ? "atbb-area" : "leo-near";
+      const args = clean({
+        lat: +Number(g.lat).toFixed(5),
+        lon: +Number(g.lon).toFixed(5),
+        km: Math.min(15, Math.max(1, Number(km) || 3)),
+        label: g.label || place,
+        budget_man: Math.min(25, Math.max(3, Number(budget_man) || 15)),
+        ad_min: Number(ad_min) >= 0 ? Number(ad_min) : 0.5
+      });
+      if (dry_run) return slim({ dry_run: true, target_table: "ext_jobs", kind, origin: g.label, args });
+      const [job] = await ins(key, "ext_jobs", { kind, status: "queued", args });
+      return {
+        ...slim({
+          queued: true,
+          job_id: job?.id,
+          kind,
+          origin: g.label,
+          args,
+          note: "\u0110\xE3 x\u1EBFp h\xE0ng t\u1EDBi Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c tr\xEAn m\xE1y Long (ch\u1EA1y trong ~1 ph\xFAt khi m\xE1y m\u1EDF). G\u1ECDi ext_job_status({ job_id }) \u0111\u1EC3 xem k\u1EBFt qu\u1EA3."
+        }),
+        _audit: { table: "ext_jobs", id: job?.id, before: { id: job?.id, __created_only: true }, after: job }
+      };
+    }
+  },
+  {
+    name: "ext_job_status",
+    title: "Ki\u1EC3m tra tr\u1EA1ng th\xE1i & k\u1EBFt qu\u1EA3 c\xE1c l\u1EC7nh h\xE0ng \u0111\u1EE3i Ti\u1EC7n \xEDch (ext_jobs)",
+    description: "Xem ti\u1EBFn \u0111\u1ED9/k\u1EBFt qu\u1EA3 c\u1EE7a 1 job_id c\u1EE5 th\u1EC3 (fetch_photos, refresh_shortlist, trigger_ext_scan, tanuki-render\u2026) ho\u1EB7c li\u1EC7t k\xEA N l\u1EC7nh g\u1EA7n nh\u1EA5t.",
     readOnly: true,
     parameters: {
       type: "object",
       properties: {
-        stage: { type: "string", description: "active, all, ho\u1EB7c t\xEAn giai \u0111o\u1EA1n" },
-        query: { type: "string", description: "T\xECm theo t\xEAn, khu v\u1EF1c, li\xEAn h\u1EC7, visa" },
+        job_id: { type: "string", description: "UUID job c\u1EA7n ki\u1EC3m tra (b\u1ECF tr\u1ED1ng = xem danh s\xE1ch g\u1EA7n nh\u1EA5t)" },
+        kind: { type: "string", enum: ["leo-near", "atbb-area", "fetch-photos", "refresh-shortlist", "tanuki-render"] },
+        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 10, t\u1ED1i \u0111a 30" }
+      }
+    },
+    handler: async (key, { job_id, kind, limit = 10 } = {}) => {
+      const filters = [];
+      if (job_id) filters.push({ col: "id", op: "eq", value: job_id });
+      if (kind) filters.push({ col: "kind", op: "eq", value: kind });
+      const rows = await sel(key, "ext_jobs", {
+        select: "id,kind,status,args,result,created_at,done_at",
+        filters,
+        order: { col: "created_at", asc: false },
+        limit: job_id ? 1 : Math.min(30, Math.max(1, Number(limit) || 10))
+      });
+      if (job_id && !rows.length) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y job ${job_id}`), { status: 404 });
+      return slim({
+        count: rows.length,
+        jobs: rows.map((j) => slim({
+          job_id: j.id,
+          kind: j.kind,
+          status: j.status,
+          created_at: j.created_at,
+          done_at: j.done_at,
+          summary_args: j.args?.label || (Array.isArray(j.args?.property_ids) ? `${j.args.property_ids.length} c\u0103n` : j.args?.style),
+          result: j.result
+        }))
+      });
+    }
+  },
+  {
+    name: "worker_health",
+    title: "Ki\u1EC3m tra s\u1EE9c kho\u1EBB Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ITANDI/ATBB/Leo) & GPU worker Tanuki",
+    description: "Ki\u1EC3m tra nhanh m\xE1y t\xEDnh Long c\xF3 \u0111ang ch\u1EA1y Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c v\xE0 GPU worker Tanuki hay kh\xF4ng, ph\xE1t hi\u1EC7n job t\u1ED3n/treo >5 ph\xFAt, ki\u1EC3m tra \u0111\u1ED9 m\u1EDBi d\u1EEF li\u1EC7u 3 ngu\u1ED3n (ITANDI/ATBB Kanto \u226425 man & Leopalace to\xE0n Nh\u1EADt \u226425 man).",
+    readOnly: true,
+    parameters: { type: "object", properties: {} },
+    handler: async (key) => {
+      const now = Date.now();
+      const [jobs, latestItandi, latestAtbb, latestLeo] = await Promise.all([
+        sel(key, "ext_jobs", { select: "id,kind,status,created_at,done_at,result", order: { col: "created_at", asc: false }, limit: 40 }).catch(() => []),
+        sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "source_url", op: "ilike", value: "%itandibb.com%" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => []),
+        sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "source_url", op: "ilike", value: "%athome.jp%" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => []),
+        sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "kind", op: "eq", value: "leo" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => [])
+      ]);
+      const minsAgo = (iso2) => iso2 ? Math.round((now - Date.parse(iso2)) / 6e4) : null;
+      const extJobs = jobs.filter((j) => j.kind !== "tanuki-render");
+      const tanukiJobs = jobs.filter((j) => j.kind === "tanuki-render");
+      const stuckExt = extJobs.filter((j) => j.status === "queued" && now - Date.parse(j.created_at) > 5 * 6e4);
+      const stuckTanuki = tanukiJobs.filter((j) => j.status === "queued" && now - Date.parse(j.created_at) > 10 * 6e4);
+      const lastExtDone = extJobs.find((j) => j.status === "done");
+      const lastTanukiDone = tanukiJobs.find((j) => j.status === "done");
+      const warnings = [];
+      if (stuckExt.length) warnings.push(`\u{1F534} C\xF3 ${stuckExt.length} l\u1EC7nh Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c ch\u1EDD >5 ph\xFAt \u2014 ki\u1EC3m tra m\xE1y Long \u0111\xE3 m\u1EDF C\u1ED1c C\u1ED1c + \u0111\u0103ng nh\u1EADp ITANDI/ATBB/Leo ch\u01B0a.`);
+      if (stuckTanuki.length) warnings.push(`\u{1F534} C\xF3 ${stuckTanuki.length} l\u1EC7nh d\u1EF1ng video Tanuki ch\u1EDD >10 ph\xFAt \u2014 ki\u1EC3m tra worker python marketing/tanuki_worker.py.`);
+      const itMin = minsAgo(latestItandi[0]?.updated_at);
+      const atMin = minsAgo(latestAtbb[0]?.updated_at);
+      const leoMin = minsAgo(latestLeo[0]?.updated_at);
+      if (itMin != null && itMin > 720) warnings.push(`\u26A0 ITANDI \u0111\xE3 ${Math.round(itMin / 60)} gi\u1EDD ch\u01B0a c\xF3 c\u0103n m\u1EDBi \u2014 ki\u1EC3m tra phi\xEAn \u0111\u0103ng nh\u1EADp ITANDI tr\xEAn C\u1ED1c C\u1ED1c.`);
+      if (atMin != null && atMin > 1440) warnings.push(`\u26A0 ATBB \u0111\xE3 ${Math.round(atMin / 60)} gi\u1EDD ch\u01B0a \u0111\u1ED3ng b\u1ED9 \u2014 ki\u1EC3m tra phi\xEAn \u0111\u0103ng nh\u1EADp ATBB tr\xEAn C\u1ED1c C\u1ED1c.`);
+      return slim({
+        coverage_policy: {
+          itandi_atbb: "To\xE0n b\u1ED9 Kanto (Tokyo \xB7 Saitama \xB7 Chiba \xB7 Kanagawa), \u2264 25 man/th\xE1ng",
+          leopalace: "To\xE0n Nh\u1EADt B\u1EA3n (47 t\u1EC9nh th\xE0nh), \u2264 25 man/th\xE1ng"
+        },
+        sources_freshness: {
+          itandi_last_updated_min_ago: itMin,
+          atbb_last_updated_min_ago: atMin,
+          leo_last_updated_min_ago: leoMin
+        },
+        coccoc_extension: {
+          status: stuckExt.length ? "attention" : "healthy",
+          queued_count: extJobs.filter((j) => j.status === "queued").length,
+          running_count: extJobs.filter((j) => j.status === "running").length,
+          stuck_over_5m: stuckExt.length,
+          last_done_at: lastExtDone?.done_at || lastExtDone?.created_at,
+          last_done_kind: lastExtDone?.kind
+        },
+        tanuki_gpu_worker: {
+          status: stuckTanuki.length ? "attention" : "healthy",
+          queued_count: tanukiJobs.filter((j) => j.status === "queued").length,
+          stuck_over_10m: stuckTanuki.length,
+          last_done_at: lastTanukiDone?.done_at || lastTanukiDone?.created_at
+        },
+        warnings: warnings.length ? warnings : void 0
+      });
+    }
+  }
+];
+
+// ../tools/api/_bds-tools-crm.mjs
+var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function normalizeMoveInFields(fields = {}) {
+  const out = {};
+  const hasAny = ["move_in", "move_in_from", "move_in_to", "move_in_text", "move_in_flexible", "move_in_status"].some((k) => k in fields);
+  if (!hasAny) return { hasAny: false, patch: out };
+  const cleanDate = (v) => v === null || v === "" ? null : DATE_RE.test(String(v).trim()) ? String(v).trim() : void 0;
+  if ("move_in" in fields) {
+    const d = cleanDate(fields.move_in);
+    if (d === void 0) throw Object.assign(new Error(`Ng\xE0y move_in kh\xF4ng h\u1EE3p l\u1EC7 ("${fields.move_in}"). D\xF9ng YYYY-MM-DD ho\u1EB7c "" \u0111\u1EC3 xo\xE1.`), { status: 400 });
+    out.move_in = d;
+    if (d === null && !fields.move_in_status && !fields.move_in_text && !fields.move_in_from && !fields.move_in_to) {
+      out.move_in_status = "unknown";
+      out.move_in_from = null;
+      out.move_in_to = null;
+      out.move_in_text = null;
+    } else if (d && !fields.move_in_status) {
+      out.move_in_status = "exact";
+    }
+  }
+  if ("move_in_from" in fields) {
+    const d = cleanDate(fields.move_in_from);
+    if (d === void 0) throw Object.assign(new Error(`move_in_from kh\xF4ng h\u1EE3p l\u1EC7 ("${fields.move_in_from}").`), { status: 400 });
+    out.move_in_from = d;
+  }
+  if ("move_in_to" in fields) {
+    const d = cleanDate(fields.move_in_to);
+    if (d === void 0) throw Object.assign(new Error(`move_in_to kh\xF4ng h\u1EE3p l\u1EC7 ("${fields.move_in_to}").`), { status: 400 });
+    out.move_in_to = d;
+  }
+  if ("move_in_text" in fields) {
+    const t = fields.move_in_text == null ? null : String(fields.move_in_text).trim();
+    out.move_in_text = t || null;
+  }
+  if ("move_in_flexible" in fields) out.move_in_flexible = asBool(fields.move_in_flexible);
+  if ("move_in_status" in fields && fields.move_in_status) {
+    const st = String(fields.move_in_status).trim();
+    if (!["exact", "range", "unknown", "waiting_visa"].includes(st)) throw Object.assign(new Error(`move_in_status kh\xF4ng h\u1EE3p l\u1EC7: ${st}`), { status: 400 });
+    out.move_in_status = st;
+    if (st === "unknown" || st === "waiting_visa") {
+      if (!("move_in" in out)) out.move_in = null;
+    }
+  } else if ((out.move_in_from || out.move_in_to || out.move_in_text) && !out.move_in && !out.move_in_status) {
+    out.move_in_status = "range";
+    out.move_in_flexible = true;
+  }
+  return { hasAny: true, patch: out };
+}
+function formatMoveInDisplay(obj = {}) {
+  const st = obj.move_in_status || (obj.move_in ? "exact" : obj.move_in_from || obj.move_in_to || obj.move_in_text ? "range" : "unknown");
+  if (st === "exact" && obj.move_in) {
+    const diff = daysUntil(obj.move_in);
+    const dm = String(obj.move_in).slice(5).split("-").reverse().join("/");
+    return `${dm}${diff >= 0 && diff <= 90 ? ` (${diff}n)` : ""}`;
+  }
+  if (st === "waiting_visa") return obj.move_in_text || "Ch\u1EDD visa";
+  if (st === "range") {
+    if (obj.move_in_text) return obj.move_in_text;
+    if (obj.move_in_from && obj.move_in_to) return `${obj.move_in_from} ~ ${obj.move_in_to}`;
+    return obj.move_in_from || obj.move_in_to || "Linh ho\u1EA1t";
+  }
+  return "Ch\u01B0a h\u1ECFi";
+}
+function applyMoveInToCritMcp(mcp = {}, movePatch = {}) {
+  const next = { ...mcp };
+  for (const k of ["move_in", "move_in_from", "move_in_to", "move_in_text", "move_in_status", "move_in_flexible"]) {
+    if (!(k in movePatch)) continue;
+    if (movePatch[k] === null || movePatch[k] === "") delete next[k];
+    else next[k] = movePatch[k];
+  }
+  next.move_in_updated_at = (/* @__PURE__ */ new Date()).toISOString();
+  return next;
+}
+async function syncClientMoveInToSearches(key, clientId, movePatch) {
+  if (!clientId || !Object.keys(movePatch).length) return 0;
+  const rows = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], limit: 20 }).catch(() => []);
+  let synced = 0;
+  for (const s of rows) {
+    const crit = JSON.parse(JSON.stringify(s.crit || {}));
+    crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, movePatch);
+    await upd(key, "saved_searches", s.id, { crit }).catch(() => {
+    });
+    synced++;
+  }
+  return synced;
+}
+var CRM_TOOLS = [
+  {
+    name: "list_clients",
+    title: "Danh s\xE1ch kh\xE1ch",
+    description: "Xem danh s\xE1ch kh\xE1ch trong CRM. stage: active (m\u1EB7c \u0111\u1ECBnh khi kh\xF4ng g\xF5 query), all (m\u1EB7c \u0111\u1ECBnh khi t\xECm theo query \u0111\u1EC3 kh\xF4ng b\u1ECF s\xF3t kh\xE1ch t\u1EA1m d\u1EEBng), ho\u1EB7c m\xE3 b\u01B0\u1EDBc (new, proposed, viewing, applied, screening, contract, moved_in, paused, lost).",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        stage: { type: "string", enum: ["active", "all", "new", "proposed", "viewing", "applied", "screening", "contract", "moved_in", "paused", "lost"], description: "active, all, ho\u1EB7c m\xE3 giai \u0111o\u1EA1n (g\u1ED3m c\u1EA3 paused)" },
+        query: { type: "string", description: "T\xECm theo t\xEAn, khu v\u1EF1c, li\xEAn h\u1EC7, visa (t\u1EF1 t\xECm tr\xEAn m\u1ECDi giai \u0111o\u1EA1n g\u1ED3m c\u1EA3 paused n\u1EBFu kh\xF4ng ch\u1EC9 \u0111\u1ECBnh stage)" },
         limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20" }
       }
     },
-    handler: async (key, { stage = "active", query, limit = 20 } = {}) => {
+    handler: async (key, { stage, query, limit = 20 } = {}) => {
+      const effStage = stage || (query ? "all" : "active");
       let rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
-      if (stage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage));
-      else if (stage !== "all") rows = rows.filter((c) => c.stage === stage);
+      if (effStage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage));
+      else if (effStage !== "all") rows = rows.filter((c) => c.stage === effStage);
       if (query) {
         const q = String(query).toLowerCase();
         rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
       }
       const lim = Math.min(100, Math.max(1, Number(limit) || 20));
       return slim({
+        stage_filter: effStage,
         count: rows.length,
         rows: rows.slice(0, lim).map((c) => ({
           id: c.id,
           name: c.name,
           stage: STAGES[c.stage],
+          stage_code: c.stage,
           need: c.need,
           area: c.area,
           budget: c.budget,
           move_in: c.move_in,
+          move_in_from: c.move_in_from,
+          move_in_to: c.move_in_to,
+          move_in_text: c.move_in_text,
+          move_in_status: c.move_in_status,
+          move_in_display: formatMoveInDisplay(c),
           people: c.people,
           visa: c.visa,
           next_action: c.next_action,
@@ -20550,13 +21333,13 @@ var TOOLS = [
     parameters: { type: "object", required: ["id"], properties: { id: { type: "string" } } },
     handler: async (key, { id }) => {
       const [c, props] = await Promise.all([
-        one(key, "clients", id),
+        one2(key, "clients", id),
         sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: id }] })
       ]);
       return slim({
         ...c,
         stage_label: STAGES[c.stage],
-        proposals: props.map((p) => ({ title: p.title, link: `${APP_URL}/p/${p.slug}`, created_at: p.created_at, items: (p.items || []).length }))
+        proposals: props.map((p) => ({ title: p.title, link: `${WEB}/p/${p.slug}`, created_at: p.created_at, items: (p.items || []).length }))
       });
     }
   },
@@ -20572,11 +21355,17 @@ var TOOLS = [
         name: { type: "string" },
         channel: { type: "string", enum: ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"] },
         contact: { type: "string" },
+        fb_url: { type: "string", description: "Link Facebook / Messenger c\u1EE7a kh\xE1ch (https://www.facebook.com/\u2026, https://www.messenger.com/\u2026, https://m.me/\u2026) \u2014 hi\u1EC7n n\xFAt \u{1F4AC} tr\xEAn chip T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u" },
         need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
         stage: { type: "string", enum: Object.keys(STAGES) },
         area: { type: "string" },
         budget: { type: "string" },
-        move_in: { type: "string", description: "YYYY-MM-DD" },
+        move_in: { type: "string", description: 'Ng\xE0y v\xE0o ch\xEDnh x\xE1c YYYY-MM-DD (truy\u1EC1n "" \u0111\u1EC3 xo\xE1 ng\xE0y c\u0169)' },
+        move_in_from: { type: "string", description: 'B\u1EAFt \u0111\u1EA7u kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD (truy\u1EC1n "" \u0111\u1EC3 xo\xE1)' },
+        move_in_to: { type: "string", description: 'K\u1EBFt th\xFAc kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD (truy\u1EC1n "" \u0111\u1EC3 xo\xE1)' },
+        move_in_text: { type: "string", description: "M\xF4 t\u1EA3 kho\u1EA3ng linh ho\u1EA1t (VD: 'T2\u2013T3/2027', 'Cu\u1ED1i 12/2026', 'Sau T\u1EBFt', 'Ch\u1EDD visa')" },
+        move_in_flexible: { type: "boolean" },
+        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] },
         people: { type: "integer" },
         visa: { type: "string" },
         visa_expiry: { type: "string" },
@@ -20587,8 +21376,13 @@ var TOOLS = [
         allow_duplicate: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/contact v\xE0 c\u1EADp nh\u1EADt thay v\xEC t\u1EA1o b\u1EA3n sao)" }
       }
     },
-    handler: async (key, { id, allow_duplicate = false, ...fields }) => {
-      const v = clean(fields);
+    handler: async (key, { id, allow_duplicate = false, dry_run = false, idempotency_key, ...fields }) => {
+      const mi = normalizeMoveInFields(fields);
+      const { move_in, move_in_from, move_in_to, move_in_text, move_in_flexible, move_in_status, ...restFields } = fields;
+      const v = { ...clean(restFields), ...mi.hasAny ? mi.patch : {} };
+      for (const dk of ["visa_expiry", "next_action_at"]) {
+        if (v[dk] === "") v[dk] = null;
+      }
       if (v.channel) {
         const ch = String(v.channel).toLowerCase().trim();
         v.channel = ch === "fb" ? "facebook" : ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other";
@@ -20601,13 +21395,28 @@ var TOOLS = [
         area: c.area,
         budget: c.budget,
         move_in: c.move_in,
+        move_in_from: c.move_in_from,
+        move_in_to: c.move_in_to,
+        move_in_text: c.move_in_text,
+        move_in_status: c.move_in_status,
+        move_in_display: formatMoveInDisplay(c),
+        deadline_warnings: moveInDeadlineWarnings(c.move_in || c.move_in_from, c.move_in_status),
         people: c.people,
         lang: c.lang,
         next_action: c.next_action,
         next_action_at: c.next_action_at,
         ...extra
       });
-      if (id) return slim(brief(await upd(key, "clients", id, v)));
+      if (id) {
+        const before = await one2(key, "clients", id);
+        if (dry_run) return slim({ dry_run: true, action: "update", target_table: "clients", diff: { before: brief(before), after: brief({ ...before, ...v }) } });
+        const updated = await upd(key, "clients", id, v);
+        const synced = mi.hasAny ? await syncClientMoveInToSearches(key, id, mi.patch) : 0;
+        return {
+          ...slim(brief(updated, synced ? { synced_saved_searches: synced } : {})),
+          _audit: { table: "clients", id, before, after: updated }
+        };
+      }
       if (!v.name) throw Object.assign(new Error("C\u1EA7n name khi th\xEAm kh\xE1ch m\u1EDBi."), { status: 400 });
       if (!allow_duplicate) {
         const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -20616,18 +21425,28 @@ var TOOLS = [
         const existingList = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 200 }).catch(() => []);
         const dup = existingList.find((c) => wantName && normKey(c.name) === wantName || wantContact && wantContact.length >= 5 && normKey(c.contact) === wantContact);
         if (dup) {
+          if (dry_run) return slim({ dry_run: true, action: "dedup_update", target_table: "clients", diff: { before: brief(dup), after: brief({ ...dup, ...v }) } });
           const updated = await upd(key, "clients", dup.id, v);
-          return slim(brief(updated || dup, { deduped: true, note: "\u0110\xE3 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/li\xEAn h\u1EC7 \u2192 t\u1EF1 c\u1EADp nh\u1EADt h\u1ED3 s\u01A1 c\xF3 s\u1EB5n thay v\xEC t\u1EA1o b\u1EA3n sao." }));
+          const synced = mi.hasAny ? await syncClientMoveInToSearches(key, dup.id, mi.patch) : 0;
+          return {
+            ...slim(brief(updated || dup, { deduped: true, ...synced ? { synced_saved_searches: synced } : {}, note: "\u0110\xE3 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/li\xEAn h\u1EC7 \u2192 t\u1EF1 c\u1EADp nh\u1EADt h\u1ED3 s\u01A1 c\xF3 s\u1EB5n thay v\xEC t\u1EA1o b\u1EA3n sao." })),
+            _audit: { table: "clients", id: dup.id, before: dup, after: updated || dup }
+          };
         }
       }
-      const [created] = await ins(key, "clients", { need: "rent", stage: "new", next_action_at: today(), ...v });
-      return slim(brief(created));
+      const insertRow = { need: "rent", stage: "new", next_action_at: today(), ...v };
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "clients", diff: { before: null, after: insertRow } });
+      const [created] = await ins(key, "clients", insertRow);
+      return {
+        ...slim(brief(created)),
+        _audit: { table: "clients", id: created.id, before: { id: created.id, __created_only: true }, after: created }
+      };
     }
   },
   {
     name: "create_proposal",
     title: "T\u1EA1o trang \u0111\u1EC1 xu\u1EA5t nh\xE0 (/p/...)",
-    description: "T\u1EA1o link \u0111\u1EC1 xu\u1EA5t c\xF4ng khai app.baryuu.com/p/<slug> g\u1ED3m c\xE1c c\u0103n \u0111\xE3 ch\u1ECDn cho kh\xE1ch.",
+    description: "T\u1EA1o link \u0111\u1EC1 xu\u1EA5t c\xF4ng khai baryuu.com/p/<slug> g\u1ED3m c\xE1c c\u0103n \u0111\xE3 ch\u1ECDn cho kh\xE1ch. T\u1EF1 b\u1ECF c\u0103n \u0111\xE3 \u1EA9n / \u7533\u8FBC v\xE0 c\u0103n ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D trong 24 gi\u1EDD (Leo 48 gi\u1EDD) \u2014 tr\u1EA3 v\u1EC1 danh s\xE1ch skipped; ch\u1EC9 truy\u1EC1n allow_unverified=true khi Long \u0111\xE3 t\u1EF1 g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn.",
     readOnly: false,
     parameters: {
       type: "object",
@@ -20638,22 +21457,44 @@ var TOOLS = [
         title: { type: "string" },
         message: { type: "string" },
         lang: { type: "string", enum: ["vi", "en", "ja"] },
-        mark_sent: { type: "boolean", description: "true \u0111\u1EC3 chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0 ngay" }
+        mark_sent: { type: "boolean", description: "true \u0111\u1EC3 chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0 ngay" },
+        allow_unverified: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false. true = v\u1EABn \u0111\u01B0a c\u0103n ch\u01B0a ki\u1EC3m \u7533\u8FBC trong 24 gi\u1EDD (ch\u1EC9 khi Long \u0111\xE3 g\u1ECDi x\xE1c nh\u1EADn)" }
       }
     },
-    handler: async (key, { client_id, property_ids, title, message, lang, mark_sent = false }) => {
+    handler: async (key, { client_id, property_ids, title, message, lang, mark_sent = false, allow_unverified = false, dry_run = false }) => {
       if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("C\u1EA7n \xEDt nh\u1EA5t 1 property_id."), { status: 400 });
-      const c = await one(key, "clients", client_id);
+      const c = await one2(key, "clients", client_id);
+      const wantIds = [...new Set(property_ids.filter(Boolean))];
+      const rows = await sel(key, "properties", { select: "id,title,available,rented_at,check_note,checked_at,detail_checked_at,confirmed_at,created_at,source_url", filters: [{ col: "id", op: "in", value: wantIds }], limit: 50 });
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const skipped = [];
+      property_ids = wantIds.filter((pid) => {
+        const why = sendBlockReason(byId.get(pid));
+        if (!why || allow_unverified && /chưa xác nhận còn 募集中/.test(why)) return true;
+        skipped.push({ id: pid, title: byId.get(pid)?.title, reason: why });
+        return false;
+      });
+      if (!property_ids.length) return slim({ created: false, client_name: c.name, skipped, error: "Kh\xF4ng c\xF2n c\u0103n n\xE0o g\u1EEDi \u0111\u01B0\u1EE3c: c\u0103n \u0111\xE3 \u7533\u8FBC / \u1EA9n ho\u1EB7c ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D trong 24 gi\u1EDD. Ch\u1EA1y verify_property / trigger_ext_scan (ti\u1EC7n \xEDch ph\u1EA3i \u0111ang ch\u1EA1y) ho\u1EB7c nh\u1EDD Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E r\u1ED3i g\u1ECDi l\u1EA1i v\u1EDBi allow_unverified=true." });
       const L = lang || c.lang || "vi";
-      const [pz] = await ins(key, "proposals", {
+      const gn = greetName(c);
+      const payload = {
         client_id,
         lang: L,
         items: property_ids.map((pid) => ({ property_id: pid, note: "" })),
-        title: title || (L === "ja" ? `${c.name}\u69D8\u3078\u306E\u3054\u63D0\u6848` : L === "en" ? `Homes for ${c.name}` : `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${c.name}`),
-        message: message || (L === "en" ? `Hi ${c.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${c.name}\u69D8\u3001\u3054\u5E0C\u671B\u306B\u5408\u3046\u7269\u4EF6\u3092\u307E\u3068\u3081\u307E\u3057\u305F\u3002` : `Ch\xE0o ${c.name}, \u0111\xE2y l\xE0 c\xE1c c\u0103n m\xECnh ch\u1ECDn theo \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n th\xEDch th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`)
-      });
+        title: title || (L === "ja" ? gn ? `${gn}\u69D8\u3078\u306E\u3054\u63D0\u6848` : "\u3054\u63D0\u6848\u7269\u4EF6" : L === "en" ? gn ? `Homes for ${gn}` : "Selected homes for you" : gn ? `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${gn}` : "Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho b\u1EA1n"),
+        message: message || (L === "en" ? `Hi${gn ? ` ${gn}` : ""}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${gn ? `${gn}\u69D8\u3001` : ""}\u3054\u5E0C\u671B\u306B\u5408\u3046\u7269\u4EF6\u3092\u307E\u3068\u3081\u307E\u3057\u305F\u3002` : `Ch\xE0o ${gn || "b\u1EA1n"}, \u0111\xE2y l\xE0 c\xE1c c\u0103n m\xECnh ch\u1ECDn theo \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n th\xEDch th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`)
+      };
+      if (dry_run) return slim({ dry_run: true, target_table: "proposals", client_name: c.name, count: property_ids.length, skipped: skipped.length ? skipped : void 0, diff: { before: null, after: payload } });
+      const [pz] = await ins(key, "proposals", payload);
       if (mark_sent && c.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
-      return { link: `${APP_URL}/p/${pz.slug}`, proposal_id: pz.id, client_name: c.name, count: property_ids.length };
+      return {
+        link: `${WEB}/p/${pz.slug}`,
+        proposal_id: pz.id,
+        client_name: c.name,
+        count: property_ids.length,
+        skipped: skipped.length ? skipped : void 0,
+        _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz }
+      };
     }
   },
   {
@@ -20670,10 +21511,11 @@ var TOOLS = [
         lang: { type: "string", enum: ["vi", "en", "ja"], description: "Ng\xF4n ng\u1EEF tin nh\u1EAFn & trang \u0111\u1EC1 xu\u1EA5t (m\u1EB7c \u0111\u1ECBnh theo kh\xE1ch)" },
         origin_label: { type: "string", description: "T\xEAn ga / n\u01A1i l\xE0m c\u1EE7a kh\xE1ch \u0111\u1EC3 ghi ch\xFA tr\xEAn trang \u0111\u1EC1 xu\u1EA5t" },
         mark_sent: { type: "boolean", description: "true \u0111\u1EC3 chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0" },
-        allow_duplicate: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 cho kh\xE1ch n\xE0y)" }
+        allow_duplicate: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 cho kh\xE1ch n\xE0y)" },
+        allow_unverified: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 lo\u1EA1i c\u0103n ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D trong 24 gi\u1EDD). true ch\u1EC9 khi Long \u0111\xE3 g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn." }
       }
     },
-    handler: async (key, { client_id, property_ids, lang, origin_label, mark_sent = true, allow_duplicate = false } = {}) => {
+    handler: async (key, { client_id, property_ids, lang, origin_label, mark_sent = true, allow_duplicate = false, allow_unverified = false, dry_run = false } = {}) => {
       if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("C\u1EA7n \xEDt nh\u1EA5t 1 property_id."), { status: 400 });
       const uniqueIds = [...new Set(property_ids.filter(Boolean))].slice(0, 10);
       const [{ client, sentSet }, props] = await Promise.all([
@@ -20695,6 +21537,11 @@ var TOOLS = [
           skipped.push({ id: pid, title: p.title, reason: meta.moshikomi_reason || "Nghi \u7533\u8FBC / h\u1EBFt ph\xF2ng" });
           continue;
         }
+        const why = sendBlockReason(p);
+        if (why && !(allow_unverified && /chưa xác nhận còn 募集中/.test(why))) {
+          skipped.push({ id: pid, title: p.title, reason: why });
+          continue;
+        }
         if (!allow_duplicate && sentSet.has(pid)) {
           skipped.push({ id: pid, title: p.title, reason: "\u0110\xE3 g\u1EEDi cho kh\xE1ch n\xE0y tr\u01B0\u1EDBc \u0111\xF3" });
           continue;
@@ -20710,18 +21557,23 @@ var TOOLS = [
         });
       }
       const L = lang || client.lang || "vi";
+      const gn = greetName(client);
       let origin = null;
       if (origin_label) origin = await geocodeText(origin_label).catch(() => null);
-      const [pz] = await ins(key, "proposals", {
+      const pzPayload = {
         client_id,
         lang: L,
         ...origin ? { origin: { lat: origin.lat, lon: origin.lon, label: origin.label } } : {},
         items: chosen.map(({ p }) => ({ property_id: p.id, note: "" })),
-        title: L === "ja" ? `${client.name}\u69D8\u3078\u306E\u3054\u63D0\u6848` : L === "en" ? `Homes for ${client.name}` : `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${client.name}`,
-        message: L === "en" ? `Hi ${client.name}, here are ${chosen.length} selected homes matching your criteria. Tap "I'd like to view" on any you like.` : L === "ja" ? `${client.name}\u69D8\u3001\u6761\u4EF6\u306B\u5408\u3046\u7269\u4EF6\u3092${chosen.length}\u4EF6\u307E\u3068\u3081\u307E\u3057\u305F\u3002\u5185\u898B\u3057\u305F\u3044\u7269\u4EF6\u304C\u3042\u308A\u307E\u3057\u305F\u3089\u304A\u77E5\u3089\u305B\u304F\u3060\u3055\u3044\u3002` : `Ch\xE0o ${client.name}, \u0111\xE2y l\xE0 ${chosen.length} c\u0103n ph\xF9 h\u1EE3p \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n \u01B0ng th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`
-      });
+        title: L === "ja" ? gn ? `${gn}\u69D8\u3078\u306E\u3054\u63D0\u6848` : "\u3054\u63D0\u6848\u7269\u4EF6" : L === "en" ? gn ? `Homes for ${gn}` : "Selected homes for you" : gn ? `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${gn}` : "Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho b\u1EA1n",
+        message: L === "en" ? `Hi${gn ? ` ${gn}` : ""}, here are ${chosen.length} selected homes matching your criteria. Tap "I'd like to view" on any you like.` : L === "ja" ? `${gn ? `${gn}\u69D8\u3001` : ""}\u6761\u4EF6\u306B\u5408\u3046\u7269\u4EF6\u3092${chosen.length}\u4EF6\u307E\u3068\u3081\u307E\u3057\u305F\u3002\u5185\u898B\u3057\u305F\u3044\u7269\u4EF6\u304C\u3042\u308A\u307E\u3057\u305F\u3089\u304A\u77E5\u3089\u305B\u304F\u3060\u3055\u3044\u3002` : `Ch\xE0o ${gn || "b\u1EA1n"}, \u0111\xE2y l\xE0 ${chosen.length} c\u0103n ph\xF9 h\u1EE3p \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n \u01B0ng th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`
+      };
+      if (dry_run) {
+        return slim({ dry_run: true, target_table: "proposals", client_name: client.name, count: chosen.length, skipped: skipped.length ? skipped : void 0, diff: { before: null, after: pzPayload } });
+      }
+      const [pz] = await ins(key, "proposals", pzPayload);
       if (mark_sent && client.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
-      const link = `${APP_URL}/p/${pz.slug}`;
+      const link = `${WEB}/p/${pz.slug}`;
       const yenStr = (n) => `\xA5${Math.round(+n || 0).toLocaleString("ja-JP")}`;
       const bundles = chosen.map(({ p, meta }) => {
         const photos = (p.photos || []).map(photoUrl);
@@ -20752,21 +21604,21 @@ var TOOLS = [
         return `${i + 1}. ${p.title} (${p.layout || ""} \xB7 ${p.size_m2 || "?"}\u33A1 \xB7 ${st})
    H\xE0ng th\xE1ng: ${m} \xB7 \u0110\u1EA7u v\xE0o d\u1EF1 ki\u1EBFn: ~${ic}`;
       });
-      const customerMessage = L === "en" ? `Hi ${client.name}, I found ${chosen.length} option(s) matching your criteria:
+      const customerMessage = L === "en" ? `Hi${gn ? ` ${gn}` : ""}, I found ${chosen.length} option(s) matching your criteria:
 
 ${summaryLines.join("\n")}
 
 Full photos, map & move-in breakdown:
 ${link}
 
-Let me know which one you like so I can confirm availability and book a viewing!` : L === "ja" ? `${client.name}\u69D8\u3001\u6761\u4EF6\u306B\u5408\u3046\u7269\u4EF6\u3092${chosen.length}\u4EF6\u304A\u9001\u308A\u3057\u307E\u3059\u3002
+Let me know which one you like so I can confirm availability and book a viewing!` : L === "ja" ? `${gn ? `${gn}\u69D8\u3001` : ""}\u6761\u4EF6\u306B\u5408\u3046\u7269\u4EF6\u3092${chosen.length}\u4EF6\u304A\u9001\u308A\u3057\u307E\u3059\u3002
 
 ${summaryLines.join("\n")}
 
 \u5199\u771F\u30FB\u5730\u56F3\u30FB\u521D\u671F\u8CBB\u7528\u306E\u8A73\u7D30\u306F\u3053\u3061\u3089\uFF1A
 ${link}
 
-\u6C17\u306B\u306A\u308B\u304A\u90E8\u5C4B\u304C\u3054\u3056\u3044\u307E\u3057\u305F\u3089\u3001\u6700\u65B0\u306E\u7A7A\u5BA4\u72B6\u6CC1\u3092\u78BA\u8A8D\u3044\u305F\u3057\u307E\u3059\u3002` : `Ch\xE0o ${client.name}, m\xECnh g\u1EEDi b\u1EA1n ${chosen.length} c\u0103n h\u1EE3p \u0111i\u1EC1u ki\u1EC7n nh\xE9:
+\u6C17\u306B\u306A\u308B\u304A\u90E8\u5C4B\u304C\u3054\u3056\u3044\u307E\u3057\u305F\u3089\u3001\u6700\u65B0\u306E\u7A7A\u5BA4\u72B6\u6CC1\u3092\u78BA\u8A8D\u3044\u305F\u3057\u307E\u3059\u3002` : `Ch\xE0o ${gn || "b\u1EA1n"}, m\xECnh g\u1EEDi b\u1EA1n ${chosen.length} c\u0103n h\u1EE3p \u0111i\u1EC1u ki\u1EC7n nh\xE9:
 
 ${summaryLines.join("\n")}
 
@@ -20785,7 +21637,8 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         all_photos: allPhotos,
         items: bundles,
         customer_message: customerMessage,
-        warning: bundles.some((b) => b.need_check) ? "C\xF3 c\u0103n ch\u01B0a x\xE1c nh\u1EADn trong 7 ng\xE0y (need_check=true) \u2014 nh\u1EDB g\u1ECDi \u7BA1\u7406\u4F1A\u793E tr\u01B0\u1EDBc khi g\u1EEDi." : void 0
+        warning: bundles.some((b) => b.need_check) ? "C\xF3 c\u0103n ch\u01B0a x\xE1c nh\u1EADn trong 7 ng\xE0y (need_check=true) \u2014 nh\u1EDB g\u1ECDi \u7BA1\u7406\u4F1A\u793E tr\u01B0\u1EDBc khi g\u1EEDi." : void 0,
+        _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz }
       });
     }
   },
@@ -20817,7 +21670,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         walk_max: { type: "integer", description: "\u0110i b\u1ED9 t\u1ED1i \u0111a ra ga (ph\xFAt)" },
         ad_min: { type: "number", description: "AD t\u1ED1i thi\u1EC3u (th\xE1ng, VD 1 = 100%, 2 = 200%, 3 = 300%)" },
         kind: { type: "string", enum: ["any", "rent", "leo"] },
-        src: { type: "string", enum: ["", "itandi", "atbb", "leo"] },
+        src: { type: "string", enum: ["itandi", "atbb", "leo"] },
         zero_initial: { type: "boolean" },
         foreigner_strict: { type: "boolean" },
         two_people: { type: "boolean" },
@@ -20832,30 +21685,59 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         built_year_min: { type: "integer" },
         floor_min: { type: "integer" },
         max_initial_man: { type: "number", description: "Tr\u1EA7n t\u1ED5ng \u0111\u1EA7u v\xE0o (man)" },
-        move_in: { type: "string", description: "Ng\xE0y v\xE0o \u1EDF YYYY-MM-DD" }
+        move_in: { type: "string", description: 'Ng\xE0y v\xE0o \u1EDF YYYY-MM-DD (truy\u1EC1n "" \u0111\u1EC3 xo\xE1)' },
+        move_in_from: { type: "string", description: "B\u1EAFt \u0111\u1EA7u kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD" },
+        move_in_to: { type: "string", description: "K\u1EBFt th\xFAc kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD" },
+        move_in_text: { type: "string", description: "Kho\u1EA3ng th\u1EDDi gian t\u1EF1 do (VD: 'T2\u2013T3/2027', 'Cu\u1ED1i 12/2026', 'Ch\u1EDD visa')" },
+        move_in_flexible: { type: "boolean" },
+        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] }
       }
     },
     handler: async (key, args = {}) => {
-      const { id, name, client_id, ...cond } = args;
+      const { id, name, client_id, dry_run = false, idempotency_key, ...cond } = args;
+      const mi = normalizeMoveInFields(cond);
       const hasCond = Object.values(cond).some((v) => v !== void 0 && v !== null && v !== "" && !(Array.isArray(v) && !v.length));
       if (!id && !name) throw Object.assign(new Error("C\u1EA7n name khi t\u1EA1o T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u m\u1EDBi."), { status: 400 });
-      const crit = hasCond ? await buildSavedSearchCrit(cond) : void 0;
+      const MOVE_KEYS = ["move_in", "move_in_from", "move_in_to", "move_in_text", "move_in_flexible", "move_in_status"];
+      const LOC_KEYS = ["place", "commute_to", "max_minutes", "line", "station_from", "station_to", "stations", "km"];
+      const given = Object.keys(cond).filter((k) => cond[k] !== void 0 && !(Array.isArray(cond[k]) && !cond[k].length) && (cond[k] !== null && cond[k] !== "" || MOVE_KEYS.includes(k)));
+      const onlyMoveIn = given.length > 0 && given.every((k) => MOVE_KEYS.includes(k));
+      let crit = hasCond && !(id && onlyMoveIn) ? await buildSavedSearchCrit(cond) : void 0;
+      if (crit && mi.hasAny) crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, mi.patch);
       if (id) {
+        const before = await one2(key, "saved_searches", id);
+        const old = before?.crit || {};
+        if (onlyMoveIn && mi.hasAny) {
+          crit = { ...old, mcp: applyMoveInToCritMcp(old.mcp || {}, mi.patch) };
+        } else if (crit && !given.some((k) => LOC_KEYS.includes(k))) {
+          for (const k of ["near", "poly", "b"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
+          if (Array.isArray(old.mcp?.stations) && old.mcp.stations.length && !crit.mcp?.stations) crit.mcp = { ...crit.mcp || {}, stations: old.mcp.stations };
+          for (const k of ["excluded_ids", "sent_ids"]) if (Array.isArray(old[k]) && !crit[k]) crit[k] = old[k];
+        }
         const patch = clean({
           name: name ? String(name).trim() : void 0,
           client_id: client_id !== void 0 ? client_id || null : void 0,
           crit
         });
+        if (dry_run) return slim({ dry_run: true, action: "update", target_table: "saved_searches", diff: { before, after: { ...before, ...patch } } });
         const updated = await upd(key, "saved_searches", id, patch);
-        return slim({
-          saved: true,
-          action: "updated",
-          id: updated?.id || id,
-          name: updated?.name || name,
-          client_id: updated?.client_id || null,
-          crit: updated?.crit || crit,
-          note: "\u0110\xE3 c\u1EADp nh\u1EADt chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u \u2014 b\u1EA5m F5 tr\xEAn app.baryuu.com s\u1EBD hi\u1EC7n ngay."
+        const cid = updated?.client_id || before.client_id;
+        if (cid && mi.hasAny) await upd(key, "clients", cid, mi.patch).catch(() => {
         });
+        const warnings2 = savedSearchWarnings(updated?.crit || crit, updated?.name || name);
+        return {
+          ...slim({
+            saved: true,
+            action: "updated",
+            id: updated?.id || id,
+            name: updated?.name || name,
+            client_id: updated?.client_id || null,
+            crit: updated?.crit || crit,
+            warnings: warnings2.length ? warnings2 : void 0,
+            note: "\u0110\xE3 c\u1EADp nh\u1EADt chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u \u2014 b\u1EA5m F5 tr\xEAn app.baryuu.com s\u1EBD hi\u1EC7n ngay."
+          }),
+          _audit: { table: "saved_searches", id, before, after: updated }
+        };
       }
       const row = {
         name: String(name).trim(),
@@ -20863,22 +21745,30 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         crit: crit || { near: null, b: null, poly: null, f: { price: "", lay: "", size: "", walk: "", src: "", kind: "", feats: [] }, mcp: {} },
         last_seen_at: (/* @__PURE__ */ new Date()).toISOString()
       };
+      const warnings = savedSearchWarnings(row.crit, row.name);
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "saved_searches", warnings: warnings.length ? warnings : void 0, diff: { before: null, after: row } });
       const [created] = await ins(key, "saved_searches", row);
-      return slim({
-        saved: true,
-        action: "created",
-        id: created.id,
-        name: created.name,
-        client_id: created.client_id || null,
-        crit: created.crit,
-        note: "\u0110\xE3 t\u1EA1o chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u d\xF9ng chung v\u1EDBi giao di\u1EC7n app.baryuu.com."
+      if (created.client_id && mi.hasAny) await upd(key, "clients", created.client_id, mi.patch).catch(() => {
       });
+      return {
+        ...slim({
+          saved: true,
+          action: "created",
+          id: created.id,
+          name: created.name,
+          client_id: created.client_id || null,
+          crit: created.crit,
+          warnings: warnings.length ? warnings : void 0,
+          note: "\u0110\xE3 t\u1EA1o chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u d\xF9ng chung v\u1EDBi giao di\u1EC7n app.baryuu.com."
+        }),
+        _audit: { table: "saved_searches", id: created.id, before: { id: created.id, __created_only: true }, after: created }
+      };
     }
   },
   {
     name: "list_saved_searches",
     title: "Danh s\xE1ch T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (chip \u{1F4BE} tr\xEAn app.baryuu.com)",
-    description: "Xem to\xE0n b\u1ED9 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u trong b\u1EA3ng saved_searches (c\xF3 th\u1EC3 l\u1ECDc theo client_id), g\u1ED3m \u0111i\u1EC1u ki\u1EC7n c\xF3 c\u1EA5u tr\xFAc (ga, ng\xE2n s\xE1ch, layout, di\u1EC7n t\xEDch, th\xFA c\u01B0ng, AD...).",
+    description: "Xem to\xE0n b\u1ED9 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u trong b\u1EA3ng saved_searches (c\xF3 th\u1EC3 l\u1ECDc theo client_id), g\u1ED3m \u0111i\u1EC1u ki\u1EC7n c\xF3 c\u1EA5u tr\xFAc, tr\u1EA1ng th\xE1i ng\xE0y v\xE0o \u1EDF (exact/range/waiting_visa/unknown) v\xE0 c\u1EA3nh b\xE1o v\xF9ng ph\u1EE7.",
     readOnly: true,
     parameters: {
       type: "object",
@@ -20898,13 +21788,20 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         count: rows.length,
         saved_searches: rows.map((s) => {
           const warnings = savedSearchWarnings(s.crit, s.name);
+          const mcp = s.crit?.mcp || {};
+          const miStatus = mcp.move_in_status || (mcp.move_in ? "exact" : mcp.move_in_from || mcp.move_in_to || mcp.move_in_text ? "range" : "unknown");
+          const dlWarns = moveInDeadlineWarnings(mcp.move_in || mcp.move_in_from, miStatus);
           return slim({
             id: s.id,
             name: s.name,
             client_id: s.client_id || void 0,
             near: s.crit?.near || void 0,
             filters: s.crit?.f || void 0,
-            mcp: s.crit?.mcp || void 0,
+            mcp,
+            move_in_status: miStatus,
+            move_in_display: formatMoveInDisplay(mcp),
+            missing_move_in_prompt: miStatus === "unknown" ? "Ch\u01B0a r\xF5 ng\xE0y v\xE0o \u1EDF \u2014 h\u1ECFi kh\xE1ch kho\u1EA3ng th\xE1ng/tu\u1EA7n d\u1EF1 ki\u1EBFn d\u1ECDn v\xE0o" : void 0,
+            deadline_warnings: dlWarns.length ? dlWarns : void 0,
             warnings: warnings.length ? warnings : void 0,
             last_seen_at: s.last_seen_at,
             created_at: s.created_at
@@ -20925,9 +21822,232 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         id: { type: "string", description: "UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EA7n xo\xE1" }
       }
     },
-    handler: async (key, { id }) => {
+    handler: async (key, { id, dry_run = false }) => {
+      const before = await one2(key, "saved_searches", id);
+      if (dry_run) return slim({ dry_run: true, target_table: "saved_searches", diff: { before: { id: before.id, name: before.name, client_id: before.client_id }, after: null } });
       const n = await del(key, "saved_searches", id);
-      return { deleted: n > 0, count: n, id };
+      return { deleted: n > 0, count: n, id, _audit: { table: "saved_searches", id, before, after: null } };
+    }
+  },
+  {
+    name: "update_saved_search_items",
+    title: "\u0110\xE1nh d\u1EA5u \u0110\xE3 g\u1EEDi / Lo\u1EA1i c\u0103n / Ho\xE0n t\xE1c / Ng\xE0y v\xE0o nh\xE0 tr\xEAn chip T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u",
+    description: "C\u1EADp nh\u1EADt nhanh danh s\xE1ch c\u0103n \u0111\xE3 lo\u1EA1i (excluded_ids), \u0111\xE3 g\u1EEDi (sent_ids) ho\u1EB7c ng\xE0y d\u1EF1 ki\u1EBFn v\xE0o nh\xE0 (move_in) ngay tr\xEAn 1 chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u m\xE0 kh\xF4ng \u1EA3nh h\u01B0\u1EDFng b\u1ED9 l\u1ECDc kh\xE1c. \u0110\u1ED3ng b\u1ED9 tr\u1EF1c ti\u1EBFp v\u1EDBi giao di\u1EC7n app.baryuu.com.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        saved_search_id: { type: "string", description: "UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (ho\u1EB7c truy\u1EC1n client_id \u0111\u1EC3 l\u1EA5y chip c\u1EE7a kh\xE1ch)" },
+        client_id: { type: "string", description: "UUID kh\xE1ch (d\xF9ng khi kh\xF4ng bi\u1EBFt saved_search_id)" },
+        exclude_ids: { type: "array", items: { type: "string" }, description: "Th\xEAm c\xE1c UUID c\u0103n kh\xE1ch ch\xEA v\xE0o danh s\xE1ch lo\u1EA1i b\u1ECF" },
+        unexclude_ids: { type: "array", items: { type: "string" }, description: "Ho\xE0n t\xE1c b\u1ECF kh\u1ECFi danh s\xE1ch lo\u1EA1i b\u1ECF" },
+        mark_sent_ids: { type: "array", items: { type: "string" }, description: "\u0110\xE1nh d\u1EA5u c\xE1c UUID c\u0103n l\xE0 \u0110\xE3 g\u1EEDi" },
+        unmark_sent_ids: { type: "array", items: { type: "string" }, description: "B\u1ECF \u0111\xE1nh d\u1EA5u \u0110\xE3 g\u1EEDi" },
+        move_in: { type: "string", description: 'C\u1EADp nh\u1EADt ng\xE0y d\u1EF1 ki\u1EBFn v\xE0o nh\xE0 (YYYY-MM-DD ho\u1EB7c "" \u0111\u1EC3 xo\xE1)' },
+        move_in_from: { type: "string", description: "B\u1EAFt \u0111\u1EA7u kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD" },
+        move_in_to: { type: "string", description: "K\u1EBFt th\xFAc kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD" },
+        move_in_text: { type: "string", description: "M\xF4 t\u1EA3 kho\u1EA3ng linh ho\u1EA1t (VD: 'T2\u2013T3/2027', 'Ch\u1EDD visa')" },
+        move_in_flexible: { type: "boolean" },
+        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] }
+      }
+    },
+    handler: async (key, { saved_search_id, client_id, exclude_ids, unexclude_ids, mark_sent_ids, unmark_sent_ids, dry_run = false, idempotency_key, ...rest } = {}) => {
+      let row = null;
+      if (saved_search_id) {
+        row = await one2(key, "saved_searches", saved_search_id);
+      } else if (client_id) {
+        const list = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: client_id }], order: { col: "created_at", asc: false }, limit: 1 });
+        row = list[0] || null;
+      }
+      if (!row) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (c\u1EA7n saved_search_id ho\u1EB7c client_id)."), { status: 404 });
+      const crit = JSON.parse(JSON.stringify(row.crit || {}));
+      const excl = new Set(Array.isArray(crit.excluded_ids) ? crit.excluded_ids : []);
+      const sent = new Set(Array.isArray(crit.sent_ids) ? crit.sent_ids : []);
+      for (const id of exclude_ids || []) if (id) excl.add(id);
+      for (const id of unexclude_ids || []) if (id) excl.delete(id);
+      for (const id of mark_sent_ids || []) if (id) sent.add(id);
+      for (const id of unmark_sent_ids || []) if (id) sent.delete(id);
+      crit.excluded_ids = [...excl];
+      crit.sent_ids = [...sent];
+      const mi = normalizeMoveInFields(rest);
+      if (mi.hasAny) crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, mi.patch);
+      if (dry_run) {
+        return slim({
+          dry_run: true,
+          target_table: "saved_searches",
+          diff: {
+            before: { excluded_count: (row.crit?.excluded_ids || []).length, sent_count: (row.crit?.sent_ids || []).length, move_in_display: formatMoveInDisplay(row.crit?.mcp || {}) },
+            after: { excluded_count: crit.excluded_ids.length, sent_count: crit.sent_ids.length, move_in_display: formatMoveInDisplay(crit.mcp || {}) }
+          }
+        });
+      }
+      const updated = await upd(key, "saved_searches", row.id, { crit });
+      let syncedClient = false;
+      if (mi.hasAny && (row.client_id || client_id)) {
+        await upd(key, "clients", row.client_id || client_id, mi.patch).then(() => {
+          syncedClient = true;
+        }, () => {
+        });
+      }
+      return {
+        ...slim({
+          ok: true,
+          saved_search_id: updated.id,
+          name: updated.name,
+          excluded_count: crit.excluded_ids.length,
+          sent_count: crit.sent_ids.length,
+          move_in: crit.mcp?.move_in,
+          move_in_status: crit.mcp?.move_in_status,
+          move_in_display: formatMoveInDisplay(crit.mcp || {}),
+          synced_client: syncedClient || void 0
+        }),
+        _audit: { table: "saved_searches", id: row.id, before: row, after: updated }
+      };
+    }
+  },
+  {
+    name: "save_deal",
+    title: "Th\xEAm ho\u1EB7c c\u1EADp nh\u1EADt h\u1ED3 s\u01A1 giao d\u1ECBch ch\u1ED1t c\u0103n (deals)",
+    description: "Qu\u1EA3n l\xFD ti\u1EBFn \u0111\u1ED9 ch\u1ED1t c\u0103n c\u1EE7a kh\xE1ch theo t\u1EEBng giai \u0111o\u1EA1n: sent \u2192 viewing \u2192 applied \u2192 screening \u2192 approved \u2192 contracted \u2192 moved_in \u2192 cancelled. T\u1EF1 t\xEDnh d\u1EF1 ki\u1EBFn AD (ad_expected_yen) v\xE0 t\u1EF1 \u0111\u1ED3ng b\u1ED9 tr\u1EA1ng th\xE1i kh\xE1ch n\u1EBFu ph\xF9 h\u1EE3p.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "UUID deal c\u1EA7n c\u1EADp nh\u1EADt (b\u1ECF tr\u1ED1ng s\u1EBD t\u1EF1 g\u1ED9p theo client_id + property_id ho\u1EB7c t\u1EA1o m\u1EDBi)" },
+        client_id: { type: "string", description: "UUID kh\xE1ch h\xE0ng" },
+        property_id: { type: "string", description: "UUID c\u0103n nh\xE0" },
+        stage: { type: "string", enum: ["sent", "viewing", "applied", "screening", "approved", "contracted", "moved_in", "cancelled"] },
+        rent: { type: "integer", description: "Ti\u1EC1n nh\xE0 (y\xEAn/th\xE1ng)" },
+        ad_months: { type: "number", description: "S\u1ED1 th\xE1ng AD (VD 1, 2, 3)" },
+        ad_expected_yen: { type: "integer" },
+        ad_received_yen: { type: "integer" },
+        ad_paid_at: { type: "string", description: "YYYY-MM-DD" },
+        broker_fee_yen: { type: "integer" },
+        move_in_date: { type: "string", description: "YYYY-MM-DD" },
+        notes: { type: "string" }
+      }
+    },
+    handler: async (key, { id, dry_run = false, idempotency_key, ...fields } = {}) => {
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const v = clean(fields);
+      if (v.rent != null && v.ad_months != null && v.ad_expected_yen == null) {
+        v.ad_expected_yen = Math.round(Number(v.rent) * Number(v.ad_months));
+      }
+      let targetId = id;
+      let before = null;
+      if (targetId) {
+        before = await one2(key, "deals", targetId).catch(() => null);
+      } else if (v.client_id && v.property_id) {
+        const existing = await sel(key, "deals", {
+          filters: [{ col: "client_id", op: "eq", value: v.client_id }, { col: "property_id", op: "eq", value: v.property_id }],
+          limit: 1
+        }).catch(() => []);
+        if (existing[0]) {
+          targetId = existing[0].id;
+          before = existing[0];
+        }
+      }
+      if (dry_run) {
+        return slim({ dry_run: true, action: targetId ? "update" : "create", target_table: "deals", diff: { before, after: before ? { ...before, ...v } : { stage: "viewing", ...v } } });
+      }
+      let saved;
+      let action;
+      if (targetId) {
+        v.updated_at = nowIso;
+        saved = await upd(key, "deals", targetId, v);
+        action = "updated";
+      } else {
+        if (!v.client_id) throw Object.assign(new Error("C\u1EA7n client_id khi t\u1EA1o deal m\u1EDBi."), { status: 400 });
+        const [created] = await ins(key, "deals", { stage: "viewing", ...v });
+        saved = created;
+        action = "created";
+      }
+      const clientStageMap = { viewing: "viewing", applied: "applied", screening: "screening", approved: "contract", contracted: "contract", moved_in: "moved_in" };
+      if (saved?.client_id && clientStageMap[saved.stage]) {
+        await upd(key, "clients", saved.client_id, { stage: clientStageMap[saved.stage] }).catch(() => {
+        });
+      }
+      return {
+        ...slim({ saved: true, action, deal: saved }),
+        _audit: { table: "deals", id: saved.id, before: before || { id: saved.id, __created_only: true }, after: saved }
+      };
+    }
+  },
+  {
+    name: "save_screening_log",
+    title: "L\u01B0u l\u1ECBch s\u1EED th\u1EA9m \u0111\u1ECBnh h\u1ED3 s\u01A1 (screening_logs) & t\u1EF1 \u0111\u1ED3ng b\u1ED9 Tr\xED nh\u1EDB t\xF2a nh\xE0",
+    description: "Ghi l\u1EA1i k\u1EBFt qu\u1EA3 th\u1EA9m \u0111\u1ECBnh thu\xEA nh\xE0 (\u5165\u5C45\u5BE9\u67FB) theo kh\xE1ch, visa, c\xF4ng ty b\u1EA3o l\xE3nh & c\xF4ng ty qu\u1EA3n l\xFD (result: pending / ok / conditional / ng). M\u1EB7c \u0111\u1ECBnh khi c\xF3 k\u1EBFt qu\u1EA3 ok/conditional/ng s\u1EBD t\u1EF1 b\u1ED3i \u0111\u1EAFp v\xE0o building_intel.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["result"],
+      properties: {
+        deal_id: { type: "string" },
+        client_id: { type: "string" },
+        property_id: { type: "string" },
+        nationality: { type: "string", description: "Qu\u1ED1c t\u1ECBch (VD: 'Vietnam', 'France', 'Nepal')" },
+        visa_type: { type: "string", description: "Lo\u1EA1i visa (VD: '\u6280\u4EBA\u56FD', '\u7279\u5B9A\u6280\u80FD', '\u7559\u5B66', '\u6C38\u4F4F\u8005')" },
+        monthly_income_yen: { type: "integer" },
+        guarantor_company: { type: "string", description: "C\xF4ng ty b\u1EA3o l\xE3nh (VD: 'GTN', 'Casa', 'JID')" },
+        mgmt_company: { type: "string", description: "T\xEAn c\xF4ng ty qu\u1EA3n l\xFD (\u7BA1\u7406\u4F1A\u793E)" },
+        result: { type: "string", enum: ["pending", "ok", "conditional", "ng", "approved", "rejected"] },
+        reason: { type: "string", description: "L\xFD do \u0111\u1EADu/tr\u01B0\u1EE3t ho\u1EB7c \u0111i\u1EC1u ki\u1EC7n k\xE8m theo" },
+        decided_at: { type: "string", description: "YYYY-MM-DD (m\u1EB7c \u0111\u1ECBnh h\xF4m nay)" },
+        sync_building_intel: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh true: t\u1EF1 l\u01B0u kinh nghi\u1EC7m v\xE0o building_intel n\u1EBFu c\xF3 property_id" }
+      }
+    },
+    handler: async (key, { sync_building_intel = true, result, dry_run = false, idempotency_key, ...fields } = {}) => {
+      const normRes = result === "approved" ? "ok" : result === "rejected" ? "ng" : result;
+      if (!["pending", "ok", "conditional", "ng"].includes(normRes)) {
+        throw Object.assign(new Error(`result kh\xF4ng h\u1EE3p l\u1EC7: ${result}`), { status: 400 });
+      }
+      const v = clean({ ...fields, result: normRes, decided_at: fields.decided_at || today() });
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "screening_logs", diff: { before: null, after: v }, will_sync_building_intel: !!(sync_building_intel && v.property_id && normRes !== "pending") });
+      const [created] = await ins(key, "screening_logs", v);
+      let syncedIntel = false;
+      if (sync_building_intel && v.property_id && normRes !== "pending") {
+        try {
+          const p = await one2(key, "properties", v.property_id);
+          const meta = extractPropMeta(p);
+          const bKey = buildingKeyOf(p);
+          const bName = normBuildingTitle(p) || cleanTitle(p);
+          const fgStatus = normRes === "ok" ? "ok" : normRes === "conditional" ? "negotiable" : "ng";
+          const existing = await sel(key, "building_intel", { filters: [{ col: "building_key", op: "eq", value: bKey }], limit: 1 }).catch(() => []);
+          const visas = v.visa_type ? [v.visa_type] : [];
+          if (existing.length) {
+            const prev = existing[0];
+            await upd(key, "building_intel", prev.id, clean({
+              mgmt_company: v.mgmt_company || meta.mgmt_company?.name || prev.mgmt_company,
+              foreigner_status: fgStatus,
+              accepted_visas: normRes !== "ng" ? [.../* @__PURE__ */ new Set([...prev.accepted_visas || [], ...visas])] : prev.accepted_visas,
+              guarantor_company: v.guarantor_company || prev.guarantor_company,
+              notes: v.reason ? `${prev.notes ? prev.notes + " | " : ""}\u5BE9\u67FB(${normRes}): ${v.reason}` : prev.notes,
+              verified_count: (Number(prev.verified_count) || 1) + 1,
+              last_confirmed_at: today(),
+              updated_at: (/* @__PURE__ */ new Date()).toISOString()
+            }));
+          } else {
+            await ins(key, "building_intel", clean({
+              building_key: bKey,
+              building_name: bName,
+              mgmt_company: v.mgmt_company || meta.mgmt_company?.name,
+              foreigner_status: fgStatus,
+              accepted_visas: normRes !== "ng" ? visas : [],
+              guarantor_company: v.guarantor_company,
+              notes: v.reason ? `\u5BE9\u67FB(${normRes}): ${v.reason}` : void 0,
+              verified_count: 1,
+              last_confirmed_at: today(),
+              updated_at: (/* @__PURE__ */ new Date()).toISOString()
+            }));
+          }
+          syncedIntel = true;
+        } catch {
+        }
+      }
+      return {
+        ...slim({ saved: true, screening_log: created, synced_building_intel: syncedIntel }),
+        _audit: { table: "screening_logs", id: created.id, before: { id: created.id, __created_only: true }, after: created }
+      };
     }
   },
   {
@@ -20948,7 +22068,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       const since = new Date(Date.now() - Math.max(1, Math.min(14, Number(days) || 3)) * 864e5).toISOString();
       const lim = Math.min(15, Math.max(1, Number(limit_per_client) || 5));
       const [clients, recentProps, proposals, savedSearches] = await Promise.all([
-        client_id ? one(key, "clients", client_id).then((c) => [c]) : sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 150 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
+        client_id ? one2(key, "clients", client_id).then((c) => [c]) : sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 150 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
         sel(key, "properties", {
           select: SAFE_HOME_COLS,
           filters: [{ col: "available", op: "eq", value: true }, { col: "updated_at", op: "gte", value: since }],
@@ -20980,6 +22100,37 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         }
       }
       const cleanProps = recentProps.map((p) => ({ p, meta: extractPropMeta(p) })).filter(({ p, meta }) => p.kind !== "buy" && !meta.moshikomi && meta.foreigner !== "ng");
+      const transitCache = /* @__PURE__ */ new Map();
+      const isBetterMatch = (cand, cur) => {
+        const cit = /itandibb\.com/i.test(cand.p.source_url || "") ? 1 : 0;
+        const oit = /itandibb\.com/i.test(cur.p.source_url || "") ? 1 : 0;
+        if (cit !== oit) return cit > oit;
+        const cp = (cand.p.photos || []).length > 0 ? 1 : 0, op = (cur.p.photos || []).length > 0 ? 1 : 0;
+        if (cp !== op) return cp > op;
+        const cf = isStale(cand.p) ? 0 : 1, of = isStale(cur.p) ? 0 : 1;
+        if (cf !== of) return cf > of;
+        if ((+cand.p.ad_months || 0) !== (+cur.p.ad_months || 0)) return (+cand.p.ad_months || 0) > (+cur.p.ad_months || 0);
+        return String(cand.p.confirmed_at || "") > String(cur.p.confirmed_at || "");
+      };
+      const dedupMatches = (arr) => {
+        const out = [];
+        const keyMap = /* @__PURE__ */ new Map();
+        for (const item of arr) {
+          const keys = roomDedupKeys(item.p);
+          const idx = keys.map((k) => keyMap.get(k)).find((i) => i !== void 0);
+          if (idx !== void 0) {
+            if (isBetterMatch(item, out[idx])) {
+              out[idx] = item;
+              for (const k of keys) keyMap.set(k, idx);
+            }
+            continue;
+          }
+          const ni = out.length;
+          out.push(item);
+          for (const k of keys) keyMap.set(k, ni);
+        }
+        return out;
+      };
       const toHit = ({ p, meta }) => slim({
         id: p.id,
         title: cleanTitle(p),
@@ -20990,6 +22141,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         initial_man: meta.ic?.total_man,
         ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
         foreigner: meta.foreigner,
+        is_stale: isStale(p),
         photos_count: (p.photos || []).length,
         deep_link: p.source_url || void 0
       });
@@ -21007,13 +22159,12 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
           if (c.need === "buy" || c.need === "stay") continue;
           const sentSet = sentByClient.get(c.id) || /* @__PURE__ */ new Set();
           const clientSearches = ssByClient.get(c.id) || [];
-          const hits = [];
+          const rawHits = [];
           if (clientSearches.length) {
-            for (const { p, meta } of cleanProps) {
-              if (sentSet.has(p.id)) continue;
-              if (clientSearches.some((s) => matchPropWithSavedCrit(p, meta, s.crit))) {
-                hits.push(toHit({ p, meta }));
-                if (hits.length >= lim) break;
+            for (const item of cleanProps) {
+              if (sentSet.has(item.p.id)) continue;
+              if (clientSearches.some((s) => matchPropWithSavedCrit(item.p, item.meta, s.crit, transitCache))) {
+                rawHits.push(item);
               }
             }
           } else {
@@ -21023,7 +22174,8 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
             const sizeM = notes.match(/(?:≥|>=|từ|trên)\s*(\d{2,3})\s*(?:㎡|m2|m²)/i);
             const minSize = sizeM ? +sizeM[1] : 0;
             const areaTerms = String(c.area || "").split(/[,/、;]+/).map((t) => normTxt(t.replace(/ga|station|駅|khu|vực|quanh|near/gi, ""))).filter((t) => t.length >= 2).flatMap((t) => [t, ...STATIONS[t] ? [STATIONS[t]] : [], ...placeAlias(t)]);
-            for (const { p, meta } of cleanProps) {
+            for (const item of cleanProps) {
+              const { p, meta } = item;
               if (sentSet.has(p.id)) continue;
               if (c.need === "leo" && !isLeoHome(p)) continue;
               const m = monthlyRent(p);
@@ -21035,10 +22187,10 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
                 const hay = normTxt(`${p.station || ""} ${p.address || ""} ${p.title || ""}`);
                 if (!areaTerms.some((t) => t && hay.includes(normTxt(t)))) continue;
               }
-              hits.push(toHit({ p, meta }));
-              if (hits.length >= lim) break;
+              rawHits.push(item);
             }
           }
+          const hits = dedupMatches(rawHits).slice(0, lim).map(toHit);
           if (hits.length) {
             matchesByClient.push(slim({
               client_id: c.id,
@@ -21056,14 +22208,14 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       const matchesBySavedSearch = [];
       for (const s of standaloneSearches) {
         const sentSet = s.client_id ? sentByClient.get(s.client_id) || /* @__PURE__ */ new Set() : /* @__PURE__ */ new Set();
-        const hits = [];
-        for (const { p, meta } of cleanProps) {
-          if (sentSet.has(p.id)) continue;
-          if (matchPropWithSavedCrit(p, meta, s.crit)) {
-            hits.push(toHit({ p, meta }));
-            if (hits.length >= lim) break;
+        const rawHits = [];
+        for (const item of cleanProps) {
+          if (sentSet.has(item.p.id)) continue;
+          if (matchPropWithSavedCrit(item.p, item.meta, s.crit, transitCache)) {
+            rawHits.push(item);
           }
         }
+        const hits = dedupMatches(rawHits).slice(0, lim).map(toHit);
         if (hits.length) {
           matchesBySavedSearch.push(slim({
             saved_search_id: s.id,
@@ -21099,7 +22251,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       }
     },
     handler: async (key, { property_id, type, client_name, lang = "vi" }) => {
-      const p = await one(key, "properties", property_id);
+      const p = await one2(key, "properties", property_id);
       return { property_id: p.id, title: p.title, text: contentFor(p, type, client_name || "b\u1EA1n", lang) };
     }
   },
@@ -21164,17 +22316,206 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         opener: { type: "string" }
       }
     },
-    handler: async (key, { id, ...fields }) => {
+    handler: async (key, { id, dry_run = false, ...fields }) => {
       const v = clean(fields);
       if (v.status) v.status_at = (/* @__PURE__ */ new Date()).toISOString();
+      const before = await one2(key, "fb_leads", id);
+      if (dry_run) return slim({ dry_run: true, target_table: "fb_leads", diff: { before: { id: before.id, status: before.status, kind: before.kind }, after: { id: before.id, ...v } } });
       const r = await upd(key, "fb_leads", id, v);
-      return slim({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id });
+      return {
+        ...slim({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id }),
+        _audit: { table: "fb_leads", id, before, after: r }
+      };
     }
   },
   {
+    name: "queue_inbox_lead",
+    title: "\u0110\u01B0a kh\xE1ch t\u1EEB Page inbox / Messenger v\xE0o h\xE0ng ch\u1EDD duy\u1EC7t (ch\u1ED1ng tr\xF9ng, kh\xF4ng t\u1EF1 nh\u1EAFn)",
+    description: "Nh\u1EADp c\xF3 ki\u1EC3m so\xE1t tin nh\u1EAFn kh\xE1ch m\u1EDBi t\u1EEB Page inbox / Messenger c\xE1 nh\xE2n v\xE0o h\xE0ng ch\u1EDD fb_leads (status='new') \u0111\u1EC3 Long duy\u1EC7t tr\u01B0\u1EDBc khi chuy\u1EC3n v\xE0o CRM ch\xEDnh. T\u1EF1 ch\u1ED1ng tr\xF9ng theo t\xEAn/contact/profile_url tr\xEAn c\u1EA3 clients v\xE0 fb_leads, t\u1EF1 ki\u1EC3m tra checklist tr\u01B0\u1EDDng c\xF2n thi\u1EBFu (th\u1EDDi h\u1EA1n \u1EDF \u22651 n\u0103m, visa, ng\xE0y v\xE0o \u1EDF, layout, ng\xE2n s\xE1ch, s\u1ED1 ng\u01B0\u1EDDi), TUY\u1EC6T \u0110\u1ED0I kh\xF4ng t\u1EF1 nh\u1EAFn kh\xE1ch.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["name", "content"],
+      properties: {
+        name: { type: "string", description: "T\xEAn hi\u1EC3n th\u1ECB c\u1EE7a kh\xE1ch tr\xEAn Facebook / Messenger" },
+        source: { type: "string", enum: ["page_inbox", "messenger"], description: "Ngu\u1ED3n tin nh\u1EAFn (m\u1EB7c \u0111\u1ECBnh page_inbox)" },
+        profile_url: { type: "string", description: "Link trang c\xE1 nh\xE2n / Messenger thread" },
+        content: { type: "string", description: "N\u1ED9i dung tin nh\u1EAFn kh\xE1ch g\u1EEDi" },
+        area: { type: "string" },
+        budget: { type: "string" },
+        people: { type: "integer" },
+        move_in: { type: "string", description: "Ng\xE0y ho\u1EB7c kho\u1EA3ng d\u1EF1 ki\u1EBFn v\xE0o \u1EDF (VD: '2027-02-01', 'T2\u2013T3/2027', 'Ch\u1EDD visa')" },
+        visa: { type: "string" },
+        stay_months: { type: "integer", description: "Th\u1EDDi gian d\u1EF1 ki\u1EBFn thu\xEA (th\xE1ng \u2014 <12 th\xE1ng s\u1EBD c\u1EA3nh b\xE1o thu\xEA ng\u1EAFn h\u1EA1n)" },
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        opener: { type: "string", description: "Tin nh\u1EAFn nh\xE1p g\u1EE3i \xFD cho Long duy\u1EC7t (ch\u1EC9 l\u01B0u nh\xE1p, KH\xD4NG t\u1EF1 g\u1EEDi)" },
+        notes: { type: "string" }
+      }
+    },
+    handler: async (key, { name, source = "page_inbox", profile_url, content, area, budget, people, move_in, visa, stay_months, lang = "en", opener, notes, dry_run = false } = {}) => {
+      const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+      const wantName = normKey(name);
+      const wantProf = normKey(profile_url);
+      const [clients, leads] = await Promise.all([
+        sel(key, "clients", { select: "id,name,contact,stage", order: { col: "updated_at", asc: false }, limit: 300 }).catch(() => []),
+        sel(key, "fb_leads", { select: "id,name,profile_url,status,client_id", order: { col: "found_at", asc: false }, limit: 300 }).catch(() => [])
+      ]);
+      const dupClient = clients.find((c) => wantName && normKey(c.name) === wantName || wantProf && wantProf.length >= 10 && normKey(c.contact) === wantProf);
+      if (dupClient) {
+        return slim({ queued: false, duplicate_in: "clients", existing_client: dupClient, note: `Kh\xE1ch "${dupClient.name}" \u0111\xE3 c\xF3 trong CRM (stage: ${STAGES[dupClient.stage] || dupClient.stage}) \u2014 kh\xF4ng t\u1EA1o b\u1EA3n sao.` });
+      }
+      const dupLead = leads.find((l) => wantName && normKey(l.name) === wantName || wantProf && wantProf.length >= 10 && normKey(l.profile_url) === wantProf);
+      if (dupLead) {
+        return slim({ queued: false, duplicate_in: "fb_leads", existing_lead: dupLead, note: `Kh\xE1ch "${dupLead.name}" \u0111\xE3 n\u1EB1m trong h\xE0ng ch\u1EDD duy\u1EC7t (status: ${dupLead.status}).` });
+      }
+      const missing = [];
+      if (!area) missing.push("khu_v\u1EF1c");
+      if (!budget) missing.push("ng\xE2n_s\xE1ch");
+      if (!visa) missing.push("visa");
+      if (!people) missing.push("s\u1ED1_ng\u01B0\u1EDDi");
+      if (!move_in) missing.push("ng\xE0y_v\xE0o_\u1EDF");
+      if (stay_months == null) missing.push("th\u1EDDi_h\u1EA1n_thu\xEA_>=1_n\u0103m");
+      if (!/(?:1R|1K|1DK|1LDK|2K|2DK|2LDK|3DK|3LDK)/i.test(`${content || ""} ${notes || ""}`)) missing.push("layout");
+      const shortTermWarn = stay_months != null && Number(stay_months) < 12 ? `\u26A0 Kh\xE1ch thu\xEA ng\u1EAFn h\u1EA1n (${stay_months} th\xE1ng < 1 n\u0103m) \u2014 c\u1EA7n c\xE2n nh\u1EAFc l\u1ECDc tr\u01B0\u1EDBc khi nh\u1EADn.` : void 0;
+      const dedupeKey = `inbox:${wantProf || wantName}:${today()}`;
+      const row = clean({
+        kind: "rent",
+        status: "new",
+        source,
+        via: "inbox",
+        name: String(name).trim(),
+        profile_url: profile_url || void 0,
+        group_name: source === "page_inbox" ? "Page Japan Home Support Inbox" : "Messenger c\xE1 nh\xE2n",
+        content: String(content).slice(0, 2e3),
+        area,
+        budget,
+        people: people != null ? Math.min(20, Math.max(1, Math.round(Number(people)))) : void 0,
+        move_in: move_in || void 0,
+        need: "rent",
+        lang,
+        opener: opener || void 0,
+        notes: [notes, visa ? `Visa: ${visa}` : "", stay_months != null ? `Th\u1EDDi h\u1EA1n thu\xEA: ${stay_months} th\xE1ng` : ""].filter(Boolean).join(" \xB7 ") || void 0,
+        dedupe_key: dedupeKey,
+        posted_at: (/* @__PURE__ */ new Date()).toISOString(),
+        found_at: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      if (dry_run) return slim({ dry_run: true, target_table: "fb_leads", diff: { before: null, after: row }, missing_fields: missing, short_term_warning: shortTermWarn });
+      const [created] = await ins(key, "fb_leads", row);
+      return {
+        ...slim({
+          queued: true,
+          lead_id: created.id,
+          name: created.name,
+          status: "new (ch\u1EDD duy\u1EC7t)",
+          missing_fields: missing.length ? missing : void 0,
+          short_term_warning: shortTermWarn,
+          note: "\u0110\xE3 \u0111\u01B0a v\xE0o h\xE0ng ch\u1EDD duy\u1EC7t (KH\xD4NG t\u1EF1 nh\u1EAFn kh\xE1ch). G\u1ECDi approve_inbox_lead({ lead_id }) khi Long x\xE1c nh\u1EADn chuy\u1EC3n th\xE0nh kh\xE1ch CRM."
+        }),
+        _audit: { table: "fb_leads", id: created.id, before: { id: created.id, __created_only: true }, after: created }
+      };
+    }
+  },
+  {
+    name: "approve_inbox_lead",
+    title: "Duy\u1EC7t kh\xE1ch t\u1EEB h\xE0ng ch\u1EDD (fb_leads) \u2192 t\u1EA1o h\u1ED3 s\u01A1 CRM + tu\u1EF3 ch\u1ECDn t\u1EA1o chip t\xECm ki\u1EBFm",
+    description: "Sau khi Long duy\u1EC7t 1 lead trong h\xE0ng ch\u1EDD fb_leads, chuy\u1EC3n th\xE0nh h\u1ED3 s\u01A1 kh\xE1ch trong b\u1EA3ng clients (h\u1ED7 tr\u1EE3 ng\xE0y v\xE0o \u1EDF d\u1EA1ng kho\u1EA3ng), g\u1EAFn fb_leads.status='converted', v\xE0 tu\u1EF3 ch\u1ECDn t\u1EA1o lu\xF4n chip saved_searches n\u1EBFu truy\u1EC1n create_search=true.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["lead_id"],
+      properties: {
+        lead_id: { type: "string", description: "UUID lead trong fb_leads" },
+        need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
+        visa: { type: "string" },
+        area: { type: "string" },
+        budget: { type: "string" },
+        people: { type: "integer" },
+        move_in: { type: "string", description: "YYYY-MM-DD (n\u1EBFu \u0111\xE3 r\xF5 ng\xE0y ch\xEDnh x\xE1c)" },
+        move_in_from: { type: "string" },
+        move_in_to: { type: "string" },
+        move_in_text: { type: "string", description: "VD: 'T2\u2013T3/2027', 'Ch\u1EDD visa'" },
+        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] },
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        notes: { type: "string" },
+        create_search: { type: "boolean", description: "true = t\u1EA1o lu\xF4n chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u khi \u0111\xE3 \u0111\u1EE7 place/budget_man" },
+        search_place: { type: "string" },
+        search_budget_man: { type: "number" },
+        search_layouts: { type: "array", items: { type: "string" } },
+        search_kind: { type: "string", enum: ["any", "rent", "leo"] }
+      }
+    },
+    handler: async (key, { lead_id, create_search = false, search_place, search_budget_man, search_layouts, search_kind, dry_run = false, idempotency_key, ...ov } = {}) => {
+      const lead = await one2(key, "fb_leads", lead_id);
+      if (lead.status === "converted" && lead.client_id) {
+        return slim({ approved: false, already_converted: true, client_id: lead.client_id, note: "Lead n\xE0y \u0111\xE3 \u0111\u01B0\u1EE3c duy\u1EC7t chuy\u1EC3n th\xE0nh kh\xE1ch CRM tr\u01B0\u1EDBc \u0111\xF3." });
+      }
+      const miInput = { ...ov };
+      if (!("move_in" in miInput) && !("move_in_text" in miInput) && lead.move_in) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(String(lead.move_in).trim())) miInput.move_in = String(lead.move_in).trim();
+        else {
+          miInput.move_in_text = String(lead.move_in).trim();
+          miInput.move_in_status = /visa|coe/i.test(lead.move_in) ? "waiting_visa" : "range";
+          miInput.move_in_flexible = true;
+        }
+      }
+      const mi = normalizeMoveInFields(miInput);
+      const clientRow = clean({
+        name: lead.name,
+        channel: lead.source === "messenger" ? "messenger" : "facebook",
+        contact: lead.profile_url || void 0,
+        need: ov.need || lead.need || "rent",
+        stage: "new",
+        area: ov.area || lead.area || void 0,
+        budget: ov.budget || lead.budget || void 0,
+        people: ov.people ?? lead.people ?? void 0,
+        visa: ov.visa || void 0,
+        lang: ov.lang || lead.lang || "en",
+        next_action_at: today(),
+        notes: [ov.notes, lead.notes, lead.content ? `[Inbox] ${String(lead.content).slice(0, 300)}` : ""].filter(Boolean).join("\n") || void 0,
+        ...mi.hasAny ? mi.patch : {}
+      });
+      if (dry_run) return slim({ dry_run: true, target_table: "clients", diff: { before: null, after: clientRow }, will_create_search: !!create_search });
+      const [createdClient] = await ins(key, "clients", clientRow);
+      await upd(key, "fb_leads", lead.id, { status: "converted", client_id: createdClient.id, status_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => {
+      });
+      let createdSearch = null;
+      if (create_search && (search_place || clientRow.area)) {
+        const place = search_place || clientRow.area;
+        const crit = await buildSavedSearchCrit({
+          place,
+          budget_man: search_budget_man,
+          layouts: search_layouts,
+          kind: search_kind,
+          ...mi.hasAny ? mi.patch : {}
+        }).catch(() => null);
+        if (crit) {
+          const sName = `${createdClient.name.split(" ")[0]} \xB7 ${place}${search_budget_man ? ` \u2264${search_budget_man} man` : ""}`;
+          const [ss] = await ins(key, "saved_searches", { name: sName, client_id: createdClient.id, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => []);
+          createdSearch = ss || null;
+        }
+      }
+      return {
+        ...slim({
+          approved: true,
+          lead_id: lead.id,
+          client_id: createdClient.id,
+          client_name: createdClient.name,
+          move_in_display: formatMoveInDisplay(createdClient),
+          saved_search_id: createdSearch?.id,
+          saved_search_name: createdSearch?.name
+        }),
+        _audit: { table: "clients", id: createdClient.id, before: { id: createdClient.id, __created_only: true }, after: createdClient }
+      };
+    }
+  }
+];
+
+// ../tools/api/_bds-tools-extras.mjs
+var EXTRA_TOOLS = [
+  {
     name: "tanuki_video_spec",
     title: "T\u1EA1o k\u1ECBch b\u1EA3n & d\u1EF1ng video Tanuki Boss (gi\u1ECDng g\u1ED1c avocado_v2 + 6 phong c\xE1ch)",
-    description: "T\u1EA1o spec JSON & d\u1EF1ng video MP4 1080\xD71920 Tanuki Boss (\u30BF\u30CC\u30AD\u793E\u9577). QUY T\u1EAEC GI\u1ECCNG CH\xCDNH TH\u1EE8C: M\u1EB7c \u0111\u1ECBnh voice_backend='avocado_v2' \u2014 B\u1EAET BU\u1ED8C truy\u1EC1n audio g\u1ED1c (t\u1EA1o t\u1EEB avocado_v2:vd7409_ja_jp_80feffae t\u1ED1c \u0111\u1ED9 112) qua custom_beats[i].audio_url ho\u1EB7c audio_base64; TUY\u1EC6T \u0110\u1ED0I KH\xD4NG d\xF9ng gi\u1ECDng clone (qwen3-tts) cho video ch\xEDnh th\u1EE9c (ch\u1EC9 d\xF9ng qwen3-tts cho nh\xE1p n\u1ED9i b\u1ED9). QUY T\u1EAEC \u1EA2NH: xem photo_urls tr\u01B0\u1EDBc r\u1ED3i truy\u1EC1n \u0111\xFAng photo (URL ho\u1EB7c ch\u1EC9 s\u1ED1 0..N) & photos ([[url_or_index, nh\xE3n \u0111\xFAng c\u1EA3nh]]) v\xE0o custom_beats \u0111\u1EC3 kh\xF4ng l\u1EC7ch nh\xE3n (b\u1EBFp/ph\xF2ng/ngo\u1EA1i th\u1EA5t) v\xE0 kh\xF4ng d\xEDnh s\u01A1 \u0111\u1ED3 v\xE0o l\u01B0\u1EDBi ph\xF2ng.",
+    description: "T\u1EA1o spec JSON & d\u1EF1ng video MP4 1080\xD71920 Tanuki Boss (\u30BF\u30CC\u30AD\u793E\u9577). GI\u1ECCNG TANUKI: gi\u1ECDng NAM THANH NI\xCAN TR\u1EBA, vui, t\u1EF1 nhi\xEAn \u0111ang d\xF9ng (avocado_v2:vd7409_ja_jp_80feffae, t\u1ED1c \u0111\u1ED9 112; b\u1EA3n clone qwen3-tts tr\xEAn m\xE1y Long l\xE0 c\xF9ng gi\u1ECDng n\xE0y). KH\xD4NG d\xF9ng gi\u1ECDng n\u1EEF, gi\u1ECDng gi\xE0, edge-tts, VOICEVOX hay gi\u1ECDng Windows cho video \u0111\u0103ng. QUY T\u1EAEC GI\u1ECCNG CH\xCDNH TH\u1EE8C: M\u1EB7c \u0111\u1ECBnh voice_backend='avocado_v2' \u2014 B\u1EAET BU\u1ED8C truy\u1EC1n audio g\u1ED1c (t\u1EA1o t\u1EEB avocado_v2:vd7409_ja_jp_80feffae t\u1ED1c \u0111\u1ED9 112) qua custom_beats[i].audio_url ho\u1EB7c audio_base64; TUY\u1EC6T \u0110\u1ED0I KH\xD4NG d\xF9ng gi\u1ECDng clone (qwen3-tts) cho video ch\xEDnh th\u1EE9c (ch\u1EC9 d\xF9ng qwen3-tts cho nh\xE1p n\u1ED9i b\u1ED9). QUY T\u1EAEC \u1EA2NH: xem photo_urls tr\u01B0\u1EDBc r\u1ED3i truy\u1EC1n \u0111\xFAng photo (URL ho\u1EB7c ch\u1EC9 s\u1ED1 0..N) & photos ([[url_or_index, nh\xE3n \u0111\xFAng c\u1EA3nh]]) v\xE0o custom_beats \u0111\u1EC3 kh\xF4ng l\u1EC7ch nh\xE3n (b\u1EBFp/ph\xF2ng/ngo\u1EA1i th\u1EA5t) v\xE0 kh\xF4ng d\xEDnh s\u01A1 \u0111\u1ED3 v\xE0o l\u01B0\u1EDBi ph\xF2ng.",
     readOnly: false,
     parameters: {
       type: "object",
@@ -21194,11 +22535,11 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
               beat: { type: "string" },
               pose: { type: "string", enum: ["shock", "point", "happy", "hmm", "approve", "wave"] },
               chip: { type: "string" },
-              photo: { description: "URL \u1EA3nh ho\u1EB7c ch\u1EC9 s\u1ED1 nguy\xEAn (0..N) trong photo_urls c\u1EE7a c\u0103n \u2014 \u0111\u1EC3 g\u1EAFn \u0111\xFAng c\u1EA3nh (ph\xF2ng/b\u1EBFp/t\u1EAFm/ngo\u1EA1i th\u1EA5t)" },
+              photo: { type: "string", description: "URL \u1EA3nh ho\u1EB7c ch\u1EC9 s\u1ED1 (0..N) trong photo_urls c\u1EE7a c\u0103n \u2014 \u0111\u1EC3 g\u1EAFn \u0111\xFAng c\u1EA3nh (ph\xF2ng/b\u1EBFp/t\u1EAFm/ngo\u1EA1i th\u1EA5t)" },
               photos: {
                 type: "array",
                 description: "L\u01B0\u1EDBi 2\xD72 ho\u1EB7c 2\xD71: m\u1ED7i ph\u1EA7n t\u1EED l\xE0 [url_ho\u1EB7c_index, 'nh\xE3n \u0111\xFAng \u1EA3nh']",
-                items: { type: "array" }
+                items: { type: "array", items: { type: "string" } }
               },
               is_plan: { type: "boolean", description: "true n\u1EBFu beat n\xE0y hi\u1EC3n th\u1ECB s\u01A1 \u0111\u1ED3 m\u1EB7t b\u1EB1ng \u9593\u53D6\u308A k\xE8m checklist" },
               photo_tag: { type: "string" },
@@ -21215,8 +22556,8 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         wait_sec: { type: "integer", description: "Tu\u1EF3 ch\u1ECDn: ch\u1EDD t\u1ED1i \u0111a N gi\xE2y (0\u201325) xem worker \u0111\xE3 xong ch\u01B0a; m\u1EB7c \u0111\u1ECBnh 0" }
       }
     },
-    handler: async (key, { property_id, style = "auto", station_kana, level = "2", voice_backend = "avocado_v2", custom_beats, render = false, wait_sec = 0 } = {}) => {
-      const p = await one(key, "properties", property_id);
+    handler: async (key, { property_id, style = "auto", station_kana, level = "2", voice_backend = "avocado_v2", custom_beats, render = false, wait_sec = 0, dry_run = false } = {}) => {
+      const p = await one2(key, "properties", property_id);
       const meta = extractPropMeta(p);
       const postableOk = canPost(p) && !meta.moshikomi && p.foreigner_ok === true;
       const STYLES = ["nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"];
@@ -21410,6 +22751,9 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
       if (!postableOk) warnings.push("\u26A0 C\u0103n n\xE0y ch\u01B0a \u0111\u1EA1t \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n \u0111\u0103ng c\xF4ng khai (can_post=false ho\u1EB7c moshikomi ho\u1EB7c ch\u01B0a x\xE1c nh\u1EADn foreigner_ok) \u2014 ch\u1EC9 d\xF9ng nh\xE1p n\u1ED9i b\u1ED9!");
       if (roomUrls.length < 4) warnings.push(`\u26A0 C\u0103n ch\u1EC9 c\xF3 ${roomUrls.length} \u1EA3nh ph\xF2ng \u2014 n\xEAn ch\u1ECDn c\u0103n \u2265 4 \u1EA3nh t\u1EEB list_properties(postable=true).`);
       let job = null;
+      if (render && dry_run) {
+        return slim({ dry_run: true, target_table: "ext_jobs", would_queue_render: true, style: chosenStyle, photos_count: roomUrls.length, has_plan: !!planUrl, postable_ok: postableOk, warnings: warnings.length ? warnings : void 0, spec });
+      }
       if (render) {
         const [jRow] = await ins(key, "ext_jobs", {
           kind: "tanuki-render",
@@ -21467,6 +22811,19 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
         limit: 1
       });
       if (!j) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y l\u1EC7nh d\u1EF1ng video Tanuki n\xE0o."), { status: 404 });
+      const expHours = Number(j.result?.download_expires_hours) || (j.result?.mp4_url ? 24 : 0);
+      const baseTs = j.done_at ? Date.parse(j.done_at) : j.created_at ? Date.parse(j.created_at) : 0;
+      const expiresAt = expHours && baseTs ? new Date(baseTs + expHours * 3600 * 1e3).toISOString() : void 0;
+      const hoursLeft = expiresAt ? +((Date.parse(expiresAt) - Date.now()) / 36e5).toFixed(1) : void 0;
+      const beatPhotoAudit = Array.isArray(j.result?.beat_photo_audit) ? j.result.beat_photo_audit : Array.isArray(j.args?.spec?.beats) ? j.args.spec.beats.map((b, idx) => slim({
+        index: idx,
+        beat: b.beat,
+        photo_tag: b.photo_tag,
+        is_plan: b.is_plan || void 0,
+        photo: b.photo || void 0,
+        photos_grid: b.photos || void 0,
+        sub_ja: b.sub_ja
+      })) : void 0;
       return slim({
         job_id: j.id,
         status: j.status,
@@ -21474,6 +22831,15 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
         property_id: j.args?.property_id,
         created_at: j.created_at,
         done_at: j.done_at,
+        mp4_url: j.result?.mp4_url || void 0,
+        cover_url: j.result?.cover_url || void 0,
+        download_expires_hours: expHours || void 0,
+        expires_at: expiresAt,
+        expires_in_hours: hoursLeft != null ? Math.max(0, hoursLeft) : void 0,
+        expired: hoursLeft != null && hoursLeft <= 0 ? true : void 0,
+        expiring_soon_warning: hoursLeft != null && hoursLeft <= 4 ? hoursLeft <= 0 ? "\u26A0 Link t\u1EA3i t\u1EA1m 24h \u0111\xE3 h\u1EBFt h\u1EA1n \u2014 h\xE3y d\u1EF1ng ho\u1EB7c t\u1EA3i l\u1EA1i." : `\u26A0 Link t\u1EA3i ch\u1EC9 c\xF2n ${hoursLeft} gi\u1EDD tr\u01B0\u1EDBc khi t\u1EF1 xo\xE1.` : void 0,
+        voice_fingerprint: j.result?.voice_fingerprint || (j.status === "done" ? { status: "NOT_COMPUTED_LEGACY", note: "Job d\u1EF1ng tr\u01B0\u1EDBc khi b\u1EADt voice fingerprint \u2014 b\u1EA3n d\u1EF1ng m\u1EDBi s\u1EBD t\u1EF1 \u0111\u1ED1i chi\u1EBFu." } : void 0),
+        beat_photo_audit: beatPhotoAudit,
         result: j.result,
         error: j.result?.error
       });
@@ -21499,15 +22865,16 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
       }
     },
     handler: async (key, args = {}) => {
+      const dry_run = asBool(args.dry_run);
       let bName = String(args.building_name || "").trim();
       let bKey = "";
       let mgmt = args.mgmt_company ? String(args.mgmt_company).trim() : "";
       if (args.property_id) {
-        const p = await one(key, "properties", args.property_id);
+        const p = await one2(key, "properties", args.property_id);
         const meta = extractPropMeta(p);
         bKey = buildingKeyOf(p);
         if (!bName) bName = normBuildingTitle(p) || cleanTitle(p);
-        if (!mgmt && meta.mgmt_company) mgmt = meta.mgmt_company;
+        if (!mgmt && meta.mgmt_company) mgmt = typeof meta.mgmt_company === "string" ? meta.mgmt_company : meta.mgmt_company.name || "";
       } else {
         if (!bName) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c building_name."), { status: 400 });
         bKey = normBuildingTitle({ title: bName }) || bName.toLowerCase();
@@ -21528,21 +22895,21 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
       if (existing.length) {
         const prev = existing[0];
         const mergedVisas = [.../* @__PURE__ */ new Set([...prev.accepted_visas || [], ...patch.accepted_visas || []])];
-        const updated = await upd(key, "building_intel", prev.id, {
-          ...patch,
-          accepted_visas: mergedVisas,
-          verified_count: (Number(prev.verified_count) || 1) + 1
-        });
-        return slim({ saved: true, action: "updated", intel: updated });
+        const nextVals = { ...patch, accepted_visas: mergedVisas, verified_count: (Number(prev.verified_count) || 1) + 1 };
+        if (dry_run) return slim({ dry_run: true, action: "update", target_table: "building_intel", diff: { before: prev, after: { ...prev, ...nextVals } } });
+        const updated = await upd(key, "building_intel", prev.id, nextVals);
+        return {
+          ...slim({ saved: true, action: "updated", intel: updated }),
+          _audit: { table: "building_intel", id: prev.id, before: prev, after: updated }
+        };
       }
-      const [created] = await ins(key, "building_intel", {
-        building_key: bKey,
-        foreigner_status: "unknown",
-        accepted_visas: [],
-        verified_count: 1,
-        ...patch
-      });
-      return slim({ saved: true, action: "created", intel: created });
+      const createVals = { building_key: bKey, foreigner_status: "unknown", accepted_visas: [], verified_count: 1, ...patch };
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "building_intel", diff: { before: null, after: createVals } });
+      const [created] = await ins(key, "building_intel", createVals);
+      return {
+        ...slim({ saved: true, action: "created", intel: created }),
+        _audit: { table: "building_intel", id: created.id, before: { id: created.id, __created_only: true }, after: created }
+      };
     }
   },
   {
@@ -21569,15 +22936,171 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
     }
   },
   {
+    name: "list_channels",
+    title: "Danh s\xE1ch nh\xF3m Facebook / k\xEAnh \u0111\u0103ng b\xE0i k\xE8m l\u01B0\u1EE3t \u0111\u0103ng h\xF4m nay (m\u1EB7c \u0111\u1ECBnh 15/ng\xE0y)",
+    description: "Li\u1EC7t k\xEA c\xE1c nh\xF3m Facebook / k\xEAnh \u0111\u0103ng b\xE0i \u0111\xE3 kh\u1EED tr\xF9ng URL/t\xEAn, lo\u1EA1i nh\xF3m b\u1ECB h\u1EA1n ch\u1EBF spam ho\u1EB7c nh\xF3m qu\xE1 nh\u1ECF (<50 th\xE0nh vi\xEAn) kh\u1ECFi top g\u1EE3i \xFD, v\xE0 \u0111\u1ED1i chi\u1EBFu v\u1EDBi post_log h\xF4m nay theo gi\u1EDBi h\u1EA1n m\u1EB7c \u0111\u1ECBnh 15 nh\xF3m/ng\xE0y (c\u1EA5u h\xECnh \u0111\u01B0\u1EE3c qua DAILY_GROUP_LIMIT).",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        lang: { type: "string", enum: ["vi", "en", "ja", "my", "ne", "id", "mn", "lk", "ph"], description: "L\u1ECDc theo ng\xF4n ng\u1EEF nh\xF3m" },
+        only_unposted_today: { type: "boolean", description: "true = ch\u1EC9 tr\u1EA3 c\xE1c nh\xF3m ch\u01B0a \u0111\u0103ng h\xF4m nay" },
+        include_restricted: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (\u1EA9n nh\xF3m b\u1ECB spam_restricted / share_blocked / <50 th\xE0nh vi\xEAn)" },
+        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 30, t\u1ED1i \u0111a 100" }
+      }
+    },
+    handler: async (key, { lang, only_unposted_today = false, include_restricted = false, limit = 30 } = {}) => {
+      const t = today();
+      const dailyLimit = getDailyGroupLimit();
+      const [channels, logs, recentLogs] = await Promise.all([
+        sel(key, "channels", { limit: 500 }),
+        sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: `${t}T00:00:00+09:00` }], limit: 200 }),
+        sel(key, "post_log", { order: { col: "created_at", asc: false }, limit: 200 }).catch(() => [])
+      ]);
+      const publishedToday = logs.filter((l) => !l.status || l.status === "published" || l.status === "approved");
+      const pendingToday = logs.filter((l) => l.status === "pending_admin");
+      const postedToday = new Set(publishedToday.filter((l) => l.channel_id).map((l) => l.channel_id));
+      const pendingIds = new Set(pendingToday.filter((l) => l.channel_id).map((l) => l.channel_id));
+      const byAccount = {};
+      for (const l of publishedToday) {
+        const acc = l.account_name || l.platform || "default";
+        byAccount[acc] = (byAccount[acc] || 0) + 1;
+      }
+      const dmByCh = /* @__PURE__ */ new Map();
+      for (const l of recentLogs) {
+        if (l.channel_id && +l.qualified_dms > 0) dmByCh.set(l.channel_id, (dmByCh.get(l.channel_id) || 0) + (+l.qualified_dms || 0));
+      }
+      const normUrlKey = (u) => {
+        const m = String(u || "").match(/facebook\.com\/groups\/([^/?#]+)/i);
+        return m ? `fbg:${m[1].toLowerCase()}` : "";
+      };
+      const normNameKey = (n) => String(n || "").normalize("NFKC").toLowerCase().replace(/[\s\-_|・。、.,()（）👍]+/g, "");
+      const deduped = [];
+      const seenKeys = /* @__PURE__ */ new Map();
+      for (const c of rankChannels2(channels)) {
+        const keys = [normUrlKey(c.url), normNameKey(c.name)].filter(Boolean);
+        const dupIdx = keys.map((k) => seenKeys.get(k)).find((idx2) => idx2 !== void 0);
+        if (dupIdx !== void 0) {
+          if ((+c.members || 0) > (+deduped[dupIdx].members || 0)) {
+            deduped[dupIdx] = c;
+            for (const k of keys) seenKeys.set(k, dupIdx);
+          }
+          continue;
+        }
+        const idx = deduped.length;
+        deduped.push(c);
+        for (const k of keys) seenKeys.set(k, idx);
+      }
+      let list = deduped;
+      if (!include_restricted) {
+        list = list.filter((c) => !c.spam_restricted && !c.share_blocked && (c.members == null || +c.members >= 50));
+      }
+      if (lang) list = list.filter((c) => c.lang === lang);
+      if (only_unposted_today) list = list.filter((c) => !postedToday.has(c.id) && !pendingIds.has(c.id));
+      const lim = Math.min(100, Math.max(1, Number(limit) || 30));
+      return slim({
+        date: t,
+        groups_posted_today: postedToday.size,
+        pending_admin_today: pendingToday.length,
+        daily_group_limit: dailyLimit,
+        remaining_today: Math.max(0, dailyLimit - postedToday.size),
+        by_account: Object.keys(byAccount).length ? byAccount : void 0,
+        deduped_removed: channels.length - deduped.length || void 0,
+        count: list.length,
+        channels: list.slice(0, lim).map((c) => {
+          const dms = dmByCh.get(c.id) || 0;
+          const baseScore = chScore(c);
+          const reasons = [
+            dms ? `${dms} DM \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n` : null,
+            c.category === "rent" ? "nh\xF3m chuy\xEAn nh\xE0" : null,
+            c.members ? `${Math.round(+c.members / 1e3)}k th\xE0nh vi\xEAn` : null,
+            c.rules_limit_ads ? "h\u1EA1n ch\u1EBF qu\u1EA3ng c\xE1o (-40%)" : null
+          ].filter(Boolean);
+          return slim({
+            id: c.id,
+            name: c.name,
+            kind: c.kind,
+            lang: c.lang,
+            country: c.country,
+            category: c.category,
+            members: c.members,
+            qualified_dms: dms || void 0,
+            pinned: c.pinned || void 0,
+            rules_limit_ads: c.rules_limit_ads || void 0,
+            spam_restricted: c.spam_restricted || void 0,
+            share_blocked: c.share_blocked || void 0,
+            allow_page_post: c.allow_page_post,
+            allow_agent_post: c.allow_agent_post,
+            posted_today: postedToday.has(c.id),
+            pending_admin: pendingIds.has(c.id) || void 0,
+            last_posted_at: c.last_posted_at || void 0,
+            score: Math.min(100, baseScore + Math.min(25, dms * 5)),
+            score_reason: reasons.join(" \xB7 ") || void 0,
+            url: c.url,
+            note: c.note,
+            group_rules: c.group_rules || void 0
+          });
+        })
+      });
+    }
+  },
+  {
+    name: "log_post",
+    title: "Ghi nh\u1EADt k\xFD \u0111\xE3 \u0111\u0103ng b\xE0i (post_log) theo gi\u1EDBi h\u1EA1n nh\xF3m/ng\xE0y",
+    description: "Ghi nh\u1EADn b\xE0i \u0111\xE3 \u0111\u0103ng / ch\u1EDD duy\u1EC7t admin l\xEAn nh\xF3m Facebook, Fanpage, TikTok ho\u1EB7c Zalo v\xE0o post_log k\xE8m t\xE0i kho\u1EA3n \u0111\u0103ng, tr\u1EA1ng th\xE1i (published/pending_admin/approved/rejected) v\xE0 s\u1ED1 DM \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["platform"],
+      properties: {
+        platform: { type: "string", enum: ["fb_group", "fb_page", "fb_personal", "tiktok", "zalo", "other"] },
+        channel_id: { type: "string", description: "UUID nh\xF3m Facebook t\u1EEB list_channels (n\u1EBFu \u0111\u0103ng nh\xF3m)" },
+        property_id: { type: "string", description: "UUID c\u0103n nh\xE0 \u0111\xE3 \u0111\u0103ng (tu\u1EF3 ch\u1ECDn)" },
+        post_url: { type: "string", description: "Link b\xE0i \u0111\u0103ng c\xF4ng khai (tu\u1EF3 ch\u1ECDn)" },
+        lang: { type: "string", enum: ["vi", "en", "ja", "my"] },
+        account_name: { type: "string", description: "T\xEAn t\xE0i kho\u1EA3n / Page \u0111\u0103ng (VD: 'Page JHS EN', 'Personal Long')" },
+        status: { type: "string", enum: ["published", "pending_admin", "approved", "rejected"], description: "M\u1EB7c \u0111\u1ECBnh published; pending_admin = b\xE0i \u0111ang ch\u1EDD admin duy\u1EC7t" },
+        qualified_dms: { type: "integer", description: "S\u1ED1 DM kh\xE1ch \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n ph\xE1t sinh t\u1EEB b\xE0i n\xE0y" }
+      }
+    },
+    handler: async (key, { platform, channel_id, property_id, post_url, lang, account_name, status = "published", qualified_dms, dry_run = false } = {}) => {
+      const t = today();
+      const dailyLimit = getDailyGroupLimit();
+      const row = clean({ platform, channel_id, property_id, post_url, lang, account_name, status, qualified_dms: qualified_dms != null ? Math.max(0, Math.round(Number(qualified_dms))) : void 0 });
+      if (dry_run) return slim({ dry_run: true, target_table: "post_log", diff: { before: null, after: row }, daily_group_limit: dailyLimit });
+      const [created] = await ins(key, "post_log", row);
+      if (channel_id && (status === "published" || status === "approved")) {
+        await upd(key, "channels", channel_id, { last_posted_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => {
+        });
+      }
+      const todayLogs = await sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: `${t}T00:00:00+09:00` }], limit: 200 }).catch(() => []);
+      const groupCount = new Set(todayLogs.filter((l) => l.channel_id && (!l.status || l.status === "published" || l.status === "approved")).map((l) => l.channel_id)).size;
+      const pendingCount = todayLogs.filter((l) => l.status === "pending_admin").length;
+      return {
+        ...slim({
+          logged: true,
+          id: created?.id,
+          status,
+          groups_posted_today: groupCount,
+          pending_admin_today: pendingCount || void 0,
+          daily_group_limit: dailyLimit,
+          remaining_today: Math.max(0, dailyLimit - groupCount),
+          warning: groupCount >= dailyLimit ? `\u26A0 \u0110\xE3 ch\u1EA1m gi\u1EDBi h\u1EA1n an to\xE0n ${dailyLimit} nh\xF3m Facebook h\xF4m nay \u2014 D\u1EEANG \u0111\u0103ng th\xEAm \u0111\u1EC3 b\u1EA3o v\u1EC7 t\xE0i kho\u1EA3n/Page.` : void 0
+        }),
+        _audit: { table: "post_log", id: created?.id, before: { id: created?.id, __created_only: true }, after: created }
+      };
+    }
+  },
+  {
     name: "query_table",
     title: "\u0110\u1ECDc b\u1EA3ng d\u1EEF li\u1EC7u (n\xE2ng cao)",
-    description: "\u0110\u1ECDc tr\u1EF1c ti\u1EBFp m\u1ED9t b\u1EA3ng khi c\xE1c tool kh\xE1c ch\u01B0a \u0111\u1EE7 (deals, screening_logs, saved_searches, channels, templates...).",
+    description: "\u0110\u1ECDc tr\u1EF1c ti\u1EBFp m\u1ED9t b\u1EA3ng khi c\xE1c tool kh\xE1c ch\u01B0a \u0111\u1EE7 (deals, screening_logs, saved_searches, channels, templates, building_intel...).",
     readOnly: true,
     parameters: {
       type: "object",
       required: ["table"],
       properties: {
-        table: { type: "string", enum: ["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules", "deals", "screening_logs"] },
+        table: { type: "string", enum: ["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules", "deals", "screening_logs", "building_intel"] },
         select: { type: "string", description: "VD: id,title,rent" },
         order_by: { type: "string" },
         ascending: { type: "boolean" },
@@ -21598,32 +23121,1151 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
     }
   }
 ];
+
+// ../tools/api/_bds.mjs
+var TOOL_SCOPE = {
+  save_client: "crm_write",
+  create_proposal: "crm_write",
+  proposal_package: "crm_write",
+  save_search: "crm_write",
+  delete_saved_search: "crm_write",
+  update_saved_search_items: "crm_write",
+  save_deal: "crm_write",
+  save_screening_log: "crm_write",
+  update_fb_lead: "crm_write",
+  queue_inbox_lead: "crm_write",
+  approve_inbox_lead: "crm_write",
+  save_building_intel: "crm_write",
+  log_post: "crm_write",
+  save_property: "property_write",
+  set_property_status: "property_write",
+  verify_property: "property_write",
+  publish_web: "publish",
+  fetch_photos: "ext_trigger",
+  refresh_shortlist: "ext_trigger",
+  trigger_ext_scan: "ext_trigger",
+  tanuki_video_spec: "ext_trigger",
+  rollback_audit: "property_write"
+};
+var REDACT_KEYS = /password|token|secret|key|authorization|cookie|email|phone|contact|audio_base64/i;
+function redactInput(val, depth = 0) {
+  if (depth > 4 || val == null) return val;
+  if (typeof val === "string") return val.length > 180 ? `${val.slice(0, 180)}\u2026` : val;
+  if (Array.isArray(val)) return val.slice(0, 20).map((x) => redactInput(x, depth + 1));
+  if (typeof val === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      out[k] = REDACT_KEYS.test(k) ? "[REDACTED]" : redactInput(v, depth + 1);
+    }
+    return out;
+  }
+  return val;
+}
+var scopeCache = /* @__PURE__ */ new Map();
+async function checkToolScope(apiKey, toolName, readOnly) {
+  if (readOnly) return { actor: "ai" };
+  const needed = TOOL_SCOPE[toolName];
+  if (!needed) return { actor: "ai" };
+  const ck = typeof apiKey === "string" ? apiKey.slice(-16) : apiKey?.userId || "jwt";
+  const now = Date.now();
+  let info = scopeCache.get(ck);
+  if (!info || now - info.ts > 6e4) {
+    try {
+      const w = await apiCall(apiKey, { op: "whoami" });
+      if (w && w.ok) {
+        info = {
+          ts: now,
+          actor: w.key_name || "ai",
+          scopes: Array.isArray(w.scopes) ? w.scopes : null
+        };
+        scopeCache.set(ck, info);
+      }
+    } catch {
+      return { actor: "ai" };
+    }
+  }
+  if (info?.scopes && !info.scopes.includes(needed) && !info.scopes.includes("*")) {
+    throw Object.assign(new Error(`Kho\xE1 AI hi\u1EC7n t\u1EA1i kh\xF4ng c\xF3 quy\u1EC1n "${needed}" \u0111\u1EC3 ch\u1EA1y c\xF4ng c\u1EE5 "${toolName}" (scopes: ${info.scopes.join(", ")}).`), { status: 403 });
+  }
+  return { actor: info?.actor || "ai" };
+}
+var ROLLBACK_TOOL = {
+  name: "rollback_audit",
+  title: "Ho\xE0n t\xE1c (Undo) m\u1ED9t thao t\xE1c ghi theo audit_id",
+  description: "Kh\xF4i ph\u1EE5c d\u1EEF li\u1EC7u v\u1EC1 tr\u1EA1ng th\xE1i tr\u01B0\u1EDBc (before_state) c\u1EE7a m\u1ED9t thao t\xE1c ghi \u0111\xE3 \u0111\u01B0\u1EE3c ghi nh\u1EADn trong mcp_audit_logs (h\u1ED7 tr\u1EE3 c\u1EA3 c\u1EADp nh\u1EADt h\xE0ng lo\u1EA1t set_property_status, save_property, save_client, publish_web, update_saved_search_items...).",
+  readOnly: false,
+  parameters: {
+    type: "object",
+    required: ["audit_id"],
+    properties: {
+      audit_id: { type: "string", description: "UUID b\u1EA3n ghi audit_id tr\u1EA3 v\u1EC1 t\u1EEB l\u1EA7n g\u1ECDi write tool tr\u01B0\u1EDBc" },
+      dry_run: { type: "boolean", description: "true = ch\u1EC9 xem tr\u01B0\u1EDBc c\xE1c b\u1EA3n ghi s\u1EBD ho\xE0n t\xE1c, kh\xF4ng ghi DB" }
+    }
+  },
+  handler: async (key, { audit_id, dry_run = false } = {}) => {
+    const rows = await sel(key, "mcp_audit_logs", { filters: [{ col: "id", op: "eq", value: audit_id }], limit: 1 });
+    const log = rows[0];
+    if (!log) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y b\u1EA3n ghi audit ${audit_id}`), { status: 404 });
+    if (log.rolled_back_at) throw Object.assign(new Error(`B\u1EA3n ghi audit ${audit_id} \u0111\xE3 \u0111\u01B0\u1EE3c ho\xE0n t\xE1c l\xFAc ${log.rolled_back_at}.`), { status: 400 });
+    const tbl = log.target_table;
+    const before = log.before_state;
+    if (!tbl || !before) throw Object.assign(new Error(`B\u1EA3n ghi audit ${audit_id} (${log.tool_name}) kh\xF4ng c\xF3 d\u1EEF li\u1EC7u before_state \u0111\u1EC3 ho\xE0n t\xE1c t\u1EF1 \u0111\u1ED9ng.`), { status: 400 });
+    const beforeList = Array.isArray(before) ? before : [before];
+    if (dry_run) {
+      return slim({ dry_run: true, audit_id, tool_name: log.tool_name, target_table: tbl, will_restore_count: beforeList.length, before_state: beforeList });
+    }
+    let restored = 0;
+    for (const item of beforeList) {
+      if (!item || !item.id) continue;
+      if (item.__created_only) {
+        await del(key, tbl, item.id);
+        restored++;
+      } else {
+        const { id, user_id, created_at, ...patch } = item;
+        await upd(key, tbl, id, patch);
+        restored++;
+      }
+    }
+    await upd(key, "mcp_audit_logs", log.id, { rolled_back_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => {
+    });
+    return slim({ rolled_back: true, audit_id, tool_name: log.tool_name, target_table: tbl, restored_count: restored });
+  }
+};
+function attachWriteMeta(tool) {
+  if (tool.readOnly) return tool;
+  const props = { ...tool.parameters?.properties || {} };
+  if (!props.dry_run) {
+    props.dry_run = { type: "boolean", description: "true = ch\u1EA1y th\u1EED, tr\u1EA3 diff tr\u01B0\u1EDBc/sau m\xE0 KH\xD4NG ghi v\xE0o database" };
+  }
+  if (!props.idempotency_key) {
+    props.idempotency_key = { type: "string", description: "Kho\xE1 ch\u1ED1ng tr\xF9ng (g\u1ECDi l\u1EA1i c\xF9ng idempotency_key s\u1EBD tr\u1EA3 k\u1EBFt qu\u1EA3 c\u0169, kh\xF4ng t\u1EA1o b\u1EA3n sao)" };
+  }
+  return {
+    ...tool,
+    parameters: { ...tool.parameters || { type: "object" }, type: "object", properties: props }
+  };
+}
+var TOOLS = [...SEARCH_TOOLS, ...CRM_TOOLS, ...EXTRA_TOOLS, ROLLBACK_TOOL].map(attachWriteMeta);
 var TOOL_MAP = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 async function runTool(apiKey, name, args = {}) {
   const tool = TOOL_MAP[name];
   if (!tool) throw Object.assign(new Error(`Kh\xF4ng c\xF3 c\xF4ng c\u1EE5 "${name}".`), { status: 404 });
-  return tool.handler(apiKey, args || {});
+  const safeArgs = args && typeof args === "object" ? args : {};
+  const { actor } = await checkToolScope(apiKey, name, tool.readOnly);
+  if (!tool.readOnly && name !== "rollback_audit") {
+    const idempKey = typeof safeArgs.idempotency_key === "string" && safeArgs.idempotency_key.trim() ? safeArgs.idempotency_key.trim().slice(0, 120) : "";
+    if (idempKey && !safeArgs.dry_run) {
+      const prev = await sel(apiKey, "mcp_audit_logs", {
+        select: "id,result_snapshot,created_at",
+        filters: [
+          { col: "tool_name", op: "eq", value: name },
+          { col: "idempotency_key", op: "eq", value: idempKey }
+        ],
+        limit: 1
+      }).catch(() => []);
+      if (prev[0]?.result_snapshot) {
+        return { ...prev[0].result_snapshot, idempotent_replay: true, audit_id: prev[0].id };
+      }
+    }
+    const { idempotency_key: _dropIdemp, ...handlerArgs } = safeArgs;
+    const res = await tool.handler(apiKey, handlerArgs);
+    if (safeArgs.dry_run || res?.dry_run) return res;
+    const auditMeta = res && typeof res === "object" ? res._audit : null;
+    const cleanRes = res && typeof res === "object" && "_audit" in res ? (({ _audit, ...rest }) => rest)(res) : res;
+    try {
+      const [logged] = await ins(apiKey, "mcp_audit_logs", {
+        actor,
+        tool_name: name,
+        idempotency_key: idempKey || null,
+        target_table: auditMeta?.table || null,
+        target_id: auditMeta?.id ? String(auditMeta.id) : null,
+        input_redacted: redactInput(safeArgs),
+        before_state: auditMeta?.before ?? null,
+        after_state: auditMeta?.after ?? null,
+        result_snapshot: cleanRes
+      });
+      if (logged?.id && cleanRes && typeof cleanRes === "object") {
+        return { ...cleanRes, audit_id: logged.id };
+      }
+    } catch {
+    }
+    return cleanRes;
+  }
+  return tool.handler(apiKey, safeArgs);
+}
+
+// crm-content-tools.mjs
+function registerCrmContentTools(ctx2) {
+  const { server: server2, z, api: api2, sel: sel3, one: one4, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2 } = ctx2;
+  const CLIENT_FIELDS = {
+    name: z.string().optional(),
+    channel: z.string().optional().describe("facebook/zalo/line/phone/email/other"),
+    contact: z.string().optional(),
+    fb_url: z.string().optional().describe("Link Facebook / Messenger c\u1EE7a kh\xE1ch (https://www.facebook.com/\u2026, https://www.messenger.com/\u2026, https://m.me/\u2026) \u2014 hi\u1EC7n n\xFAt \u{1F4AC} tr\xEAn chip T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u"),
+    need: z.enum(["rent", "leo", "buy", "stay"]).optional(),
+    stage: z.enum(Object.keys(STAGES3)).optional().describe(Object.entries(STAGES3).map(([k, v]) => `${k}=${v}`).join(", ")),
+    area: z.string().optional(),
+    budget: z.string().optional().describe("VD '7 man'"),
+    move_in: z.string().optional().describe("YYYY-MM-DD"),
+    people: z.number().int().optional(),
+    visa: z.string().optional(),
+    visa_expiry: z.string().optional(),
+    source: z.string().optional(),
+    contract_end: z.string().optional(),
+    next_action: z.string().optional(),
+    next_action_at: z.string().optional().describe("YYYY-MM-DD"),
+    notes: z.string().optional(),
+    lang: z.enum(["vi", "en", "ja"]).optional()
+  };
+  ctx2.CLIENT_FIELDS = CLIENT_FIELDS;
+  server2.registerTool("list_clients", {
+    title: "Danh s\xE1ch kh\xE1ch",
+    description: "stage: active (\u0111ang x\u1EED l\xFD, m\u1EB7c \u0111\u1ECBnh), all, ho\u1EB7c m\u1ED9t b\u01B0\u1EDBc c\u1EE5 th\u1EC3.",
+    inputSchema: { stage: z.string().optional(), query: z.string().optional(), limit: z.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20") },
+    annotations: { readOnlyHint: true }
+  }, async ({ stage = "active", query, limit = 20 }) => {
+    let rows = await sel3("clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
+    if (stage === "active") rows = rows.filter((c) => ACTIVE3.includes(c.stage));
+    else if (stage !== "all") rows = rows.filter((c) => c.stage === stage);
+    if (query) {
+      const q = query.toLowerCase();
+      rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
+    }
+    return ok2(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, stage: STAGES3[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang })), `${rows.length} kh\xE1ch`);
+  });
+  server2.registerTool(
+    "get_client",
+    { title: "Chi ti\u1EBFt kh\xE1ch", description: "Th\xF4ng tin kh\xE1ch + c\xE1c trang \u0111\u1EC1 xu\u1EA5t \u0111\xE3 g\u1EEDi.", inputSchema: { id: z.string() }, annotations: { readOnlyHint: true } },
+    async ({ id }) => {
+      const c = await one4("clients", id);
+      const props = await sel3("proposals", { filters: [{ col: "client_id", op: "eq", value: id }] });
+      return ok2({ ...c, stage_label: STAGES3[c.stage], proposals: props.map((p) => ({ title: p.title, link: `${APP_URL}/p/${p.slug}`, created_at: p.created_at, items: p.items.length })) });
+    }
+  );
+  server2.registerTool("save_client", {
+    title: "Th\xEAm / s\u1EEDa kh\xE1ch",
+    description: "Kh\xF4ng c\xF3 id \u2192 th\xEAm kh\xE1ch (c\u1EA7n name). C\xF3 id \u2192 c\u1EADp nh\u1EADt tr\u01B0\u1EDDng \u0111\u01B0\u1EE3c g\u1EEDi.",
+    inputSchema: { id: z.string().optional(), ...CLIENT_FIELDS }
+  }, async ({ id, ...f }) => {
+    const v = clean3(f);
+    const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES3[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at });
+    if (id) return ok2(brief(await upd3("clients", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt kh\xE1ch.");
+    if (!v.name) throw new Error("C\u1EA7n name.");
+    return ok2(brief((await ins3("clients", { need: "rent", stage: "new", next_action_at: today(), ...v }))[0]), "\u0110\xE3 th\xEAm kh\xE1ch.");
+  });
+  server2.registerTool(
+    "delete_client",
+    { title: "Xo\xE1 kh\xE1ch", description: "Xo\xE1 h\u1EB3n kh\xE1ch. Kh\xF4ng kh\xF4i ph\u1EE5c \u0111\u01B0\u1EE3c. H\u1ECFi Long tr\u01B0\u1EDBc.", inputSchema: { id: z.string() }, annotations: { destructiveHint: true } },
+    async ({ id }) => {
+      const c = await one4("clients", id);
+      await del3("clients", id);
+      return ok2(`\u0110\xE3 xo\xE1 kh\xE1ch "${c.name}".`);
+    }
+  );
+  const joinedAs2 = (c) => c.joined_as && c.joined_as.length ? c.joined_as : isJoined(c) ? ["me"] : [];
+  server2.registerTool("list_channels", {
+    title: "Nh\xF3m Facebook/Zalo \u0111\u1EC3 \u0111\u0103ng",
+    description: `Danh s\xE1ch nh\xF3m \u0111\xE3 x\u1EBFp h\u1EA1ng (\u01B0u ti\xEAn \u2192 \u0111i\u1EC3m cao). filter: todo (\u0111\xE3 v\xE0o nh\xF3m v\xE0 ch\u01B0a \u0111\u0103ng h\xF4m nay, m\u1EB7c \u0111\u1ECBnh), rent (nh\xF3m nh\xE0), community (c\u1ED9ng \u0111\u1ED3ng Vi\u1EC7t), intl (ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, \u0111\u0103ng ti\u1EBFng Anh), notjoined (ch\u01B0a \u0111\u01B0\u1EE3c duy\u1EC7t / c\u1EA7n tr\u1EA3 l\u1EDDi c\xE2u h\u1ECFi), all. category: l\u1ECDc th\xEAm theo lo\u1EA1i nh\xF3m (rent/community/intl). country: ${COUNTRIES.map(([k, n]) => `${k}=${n}`).join(", ")}. C\xF3 s\u1ED1 kh\xE1ch m\u1ED7i nh\xF3m mang l\u1EA1i (qua link ?src=).`,
+    inputSchema: { filter: z.enum(["todo", "rent", "community", "intl", "notjoined", "all"]).optional(), category: z.enum(["rent", "community", "intl"]).optional(), country: z.string().optional().describe("M\xE3 qu\u1ED1c gia, VD np, mm, ph, vn, intl"), query: z.string().optional(), limit: z.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 15"), as: z.enum(["me", "page"]).optional().describe("Ch\u1EC9 nh\xF3m danh t\xEDnh n\xE0y \u0111\xE3 v\xE0o (me = trang c\xE1 nh\xE2n, page = Trang Japan Home Support)"), full: z.boolean().optional().describe("true = th\xEAm kind, posts_per_day, members, easy_post, pinned, src_code") },
+    annotations: { readOnlyHint: true }
+  }, async ({ filter = "todo", category, country, query, limit = 15, as, full }) => {
+    const [ch, logs, clients] = await Promise.all([sel3("channels", { limit: 1e3 }), sel3("post_log", { filters: [{ col: "created_at", op: "gte", value: today() + "T00:00:00+09:00" }] }), sel3("clients", { select: "id,src", limit: 1e3 })]);
+    const posted = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
+    let rows = rankChannels2(ch);
+    if (country) rows = rows.filter((c) => (c.country || "vn") === country);
+    if (category) rows = rows.filter((c) => chCat2(c) === category);
+    if (filter === "todo") rows = rows.filter((c) => isJoined(c) && !posted.has(c.id));
+    else if (filter === "notjoined") rows = rows.filter((c) => !isJoined(c));
+    else if (filter === "intl") rows = rows.filter((c) => chCat2(c) === "intl" || c.lang === "en");
+    else if (filter !== "all") rows = rows.filter((c) => chCat2(c) === filter);
+    if (query) {
+      const q = query.toLowerCase();
+      rows = rows.filter((c) => (c.name + " " + (c.note || "")).toLowerCase().includes(q));
+    }
+    if (as) rows = rows.filter((c) => joinedAs2(c).includes(as));
+    return ok2({ posted_today: posted.size, daily_limit: DAILY_GROUP_LIMIT, total: rows.length, channels: rows.slice(0, limit).map((c) => ({
+      id: c.id,
+      name: c.name,
+      url: c.url,
+      category: CAT_NAME2[chCat2(c)],
+      country: COUNTRY_NAME[c.country || "vn"] || c.country,
+      member_status: c.member_status || "joined",
+      joined_as: joinedAs2(c),
+      post_lang: c.lang || "vi",
+      score: chScore(c),
+      limits_ads: !!c.rules_limit_ads || void 0,
+      share_blocked: !!c.share_blocked || void 0,
+      posted_today: posted.has(c.id),
+      leads: clients.filter((x) => x.src === chSrc(c)).length || void 0,
+      ...full ? { kind: c.kind, posts_per_day: Math.round(perDay2(c)), members: c.members, easy_post: easyPost(c), pinned: !!c.pinned, src_code: chSrc(c) } : {}
+    })) });
+  });
+  server2.registerTool("save_channel", {
+    title: "Th\xEAm / s\u1EEDa nh\xF3m",
+    description: "Kh\xF4ng c\xF3 id \u2192 th\xEAm nh\xF3m (c\u1EA7n url ho\u1EB7c name). C\xF3 id \u2192 c\u1EADp nh\u1EADt.",
+    inputSchema: { id: z.string().optional(), name: z.string().optional(), url: z.string().optional(), kind: z.enum(["fb_group", "zalo_group", "other"]).optional(), category: z.enum(["rent", "community", "intl"]).optional(), lang: z.enum(["vi", "en"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i \u0111\u0103ng cho nh\xF3m"), country: z.string().optional().describe("M\xE3 qu\u1ED1c gia: " + COUNTRIES.map(([k]) => k).join("/")), member_status: z.enum(["joined", "pending", "questions", "none"]).optional(), joined_as: z.array(z.enum(["me", "page"])).optional().describe("Danh t\xEDnh Facebook \u0111\xE3 v\xE0o nh\xF3m: me = trang c\xE1 nh\xE2n, page = Trang Japan Home Support"), note: z.string().optional(), pinned: z.boolean().optional(), members: z.number().int().optional(), posts_month: z.number().int().optional(), rules_limit_ads: z.boolean().optional(), share_blocked: z.boolean().optional().describe("true = nh\xF3m ch\u1EB7n chia s\u1EBB b\xE0i t\u1EEB Page") }
+  }, async ({ id, ...f }) => {
+    const v = clean3(f);
+    const brief = (c) => ({ id: c.id, name: c.name, url: c.url, category: c.category, member_status: c.member_status, joined_as: c.joined_as, lang: c.lang, country: c.country });
+    if (id) return ok2(brief(await upd3("channels", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt nh\xF3m.");
+    if (!v.name) {
+      const slug = (v.url || "").match(/groups\/([^/?#]+)/)?.[1];
+      if (!slug) throw new Error("C\u1EA7n name ho\u1EB7c url nh\xF3m.");
+      v.name = `Nh\xF3m ${slug}`;
+    }
+    return ok2(brief((await ins3("channels", { kind: "fb_group", category: "rent", pinned: true, ...v }))[0]), "\u0110\xE3 th\xEAm nh\xF3m.");
+  });
+  server2.registerTool(
+    "delete_channel",
+    { title: "Xo\xE1 nh\xF3m", description: "B\u1ECF nh\xF3m kh\u1ECFi danh s\xE1ch.", inputSchema: { id: z.string() }, annotations: { destructiveHint: true } },
+    async ({ id }) => {
+      await del3("channels", id);
+      return ok2("\u0110\xE3 xo\xE1 nh\xF3m.");
+    }
+  );
+  server2.registerTool("mark_posted", {
+    title: "\u0110\xE1nh d\u1EA5u \u0111\xE3 \u0111\u0103ng",
+    description: `Ghi nh\u1EADt k\xFD sau khi Long \u0111\xE3 \u0111\u0103ng. platform: ${PLATFORMS.map((p) => p.key).join(", ")}, ho\u1EB7c fb_group/zalo_group k\xE8m channel_id.`,
+    inputSchema: { platform: z.string(), channel_id: z.string().optional(), property_id: z.string().optional(), post_url: z.string().optional().describe("Link b\xE0i v\u1EEBa \u0111\u0103ng"), lang: z.enum(["vi", "en", "ja"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i \u0111\u0103ng") }
+  }, async ({ platform, channel_id, property_id, post_url, lang }) => ok2((await ins3("post_log", clean3({ platform, channel_id, property_id, post_url, lang })))[0], "\u0110\xE3 ghi nh\u1EADt k\xFD \u0111\u0103ng."));
+  server2.registerTool("post_texts", {
+    title: "T\u1EA1o b\xE0i \u0111\u0103ng cho m\u1ECDi n\u1EC1n t\u1EA3ng",
+    description: `T\u1EEB m\u1ED9t c\u0103n (property_id), n\u1ED9i dung t\u1EF1 vi\u1EBFt (free_text) ho\u1EB7c b\xE0i ki\u1EBFn th\u1EE9c c\xF3 s\u1EB5n (idea) \u2192 b\xE0i cho t\u1EEBng n\u1EC1n t\u1EA3ng, link \u0111\xE3 g\u1EAFn m\xE3 ngu\u1ED3n ?src=, k\xE8m link m\u1EDF trang \u0111\u0103ng. lang: "en" (M\u1EB6C \u0110\u1ECANH, kh\xE1ch n\u01B0\u1EDBc ngo\xE0i: m\u1ECDi n\u1EC1n t\u1EA3ng + m\u1ECDi nh\xF3m k\u1EC3 c\u1EA3 nh\xF3m Vi\u1EC7t \u0111\u1EC1u ti\u1EBFng Anh; b\xE0i Page/Instagram/TikTok kh\xF4ng c\xF3 link) ho\u1EB7c "vi" (b\xE0i ti\u1EBFng Vi\u1EC7t c\u0169; nh\xF3m n\u01B0\u1EDBc ngo\xE0i v\u1EABn ti\u1EBFng Anh). Ch\u1EC9 \u0111\u0103ng c\u0103n Kanto. channel_ids: th\xEAm b\xE0i ri\xEAng cho t\u1EEBng nh\xF3m (m\u1ED7i nh\xF3m c\xE2u m\u1EDF \u0111\u1EA7u kh\xE1c + m\xE3 ngu\u1ED3n ri\xEAng). style (b\xE0i nh\xF3m theo c\u0103n): ${GROUP_STYLES.map((g) => `${g.id}=${g.name}`).join(", ")}. idea: ${POST_IDEAS.map((x) => `${x.id}=${x.title}`).join(", ")}.`,
+    inputSchema: {
+      property_id: z.string().optional(),
+      free_text: z.string().optional(),
+      idea: z.enum(POST_IDEAS.map((x) => x.id)).optional(),
+      style: z.enum(GROUP_STYLES.map((g) => g.id)).optional(),
+      link: z.string().optional().describe("Link k\xE8m b\xE0i t\u1EF1 vi\u1EBFt (m\u1EB7c \u0111\u1ECBnh baryuu.com)"),
+      platforms: z.array(z.string()).optional(),
+      channel_ids: z.array(z.string()).optional(),
+      lang: z.enum(["en", "vi"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i: en (m\u1EB7c \u0111\u1ECBnh) | vi")
+    },
+    annotations: { readOnlyHint: true }
+  }, async ({ property_id, free_text, idea, style = "simple", link, platforms, channel_ids = [], lang = "en" }) => {
+    const ideaOnly = !!idea && !free_text;
+    if (ideaOnly) free_text = ideaText(idea, lang);
+    if (!property_id && !free_text) throw new Error("C\u1EA7n property_id, free_text ho\u1EB7c idea.");
+    const p = property_id ? await one4("properties", property_id) : null;
+    const warns = p ? [
+      isStale(p) && `\u26A0 C\u0103n n\xE0y x\xE1c nh\u1EADn ${ageDays(p)} ng\xE0y tr\u01B0\u1EDBc: g\u1ECDi \u7BA1\u7406\u4F1A\u793E ki\u1EC3m tra c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi \u0111\u0103ng (\u304A\u3068\u308A\u5E83\u544A).`,
+      !p.available && "\u26A0 C\u0103n \u0111\xE3 H\u1EBFt: kh\xF4ng n\xEAn \u0111\u0103ng.",
+      !p.ad_allowed && "\u26D4 C\u0103n n\xE0y ch\u01B0a t\xEDch \u5E83\u544A\u8EE2\u8F09\u53EF (\u0111\u01B0\u1EE3c ph\xE9p qu\u1EA3ng c\xE1o): kh\xF4ng \u0111\u0103ng c\xF4ng khai khi ch\u01B0a \u0111\u01B0\u1EE3c \u7BA1\u7406\u4F1A\u793E cho ph\xE9p.",
+      !isKanto(p) && "\u26D4 C\u0103n ngo\xE0i Kanto ho\u1EB7c ch\u01B0a r\xF5 khu v\u1EF1c: t\u1EEB 11/12 ch\u1EC9 \u0111\u0103ng c\u0103n \u1EDF Tokyo, Saitama, Chiba, Kanagawa."
+    ].filter(Boolean) : [];
+    const warn = warns.join(" ");
+    const text = (key, v = 0) => p ? propText(p, key, v, lang) : freeText(free_text, key, link, v, lang);
+    const list = PLATFORMS.filter((pl) => !platforms || platforms.includes(pl.key)).map((pl) => {
+      const t = withSrc(text(pl.key), PL_SRC[pl.key]);
+      return { platform: pl.key, name: pl.name, chars: t.length, limit: pl.limit, open_url: pl.open(t, { title: p ? propTitle(p) : "" }), hint: pl.hint, text: t };
+    });
+    const groups = [];
+    for (const [i, id] of channel_ids.entries()) {
+      const c = await one4("channels", id);
+      const en = lang === "en" || groupKey(c) === "group_en";
+      const gt = p ? groupPost(p, style, en ? "en" : "vi", i) : freeText(ideaOnly || en && idea ? ideaText(idea, en ? "en" : "vi") : free_text, en ? "group_en" : "group", link, i, en ? "en" : "vi");
+      groups.push({ channel_id: c.id, name: c.name, url: c.url, joined: isJoined(c), post_lang: en ? "en" : "vi", text: withSrc(gt, chSrc(c)) });
+    }
+    return ok2({ warning: warn || void 0, page_url: PAGE_URL, own_group_url: GROUP_URL, platforms: list, groups });
+  });
+  server2.registerTool("property_message", {
+    title: "Tin nh\u1EAFn v\u1EC1 m\u1ED9t c\u0103n",
+    description: "type: zalo (g\u1EEDi kh\xE1ch, c\xF3 t\xEAn kh\xE1ch), ja (h\u1ECFi \u7BA1\u7406\u4F1A\u793E c\xF2n tr\u1ED1ng + nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i), fb (b\xE0i Facebook).",
+    inputSchema: { property_id: z.string(), type: z.enum(["zalo", "ja", "fb"]), client_name: z.string().optional() },
+    annotations: { readOnlyHint: true }
+  }, async ({ property_id, type, client_name }) => ok2(contentFor(await one4("properties", property_id), type, client_name || "b\u1EA1n")));
+  server2.registerTool(
+    "list_card_templates",
+    { title: "M\u1EABu \u1EA3nh th\u1EBB", description: "C\xE1c m\u1EABu \u1EA3nh th\u1EBB c\xF3 logo Japan Home Support.", inputSchema: {}, annotations: { readOnlyHint: true } },
+    async () => ok2(CARD_TEMPLATES.map(({ id, name, desc, w, h }) => ({ id, name, desc, size: `${w}\xD7${h}` })))
+  );
+  server2.registerTool("render_card", {
+    title: "Xu\u1EA5t \u1EA3nh th\u1EBB PNG",
+    description: "T\u1EA1o \u1EA3nh th\u1EBB PNG cho m\u1ED9t c\u0103n (t\u1EF1 l\u1EA5y \u1EA3nh, s\u01A1 \u0111\u1ED3 \u9593\u53D6\u308A, gi\xE1, \u793C\u6577, \u0111i\u1EC3m n\u1ED5i b\u1EADt, QR Messenger). template: id m\u1EABu ho\u1EB7c 'all'. Tr\u1EA3 v\u1EC1 \u0111\u01B0\u1EDDng d\u1EABn file tr\xEAn m\xE1y. include_image=true \u0111\u1EC3 xem \u1EA3nh ngay.",
+    inputSchema: {
+      property_id: z.string(),
+      template: z.string().optional(),
+      out_dir: z.string().optional(),
+      include_image: z.boolean().optional(),
+      lang: z.enum(["vi", "en"]).optional().describe("en = b\u1EA3n ti\u1EBFng Anh cho nh\xF3m ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (ch\u1EEF s\u1EEDa ri\xEAng l\u01B0u \u1EDF card_text._en, s\u1EEDa b\u1EB1ng save_property card_text: {_en: {...}})")
+    }
+  }, async ({ property_id, template = "ivory", out_dir, include_image, lang = "en" }) => {
+    const p = await one4("properties", property_id);
+    const ids = template === "all" ? CARD_TEMPLATES.map((t) => t.id) : [template];
+    if (!ids.every((id) => CARD_TEMPLATES.some((t) => t.id === id))) throw new Error(`M\u1EABu kh\xF4ng c\xF3. Ch\u1ECDn: ${CARD_TEMPLATES.map((t) => t.id).join(", ")}, all`);
+    const out = [];
+    for (const id of ids) out.push(await renderCardPng(p, id, out_dir || OUT_DIR2, lang));
+    const content = [{ type: "text", text: JSON.stringify({ files: out.map((o) => ({ png: o.png, size: `${o.width}\xD7${o.height}` })), warning: isStale(p) ? "C\u0103n c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i tr\u01B0\u1EDBc khi \u0111\u0103ng." : void 0 }, null, 2) }];
+    if (include_image) for (const o of out.slice(0, 3)) content.push({ type: "image", data: readFileSync(o.png).toString("base64"), mimeType: "image/png" });
+    return { content };
+  });
+  server2.registerTool("create_proposal", {
+    title: "T\u1EA1o trang \u0111\u1EC1 xu\u1EA5t nh\xE0 cho kh\xE1ch",
+    description: "T\u1EA1o trang app.baryuu.com/p/\u2026 g\u1ED3m c\xE1c c\u0103n \u0111\xE3 ch\u1ECDn (kh\xE1ch m\u1EDF trang ho\u1EB7c b\u1EA5m 'Mu\u1ED1n \u0111i xem' s\u1EBD t\u1EF1 c\u1EADp nh\u1EADt b\u01B0\u1EDBc). Ch\u1EC9 chuy\u1EC3n sang '\u0110\xE3 g\u1EEDi nh\xE0' ngay n\u1EBFu mark_sent=true.",
+    inputSchema: { client_id: z.string(), property_ids: z.array(z.string()).min(1), notes: z.record(z.string()).optional().describe("Ghi ch\xFA theo property_id"), title: z.string().optional(), message: z.string().optional(), lang: z.enum(["vi", "en", "ja"]).optional(), mark_sent: z.boolean().optional().describe("true = chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0 ngay (m\u1EB7c \u0111\u1ECBnh false: ch\u1EC9 chuy\u1EC3n khi kh\xE1ch m\u1EDF trang l\u1EA7n \u0111\u1EA7u)") }
+  }, async ({ client_id, property_ids, notes = {}, title, message, lang, mark_sent = false }) => {
+    const c = await one4("clients", client_id);
+    const L = lang || c.lang || "vi";
+    const row = {
+      client_id,
+      lang: L,
+      items: property_ids.map((id) => ({ property_id: id, note: notes[id] || "" })),
+      title: title || (L === "ja" ? `${c.name}\u69D8\u3078\u306E\u3054\u63D0\u6848` : L === "en" ? `Homes for ${c.name}` : `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${c.name}`),
+      message: message || (L === "en" ? `Hi ${c.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${c.name}\u69D8\u3001\u3054\u5E0C\u671B\u306B\u5408\u3046\u7269\u4EF6\u3092\u307E\u3068\u3081\u307E\u3057\u305F\u3002` : `Ch\xE0o ${c.name}, \u0111\xE2y l\xE0 c\xE1c c\u0103n m\xECnh ch\u1ECDn theo \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n th\xEDch th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`)
+    };
+    const [pz] = await ins3("proposals", row);
+    if (mark_sent && c.stage === "new") await upd3("clients", client_id, { stage: "proposed" });
+    return ok2({ link: `${APP_URL}/p/${pz.slug}`, proposal_id: pz.id }, "\u0110\xE3 t\u1EA1o trang \u0111\u1EC1 xu\u1EA5t. G\u1EEDi link cho kh\xE1ch qua Messenger/Zalo.");
+  });
+  server2.registerTool(
+    "list_message_templates",
+    { title: "M\u1EABu tin nh\u1EAFn", description: "C\xE1c m\u1EABu tin nh\u1EAFn (Vi\u1EC7t/Nh\u1EADt/Anh).", inputSchema: { lang: z.string().optional() }, annotations: { readOnlyHint: true } },
+    async ({ lang }) => ok2((await sel3("templates", { order: { col: "sort", asc: true } })).filter((t) => !lang || t.lang === lang))
+  );
+  server2.registerTool("save_message_template", {
+    title: "Th\xEAm / s\u1EEDa m\u1EABu tin",
+    description: "Kh\xF4ng c\xF3 id \u2192 th\xEAm m\u1EDBi.",
+    inputSchema: { id: z.string().optional(), title: z.string().optional(), lang: z.enum(["vi", "ja", "en"]).optional(), body: z.string().optional(), sort: z.number().int().optional() }
+  }, async ({ id, ...f }) => {
+    const v = clean3(f);
+    return id ? ok2(await upd3("templates", id, v), "\u0110\xE3 c\u1EADp nh\u1EADt m\u1EABu.") : ok2((await ins3("templates", { lang: "vi", ...v }))[0], "\u0110\xE3 th\xEAm m\u1EABu.");
+  });
+  server2.registerTool(
+    "delete_message_template",
+    { title: "Xo\xE1 m\u1EABu tin", description: "Xo\xE1 m\u1EABu tin.", inputSchema: { id: z.string() }, annotations: { destructiveHint: true } },
+    async ({ id }) => {
+      await del3("templates", id);
+      return ok2("\u0110\xE3 xo\xE1 m\u1EABu.");
+    }
+  );
+}
+
+// fb-leads-tools.mjs
+function registerFbLeadsTools(ctx2) {
+  const { server: server2, z, api: api2, sel: sel3, one: one4, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2 } = ctx2;
+  const LEAD_IN = z.object({
+    kind: z.enum(LEAD_KINDS.map(([k]) => k)).optional().describe("rent=thu\xEA nh\xE0 (nh\xE0 th\u01B0\u1EDDng / nh\xE0 Leo), buy=mua nh\xE0, other=kh\xE1c. Kh\xF4ng l\u01B0u share/ktx/stay. B\u1ECF tr\u1ED1ng \u2192 t\u1EF1 \u0111o\xE1n t\u1EEB n\u1ED9i dung"),
+    source: z.enum(["post", "comment"]).describe("post = ng\u01B0\u1EDDi t\u1EF1 \u0111\u0103ng b\xE0i t\xECm nh\xE0; comment = ng\u01B0\u1EDDi comment h\u1ECFi t\xECm nh\xE0 d\u01B0\u1EDBi b\xE0i ng\u01B0\u1EDDi kh\xE1c"),
+    name: z.string().optional().describe("T\xEAn hi\u1EC3n th\u1ECB tr\xEAn Facebook"),
+    profile_url: z.string().optional(),
+    post_url: z.string().optional(),
+    comment_url: z.string().optional().describe("Link t\u1EDBi ch\xEDnh comment (c\xF3 comment_id) khi source=comment"),
+    channel_id: z.string().optional().describe("id nh\xF3m trong b\u1EA3ng channels"),
+    group_name: z.string().optional(),
+    content: z.string().describe("N\u1ED9i dung g\u1ED1c (nguy\xEAn v\u0103n, t\u1ED1i \u0111a ~1500 ch\u1EEF)"),
+    area: z.string().optional(),
+    budget: z.string().optional().describe("VD '5\u20136 man', '60.000\u5186'"),
+    people: z.number().int().optional(),
+    move_in: z.string().optional().describe("VD '\u0111\u1EA7u th\xE1ng 1', '2027-01-10'"),
+    need: z.string().optional().describe("T\xF3m t\u1EAFt nhu c\u1EA7u 1 d\xF2ng"),
+    lang: z.enum(["vi", "en", "ja"]).optional(),
+    via: z.enum(["feed", "notif", "own"]).optional().describe("feed = \u0111\u1ECDc b\u1EA3ng tin nh\xF3m (m\u1EB7c \u0111\u1ECBnh), notif = t\u1EEB trang Th\xF4ng b\xE1o (b\xE0i m\u1EDBi trong nh\xF3m), own = comment d\u01B0\u1EDBi b\xE0i c\u1EE7a ch\xEDnh Long"),
+    posted_at: z.string().optional().describe("Th\u1EDDi \u0111i\u1EC3m \u0111\u0103ng (ISO 8601, gi\u1EDD Nh\u1EADt +09:00). Facebook ch\u1EC9 ghi '3 gi\u1EDD' th\xEC t\u1EF1 quy \u0111\u1ED5i")
+  });
+  server2.registerTool("fb_scan_plan", {
+    title: "Nh\xF3m n\xEAn \u0111\u1ECDc \u0111\u1EC3 t\xECm kh\xE1ch",
+    description: "Danh s\xE1ch nh\xF3m Facebook (\u0111\xE3 v\xE0o nh\xF3m) x\u1EBFp theo l\xE2u ch\u01B0a \u0111\u1ECDc nh\u1EA5t, k\xE8m s\u1ED1 ng\u01B0\u1EDDi t\xECm nh\xE0 \u0111\xE3 th\u1EA5y \u1EDF m\u1ED7i nh\xF3m. D\xF9ng \u0111\u1EA7u m\u1ED7i l\u01B0\u1EE3t t\xECm kh\xE1ch.",
+    inputSchema: { limit: z.number().int().optional(), country: z.string().optional(), as: z.enum(["me", "page"]).optional().describe("Ch\u1EC9 nh\xF3m danh t\xEDnh n\xE0y \u0111\xE3 v\xE0o: me = trang c\xE1 nh\xE2n, page = Trang Japan Home Support (\u0111\xFAng v\u1EDBi danh t\xEDnh Facebook \u0111ang m\u1EDF)") },
+    annotations: { readOnlyHint: true }
+  }, async ({ limit = 5, country, as }) => {
+    const [ch, leads] = await Promise.all([sel3("channels", { limit: 1e3 }), sel3("fb_leads", { select: "channel_id", limit: 1e3 })]);
+    let rows = rankChannels(ch).filter((c) => c.kind === "fb_group" && isJoined(c) && c.url);
+    if (country) rows = rows.filter((c) => (c.country || "vn") === country);
+    const n = (id) => leads.filter((l) => l.channel_id === id).length;
+    const rentFirst = (c) => chCat(c) === "rent" ? 0 : 1;
+    if (as) rows = rows.filter((c) => joinedAs(c).includes(as));
+    rows.sort((a, b) => rentFirst(a) - rentFirst(b) || String(a.fb_scanned_at || "").localeCompare(String(b.fb_scanned_at || "")) || n(b.id) - n(a.id) || chScore(b) - chScore(a));
+    return ok2(
+      rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, url: c.url, category: CAT_NAME[chCat(c)], country: c.country || "vn", lang: c.lang || "vi", last_scanned: c.fb_scanned_at || "ch\u01B0a \u0111\u1ECDc l\u1EA7n n\xE0o", leads_found: n(c.id), posts_per_day: Math.round(perDay(c)) })),
+      "\u0110\u1ECDc nh\xF3m theo th\u1EE9 t\u1EF1 n\xE0y. \u0110\u1ECDc xong m\u1ED7i nh\xF3m g\u1ECDi mark_group_scanned."
+    );
+  });
+  server2.registerTool("mark_group_scanned", {
+    title: "\u0110\xE1nh d\u1EA5u \u0111\xE3 \u0111\u1ECDc nh\xF3m",
+    description: "Ghi l\u1EA1i l\xFAc v\u1EEBa \u0111\u1ECDc nh\xF3m \u0111\u1EC3 l\u01B0\u1EE3t sau \u01B0u ti\xEAn nh\xF3m kh\xE1c.",
+    inputSchema: { channel_id: z.string() }
+  }, async ({ channel_id }) => {
+    await upd3("channels", channel_id, { fb_scanned_at: (/* @__PURE__ */ new Date()).toISOString() });
+    return ok2("\u0110\xE3 ghi.");
+  });
+  server2.registerTool("save_fb_leads", {
+    title: "L\u01B0u ng\u01B0\u1EDDi \u0111ang t\xECm nh\xE0 (Facebook)",
+    description: "L\u01B0u nhi\u1EC1u ng\u01B0\u1EDDi t\xECm nh\xE0 c\xF9ng l\xFAc v\xE0o BDS Tools (tab T\xECm kh\xE1ch). T\u1EF1 b\u1ECF ng\u01B0\u1EDDi \u0111\xE3 c\xF3 (theo link b\xE0i / comment), t\u1EF1 so\u1EA1n tin nh\u1EAFn m\u1EDF \u0111\u1EA7u theo lo\u1EA1i v\xE0 n\u1ED9i dung. Tr\u1EA3 v\u1EC1 s\u1ED1 ng\u01B0\u1EDDi m\u1EDBi. Kh\xF4ng nh\u1EAFn tin g\xEC c\u1EA3.",
+    inputSchema: { leads: z.array(LEAD_IN).min(1).max(60) }
+  }, async ({ leads }) => {
+    const unwanted = [];
+    const kept = leads.filter((l) => {
+      const k = kindOf(l.content);
+      if (UNWANTED_KINDS.has(k)) {
+        unwanted.push({ name: l.name, kind: k });
+        return false;
+      }
+      return true;
+    });
+    const rows = kept.map((l) => {
+      const r = clean3({ ...l, kind: l.kind || guessKind(l.content), profile_url: normFbUrl(l.profile_url) || void 0, post_url: normFbUrl(l.post_url) || void 0, comment_url: normFbUrl(l.comment_url) || void 0, content: String(l.content || "").slice(0, 3e3) });
+      if (r.people !== void 0 && !(r.people >= 1 && r.people <= 20)) delete r.people;
+      if (r.posted_at && Number.isNaN(Date.parse(r.posted_at))) delete r.posted_at;
+      const uid = fbUid(r.profile_url);
+      return { ...r, ...uid ? { fb_uid: uid } : {}, dedupe_key: leadKey(r), opener: openerFor(r) };
+    });
+    const uniq = [...new Map(rows.map((r) => [r.dedupe_key, r])).values()].filter((r, i, a) => !r.fb_uid || a.findIndex((x) => x.fb_uid === r.fb_uid) === i);
+    const have = /* @__PURE__ */ new Set(), haveUid = /* @__PURE__ */ new Set();
+    for (let i = 0; i < uniq.length; i += 50) {
+      const part = uniq.slice(i, i + 50);
+      (await sel3("fb_leads", { select: "dedupe_key", filters: [{ col: "dedupe_key", op: "in", value: part.map((r) => r.dedupe_key) }], limit: 100 })).forEach((r) => have.add(r.dedupe_key));
+      const uids = part.map((r) => r.fb_uid).filter(Boolean);
+      if (uids.length) (await sel3("fb_leads", { select: "fb_uid", filters: [{ col: "fb_uid", op: "in", value: uids }, { col: "found_at", op: "gte", value: new Date(Date.now() - 14 * 864e5).toISOString() }], limit: 100 })).forEach((r) => haveUid.add(r.fb_uid));
+    }
+    const fresh = uniq.filter((r) => !have.has(r.dedupe_key) && !(r.fb_uid && haveUid.has(r.fb_uid)));
+    const saved = fresh.length ? await ins3("fb_leads", fresh) : [];
+    return ok2(
+      { new: saved.length, skipped_duplicates: rows.length - saved.length, skipped_unwanted: unwanted.length, saved: saved.map((r) => ({ id: r.id, name: r.name, kind: LEAD_KIND[r.kind], area: r.area })) },
+      saved.length ? `\u0110\xE3 l\u01B0u ${saved.length} ng\u01B0\u1EDDi m\u1EDBi. Long xem \u1EDF app.baryuu.com \u2192 tab T\xECm kh\xE1ch.` : "Kh\xF4ng c\xF3 ng\u01B0\u1EDDi m\u1EDBi (\u0111\xE3 c\xF3 h\u1EBFt ho\u1EB7c kh\xF4ng \u0111\xFAng lo\u1EA1i nh\xE0)."
+    );
+  });
+  server2.registerTool("list_fb_leads", {
+    title: "Ng\u01B0\u1EDDi t\xECm nh\xE0 tr\xEAn Facebook",
+    description: "status: new (m\u1EB7c \u0111\u1ECBnh), messaged, replied, unfit, converted, all. kind: rent/buy/other.",
+    inputSchema: { status: z.string().optional(), kind: z.string().optional(), days: z.number().int().optional().describe("Ch\u1EC9 ng\u01B0\u1EDDi t\xECm th\u1EA5y trong N ng\xE0y g\u1EA7n \u0111\xE2y"), limit: z.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20"), full: z.boolean().optional().describe("true = n\u1ED9i dung g\u1ED1c \u0111\u1EA7y \u0111\u1EE7 (m\u1EB7c \u0111\u1ECBnh c\u1EAFt 300 ch\u1EEF)") },
+    annotations: { readOnlyHint: true }
+  }, async ({ status = "new", kind, days, limit = 20, full }) => {
+    const filters = [];
+    if (status !== "all") filters.push({ col: "status", op: "eq", value: status });
+    if (kind) filters.push({ col: "kind", op: "eq", value: kind });
+    if (days) filters.push({ col: "found_at", op: "gte", value: new Date(Date.now() - days * 864e5).toISOString() });
+    const rows = await sel3("fb_leads", { filters, order: { col: "found_at", asc: false }, limit });
+    return ok2(rows.map((l) => ({ id: l.id, name: l.name, kind: LEAD_KIND[l.kind], status: LEAD_STATUS[l.status], via: LEAD_VIA[l.via], group: l.group_name, area: l.area, budget: l.budget, people: l.people, move_in: l.move_in, posted_at: l.posted_at, found_at: l.found_at, profile_url: l.profile_url, post_url: l.comment_url || l.post_url, messenger: messengerUrl(l.profile_url), opener: l.opener, comment: commentFor(l), content: full || String(l.content || "").length <= 300 ? l.content : String(l.content).slice(0, 300) + "\u2026" })), `${rows.length} ng\u01B0\u1EDDi`);
+  });
+  server2.registerTool("update_fb_lead", {
+    title: "C\u1EADp nh\u1EADt ng\u01B0\u1EDDi t\xECm nh\xE0",
+    description: "\u0110\u1ED5i tr\u1EA1ng th\xE1i (new/messaged/replied/unfit/converted), lo\u1EA1i, ghi ch\xFA, tin nh\u1EAFn m\u1EDF \u0111\u1EA7u.",
+    inputSchema: { id: z.string(), status: z.enum(["new", "messaged", "replied", "unfit", "converted"]).optional(), kind: z.enum(LEAD_KINDS.map(([k]) => k)).optional(), notes: z.string().optional(), opener: z.string().optional(), client_id: z.string().optional() }
+  }, async ({ id, ...f }) => {
+    const v = clean3(f);
+    if (v.status) v.status_at = (/* @__PURE__ */ new Date()).toISOString();
+    const r = await upd3("fb_leads", id, v);
+    return ok2({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id }, "\u0110\xE3 c\u1EADp nh\u1EADt.");
+  });
+}
+
+// b2b-tools.mjs
+import { writeFileSync as writeFileSync2, mkdirSync as mkdirSync2 } from "node:fs";
+import { join as join3 } from "node:path";
+function registerB2bTools(ctx2) {
+  const { server: server2, z, api: api2, sel: sel3, one: one4, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2, CLIENT_FIELDS } = ctx2;
+  function parseBudgetYen(b) {
+    if (b == null || b === "") return null;
+    if (typeof b === "number") return b > 0 && b < 1e3 ? Math.round(b * 1e4) : Math.round(b);
+    const s = String(b).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/(\d{1,3})[.,](\d{3})(?=\s*(?:円|yen|¥|$))/gi, "$1$2").replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2").replace(/,/g, "");
+    const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+    if (!nums.length) return null;
+    const v = Math.max(...nums);
+    return /man|万|vạn|van/i.test(s) || v < 1e3 ? Math.round(v * 1e4) : Math.round(v);
+  }
+  const MATCH_CRITERIA_SCHEMA = {
+    max_rent_total: z.number().optional().describe("Tr\u1EA7n ti\u1EC1n th\xE1ng t\u1ED1i \u0111a g\u1ED3m qu\u1EA3n l\xFD (\u0111\u01A1n v\u1ECB y\xEAn, VD 100000; n\u1EBFu nh\u1EADp <1000 t\u1EF1 hi\u1EC3u l\xE0 man)"),
+    min_size_m2: z.number().optional().describe("Di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u (\u33A1), VD 50"),
+    preferred_stations: z.array(z.string()).optional().describe("Danh s\xE1ch t\xEAn ga \u01B0u ti\xEAn (b\u1ECF ch\u1EEF \u99C5 ho\u1EB7c gi\u1EEF \u0111\u1EC1u \u0111\u01B0\u1EE3c)"),
+    work_station: z.string().optional().describe("Ga n\u01A1i l\xE0m vi\u1EC7c / tr\u01B0\u1EDDng h\u1ECDc c\u1EE7a kh\xE1ch (VD \u65B0\u5BBF, \u6C60\u888B, \u6771\u4EAC) \u0111\u1EC3 t\xEDnh t\u1ED5ng ph\xFAt \u0111i b\u1ED9 + t\xE0u"),
+    max_commute_min: z.number().optional().describe("T\u1ED5ng th\u1EDDi gian \u0111i l\xE0m m\u1EE5c ti\xEAu (ph\xFAt, m\u1EB7c \u0111\u1ECBnh 45 n\u1EBFu c\xF3 work_station)"),
+    max_walk_min: z.number().optional().describe("S\u1ED1 ph\xFAt \u0111i b\u1ED9 t\u1ED1i \u0111a \u0111\u1EC3 \u0111\u1EA1t \u0111i\u1EC3m v\u1ECB tr\xED t\u1ED1i \u0111a"),
+    pet_cat_required: z.boolean().optional().describe("B\u1EAFt bu\u1ED9c nu\xF4i \u0111\u01B0\u1EE3c m\xE8o (lo\u1EA1i c\u0103n ch\u1EC9 ch\xF3 nh\u1ECF)"),
+    pet_required: z.boolean().optional().describe("B\u1EAFt bu\u1ED9c nu\xF4i \u0111\u01B0\u1EE3c th\xFA c\u01B0ng"),
+    occupants: z.number().int().optional().describe("S\u1ED1 ng\u01B0\u1EDDi \u1EDF (\u22652 s\u1EBD lo\u1EA1i c\u0103n \u5358\u8EAB\u8005\u9650\u5B9A)"),
+    ad_only: z.boolean().optional().describe("Ch\u1EC9 gi\u1EEF c\u0103n c\xF3 AD (m\u1EB7c \u0111\u1ECBnh true)"),
+    exclude_foreigner_ng: z.boolean().optional().describe("Lo\u1EA1i c\u0103n ghi \u5916\u56FD\u4EBA\u4E0D\u53EF (m\u1EB7c \u0111\u1ECBnh true)"),
+    exclude_occupied: z.boolean().optional().describe("Lo\u1EA1i c\u0103n \u73FE\u6CC1: \u5C45\u4F4F\u4E2D (m\u1EB7c \u0111\u1ECBnh false \u2014 \u0111\u1EC3 d\u1EF1 ph\xF2ng/c\u1EA3nh b\xE1o)"),
+    client_lang: z.enum(["vi", "en", "ja"]).optional(),
+    top_n: z.number().int().min(1).max(20).optional()
+  };
+  async function resolveMatchCriteria(client_id, f) {
+    let clientInfo = null;
+    const criteria = { ...f };
+    if (client_id) {
+      clientInfo = await one4("clients", client_id);
+      if (criteria.max_rent_total == null && clientInfo.budget) criteria.max_rent_total = parseBudgetYen(clientInfo.budget);
+      if (!criteria.preferred_stations?.length && clientInfo.area) criteria.preferred_stations = String(clientInfo.area).split(/[,、/・\s]+/).filter(Boolean);
+      if (!criteria.client_lang && /^(vi|en|ja)$/.test(clientInfo.lang || "")) criteria.client_lang = clientInfo.lang;
+      const blob = `${clientInfo.notes || ""} ${clientInfo.needs || ""}`;
+      if (!criteria.work_station) {
+        const wsM = blob.match(/(?:nơi làm|trường|làm ở|đi làm tới|học ở|work_station)\s*[:：]?\s*([^\s,、\n]+)/i);
+        if (wsM) criteria.work_station = wsM[1];
+      }
+      if (criteria.pet_cat_required == null && /(mèo|cat|猫)/i.test(blob)) criteria.pet_cat_required = true;
+      if (criteria.occupants == null) {
+        if (clientInfo.people >= 2 || /(2 người|hai người|cặp|vợ chồng|couple|mẹ con|2名|二人)/i.test(blob)) criteria.occupants = Math.max(2, +clientInfo.people || 2);
+      }
+    }
+    if (criteria.max_rent_total != null && criteria.max_rent_total > 0 && criteria.max_rent_total < 1e3) {
+      criteria.max_rent_total = Math.round(criteria.max_rent_total * 1e4);
+    }
+    return { clientInfo, criteria };
+  }
+  server2.registerTool("list_b2b_batches", {
+    title: "Danh s\xE1ch batch \u0111\xE3 qu\xE9t B2B",
+    description: "Li\u1EC7t k\xEA c\xE1c file JSON bds-batch-*.json do ti\u1EC7n \xEDch qu\xE9t h\xE0ng lo\u1EA1t l\u01B0u \u1EDF Downloads/bds-scans (ti\u1EBFt ki\u1EC7m token, d\xF9ng cho c\u1EA3 Claude & Antigravity).",
+    inputSchema: { limit: z.number().int().min(1).max(50).optional().describe("M\u1EB7c \u0111\u1ECBnh 5"), wait_sec: z.number().int().min(0).max(300).optional().describe("Ch\u1EDD t\u1ED1i \u0111a N gi\xE2y cho t\u1EDBi khi c\xF3 batch M\u1EDAI (l\u01B0u sau l\xFAc g\u1ECDi). D\xF9ng ngay sau khi b\u1EA5m \u26A1 Qu\xE9t") },
+    annotations: { readOnlyHint: true }
+  }, async ({ limit = 5, wait_sec = 0 }) => {
+    if (wait_sec > 0) {
+      const t0 = Date.now(), newest = () => {
+        const f2 = listBatchFiles(void 0, 1)[0];
+        try {
+          return f2 && statSync(f2.file).mtimeMs > t0 - 2e3 ? f2 : null;
+        } catch {
+          return null;
+        }
+      };
+      let f = newest();
+      while (!f && Date.now() - t0 < wait_sec * 1e3) {
+        await new Promise((r) => setTimeout(r, 2e3));
+        f = newest();
+      }
+      if (!f) return ok2(`Ch\u01B0a th\u1EA5y batch m\u1EDBi sau ${wait_sec} gi\xE2y. Ki\u1EC3m tra d\xF2ng tr\u1EA1ng th\xE1i tr\xEAn thanh \u26A1 (l\u1ED7i / ch\u01B0a \u0111\u0103ng nh\u1EADp / \u0111ang \u0111\u1ECDc chi ti\u1EBFt).`);
+      return ok2([f], "C\xF3 batch m\u1EDBi. G\u1ECDi score_b2b_batch (b\u1ECF tr\u1ED1ng batch_file).");
+    }
+    const files = listBatchFiles(void 0, limit);
+    return ok2(files, files.length ? `T\xECm th\u1EA5y ${files.length} batch. D\xF9ng score_b2b_batch \u0111\u1EC3 l\u1ECDc & ch\u1EA5m \u0111i\u1EC3m ngay.` : "Ch\u01B0a c\xF3 batch n\xE0o. M\u1EDF ATBB ho\u1EB7c ITANDI BB tr\xEAn Chrome v\xE0 b\u1EA5m '\u26A1 Qu\xE9t danh s\xE1ch'.");
+  });
+  const RUNS = /* @__PURE__ */ new Map();
+  const keepRun = (run) => {
+    const now = Date.now();
+    for (const [k, v] of RUNS) if (now - v.at > 3 * 36e5) RUNS.delete(k);
+    while (RUNS.size >= 30) RUNS.delete(RUNS.keys().next().value);
+    const id = randomUUID().slice(0, 8);
+    RUNS.set(id, { ...run, at: now });
+    return id;
+  };
+  const slugLabel = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+  server2.registerTool("score_b2b_batch", {
+    title: "L\u1ECDc & ch\u1EA5m \u0111i\u1EC3m batch t\xECm nh\xE0",
+    description: "\u0110\u1ECDc batch m\u1EDBi nh\u1EA5t (ho\u1EB7c batch_file ch\u1EC9 \u0111\u1ECBnh), l\u1ECDc \u0111i\u1EC1u ki\u1EC7n kh\xE1ch (ng\xE2n s\xE1ch g\u1ED3m qu\u1EA3n l\xFD, m\xB2, ga ch\u1ED7 l\xE0m work_station, m\xE8o/th\xFA c\u01B0ng, \u5916\u56FD\u4EBA\u53EF, ch\u1EC9 l\u1EA5y AD), t\xEDnh \u0111\u1EA7u v\xE0o + ph\xFAt \u0111i l\xE0m, ch\u1EA5m 0-100, x\u1EBFp AD cao \u2192 \u0111\u1EA7u v\xE0o th\u1EA5p. Tr\u1EA3 b\u1EA3n G\u1ECCN (Top ~12 tr\u01B0\u1EDDng/c\u0103n, d\u1EF1 ph\xF2ng 1 d\xF2ng, lo\u1EA1i ch\u1EC9 \u0111\u1EBFm) + run_id. save_report=true: t\u1EF1 ghi file b\xE1o c\xE1o \u0111\u1EE7 8 m\u1EE5c v\xE0o ket-qua-tim-nha/ (b\u1EA3ng Top, \u0111\u1EA7u v\xE0o t\u1EEBng kho\u1EA3n, s\u01A1 \u0111\u1ED3, d\u1EF1 ph\xF2ng, tin h\u1ECFi \u7BA1\u7406\u4F1A\u793E, b\u1EA3n g\u1EEDi kh\xE1ch) \u2014 AI KH\xD4NG c\u1EA7n vi\u1EBFt l\u1EA1i b\xE1o c\xE1o. detail='full' ch\u1EC9 khi th\u1EADt c\u1EA7n.",
+    inputSchema: {
+      batch_file: z.string().optional().describe("\u0110\u01B0\u1EDDng d\u1EABn file JSON (b\u1ECF tr\u1ED1ng s\u1EBD t\u1EF1 l\u1EA5y file m\u1EDBi nh\u1EA5t trong Downloads/bds-scans)"),
+      items: z.array(z.any()).optional().describe("Ho\u1EB7c truy\u1EC1n tr\u1EF1c ti\u1EBFp m\u1EA3ng c\u0103n (t\u1ED1n token \u2014 ch\u1EC9 d\xF9ng khi kh\xF4ng c\xF3 file)"),
+      client_id: z.string().optional().describe("ID kh\xE1ch trong BDS Tools \u0111\u1EC3 t\u1EF1 l\u1EA5y ng\xE2n s\xE1ch, ng\xF4n ng\u1EEF, ghi ch\xFA"),
+      save_report: z.boolean().optional().describe("true = ghi file ket-qua-tim-nha/YYYY-MM-DD-<kh\xE1ch>.md"),
+      report_label: z.string().optional().describe("T\xEAn ng\u1EAFn cho file b\xE1o c\xE1o, VD 'clement-saitama' (m\u1EB7c \u0111\u1ECBnh theo t\xEAn kh\xE1ch)"),
+      detail: z.enum(["brief", "full"]).optional().describe("brief (m\u1EB7c \u0111\u1ECBnh) | full = tr\u1EA3 m\u1ECDi tr\u01B0\u1EDDng (t\u1ED1n ~4 l\u1EA7n token)"),
+      ...MATCH_CRITERIA_SCHEMA
+    }
+  }, async ({ batch_file, items, client_id, save_report, report_label, detail = "brief", ...f }) => {
+    const { clientInfo, criteria } = await resolveMatchCriteria(client_id, f);
+    const loaded = items ? { file: "(inline items)", data: items } : loadBatch(batch_file);
+    const res = scoreAndRankBatch(loaded.data, criteria);
+    const run_id = keepRun({ pool: res._scored_all, criteria, client_id: clientInfo?.id || null, file: loaded.file });
+    let report_file;
+    if (save_report) {
+      const label = slugLabel(report_label || clientInfo?.name) || "khach";
+      const date = today();
+      mkdirSync2(REPORT_DIR2, { recursive: true });
+      report_file = join3(REPORT_DIR2, `${date}-${label}.md`);
+      for (let i = 2; existsSync(report_file); i++) report_file = join3(REPORT_DIR2, `${date}-${label}-${i}.md`);
+      writeFileSync2(report_file, buildReport(res, { label: report_label || clientInfo?.name || "kh\xE1ch", criteria, batch: Array.isArray(loaded.data) ? {} : loaded.data, batchFile: loaded.file, date }), "utf8");
+    }
+    const head = { run_id, report_file, batch_file: String(loaded.file).split(/[\\/]/).pop(), site: loaded.data?.site, scanned_at: loaded.data?.scanned_at, client: clientInfo ? { id: clientInfo.id, name: clientInfo.name, lang: clientInfo.lang } : void 0 };
+    if (detail === "full") {
+      const { _scored_all, _excluded_all, ...full } = res;
+      return ok2({ ...head, criteria, ...full });
+    }
+    return ok2(
+      { ...head, ...toBrief(res), ...save_report ? {} : { client_message: res.client_message } },
+      save_report ? "B\xE1o c\xE1o \u0111\u1EE7 \u0111\xE3 ghi v\xE0o report_file. Ch\u1EC9 c\u1EA7n tr\u1EA3 Long: \u0111\u01B0\u1EDDng d\u1EABn file + b\u1EA3ng Top (rank, AD, \u0111\u1EA7u v\xE0o, t\u1ED5ng/th\xE1ng, c\u0103n, ga, link). L\u01B0u c\u0103n: save_batch_to_proposal({ run_id, indices: [rank\u2026] })." : "L\u01B0u c\u0103n: save_batch_to_proposal({ run_id, indices: [rank\u2026] })."
+    );
+  });
+  server2.registerTool("save_batch_to_proposal", {
+    title: "L\u01B0u c\u1EE5m c\u0103n t\u1EEB batch v\xE0o kh\xE1ch & trang \u0111\u1EC1 xu\u1EA5t",
+    description: "Ch\u1EC9 b\u1EB1ng 1 l\u1EC7nh: l\u01B0u/c\u1EADp nh\u1EADt kh\xE1ch (n\u1EBFu g\u1EEDi client_info) + l\u01B0u c\xE1c c\u0103n Top \u0111\xE3 ch\u1ECDn (ch\u1ED1ng tr\xF9ng theo source_url, gi\u1EEF confirmed_at=null, kh\xF4ng t\u1EF1 b\u1EADt web, gi\u1EEF AD/S\u0110T qu\u1EA3n l\xFD n\u1ED9i b\u1ED9) + t\u1EA1o ho\u1EB7c c\u1EADp nh\u1EADt trang \u0111\u1EC1 xu\u1EA5t /p/\u2026 k\xE8m \u0111\u1EE7 \u0111i\u1EC3m ph\xF9 h\u1EE3p, chi ph\xED \u0111\u1EA7u v\xE0o t\u1EEBng kho\u1EA3n, th\u1EDDi gian \u0111i l\xE0m v\xE0 link b\u1EA3n \u0111\u1ED3 \u0111\u1EC3 xem ngay trong tab Kh\xE1ch c\u1EE7a BDS Tools.",
+    inputSchema: {
+      client_id: z.string().optional().describe("ID kh\xE1ch \u0111\xE3 c\xF3 (b\u1ECF tr\u1ED1ng n\u1EBFu t\u1EA1o m\u1EDBi qua client_info)"),
+      client_info: z.object(CLIENT_FIELDS).optional().describe("T\u1EA1o kh\xE1ch m\u1EDBi ho\u1EB7c c\u1EADp nh\u1EADt th\xF4ng tin/\u0111i\u1EC1u ki\u1EC7n kh\xE1ch r\xF5 r\xE0ng tr\u01B0\u1EDBc khi l\u01B0u c\u0103n"),
+      run_id: z.string().optional().describe("run_id t\u1EEB score_b2b_batch (khuy\xEAn d\xF9ng): l\u01B0u \u0111\xFAng c\xE1c c\u0103n \u0111\xE3 ch\u1EA5m, kh\xF4ng c\u1EA7n g\u1EEDi l\u1EA1i \u0111i\u1EC1u ki\u1EC7n / batch_file"),
+      batch_file: z.string().optional().describe("\u0110\u01B0\u1EDDng d\u1EABn file JSON (m\u1EB7c \u0111\u1ECBnh file m\u1EDBi nh\u1EA5t trong Downloads/bds-scans). B\u1ECF qua khi c\xF3 run_id"),
+      items: z.array(z.any()).optional().describe("Ho\u1EB7c truy\u1EC1n tr\u1EF1c ti\u1EBFp m\u1EA3ng c\u0103n"),
+      indices: z.array(z.number().int().min(1)).optional().describe("S\u1ED1 rank c\xE1c c\u0103n mu\u1ED1n l\u01B0u (\u0111\xFAng s\u1ED1 rank score_b2b_batch tr\u1EA3, VD [1, 2, 3]). B\u1ECF tr\u1ED1ng \u2192 l\u1EA5y top_n (m\u1EB7c \u0111\u1ECBnh 5)"),
+      proposal_id: z.string().optional().describe("ID trang \u0111\u1EC1 xu\u1EA5t mu\u1ED1n c\u1EADp nh\u1EADt th\xEAm/thay c\u0103n (b\u1ECF tr\u1ED1ng \u2192 t\u1EA1o trang \u0111\u1EC1 xu\u1EA5t m\u1EDBi)"),
+      title: z.string().optional(),
+      message: z.string().optional(),
+      notes_by_index: z.record(z.string()).optional().describe("Ghi ch\xFA c\xF4ng khai theo s\u1ED1 th\u1EE9 t\u1EF1 (VD {'1': 'G\u1EA7n ga 6p, m\u1EDBi s\u1EEDa 2024'})"),
+      mark_sent: z.boolean().optional().describe("M\u1EB7c \u0111\u1ECBnh false (ch\u01B0a t\u1EF1 \u0111\u1ED5i b\u01B0\u1EDBc sang \u0110\xE3 g\u1EEDi nh\xE0 \u0111\u1EC3 Long x\xE1c nh\u1EADn tr\u1ED1ng tr\u01B0\u1EDBc)"),
+      ...MATCH_CRITERIA_SCHEMA
+    }
+  }, async ({ run_id, client_id, client_info, batch_file, items, indices, proposal_id, title, message, notes_by_index = {}, mark_sent = false, ...f }) => {
+    const run = run_id ? RUNS.get(run_id) : null;
+    if (run_id && !run) throw new Error("run_id \u0111\xE3 h\u1EBFt h\u1EA1n (gi\u1EEF 3 gi\u1EDD) ho\u1EB7c MCP v\u1EEBa kh\u1EDFi \u0111\u1ED9ng l\u1EA1i. G\u1ECDi l\u1EA1i score_b2b_batch r\u1ED3i d\xF9ng run_id m\u1EDBi.");
+    if (run && !client_id && !client_info?.name) client_id = run.client_id || void 0;
+    let cid = client_id;
+    let clientObj = null;
+    if (cid) {
+      clientObj = client_info && Object.keys(clean3(client_info)).length ? await upd3("clients", cid, clean3(client_info)) : await one4("clients", cid);
+    } else if (client_info?.name) {
+      clientObj = (await ins3("clients", { need: "rent", stage: "new", next_action_at: today(), ...clean3(client_info) }))[0];
+      cid = clientObj.id;
+    } else {
+      throw new Error("C\u1EA7n client_id ho\u1EB7c client_info.name.");
+    }
+    let criteria, pool;
+    if (run) ({ criteria, pool } = run);
+    else {
+      ({ criteria } = await resolveMatchCriteria(cid, f));
+      const loaded = items ? { file: "(inline items)", data: items } : loadBatch(batch_file);
+      pool = scoreAndRankBatch(loaded.data, criteria)._scored_all || [];
+    }
+    if (!pool.length) throw new Error("Kh\xF4ng c\xF3 c\u0103n n\xE0o \u0111\u1EA1t \u0111i\u1EC1u ki\u1EC7n trong batch \u0111\u1EC3 l\u01B0u.");
+    const chosen = indices?.length ? indices.map((n) => pool[n - 1]).filter(Boolean) : pool.slice(0, criteria.top_n || 5);
+    if (!chosen.length) throw new Error("C\xE1c s\u1ED1 th\u1EE9 t\u1EF1 indices ch\u1ECDn kh\xF4ng h\u1EE3p l\u1EC7.");
+    const normUrl = (u) => String(u || "").split("#")[0].replace(/\/+$/, "");
+    const urlKeys = [...new Set(chosen.map((c) => normUrl(c.source_url)).filter(Boolean))];
+    const existing = [];
+    for (let i = 0; i < urlKeys.length; i += 100) {
+      const chunk = urlKeys.slice(i, i + 100);
+      const withSlash = [...new Set(chunk.flatMap((u) => [u, u + "/"]))];
+      const rows = await sel3("properties", { select: "id,source_url,photos,plan_photo,confirmed_at,ad_allowed,web_published,web_optout", filters: [{ col: "source_url", op: "in", value: withSlash }], limit: 200 });
+      existing.push(...rows);
+    }
+    const byUrl = new Map(existing.filter((p) => p.source_url).map((p) => [normUrl(p.source_url), p]));
+    const savedProps = [];
+    const propItems = [];
+    for (let i = 0; i < chosen.length; i++) {
+      const c = chosen[i];
+      const rankNum = c.rank ?? (indices?.length ? indices[i] : i + 1);
+      const raw = c._raw_prop || {};
+      const urlKey = normUrl(c.source_url);
+      const match = urlKey ? byUrl.get(urlKey) : null;
+      const internalNotes = [
+        c.atbb_keyword || "",
+        c.ad_months ? `AD ${Math.round(c.ad_months * 100)}% (${c.ad_yen?.toLocaleString("en-US") || ""}\u5186)` : "AD ?",
+        `\u5E83\u544A\u63B2\u8F09: ${c.ad_allowed ? "\u53EF" : "\u4E0D\u53EF/ch\u01B0a r\xF5"}`,
+        c.mgmt_company ? `Qu\u1EA3n l\xFD: ${c.mgmt_company}${c.mgmt_tel ? " " + c.mgmt_tel : ""}` : "",
+        raw.notes || ""
+      ].filter(Boolean).join(" \xB7 ").slice(0, 1e3);
+      const row = clean3({
+        title: c.title,
+        kind: raw.kind || "rent",
+        station: c.station || void 0,
+        walk_min: c.walk_min ?? void 0,
+        address: c.address || void 0,
+        rent: c.rent || void 0,
+        kanri: c.kanri ?? 0,
+        monthly_extra: c.monthly_extra ?? 0,
+        shiki: raw.shiki ?? 0,
+        rei: raw.rei ?? 0,
+        layout: c.layout || void 0,
+        size_m2: c.size_m2 ?? void 0,
+        built_year: c.built_year ?? void 0,
+        floor: c.floor || void 0,
+        foreigner_ok: c.foreigner_ok,
+        pet_ok: c.pet_ok,
+        ad_months: c.ad_months || void 0,
+        ad_allowed: !!c.ad_allowed,
+        source_url: urlKey || void 0,
+        source_title: raw.source_title || c.title,
+        notes: internalNotes
+      });
+      let saved;
+      if (match) {
+        saved = await upd3("properties", match.id, row);
+      } else {
+        saved = (await ins3("properties", { ...row, web_published: false, web_optout: true, available: true, confirmed_at: null, photos: [] }))[0];
+        if (urlKey) byUrl.set(urlKey, saved);
+      }
+      if (c.ad_allowed && c.plan_url && !saved.plan_photo && /^https?:\/\//i.test(c.plan_url)) {
+        try {
+          const r = await fetch(c.plan_url);
+          if (r.ok) {
+            let buf = Buffer.from(await r.arrayBuffer());
+            let ct = (r.headers.get("content-type") || "image/jpeg").split(";")[0];
+            if (!/svg/.test(ct)) ({ buf, contentType: ct } = cropPlanBuffer(buf, ct));
+            const up = await api2({ op: "upload", property_id: saved.id, base64: buf.toString("base64"), content_type: ct });
+            if (up?.path) {
+              await upd3("properties", saved.id, { photos: [...saved.photos || [], up.path], plan_photo: up.path });
+            }
+          }
+        } catch (e2) {
+          console.error("[bds-tools] L\u1ED7i t\u1EA3i s\u01A1 \u0111\u1ED3", saved.id, e2?.message || e2);
+        }
+      }
+      savedProps.push({ rank: c.rank, property_id: saved.id, title: saved.title, link: urlKey || void 0, map: c.google_maps_url || void 0, matched_existing: !!match || void 0 });
+      propItems.push({
+        property_id: saved.id,
+        note: notes_by_index[String(rankNum)] || "",
+        rank: rankNum,
+        score: c.score,
+        monthly_total: c.monthly_total,
+        initial_cost_est: c.initial_cost_est,
+        initial_items: c.initial_items,
+        walk_min: c.walk_min,
+        transit_min: c.transit_min,
+        commute_min: c.commute_min,
+        commute_label: c.commute_label,
+        warnings: c._warnings || c.floorplan_flags || [],
+        google_maps_url: c.google_maps_url,
+        source_url: urlKey,
+        atbb_keyword: c.atbb_keyword,
+        plan_url: c.plan_url,
+        ad_months: c.ad_months,
+        ad_allowed: c.ad_allowed,
+        mgmt_company: c.mgmt_company,
+        mgmt_tel: c.mgmt_tel
+      });
+    }
+    const L = criteria.client_lang || clientObj.lang || "vi";
+    let pz;
+    if (proposal_id) {
+      pz = await upd3("proposals", proposal_id, clean3({
+        items: propItems,
+        ...title ? { title } : {},
+        ...message ? { message } : {}
+      }));
+    } else {
+      [pz] = await ins3("proposals", {
+        client_id: cid,
+        lang: L,
+        items: propItems,
+        title: title || (L === "ja" ? `${clientObj.name}\u69D8\u3078\u306E\u3054\u63D0\u6848` : L === "en" ? `Homes for ${clientObj.name}` : `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${clientObj.name}`),
+        message: message || (L === "en" ? `Hi ${clientObj.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${clientObj.name}\u69D8\u3001\u3054\u5E0C\u671B\u306B\u5408\u3046\u7269\u4EF6\u3092\u307E\u3068\u3081\u307E\u3057\u305F\u3002` : `Ch\xE0o ${clientObj.name}, \u0111\xE2y l\xE0 c\xE1c c\u0103n m\xECnh ch\u1ECDn theo \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n th\xEDch th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`)
+      });
+    }
+    const clientPatch = { next_action: `G\u1ECDi x\xE1c nh\u1EADn tr\u1ED1ng ${savedProps.length} c\u0103n cho ${clientObj.name}`, next_action_at: today() };
+    if (mark_sent && clientObj.stage === "new") clientPatch.stage = "proposed";
+    await upd3("clients", cid, clientPatch);
+    let savedSearchId = null;
+    try {
+      const firstGeo = chosen.find((c) => +c._raw_prop?.lat && +c._raw_prop?.lon);
+      const maxPriceMan = criteria.max_rent_total ? Math.round(criteria.max_rent_total / 1e4) : "";
+      const crit = {
+        near: firstGeo ? { lat: +firstGeo._raw_prop.lat, lon: +firstGeo._raw_prop.lon, km: 3, maxMin: criteria.max_commute_min || 0, label: (criteria.preferred_stations || [])[0] || firstGeo.station || clientObj.area || "" } : null,
+        b: null,
+        poly: null,
+        f: {
+          price: maxPriceMan ? String(maxPriceMan) : "",
+          lay: "",
+          size: criteria.min_size_m2 ? String(criteria.min_size_m2) : "",
+          walk: criteria.max_walk_min ? String(criteria.max_walk_min) : "",
+          src: "",
+          feats: [...criteria.pet_required || criteria.pet_cat_required ? ["pet"] : []],
+          kind: ""
+        }
+      };
+      const ssName = `${clientObj.name}${criteria.preferred_stations?.length ? " \xB7 " + criteria.preferred_stations.slice(0, 2).join("\u30FB") : ""}`.slice(0, 80);
+      const existingSs = await sel3("saved_searches", { select: "id", filters: [{ col: "client_id", op: "eq", value: cid }], limit: 1 });
+      if (existingSs.length) {
+        await upd3("saved_searches", existingSs[0].id, { name: ssName, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() });
+        savedSearchId = existingSs[0].id;
+      } else if (crit.near || crit.f.price) {
+        const [created] = await ins3("saved_searches", { client_id: cid, name: ssName, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() });
+        savedSearchId = created?.id || null;
+      }
+    } catch (e2) {
+      console.error("[bds-tools] saved_searches sync:", e2?.message || e2);
+    }
+    return ok2({
+      client_id: cid,
+      client_name: clientObj.name,
+      proposal_id: pz.id,
+      slug: pz.slug,
+      link: `${APP_URL}/p/${pz.slug}`,
+      saved_count: savedProps.length,
+      saved_search_id: savedSearchId,
+      saved_properties: savedProps
+    }, `\u0110\xE3 l\u01B0u ${savedProps.length} c\u0103n v\xE0 g\u1EAFn v\xE0o kh\xE1ch "${clientObj.name}" (${APP_URL}/p/${pz.slug}). Nh\u1EAFc Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi g\u1EEDi link.`);
+  });
+}
+
+// tanuki-tools.mjs
+import { readFileSync as readFileSync4, existsSync as existsSync4, writeFileSync as writeFileSync3, mkdirSync as mkdirSync3 } from "node:fs";
+import { join as join4, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+function registerTanukiTools(ctx2) {
+  const { server: server2, z, api: api2, sel: sel3, one: one4, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2 } = ctx2;
+  const TANUKI_STYLES = ["nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"];
+  function findBdsRoot() {
+    let d = dirname(fileURLToPath(import.meta.url));
+    for (let i = 0; i < 6; i++) {
+      if (existsSync4(join4(d, "marketing", "tanuki_video.py"))) return d;
+      d = dirname(d);
+    }
+    return process.cwd();
+  }
+  function yenToJaSpoken(n) {
+    const v = Math.round(+n || 0);
+    if (v >= 1e4) {
+      const manPart = Math.floor(v / 1e4);
+      const rem = v % 1e4;
+      return rem ? `${manPart}\u4E07${rem}\u5186` : `${manPart}\u4E07\u5186`;
+    }
+    return `${v}\u5186`;
+  }
+  function pickNextStyle(bdsRoot, requested) {
+    if (requested && requested !== "auto" && TANUKI_STYLES.includes(requested)) return requested;
+    const histFile = join4(bdsRoot, "marketing", "tanuki", "specs", "_style_history.json");
+    let hist = [];
+    try {
+      hist = JSON.parse(readFileSync4(histFile, "utf8"));
+    } catch {
+    }
+    const recent = new Set(hist.slice(-2));
+    const pool = TANUKI_STYLES.filter((s) => !recent.has(s));
+    const chosen = pool[Math.floor(Math.random() * pool.length)] || TANUKI_STYLES[0];
+    try {
+      mkdirSync3(dirname(histFile), { recursive: true });
+      writeFileSync3(histFile, JSON.stringify([...hist.slice(-10), chosen]), "utf8");
+    } catch {
+    }
+    return chosen;
+  }
+  function buildStyledBeats({ style, p, monthly, yen: yen2, badge, st, stSpoken, walk, areaShort, honestMinus, isShiki0, isRei0, isLeo, localPhotos, localPlan }) {
+    const spokenYen = yenToJaSpoken(monthly);
+    const p0 = localPhotos[0] || "";
+    const p1 = localPhotos[1] || p0;
+    const p2 = localPhotos[2] || p0;
+    const p3 = localPhotos[3] || p0;
+    const p4 = localPhotos[4] || p1;
+    const p5 = localPhotos[5] || p2;
+    const grid4 = localPhotos.length >= 4 ? [
+      [localPhotos[0], "\u5199\u771F\u2460"],
+      [localPhotos[1], "\u5199\u771F\u2461"],
+      [localPhotos[2], "\u5199\u771F\u2462"],
+      [localPhotos[3], "\u5199\u771F\u2463"]
+    ] : void 0;
+    const grid2 = localPhotos.length >= 6 ? [
+      [localPhotos[4], "\u8A2D\u5099\u2460"],
+      [localPhotos[5], "\u8A2D\u5099\u2461"]
+    ] : void 0;
+    const planPoints = [
+      ["\u3007", `${p.layout || "1K"}\u30FB${p.size_m2 || ""}\u33A1`],
+      ["\u3007", p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D\u30FB\u3059\u3050\u4F4F\u3081\u308B" : "\u30D0\u30B9\u30C8\u30A4\u30EC\u5225\u30FB\u304D\u308C\u3044"],
+      ["\u3007", isShiki0 && isRei0 ? "\u6577\u91D10\u30FB\u793C\u91D10\u3067\u521D\u671F\u8CBB\u7528\u25CE" : isShiki0 ? "\u6577\u91D10\u5186\u30FB\u5916\u56FD\u4EBAOK" : "\u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u53EF"],
+      ["\u3007", `${st} \u5F92\u6B69${walk}\u5206`],
+      ["\u25B3", honestMinus]
+    ];
+    const costLines = [
+      ["\u6577\u91D1 / \u793C\u91D1", `${isShiki0 ? "\xA50" : `${p.shiki || 0}\u30F6\u6708`} / ${isRei0 ? "\xA50" : `${p.rei || 0}\u30F6\u6708`}`],
+      ["\u4EF2\u4ECB\u624B\u6570\u6599", isLeo ? "\xA50\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\uFF09" : "\u8981\u78BA\u8A8D"],
+      ["\u6708\u984D\u5408\u8A08", yen2(monthly)]
+    ];
+    const furnJa = p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D" : "\u8A2D\u5099\u3070\u3063\u3061\u308A";
+    const zeroJa = isShiki0 && isRei0 ? "\u6577\u91D1\u3082\u793C\u91D1\u3082\u30BC\u30ED" : isRei0 ? "\u793C\u91D1\u30BC\u30ED" : isShiki0 ? "\u6577\u91D1\u30BC\u30ED" : "\u5916\u56FD\u4EBA\u30AA\u30C3\u30B1\u30FC";
+    const templates = {
+      nidomi: [
+        { beat: "hook", pose: "shock", sfx: "oh", chip: "\u793E\u9577\u304C\u4E8C\u5EA6\u898B!?", photo: p0, photo_tag: `${areaShort} \xB7 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: `${areaShort}\u3067\u6708${yen2(monthly)}\u30FB${badge}!?`, sub_en: `${yen2(monthly)}/mo \xB7 ${st} ${walk}m \xB7 ${badge}`, voice_ja: `\u5BB6\u8CC3\u3092\u805E\u3044\u3066\u3001\u30BF\u30CC\u30AD\u793E\u9577\u304C\u4E8C\u5EA6\u898B\u3057\u307E\u3057\u305F\u3002\u3048\u3063\u3001${areaShort}\u3067${spokenYen}\uFF1F\u3057\u304B\u3082${zeroJa}\uFF1F` },
+        { beat: "check_1", pose: "point", sfx: "ding", chip: "\u5BA4\u5185\u305C\u3093\u3076\u898B\u305B", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `${furnJa}\u3067\u66AE\u3089\u3057\u3084\u3059\u3055\u5408\u683C\uFF01`, sub_en: p.furnished ? "Furnished & move-in ready!" : "Bright layout & clean finish!", voice_ja: `${furnJa}\u306E${(p.layout || "\u30EF\u30F3\u30B1\u30FC").replace(/1K/i, "\u30EF\u30F3\u30B1\u30FC").replace(/1R/i, "\u30EF\u30F3\u30EB\u30FC\u30E0")}\u3067\u3059\u3002\u304A\u90E8\u5C4B\u306E\u5E83\u3055\u3082\u8A2D\u5099\u3082\u3001\u306F\u3044\u5408\u683C\uFF01` },
+        { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u6C34\u307E\u308F\u308A\u5408\u683C", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u53EF", sub_ja: "\u30D0\u30B9\u30C8\u30A4\u30EC\u3079\u3064\u3079\u3064\uFF06\u5916\u56FD\u4EBAOK\uFF01", sub_en: "Foreigner-friendly \xB7 Online contract OK", voice_ja: "\u6C34\u307E\u308F\u308A\u3082\u304D\u308C\u3044\u3067\u3001\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u30AA\u30F3\u30E9\u30A4\u30F3\u3067\u624B\u7D9A\u304D\u3067\u304D\u307E\u3059\u3002\u3053\u3053\u3082\u5408\u683C\uFF01" },
+        { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u3067\u3082\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${honestMinus}\uFF01`, sub_en: `Honest note: ${honestMinus}`, voice_ja: `\u3067\u3082\u3001\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3001${honestMinus}\u3060\u3051\u306F\u8981\u30C1\u30A7\u30C3\u30AF\u3067\u3059\u3002` },
+        { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306E\u5224\u5B9A", photo: p1, photo_tag: `\u3007 ${badge}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u30B3\u30B9\u30D1\uFF0B\u6761\u4EF6\u3067\u304A\u3059\u3059\u3081\uFF01", show_cost: true, cost_lines: costLines, sub_ja: "\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F", sub_en: "Would you live here? Yes or No?", voice_ja: `\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F${zeroJa}\u3060\u304B\u3089\u3001\u5F15\u3063\u8D8A\u3057\u8CBB\u7528\u3082\u3050\u3063\u3068\u6291\u3048\u3084\u3059\u3044\u3067\u3059\u3002` },
+        { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u30B3\u30E1\u30F3\u30C8\u6B53\u8FCE", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u4F4F\u307F\u305F\u3044\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your station \xB7 Any language OK", voice_ja: `\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u304F\u3060\u3055\u3044\u306D\u3002\u3042\u3001\u5BB6\u8CC3\u3092\u3082\u3046\u4E00\u5EA6\u8A00\u3044\u307E\u3059\u3002${spokenYen}\u3067\u3059\u3002` }
+      ],
+      quiz_price: [
+        { beat: "hook", pose: "shock", sfx: "oh", chip: "\u5BB6\u8CC3\u5F53\u3066\u30AF\u30A4\u30BA", photo: p0, photo_tag: `${areaShort} \xB7 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: "\u3053\u306E\u90E8\u5C4B\u3001\u5BB6\u8CC3\u3044\u304F\u3089\u3060\u3068\u601D\u3046\uFF1F3\u79D2\u3067\u4E88\u60F3\uFF01", sub_en: "Guess the rent in 3 sec! Tokyo/Kanto 1K", voice_ja: `\u3061\u3087\u3063\u3068\u5F85\u3063\u3066\uFF01${areaShort}\u306E\u3053\u306E\u304A\u90E8\u5C4B\u3001\u5BB6\u8CC3\u3044\u304F\u3089\u3060\u3068\u601D\u3044\u307E\u3059\uFF1F3\u79D2\u3067\u5F53\u3066\u3066\u307F\u3066\uFF01` },
+        { beat: "check_1", pose: "point", sfx: "ding", chip: "\u30D2\u30F3\u30C8\u2460 \u5BA4\u5185", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u30D2\u30F3\u30C8\uFF01${furnJa}\u30FB\u5E83\u3055${p.size_m2 || ""}\u33A1\uFF01`, sub_en: `Clue 1: ${p.size_m2 || ""}\u33A1 \xB7 ${p.furnished ? "Furnished" : "Clean interior"}`, voice_ja: `\u30D2\u30F3\u30C8\u51FA\u3057\u307E\u3059\u3088\u3002${furnJa}\u3067\u5E83\u3055\u306F${p.size_m2 || 20}\u5E73\u7C73\u3002\u30AD\u30C3\u30C1\u30F3\u3082\u304A\u98A8\u5442\u3082\u3057\u3063\u304B\u308A\u3057\u3066\u307E\u3059\u3002` },
+        { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u30D2\u30F3\u30C8\u2461 \u6761\u4EF6", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}\u30FB\u5916\u56FD\u4EBAOK`, sub_ja: `\u3055\u3089\u306B${badge}\uFF06\u5916\u56FD\u4EBAOK\uFF01\u3044\u304F\u3089\uFF1F`, sub_en: `Clue 2: ${badge} & Foreigners OK!`, voice_ja: `\u3057\u304B\u3082${zeroJa}\u3067\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u30AA\u30C3\u30B1\u30FC\uFF01\u3055\u3042\u3001\u4E88\u60F3\u3067\u304D\u307E\u3057\u305F\uFF1F` },
+        { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u6B63\u89E3\u306E\u524D\u306B\u6CE8\u610F\u70B9", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u6B63\u89E3\u306E\u524D\u306B\u6B63\u76F4\u30C8\u30FC\u30AF\uFF1A${honestMinus}`, sub_en: `Before the answer: ${honestMinus}`, voice_ja: `\u6B63\u89E3\u306E\u524D\u306B\u3072\u3068\u3064\u3060\u3051\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
+        { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u6B63\u89E3\u767A\u8868\uFF01", photo: p1, photo_tag: `\u6B63\u89E3 ${yen2(monthly)}/\u6708`, stamp: "\u5408\u683C / PASS", stamp_sub: `\u6B63\u89E3\u306F \u6708${yen2(monthly)}\uFF01`, show_cost: true, cost_lines: costLines, sub_ja: `\u6B63\u89E3\u306F\u6708${yen2(monthly)}\uFF01\u4E88\u60F3\u5F53\u305F\u3063\u305F\uFF1F`, sub_en: `Answer: ${yen2(monthly)}/mo! Did you guess right?`, voice_ja: `\u6B63\u89E3\u306F\u3001\u6708${spokenYen}\u3067\u3057\u305F\uFF01\u4E88\u60F3\u3088\u308A\u9AD8\u304B\u3063\u305F\uFF1F\u5B89\u304B\u3063\u305F\uFF1F` },
+        { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u4E88\u60F3\u3092\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u5F53\u305F\u3063\u305F\u4EBA\uFF06\u5E0C\u671B\u306E\u99C5\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your guess or your dream station!", voice_ja: "\u4E88\u60F3\u304C\u5F53\u305F\u3063\u305F\u4EBA\u3082\u3001\u307B\u304B\u306E\u99C5\u3092\u63A2\u3057\u305F\u3044\u4EBA\u3082\u3001\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u306D\uFF01" }
+      ],
+      honest_roast: [
+        { beat: "hook", pose: "hmm", sfx: "oh", chip: "\u793E\u9577\u306E\u672C\u97F3\u5BE9\u67FB", photo: p0, photo_tag: `${areaShort} \xB7 \u6708${yen2(monthly)}`, sub_ja: "\u3044\u3044\u3053\u3068\u3070\u304B\u308A\u8A00\u3046\u4E0D\u52D5\u7523\u5C4B\u3001\u602A\u3057\u304F\u306A\u3044\uFF1F", sub_en: "Honest review! No sugarcoating this room", voice_ja: `\u3044\u3044\u3053\u3068\u3070\u3063\u304B\u308A\u8A00\u3046\u4E0D\u52D5\u7523\u5C4B\u3001\u3061\u3087\u3063\u3068\u602A\u3057\u304F\u306A\u3044\u3067\u3059\u304B\uFF1F\u4ECA\u65E5\u306F\u30BF\u30CC\u30AD\u793E\u9577\u304C\u672C\u97F3\u3067\u30C4\u30C3\u30B3\u30DF\u307E\u3059\uFF01` },
+        { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u307E\u305A\u5F31\u70B9\u304B\u3089\uFF01", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u5148\u306B\u5F31\u70B9\uFF01\u6B63\u76F4\u3001${honestMinus}\u3002`, sub_en: `First the downside: ${honestMinus}`, voice_ja: `\u3044\u304D\u306A\u308A\u5F31\u70B9\u304B\u3089\u8A00\u3044\u307E\u3059\u306D\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3002\u99C5\u30C1\u30AB\u7D76\u5BFE\u6D3E\u306B\u306F\u5411\u304B\u306A\u3044\u304B\u3082\u3002` },
+        { beat: "check_1", pose: "point", sfx: "ding", chip: "\u3067\u3082\u4E2D\u8EAB\u304C\u5F37\u3044", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u3067\u3082\u4E2D\u3092\u898B\u305F\u3089\u2026${furnJa}\u3067\u30EC\u30D9\u30EB\u9AD8\u3044\uFF01`, sub_en: `BUT inside: ${p.size_m2 || ""}\u33A1 & super clean!`, voice_ja: `\u3067\u3082\u306D\u3001\u4E2D\u3092\u898B\u305F\u3089\u3073\u3063\u304F\u308A\u3002${furnJa}\u3067\u5BA4\u5185\u304D\u308C\u3044\u3001\u30AD\u30C3\u30C1\u30F3\u3082\u3061\u3083\u3093\u3068\u4F7F\u3048\u307E\u3059\u3002` },
+        { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u521D\u671F\u8CBB\u7528\u3082\u5F37\u3044", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}\u30FB\u5916\u56FD\u4EBAOK`, sub_ja: `\u3057\u304B\u3082${badge}\uFF06\u5916\u56FD\u4EBAOK\uFF01`, sub_en: `Plus ${badge} & foreigner-friendly!`, voice_ja: `\u3057\u304B\u3082${zeroJa}\u3067\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u5BE9\u67FB\u76F8\u8AC7\u3057\u3084\u3059\u3044\u3093\u3067\u3059\u3002\u3053\u3053\u3001\u304B\u306A\u308A\u63A8\u305B\u307E\u3059\uFF01` },
+        { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u672C\u97F3\u306E\u7D50\u8AD6", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u5F31\u70B9\u3042\u308A\u3067\u3082\u30B3\u30B9\u30D1\u52DD\u3061\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u6708${yen2(monthly)}\u306A\u3089\u5168\u7136\u30A2\u30EA\u3058\u3083\u306A\u3044\uFF1F`, sub_en: `At ${yen2(monthly)}/mo \u2014 totally worth it?`, voice_ja: `\u5F31\u70B9\u306F\u3042\u308B\u3051\u3069\u3001\u6708${spokenYen}\u3067\u3053\u306E\u6761\u4EF6\u306A\u3089\u30BF\u30CC\u30AD\u793E\u9577\u7684\u306B\u306F\u6587\u53E5\u306A\u3057\u3067\u5408\u683C\u3067\u3059\uFF01` },
+        { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u672C\u97F3\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u307F\u3093\u306A\u306F\u30A2\u30EA\uFF1F\u30CA\u30B7\uFF1F\u5E0C\u671B\u99C5\u3082\u30B3\u30E1\u30F3\u30C8\u3078\uFF01", sub_en: "Deal or pass? Drop your station below!", voice_ja: "\u307F\u3093\u306A\u306F\u30A2\u30EA\uFF1F\u30CA\u30B7\uFF1F\u672C\u97F3\u3067\u30C1\u30A7\u30C3\u30AF\u3057\u3066\u307B\u3057\u3044\u99C5\u304C\u3042\u308C\u3070\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01" }
+      ],
+      budget_challenge: [
+        { beat: "hook", pose: "shock", sfx: "oh", chip: "\u30B3\u30B9\u30D1\u6700\u5F37\u63A2\u3057", photo: p0, photo_tag: `\u6708${yen2(monthly)} \xB7 ${badge}`, sub_ja: `\u6708${yen2(monthly)}\u3067\u672C\u5F53\u306B\u307E\u3068\u3082\u306A\u90E8\u5C4B\u3042\u308B\u306E\uFF1F`, sub_en: `Can you live well for ${yen2(monthly)}/mo?`, voice_ja: `${areaShort}\u3067\u6708${spokenYen}\u3063\u3066\u3001\u307B\u3093\u3068\u306B\u3061\u3083\u3093\u3068\u4F4F\u3081\u308B\u90E8\u5C4B\u3042\u308B\u306E\uFF1F\u30BF\u30CC\u30AD\u793E\u9577\u304C\u691C\u8A3C\u3057\u307E\u3059\uFF01` },
+        { beat: "check_1", pose: "point", sfx: "ding", chip: "\u691C\u8A3C\u2460 \u304A\u90E8\u5C4B", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: `${p.size_m2 || ""}\u33A1\uFF0B${furnJa}\uFF01\u60F3\u50CF\u4EE5\u4E0A\u306B\u5FEB\u9069`, sub_en: `${p.size_m2 || ""}\u33A1 \xB7 Better than expected!`, voice_ja: `\u898B\u3066\u304F\u3060\u3055\u3044\u3001${furnJa}\u3067\u3053\u306E\u660E\u308B\u3055\uFF01\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u4F59\u88D5\u3067\u304F\u3064\u308D\u3052\u308B\u30B5\u30A4\u30BA\u611F\u3067\u3059\u3002` },
+        { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u691C\u8A3C\u2461 \u521D\u671F\u8CBB\u7528", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}`, sub_ja: `${badge}\u3060\u304B\u3089\u8CAF\u91D1\u3092\u5B88\u308C\u308B\uFF01`, sub_en: `${badge} keeps your upfront cost low!`, voice_ja: `\u3055\u3089\u306B${zeroJa}\uFF01\u521D\u671F\u8CBB\u7528\u3067\u8CAF\u91D1\u304C\u6D88\u3048\u308B\u5FC3\u914D\u3092\u3050\u3063\u3068\u6E1B\u3089\u305B\u307E\u3059\u3002` },
+        { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u552F\u4E00\u306E\u30AC\u30DE\u30F3\u70B9", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u30AC\u30DE\u30F3\u30DD\u30A4\u30F3\u30C8\u306F1\u3064\uFF1A${honestMinus}`, sub_en: `One tradeoff: ${honestMinus}`, voice_ja: `\u305F\u3060\u3072\u3068\u3064\u3060\u3051\u30AC\u30DE\u30F3\u30DD\u30A4\u30F3\u30C8\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002\u3044\u3044\u904B\u52D5\u3060\u3068\u601D\u3048\u308B\u4EBA\u5411\u3051\uFF01` },
+        { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u691C\u8A3C\u7D50\u679C", photo: p1, photo_tag: `\u3007 \u691C\u8A3C\u30AF\u30EA\u30A2\uFF01`, stamp: "\u5408\u683C / PASS", stamp_sub: `\u6708${yen2(monthly)}\u30C1\u30E3\u30EC\u30F3\u30B8\u6210\u529F\uFF01`, show_cost: true, cost_lines: costLines, sub_ja: "\u7D50\u8AD6\uFF1A\u5BB6\u8CC3\u3092\u6291\u3048\u305F\u3044\u4EBA\u306E\u5927\u6B63\u89E3\uFF01", sub_en: "Verdict: Smart pick for saving monthly rent", voice_ja: `\u691C\u8A3C\u7D50\u679C\u3001\u5927\u6210\u529F\uFF01\u6BCE\u6708${spokenYen}\u3067\u3053\u3053\u307E\u3067\u63C3\u3046\u306A\u3089\u3001\u6D6E\u3044\u305F\u304A\u91D1\u3067\u7F8E\u5473\u3057\u3044\u3082\u306E\u98DF\u3079\u3089\u308C\u307E\u3059\u3088\u3002` },
+        { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u4E88\u7B97\u3092\u6559\u3048\u3066", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u3042\u306A\u305F\u306E\u5E0C\u671B\u4E88\u7B97\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Drop your budget & station \u2014 I'll hunt next!", voice_ja: "\u6B21\u306B\u691C\u8A3C\u3057\u3066\u307B\u3057\u3044\u4E88\u7B97\u3068\u99C5\u540D\u3001\u305C\u3072\u30B3\u30E1\u30F3\u30C8\u3067\u30EA\u30AF\u30A8\u30B9\u30C8\u3057\u3066\u306D\uFF01" }
+      ],
+      suitcase_pov: [
+        { beat: "hook", pose: "shock", sfx: "oh", chip: "\u5F15\u3063\u8D8A\u3057POV", photo: p0, photo_tag: `${areaShort} \xB7 ${badge}`, sub_ja: "\u30B9\u30FC\u30C4\u30B1\u30FC\u30B91\u500B\u3067\u65E5\u672C\u751F\u6D3B\u30B9\u30BF\u30FC\u30C8\u3067\u304D\u308B\u90E8\u5C4B\uFF01", sub_en: "POV: Moving to Japan with just 1 suitcase!", voice_ja: `\u3053\u308C\u304B\u3089\u65E5\u672C\u306B\u5F15\u3063\u8D8A\u3059\u4EBA\u3001\u3061\u3087\u3063\u3068\u898B\u3066\uFF01\u30B9\u30FC\u30C4\u30B1\u30FC\u30B9\u3072\u3068\u3064\u3067\u4F4F\u3081\u3061\u3083\u3046\u304A\u90E8\u5C4B\u3001\u898B\u3064\u3051\u307E\u3057\u305F\uFF01` },
+        { beat: "check_1", pose: "point", sfx: "ding", chip: "\u8CB7\u3044\u51FA\u3057\u4E0D\u8981!?", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}`, sub_ja: `${furnJa}\u3060\u304B\u3089\u521D\u65E5\u304B\u3089\u3050\u3063\u3059\u308A\uFF01`, sub_en: p.furnished ? "Bed, AC, appliances ready on Day 1!" : "Ready to move in smoothly!", voice_ja: p.furnished ? "\u5BB6\u5177\u3082\u5BB6\u96FB\u3082\u6700\u521D\u304B\u3089\u63C3\u3063\u3066\u308B\u304B\u3089\u3001\u5F15\u3063\u8D8A\u3057\u521D\u65E5\u306B\u5BB6\u96FB\u91CF\u8CA9\u5E97\u3078\u8D70\u3089\u306A\u304F\u3066\u30AA\u30C3\u30B1\u30FC\uFF01" : "\u304A\u90E8\u5C4B\u304C\u3059\u3063\u304D\u308A\u3057\u3066\u3044\u3066\u3001\u65B0\u3057\u3044\u751F\u6D3B\u3092\u6C17\u6301\u3061\u3088\u304F\u30B9\u30BF\u30FC\u30C8\u3067\u304D\u307E\u3059\uFF01" },
+        { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u5916\u56FD\u4EBA\u30B5\u30DD\u30FC\u30C8", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04", sub_ja: "\u5916\u56FD\u4EBAOK\uFF06\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04\u3067\u5B89\u5FC3\uFF01", sub_en: "Foreigners welcome \xB7 Online contract OK!", voice_ja: "\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u5927\u6B53\u8FCE\u3067\u3001\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04\u306B\u3082\u5BFE\u5FDC\u3002\u3053\u3068\u3070\u304C\u4E0D\u5B89\u3067\u3082\u5927\u4E08\u592B\u3067\u3059\u3088\u3002" },
+        { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u30C1\u30A7\u30C3\u30AF\u9805\u76EE", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u3053\u3053\u3060\u3051\u30C1\u30A7\u30C3\u30AF\uFF1A${honestMinus}`, sub_en: `Quick heads-up: ${honestMinus}`, voice_ja: `\u3072\u3068\u3064\u3060\u3051\u4E8B\u524D\u306B\u30C1\u30A7\u30C3\u30AF\uFF01${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3002\u901A\u52E4\u30EB\u30FC\u30C8\u3060\u3051\u78BA\u8A8D\u3057\u3066\u304A\u3053\u3046\u306D\u3002` },
+        { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306E\u304A\u3059\u3059\u3081", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u65B0\u751F\u6D3B\u30B9\u30BF\u30FC\u30C8\u306B\u3074\u3063\u305F\u308A\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u6708${yen2(monthly)}\u30FB${badge}\u3067\u30E9\u30AF\u30E9\u30AF\u5165\u5C45\uFF01`, sub_en: `${yen2(monthly)}/mo \xB7 ${badge} \xB7 Easy move-in!`, voice_ja: `\u6708${spokenYen}\u3067${zeroJa}\u3002\u65E5\u672C\u3067\u306E\u3072\u3068\u308A\u66AE\u3089\u3057\u30C7\u30D3\u30E5\u30FC\u306B\u3001\u30BF\u30CC\u30AD\u793E\u9577\u304B\u3089\u5408\u683C\u30B9\u30BF\u30F3\u30D7\uFF01` },
+        { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u5F15\u3063\u8D8A\u3057\u6642\u671F\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your move-in month & station!", voice_ja: "\u5F15\u3063\u8D8A\u3057\u4E88\u5B9A\u306E\u6708\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u304F\u308C\u305F\u3089\u3001\u3074\u3063\u305F\u308A\u306E\u304A\u90E8\u5C4B\u63A2\u3057\u307E\u3059\u3088\uFF01" }
+      ],
+      vs_debate: [
+        { beat: "hook", pose: "shock", sfx: "oh", chip: "\u3042\u308A\uFF1F\u306A\u3057\uFF1F", photo: p0, photo_tag: `\u6708${yen2(monthly)} \xB7 \u5F92\u6B69${walk}\u5206`, sub_ja: `\u5F92\u6B69${walk}\u5206\u3060\u3051\u3069\u6708${yen2(monthly)}\uFF06${badge}\u2026\u3042\u308A\uFF1F\u306A\u3057\uFF1F`, sub_en: `${walk}m walk BUT ${yen2(monthly)}/mo & ${badge} \u2014 Yes or No?`, voice_ja: `\u307F\u3093\u306A\u306B\u30AC\u30C1\u3067\u805E\u3044\u3066\u3044\u3044\uFF1F\u99C5\u304B\u3089\u5F92\u6B69${walk}\u5206\u3060\u3051\u3069\u3001${areaShort}\u3067\u6708${spokenYen}\u306E${zeroJa}\u2026\u3053\u308C\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F` },
+        { beat: "check_1", pose: "point", sfx: "ding", chip: "\u3042\u308A\u6D3E\u306E\u7406\u7531", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u3042\u308A\u6D3E\uFF1A${furnJa}\uFF06\u90E8\u5C4B\u304C\u30AD\u30EC\u30A4\u3059\u304E\uFF01`, sub_en: `Team YES: ${p.size_m2 || ""}\u33A1 & super clean!`, voice_ja: `\u3042\u308A\u6D3E\u306E\u7406\u7531\u306F\u3053\u3061\u3089\u3002\u5BA4\u5185\u3053\u3093\u306A\u306B\u30AD\u30EC\u30A4\u3067${furnJa}\u3001\u6BCE\u65E5\u5E30\u308B\u306E\u304C\u697D\u3057\u304F\u306A\u308A\u307E\u3059\u3002` },
+        { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u3055\u3089\u306B\u8FFD\u3044\u98A8", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30D0\u30B9\u30C8\u30A4\u30EC\u5225", sub_ja: "\u30D0\u30B9\u30C8\u30A4\u30EC\u3079\u3064\u3079\u3064\uFF0B\u5916\u56FD\u4EBAOK\uFF01", sub_en: "Separate bath/toilet + Foreigners OK!", voice_ja: "\u304A\u98A8\u5442\u3068\u30C8\u30A4\u30EC\u3082\u3079\u3064\u3079\u3064\u3067\u3001\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u76F8\u8AC7\u30AA\u30C3\u30B1\u30FC\u3002\u6761\u4EF6\u304B\u306A\u308A\u5F37\u3044\u3067\u3059\u3002" },
+        { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u306A\u3057\u6D3E\u306E\u7406\u7531", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u306A\u3057\u6D3E\uFF1A\u3084\u3063\u3071\u308A${honestMinus}\u304C\u6C17\u306B\u306A\u308B\uFF1F`, sub_en: `Team NO: ${honestMinus}`, voice_ja: `\u306A\u3057\u6D3E\u306E\u6C17\u6301\u3061\u3082\u308F\u304B\u308A\u307E\u3059\u3002\u96E8\u306E\u65E5\u306B${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u306F\u3001\u3061\u3087\u3063\u3068\u60A9\u3080\u3088\u306D\u3002` },
+        { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306F\u3042\u308A\u6D3E\uFF01", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u67086\u4E07\u53F0\u30B3\u30B9\u30D1\u306F\u5F37\u3044\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u30BF\u30CC\u30AD\u793E\u9577\u306F\u3042\u308A\u6D3E\uFF01\u6708${yen2(monthly)}\u306F\u8CB4\u91CD`, sub_en: `Tanuki votes YES at ${yen2(monthly)}/mo!`, voice_ja: `\u30BF\u30CC\u30AD\u793E\u9577\u306F\u65AD\u7136\u3042\u308A\u6D3E\uFF01${spokenYen}\u3067${zeroJa}\u306F\u3001\u306A\u304B\u306A\u304B\u51FA\u3066\u3053\u306A\u3044\u597D\u6761\u4EF6\u3067\u3059\u3002` },
+        { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u30B3\u30E1\u30F3\u30C8\u3067\u6295\u7968", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u300C\u3042\u308A\u300D\u304B\u300C\u306A\u3057\u300D\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u306D\uFF01", sub_en: "Vote YES or NO + drop your station below!", voice_ja: "\u3042\u306A\u305F\u306F\u3042\u308A\uFF1F\u306A\u3057\uFF1F\u30B3\u30E1\u30F3\u30C8\u6B04\u3067\u6295\u7968\u3057\u3066\u306D\uFF01\u307B\u304B\u306E\u99C5\u306E\u30EA\u30AF\u30A8\u30B9\u30C8\u3082\u5F85\u3063\u3066\u307E\u3059\uFF01" }
+      ]
+    };
+    return templates[style] || templates.nidomi;
+  }
+  server2.registerTool("tanuki_video_spec", {
+    title: "T\u1EA1o k\u1ECBch b\u1EA3n/video Tanuki (Level 1\u20133, 6 phong c\xE1ch vui/trend)",
+    description: "T\u1EA1o spec JSON & d\u1EF1ng th\u1EB3ng video MP4 1080\xD71920 Tanuki Boss (\u30BF\u30CC\u30AD\u793E\u9577) \u0111\u1ED3ng nh\u1EA5t tr\xEAn M\u1ECCI AI client (Claude, ChatGPT, Muse, Cursor, Antigravity). GI\u1ECCNG TANUKI: gi\u1ECDng NAM THANH NI\xCAN TR\u1EBA, vui, t\u1EF1 nhi\xEAn \u0111ang d\xF9ng (avocado_v2:vd7409_ja_jp_80feffae, t\u1ED1c \u0111\u1ED9 112; b\u1EA3n clone qwen3-tts tr\xEAn m\xE1y Long l\xE0 c\xF9ng gi\u1ECDng n\xE0y). KH\xD4NG d\xF9ng gi\u1ECDng n\u1EEF, gi\u1ECDng gi\xE0, edge-tts, VOICEVOX hay gi\u1ECDng Windows cho video \u0111\u0103ng. T\u1EF1 t\u1EA3i \u1EA3nh ph\xF2ng th\u1EADt t\u1EEB Supabase, t\u1EF1 xoay v\xF2ng 6 phong c\xE1ch n\xF3i chuy\u1EC7n vui/b\u1EAFt trend kh\xF4ng l\u1EB7p (ho\u1EB7c nh\u1EADn custom_beats do AI t\u1EF1 vi\u1EBFt), t\u1EF1 clone gi\u1ECDng chu\u1EA9n avocado_v2:vd7409_ja_jp_80feffae b\u1EB1ng Qwen3-TTS tr\xEAn RTX 2050 v\xE0 ki\u1EC3m tra kh\xF4ng c\xE2m tr\u01B0\u1EDBc khi xu\u1EA5t. T\u1EF1 b\u1ECF AD/S\u0110T/link ngo\xE0i.",
+    inputSchema: {
+      property_id: z.string().describe("UUID c\u1EE7a c\u0103n trong BDS Tools"),
+      style: z.enum(["auto", "nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"]).optional().describe("auto = t\u1EF1 xoay v\xF2ng kh\xF4ng tr\xF9ng 2 video g\u1EA7n nh\u1EA5t; nidomi (gi\u1EADt m\xECnh xem l\u1EA1i gi\xE1), quiz_price (\u0111o\xE1n gi\xE1 3 gi\xE2y), honest_roast (ch\xEA th\u1EADt tr\u01B0\u1EDBc khen sau), budget_challenge (th\u1EED th\xE1ch ng\xE2n s\xE1ch), suitcase_pov (k\xE9o vali sang Nh\u1EADt), vs_debate (tranh lu\u1EADn \u3042\u308A/\u306A\u3057 h\xFAt comment)"),
+      station_kana: z.string().optional().describe("C\xE1ch \u0111\u1ECDc Hiragana c\u1EE7a t\xEAn ga hi\u1EBFm (VD: '\u3053\u305F\u3051\u3080\u304B\u3044\u306F\u3089') \u0111\u1EC3 gi\u1ECDng AI \u0111\u1ECDc chu\u1EA9n 100%"),
+      level: z.enum(["1", "2", "3"]).optional().describe("1 = sprite t\u1EF1 \u0111\u1ED9ng, 2 = k\xE8m prompt clip AI (Kling/Runway/Veo), 3 = k\xE8m c\u1EA5u h\xECnh PNGTuber/Live2D"),
+      voice_backend: z.enum(["qwen3-tts", "auto", "avocado_v2", "custom_audio", "voicevox", "edge-tts"]).optional().describe("M\u1EB7c \u0111\u1ECBnh qwen3-tts = clone \u0111\xFAng gi\u1ECDng Tanuki (nam thanh ni\xEAn tr\u1EBB, vui, t\u1EF1 nhi\xEAn) t\u1EEB m\u1EABu g\u1ED1c avocado_v2:vd7409_ja_jp_80feffae (t\u1ED1c \u0111\u1ED9 112) tr\xEAn GPU m\xE1y; clone l\u1ED7i th\xEC d\u1EEBng, kh\xF4ng t\u1EF1 \u0111\u1ED5i gi\u1ECDng. voicevox / edge-tts ch\u1EC9 \u0111\u1EC3 xem th\u1EED, KH\xD4NG \u0111\u0103ng."),
+      custom_beats: z.array(z.object({
+        beat: z.string().optional(),
+        pose: z.enum(["shock", "point", "happy", "hmm", "approve", "wave"]).optional(),
+        chip: z.string().optional(),
+        photo_tag: z.string().optional(),
+        sub_ja: z.string().optional(),
+        sub_en: z.string().optional(),
+        voice_ja: z.string().optional()
+      })).optional().describe("T\xF9y ch\u1ECDn: AI t\u1EF1 s\xE1ng t\u1EA1o l\u1EDDi tho\u1EA1i voice_ja / ph\u1EE5 \u0111\u1EC1 sub_ja / sub_en vui & b\u1EAFt trend h\u01A1n ghi \u0111\xE8 l\xEAn 6 nh\u1ECBp (gi\u1EEF nguy\xEAn \u1EA3nh ph\xF2ng th\u1EADt, l\u01B0\u1EDBi 2\xD72, m\u1EB7t b\u1EB1ng, gi\u1ECDng clone v\xE0 khung th\u01B0\u01A1ng hi\u1EC7u)"),
+      render: z.boolean().optional().describe("true = t\u1EA3i \u1EA3nh, l\u01B0u spec JSON v\xE0 ch\u1EA1y marketing/tanuki_video.py xu\u1EA5t MP4 1080\xD71920 ngay")
+    },
+    annotations: { readOnlyHint: false }
+  }, async ({ property_id, style = "auto", station_kana, level = "2", voice_backend = "qwen3-tts", custom_beats, render = false }) => {
+    const rows = await sel3("properties", {
+      select: "id,title,station,walk_min,rent,kanri,monthly_extra,shiki,rei,zero_initial,layout,size_m2,built_year,address,ad_allowed,foreigner_ok,pet_ok,furnished,kind,photos,plan_photo,source_url,notes",
+      filters: [{ col: "id", op: "eq", value: property_id }],
+      limit: 1
+    });
+    const p = rows[0];
+    if (!p) return fail("Kh\xF4ng t\xECm th\u1EA5y c\u0103n: " + property_id);
+    const bdsRoot = findBdsRoot();
+    const chosenStyle = pickNextStyle(bdsRoot, style);
+    const specId = `tanuki-${String(p.id).slice(0, 8)}-${chosenStyle}`;
+    const specDir = join4(bdsRoot, "marketing", "tanuki", "specs");
+    const photoDir = join4(specDir, specId, "photos");
+    const localPhotos = [];
+    let localPlan = "";
+    const rawPhotos = Array.isArray(p.photos) ? p.photos.filter(Boolean) : [];
+    const planKey = p.plan_photo || "";
+    const roomKeys = rawPhotos.filter((k) => k !== planKey).slice(0, 6);
+    if (render || roomKeys.length) {
+      mkdirSync3(photoDir, { recursive: true });
+      for (let i = 0; i < roomKeys.length; i++) {
+        const url = /^https?:\/\//i.test(roomKeys[i]) ? roomKeys[i] : photoUrl(roomKeys[i]);
+        const ext = extname(roomKeys[i]).split("?")[0] || ".jpg";
+        const dst = join4(photoDir, `room_${String(i + 1).padStart(2, "0")}${ext}`);
+        try {
+          if (!existsSync4(dst)) {
+            const r = await fetch(url);
+            if (r.ok) writeFileSync3(dst, Buffer.from(await r.arrayBuffer()));
+          }
+          if (existsSync4(dst)) localPhotos.push(dst);
+        } catch {
+        }
+      }
+      if (planKey) {
+        const pUrl = /^https?:\/\//i.test(planKey) ? planKey : photoUrl(planKey);
+        const pExt = extname(planKey).split("?")[0] || ".jpg";
+        const pDst = join4(photoDir, `plan${pExt}`);
+        try {
+          if (!existsSync4(pDst)) {
+            const r = await fetch(pUrl);
+            if (r.ok) writeFileSync3(pDst, Buffer.from(await r.arrayBuffer()));
+          }
+          if (existsSync4(pDst)) localPlan = pDst;
+        } catch {
+        }
+      }
+    }
+    const envFee = /leopalace21\.com/.test(p.source_url || "") && !+p.monthly_extra ? 550 : +p.monthly_extra || 0;
+    const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
+    const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+    const isRei0 = +p.rei === 0 || /礼金ゼロ/.test(p.notes || "");
+    const isShiki0 = +p.shiki === 0 || !!p.zero_initial;
+    const shortName = String(p.title || "").split(" \xB7 ").pop() || p.title || "Apartment";
+    const st = p.station || "\u99C5";
+    const stSpoken = (station_kana || st).replace(/駅$/, "");
+    const walk = +p.walk_min || 0;
+    const areaShort = (p.address || "").match(/(東京都[^区市]*[区市]|横浜市|川崎市|さいたま市|千葉市|埼玉県[^市]*市|千葉県[^市]*市|神奈川県[^市]*市)/)?.[1]?.replace(/^東京都/, "\u6771\u4EAC") || st.replace(/駅$/, "");
+    const yen2 = (n) => "\xA5" + Math.round(+n || 0).toLocaleString("ja-JP");
+    const badge = isRei0 && isShiki0 ? "\u6577\u793C0\u5186" : isRei0 ? "\u793C\u91D10\u5186" : isShiki0 ? "\u6577\u91D10\u5186" : p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u4ED8" : "\u6CE8\u76EE\u7269\u4EF6";
+    const honestMinus = walk >= 13 ? `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206` : (+p.size_m2 || 99) < 18 ? `\u30B3\u30F3\u30D1\u30AF\u30C8 ${p.size_m2}\u33A1` : (+p.built_year || 9999) < 2008 ? `\u7BC9${p.built_year}\u5E74` : `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206`;
+    let beats = buildStyledBeats({ style: chosenStyle, p, monthly, yen: yen2, badge, st, stSpoken, walk, areaShort, honestMinus, isShiki0, isRei0, isLeo, localPhotos, localPlan });
+    if (Array.isArray(custom_beats) && custom_beats.length) {
+      beats = beats.map((b, i) => {
+        const ov = custom_beats[i] || custom_beats.find((x) => x.beat && x.beat === b.beat);
+        return ov ? { ...b, ...clean3(ov) } : b;
+      });
+    }
+    const spec = {
+      schema: "jhs.tanuki.video_spec.v1",
+      level: Number(level),
+      style: chosenStyle,
+      id: specId,
+      output_base: join4(bdsRoot, "marketing", "tanuki", "out", specId),
+      brand_bible: "marketing/tanuki/brand-bible.json",
+      music_db: -18.5,
+      voice: {
+        locked: true,
+        voice_id: "avocado_v2:vd7409_ja_jp_80feffae",
+        reference_sample: "marketing/tanuki/voice-pack/tanuki-voice-for-antigravity/tanuki-voice-sample-ja-young.mp3",
+        clone_model: "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+        clone_ref_wav: "marketing/tanuki/voice-pack/ref_tanuki_10s.wav",
+        language: "ja-JP",
+        persona: "young cheerful clear male (no older/deeper voice, no female voice)",
+        speed: 112,
+        backend: voice_backend,
+        verify_audio_before_publish: true
+      },
+      property: {
+        id: p.id,
+        building_short: shortName,
+        station: st,
+        walk_min: walk,
+        layout: p.layout || "",
+        size_m2: p.size_m2 || 0,
+        built_year: p.built_year || "",
+        monthly_total: monthly,
+        badge
+      },
+      beats,
+      ai_video_prompts: Number(level) >= 2 ? {
+        reference_image: "marketing/tanuki/avatar-tanuki-master.jpg",
+        manifest: "marketing/tanuki/ai-video-clips.json",
+        note: "D\xF9ng Kling/Runway/Hailuo/Veo t\u1EA1o 5 clip 3s n\u1EC1n magenta #FF00FF b\u1ECF v\xE0o marketing/tanuki/clips/ \u2192 tanuki_video.py t\u1EF1 thay sprite t\u0129nh b\u1EB1ng clip chuy\u1EC3n \u0111\u1ED9ng th\u1EADt!"
+      } : void 0,
+      rig_pack: Number(level) >= 3 ? "marketing/tanuki/rig-pack.json" : void 0,
+      caption: `\u{1F3E0} ${areaShort} ${p.furnished ? "Furnished " : ""}${p.layout || ""} (${p.size_m2 || ""}\u33A1) \u2014 ${yen2(monthly)}/mo
+\u{1F683} ${walk} min walk to ${st}
+\u2705 ${badge} \xB7 Foreigners OK \xB7 Online contract
+
+Would you live here? Comment YES or NO \u2014 or drop your station!
+\u4F4F\u307F\u305F\u3044\u99C5\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF08EN / \u65E5\u672C\u8A9E / VI OK\uFF09
+#TokyoApartment #RentInJapan #ForeignersInJapan #JapanHomeSupport #\u6771\u4EAC\u8CC3\u8CB8 #\u5916\u56FD\u4EBAOK #\u30BF\u30CC\u30AD\u793E\u9577\u306E\u90E8\u5C4B\u30C1\u30A7\u30C3\u30AF`
+    };
+    const warn = p.ad_allowed ? void 0 : "\u26A0 C\u0103n n\xE0y ch\u01B0a c\xF3 \u5E83\u544A\u8EE2\u8F09\u53EF \u2014 CH\u1EC8 D\xD9NG NH\xC1P N\u1ED8I B\u1ED8, KH\xD4NG \u0110\u0102NG C\xD4NG KHAI!";
+    if (render) {
+      const cpMod = await import("node:child_process");
+      mkdirSync3(specDir, { recursive: true });
+      const specFile = join4(specDir, `${spec.id}.json`);
+      writeFileSync3(specFile, JSON.stringify(spec, null, 2), "utf8");
+      const py = cpMod.spawnSync("python", [join4(bdsRoot, "marketing", "tanuki_video.py"), specFile], { cwd: bdsRoot, encoding: "utf8" });
+      if (py.status !== 0) return fail(`Render l\u1ED7i: ${(py.stderr || py.stdout || "").slice(-600)}`);
+      return ok2({ spec_file: specFile, style: chosenStyle, mp4: `${spec.output_base}.mp4`, cover: `${spec.output_base}-cover.jpg`, caption_file: `${spec.output_base}-caption.txt`, photos_downloaded: localPhotos.length, has_plan: !!localPlan, stdout: py.stdout.slice(-700), warning: warn });
+    }
+    return ok2({ spec, style: chosenStyle, available_styles: TANUKI_STYLES, photos_downloaded: localPhotos.length, has_plan: !!localPlan, warning: warn });
+  });
 }
 
 // server.mjs
-var CONFIG_DIR = join3(homedir3(), ".bds-tools");
+var CONFIG_DIR = join5(homedir3(), ".bds-tools");
 var cfg = (() => {
   try {
-    return JSON.parse(readFileSync3(join3(CONFIG_DIR, "config.json"), "utf8"));
+    return JSON.parse(readFileSync5(join5(CONFIG_DIR, "config.json"), "utf8"));
   } catch {
     return {};
   }
 })();
 var API_KEY = process.env.BDS_API_KEY || cfg.api_key || "";
 var API_URL2 = process.env.BDS_API_URL || cfg.api_url || `${SUPABASE_URL}/functions/v1/ai-api`;
-var OUT_DIR = process.env.BDS_OUT_DIR || cfg.out_dir || join3(homedir3(), "Pictures", "BDS-anh-the");
+var OUT_DIR = process.env.BDS_OUT_DIR || cfg.out_dir || join5(homedir3(), "Pictures", "BDS-anh-the");
 var REPORT_DIR = process.env.BDS_REPORT_DIR || cfg.report_dir || (() => {
-  let d = dirname(fileURLToPath(import.meta.url));
+  let d = dirname2(fileURLToPath2(import.meta.url));
   for (let i = 0; i < 5; i++) {
-    if (existsSync3(join3(d, "ket-qua-tim-nha"))) return join3(d, "ket-qua-tim-nha");
-    d = dirname(d);
+    if (existsSync5(join5(d, "ket-qua-tim-nha"))) return join5(d, "ket-qua-tim-nha");
+    d = dirname2(d);
   }
-  return join3(homedir3(), "Documents", "ket-qua-tim-nha");
+  return join5(homedir3(), "Documents", "ket-qua-tim-nha");
 })();
 async function api(body) {
   if (!API_KEY) throw new Error(`Ch\u01B0a c\xF3 kho\xE1 AI. T\u1EA1o kho\xE1 trong app.baryuu.com \u2192 K\u1EBFt n\u1ED1i AI, r\u1ED3i ch\u1EA1y: node install.mjs (ho\u1EB7c \u0111\u1EB7t bi\u1EBFn BDS_API_KEY).`);
@@ -21633,7 +24275,7 @@ async function api(body) {
   return j;
 }
 var sel2 = async (table, { filters = [], order, limit = 500, select = "*" } = {}) => (await api({ op: "select", table, filters, order, limit, select })).rows;
-var one2 = async (table, id) => {
+var one3 = async (table, id) => {
   const rows = await sel2(table, { filters: [{ col: "id", op: "eq", value: id }], limit: 1 });
   if (!rows.length) throw new Error(`Kh\xF4ng t\xECm th\u1EA5y ${table} id=${id}`);
   return rows[0];
@@ -21749,7 +24391,7 @@ server.registerTool("overview", {
     confirmed_running_properties: props.filter((p) => !isExpired(p)).length,
     groups_posted_today: postedIds.size,
     daily_group_limit: DAILY_GROUP_LIMIT,
-    next_groups: rankChannels(channels).filter((c) => !postedIds.has(c.id) && c.url).slice(0, 10).map((c) => ({ id: c.id, name: c.name, url: c.url, score: chScore(c) }))
+    next_groups: rankChannels2(channels).filter((c) => !postedIds.has(c.id) && c.url).slice(0, 10).map((c) => ({ id: c.id, name: c.name, url: c.url, score: chScore(c) }))
   });
 });
 var PROP_FIELDS = {
@@ -21804,7 +24446,7 @@ var prefOfProp = (p) => {
   const t = [p.address, p.station, p.station_roma, p.title].filter(Boolean).join(" ");
   return t && KANTO_GUESS.find(([, re]) => re.test(t))?.[0] || "";
 };
-var isKanto2 = (p) => KANTO_PREFS2.includes(prefOfProp(p));
+var isKanto3 = (p) => KANTO_PREFS2.includes(prefOfProp(p));
 server.registerTool("list_properties", {
   title: "Danh s\xE1ch c\u0103n nh\xE0",
   description: "Li\u1EC7t k\xEA c\u0103n nh\xE0 (g\u1ECDn, m\u1EB7c \u0111\u1ECBnh 20 c\u0103n). status: available (c\xF2n tr\u1ED1ng, m\u1EB7c \u0111\u1ECBnh), stale (c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i), rented (\u0111\xE3 h\u1EBFt), all. sort=best: c\u0103n t\u1ED1t nh\u1EA5t tr\u01B0\u1EDBc (AD cao, \u0111\u1EA7u v\xE0o th\u1EA5p / 0\u5186, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i) \u2014 d\xF9ng \u0111\u1EC3 ch\u1ECDn c\u0103n \u0111\u0103ng b\xE0i. postable=true: CH\u1EC8 tr\u1EA3 c\u0103n \u0111\u0103ng c\xF4ng khai \u0111\u01B0\u1EE3c (can_post=true: \u5E83\u544A\u8EE2\u8F09\u53EF + c\xF2n tr\u1ED1ng + kh\xF4ng moshikomi + x\xE1c nh\u1EADn \u2264 7 ng\xE0y + Kanto + foreigner_ok=true + \u0111\u1EE7 \u1EA3nh \u2265 min_photos). kanto_only / ad_only m\u1EB7c \u0111\u1ECBnh TRUE khi sort=best ho\u1EB7c postable=true. AD (ad_months) l\xE0 n\u1ED9i b\u1ED9, kh\xF4ng \u0111\u01B0a v\xE0o b\xE0i.",
@@ -21862,7 +24504,7 @@ server.registerTool("list_properties", {
   let hidden = "";
   if (kanto_only) {
     const n = rows.length;
-    rows = rows.filter(isKanto2);
+    rows = rows.filter(isKanto3);
     if (n - rows.length) hidden += ` \xB7 \u1EA9n ${n - rows.length} c\u0103n ngo\xE0i Kanto/ch\u01B0a r\xF5 khu v\u1EF1c`;
   }
   if (ad_only) {
@@ -22082,7 +24724,7 @@ server.registerTool("save_property", {
 }, async ({ id, card_text_en, ...f }) => {
   const v = clean2(f);
   if (id) {
-    const old = await one2("properties", id);
+    const old = await one3("properties", id);
     if (v.web_published === true && !(v.ad_allowed ?? old.ad_allowed)) throw new Error("Kh\xF4ng th\u1EC3 \u0111\u0103ng l\xEAn baryuu.com khi ch\u01B0a c\xF3 \u5E83\u544A\u8EE2\u8F09\u53EF (ad_allowed = true).");
     if (v.ad_allowed === false) {
       v.web_published = false;
@@ -22135,7 +24777,7 @@ server.registerTool("delete_property", {
   inputSchema: { id: external_exports.string() },
   annotations: { destructiveHint: true }
 }, async ({ id }) => {
-  const p = await one2("properties", id);
+  const p = await one3("properties", id);
   await del2("properties", id);
   if (p.photos?.length) await api({ op: "remove_files", paths: p.photos.filter((x) => !/^https?:|^data:/.test(x)) }).catch(() => {
   });
@@ -22150,8 +24792,8 @@ server.registerTool("add_property_photo", {
   let buf, ct;
   if (file_path) {
     const fp = resolve(file_path);
-    buf = readFileSync3(fp);
-    ct = MIME[extname(fp).toLowerCase()];
+    buf = readFileSync5(fp);
+    ct = MIME[extname2(fp).toLowerCase()];
     if (!ct) throw new Error("Ch\u1EC9 nh\u1EADn \u1EA3nh jpg/png/webp/gif/avif/svg");
   } else if (url) {
     const r = await fetch(url);
@@ -22159,939 +24801,18 @@ server.registerTool("add_property_photo", {
     buf = Buffer.from(await r.arrayBuffer());
     ct = (r.headers.get("content-type") || "image/jpeg").split(";")[0];
   } else throw new Error("C\u1EA7n file_path ho\u1EB7c url.");
-  if (as_plan && !/svg/.test(ct)) ({ buf, contentType: ct } = cropPlanBuffer(buf, ct));
+  if (as_plan && !/svg/.test(ct)) ({ buf, contentType: ct } = cropPlanBuffer2(buf, ct));
   const up = await api({ op: "upload", property_id, base64: Buffer.from(buf).toString("base64"), content_type: ct });
-  const p = await one2("properties", property_id);
+  const p = await one3("properties", property_id);
   const photos = as_cover ? [up.path, ...p.photos || []] : [...p.photos || [], up.path];
   const saved = await upd2("properties", property_id, { photos, ...as_plan ? { plan_photo: up.path } : {} });
   return ok({ path: up.path, url: up.url, photos: saved.photos.length, plan_photo: saved.plan_photo }, "\u0110\xE3 th\xEAm \u1EA3nh.");
 });
-var CLIENT_FIELDS = {
-  name: external_exports.string().optional(),
-  channel: external_exports.string().optional().describe("facebook/zalo/line/phone/email/other"),
-  contact: external_exports.string().optional(),
-  need: external_exports.enum(["rent", "leo", "buy", "stay"]).optional(),
-  stage: external_exports.enum(Object.keys(STAGES2)).optional().describe(Object.entries(STAGES2).map(([k, v]) => `${k}=${v}`).join(", ")),
-  area: external_exports.string().optional(),
-  budget: external_exports.string().optional().describe("VD '7 man'"),
-  move_in: external_exports.string().optional().describe("YYYY-MM-DD"),
-  people: external_exports.number().int().optional(),
-  visa: external_exports.string().optional(),
-  visa_expiry: external_exports.string().optional(),
-  source: external_exports.string().optional(),
-  contract_end: external_exports.string().optional(),
-  next_action: external_exports.string().optional(),
-  next_action_at: external_exports.string().optional().describe("YYYY-MM-DD"),
-  notes: external_exports.string().optional(),
-  lang: external_exports.enum(["vi", "en", "ja"]).optional()
-};
-server.registerTool("list_clients", {
-  title: "Danh s\xE1ch kh\xE1ch",
-  description: "stage: active (\u0111ang x\u1EED l\xFD, m\u1EB7c \u0111\u1ECBnh), all, ho\u1EB7c m\u1ED9t b\u01B0\u1EDBc c\u1EE5 th\u1EC3.",
-  inputSchema: { stage: external_exports.string().optional(), query: external_exports.string().optional(), limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20") },
-  annotations: { readOnlyHint: true }
-}, async ({ stage = "active", query, limit = 20 }) => {
-  let rows = await sel2("clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
-  if (stage === "active") rows = rows.filter((c) => ACTIVE2.includes(c.stage));
-  else if (stage !== "all") rows = rows.filter((c) => c.stage === stage);
-  if (query) {
-    const q = query.toLowerCase();
-    rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
-  }
-  return ok(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, stage: STAGES2[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang })), `${rows.length} kh\xE1ch`);
-});
-server.registerTool(
-  "get_client",
-  { title: "Chi ti\u1EBFt kh\xE1ch", description: "Th\xF4ng tin kh\xE1ch + c\xE1c trang \u0111\u1EC1 xu\u1EA5t \u0111\xE3 g\u1EEDi.", inputSchema: { id: external_exports.string() }, annotations: { readOnlyHint: true } },
-  async ({ id }) => {
-    const c = await one2("clients", id);
-    const props = await sel2("proposals", { filters: [{ col: "client_id", op: "eq", value: id }] });
-    return ok({ ...c, stage_label: STAGES2[c.stage], proposals: props.map((p) => ({ title: p.title, link: `${APP_URL}/p/${p.slug}`, created_at: p.created_at, items: p.items.length })) });
-  }
-);
-server.registerTool("save_client", {
-  title: "Th\xEAm / s\u1EEDa kh\xE1ch",
-  description: "Kh\xF4ng c\xF3 id \u2192 th\xEAm kh\xE1ch (c\u1EA7n name). C\xF3 id \u2192 c\u1EADp nh\u1EADt tr\u01B0\u1EDDng \u0111\u01B0\u1EE3c g\u1EEDi.",
-  inputSchema: { id: external_exports.string().optional(), ...CLIENT_FIELDS }
-}, async ({ id, ...f }) => {
-  const v = clean2(f);
-  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES2[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at });
-  if (id) return ok(brief(await upd2("clients", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt kh\xE1ch.");
-  if (!v.name) throw new Error("C\u1EA7n name.");
-  return ok(brief((await ins2("clients", { need: "rent", stage: "new", next_action_at: today(), ...v }))[0]), "\u0110\xE3 th\xEAm kh\xE1ch.");
-});
-server.registerTool(
-  "delete_client",
-  { title: "Xo\xE1 kh\xE1ch", description: "Xo\xE1 h\u1EB3n kh\xE1ch. Kh\xF4ng kh\xF4i ph\u1EE5c \u0111\u01B0\u1EE3c. H\u1ECFi Long tr\u01B0\u1EDBc.", inputSchema: { id: external_exports.string() }, annotations: { destructiveHint: true } },
-  async ({ id }) => {
-    const c = await one2("clients", id);
-    await del2("clients", id);
-    return ok(`\u0110\xE3 xo\xE1 kh\xE1ch "${c.name}".`);
-  }
-);
-var joinedAs = (c) => c.joined_as && c.joined_as.length ? c.joined_as : isJoined(c) ? ["me"] : [];
-server.registerTool("list_channels", {
-  title: "Nh\xF3m Facebook/Zalo \u0111\u1EC3 \u0111\u0103ng",
-  description: `Danh s\xE1ch nh\xF3m \u0111\xE3 x\u1EBFp h\u1EA1ng (\u01B0u ti\xEAn \u2192 \u0111i\u1EC3m cao). filter: todo (\u0111\xE3 v\xE0o nh\xF3m v\xE0 ch\u01B0a \u0111\u0103ng h\xF4m nay, m\u1EB7c \u0111\u1ECBnh), rent (nh\xF3m nh\xE0), community (c\u1ED9ng \u0111\u1ED3ng Vi\u1EC7t), intl (ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, \u0111\u0103ng ti\u1EBFng Anh), notjoined (ch\u01B0a \u0111\u01B0\u1EE3c duy\u1EC7t / c\u1EA7n tr\u1EA3 l\u1EDDi c\xE2u h\u1ECFi), all. category: l\u1ECDc th\xEAm theo lo\u1EA1i nh\xF3m (rent/community/intl). country: ${COUNTRIES.map(([k, n]) => `${k}=${n}`).join(", ")}. C\xF3 s\u1ED1 kh\xE1ch m\u1ED7i nh\xF3m mang l\u1EA1i (qua link ?src=).`,
-  inputSchema: { filter: external_exports.enum(["todo", "rent", "community", "intl", "notjoined", "all"]).optional(), category: external_exports.enum(["rent", "community", "intl"]).optional(), country: external_exports.string().optional().describe("M\xE3 qu\u1ED1c gia, VD np, mm, ph, vn, intl"), query: external_exports.string().optional(), limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 15"), as: external_exports.enum(["me", "page"]).optional().describe("Ch\u1EC9 nh\xF3m danh t\xEDnh n\xE0y \u0111\xE3 v\xE0o (me = trang c\xE1 nh\xE2n, page = Trang Japan Home Support)"), full: external_exports.boolean().optional().describe("true = th\xEAm kind, posts_per_day, members, easy_post, pinned, src_code") },
-  annotations: { readOnlyHint: true }
-}, async ({ filter = "todo", category, country, query, limit = 15, as, full }) => {
-  const [ch, logs, clients] = await Promise.all([sel2("channels", { limit: 1e3 }), sel2("post_log", { filters: [{ col: "created_at", op: "gte", value: today() + "T00:00:00+09:00" }] }), sel2("clients", { select: "id,src", limit: 1e3 })]);
-  const posted = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
-  let rows = rankChannels(ch);
-  if (country) rows = rows.filter((c) => (c.country || "vn") === country);
-  if (category) rows = rows.filter((c) => chCat(c) === category);
-  if (filter === "todo") rows = rows.filter((c) => isJoined(c) && !posted.has(c.id));
-  else if (filter === "notjoined") rows = rows.filter((c) => !isJoined(c));
-  else if (filter === "intl") rows = rows.filter((c) => chCat(c) === "intl" || c.lang === "en");
-  else if (filter !== "all") rows = rows.filter((c) => chCat(c) === filter);
-  if (query) {
-    const q = query.toLowerCase();
-    rows = rows.filter((c) => (c.name + " " + (c.note || "")).toLowerCase().includes(q));
-  }
-  if (as) rows = rows.filter((c) => joinedAs(c).includes(as));
-  return ok({ posted_today: posted.size, daily_limit: DAILY_GROUP_LIMIT, total: rows.length, channels: rows.slice(0, limit).map((c) => ({
-    id: c.id,
-    name: c.name,
-    url: c.url,
-    category: CAT_NAME[chCat(c)],
-    country: COUNTRY_NAME[c.country || "vn"] || c.country,
-    member_status: c.member_status || "joined",
-    joined_as: joinedAs(c),
-    post_lang: c.lang || "vi",
-    score: chScore(c),
-    limits_ads: !!c.rules_limit_ads || void 0,
-    share_blocked: !!c.share_blocked || void 0,
-    posted_today: posted.has(c.id),
-    leads: clients.filter((x) => x.src === chSrc(c)).length || void 0,
-    ...full ? { kind: c.kind, posts_per_day: Math.round(perDay(c)), members: c.members, easy_post: easyPost(c), pinned: !!c.pinned, src_code: chSrc(c) } : {}
-  })) });
-});
-server.registerTool("save_channel", {
-  title: "Th\xEAm / s\u1EEDa nh\xF3m",
-  description: "Kh\xF4ng c\xF3 id \u2192 th\xEAm nh\xF3m (c\u1EA7n url ho\u1EB7c name). C\xF3 id \u2192 c\u1EADp nh\u1EADt.",
-  inputSchema: { id: external_exports.string().optional(), name: external_exports.string().optional(), url: external_exports.string().optional(), kind: external_exports.enum(["fb_group", "zalo_group", "other"]).optional(), category: external_exports.enum(["rent", "community", "intl"]).optional(), lang: external_exports.enum(["vi", "en"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i \u0111\u0103ng cho nh\xF3m"), country: external_exports.string().optional().describe("M\xE3 qu\u1ED1c gia: " + COUNTRIES.map(([k]) => k).join("/")), member_status: external_exports.enum(["joined", "pending", "questions", "none"]).optional(), joined_as: external_exports.array(external_exports.enum(["me", "page"])).optional().describe("Danh t\xEDnh Facebook \u0111\xE3 v\xE0o nh\xF3m: me = trang c\xE1 nh\xE2n, page = Trang Japan Home Support"), note: external_exports.string().optional(), pinned: external_exports.boolean().optional(), members: external_exports.number().int().optional(), posts_month: external_exports.number().int().optional(), rules_limit_ads: external_exports.boolean().optional(), share_blocked: external_exports.boolean().optional().describe("true = nh\xF3m ch\u1EB7n chia s\u1EBB b\xE0i t\u1EEB Page") }
-}, async ({ id, ...f }) => {
-  const v = clean2(f);
-  const brief = (c) => ({ id: c.id, name: c.name, url: c.url, category: c.category, member_status: c.member_status, joined_as: c.joined_as, lang: c.lang, country: c.country });
-  if (id) return ok(brief(await upd2("channels", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt nh\xF3m.");
-  if (!v.name) {
-    const slug = (v.url || "").match(/groups\/([^/?#]+)/)?.[1];
-    if (!slug) throw new Error("C\u1EA7n name ho\u1EB7c url nh\xF3m.");
-    v.name = `Nh\xF3m ${slug}`;
-  }
-  return ok(brief((await ins2("channels", { kind: "fb_group", category: "rent", pinned: true, ...v }))[0]), "\u0110\xE3 th\xEAm nh\xF3m.");
-});
-server.registerTool(
-  "delete_channel",
-  { title: "Xo\xE1 nh\xF3m", description: "B\u1ECF nh\xF3m kh\u1ECFi danh s\xE1ch.", inputSchema: { id: external_exports.string() }, annotations: { destructiveHint: true } },
-  async ({ id }) => {
-    await del2("channels", id);
-    return ok("\u0110\xE3 xo\xE1 nh\xF3m.");
-  }
-);
-server.registerTool("mark_posted", {
-  title: "\u0110\xE1nh d\u1EA5u \u0111\xE3 \u0111\u0103ng",
-  description: `Ghi nh\u1EADt k\xFD sau khi Long \u0111\xE3 \u0111\u0103ng. platform: ${PLATFORMS.map((p) => p.key).join(", ")}, ho\u1EB7c fb_group/zalo_group k\xE8m channel_id.`,
-  inputSchema: { platform: external_exports.string(), channel_id: external_exports.string().optional(), property_id: external_exports.string().optional(), post_url: external_exports.string().optional().describe("Link b\xE0i v\u1EEBa \u0111\u0103ng"), lang: external_exports.enum(["vi", "en", "ja"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i \u0111\u0103ng") }
-}, async ({ platform, channel_id, property_id, post_url, lang }) => ok((await ins2("post_log", clean2({ platform, channel_id, property_id, post_url, lang })))[0], "\u0110\xE3 ghi nh\u1EADt k\xFD \u0111\u0103ng."));
-server.registerTool("post_texts", {
-  title: "T\u1EA1o b\xE0i \u0111\u0103ng cho m\u1ECDi n\u1EC1n t\u1EA3ng",
-  description: `T\u1EEB m\u1ED9t c\u0103n (property_id), n\u1ED9i dung t\u1EF1 vi\u1EBFt (free_text) ho\u1EB7c b\xE0i ki\u1EBFn th\u1EE9c c\xF3 s\u1EB5n (idea) \u2192 b\xE0i cho t\u1EEBng n\u1EC1n t\u1EA3ng, link \u0111\xE3 g\u1EAFn m\xE3 ngu\u1ED3n ?src=, k\xE8m link m\u1EDF trang \u0111\u0103ng. lang: "en" (M\u1EB6C \u0110\u1ECANH, kh\xE1ch n\u01B0\u1EDBc ngo\xE0i: m\u1ECDi n\u1EC1n t\u1EA3ng + m\u1ECDi nh\xF3m k\u1EC3 c\u1EA3 nh\xF3m Vi\u1EC7t \u0111\u1EC1u ti\u1EBFng Anh; b\xE0i Page/Instagram/TikTok kh\xF4ng c\xF3 link) ho\u1EB7c "vi" (b\xE0i ti\u1EBFng Vi\u1EC7t c\u0169; nh\xF3m n\u01B0\u1EDBc ngo\xE0i v\u1EABn ti\u1EBFng Anh). Ch\u1EC9 \u0111\u0103ng c\u0103n Kanto. channel_ids: th\xEAm b\xE0i ri\xEAng cho t\u1EEBng nh\xF3m (m\u1ED7i nh\xF3m c\xE2u m\u1EDF \u0111\u1EA7u kh\xE1c + m\xE3 ngu\u1ED3n ri\xEAng). style (b\xE0i nh\xF3m theo c\u0103n): ${GROUP_STYLES.map((g) => `${g.id}=${g.name}`).join(", ")}. idea: ${POST_IDEAS.map((x) => `${x.id}=${x.title}`).join(", ")}.`,
-  inputSchema: {
-    property_id: external_exports.string().optional(),
-    free_text: external_exports.string().optional(),
-    idea: external_exports.enum(POST_IDEAS.map((x) => x.id)).optional(),
-    style: external_exports.enum(GROUP_STYLES.map((g) => g.id)).optional(),
-    link: external_exports.string().optional().describe("Link k\xE8m b\xE0i t\u1EF1 vi\u1EBFt (m\u1EB7c \u0111\u1ECBnh baryuu.com)"),
-    platforms: external_exports.array(external_exports.string()).optional(),
-    channel_ids: external_exports.array(external_exports.string()).optional(),
-    lang: external_exports.enum(["en", "vi"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i: en (m\u1EB7c \u0111\u1ECBnh) | vi")
-  },
-  annotations: { readOnlyHint: true }
-}, async ({ property_id, free_text, idea, style = "simple", link, platforms, channel_ids = [], lang = "en" }) => {
-  const ideaOnly = !!idea && !free_text;
-  if (ideaOnly) free_text = ideaText(idea, lang);
-  if (!property_id && !free_text) throw new Error("C\u1EA7n property_id, free_text ho\u1EB7c idea.");
-  const p = property_id ? await one2("properties", property_id) : null;
-  const warns = p ? [
-    isStale(p) && `\u26A0 C\u0103n n\xE0y x\xE1c nh\u1EADn ${ageDays(p)} ng\xE0y tr\u01B0\u1EDBc: g\u1ECDi \u7BA1\u7406\u4F1A\u793E ki\u1EC3m tra c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi \u0111\u0103ng (\u304A\u3068\u308A\u5E83\u544A).`,
-    !p.available && "\u26A0 C\u0103n \u0111\xE3 H\u1EBFt: kh\xF4ng n\xEAn \u0111\u0103ng.",
-    !p.ad_allowed && "\u26D4 C\u0103n n\xE0y ch\u01B0a t\xEDch \u5E83\u544A\u8EE2\u8F09\u53EF (\u0111\u01B0\u1EE3c ph\xE9p qu\u1EA3ng c\xE1o): kh\xF4ng \u0111\u0103ng c\xF4ng khai khi ch\u01B0a \u0111\u01B0\u1EE3c \u7BA1\u7406\u4F1A\u793E cho ph\xE9p.",
-    !isKanto2(p) && "\u26D4 C\u0103n ngo\xE0i Kanto ho\u1EB7c ch\u01B0a r\xF5 khu v\u1EF1c: t\u1EEB 11/12 ch\u1EC9 \u0111\u0103ng c\u0103n \u1EDF Tokyo, Saitama, Chiba, Kanagawa."
-  ].filter(Boolean) : [];
-  const warn = warns.join(" ");
-  const text = (key, v = 0) => p ? propText(p, key, v, lang) : freeText(free_text, key, link, v, lang);
-  const list = PLATFORMS.filter((pl) => !platforms || platforms.includes(pl.key)).map((pl) => {
-    const t = withSrc(text(pl.key), PL_SRC[pl.key]);
-    return { platform: pl.key, name: pl.name, chars: t.length, limit: pl.limit, open_url: pl.open(t, { title: p ? propTitle(p) : "" }), hint: pl.hint, text: t };
-  });
-  const groups = [];
-  for (const [i, id] of channel_ids.entries()) {
-    const c = await one2("channels", id);
-    const en = lang === "en" || groupKey(c) === "group_en";
-    const gt = p ? groupPost(p, style, en ? "en" : "vi", i) : freeText(ideaOnly || en && idea ? ideaText(idea, en ? "en" : "vi") : free_text, en ? "group_en" : "group", link, i, en ? "en" : "vi");
-    groups.push({ channel_id: c.id, name: c.name, url: c.url, joined: isJoined(c), post_lang: en ? "en" : "vi", text: withSrc(gt, chSrc(c)) });
-  }
-  return ok({ warning: warn || void 0, page_url: PAGE_URL, own_group_url: GROUP_URL, platforms: list, groups });
-});
-server.registerTool("property_message", {
-  title: "Tin nh\u1EAFn v\u1EC1 m\u1ED9t c\u0103n",
-  description: "type: zalo (g\u1EEDi kh\xE1ch, c\xF3 t\xEAn kh\xE1ch), ja (h\u1ECFi \u7BA1\u7406\u4F1A\u793E c\xF2n tr\u1ED1ng + nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i), fb (b\xE0i Facebook).",
-  inputSchema: { property_id: external_exports.string(), type: external_exports.enum(["zalo", "ja", "fb"]), client_name: external_exports.string().optional() },
-  annotations: { readOnlyHint: true }
-}, async ({ property_id, type, client_name }) => ok(contentFor(await one2("properties", property_id), type, client_name || "b\u1EA1n")));
-server.registerTool(
-  "list_card_templates",
-  { title: "M\u1EABu \u1EA3nh th\u1EBB", description: "C\xE1c m\u1EABu \u1EA3nh th\u1EBB c\xF3 logo Japan Home Support.", inputSchema: {}, annotations: { readOnlyHint: true } },
-  async () => ok(CARD_TEMPLATES.map(({ id, name, desc, w, h }) => ({ id, name, desc, size: `${w}\xD7${h}` })))
-);
-server.registerTool("render_card", {
-  title: "Xu\u1EA5t \u1EA3nh th\u1EBB PNG",
-  description: "T\u1EA1o \u1EA3nh th\u1EBB PNG cho m\u1ED9t c\u0103n (t\u1EF1 l\u1EA5y \u1EA3nh, s\u01A1 \u0111\u1ED3 \u9593\u53D6\u308A, gi\xE1, \u793C\u6577, \u0111i\u1EC3m n\u1ED5i b\u1EADt, QR Messenger). template: id m\u1EABu ho\u1EB7c 'all'. Tr\u1EA3 v\u1EC1 \u0111\u01B0\u1EDDng d\u1EABn file tr\xEAn m\xE1y. include_image=true \u0111\u1EC3 xem \u1EA3nh ngay.",
-  inputSchema: {
-    property_id: external_exports.string(),
-    template: external_exports.string().optional(),
-    out_dir: external_exports.string().optional(),
-    include_image: external_exports.boolean().optional(),
-    lang: external_exports.enum(["vi", "en"]).optional().describe("en = b\u1EA3n ti\u1EBFng Anh cho nh\xF3m ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (ch\u1EEF s\u1EEDa ri\xEAng l\u01B0u \u1EDF card_text._en, s\u1EEDa b\u1EB1ng save_property card_text: {_en: {...}})")
-  }
-}, async ({ property_id, template = "ivory", out_dir, include_image, lang = "en" }) => {
-  const p = await one2("properties", property_id);
-  const ids = template === "all" ? CARD_TEMPLATES.map((t) => t.id) : [template];
-  if (!ids.every((id) => CARD_TEMPLATES.some((t) => t.id === id))) throw new Error(`M\u1EABu kh\xF4ng c\xF3. Ch\u1ECDn: ${CARD_TEMPLATES.map((t) => t.id).join(", ")}, all`);
-  const out = [];
-  for (const id of ids) out.push(await renderCardPng(p, id, out_dir || OUT_DIR, lang));
-  const content = [{ type: "text", text: JSON.stringify({ files: out.map((o) => ({ png: o.png, size: `${o.width}\xD7${o.height}` })), warning: isStale(p) ? "C\u0103n c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i tr\u01B0\u1EDBc khi \u0111\u0103ng." : void 0 }, null, 2) }];
-  if (include_image) for (const o of out.slice(0, 3)) content.push({ type: "image", data: readFileSync3(o.png).toString("base64"), mimeType: "image/png" });
-  return { content };
-});
-server.registerTool("create_proposal", {
-  title: "T\u1EA1o trang \u0111\u1EC1 xu\u1EA5t nh\xE0 cho kh\xE1ch",
-  description: "T\u1EA1o trang app.baryuu.com/p/\u2026 g\u1ED3m c\xE1c c\u0103n \u0111\xE3 ch\u1ECDn (kh\xE1ch m\u1EDF trang ho\u1EB7c b\u1EA5m 'Mu\u1ED1n \u0111i xem' s\u1EBD t\u1EF1 c\u1EADp nh\u1EADt b\u01B0\u1EDBc). Ch\u1EC9 chuy\u1EC3n sang '\u0110\xE3 g\u1EEDi nh\xE0' ngay n\u1EBFu mark_sent=true.",
-  inputSchema: { client_id: external_exports.string(), property_ids: external_exports.array(external_exports.string()).min(1), notes: external_exports.record(external_exports.string()).optional().describe("Ghi ch\xFA theo property_id"), title: external_exports.string().optional(), message: external_exports.string().optional(), lang: external_exports.enum(["vi", "en", "ja"]).optional(), mark_sent: external_exports.boolean().optional().describe("true = chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0 ngay (m\u1EB7c \u0111\u1ECBnh false: ch\u1EC9 chuy\u1EC3n khi kh\xE1ch m\u1EDF trang l\u1EA7n \u0111\u1EA7u)") }
-}, async ({ client_id, property_ids, notes = {}, title, message, lang, mark_sent = false }) => {
-  const c = await one2("clients", client_id);
-  const L = lang || c.lang || "vi";
-  const row = {
-    client_id,
-    lang: L,
-    items: property_ids.map((id) => ({ property_id: id, note: notes[id] || "" })),
-    title: title || (L === "ja" ? `${c.name}\u69D8\u3078\u306E\u3054\u63D0\u6848` : L === "en" ? `Homes for ${c.name}` : `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${c.name}`),
-    message: message || (L === "en" ? `Hi ${c.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${c.name}\u69D8\u3001\u3054\u5E0C\u671B\u306B\u5408\u3046\u7269\u4EF6\u3092\u307E\u3068\u3081\u307E\u3057\u305F\u3002` : `Ch\xE0o ${c.name}, \u0111\xE2y l\xE0 c\xE1c c\u0103n m\xECnh ch\u1ECDn theo \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n th\xEDch th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`)
-  };
-  const [pz] = await ins2("proposals", row);
-  if (mark_sent && c.stage === "new") await upd2("clients", client_id, { stage: "proposed" });
-  return ok({ link: `${APP_URL}/p/${pz.slug}`, proposal_id: pz.id }, "\u0110\xE3 t\u1EA1o trang \u0111\u1EC1 xu\u1EA5t. G\u1EEDi link cho kh\xE1ch qua Messenger/Zalo.");
-});
-server.registerTool(
-  "list_message_templates",
-  { title: "M\u1EABu tin nh\u1EAFn", description: "C\xE1c m\u1EABu tin nh\u1EAFn (Vi\u1EC7t/Nh\u1EADt/Anh).", inputSchema: { lang: external_exports.string().optional() }, annotations: { readOnlyHint: true } },
-  async ({ lang }) => ok((await sel2("templates", { order: { col: "sort", asc: true } })).filter((t) => !lang || t.lang === lang))
-);
-server.registerTool("save_message_template", {
-  title: "Th\xEAm / s\u1EEDa m\u1EABu tin",
-  description: "Kh\xF4ng c\xF3 id \u2192 th\xEAm m\u1EDBi.",
-  inputSchema: { id: external_exports.string().optional(), title: external_exports.string().optional(), lang: external_exports.enum(["vi", "ja", "en"]).optional(), body: external_exports.string().optional(), sort: external_exports.number().int().optional() }
-}, async ({ id, ...f }) => {
-  const v = clean2(f);
-  return id ? ok(await upd2("templates", id, v), "\u0110\xE3 c\u1EADp nh\u1EADt m\u1EABu.") : ok((await ins2("templates", { lang: "vi", ...v }))[0], "\u0110\xE3 th\xEAm m\u1EABu.");
-});
-server.registerTool(
-  "delete_message_template",
-  { title: "Xo\xE1 m\u1EABu tin", description: "Xo\xE1 m\u1EABu tin.", inputSchema: { id: external_exports.string() }, annotations: { destructiveHint: true } },
-  async ({ id }) => {
-    await del2("templates", id);
-    return ok("\u0110\xE3 xo\xE1 m\u1EABu.");
-  }
-);
-var LEAD_IN = external_exports.object({
-  kind: external_exports.enum(LEAD_KINDS.map(([k]) => k)).optional().describe("rent=thu\xEA nh\xE0 (nh\xE0 th\u01B0\u1EDDng / nh\xE0 Leo), buy=mua nh\xE0, other=kh\xE1c. Kh\xF4ng l\u01B0u share/ktx/stay. B\u1ECF tr\u1ED1ng \u2192 t\u1EF1 \u0111o\xE1n t\u1EEB n\u1ED9i dung"),
-  source: external_exports.enum(["post", "comment"]).describe("post = ng\u01B0\u1EDDi t\u1EF1 \u0111\u0103ng b\xE0i t\xECm nh\xE0; comment = ng\u01B0\u1EDDi comment h\u1ECFi t\xECm nh\xE0 d\u01B0\u1EDBi b\xE0i ng\u01B0\u1EDDi kh\xE1c"),
-  name: external_exports.string().optional().describe("T\xEAn hi\u1EC3n th\u1ECB tr\xEAn Facebook"),
-  profile_url: external_exports.string().optional(),
-  post_url: external_exports.string().optional(),
-  comment_url: external_exports.string().optional().describe("Link t\u1EDBi ch\xEDnh comment (c\xF3 comment_id) khi source=comment"),
-  channel_id: external_exports.string().optional().describe("id nh\xF3m trong b\u1EA3ng channels"),
-  group_name: external_exports.string().optional(),
-  content: external_exports.string().describe("N\u1ED9i dung g\u1ED1c (nguy\xEAn v\u0103n, t\u1ED1i \u0111a ~1500 ch\u1EEF)"),
-  area: external_exports.string().optional(),
-  budget: external_exports.string().optional().describe("VD '5\u20136 man', '60.000\u5186'"),
-  people: external_exports.number().int().optional(),
-  move_in: external_exports.string().optional().describe("VD '\u0111\u1EA7u th\xE1ng 1', '2027-01-10'"),
-  need: external_exports.string().optional().describe("T\xF3m t\u1EAFt nhu c\u1EA7u 1 d\xF2ng"),
-  lang: external_exports.enum(["vi", "en", "ja"]).optional(),
-  via: external_exports.enum(["feed", "notif", "own"]).optional().describe("feed = \u0111\u1ECDc b\u1EA3ng tin nh\xF3m (m\u1EB7c \u0111\u1ECBnh), notif = t\u1EEB trang Th\xF4ng b\xE1o (b\xE0i m\u1EDBi trong nh\xF3m), own = comment d\u01B0\u1EDBi b\xE0i c\u1EE7a ch\xEDnh Long"),
-  posted_at: external_exports.string().optional().describe("Th\u1EDDi \u0111i\u1EC3m \u0111\u0103ng (ISO 8601, gi\u1EDD Nh\u1EADt +09:00). Facebook ch\u1EC9 ghi '3 gi\u1EDD' th\xEC t\u1EF1 quy \u0111\u1ED5i")
-});
-server.registerTool("fb_scan_plan", {
-  title: "Nh\xF3m n\xEAn \u0111\u1ECDc \u0111\u1EC3 t\xECm kh\xE1ch",
-  description: "Danh s\xE1ch nh\xF3m Facebook (\u0111\xE3 v\xE0o nh\xF3m) x\u1EBFp theo l\xE2u ch\u01B0a \u0111\u1ECDc nh\u1EA5t, k\xE8m s\u1ED1 ng\u01B0\u1EDDi t\xECm nh\xE0 \u0111\xE3 th\u1EA5y \u1EDF m\u1ED7i nh\xF3m. D\xF9ng \u0111\u1EA7u m\u1ED7i l\u01B0\u1EE3t t\xECm kh\xE1ch.",
-  inputSchema: { limit: external_exports.number().int().optional(), country: external_exports.string().optional(), as: external_exports.enum(["me", "page"]).optional().describe("Ch\u1EC9 nh\xF3m danh t\xEDnh n\xE0y \u0111\xE3 v\xE0o: me = trang c\xE1 nh\xE2n, page = Trang Japan Home Support (\u0111\xFAng v\u1EDBi danh t\xEDnh Facebook \u0111ang m\u1EDF)") },
-  annotations: { readOnlyHint: true }
-}, async ({ limit = 5, country, as }) => {
-  const [ch, leads] = await Promise.all([sel2("channels", { limit: 1e3 }), sel2("fb_leads", { select: "channel_id", limit: 1e3 })]);
-  let rows = rankChannels(ch).filter((c) => c.kind === "fb_group" && isJoined(c) && c.url);
-  if (country) rows = rows.filter((c) => (c.country || "vn") === country);
-  const n = (id) => leads.filter((l) => l.channel_id === id).length;
-  const rentFirst = (c) => chCat(c) === "rent" ? 0 : 1;
-  if (as) rows = rows.filter((c) => joinedAs(c).includes(as));
-  rows.sort((a, b) => rentFirst(a) - rentFirst(b) || String(a.fb_scanned_at || "").localeCompare(String(b.fb_scanned_at || "")) || n(b.id) - n(a.id) || chScore(b) - chScore(a));
-  return ok(
-    rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, url: c.url, category: CAT_NAME[chCat(c)], country: c.country || "vn", lang: c.lang || "vi", last_scanned: c.fb_scanned_at || "ch\u01B0a \u0111\u1ECDc l\u1EA7n n\xE0o", leads_found: n(c.id), posts_per_day: Math.round(perDay(c)) })),
-    "\u0110\u1ECDc nh\xF3m theo th\u1EE9 t\u1EF1 n\xE0y. \u0110\u1ECDc xong m\u1ED7i nh\xF3m g\u1ECDi mark_group_scanned."
-  );
-});
-server.registerTool("mark_group_scanned", {
-  title: "\u0110\xE1nh d\u1EA5u \u0111\xE3 \u0111\u1ECDc nh\xF3m",
-  description: "Ghi l\u1EA1i l\xFAc v\u1EEBa \u0111\u1ECDc nh\xF3m \u0111\u1EC3 l\u01B0\u1EE3t sau \u01B0u ti\xEAn nh\xF3m kh\xE1c.",
-  inputSchema: { channel_id: external_exports.string() }
-}, async ({ channel_id }) => {
-  await upd2("channels", channel_id, { fb_scanned_at: (/* @__PURE__ */ new Date()).toISOString() });
-  return ok("\u0110\xE3 ghi.");
-});
-server.registerTool("save_fb_leads", {
-  title: "L\u01B0u ng\u01B0\u1EDDi \u0111ang t\xECm nh\xE0 (Facebook)",
-  description: "L\u01B0u nhi\u1EC1u ng\u01B0\u1EDDi t\xECm nh\xE0 c\xF9ng l\xFAc v\xE0o BDS Tools (tab T\xECm kh\xE1ch). T\u1EF1 b\u1ECF ng\u01B0\u1EDDi \u0111\xE3 c\xF3 (theo link b\xE0i / comment), t\u1EF1 so\u1EA1n tin nh\u1EAFn m\u1EDF \u0111\u1EA7u theo lo\u1EA1i v\xE0 n\u1ED9i dung. Tr\u1EA3 v\u1EC1 s\u1ED1 ng\u01B0\u1EDDi m\u1EDBi. Kh\xF4ng nh\u1EAFn tin g\xEC c\u1EA3.",
-  inputSchema: { leads: external_exports.array(LEAD_IN).min(1).max(60) }
-}, async ({ leads }) => {
-  const unwanted = [];
-  const kept = leads.filter((l) => {
-    const k = kindOf(l.content);
-    if (UNWANTED_KINDS.has(k)) {
-      unwanted.push({ name: l.name, kind: k });
-      return false;
-    }
-    return true;
-  });
-  const rows = kept.map((l) => {
-    const r = clean2({ ...l, kind: l.kind || guessKind(l.content), profile_url: normFbUrl(l.profile_url) || void 0, post_url: normFbUrl(l.post_url) || void 0, comment_url: normFbUrl(l.comment_url) || void 0, content: String(l.content || "").slice(0, 3e3) });
-    if (r.people !== void 0 && !(r.people >= 1 && r.people <= 20)) delete r.people;
-    if (r.posted_at && Number.isNaN(Date.parse(r.posted_at))) delete r.posted_at;
-    const uid = fbUid(r.profile_url);
-    return { ...r, ...uid ? { fb_uid: uid } : {}, dedupe_key: leadKey(r), opener: openerFor(r) };
-  });
-  const uniq = [...new Map(rows.map((r) => [r.dedupe_key, r])).values()].filter((r, i, a) => !r.fb_uid || a.findIndex((x) => x.fb_uid === r.fb_uid) === i);
-  const have = /* @__PURE__ */ new Set(), haveUid = /* @__PURE__ */ new Set();
-  for (let i = 0; i < uniq.length; i += 50) {
-    const part = uniq.slice(i, i + 50);
-    (await sel2("fb_leads", { select: "dedupe_key", filters: [{ col: "dedupe_key", op: "in", value: part.map((r) => r.dedupe_key) }], limit: 100 })).forEach((r) => have.add(r.dedupe_key));
-    const uids = part.map((r) => r.fb_uid).filter(Boolean);
-    if (uids.length) (await sel2("fb_leads", { select: "fb_uid", filters: [{ col: "fb_uid", op: "in", value: uids }, { col: "found_at", op: "gte", value: new Date(Date.now() - 14 * 864e5).toISOString() }], limit: 100 })).forEach((r) => haveUid.add(r.fb_uid));
-  }
-  const fresh = uniq.filter((r) => !have.has(r.dedupe_key) && !(r.fb_uid && haveUid.has(r.fb_uid)));
-  const saved = fresh.length ? await ins2("fb_leads", fresh) : [];
-  return ok(
-    { new: saved.length, skipped_duplicates: rows.length - saved.length, skipped_unwanted: unwanted.length, saved: saved.map((r) => ({ id: r.id, name: r.name, kind: LEAD_KIND[r.kind], area: r.area })) },
-    saved.length ? `\u0110\xE3 l\u01B0u ${saved.length} ng\u01B0\u1EDDi m\u1EDBi. Long xem \u1EDF app.baryuu.com \u2192 tab T\xECm kh\xE1ch.` : "Kh\xF4ng c\xF3 ng\u01B0\u1EDDi m\u1EDBi (\u0111\xE3 c\xF3 h\u1EBFt ho\u1EB7c kh\xF4ng \u0111\xFAng lo\u1EA1i nh\xE0)."
-  );
-});
-server.registerTool("list_fb_leads", {
-  title: "Ng\u01B0\u1EDDi t\xECm nh\xE0 tr\xEAn Facebook",
-  description: "status: new (m\u1EB7c \u0111\u1ECBnh), messaged, replied, unfit, converted, all. kind: rent/buy/other.",
-  inputSchema: { status: external_exports.string().optional(), kind: external_exports.string().optional(), days: external_exports.number().int().optional().describe("Ch\u1EC9 ng\u01B0\u1EDDi t\xECm th\u1EA5y trong N ng\xE0y g\u1EA7n \u0111\xE2y"), limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20"), full: external_exports.boolean().optional().describe("true = n\u1ED9i dung g\u1ED1c \u0111\u1EA7y \u0111\u1EE7 (m\u1EB7c \u0111\u1ECBnh c\u1EAFt 300 ch\u1EEF)") },
-  annotations: { readOnlyHint: true }
-}, async ({ status = "new", kind, days, limit = 20, full }) => {
-  const filters = [];
-  if (status !== "all") filters.push({ col: "status", op: "eq", value: status });
-  if (kind) filters.push({ col: "kind", op: "eq", value: kind });
-  if (days) filters.push({ col: "found_at", op: "gte", value: new Date(Date.now() - days * 864e5).toISOString() });
-  const rows = await sel2("fb_leads", { filters, order: { col: "found_at", asc: false }, limit });
-  return ok(rows.map((l) => ({ id: l.id, name: l.name, kind: LEAD_KIND[l.kind], status: LEAD_STATUS[l.status], via: LEAD_VIA[l.via], group: l.group_name, area: l.area, budget: l.budget, people: l.people, move_in: l.move_in, posted_at: l.posted_at, found_at: l.found_at, profile_url: l.profile_url, post_url: l.comment_url || l.post_url, messenger: messengerUrl(l.profile_url), opener: l.opener, comment: commentFor(l), content: full || String(l.content || "").length <= 300 ? l.content : String(l.content).slice(0, 300) + "\u2026" })), `${rows.length} ng\u01B0\u1EDDi`);
-});
-server.registerTool("update_fb_lead", {
-  title: "C\u1EADp nh\u1EADt ng\u01B0\u1EDDi t\xECm nh\xE0",
-  description: "\u0110\u1ED5i tr\u1EA1ng th\xE1i (new/messaged/replied/unfit/converted), lo\u1EA1i, ghi ch\xFA, tin nh\u1EAFn m\u1EDF \u0111\u1EA7u.",
-  inputSchema: { id: external_exports.string(), status: external_exports.enum(["new", "messaged", "replied", "unfit", "converted"]).optional(), kind: external_exports.enum(LEAD_KINDS.map(([k]) => k)).optional(), notes: external_exports.string().optional(), opener: external_exports.string().optional(), client_id: external_exports.string().optional() }
-}, async ({ id, ...f }) => {
-  const v = clean2(f);
-  if (v.status) v.status_at = (/* @__PURE__ */ new Date()).toISOString();
-  const r = await upd2("fb_leads", id, v);
-  return ok({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id }, "\u0110\xE3 c\u1EADp nh\u1EADt.");
-});
-function parseBudgetYen(b) {
-  if (b == null || b === "") return null;
-  if (typeof b === "number") return b > 0 && b < 1e3 ? Math.round(b * 1e4) : Math.round(b);
-  const s = String(b).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/(\d{1,3})[.,](\d{3})(?=\s*(?:円|yen|¥|$))/gi, "$1$2").replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2").replace(/,/g, "");
-  const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
-  if (!nums.length) return null;
-  const v = Math.max(...nums);
-  return /man|万|vạn|van/i.test(s) || v < 1e3 ? Math.round(v * 1e4) : Math.round(v);
-}
-var MATCH_CRITERIA_SCHEMA = {
-  max_rent_total: external_exports.number().optional().describe("Tr\u1EA7n ti\u1EC1n th\xE1ng t\u1ED1i \u0111a g\u1ED3m qu\u1EA3n l\xFD (\u0111\u01A1n v\u1ECB y\xEAn, VD 100000; n\u1EBFu nh\u1EADp <1000 t\u1EF1 hi\u1EC3u l\xE0 man)"),
-  min_size_m2: external_exports.number().optional().describe("Di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u (\u33A1), VD 50"),
-  preferred_stations: external_exports.array(external_exports.string()).optional().describe("Danh s\xE1ch t\xEAn ga \u01B0u ti\xEAn (b\u1ECF ch\u1EEF \u99C5 ho\u1EB7c gi\u1EEF \u0111\u1EC1u \u0111\u01B0\u1EE3c)"),
-  work_station: external_exports.string().optional().describe("Ga n\u01A1i l\xE0m vi\u1EC7c / tr\u01B0\u1EDDng h\u1ECDc c\u1EE7a kh\xE1ch (VD \u65B0\u5BBF, \u6C60\u888B, \u6771\u4EAC) \u0111\u1EC3 t\xEDnh t\u1ED5ng ph\xFAt \u0111i b\u1ED9 + t\xE0u"),
-  max_commute_min: external_exports.number().optional().describe("T\u1ED5ng th\u1EDDi gian \u0111i l\xE0m m\u1EE5c ti\xEAu (ph\xFAt, m\u1EB7c \u0111\u1ECBnh 45 n\u1EBFu c\xF3 work_station)"),
-  max_walk_min: external_exports.number().optional().describe("S\u1ED1 ph\xFAt \u0111i b\u1ED9 t\u1ED1i \u0111a \u0111\u1EC3 \u0111\u1EA1t \u0111i\u1EC3m v\u1ECB tr\xED t\u1ED1i \u0111a"),
-  pet_cat_required: external_exports.boolean().optional().describe("B\u1EAFt bu\u1ED9c nu\xF4i \u0111\u01B0\u1EE3c m\xE8o (lo\u1EA1i c\u0103n ch\u1EC9 ch\xF3 nh\u1ECF)"),
-  pet_required: external_exports.boolean().optional().describe("B\u1EAFt bu\u1ED9c nu\xF4i \u0111\u01B0\u1EE3c th\xFA c\u01B0ng"),
-  occupants: external_exports.number().int().optional().describe("S\u1ED1 ng\u01B0\u1EDDi \u1EDF (\u22652 s\u1EBD lo\u1EA1i c\u0103n \u5358\u8EAB\u8005\u9650\u5B9A)"),
-  ad_only: external_exports.boolean().optional().describe("Ch\u1EC9 gi\u1EEF c\u0103n c\xF3 AD (m\u1EB7c \u0111\u1ECBnh true)"),
-  exclude_foreigner_ng: external_exports.boolean().optional().describe("Lo\u1EA1i c\u0103n ghi \u5916\u56FD\u4EBA\u4E0D\u53EF (m\u1EB7c \u0111\u1ECBnh true)"),
-  exclude_occupied: external_exports.boolean().optional().describe("Lo\u1EA1i c\u0103n \u73FE\u6CC1: \u5C45\u4F4F\u4E2D (m\u1EB7c \u0111\u1ECBnh false \u2014 \u0111\u1EC3 d\u1EF1 ph\xF2ng/c\u1EA3nh b\xE1o)"),
-  client_lang: external_exports.enum(["vi", "en", "ja"]).optional(),
-  top_n: external_exports.number().int().min(1).max(20).optional()
-};
-async function resolveMatchCriteria(client_id, f) {
-  let clientInfo = null;
-  const criteria = { ...f };
-  if (client_id) {
-    clientInfo = await one2("clients", client_id);
-    if (criteria.max_rent_total == null && clientInfo.budget) criteria.max_rent_total = parseBudgetYen(clientInfo.budget);
-    if (!criteria.preferred_stations?.length && clientInfo.area) criteria.preferred_stations = String(clientInfo.area).split(/[,、/・\s]+/).filter(Boolean);
-    if (!criteria.client_lang && /^(vi|en|ja)$/.test(clientInfo.lang || "")) criteria.client_lang = clientInfo.lang;
-    const blob = `${clientInfo.notes || ""} ${clientInfo.needs || ""}`;
-    if (!criteria.work_station) {
-      const wsM = blob.match(/(?:nơi làm|trường|làm ở|đi làm tới|học ở|work_station)\s*[:：]?\s*([^\s,、\n]+)/i);
-      if (wsM) criteria.work_station = wsM[1];
-    }
-    if (criteria.pet_cat_required == null && /(mèo|cat|猫)/i.test(blob)) criteria.pet_cat_required = true;
-    if (criteria.occupants == null) {
-      if (clientInfo.people >= 2 || /(2 người|hai người|cặp|vợ chồng|couple|mẹ con|2名|二人)/i.test(blob)) criteria.occupants = Math.max(2, +clientInfo.people || 2);
-    }
-  }
-  if (criteria.max_rent_total != null && criteria.max_rent_total > 0 && criteria.max_rent_total < 1e3) {
-    criteria.max_rent_total = Math.round(criteria.max_rent_total * 1e4);
-  }
-  return { clientInfo, criteria };
-}
-server.registerTool("list_b2b_batches", {
-  title: "Danh s\xE1ch batch \u0111\xE3 qu\xE9t B2B",
-  description: "Li\u1EC7t k\xEA c\xE1c file JSON bds-batch-*.json do ti\u1EC7n \xEDch qu\xE9t h\xE0ng lo\u1EA1t l\u01B0u \u1EDF Downloads/bds-scans (ti\u1EBFt ki\u1EC7m token, d\xF9ng cho c\u1EA3 Claude & Antigravity).",
-  inputSchema: { limit: external_exports.number().int().min(1).max(50).optional().describe("M\u1EB7c \u0111\u1ECBnh 5"), wait_sec: external_exports.number().int().min(0).max(300).optional().describe("Ch\u1EDD t\u1ED1i \u0111a N gi\xE2y cho t\u1EDBi khi c\xF3 batch M\u1EDAI (l\u01B0u sau l\xFAc g\u1ECDi). D\xF9ng ngay sau khi b\u1EA5m \u26A1 Qu\xE9t") },
-  annotations: { readOnlyHint: true }
-}, async ({ limit = 5, wait_sec = 0 }) => {
-  if (wait_sec > 0) {
-    const t0 = Date.now(), newest = () => {
-      const f2 = listBatchFiles(void 0, 1)[0];
-      try {
-        return f2 && statSync2(f2.file).mtimeMs > t0 - 2e3 ? f2 : null;
-      } catch {
-        return null;
-      }
-    };
-    let f = newest();
-    while (!f && Date.now() - t0 < wait_sec * 1e3) {
-      await new Promise((r) => setTimeout(r, 2e3));
-      f = newest();
-    }
-    if (!f) return ok(`Ch\u01B0a th\u1EA5y batch m\u1EDBi sau ${wait_sec} gi\xE2y. Ki\u1EC3m tra d\xF2ng tr\u1EA1ng th\xE1i tr\xEAn thanh \u26A1 (l\u1ED7i / ch\u01B0a \u0111\u0103ng nh\u1EADp / \u0111ang \u0111\u1ECDc chi ti\u1EBFt).`);
-    return ok([f], "C\xF3 batch m\u1EDBi. G\u1ECDi score_b2b_batch (b\u1ECF tr\u1ED1ng batch_file).");
-  }
-  const files = listBatchFiles(void 0, limit);
-  return ok(files, files.length ? `T\xECm th\u1EA5y ${files.length} batch. D\xF9ng score_b2b_batch \u0111\u1EC3 l\u1ECDc & ch\u1EA5m \u0111i\u1EC3m ngay.` : "Ch\u01B0a c\xF3 batch n\xE0o. M\u1EDF ATBB ho\u1EB7c ITANDI BB tr\xEAn Chrome v\xE0 b\u1EA5m '\u26A1 Qu\xE9t danh s\xE1ch'.");
-});
-var RUNS = /* @__PURE__ */ new Map();
-var keepRun = (run) => {
-  const now = Date.now();
-  for (const [k, v] of RUNS) if (now - v.at > 3 * 36e5) RUNS.delete(k);
-  while (RUNS.size >= 30) RUNS.delete(RUNS.keys().next().value);
-  const id = randomUUID().slice(0, 8);
-  RUNS.set(id, { ...run, at: now });
-  return id;
-};
-var slugLabel = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
-server.registerTool("score_b2b_batch", {
-  title: "L\u1ECDc & ch\u1EA5m \u0111i\u1EC3m batch t\xECm nh\xE0",
-  description: "\u0110\u1ECDc batch m\u1EDBi nh\u1EA5t (ho\u1EB7c batch_file ch\u1EC9 \u0111\u1ECBnh), l\u1ECDc \u0111i\u1EC1u ki\u1EC7n kh\xE1ch (ng\xE2n s\xE1ch g\u1ED3m qu\u1EA3n l\xFD, m\xB2, ga ch\u1ED7 l\xE0m work_station, m\xE8o/th\xFA c\u01B0ng, \u5916\u56FD\u4EBA\u53EF, ch\u1EC9 l\u1EA5y AD), t\xEDnh \u0111\u1EA7u v\xE0o + ph\xFAt \u0111i l\xE0m, ch\u1EA5m 0-100, x\u1EBFp AD cao \u2192 \u0111\u1EA7u v\xE0o th\u1EA5p. Tr\u1EA3 b\u1EA3n G\u1ECCN (Top ~12 tr\u01B0\u1EDDng/c\u0103n, d\u1EF1 ph\xF2ng 1 d\xF2ng, lo\u1EA1i ch\u1EC9 \u0111\u1EBFm) + run_id. save_report=true: t\u1EF1 ghi file b\xE1o c\xE1o \u0111\u1EE7 8 m\u1EE5c v\xE0o ket-qua-tim-nha/ (b\u1EA3ng Top, \u0111\u1EA7u v\xE0o t\u1EEBng kho\u1EA3n, s\u01A1 \u0111\u1ED3, d\u1EF1 ph\xF2ng, tin h\u1ECFi \u7BA1\u7406\u4F1A\u793E, b\u1EA3n g\u1EEDi kh\xE1ch) \u2014 AI KH\xD4NG c\u1EA7n vi\u1EBFt l\u1EA1i b\xE1o c\xE1o. detail='full' ch\u1EC9 khi th\u1EADt c\u1EA7n.",
-  inputSchema: {
-    batch_file: external_exports.string().optional().describe("\u0110\u01B0\u1EDDng d\u1EABn file JSON (b\u1ECF tr\u1ED1ng s\u1EBD t\u1EF1 l\u1EA5y file m\u1EDBi nh\u1EA5t trong Downloads/bds-scans)"),
-    items: external_exports.array(external_exports.any()).optional().describe("Ho\u1EB7c truy\u1EC1n tr\u1EF1c ti\u1EBFp m\u1EA3ng c\u0103n (t\u1ED1n token \u2014 ch\u1EC9 d\xF9ng khi kh\xF4ng c\xF3 file)"),
-    client_id: external_exports.string().optional().describe("ID kh\xE1ch trong BDS Tools \u0111\u1EC3 t\u1EF1 l\u1EA5y ng\xE2n s\xE1ch, ng\xF4n ng\u1EEF, ghi ch\xFA"),
-    save_report: external_exports.boolean().optional().describe("true = ghi file ket-qua-tim-nha/YYYY-MM-DD-<kh\xE1ch>.md"),
-    report_label: external_exports.string().optional().describe("T\xEAn ng\u1EAFn cho file b\xE1o c\xE1o, VD 'clement-saitama' (m\u1EB7c \u0111\u1ECBnh theo t\xEAn kh\xE1ch)"),
-    detail: external_exports.enum(["brief", "full"]).optional().describe("brief (m\u1EB7c \u0111\u1ECBnh) | full = tr\u1EA3 m\u1ECDi tr\u01B0\u1EDDng (t\u1ED1n ~4 l\u1EA7n token)"),
-    ...MATCH_CRITERIA_SCHEMA
-  }
-}, async ({ batch_file, items, client_id, save_report, report_label, detail = "brief", ...f }) => {
-  const { clientInfo, criteria } = await resolveMatchCriteria(client_id, f);
-  const loaded = items ? { file: "(inline items)", data: items } : loadBatch(batch_file);
-  const res = scoreAndRankBatch(loaded.data, criteria);
-  const run_id = keepRun({ pool: res._scored_all, criteria, client_id: clientInfo?.id || null, file: loaded.file });
-  let report_file;
-  if (save_report) {
-    const label = slugLabel(report_label || clientInfo?.name) || "khach";
-    const date = today();
-    mkdirSync2(REPORT_DIR, { recursive: true });
-    report_file = join3(REPORT_DIR, `${date}-${label}.md`);
-    for (let i = 2; existsSync3(report_file); i++) report_file = join3(REPORT_DIR, `${date}-${label}-${i}.md`);
-    writeFileSync2(report_file, buildReport(res, { label: report_label || clientInfo?.name || "kh\xE1ch", criteria, batch: Array.isArray(loaded.data) ? {} : loaded.data, batchFile: loaded.file, date }), "utf8");
-  }
-  const head = { run_id, report_file, batch_file: String(loaded.file).split(/[\\/]/).pop(), site: loaded.data?.site, scanned_at: loaded.data?.scanned_at, client: clientInfo ? { id: clientInfo.id, name: clientInfo.name, lang: clientInfo.lang } : void 0 };
-  if (detail === "full") {
-    const { _scored_all, _excluded_all, ...full } = res;
-    return ok({ ...head, criteria, ...full });
-  }
-  return ok(
-    { ...head, ...toBrief(res), ...save_report ? {} : { client_message: res.client_message } },
-    save_report ? "B\xE1o c\xE1o \u0111\u1EE7 \u0111\xE3 ghi v\xE0o report_file. Ch\u1EC9 c\u1EA7n tr\u1EA3 Long: \u0111\u01B0\u1EDDng d\u1EABn file + b\u1EA3ng Top (rank, AD, \u0111\u1EA7u v\xE0o, t\u1ED5ng/th\xE1ng, c\u0103n, ga, link). L\u01B0u c\u0103n: save_batch_to_proposal({ run_id, indices: [rank\u2026] })." : "L\u01B0u c\u0103n: save_batch_to_proposal({ run_id, indices: [rank\u2026] })."
-  );
-});
-server.registerTool("save_batch_to_proposal", {
-  title: "L\u01B0u c\u1EE5m c\u0103n t\u1EEB batch v\xE0o kh\xE1ch & trang \u0111\u1EC1 xu\u1EA5t",
-  description: "Ch\u1EC9 b\u1EB1ng 1 l\u1EC7nh: l\u01B0u/c\u1EADp nh\u1EADt kh\xE1ch (n\u1EBFu g\u1EEDi client_info) + l\u01B0u c\xE1c c\u0103n Top \u0111\xE3 ch\u1ECDn (ch\u1ED1ng tr\xF9ng theo source_url, gi\u1EEF confirmed_at=null, kh\xF4ng t\u1EF1 b\u1EADt web, gi\u1EEF AD/S\u0110T qu\u1EA3n l\xFD n\u1ED9i b\u1ED9) + t\u1EA1o ho\u1EB7c c\u1EADp nh\u1EADt trang \u0111\u1EC1 xu\u1EA5t /p/\u2026 k\xE8m \u0111\u1EE7 \u0111i\u1EC3m ph\xF9 h\u1EE3p, chi ph\xED \u0111\u1EA7u v\xE0o t\u1EEBng kho\u1EA3n, th\u1EDDi gian \u0111i l\xE0m v\xE0 link b\u1EA3n \u0111\u1ED3 \u0111\u1EC3 xem ngay trong tab Kh\xE1ch c\u1EE7a BDS Tools.",
-  inputSchema: {
-    client_id: external_exports.string().optional().describe("ID kh\xE1ch \u0111\xE3 c\xF3 (b\u1ECF tr\u1ED1ng n\u1EBFu t\u1EA1o m\u1EDBi qua client_info)"),
-    client_info: external_exports.object(CLIENT_FIELDS).optional().describe("T\u1EA1o kh\xE1ch m\u1EDBi ho\u1EB7c c\u1EADp nh\u1EADt th\xF4ng tin/\u0111i\u1EC1u ki\u1EC7n kh\xE1ch r\xF5 r\xE0ng tr\u01B0\u1EDBc khi l\u01B0u c\u0103n"),
-    run_id: external_exports.string().optional().describe("run_id t\u1EEB score_b2b_batch (khuy\xEAn d\xF9ng): l\u01B0u \u0111\xFAng c\xE1c c\u0103n \u0111\xE3 ch\u1EA5m, kh\xF4ng c\u1EA7n g\u1EEDi l\u1EA1i \u0111i\u1EC1u ki\u1EC7n / batch_file"),
-    batch_file: external_exports.string().optional().describe("\u0110\u01B0\u1EDDng d\u1EABn file JSON (m\u1EB7c \u0111\u1ECBnh file m\u1EDBi nh\u1EA5t trong Downloads/bds-scans). B\u1ECF qua khi c\xF3 run_id"),
-    items: external_exports.array(external_exports.any()).optional().describe("Ho\u1EB7c truy\u1EC1n tr\u1EF1c ti\u1EBFp m\u1EA3ng c\u0103n"),
-    indices: external_exports.array(external_exports.number().int().min(1)).optional().describe("S\u1ED1 rank c\xE1c c\u0103n mu\u1ED1n l\u01B0u (\u0111\xFAng s\u1ED1 rank score_b2b_batch tr\u1EA3, VD [1, 2, 3]). B\u1ECF tr\u1ED1ng \u2192 l\u1EA5y top_n (m\u1EB7c \u0111\u1ECBnh 5)"),
-    proposal_id: external_exports.string().optional().describe("ID trang \u0111\u1EC1 xu\u1EA5t mu\u1ED1n c\u1EADp nh\u1EADt th\xEAm/thay c\u0103n (b\u1ECF tr\u1ED1ng \u2192 t\u1EA1o trang \u0111\u1EC1 xu\u1EA5t m\u1EDBi)"),
-    title: external_exports.string().optional(),
-    message: external_exports.string().optional(),
-    notes_by_index: external_exports.record(external_exports.string()).optional().describe("Ghi ch\xFA c\xF4ng khai theo s\u1ED1 th\u1EE9 t\u1EF1 (VD {'1': 'G\u1EA7n ga 6p, m\u1EDBi s\u1EEDa 2024'})"),
-    mark_sent: external_exports.boolean().optional().describe("M\u1EB7c \u0111\u1ECBnh false (ch\u01B0a t\u1EF1 \u0111\u1ED5i b\u01B0\u1EDBc sang \u0110\xE3 g\u1EEDi nh\xE0 \u0111\u1EC3 Long x\xE1c nh\u1EADn tr\u1ED1ng tr\u01B0\u1EDBc)"),
-    ...MATCH_CRITERIA_SCHEMA
-  }
-}, async ({ run_id, client_id, client_info, batch_file, items, indices, proposal_id, title, message, notes_by_index = {}, mark_sent = false, ...f }) => {
-  const run = run_id ? RUNS.get(run_id) : null;
-  if (run_id && !run) throw new Error("run_id \u0111\xE3 h\u1EBFt h\u1EA1n (gi\u1EEF 3 gi\u1EDD) ho\u1EB7c MCP v\u1EEBa kh\u1EDFi \u0111\u1ED9ng l\u1EA1i. G\u1ECDi l\u1EA1i score_b2b_batch r\u1ED3i d\xF9ng run_id m\u1EDBi.");
-  if (run && !client_id && !client_info?.name) client_id = run.client_id || void 0;
-  let cid = client_id;
-  let clientObj = null;
-  if (cid) {
-    clientObj = client_info && Object.keys(clean2(client_info)).length ? await upd2("clients", cid, clean2(client_info)) : await one2("clients", cid);
-  } else if (client_info?.name) {
-    clientObj = (await ins2("clients", { need: "rent", stage: "new", next_action_at: today(), ...clean2(client_info) }))[0];
-    cid = clientObj.id;
-  } else {
-    throw new Error("C\u1EA7n client_id ho\u1EB7c client_info.name.");
-  }
-  let criteria, pool;
-  if (run) ({ criteria, pool } = run);
-  else {
-    ({ criteria } = await resolveMatchCriteria(cid, f));
-    const loaded = items ? { file: "(inline items)", data: items } : loadBatch(batch_file);
-    pool = scoreAndRankBatch(loaded.data, criteria)._scored_all || [];
-  }
-  if (!pool.length) throw new Error("Kh\xF4ng c\xF3 c\u0103n n\xE0o \u0111\u1EA1t \u0111i\u1EC1u ki\u1EC7n trong batch \u0111\u1EC3 l\u01B0u.");
-  const chosen = indices?.length ? indices.map((n) => pool[n - 1]).filter(Boolean) : pool.slice(0, criteria.top_n || 5);
-  if (!chosen.length) throw new Error("C\xE1c s\u1ED1 th\u1EE9 t\u1EF1 indices ch\u1ECDn kh\xF4ng h\u1EE3p l\u1EC7.");
-  const normUrl = (u) => String(u || "").split("#")[0].replace(/\/+$/, "");
-  const urlKeys = [...new Set(chosen.map((c) => normUrl(c.source_url)).filter(Boolean))];
-  const existing = [];
-  for (let i = 0; i < urlKeys.length; i += 100) {
-    const chunk = urlKeys.slice(i, i + 100);
-    const withSlash = [...new Set(chunk.flatMap((u) => [u, u + "/"]))];
-    const rows = await sel2("properties", { select: "id,source_url,photos,plan_photo,confirmed_at,ad_allowed,web_published,web_optout", filters: [{ col: "source_url", op: "in", value: withSlash }], limit: 200 });
-    existing.push(...rows);
-  }
-  const byUrl = new Map(existing.filter((p) => p.source_url).map((p) => [normUrl(p.source_url), p]));
-  const savedProps = [];
-  const propItems = [];
-  for (let i = 0; i < chosen.length; i++) {
-    const c = chosen[i];
-    const rankNum = c.rank ?? (indices?.length ? indices[i] : i + 1);
-    const raw = c._raw_prop || {};
-    const urlKey = normUrl(c.source_url);
-    const match = urlKey ? byUrl.get(urlKey) : null;
-    const internalNotes = [
-      c.atbb_keyword || "",
-      c.ad_months ? `AD ${Math.round(c.ad_months * 100)}% (${c.ad_yen?.toLocaleString("en-US") || ""}\u5186)` : "AD ?",
-      `\u5E83\u544A\u63B2\u8F09: ${c.ad_allowed ? "\u53EF" : "\u4E0D\u53EF/ch\u01B0a r\xF5"}`,
-      c.mgmt_company ? `Qu\u1EA3n l\xFD: ${c.mgmt_company}${c.mgmt_tel ? " " + c.mgmt_tel : ""}` : "",
-      raw.notes || ""
-    ].filter(Boolean).join(" \xB7 ").slice(0, 1e3);
-    const row = clean2({
-      title: c.title,
-      kind: raw.kind || "rent",
-      station: c.station || void 0,
-      walk_min: c.walk_min ?? void 0,
-      address: c.address || void 0,
-      rent: c.rent || void 0,
-      kanri: c.kanri ?? 0,
-      monthly_extra: c.monthly_extra ?? 0,
-      shiki: raw.shiki ?? 0,
-      rei: raw.rei ?? 0,
-      layout: c.layout || void 0,
-      size_m2: c.size_m2 ?? void 0,
-      built_year: c.built_year ?? void 0,
-      floor: c.floor || void 0,
-      foreigner_ok: c.foreigner_ok,
-      pet_ok: c.pet_ok,
-      ad_months: c.ad_months || void 0,
-      ad_allowed: !!c.ad_allowed,
-      source_url: urlKey || void 0,
-      source_title: raw.source_title || c.title,
-      notes: internalNotes
-    });
-    let saved;
-    if (match) {
-      saved = await upd2("properties", match.id, row);
-    } else {
-      saved = (await ins2("properties", { ...row, web_published: false, web_optout: true, available: true, confirmed_at: null, photos: [] }))[0];
-      if (urlKey) byUrl.set(urlKey, saved);
-    }
-    if (c.ad_allowed && c.plan_url && !saved.plan_photo && /^https?:\/\//i.test(c.plan_url)) {
-      try {
-        const r = await fetch(c.plan_url);
-        if (r.ok) {
-          let buf = Buffer.from(await r.arrayBuffer());
-          let ct = (r.headers.get("content-type") || "image/jpeg").split(";")[0];
-          if (!/svg/.test(ct)) ({ buf, contentType: ct } = cropPlanBuffer(buf, ct));
-          const up = await api({ op: "upload", property_id: saved.id, base64: buf.toString("base64"), content_type: ct });
-          if (up?.path) {
-            await upd2("properties", saved.id, { photos: [...saved.photos || [], up.path], plan_photo: up.path });
-          }
-        }
-      } catch (e2) {
-        console.error("[bds-tools] L\u1ED7i t\u1EA3i s\u01A1 \u0111\u1ED3", saved.id, e2?.message || e2);
-      }
-    }
-    savedProps.push({ rank: c.rank, property_id: saved.id, title: saved.title, link: urlKey || void 0, map: c.google_maps_url || void 0, matched_existing: !!match || void 0 });
-    propItems.push({
-      property_id: saved.id,
-      note: notes_by_index[String(rankNum)] || "",
-      rank: rankNum,
-      score: c.score,
-      monthly_total: c.monthly_total,
-      initial_cost_est: c.initial_cost_est,
-      initial_items: c.initial_items,
-      walk_min: c.walk_min,
-      transit_min: c.transit_min,
-      commute_min: c.commute_min,
-      commute_label: c.commute_label,
-      warnings: c._warnings || c.floorplan_flags || [],
-      google_maps_url: c.google_maps_url,
-      source_url: urlKey,
-      atbb_keyword: c.atbb_keyword,
-      plan_url: c.plan_url,
-      ad_months: c.ad_months,
-      ad_allowed: c.ad_allowed,
-      mgmt_company: c.mgmt_company,
-      mgmt_tel: c.mgmt_tel
-    });
-  }
-  const L = criteria.client_lang || clientObj.lang || "vi";
-  let pz;
-  if (proposal_id) {
-    pz = await upd2("proposals", proposal_id, clean2({
-      items: propItems,
-      ...title ? { title } : {},
-      ...message ? { message } : {}
-    }));
-  } else {
-    [pz] = await ins2("proposals", {
-      client_id: cid,
-      lang: L,
-      items: propItems,
-      title: title || (L === "ja" ? `${clientObj.name}\u69D8\u3078\u306E\u3054\u63D0\u6848` : L === "en" ? `Homes for ${clientObj.name}` : `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${clientObj.name}`),
-      message: message || (L === "en" ? `Hi ${clientObj.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${clientObj.name}\u69D8\u3001\u3054\u5E0C\u671B\u306B\u5408\u3046\u7269\u4EF6\u3092\u307E\u3068\u3081\u307E\u3057\u305F\u3002` : `Ch\xE0o ${clientObj.name}, \u0111\xE2y l\xE0 c\xE1c c\u0103n m\xECnh ch\u1ECDn theo \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n th\xEDch th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`)
-    });
-  }
-  const clientPatch = { next_action: `G\u1ECDi x\xE1c nh\u1EADn tr\u1ED1ng ${savedProps.length} c\u0103n cho ${clientObj.name}`, next_action_at: today() };
-  if (mark_sent && clientObj.stage === "new") clientPatch.stage = "proposed";
-  await upd2("clients", cid, clientPatch);
-  let savedSearchId = null;
-  try {
-    const firstGeo = chosen.find((c) => +c._raw_prop?.lat && +c._raw_prop?.lon);
-    const maxPriceMan = criteria.max_rent_total ? Math.round(criteria.max_rent_total / 1e4) : "";
-    const crit = {
-      near: firstGeo ? { lat: +firstGeo._raw_prop.lat, lon: +firstGeo._raw_prop.lon, km: 3, maxMin: criteria.max_commute_min || 0, label: (criteria.preferred_stations || [])[0] || firstGeo.station || clientObj.area || "" } : null,
-      b: null,
-      poly: null,
-      f: {
-        price: maxPriceMan ? String(maxPriceMan) : "",
-        lay: "",
-        size: criteria.min_size_m2 ? String(criteria.min_size_m2) : "",
-        walk: criteria.max_walk_min ? String(criteria.max_walk_min) : "",
-        src: "",
-        feats: [...criteria.pet_required || criteria.pet_cat_required ? ["pet"] : []],
-        kind: ""
-      }
-    };
-    const ssName = `${clientObj.name}${criteria.preferred_stations?.length ? " \xB7 " + criteria.preferred_stations.slice(0, 2).join("\u30FB") : ""}`.slice(0, 80);
-    const existingSs = await sel2("saved_searches", { select: "id", filters: [{ col: "client_id", op: "eq", value: cid }], limit: 1 });
-    if (existingSs.length) {
-      await upd2("saved_searches", existingSs[0].id, { name: ssName, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() });
-      savedSearchId = existingSs[0].id;
-    } else if (crit.near || crit.f.price) {
-      const [created] = await ins2("saved_searches", { client_id: cid, name: ssName, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() });
-      savedSearchId = created?.id || null;
-    }
-  } catch (e2) {
-    console.error("[bds-tools] saved_searches sync:", e2?.message || e2);
-  }
-  return ok({
-    client_id: cid,
-    client_name: clientObj.name,
-    proposal_id: pz.id,
-    slug: pz.slug,
-    link: `${APP_URL}/p/${pz.slug}`,
-    saved_count: savedProps.length,
-    saved_search_id: savedSearchId,
-    saved_properties: savedProps
-  }, `\u0110\xE3 l\u01B0u ${savedProps.length} c\u0103n v\xE0 g\u1EAFn v\xE0o kh\xE1ch "${clientObj.name}" (${APP_URL}/p/${pz.slug}). Nh\u1EAFc Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi g\u1EEDi link.`);
-});
-var TANUKI_STYLES = ["nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"];
-function findBdsRoot() {
-  let d = dirname(fileURLToPath(import.meta.url));
-  for (let i = 0; i < 6; i++) {
-    if (existsSync3(join3(d, "marketing", "tanuki_video.py"))) return d;
-    d = dirname(d);
-  }
-  return process.cwd();
-}
-function yenToJaSpoken(n) {
-  const v = Math.round(+n || 0);
-  if (v >= 1e4) {
-    const manPart = Math.floor(v / 1e4);
-    const rem = v % 1e4;
-    return rem ? `${manPart}\u4E07${rem}\u5186` : `${manPart}\u4E07\u5186`;
-  }
-  return `${v}\u5186`;
-}
-function pickNextStyle(bdsRoot, requested) {
-  if (requested && requested !== "auto" && TANUKI_STYLES.includes(requested)) return requested;
-  const histFile = join3(bdsRoot, "marketing", "tanuki", "specs", "_style_history.json");
-  let hist = [];
-  try {
-    hist = JSON.parse(readFileSync3(histFile, "utf8"));
-  } catch {
-  }
-  const recent = new Set(hist.slice(-2));
-  const pool = TANUKI_STYLES.filter((s) => !recent.has(s));
-  const chosen = pool[Math.floor(Math.random() * pool.length)] || TANUKI_STYLES[0];
-  try {
-    mkdirSync2(dirname(histFile), { recursive: true });
-    writeFileSync2(histFile, JSON.stringify([...hist.slice(-10), chosen]), "utf8");
-  } catch {
-  }
-  return chosen;
-}
-function buildStyledBeats({ style, p, monthly, yen: yen2, badge, st, stSpoken, walk, areaShort, honestMinus, isShiki0, isRei0, isLeo, localPhotos, localPlan }) {
-  const spokenYen = yenToJaSpoken(monthly);
-  const p0 = localPhotos[0] || "";
-  const p1 = localPhotos[1] || p0;
-  const p2 = localPhotos[2] || p0;
-  const p3 = localPhotos[3] || p0;
-  const p4 = localPhotos[4] || p1;
-  const p5 = localPhotos[5] || p2;
-  const grid4 = localPhotos.length >= 4 ? [
-    [localPhotos[0], "\u5199\u771F\u2460"],
-    [localPhotos[1], "\u5199\u771F\u2461"],
-    [localPhotos[2], "\u5199\u771F\u2462"],
-    [localPhotos[3], "\u5199\u771F\u2463"]
-  ] : void 0;
-  const grid2 = localPhotos.length >= 6 ? [
-    [localPhotos[4], "\u8A2D\u5099\u2460"],
-    [localPhotos[5], "\u8A2D\u5099\u2461"]
-  ] : void 0;
-  const planPoints = [
-    ["\u3007", `${p.layout || "1K"}\u30FB${p.size_m2 || ""}\u33A1`],
-    ["\u3007", p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D\u30FB\u3059\u3050\u4F4F\u3081\u308B" : "\u30D0\u30B9\u30C8\u30A4\u30EC\u5225\u30FB\u304D\u308C\u3044"],
-    ["\u3007", isShiki0 && isRei0 ? "\u6577\u91D10\u30FB\u793C\u91D10\u3067\u521D\u671F\u8CBB\u7528\u25CE" : isShiki0 ? "\u6577\u91D10\u5186\u30FB\u5916\u56FD\u4EBAOK" : "\u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u53EF"],
-    ["\u3007", `${st} \u5F92\u6B69${walk}\u5206`],
-    ["\u25B3", honestMinus]
-  ];
-  const costLines = [
-    ["\u6577\u91D1 / \u793C\u91D1", `${isShiki0 ? "\xA50" : `${p.shiki || 0}\u30F6\u6708`} / ${isRei0 ? "\xA50" : `${p.rei || 0}\u30F6\u6708`}`],
-    ["\u4EF2\u4ECB\u624B\u6570\u6599", isLeo ? "\xA50\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\uFF09" : "\u8981\u78BA\u8A8D"],
-    ["\u6708\u984D\u5408\u8A08", yen2(monthly)]
-  ];
-  const furnJa = p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D" : "\u8A2D\u5099\u3070\u3063\u3061\u308A";
-  const zeroJa = isShiki0 && isRei0 ? "\u6577\u91D1\u3082\u793C\u91D1\u3082\u30BC\u30ED" : isRei0 ? "\u793C\u91D1\u30BC\u30ED" : isShiki0 ? "\u6577\u91D1\u30BC\u30ED" : "\u5916\u56FD\u4EBA\u30AA\u30C3\u30B1\u30FC";
-  const templates = {
-    nidomi: [
-      { beat: "hook", pose: "shock", sfx: "oh", chip: "\u793E\u9577\u304C\u4E8C\u5EA6\u898B!?", photo: p0, photo_tag: `${areaShort} \xB7 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: `${areaShort}\u3067\u6708${yen2(monthly)}\u30FB${badge}!?`, sub_en: `${yen2(monthly)}/mo \xB7 ${st} ${walk}m \xB7 ${badge}`, voice_ja: `\u5BB6\u8CC3\u3092\u805E\u3044\u3066\u3001\u30BF\u30CC\u30AD\u793E\u9577\u304C\u4E8C\u5EA6\u898B\u3057\u307E\u3057\u305F\u3002\u3048\u3063\u3001${areaShort}\u3067${spokenYen}\uFF1F\u3057\u304B\u3082${zeroJa}\uFF1F` },
-      { beat: "check_1", pose: "point", sfx: "ding", chip: "\u5BA4\u5185\u305C\u3093\u3076\u898B\u305B", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `${furnJa}\u3067\u66AE\u3089\u3057\u3084\u3059\u3055\u5408\u683C\uFF01`, sub_en: p.furnished ? "Furnished & move-in ready!" : "Bright layout & clean finish!", voice_ja: `${furnJa}\u306E${(p.layout || "\u30EF\u30F3\u30B1\u30FC").replace(/1K/i, "\u30EF\u30F3\u30B1\u30FC").replace(/1R/i, "\u30EF\u30F3\u30EB\u30FC\u30E0")}\u3067\u3059\u3002\u304A\u90E8\u5C4B\u306E\u5E83\u3055\u3082\u8A2D\u5099\u3082\u3001\u306F\u3044\u5408\u683C\uFF01` },
-      { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u6C34\u307E\u308F\u308A\u5408\u683C", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u53EF", sub_ja: "\u30D0\u30B9\u30C8\u30A4\u30EC\u3079\u3064\u3079\u3064\uFF06\u5916\u56FD\u4EBAOK\uFF01", sub_en: "Foreigner-friendly \xB7 Online contract OK", voice_ja: "\u6C34\u307E\u308F\u308A\u3082\u304D\u308C\u3044\u3067\u3001\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u30AA\u30F3\u30E9\u30A4\u30F3\u3067\u624B\u7D9A\u304D\u3067\u304D\u307E\u3059\u3002\u3053\u3053\u3082\u5408\u683C\uFF01" },
-      { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u3067\u3082\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${honestMinus}\uFF01`, sub_en: `Honest note: ${honestMinus}`, voice_ja: `\u3067\u3082\u3001\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3001${honestMinus}\u3060\u3051\u306F\u8981\u30C1\u30A7\u30C3\u30AF\u3067\u3059\u3002` },
-      { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306E\u5224\u5B9A", photo: p1, photo_tag: `\u3007 ${badge}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u30B3\u30B9\u30D1\uFF0B\u6761\u4EF6\u3067\u304A\u3059\u3059\u3081\uFF01", show_cost: true, cost_lines: costLines, sub_ja: "\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F", sub_en: "Would you live here? Yes or No?", voice_ja: `\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F${zeroJa}\u3060\u304B\u3089\u3001\u5F15\u3063\u8D8A\u3057\u8CBB\u7528\u3082\u3050\u3063\u3068\u6291\u3048\u3084\u3059\u3044\u3067\u3059\u3002` },
-      { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u30B3\u30E1\u30F3\u30C8\u6B53\u8FCE", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u4F4F\u307F\u305F\u3044\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your station \xB7 Any language OK", voice_ja: `\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u304F\u3060\u3055\u3044\u306D\u3002\u3042\u3001\u5BB6\u8CC3\u3092\u3082\u3046\u4E00\u5EA6\u8A00\u3044\u307E\u3059\u3002${spokenYen}\u3067\u3059\u3002` }
-    ],
-    quiz_price: [
-      { beat: "hook", pose: "shock", sfx: "oh", chip: "\u5BB6\u8CC3\u5F53\u3066\u30AF\u30A4\u30BA", photo: p0, photo_tag: `${areaShort} \xB7 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: "\u3053\u306E\u90E8\u5C4B\u3001\u5BB6\u8CC3\u3044\u304F\u3089\u3060\u3068\u601D\u3046\uFF1F3\u79D2\u3067\u4E88\u60F3\uFF01", sub_en: "Guess the rent in 3 sec! Tokyo/Kanto 1K", voice_ja: `\u3061\u3087\u3063\u3068\u5F85\u3063\u3066\uFF01${areaShort}\u306E\u3053\u306E\u304A\u90E8\u5C4B\u3001\u5BB6\u8CC3\u3044\u304F\u3089\u3060\u3068\u601D\u3044\u307E\u3059\uFF1F3\u79D2\u3067\u5F53\u3066\u3066\u307F\u3066\uFF01` },
-      { beat: "check_1", pose: "point", sfx: "ding", chip: "\u30D2\u30F3\u30C8\u2460 \u5BA4\u5185", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u30D2\u30F3\u30C8\uFF01${furnJa}\u30FB\u5E83\u3055${p.size_m2 || ""}\u33A1\uFF01`, sub_en: `Clue 1: ${p.size_m2 || ""}\u33A1 \xB7 ${p.furnished ? "Furnished" : "Clean interior"}`, voice_ja: `\u30D2\u30F3\u30C8\u51FA\u3057\u307E\u3059\u3088\u3002${furnJa}\u3067\u5E83\u3055\u306F${p.size_m2 || 20}\u5E73\u7C73\u3002\u30AD\u30C3\u30C1\u30F3\u3082\u304A\u98A8\u5442\u3082\u3057\u3063\u304B\u308A\u3057\u3066\u307E\u3059\u3002` },
-      { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u30D2\u30F3\u30C8\u2461 \u6761\u4EF6", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}\u30FB\u5916\u56FD\u4EBAOK`, sub_ja: `\u3055\u3089\u306B${badge}\uFF06\u5916\u56FD\u4EBAOK\uFF01\u3044\u304F\u3089\uFF1F`, sub_en: `Clue 2: ${badge} & Foreigners OK!`, voice_ja: `\u3057\u304B\u3082${zeroJa}\u3067\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u30AA\u30C3\u30B1\u30FC\uFF01\u3055\u3042\u3001\u4E88\u60F3\u3067\u304D\u307E\u3057\u305F\uFF1F` },
-      { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u6B63\u89E3\u306E\u524D\u306B\u6CE8\u610F\u70B9", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u6B63\u89E3\u306E\u524D\u306B\u6B63\u76F4\u30C8\u30FC\u30AF\uFF1A${honestMinus}`, sub_en: `Before the answer: ${honestMinus}`, voice_ja: `\u6B63\u89E3\u306E\u524D\u306B\u3072\u3068\u3064\u3060\u3051\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
-      { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u6B63\u89E3\u767A\u8868\uFF01", photo: p1, photo_tag: `\u6B63\u89E3 ${yen2(monthly)}/\u6708`, stamp: "\u5408\u683C / PASS", stamp_sub: `\u6B63\u89E3\u306F \u6708${yen2(monthly)}\uFF01`, show_cost: true, cost_lines: costLines, sub_ja: `\u6B63\u89E3\u306F\u6708${yen2(monthly)}\uFF01\u4E88\u60F3\u5F53\u305F\u3063\u305F\uFF1F`, sub_en: `Answer: ${yen2(monthly)}/mo! Did you guess right?`, voice_ja: `\u6B63\u89E3\u306F\u3001\u6708${spokenYen}\u3067\u3057\u305F\uFF01\u4E88\u60F3\u3088\u308A\u9AD8\u304B\u3063\u305F\uFF1F\u5B89\u304B\u3063\u305F\uFF1F` },
-      { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u4E88\u60F3\u3092\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u5F53\u305F\u3063\u305F\u4EBA\uFF06\u5E0C\u671B\u306E\u99C5\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your guess or your dream station!", voice_ja: "\u4E88\u60F3\u304C\u5F53\u305F\u3063\u305F\u4EBA\u3082\u3001\u307B\u304B\u306E\u99C5\u3092\u63A2\u3057\u305F\u3044\u4EBA\u3082\u3001\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u306D\uFF01" }
-    ],
-    honest_roast: [
-      { beat: "hook", pose: "hmm", sfx: "oh", chip: "\u793E\u9577\u306E\u672C\u97F3\u5BE9\u67FB", photo: p0, photo_tag: `${areaShort} \xB7 \u6708${yen2(monthly)}`, sub_ja: "\u3044\u3044\u3053\u3068\u3070\u304B\u308A\u8A00\u3046\u4E0D\u52D5\u7523\u5C4B\u3001\u602A\u3057\u304F\u306A\u3044\uFF1F", sub_en: "Honest review! No sugarcoating this room", voice_ja: `\u3044\u3044\u3053\u3068\u3070\u3063\u304B\u308A\u8A00\u3046\u4E0D\u52D5\u7523\u5C4B\u3001\u3061\u3087\u3063\u3068\u602A\u3057\u304F\u306A\u3044\u3067\u3059\u304B\uFF1F\u4ECA\u65E5\u306F\u30BF\u30CC\u30AD\u793E\u9577\u304C\u672C\u97F3\u3067\u30C4\u30C3\u30B3\u30DF\u307E\u3059\uFF01` },
-      { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u307E\u305A\u5F31\u70B9\u304B\u3089\uFF01", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u5148\u306B\u5F31\u70B9\uFF01\u6B63\u76F4\u3001${honestMinus}\u3002`, sub_en: `First the downside: ${honestMinus}`, voice_ja: `\u3044\u304D\u306A\u308A\u5F31\u70B9\u304B\u3089\u8A00\u3044\u307E\u3059\u306D\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3002\u99C5\u30C1\u30AB\u7D76\u5BFE\u6D3E\u306B\u306F\u5411\u304B\u306A\u3044\u304B\u3082\u3002` },
-      { beat: "check_1", pose: "point", sfx: "ding", chip: "\u3067\u3082\u4E2D\u8EAB\u304C\u5F37\u3044", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u3067\u3082\u4E2D\u3092\u898B\u305F\u3089\u2026${furnJa}\u3067\u30EC\u30D9\u30EB\u9AD8\u3044\uFF01`, sub_en: `BUT inside: ${p.size_m2 || ""}\u33A1 & super clean!`, voice_ja: `\u3067\u3082\u306D\u3001\u4E2D\u3092\u898B\u305F\u3089\u3073\u3063\u304F\u308A\u3002${furnJa}\u3067\u5BA4\u5185\u304D\u308C\u3044\u3001\u30AD\u30C3\u30C1\u30F3\u3082\u3061\u3083\u3093\u3068\u4F7F\u3048\u307E\u3059\u3002` },
-      { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u521D\u671F\u8CBB\u7528\u3082\u5F37\u3044", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}\u30FB\u5916\u56FD\u4EBAOK`, sub_ja: `\u3057\u304B\u3082${badge}\uFF06\u5916\u56FD\u4EBAOK\uFF01`, sub_en: `Plus ${badge} & foreigner-friendly!`, voice_ja: `\u3057\u304B\u3082${zeroJa}\u3067\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u5BE9\u67FB\u76F8\u8AC7\u3057\u3084\u3059\u3044\u3093\u3067\u3059\u3002\u3053\u3053\u3001\u304B\u306A\u308A\u63A8\u305B\u307E\u3059\uFF01` },
-      { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u672C\u97F3\u306E\u7D50\u8AD6", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u5F31\u70B9\u3042\u308A\u3067\u3082\u30B3\u30B9\u30D1\u52DD\u3061\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u6708${yen2(monthly)}\u306A\u3089\u5168\u7136\u30A2\u30EA\u3058\u3083\u306A\u3044\uFF1F`, sub_en: `At ${yen2(monthly)}/mo \u2014 totally worth it?`, voice_ja: `\u5F31\u70B9\u306F\u3042\u308B\u3051\u3069\u3001\u6708${spokenYen}\u3067\u3053\u306E\u6761\u4EF6\u306A\u3089\u30BF\u30CC\u30AD\u793E\u9577\u7684\u306B\u306F\u6587\u53E5\u306A\u3057\u3067\u5408\u683C\u3067\u3059\uFF01` },
-      { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u672C\u97F3\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u307F\u3093\u306A\u306F\u30A2\u30EA\uFF1F\u30CA\u30B7\uFF1F\u5E0C\u671B\u99C5\u3082\u30B3\u30E1\u30F3\u30C8\u3078\uFF01", sub_en: "Deal or pass? Drop your station below!", voice_ja: "\u307F\u3093\u306A\u306F\u30A2\u30EA\uFF1F\u30CA\u30B7\uFF1F\u672C\u97F3\u3067\u30C1\u30A7\u30C3\u30AF\u3057\u3066\u307B\u3057\u3044\u99C5\u304C\u3042\u308C\u3070\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01" }
-    ],
-    budget_challenge: [
-      { beat: "hook", pose: "shock", sfx: "oh", chip: "\u30B3\u30B9\u30D1\u6700\u5F37\u63A2\u3057", photo: p0, photo_tag: `\u6708${yen2(monthly)} \xB7 ${badge}`, sub_ja: `\u6708${yen2(monthly)}\u3067\u672C\u5F53\u306B\u307E\u3068\u3082\u306A\u90E8\u5C4B\u3042\u308B\u306E\uFF1F`, sub_en: `Can you live well for ${yen2(monthly)}/mo?`, voice_ja: `${areaShort}\u3067\u6708${spokenYen}\u3063\u3066\u3001\u307B\u3093\u3068\u306B\u3061\u3083\u3093\u3068\u4F4F\u3081\u308B\u90E8\u5C4B\u3042\u308B\u306E\uFF1F\u30BF\u30CC\u30AD\u793E\u9577\u304C\u691C\u8A3C\u3057\u307E\u3059\uFF01` },
-      { beat: "check_1", pose: "point", sfx: "ding", chip: "\u691C\u8A3C\u2460 \u304A\u90E8\u5C4B", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: `${p.size_m2 || ""}\u33A1\uFF0B${furnJa}\uFF01\u60F3\u50CF\u4EE5\u4E0A\u306B\u5FEB\u9069`, sub_en: `${p.size_m2 || ""}\u33A1 \xB7 Better than expected!`, voice_ja: `\u898B\u3066\u304F\u3060\u3055\u3044\u3001${furnJa}\u3067\u3053\u306E\u660E\u308B\u3055\uFF01\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u4F59\u88D5\u3067\u304F\u3064\u308D\u3052\u308B\u30B5\u30A4\u30BA\u611F\u3067\u3059\u3002` },
-      { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u691C\u8A3C\u2461 \u521D\u671F\u8CBB\u7528", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}`, sub_ja: `${badge}\u3060\u304B\u3089\u8CAF\u91D1\u3092\u5B88\u308C\u308B\uFF01`, sub_en: `${badge} keeps your upfront cost low!`, voice_ja: `\u3055\u3089\u306B${zeroJa}\uFF01\u521D\u671F\u8CBB\u7528\u3067\u8CAF\u91D1\u304C\u6D88\u3048\u308B\u5FC3\u914D\u3092\u3050\u3063\u3068\u6E1B\u3089\u305B\u307E\u3059\u3002` },
-      { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u552F\u4E00\u306E\u30AC\u30DE\u30F3\u70B9", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u30AC\u30DE\u30F3\u30DD\u30A4\u30F3\u30C8\u306F1\u3064\uFF1A${honestMinus}`, sub_en: `One tradeoff: ${honestMinus}`, voice_ja: `\u305F\u3060\u3072\u3068\u3064\u3060\u3051\u30AC\u30DE\u30F3\u30DD\u30A4\u30F3\u30C8\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002\u3044\u3044\u904B\u52D5\u3060\u3068\u601D\u3048\u308B\u4EBA\u5411\u3051\uFF01` },
-      { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u691C\u8A3C\u7D50\u679C", photo: p1, photo_tag: `\u3007 \u691C\u8A3C\u30AF\u30EA\u30A2\uFF01`, stamp: "\u5408\u683C / PASS", stamp_sub: `\u6708${yen2(monthly)}\u30C1\u30E3\u30EC\u30F3\u30B8\u6210\u529F\uFF01`, show_cost: true, cost_lines: costLines, sub_ja: "\u7D50\u8AD6\uFF1A\u5BB6\u8CC3\u3092\u6291\u3048\u305F\u3044\u4EBA\u306E\u5927\u6B63\u89E3\uFF01", sub_en: "Verdict: Smart pick for saving monthly rent", voice_ja: `\u691C\u8A3C\u7D50\u679C\u3001\u5927\u6210\u529F\uFF01\u6BCE\u6708${spokenYen}\u3067\u3053\u3053\u307E\u3067\u63C3\u3046\u306A\u3089\u3001\u6D6E\u3044\u305F\u304A\u91D1\u3067\u7F8E\u5473\u3057\u3044\u3082\u306E\u98DF\u3079\u3089\u308C\u307E\u3059\u3088\u3002` },
-      { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u4E88\u7B97\u3092\u6559\u3048\u3066", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u3042\u306A\u305F\u306E\u5E0C\u671B\u4E88\u7B97\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Drop your budget & station \u2014 I'll hunt next!", voice_ja: "\u6B21\u306B\u691C\u8A3C\u3057\u3066\u307B\u3057\u3044\u4E88\u7B97\u3068\u99C5\u540D\u3001\u305C\u3072\u30B3\u30E1\u30F3\u30C8\u3067\u30EA\u30AF\u30A8\u30B9\u30C8\u3057\u3066\u306D\uFF01" }
-    ],
-    suitcase_pov: [
-      { beat: "hook", pose: "shock", sfx: "oh", chip: "\u5F15\u3063\u8D8A\u3057POV", photo: p0, photo_tag: `${areaShort} \xB7 ${badge}`, sub_ja: "\u30B9\u30FC\u30C4\u30B1\u30FC\u30B91\u500B\u3067\u65E5\u672C\u751F\u6D3B\u30B9\u30BF\u30FC\u30C8\u3067\u304D\u308B\u90E8\u5C4B\uFF01", sub_en: "POV: Moving to Japan with just 1 suitcase!", voice_ja: `\u3053\u308C\u304B\u3089\u65E5\u672C\u306B\u5F15\u3063\u8D8A\u3059\u4EBA\u3001\u3061\u3087\u3063\u3068\u898B\u3066\uFF01\u30B9\u30FC\u30C4\u30B1\u30FC\u30B9\u3072\u3068\u3064\u3067\u4F4F\u3081\u3061\u3083\u3046\u304A\u90E8\u5C4B\u3001\u898B\u3064\u3051\u307E\u3057\u305F\uFF01` },
-      { beat: "check_1", pose: "point", sfx: "ding", chip: "\u8CB7\u3044\u51FA\u3057\u4E0D\u8981!?", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}`, sub_ja: `${furnJa}\u3060\u304B\u3089\u521D\u65E5\u304B\u3089\u3050\u3063\u3059\u308A\uFF01`, sub_en: p.furnished ? "Bed, AC, appliances ready on Day 1!" : "Ready to move in smoothly!", voice_ja: p.furnished ? "\u5BB6\u5177\u3082\u5BB6\u96FB\u3082\u6700\u521D\u304B\u3089\u63C3\u3063\u3066\u308B\u304B\u3089\u3001\u5F15\u3063\u8D8A\u3057\u521D\u65E5\u306B\u5BB6\u96FB\u91CF\u8CA9\u5E97\u3078\u8D70\u3089\u306A\u304F\u3066\u30AA\u30C3\u30B1\u30FC\uFF01" : "\u304A\u90E8\u5C4B\u304C\u3059\u3063\u304D\u308A\u3057\u3066\u3044\u3066\u3001\u65B0\u3057\u3044\u751F\u6D3B\u3092\u6C17\u6301\u3061\u3088\u304F\u30B9\u30BF\u30FC\u30C8\u3067\u304D\u307E\u3059\uFF01" },
-      { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u5916\u56FD\u4EBA\u30B5\u30DD\u30FC\u30C8", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04", sub_ja: "\u5916\u56FD\u4EBAOK\uFF06\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04\u3067\u5B89\u5FC3\uFF01", sub_en: "Foreigners welcome \xB7 Online contract OK!", voice_ja: "\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u5927\u6B53\u8FCE\u3067\u3001\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04\u306B\u3082\u5BFE\u5FDC\u3002\u3053\u3068\u3070\u304C\u4E0D\u5B89\u3067\u3082\u5927\u4E08\u592B\u3067\u3059\u3088\u3002" },
-      { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u30C1\u30A7\u30C3\u30AF\u9805\u76EE", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u3053\u3053\u3060\u3051\u30C1\u30A7\u30C3\u30AF\uFF1A${honestMinus}`, sub_en: `Quick heads-up: ${honestMinus}`, voice_ja: `\u3072\u3068\u3064\u3060\u3051\u4E8B\u524D\u306B\u30C1\u30A7\u30C3\u30AF\uFF01${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3002\u901A\u52E4\u30EB\u30FC\u30C8\u3060\u3051\u78BA\u8A8D\u3057\u3066\u304A\u3053\u3046\u306D\u3002` },
-      { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306E\u304A\u3059\u3059\u3081", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u65B0\u751F\u6D3B\u30B9\u30BF\u30FC\u30C8\u306B\u3074\u3063\u305F\u308A\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u6708${yen2(monthly)}\u30FB${badge}\u3067\u30E9\u30AF\u30E9\u30AF\u5165\u5C45\uFF01`, sub_en: `${yen2(monthly)}/mo \xB7 ${badge} \xB7 Easy move-in!`, voice_ja: `\u6708${spokenYen}\u3067${zeroJa}\u3002\u65E5\u672C\u3067\u306E\u3072\u3068\u308A\u66AE\u3089\u3057\u30C7\u30D3\u30E5\u30FC\u306B\u3001\u30BF\u30CC\u30AD\u793E\u9577\u304B\u3089\u5408\u683C\u30B9\u30BF\u30F3\u30D7\uFF01` },
-      { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u5F15\u3063\u8D8A\u3057\u6642\u671F\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your move-in month & station!", voice_ja: "\u5F15\u3063\u8D8A\u3057\u4E88\u5B9A\u306E\u6708\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u304F\u308C\u305F\u3089\u3001\u3074\u3063\u305F\u308A\u306E\u304A\u90E8\u5C4B\u63A2\u3057\u307E\u3059\u3088\uFF01" }
-    ],
-    vs_debate: [
-      { beat: "hook", pose: "shock", sfx: "oh", chip: "\u3042\u308A\uFF1F\u306A\u3057\uFF1F", photo: p0, photo_tag: `\u6708${yen2(monthly)} \xB7 \u5F92\u6B69${walk}\u5206`, sub_ja: `\u5F92\u6B69${walk}\u5206\u3060\u3051\u3069\u6708${yen2(monthly)}\uFF06${badge}\u2026\u3042\u308A\uFF1F\u306A\u3057\uFF1F`, sub_en: `${walk}m walk BUT ${yen2(monthly)}/mo & ${badge} \u2014 Yes or No?`, voice_ja: `\u307F\u3093\u306A\u306B\u30AC\u30C1\u3067\u805E\u3044\u3066\u3044\u3044\uFF1F\u99C5\u304B\u3089\u5F92\u6B69${walk}\u5206\u3060\u3051\u3069\u3001${areaShort}\u3067\u6708${spokenYen}\u306E${zeroJa}\u2026\u3053\u308C\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F` },
-      { beat: "check_1", pose: "point", sfx: "ding", chip: "\u3042\u308A\u6D3E\u306E\u7406\u7531", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u3042\u308A\u6D3E\uFF1A${furnJa}\uFF06\u90E8\u5C4B\u304C\u30AD\u30EC\u30A4\u3059\u304E\uFF01`, sub_en: `Team YES: ${p.size_m2 || ""}\u33A1 & super clean!`, voice_ja: `\u3042\u308A\u6D3E\u306E\u7406\u7531\u306F\u3053\u3061\u3089\u3002\u5BA4\u5185\u3053\u3093\u306A\u306B\u30AD\u30EC\u30A4\u3067${furnJa}\u3001\u6BCE\u65E5\u5E30\u308B\u306E\u304C\u697D\u3057\u304F\u306A\u308A\u307E\u3059\u3002` },
-      { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u3055\u3089\u306B\u8FFD\u3044\u98A8", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30D0\u30B9\u30C8\u30A4\u30EC\u5225", sub_ja: "\u30D0\u30B9\u30C8\u30A4\u30EC\u3079\u3064\u3079\u3064\uFF0B\u5916\u56FD\u4EBAOK\uFF01", sub_en: "Separate bath/toilet + Foreigners OK!", voice_ja: "\u304A\u98A8\u5442\u3068\u30C8\u30A4\u30EC\u3082\u3079\u3064\u3079\u3064\u3067\u3001\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u76F8\u8AC7\u30AA\u30C3\u30B1\u30FC\u3002\u6761\u4EF6\u304B\u306A\u308A\u5F37\u3044\u3067\u3059\u3002" },
-      { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u306A\u3057\u6D3E\u306E\u7406\u7531", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u306A\u3057\u6D3E\uFF1A\u3084\u3063\u3071\u308A${honestMinus}\u304C\u6C17\u306B\u306A\u308B\uFF1F`, sub_en: `Team NO: ${honestMinus}`, voice_ja: `\u306A\u3057\u6D3E\u306E\u6C17\u6301\u3061\u3082\u308F\u304B\u308A\u307E\u3059\u3002\u96E8\u306E\u65E5\u306B${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u306F\u3001\u3061\u3087\u3063\u3068\u60A9\u3080\u3088\u306D\u3002` },
-      { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306F\u3042\u308A\u6D3E\uFF01", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u67086\u4E07\u53F0\u30B3\u30B9\u30D1\u306F\u5F37\u3044\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u30BF\u30CC\u30AD\u793E\u9577\u306F\u3042\u308A\u6D3E\uFF01\u6708${yen2(monthly)}\u306F\u8CB4\u91CD`, sub_en: `Tanuki votes YES at ${yen2(monthly)}/mo!`, voice_ja: `\u30BF\u30CC\u30AD\u793E\u9577\u306F\u65AD\u7136\u3042\u308A\u6D3E\uFF01${spokenYen}\u3067${zeroJa}\u306F\u3001\u306A\u304B\u306A\u304B\u51FA\u3066\u3053\u306A\u3044\u597D\u6761\u4EF6\u3067\u3059\u3002` },
-      { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u30B3\u30E1\u30F3\u30C8\u3067\u6295\u7968", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u300C\u3042\u308A\u300D\u304B\u300C\u306A\u3057\u300D\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u306D\uFF01", sub_en: "Vote YES or NO + drop your station below!", voice_ja: "\u3042\u306A\u305F\u306F\u3042\u308A\uFF1F\u306A\u3057\uFF1F\u30B3\u30E1\u30F3\u30C8\u6B04\u3067\u6295\u7968\u3057\u3066\u306D\uFF01\u307B\u304B\u306E\u99C5\u306E\u30EA\u30AF\u30A8\u30B9\u30C8\u3082\u5F85\u3063\u3066\u307E\u3059\uFF01" }
-    ]
-  };
-  return templates[style] || templates.nidomi;
-}
-server.registerTool("tanuki_video_spec", {
-  title: "T\u1EA1o k\u1ECBch b\u1EA3n/video Tanuki (Level 1\u20133, 6 phong c\xE1ch vui/trend)",
-  description: "T\u1EA1o spec JSON & d\u1EF1ng th\u1EB3ng video MP4 1080\xD71920 Tanuki Boss (\u30BF\u30CC\u30AD\u793E\u9577) \u0111\u1ED3ng nh\u1EA5t tr\xEAn M\u1ECCI AI client (Claude, ChatGPT, Muse, Cursor, Antigravity). T\u1EF1 t\u1EA3i \u1EA3nh ph\xF2ng th\u1EADt t\u1EEB Supabase, t\u1EF1 xoay v\xF2ng 6 phong c\xE1ch n\xF3i chuy\u1EC7n vui/b\u1EAFt trend kh\xF4ng l\u1EB7p (ho\u1EB7c nh\u1EADn custom_beats do AI t\u1EF1 vi\u1EBFt), t\u1EF1 clone gi\u1ECDng chu\u1EA9n avocado_v2:vd7409_ja_jp_80feffae b\u1EB1ng Qwen3-TTS tr\xEAn RTX 2050 v\xE0 ki\u1EC3m tra kh\xF4ng c\xE2m tr\u01B0\u1EDBc khi xu\u1EA5t. T\u1EF1 b\u1ECF AD/S\u0110T/link ngo\xE0i.",
-  inputSchema: {
-    property_id: external_exports.string().describe("UUID c\u1EE7a c\u0103n trong BDS Tools"),
-    style: external_exports.enum(["auto", "nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"]).optional().describe("auto = t\u1EF1 xoay v\xF2ng kh\xF4ng tr\xF9ng 2 video g\u1EA7n nh\u1EA5t; nidomi (gi\u1EADt m\xECnh xem l\u1EA1i gi\xE1), quiz_price (\u0111o\xE1n gi\xE1 3 gi\xE2y), honest_roast (ch\xEA th\u1EADt tr\u01B0\u1EDBc khen sau), budget_challenge (th\u1EED th\xE1ch ng\xE2n s\xE1ch), suitcase_pov (k\xE9o vali sang Nh\u1EADt), vs_debate (tranh lu\u1EADn \u3042\u308A/\u306A\u3057 h\xFAt comment)"),
-    station_kana: external_exports.string().optional().describe("C\xE1ch \u0111\u1ECDc Hiragana c\u1EE7a t\xEAn ga hi\u1EBFm (VD: '\u3053\u305F\u3051\u3080\u304B\u3044\u306F\u3089') \u0111\u1EC3 gi\u1ECDng AI \u0111\u1ECDc chu\u1EA9n 100%"),
-    level: external_exports.enum(["1", "2", "3"]).optional().describe("1 = sprite t\u1EF1 \u0111\u1ED9ng, 2 = k\xE8m prompt clip AI (Kling/Runway/Veo), 3 = k\xE8m c\u1EA5u h\xECnh PNGTuber/Live2D"),
-    voice_backend: external_exports.enum(["qwen3-tts", "auto", "avocado_v2", "custom_audio", "voicevox", "edge-tts"]).optional().describe("M\u1EB7c \u0111\u1ECBnh qwen3-tts = t\u1EF1 clone gi\u1ECDng nam tr\u1EBB vui v\u1EBB t\u1EEB m\u1EABu g\u1ED1c avocado_v2:vd7409_ja_jp_80feffae (t\u1ED1c \u0111\u1ED9 112) tr\xEAn GPU m\xE1y"),
-    custom_beats: external_exports.array(external_exports.object({
-      beat: external_exports.string().optional(),
-      pose: external_exports.enum(["shock", "point", "happy", "hmm", "approve", "wave"]).optional(),
-      chip: external_exports.string().optional(),
-      photo_tag: external_exports.string().optional(),
-      sub_ja: external_exports.string().optional(),
-      sub_en: external_exports.string().optional(),
-      voice_ja: external_exports.string().optional()
-    })).optional().describe("T\xF9y ch\u1ECDn: AI t\u1EF1 s\xE1ng t\u1EA1o l\u1EDDi tho\u1EA1i voice_ja / ph\u1EE5 \u0111\u1EC1 sub_ja / sub_en vui & b\u1EAFt trend h\u01A1n ghi \u0111\xE8 l\xEAn 6 nh\u1ECBp (gi\u1EEF nguy\xEAn \u1EA3nh ph\xF2ng th\u1EADt, l\u01B0\u1EDBi 2\xD72, m\u1EB7t b\u1EB1ng, gi\u1ECDng clone v\xE0 khung th\u01B0\u01A1ng hi\u1EC7u)"),
-    render: external_exports.boolean().optional().describe("true = t\u1EA3i \u1EA3nh, l\u01B0u spec JSON v\xE0 ch\u1EA1y marketing/tanuki_video.py xu\u1EA5t MP4 1080\xD71920 ngay")
-  },
-  annotations: { readOnlyHint: false }
-}, async ({ property_id, style = "auto", station_kana, level = "2", voice_backend = "qwen3-tts", custom_beats, render = false }) => {
-  const rows = await sel2("properties", {
-    select: "id,title,station,walk_min,rent,kanri,monthly_extra,shiki,rei,zero_initial,layout,size_m2,built_year,address,ad_allowed,foreigner_ok,pet_ok,furnished,kind,photos,plan_photo,source_url,notes",
-    filters: [{ col: "id", op: "eq", value: property_id }],
-    limit: 1
-  });
-  const p = rows[0];
-  if (!p) return fail("Kh\xF4ng t\xECm th\u1EA5y c\u0103n: " + property_id);
-  const bdsRoot = findBdsRoot();
-  const chosenStyle = pickNextStyle(bdsRoot, style);
-  const specId = `tanuki-${String(p.id).slice(0, 8)}-${chosenStyle}`;
-  const specDir = join3(bdsRoot, "marketing", "tanuki", "specs");
-  const photoDir = join3(specDir, specId, "photos");
-  const localPhotos = [];
-  let localPlan = "";
-  const rawPhotos = Array.isArray(p.photos) ? p.photos.filter(Boolean) : [];
-  const planKey = p.plan_photo || "";
-  const roomKeys = rawPhotos.filter((k) => k !== planKey).slice(0, 6);
-  if (render || roomKeys.length) {
-    mkdirSync2(photoDir, { recursive: true });
-    for (let i = 0; i < roomKeys.length; i++) {
-      const url = /^https?:\/\//i.test(roomKeys[i]) ? roomKeys[i] : photoUrl(roomKeys[i]);
-      const ext = extname(roomKeys[i]).split("?")[0] || ".jpg";
-      const dst = join3(photoDir, `room_${String(i + 1).padStart(2, "0")}${ext}`);
-      try {
-        if (!existsSync3(dst)) {
-          const r = await fetch(url);
-          if (r.ok) writeFileSync2(dst, Buffer.from(await r.arrayBuffer()));
-        }
-        if (existsSync3(dst)) localPhotos.push(dst);
-      } catch {
-      }
-    }
-    if (planKey) {
-      const pUrl = /^https?:\/\//i.test(planKey) ? planKey : photoUrl(planKey);
-      const pExt = extname(planKey).split("?")[0] || ".jpg";
-      const pDst = join3(photoDir, `plan${pExt}`);
-      try {
-        if (!existsSync3(pDst)) {
-          const r = await fetch(pUrl);
-          if (r.ok) writeFileSync2(pDst, Buffer.from(await r.arrayBuffer()));
-        }
-        if (existsSync3(pDst)) localPlan = pDst;
-      } catch {
-      }
-    }
-  }
-  const envFee = /leopalace21\.com/.test(p.source_url || "") && !+p.monthly_extra ? 550 : +p.monthly_extra || 0;
-  const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
-  const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
-  const isRei0 = +p.rei === 0 || /礼金ゼロ/.test(p.notes || "");
-  const isShiki0 = +p.shiki === 0 || !!p.zero_initial;
-  const shortName = String(p.title || "").split(" \xB7 ").pop() || p.title || "Apartment";
-  const st = p.station || "\u99C5";
-  const stSpoken = (station_kana || st).replace(/駅$/, "");
-  const walk = +p.walk_min || 0;
-  const areaShort = (p.address || "").match(/(東京都[^区市]*[区市]|横浜市|川崎市|さいたま市|千葉市|埼玉県[^市]*市|千葉県[^市]*市|神奈川県[^市]*市)/)?.[1]?.replace(/^東京都/, "\u6771\u4EAC") || st.replace(/駅$/, "");
-  const yen2 = (n) => "\xA5" + Math.round(+n || 0).toLocaleString("ja-JP");
-  const badge = isRei0 && isShiki0 ? "\u6577\u793C0\u5186" : isRei0 ? "\u793C\u91D10\u5186" : isShiki0 ? "\u6577\u91D10\u5186" : p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u4ED8" : "\u6CE8\u76EE\u7269\u4EF6";
-  const honestMinus = walk >= 13 ? `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206` : (+p.size_m2 || 99) < 18 ? `\u30B3\u30F3\u30D1\u30AF\u30C8 ${p.size_m2}\u33A1` : (+p.built_year || 9999) < 2008 ? `\u7BC9${p.built_year}\u5E74` : `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206`;
-  let beats = buildStyledBeats({ style: chosenStyle, p, monthly, yen: yen2, badge, st, stSpoken, walk, areaShort, honestMinus, isShiki0, isRei0, isLeo, localPhotos, localPlan });
-  if (Array.isArray(custom_beats) && custom_beats.length) {
-    beats = beats.map((b, i) => {
-      const ov = custom_beats[i] || custom_beats.find((x) => x.beat && x.beat === b.beat);
-      return ov ? { ...b, ...clean2(ov) } : b;
-    });
-  }
-  const spec = {
-    schema: "jhs.tanuki.video_spec.v1",
-    level: Number(level),
-    style: chosenStyle,
-    id: specId,
-    output_base: join3(bdsRoot, "marketing", "tanuki", "out", specId),
-    brand_bible: "marketing/tanuki/brand-bible.json",
-    music_db: -18.5,
-    voice: {
-      locked: true,
-      voice_id: "avocado_v2:vd7409_ja_jp_80feffae",
-      reference_sample: "marketing/tanuki/voice-pack/tanuki-voice-for-antigravity/tanuki-voice-sample-ja-young.mp3",
-      clone_model: "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
-      clone_ref_wav: "marketing/tanuki/voice-pack/ref_tanuki_10s.wav",
-      language: "ja-JP",
-      persona: "young cheerful clear male (no older/deeper voice, no female voice)",
-      speed: 112,
-      backend: voice_backend,
-      verify_audio_before_publish: true
-    },
-    property: {
-      id: p.id,
-      building_short: shortName,
-      station: st,
-      walk_min: walk,
-      layout: p.layout || "",
-      size_m2: p.size_m2 || 0,
-      built_year: p.built_year || "",
-      monthly_total: monthly,
-      badge
-    },
-    beats,
-    ai_video_prompts: Number(level) >= 2 ? {
-      reference_image: "marketing/tanuki/avatar-tanuki-master.jpg",
-      manifest: "marketing/tanuki/ai-video-clips.json",
-      note: "D\xF9ng Kling/Runway/Hailuo/Veo t\u1EA1o 5 clip 3s n\u1EC1n magenta #FF00FF b\u1ECF v\xE0o marketing/tanuki/clips/ \u2192 tanuki_video.py t\u1EF1 thay sprite t\u0129nh b\u1EB1ng clip chuy\u1EC3n \u0111\u1ED9ng th\u1EADt!"
-    } : void 0,
-    rig_pack: Number(level) >= 3 ? "marketing/tanuki/rig-pack.json" : void 0,
-    caption: `\u{1F3E0} ${areaShort} ${p.furnished ? "Furnished " : ""}${p.layout || ""} (${p.size_m2 || ""}\u33A1) \u2014 ${yen2(monthly)}/mo
-\u{1F683} ${walk} min walk to ${st}
-\u2705 ${badge} \xB7 Foreigners OK \xB7 Online contract
-
-Would you live here? Comment YES or NO \u2014 or drop your station!
-\u4F4F\u307F\u305F\u3044\u99C5\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF08EN / \u65E5\u672C\u8A9E / VI OK\uFF09
-#TokyoApartment #RentInJapan #ForeignersInJapan #JapanHomeSupport #\u6771\u4EAC\u8CC3\u8CB8 #\u5916\u56FD\u4EBAOK #\u30BF\u30CC\u30AD\u793E\u9577\u306E\u90E8\u5C4B\u30C1\u30A7\u30C3\u30AF`
-  };
-  const warn = p.ad_allowed ? void 0 : "\u26A0 C\u0103n n\xE0y ch\u01B0a c\xF3 \u5E83\u544A\u8EE2\u8F09\u53EF \u2014 CH\u1EC8 D\xD9NG NH\xC1P N\u1ED8I B\u1ED8, KH\xD4NG \u0110\u0102NG C\xD4NG KHAI!";
-  if (render) {
-    const cpMod = await import("node:child_process");
-    mkdirSync2(specDir, { recursive: true });
-    const specFile = join3(specDir, `${spec.id}.json`);
-    writeFileSync2(specFile, JSON.stringify(spec, null, 2), "utf8");
-    const py = cpMod.spawnSync("python", [join3(bdsRoot, "marketing", "tanuki_video.py"), specFile], { cwd: bdsRoot, encoding: "utf8" });
-    if (py.status !== 0) return fail(`Render l\u1ED7i: ${(py.stderr || py.stdout || "").slice(-600)}`);
-    return ok({ spec_file: specFile, style: chosenStyle, mp4: `${spec.output_base}.mp4`, cover: `${spec.output_base}-cover.jpg`, caption_file: `${spec.output_base}-caption.txt`, photos_downloaded: localPhotos.length, has_plan: !!localPlan, stdout: py.stdout.slice(-700), warning: warn });
-  }
-  return ok({ spec, style: chosenStyle, available_styles: TANUKI_STYLES, photos_downloaded: localPhotos.length, has_plan: !!localPlan, warning: warn });
-});
+var ctx = { server, z: external_exports, api, sel: sel2, one: one3, ins: ins2, upd: upd2, del: del2, slim: slim2, ok, clean: clean2, dropLong: dropLong2, pickFields, STAGES: STAGES2, ACTIVE: ACTIVE2, propSummary: propSummary2, OUT_DIR, REPORT_DIR };
+registerCrmContentTools(ctx);
+registerFbLeadsTools(ctx);
+registerB2bTools(ctx);
+registerTanukiTools(ctx);
 var FILTER = external_exports.object({ col: external_exports.string(), op: external_exports.enum(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains"]), value: external_exports.any() });
 var TABLE = external_exports.enum(["clients", "properties", "channels", "post_log", "templates", "proposals", "proposal_events", "fb_leads", "ext_jobs", "saved_searches", "price_history", "web_rules", "lead_rules", "deals", "screening_logs"]);
 server.registerTool("query_table", {

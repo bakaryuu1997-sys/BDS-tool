@@ -151,6 +151,7 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
         .order("created_at", { ascending: false })
         .limit(MAX_SAVED);
       if (error || !Array.isArray(data)) return;
+      const firstSync = !cloudSynced;
       cloudSynced = true;
       if (sending) return;
       if (data.length) {
@@ -164,6 +165,9 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
         }));
         saveMsgs(messages);
         renderMessages();
+      } else if (messages.length && !firstSync) {
+        // 24/12: máy khác vừa xoá lịch sử → máy này cũng xoá (trước đây sẽ đẩy lại lịch sử cũ lên)
+        messages = []; saveMsgs(messages); renderMessages();
       } else if (messages.length) {
         // Lần đầu nâng cấp: đẩy lịch sử đang có trên máy này lên Supabase để điện thoại thấy luôn
         const rows = messages.slice(-MAX_SAVED).map((m, i) => ({
@@ -577,6 +581,19 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
   renderMessages();
   checkServerStatus();
   syncMsgsFromCloud();
+  // 24/12: dùng chat AI trên 2 máy → tự cập nhật ngay khi máy kia gửi / AI trả lời / xoá (realtime), và khi quay lại tab
+  let syncT = null;
+  const syncSoon = () => { clearTimeout(syncT); syncT = setTimeout(() => { if (!sending) syncMsgsFromCloud(); }, 500); };
+  ensureCloudUser().then((uid) => {
+    if (!uid) return;
+    try {
+      sb.channel("ai-chat-" + uid + "-" + Math.random().toString(36).slice(2, 7))
+        .on("postgres_changes", { event: "*", schema: "public", table: "ai_chat_messages", filter: `user_id=eq.${uid}` }, syncSoon)
+        .subscribe();
+    } catch { /* realtime không có → vẫn còn đồng bộ khi quay lại tab */ }
+  });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncSoon(); });
+  window.addEventListener("focus", syncSoon);
 
   return {
     focus: () => inputEl.focus(),

@@ -26,7 +26,7 @@ export const toast = (msg, action) => {
     b.addEventListener("click", async () => { t.hidden = true; clearTimeout(toastT); await action.run(); }, { once: true });
     t.append(" ", b);
   }
-  toastT = setTimeout(() => (t.hidden = true), action ? 6000 : 2600);
+  toastT = setTimeout(() => (t.hidden = true), action ? (action.ms || 12000) : 2600);
 };
 /* ─── Hộp thoại confirm / prompt dùng <dialog> (thay hộp thoại native chặn luồng) ─── */
 function ensureModal() {

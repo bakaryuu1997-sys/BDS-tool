@@ -267,6 +267,8 @@ export const ageDays = (p) => {
 export const isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
 /* 24/12: căn ITANDI / ATBB có thể bị 申込 chỉ sau vài giờ (VD ジュネパレス市川第26 104: kiểm 08:41 còn 募集中, chiều đã 申込あり)
    → GỬI KHÁCH cần 1 lần xác nhận còn 募集中 trong 24 giờ (Leo: 48 giờ). "7 ngày" (isStale) chỉ dành cho おとり広告 trên web. */
+// 24/12: tên dùng khi chào khách / tiêu đề trang đề xuất — bỏ ghi chú nội bộ ("Khách 用賀 (vợ Nhật)" → "", "A + B" → "A")
+export const greetName = (c) => (c && !/^\s*Khách\s/i.test(c.name || "") ? String(c.name || "").replace(/\s*[（(][^）)]*[）)]/g, "").split(/\s*[·+]\s*/)[0].trim() : "");
 export const LIVE_CHECK_HOURS = 24;
 const tsMs = (v) => (v ? Date.parse(v) || 0 : 0);
 export const liveCheckHours = (p) => {
