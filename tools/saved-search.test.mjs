@@ -30,3 +30,15 @@ test("Kho mới tải 1 phần → chỉ ước tính, không kết luận 'kho 
   const h2 = zeroResultHint({ mcp: { kind: "leo" } }, (c) => (c.mcp?.kind ? 0 : 5), { partial: true, loaded: 1200 });
   assert.match(h2.text, /≥ 5/);
 });
+
+// 24/12: không gửi khách căn đã 申込 / chưa xác nhận còn 募集中 trong 24 giờ (Leo 48 giờ)
+import { sendBlockReason } from "./content.js";
+test("Chặn gửi căn ITANDI chưa kiểm 24 giờ, căn đã ẩn; cho qua căn vừa kiểm / Leo 36 giờ", () => {
+  const iso = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  const it = (h) => ({ available: true, source_url: "https://itandibb.com/rent_rooms/1", checked_at: iso(h), check_note: "ITANDI còn 募集中", created_at: iso(500) });
+  assert.equal(sendBlockReason(it(3)), "");
+  assert.match(sendBlockReason(it(30)), /chưa xác nhận còn 募集中 trong 24 giờ/);
+  assert.match(sendBlockReason({ available: false }), /đã ẩn/);
+  assert.match(sendBlockReason({ ...it(1), check_note: "Tự đánh dấu 24/12: ITANDI 申込あり → đã ẩn" }), /申込/);
+  assert.equal(sendBlockReason({ available: true, source_url: "https://www.leopalace21.com/properties/chintai/x", checked_at: iso(36), check_note: "Leo đại lý còn trống", created_at: iso(500) }), "");
+});

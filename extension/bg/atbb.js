@@ -369,8 +369,11 @@ async function atbbDetailCheck(limit = 80) {
   try {
     // 21/12: ưu tiên căn đã xác nhận → căn giá ≤ 10 man (phục vụ khách thật trước) → căn mới nhất
     const isLow = (p) => (+p.rent || 0) + (+p.kanri || 0) <= 100000 ? 1 : 0;
-    const rows = (await existingProps()).filter((p) => p.available && atbbIds(p.source_url).length === 2 && !p.detail_checked_at)
-      .sort((a, b) => (+!!b.confirmed_at - +!!a.confirmed_at) || (isLow(b) - isLow(a)) || String(b.created_at).localeCompare(String(a.created_at))).slice(0, limit);
+    // 24/12: trước đây chỉ đọc căn CHƯA đọc lần nào → căn đã đọc không bao giờ được kiểm 申込 lại. Giờ đọc lại căn quá 20 giờ;
+    // thứ tự: chưa đọc lần nào → (căn đã xác nhận / ≤ 10 man) → lần đọc cũ nhất trước
+    const DAY = 20 * 3600e3, ageOf = (p) => (p.detail_checked_at ? Date.now() - Date.parse(p.detail_checked_at) : Infinity);
+    const rows = (await existingProps()).filter((p) => p.available && atbbIds(p.source_url).length === 2 && ageOf(p) > DAY)
+      .sort((a, b) => (+!a.detail_checked_at - +!b.detail_checked_at) * -1 || (+!!b.confirmed_at - +!!a.confirmed_at) || (isLow(b) - isLow(a)) || (ageOf(b) - ageOf(a)) || String(b.created_at).localeCompare(String(a.created_at))).slice(0, limit);
     if (!rows.length) return { ok: true, checked: 0 };
     const now = new Date().toISOString(); let hidden = 0, checked = 0, failed = 0, lastSt = 0;
     const NG = /外国(?:籍|人)(?:の方)?\s*[:：は]?\s*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定)/;

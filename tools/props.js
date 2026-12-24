@@ -2,6 +2,7 @@
 // ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
 import { sb, SUPABASE_URL, APP_URL, WEB, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv, confirmDialog, promptDialog } from "./core.js";
 import { leoCampaign, fullQuoteText } from "./content.js";
+import { liveCheckHours, sendBlockReason } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
 import { NEAR, corridorPoly, routePoly, routeHasStation, routeStationNames, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi, getUiLang, setUiLang } from "./near.js";
@@ -1468,8 +1469,14 @@ function openProposal(clientId, preselect = [], origin = null) {
 async function saveProposal(e) {
   e.preventDefault();
   const clientId = $("#proposal-dlg").dataset.client;
-  const items = $$("#pz-items input[type=checkbox]:checked").map((cb) => ({ property_id: cb.value, note: ($(`#pz-items [data-note="${cb.value}"]`)?.value || "").trim() }));
+  let items = $$("#pz-items input[type=checkbox]:checked").map((cb) => ({ property_id: cb.value, note: ($(`#pz-items [data-note="${cb.value}"]`)?.value || "").trim() }));
   if (!items.length) { $("#pz-err").textContent = "Chọn ít nhất 1 căn."; return; }
+  { // 24/12: kiểm tra lại 申込 trước khi tạo trang đề xuất
+    const keep = await ensureFreshBeforeSend(items.map((it) => state.properties.find((p) => p.id === it.property_id)).filter(Boolean));
+    const keepIds = new Set(keep.map((p) => p.id));
+    items = items.filter((it) => keepIds.has(it.property_id));
+    if (!items.length) { $("#pz-err").textContent = "Không còn căn nào gửi được (đã 申込 / chưa xác nhận)."; return; }
+  }
   const bad = items.map((it) => state.properties.find((p) => p.id === it.property_id)).filter((p) => p && (!p.available || isExpired(p) || isFlaggedGone(p)));
   if (bad.length && !(await confirmDialog(`⚠ Có ${bad.length} căn đã thuê / báo 申込 / hết hạn:\n- ${bad.slice(0, 5).map((p) => p.title).join("\n- ")}\n\nVẫn đưa vào trang đề xuất cho khách?`, "Vẫn tạo đề xuất"))) return;
   let origin = null; try { origin = JSON.parse($("#proposal-dlg").dataset.origin || "null"); } catch { origin = null; }
@@ -1511,11 +1518,38 @@ async function saveProposal(e) {
   renderProps();
   renderClientProposals(clientId);
 }
+// 24/12: trước khi GỬI KHÁCH — hỏi lại ITANDI căn chưa kiểm trong 6 giờ, bỏ căn đã 申込 / hết; căn vẫn chưa xác nhận 24 giờ thì hỏi Long.
+// (Trước đây tin kết quả cũ tới 7 ngày → gửi khách cả căn đã 申込あり, VD ジュネパレス市川第26 104.)
+async function ensureFreshBeforeSend(props) {
+  const isIt = (p) => /itandibb\.com\/rent_rooms\/\d+/.test(p.source_url || "");
+  const toCheck = props.filter((p) => isIt(p) && liveCheckHours(p) > 6);
+  let extOk = true;
+  if (toCheck.length) {
+    toast(`Đang kiểm tra lại 申込 trên ITANDI (${toCheck.length} căn)…`);
+    try { await ext({ type: "itandi-check", rows: toCheck.map((p) => ({ id: p.id, rid: (p.source_url.match(/rent_rooms\/(\d+)/) || [])[1] })) }, 120000); }
+    catch { extOk = false; }
+  }
+  const { data } = await sb.from("properties").select("id,title,available,rented_at,check_note,checked_at,detail_checked_at,confirmed_at,created_at,source_url").in("id", props.map((p) => p.id));
+  const fresh = new Map((data || []).map((r) => [r.id, r]));
+  props.forEach((p) => { const r = fresh.get(p.id); if (r) Object.assign(p, r); });
+  const why = (p) => sendBlockReason(p);
+  const gone = props.filter((p) => why(p) && !/chưa xác nhận còn 募集中/.test(why(p)));
+  const unverified = props.filter((p) => /chưa xác nhận còn 募集中/.test(why(p)));
+  let keep = props.filter((p) => !gone.includes(p));
+  if (gone.length) toast(`Đã bỏ ${gone.length} căn đã 申込 / hết: ${gone.slice(0, 3).map((p) => p.title).join(" · ")}`);
+  if (unverified.length) {
+    const ok = await confirmDialog(`⚠ ${unverified.length} căn chưa xác nhận còn 募集中 trong 24 giờ${extOk ? "" : " (tiện ích BDS không chạy nên không kiểm tra lại được)"}:\n- ${unverified.slice(0, 5).map((p) => `${p.title} — lần cuối ${Math.round(liveCheckHours(p))} giờ trước`).join("\n- ")}\n\nCăn có thể đã 申込. Nên mở ITANDI / gọi 管理会社 kiểm tra trước. Vẫn gửi những căn này?`, "Vẫn gửi", "Bỏ các căn này");
+    if (!ok) keep = keep.filter((p) => !unverified.includes(p));
+  }
+  return keep;
+}
 async function quickSendProps(ids, lang = "vi", origin = null) {
   const pids = [...new Set((ids || []).filter(Boolean))].slice(0, 8);
   if (!pids.length) { toast("Hãy chọn ít nhất 1 căn."); return; }
-  const props = pids.map((id) => state.properties.find((x) => x.id === id)).filter(Boolean);
+  let props = pids.map((id) => state.properties.find((x) => x.id === id)).filter(Boolean);
   if (!props.length) return;
+  props = await ensureFreshBeforeSend(props);
+  if (!props.length) { toast("Không còn căn nào gửi được (đã 申込 / chưa xác nhận)."); return; }
   const act = activeSaved();
   const selClientId = $("#near-client")?.value || act?.client_id || null;
   const c = selClientId ? state.clients.find((x) => x.id === selClientId) : null;

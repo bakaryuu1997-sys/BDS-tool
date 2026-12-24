@@ -3,6 +3,7 @@ import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, getDailyGroupLimit, moveInDeadlineWarnings, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
+  sendBlockReason, liveCheckHours,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
@@ -739,6 +740,9 @@ export const SEARCH_TOOLS = [
         needs_recheck: staleFlag || undefined,
         need_check: staleFlag || undefined,
         stale_warning: staleFlag ? "⚠ STALE (>7 ngày chưa xác nhận lại — gọi 管理会社 hoặc chạy refresh_shortlist trước khi gửi khách)" : undefined,
+        live_check_hours: Math.round(liveCheckHours(p)),
+        recheck_before_send: sendBlockReason(p) ? true : undefined,
+        send_warning: sendBlockReason(p) || undefined,
         photos_count: (p.photos || []).length,
         photo_urls: (p.photos || []).slice(0, 6).map(photoUrl),
         plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined,

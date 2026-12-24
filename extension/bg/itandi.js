@@ -136,7 +136,8 @@ async function runItandiWatch(force = false) {
           open++;
           const g = r?.result?.geo?.[id];
           if (g && p.lat == null) await aiCall({ op: "update", table: "properties", filters: [{ col: "source_url", op: "like", value: `%rent_rooms/${id}` }], values: { lat: g[0], lon: g[1] } }).then(() => { p.lat = g[0]; }).catch(() => {});
-          if (!p.detail_checked_at || !p.checked_at || Date.now() - Date.parse(p.checked_at) > 3 * 864e5 || !/còn 募集中/.test(p.check_note || "")) seen.push(p.id);
+          // 24/12: ghi lại mốc "còn 募集中" nếu lần ghi trước quá 12 giờ (trước: 3 ngày) — app / AI chỉ gửi khách căn xác nhận trong 24 giờ
+          if (!p.detail_checked_at || !p.checked_at || Date.now() - Date.parse(p.checked_at) > 12 * 3600e3 || !/còn 募集中/.test(p.check_note || "")) seen.push(p.id);
           const pvRaw = r?.result?.pt?.[id];
           const pv = pvRaw == null ? null : typeof pvRaw === "boolean" ? pvRaw : parsePet(pvRaw).ok;
           if (pv !== null && pv !== p.pet_ok) { (ptUpd[pv ? "y" : "n"] ||= []).push(p.id); p.pet_ok = pv; }

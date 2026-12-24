@@ -2,7 +2,7 @@
 import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, WEB, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, getDailyGroupLimit, moveInDeadlineWarnings, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
-  dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
+  dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias, sendBlockReason, liveCheckHours,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
@@ -251,7 +251,7 @@ export const CRM_TOOLS = [
   {
     name: "create_proposal",
     title: "Tạo trang đề xuất nhà (/p/...)",
-    description: "Tạo link đề xuất công khai baryuu.com/p/<slug> gồm các căn đã chọn cho khách.",
+    description: "Tạo link đề xuất công khai baryuu.com/p/<slug> gồm các căn đã chọn cho khách. Tự bỏ căn đã ẩn / 申込 và căn chưa xác nhận còn 募集中 trong 24 giờ (Leo 48 giờ) — trả về danh sách skipped; chỉ truyền allow_unverified=true khi Long đã tự gọi 管理会社 xác nhận.",
     readOnly: false,
     parameters: {
       type: "object",
@@ -263,11 +263,24 @@ export const CRM_TOOLS = [
         message: { type: "string" },
         lang: { type: "string", enum: ["vi", "en", "ja"] },
         mark_sent: { type: "boolean", description: "true để chuyển khách từ Mới sang Đã gửi nhà ngay" },
+        allow_unverified: { type: "boolean", description: "Mặc định false. true = vẫn đưa căn chưa kiểm 申込 trong 24 giờ (chỉ khi Long đã gọi xác nhận)" },
       },
     },
-    handler: async (key, { client_id, property_ids, title, message, lang, mark_sent = false, dry_run = false }) => {
+    handler: async (key, { client_id, property_ids, title, message, lang, mark_sent = false, allow_unverified = false, dry_run = false }) => {
       if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("Cần ít nhất 1 property_id."), { status: 400 });
       const c = await one(key, "clients", client_id);
+      // 24/12: chặn gửi khách căn đã 申込 / chưa kiểm lại trong 24 giờ
+      const wantIds = [...new Set(property_ids.filter(Boolean))];
+      const rows = await sel(key, "properties", { select: "id,title,available,rented_at,check_note,checked_at,detail_checked_at,confirmed_at,created_at,source_url", filters: [{ col: "id", op: "in", value: wantIds }], limit: 50 });
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const skipped = [];
+      property_ids = wantIds.filter((pid) => {
+        const why = sendBlockReason(byId.get(pid));
+        if (!why || (allow_unverified && /chưa xác nhận còn 募集中/.test(why))) return true;
+        skipped.push({ id: pid, title: byId.get(pid)?.title, reason: why });
+        return false;
+      });
+      if (!property_ids.length) return slim({ created: false, client_name: c.name, skipped, error: "Không còn căn nào gửi được: căn đã 申込 / ẩn hoặc chưa xác nhận còn 募集中 trong 24 giờ. Chạy verify_property / trigger_ext_scan (tiện ích phải đang chạy) hoặc nhờ Long gọi 管理会社 rồi gọi lại với allow_unverified=true." });
       const L = lang || c.lang || "vi";
       const payload = {
         client_id,
@@ -279,11 +292,11 @@ export const CRM_TOOLS = [
           : L === "ja" ? `${c.name}様、ご希望に合う物件をまとめました。`
           : `Chào ${c.name}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem" nhé.`),
       };
-      if (dry_run) return slim({ dry_run: true, target_table: "proposals", client_name: c.name, count: property_ids.length, diff: { before: null, after: payload } });
+      if (dry_run) return slim({ dry_run: true, target_table: "proposals", client_name: c.name, count: property_ids.length, skipped: skipped.length ? skipped : undefined, diff: { before: null, after: payload } });
       const [pz] = await ins(key, "proposals", payload);
       if (mark_sent && c.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
       return {
-        link: `${WEB}/p/${pz.slug}`, proposal_id: pz.id, client_name: c.name, count: property_ids.length,
+        link: `${WEB}/p/${pz.slug}`, proposal_id: pz.id, client_name: c.name, count: property_ids.length, skipped: skipped.length ? skipped : undefined,
         _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz },
       };
     },
@@ -303,9 +316,10 @@ export const CRM_TOOLS = [
         origin_label: { type: "string", description: "Tên ga / nơi làm của khách để ghi chú trên trang đề xuất" },
         mark_sent: { type: "boolean", description: "true để chuyển khách từ Mới sang Đã gửi nhà" },
         allow_duplicate: { type: "boolean", description: "Mặc định false (tự loại căn đã gửi trước đó cho khách này)" },
+        allow_unverified: { type: "boolean", description: "Mặc định false (tự loại căn chưa xác nhận còn 募集中 trong 24 giờ). true chỉ khi Long đã gọi 管理会社 xác nhận." },
       },
     },
-    handler: async (key, { client_id, property_ids, lang, origin_label, mark_sent = true, allow_duplicate = false, dry_run = false } = {}) => {
+    handler: async (key, { client_id, property_ids, lang, origin_label, mark_sent = true, allow_duplicate = false, allow_unverified = false, dry_run = false } = {}) => {
       if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("Cần ít nhất 1 property_id."), { status: 400 });
       const uniqueIds = [...new Set(property_ids.filter(Boolean))].slice(0, 10);
       const [{ client, sentSet }, props] = await Promise.all([
@@ -322,6 +336,8 @@ export const CRM_TOOLS = [
         if (!p) { skipped.push({ id: pid, reason: "Không tìm thấy căn" }); continue; }
         const meta = extractPropMeta(p);
         if (meta.moshikomi) { skipped.push({ id: pid, title: p.title, reason: meta.moshikomi_reason || "Nghi 申込 / hết phòng" }); continue; }
+        const why = sendBlockReason(p);
+        if (why && !(allow_unverified && /chưa xác nhận còn 募集中/.test(why))) { skipped.push({ id: pid, title: p.title, reason: why }); continue; }
         if (!allow_duplicate && sentSet.has(pid)) { skipped.push({ id: pid, title: p.title, reason: "Đã gửi cho khách này trước đó" }); continue; }
         chosen.push({ p, meta });
       }

@@ -265,6 +265,24 @@ export const ageDays = (p) => {
   return t ? Math.floor((Date.now() - t) / 864e5) : 999;
 };
 export const isStale = (p) => !!p.available && ageDays(p) > STALE_DAYS;
+/* 24/12: căn ITANDI / ATBB có thể bị 申込 chỉ sau vài giờ (VD ジュネパレス市川第26 104: kiểm 08:41 còn 募集中, chiều đã 申込あり)
+   → GỬI KHÁCH cần 1 lần xác nhận còn 募集中 trong 24 giờ (Leo: 48 giờ). "7 ngày" (isStale) chỉ dành cho おとり広告 trên web. */
+export const LIVE_CHECK_HOURS = 24;
+const tsMs = (v) => (v ? Date.parse(v) || 0 : 0);
+export const liveCheckHours = (p) => {
+  const t = Math.max(p.confirmed_at ? Date.parse(String(p.confirmed_at).slice(0, 10) + "T12:00:00+09:00") || 0 : 0,
+    tsMs(p.detail_checked_at), confirmedLive(p) ? tsMs(p.checked_at) : 0, tsMs(p.created_at));
+  return t ? (Date.now() - t) / 3600e3 : 9999;
+};
+export function sendBlockReason(p) {
+  if (!p) return "không tìm thấy căn";
+  if (!p.available || p.rented_at) return "căn đã ẩn / đã có người thuê / 申込";
+  if (/申込|募集停止|募集終了|成約/.test(p.check_note || "") && !/còn 募集中/.test(p.check_note || "")) return "ghi chú kiểm tra báo 申込 / ngừng tuyển";
+  const lim = /leopalace21\.com/i.test(p.source_url || "") ? 48 : LIVE_CHECK_HOURS;
+  const h = liveCheckHours(p);
+  if (h > lim) return `chưa xác nhận còn 募集中 trong ${lim} giờ (lần cuối ${h >= 48 ? Math.round(h / 24) + " ngày" : Math.round(h) + " giờ"} trước) — kiểm tra 申込 trước khi gửi`;
+  return "";
+}
 export const seenDays = (p) => { const t = Math.max(dayMs(p.confirmed_at), dayMs(p.detail_checked_at), sawIt(p) ? dayMs(p.checked_at) : 0, dayMs(p.created_at)); return t ? Math.floor((Date.now() - t) / 864e5) : 999; };
 export const isExpired = (p) => !!p.available && seenDays(p) > EXPIRE_DAYS;
 // Căn "đang chạy" = Long đã xác nhận tay, đã có ảnh hoặc đang lên web (khác căn tiện ích quét hàng loạt về kho)
