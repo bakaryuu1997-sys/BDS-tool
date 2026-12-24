@@ -349,6 +349,27 @@ function moveInInfoOfSaved(s) {
   const move_in_status = mcp.move_in_status || cl?.move_in_status || (move_in ? "exact" : (move_in_from || move_in_to || move_in_text ? "range" : "unknown"));
   return { move_in, move_in_from, move_in_to, move_in_text, move_in_status };
 }
+// 24/12: link Facebook / Messenger của khách ngay trên dòng tìm kiếm (Long: "nhìn như này không biết khách nào cả")
+const FB_RE = /^https?:\/\/([a-z0-9-]+\.)?(facebook\.com|messenger\.com|m\.me|fb\.com)\//i;
+const clientFbUrl = (c) => (c?.fb_url && FB_RE.test(c.fb_url) ? c.fb_url : c?.contact && FB_RE.test(String(c.contact).trim()) ? String(c.contact).trim() : "");
+function fbBtnHtml(s) {
+  const c = s?.client_id ? state.clients.find((x) => x.id === s.client_id) : null;
+  if (!c) return "";
+  const url = clientFbUrl(c);
+  return url
+    ? `<a class="ss-fb" href="${esc(url)}" target="_blank" rel="noopener" title="Mở Facebook / Messenger của ${esc(c.name)}" aria-label="Mở Facebook của ${esc(c.name)}">💬</a>`
+    : `<button type="button" class="ss-fb ss-fb-add" data-ss-fb="${s.id}" title="Dán link Facebook / Messenger của ${esc(c.name)}">＋FB</button>`;
+}
+async function setClientFb(searchId) {
+  const s = savedSearches.find((x) => x.id === searchId); const c = s?.client_id ? state.clients.find((x) => x.id === s.client_id) : null;
+  if (!c) return;
+  const url = String(await promptDialog(`Link Facebook / Messenger của ${c.name} (mở trang cá nhân hoặc khung chat rồi copy địa chỉ):`, c.fb_url || "") || "").trim();
+  if (!url) return;
+  if (!FB_RE.test(url)) { toast("Link phải bắt đầu bằng https://www.facebook.com/…, https://www.messenger.com/… hoặc https://m.me/…"); return; }
+  const { error } = await sb.from("clients").update({ fb_url: url }).eq("id", c.id);
+  if (error) { toast("Không lưu được: " + error.message); return; }
+  c.fb_url = url; renderSavedSearches(); toast(`Đã lưu link Facebook của ${c.name}`);
+}
 function moveInPillHtml(s) {
   const info = moveInInfoOfSaved(s);
   if (info.move_in_status === "waiting_visa") {
@@ -457,6 +478,7 @@ function renderSavedSearches() {
         <span class="ss-row-name">${isActive ? "✓ " : ""}${esc(s.name)}</span>
         <span class="ss-row-meta"><span class="ss-cnt">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${dropN ? `<span class="ss-drop" role="button" tabindex="0" data-ss-open-drop="${s.id}" title="Bấm để lọc ngay ${dropN} căn vừa giảm giá">📉${dropN}</span>` : ""}${warnHtml}</span>
       </button>
+      ${fbBtnHtml(s)}
       ${moveInPillHtml(s)}
       <button type="button" class="ss-icon" data-ss-rename="${s.id}" aria-label="Đổi tên ${esc(s.name)}" title="Đổi tên tìm kiếm này">✏</button>
       <button type="button" class="ss-icon ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button>
@@ -1946,6 +1968,7 @@ export function initProps() {
     const ss = e.target.closest("[data-ss-open]"); if (ss) openSavedSearch(ss.dataset.ssOpen);
     const sDate = e.target.closest("[data-ss-date]"); if (sDate) editSavedMoveIn(sDate.dataset.ssDate);
     const sr = e.target.closest("[data-ss-rename]"); if (sr) renameSavedSearch(sr.dataset.ssRename);
+    const sfb = e.target.closest("[data-ss-fb]"); if (sfb) setClientFb(sfb.dataset.ssFb);
     const suUp = e.target.closest("[data-ss-up]"); if (suUp) moveSavedSearch(suUp.dataset.ssUp, -1);
     const suDn = e.target.closest("[data-ss-down]"); if (suDn) moveSavedSearch(suDn.dataset.ssDown, 1);
     if (e.target.closest("[data-ss-more]")) { savedShowAll = !savedShowAll; renderSavedSearches(); }

@@ -172,6 +172,7 @@ export const CRM_TOOLS = [
         name: { type: "string" },
         channel: { type: "string", enum: ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"] },
         contact: { type: "string" },
+        fb_url: { type: "string", description: "Link Facebook / Messenger của khách (https://www.facebook.com/…, https://www.messenger.com/…, https://m.me/…) — hiện nút 💬 trên chip Tìm kiếm đã lưu" },
         need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
         stage: { type: "string", enum: Object.keys(STAGES) },
         area: { type: "string" },
@@ -461,10 +462,24 @@ export const CRM_TOOLS = [
       const mi = normalizeMoveInFields(cond);
       const hasCond = Object.values(cond).some((v) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length));
       if (!id && !name) throw Object.assign(new Error("Cần name khi tạo Tìm kiếm đã lưu mới."), { status: 400 });
-      const crit = hasCond ? await buildSavedSearchCrit(cond) : undefined;
+      // 24/12: trước đây cập nhật CHỈ ngày vào ở → dựng lại crit chỉ từ ngày đó → XOÁ SẠCH khu vực / giá / sơ đồ (chip Tuyết thành 800 căn).
+      const MOVE_KEYS = ["move_in", "move_in_from", "move_in_to", "move_in_text", "move_in_flexible", "move_in_status"];
+      const LOC_KEYS = ["place", "commute_to", "max_minutes", "line", "station_from", "station_to", "stations", "km"];
+      const given = Object.keys(cond).filter((k) => cond[k] !== undefined && !(Array.isArray(cond[k]) && !cond[k].length) && (cond[k] !== null && cond[k] !== "" || MOVE_KEYS.includes(k)));
+      const onlyMoveIn = given.length > 0 && given.every((k) => MOVE_KEYS.includes(k));
+      let crit = hasCond && !(id && onlyMoveIn) ? await buildSavedSearchCrit(cond) : undefined;
       if (crit && mi.hasAny) crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, mi.patch);
       if (id) {
         const before = await one(key, "saved_searches", id);
+        const old = before?.crit || {};
+        if (onlyMoveIn && mi.hasAny) {
+          crit = { ...old, mcp: applyMoveInToCritMcp(old.mcp || {}, mi.patch) }; // chỉ đổi ngày vào ở, giữ nguyên mọi điều kiện khác
+        } else if (crit && !given.some((k) => LOC_KEYS.includes(k))) {
+          // đổi điều kiện khác mà không nêu khu vực → giữ khu vực cũ (điểm, vùng vẽ, đường tàu, danh sách ga)
+          for (const k of ["near", "poly", "b"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
+          if (Array.isArray(old.mcp?.stations) && old.mcp.stations.length && !crit.mcp?.stations) crit.mcp = { ...(crit.mcp || {}), stations: old.mcp.stations };
+          for (const k of ["excluded_ids", "sent_ids"]) if (Array.isArray(old[k]) && !crit[k]) crit[k] = old[k];
+        }
         const patch = clean({
           name: name ? String(name).trim() : undefined,
           client_id: client_id !== undefined ? (client_id || null) : undefined,

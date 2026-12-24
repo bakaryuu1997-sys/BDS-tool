@@ -291,7 +291,7 @@ $("#client-csv").addEventListener("click", () => {
 /* ─── Form khách ─── */
 const dlg = $("#client-dlg"), form = $("#client-form");
 $("#f-stage").innerHTML = STAGES.map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
-const FIELDS = ["name", "channel", "contact", "need", "stage", "area", "budget", "move_in", "people", "visa", "visa_expiry", "source", "contract_end", "next_action", "next_action_at", "notes"];
+const FIELDS = ["name", "channel", "contact", "fb_url", "need", "stage", "area", "budget", "move_in", "people", "visa", "visa_expiry", "source", "contract_end", "next_action", "next_action_at", "notes"];
 let editingId = null;
 
 function contactLink(c) {

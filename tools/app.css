@@ -1184,3 +1184,8 @@ body.near-full-on { overflow: hidden; }
 /* 24/12: nút chọn cách tìm 2 nơi (giữa / gần cả 2 / gần 1 trong các) */
 .near-modes { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .near-modes .btn[aria-pressed="true"] { background: var(--c-accent, #c9a45c); color: #1b1710; border-color: transparent; }
+
+/* 24/12: nút Facebook của khách trên dòng tìm kiếm */
+.ss-fb { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 30px; padding: 0 8px; border-radius: 999px; background: #1877f2; color: #fff; text-decoration: none; font-size: .95em; border: 0; cursor: pointer; }
+.ss-fb:hover { filter: brightness(1.1); }
+.ss-fb-add { background: transparent; color: #6ea8ff; border: 1px dashed #6ea8ff; font-size: .8em; font-weight: 700; }
