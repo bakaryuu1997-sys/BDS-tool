@@ -1967,6 +1967,15 @@ async function renderExtHealth() {
 }
 
 /* ═════════ Khởi tạo ═════════ */
+// 24/12: chat AI (khung chat và cửa sổ /chat) mở căn bằng hàm này; căn chưa nằm trong phần kho đang tải thì tải về trước
+window.__bdsOpenProp = async (id) => {
+  if (!state.properties.some((x) => x.id === id)) {
+    const { data } = await sb.from("properties").select("*").eq("id", id).maybeSingle();
+    if (!data) { toast("Không tìm thấy căn này (có thể đã bị xoá)."); return; }
+    state.properties.push(data);
+  }
+  openProp(id);
+};
 export function initProps() {
   initLiveSearch();
   setTimeout(loadSavedSearches, 1500);

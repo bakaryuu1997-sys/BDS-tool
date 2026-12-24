@@ -1,6 +1,34 @@
 // Box chat Trợ lý AI (Gemini + 13 công cụ BDS Tools).
 // Dùng chung cho: (1) box chat nổi/docked trong index.html và (2) trang tách cửa sổ riêng /chat (chat.html).
 import { sb, $, esc, toast, copyText } from "./core.js";
+import { sendHomesToClient, chatClients } from "./chat-send.js";
+
+// 24/12: thẻ căn AI vừa tìm (find_homes / list_properties / get_property) — gửi khách ngay trong khung chat
+function homesHtml(homes, idx) {
+  if (!Array.isArray(homes) || !homes.length) return "";
+  const card = (h) => `<div class="ch-card${h.recheck ? " is-recheck" : ""}">
+      <label class="ch-pick" title="Chọn để gửi nhiều căn 1 link"><input type="checkbox" data-ch-pick="${esc(h.id)}"></label>
+      ${h.photo ? `<img class="ch-img" src="${esc(h.photo)}" alt="" loading="lazy">` : `<div class="ch-img ch-noimg">🏠</div>`}
+      <div class="ch-b">
+        <b class="ch-t">${esc(h.title)}</b>
+        <span class="ch-m">${h.monthly_man != null ? `<b>${esc(String(h.monthly_man).replace(".", ","))} man</b>/tháng` : ""}${h.initial_man != null ? ` · đầu vào ≈ ${esc(String(h.initial_man).replace(".", ","))} man` : ""}${h.ad ? ` · AD ${esc(h.ad)}` : ""}</span>
+        <span class="ch-s">${esc([h.layout, h.m2 && `${h.m2}㎡`, h.station].filter(Boolean).join(" · "))}${h.commute ? ` · 🚃 ${esc(h.commute)}` : ""}</span>
+        ${h.warn ? `<span class="ch-w">⚠ ${esc(h.warn)}</span>` : ""}
+      </div>
+      <div class="ch-a">
+        <button type="button" class="btn btn-primary sm" data-ch-send="${esc(h.id)}" title="Kiểm tra 申込 → tạo link có ảnh → copy tin gửi khách">⚡ Gửi</button>
+        <button type="button" class="btn btn-ghost sm" data-ch-open="${esc(h.id)}" data-ch-src="${esc(h.src || "")}" title="Mở căn trong tab Nhà (hoặc trang nguồn)">🗺 Xem</button>
+      </div>
+    </div>`;
+  return `<div class="chat-homes" data-ch-msg="${idx}">
+    ${homes.map(card).join("")}
+    <div class="ch-bar">
+      <select data-ch-client aria-label="Gửi cho khách"><option value="">— Khách (không bắt buộc) —</option></select>
+      <select data-ch-lang aria-label="Ngôn ngữ"><option value="">Theo khách</option><option value="vi">VI</option><option value="en">EN</option><option value="ja">JA</option></select>
+      <button type="button" class="btn btn-primary sm" data-ch-sendsel>📤 Gửi các căn đã chọn</button>
+    </div>
+  </div>`;
+}
 
 const STORE_MSGS = "bds-ai-chat-v1";
 const STORE_KEY = "bds-gemini-key";
@@ -354,13 +382,16 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
       const base = codeCache.length;
       codeBlocks.forEach((c) => codeCache.push(c));
       const fixedHtml = html.replace(/data-copy-code="(\d+)"/g, (_x, i) => `data-copy-code="${base + Number(i)}"`);
-      const toolsHtml = Array.isArray(m.tools) && m.tools.length
-        ? `<div class="chat-tools">${m.tools.map((t) => `<span class="chat-tool ${t.ok ? "" : "err"}">🔧 ${esc(t.name)}${t.summary ? ` · ${esc(t.summary)}` : ""}</span>`).join("")}</div>`
+      const realTools = Array.isArray(m.tools) ? m.tools.filter((t) => t && t.name !== "__homes") : [];
+      const homes = Array.isArray(m.tools) ? (m.tools.find((t) => t?.name === "__homes")?.homes || []) : [];
+      const toolsHtml = realTools.length
+        ? `<div class="chat-tools">${realTools.map((t) => `<span class="chat-tool ${t.ok ? "" : "err"}">🔧 ${esc(t.name)}${t.summary ? ` · ${esc(t.summary)}` : ""}</span>`).join("")}</div>`
         : "";
       return `<div class="chat-msg is-ai ${m.error ? "is-err" : ""}">
         <div class="chat-bubble">
           ${toolsHtml}
           <div class="chat-md">${fixedHtml}</div>
+          ${homesHtml(homes, idx)}
           <div class="chat-msg-acts">
             <button type="button" class="btn btn-ghost sm" data-copy-msg="${idx}">Copy toàn bộ</button>
           </div>
@@ -376,6 +407,32 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
       btn.addEventListener("click", async () => {
         const text = codeCache[Number(btn.dataset.copyCode)] || "";
         toast((await copyText(text)) ? "Đã copy đoạn tin." : "Không copy được.");
+      });
+    });
+    // thẻ căn: danh sách khách cho ô chọn + nút gửi / xem
+    const cSels = logEl.querySelectorAll("[data-ch-client]");
+    if (cSels.length) chatClients().then((list) => {
+      const opts = list.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.fb_url ? " 💬" : ""}</option>`).join("");
+      cSels.forEach((sel) => { if (sel.options.length <= 1) sel.insertAdjacentHTML("beforeend", opts); });
+    }).catch(() => {});
+    logEl.querySelectorAll(".chat-homes").forEach((box) => {
+      const opts = () => ({ clientId: box.querySelector("[data-ch-client]")?.value || null, lang: box.querySelector("[data-ch-lang]")?.value || "" });
+      box.addEventListener("click", async (e) => {
+        const one = e.target.closest("[data-ch-send]");
+        const sel = e.target.closest("[data-ch-sendsel]");
+        const open = e.target.closest("[data-ch-open]");
+        if (one || sel) {
+          const ids = one ? [one.dataset.chSend] : [...box.querySelectorAll("[data-ch-pick]:checked")].map((x) => x.dataset.chPick);
+          if (!ids.length) { toast("Tick chọn ít nhất 1 căn (ô vuông góc trái thẻ)."); return; }
+          const btn = one || sel; btn.disabled = true;
+          try { await sendHomesToClient(ids, opts()); } finally { btn.disabled = false; }
+        } else if (open) {
+          const id = open.dataset.chOpen;
+          const host = window.__bdsOpenProp ? window : (window.opener && !window.opener.closed && window.opener.__bdsOpenProp ? window.opener : null);
+          if (host) { host.__bdsOpenProp(id); if (host !== window) host.focus(); }
+          else if (open.dataset.chSrc) window.open(open.dataset.chSrc, "_blank", "noopener");
+          else window.open("/", "_blank");
+        }
       });
     });
     logEl.querySelectorAll("[data-copy-msg]").forEach((btn) => {

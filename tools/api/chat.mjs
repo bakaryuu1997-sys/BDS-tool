@@ -147,6 +147,29 @@ async function callGemini(geminiKey, model, payload) {
   }
 }
 
+// 24/12: gom căn từ kết quả công cụ → thẻ căn trong khung chat (nút ⚡ Gửi khách / 🗺 Xem / chọn nhiều)
+const HOME_TOOLS = new Set(["find_homes", "list_properties", "get_property", "refresh_shortlist", "check_new_matches"]);
+function homeCard(h, recheck = false) {
+  if (!h || typeof h !== "object" || !h.id || !h.title) return null;
+  const photo = Array.isArray(h.photo_urls) ? h.photo_urls[0] : Array.isArray(h.photos) ? h.photos[0] : h.photo_url || null;
+  return {
+    id: h.id, title: String(h.title).slice(0, 90), layout: h.layout || undefined, m2: h.m2 ?? h.size_m2 ?? undefined,
+    station: h.station || h.nearest_station || undefined,
+    monthly_man: h.monthly_man ?? (h.rent ? +(((+h.rent || 0) + (+h.kanri || 0) + (+h.monthly_extra || 0)) / 10000).toFixed(1) : undefined),
+    initial_man: h.initial_man ?? undefined, ad: h.ad ?? (h.ad_months != null ? `${Math.round(+h.ad_months * 100)}%` : undefined),
+    commute: h.commute_detail || (h.commute_min ? `${h.commute_min} phút` : undefined),
+    photo: typeof photo === "string" && /^https?:\/\//.test(photo) ? photo : undefined,
+    warn: h.send_warning || h.stale_warning || undefined, recheck: !!(recheck || h.recheck_before_send || h.needs_recheck) || undefined,
+    src: typeof h.source_url === "string" ? h.source_url : undefined,
+  };
+}
+function collectHomes(name, res, bucket) {
+  if (!HOME_TOOLS.has(name) || !res || typeof res !== "object") return;
+  const push = (arr, recheck) => { for (const h of Array.isArray(arr) ? arr : []) { const c = homeCard(h, recheck); if (c && !bucket.some((x) => x.id === c.id)) bucket.push(c); } };
+  push(res.homes); push(res.rows); push(res.items); push(res.needs_recheck, true); push(res.new_matches);
+  if (res.id && res.title) push([res]);
+}
+
 function summarizeToolResult(name, res, err) {
   if (err) return { name, ok: false, summary: "lỗi" };
   if (name === "find_homes") return { name, ok: true, summary: `${res?.count ?? 0} căn` };
@@ -206,12 +229,13 @@ export default async function handler(req, res) {
     const body = await readLargeJson(req);
     const model = MODEL_IDS.has(body.model) ? body.model : DEFAULT_MODEL;
     const contents = toGeminiContents(body.messages);
-    const systemInstruction = { parts: [{ text: buildSystemPrompt() }] };
+    const systemInstruction = { parts: [{ text: buildSystemPrompt() + "\n- Khung chat TỰ HIỆN THẺ CĂN (ảnh, giá, đầu vào, AD, nút ⚡ Gửi khách / chọn nhiều) cho các căn bạn vừa lấy bằng find_homes / list_properties / get_property: chỉ cần tóm tắt ngắn vì sao hợp, căn nào nên gửi trước, cảnh báo 申込 / chưa xác nhận — không chép lại toàn bộ chi tiết từng căn." }] };
     const generationConfig = model === "gemini-2.5-pro"
       ? { temperature: 0.35 }
       : { temperature: 0.35, thinkingConfig: { thinkingBudget: 0 } };
 
     const toolsUsed = [];
+    const homes = [];
     let reply = "";
 
     for (let step = 0; step < MAX_ROUNDS; step++) {
@@ -241,6 +265,7 @@ export default async function handler(req, res) {
         try {
           const result = await runTool(auth, fc.name, fc.args || {});
           toolsUsed.push(summarizeToolResult(fc.name, result));
+          collectHomes(fc.name, result, homes);
           return {
             functionResponse: {
               name: fc.name,
@@ -267,6 +292,8 @@ export default async function handler(req, res) {
       reply = "Mình đã chạy các bước tra cứu nhưng câu trả lời bị ngắt giữa chừng. Bạn nhắn rõ hơn hoặc thử lại nhé.";
     }
 
+    // thẻ căn đi kèm danh sách công cụ (lưu cùng tin nhắn → máy khác cũng thấy)
+    if (homes.length) toolsUsed.push({ name: "__homes", ok: true, homes: homes.slice(0, 12) });
     res.status(200).json({ ok: true, reply, model, tools_used: toolsUsed });
   } catch (e) {
     const status = Number(e?.status) >= 400 ? Number(e.status) : 400;

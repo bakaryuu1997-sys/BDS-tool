@@ -1189,3 +1189,19 @@ body.near-full-on { overflow: hidden; }
 .ss-fb { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 30px; padding: 0 8px; border-radius: 999px; background: #1877f2; color: #fff; text-decoration: none; font-size: .95em; border: 0; cursor: pointer; }
 .ss-fb:hover { filter: brightness(1.1); }
 .ss-fb-add { background: transparent; color: #6ea8ff; border: 1px dashed #6ea8ff; font-size: .8em; font-weight: 700; }
+
+/* 24/12: thẻ căn trong chat AI */
+.chat-homes { display: grid; gap: 8px; margin-top: 10px; }
+.ch-card { display: grid; grid-template-columns: auto 64px 1fr auto; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--c-line, #3a3a3a); border-radius: 12px; background: color-mix(in srgb, var(--c-card, #1f1f1f) 92%, transparent); }
+.ch-card.is-recheck { border-color: #c8952e; }
+.ch-pick input { width: 18px; height: 18px; }
+.ch-img { width: 64px; height: 52px; object-fit: cover; border-radius: 8px; background: #2a2a2a; display: flex; align-items: center; justify-content: center; font-size: 1.3em; }
+.ch-b { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: .88em; }
+.ch-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-s, .ch-m { color: var(--c-muted, #aaa); }
+.ch-m b { color: inherit; }
+.ch-w { color: #e0a23a; font-size: .92em; }
+.ch-a { display: flex; flex-direction: column; gap: 4px; }
+.ch-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 4px; }
+.ch-bar select { max-width: 48%; }
+@media (max-width: 520px) { .ch-card { grid-template-columns: auto 52px 1fr; } .ch-a { grid-column: 1 / -1; flex-direction: row; } .ch-img { width: 52px; height: 44px; } }
