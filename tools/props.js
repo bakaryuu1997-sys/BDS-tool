@@ -372,6 +372,7 @@ async function setClientFb(searchId) {
   const { error } = await sb.from("clients").update({ fb_url: url }).eq("id", c.id);
   if (error) { toast("Không lưu được: " + error.message); return; }
   c.fb_url = url; renderSavedSearches(); toast(`Đã lưu link Facebook của ${c.name}`);
+  try { const bc = new BroadcastChannel("bds-clients-changed"); bc.postMessage({ id: c.id }); bc.close(); } catch {} // khung chat AI nạp lại danh sách khách (hiện 💬)
 }
 function moveInPillHtml(s) {
   const info = moveInInfoOfSaved(s);
@@ -2030,8 +2031,9 @@ try {
       ids.forEach((pid) => proposalSentByClient.get(clientId).add(pid));
       const c = state.clients.find((x) => x.id === clientId); if (c && c.stage === "new") c.stage = "proposed";
     }
-    const act = activeSaved();
-    if (!act || !clientId || act.client_id !== clientId) { ids.forEach((pid) => manualSentSet.add(pid)); saveLsSet(LS_MANUAL_SENT, manualSentSet); }
+    // có khách → đã ghi theo khách ở trên (mọi tìm kiếm của khách đó tự tô tím); chỉ gửi không chọn khách mới vào dấu chung của máy
+    // (trước: đang mở chip khách A mà gửi cho khách B thì căn bị đánh dấu "đã gửi" chung cho mọi tìm kiếm không gắn khách)
+    if (!clientId) { ids.forEach((pid) => manualSentSet.add(pid)); saveLsSet(LS_MANUAL_SENT, manualSentSet); }
     try { renderSavedSearches(); renderProps(); } catch {}
   };
 } catch {}

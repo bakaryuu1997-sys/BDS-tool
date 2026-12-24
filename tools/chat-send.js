@@ -13,6 +13,8 @@ const FIELDS = "id,title,rent,kanri,monthly_extra,photos,available,rented_at,che
 // Giờ nhớ 60 giây + chat-ui gọi invalidateChatClients() khi AI vừa dùng save_client.
 let clientCache = null, clientAt = 0;
 export const invalidateChatClients = () => { clientCache = null; clientAt = 0; };
+// tab Nhà vừa lưu link FB / sửa khách (cùng cửa sổ hoặc cửa sổ khác) → bỏ danh sách nhớ tạm
+try { new BroadcastChannel("bds-clients-changed").onmessage = () => invalidateChatClients(); } catch {}
 export async function chatClients() {
   if (clientCache && Date.now() - clientAt < 60e3) return clientCache;
   const { data } = await sb.from("clients").select("id,name,lang,stage,fb_url,contact").not("stage", "in", "(lost,moved_in)").order("updated_at", { ascending: false }).limit(200);

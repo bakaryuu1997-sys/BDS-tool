@@ -415,14 +415,16 @@ export function mountChat(root, { mode = "docked", onClose, onPopout } = {}) {
     // 24/12 (b): AI vừa lưu khách (save_client) → tải lại danh sách khách; mỗi lần vẽ dựng lại ô chọn, giữ khách đang chọn
     const saveClientN = messages.filter((m) => Array.isArray(m.tools) && m.tools.some((t) => t?.name === "save_client")).length;
     if (saveClientN !== seenSaveClientN) { seenSaveClientN = saveClientN; invalidateChatClients(); }
+    const sigOf = (list) => list.map((c) => `${c.id}:${c.name}:${c.fb_url ? 1 : 0}`).join("|");
     const fillClients = (sel, list) => {
       const keep = sel.value;
+      sel.dataset.sig = sigOf(list);
       sel.innerHTML = `<option value="">— Khách (không bắt buộc) —</option>` + list.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.fb_url ? " 💬" : ""}</option>`).join("");
       if (keep) sel.value = keep;
     };
     if (cSels.length) chatClients().then((list) => cSels.forEach((sel) => fillClients(sel, list))).catch(() => {});
-    // bấm vào ô chọn: danh sách đã cũ hơn 60 giây (VD vừa thêm khách ở tab khác) → nạp lại nếu số khách đổi
-    cSels.forEach((sel) => sel.addEventListener("focus", () => { chatClients().then((list) => { if (sel.options.length - 1 !== list.length) fillClients(sel, list); }).catch(() => {}); }));
+    // bấm vào ô chọn: danh sách đã cũ hơn 60 giây (VD vừa thêm khách / link FB ở tab khác) → nạp lại nếu tên, khách hoặc link FB đổi
+    cSels.forEach((sel) => sel.addEventListener("focus", () => { chatClients().then((list) => { if (sel.dataset.sig !== sigOf(list)) fillClients(sel, list); }).catch(() => {}); }));
     logEl.querySelectorAll(".chat-homes").forEach((box) => {
       const opts = () => ({ clientId: box.querySelector("[data-ch-client]")?.value || null, lang: box.querySelector("[data-ch-lang]")?.value || "" });
       box.addEventListener("click", async (e) => {
