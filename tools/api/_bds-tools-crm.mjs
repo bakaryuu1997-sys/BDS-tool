@@ -449,6 +449,7 @@ export const CRM_TOOLS = [
         layout: { type: "string", enum: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1ldk_2ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"] },
         layouts: { type: "array", items: { type: "string" }, description: "Danh sách sơ đồ chấp nhận (VD: ['1LDK','2LDK'])" },
         size_min: { type: "number", description: "Diện tích tối thiểu (㎡)" },
+        size_max: { type: "number", description: "Diện tích tối đa (㎡)" },
         walk_max: { type: "integer", description: "Đi bộ tối đa ra ga (phút)" },
         ad_min: { type: "number", description: "AD tối thiểu (tháng, VD 1 = 100%, 2 = 200%, 3 = 300%)" },
         kind: { type: "string", enum: ["any", "rent", "leo"] },
@@ -492,11 +493,15 @@ export const CRM_TOOLS = [
         const old = before?.crit || {};
         if (onlyMoveIn && mi.hasAny) {
           crit = { ...old, mcp: applyMoveInToCritMcp(old.mcp || {}, mi.patch) }; // chỉ đổi ngày vào ở, giữ nguyên mọi điều kiện khác
-        } else if (crit && !given.some((k) => LOC_KEYS.includes(k))) {
-          // đổi điều kiện khác mà không nêu khu vực → giữ khu vực cũ (điểm, vùng vẽ, đường tàu, danh sách ga)
-          for (const k of ["near", "poly", "b"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
-          if (Array.isArray(old.mcp?.stations) && old.mcp.stations.length && !crit.mcp?.stations) crit.mcp = { ...(crit.mcp || {}), stations: old.mcp.stations };
+        } else if (crit) {
+          if (!given.some((k) => LOC_KEYS.includes(k))) {
+            // đổi điều kiện khác mà không nêu khu vực → giữ khu vực cũ (điểm, vùng vẽ, đường tàu, danh sách ga)
+            for (const k of ["near", "poly", "b"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
+            if (Array.isArray(old.mcp?.stations) && old.mcp.stations.length && !crit.mcp?.stations) crit.mcp = { ...(crit.mcp || {}), stations: old.mcp.stations };
+          }
+          // 24/12: luôn giữ căn đã gửi / đã loại + cờ ⭐ Đáng chú ý / 🔕 Không phản hồi (trước đây đổi khu vực là mất hết)
           for (const k of ["excluded_ids", "sent_ids"]) if (Array.isArray(old[k]) && !crit[k]) crit[k] = old[k];
+          for (const k of ["flag", "flag_at"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
         }
         const patch = clean({
           name: name ? String(name).trim() : undefined,
@@ -585,6 +590,9 @@ export const CRM_TOOLS = [
             missing_move_in_prompt: miStatus === "unknown" ? "Chưa rõ ngày vào ở — hỏi khách khoảng tháng/tuần dự kiến dọn vào" : undefined,
             deadline_warnings: dlWarns.length ? dlWarns : undefined,
             warnings: warnings.length ? warnings : undefined,
+            // 24/12: Long đánh dấu trên app — hot = ⭐ Đáng chú ý (ưu tiên), cold = 🔕 Khách không phản hồi (đừng gửi dồn)
+            flag: s.crit?.flag === "hot" || s.crit?.flag === "cold" ? s.crit.flag : undefined,
+            flag_note: s.crit?.flag === "hot" ? "⭐ Đáng chú ý — ưu tiên tìm & gửi căn" : s.crit?.flag === "cold" ? `🔕 Khách không phản hồi${s.crit.flag_at ? ` từ ${String(s.crit.flag_at).slice(0, 10)}` : ""} — đừng gửi dồn, chỉ nhắn lại khi có căn thật sự tốt` : undefined,
             last_seen_at: s.last_seen_at,
             created_at: s.created_at,
           });

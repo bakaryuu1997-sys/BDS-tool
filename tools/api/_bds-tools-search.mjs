@@ -136,6 +136,7 @@ export const SEARCH_TOOLS = [
         zero_initial: { type: "boolean", description: "true = chỉ căn 0 cọc 0 lễ" },
         kind: { type: "string", enum: ["any", "rent", "leo"], description: "Bắt buộc chọn 'leo' khi khách hỏi nhà Leo/Leopalace/có đồ; 'rent' khi hỏi nhà thường; 'any' nếu không phân biệt." },
         size_min: { type: "number", description: "Diện tích tối thiểu (m²)" },
+        size_max: { type: "number", description: "Diện tích tối đa (m²) — VD khách muốn phòng nhỏ 13–20㎡ thì size_min 13 + size_max 20; căn chưa rõ ㎡ bị loại" },
         campaign: { type: "string", enum: ["double", "free1", "free2", "rei0"], description: "Ưu đãi: double, free1, free2, rei0" },
         foreigner_strict: { type: "boolean", description: "true = CHỈ lấy căn ghi rõ 外国人可 / 相談 (bỏ căn chưa ghi rõ)" },
         two_people: { type: "boolean", description: "true = loại căn chỉ cho 1 người (単身限定)" },
@@ -382,7 +383,7 @@ export const SEARCH_TOOLS = [
 
       const filterOpts = {
         origin: searchOrigin, origin2, budget, layout: lay, ad_min: adMin, kind,
-        size_min: args.size_min, zero_initial: zeroInitial, walk_max: args.walk_max,
+        size_min: args.size_min, size_max: args.size_max, zero_initial: zeroInitial, walk_max: args.walk_max,
         foreigner_strict: foreignerStrict, two_people: twoPeople || (ppl >= 2),
         strict_two_people: strictTwoPeople, children: childrenFlag,
         pet: asBool(args.pet) || (args.pet_type && args.pet_type !== "any"), pet_type: args.pet_type,

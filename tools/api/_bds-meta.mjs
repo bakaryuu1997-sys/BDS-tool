@@ -363,6 +363,7 @@ export function evaluatePropertyFilters(p, meta, opts) {
   if (opts.kind === "rent" && isLeoHome(p)) fails.push("kind");
   if (opts.layout && !layoutMatches(p, opts.layout)) fails.push("layout");
   if (opts.size_min && (+p.size_m2 || 0) < Number(opts.size_min)) fails.push("size_min");
+  if (opts.size_max && !((+p.size_m2 || 0) > 0 && +p.size_m2 <= Number(opts.size_max))) fails.push("size_max");
   if (opts.ad_min > 0 && (+p.ad_months || 0) < Number(opts.ad_min)) fails.push("ad_min");
   if (opts.zero_initial && !p.zero_initial && !p.landlord_zero_plan) fails.push("zero_initial");
   if (opts.walk_max && (!p.walk_min || +p.walk_min > Number(opts.walk_max))) fails.push("walk_max");
@@ -417,6 +418,7 @@ export const FAIL_LABEL = {
   kind: "Không đúng loại nhà (Leo / thường)",
   layout: "Không đúng sơ đồ phòng",
   size_min: "Diện tích nhỏ hơn yêu cầu",
+  size_max: "Diện tích lớn hơn mức tối đa (hoặc chưa rõ ㎡)",
   ad_min: "AD thấp hơn mức tối thiểu",
   zero_initial: "Không phải 0 cọc 0 lễ",
   walk_max: "Đi bộ ra ga xa hơn giới hạn",
@@ -689,6 +691,7 @@ export async function buildSavedSearchCrit(args = {}) {
     price: args.budget_man != null && args.budget_man !== "" ? String(args.budget_man) : "",
     lay: toUiLayoutBucket(layoutsArr || args.layout),
     size: args.size_min != null && args.size_min !== "" ? String(args.size_min) : "",
+    sizeMax: args.size_max != null && args.size_max !== "" ? String(args.size_max) : "",
     walk: args.walk_max != null && args.walk_max !== "" ? String(args.walk_max) : "",
     src: ["itandi", "atbb", "leo"].includes(String(args.src || "")) ? String(args.src) : "",
     kind,
@@ -710,6 +713,7 @@ export async function buildSavedSearchCrit(args = {}) {
     layout: args.layout || undefined,
     layouts: layoutsArr,
     size_min: args.size_min != null && args.size_min !== "" ? Number(args.size_min) : undefined,
+    size_max: args.size_max != null && args.size_max !== "" ? Number(args.size_max) : undefined,
     walk_max: args.walk_max != null && args.walk_max !== "" ? Number(args.walk_max) : undefined,
     ad_min: adMin != null ? adMin : undefined,
     kind: kind || undefined,
@@ -754,6 +758,8 @@ export function matchPropWithSavedCrit(p, meta, crit = {}, transitCache = null) 
 
   const sizeMin = mcp.size_min != null ? Number(mcp.size_min) : (f.size ? Number(f.size) : 0);
   if (sizeMin && (+p.size_m2 || 0) < sizeMin) return false;
+  const sizeMax = mcp.size_max != null ? Number(mcp.size_max) : (f.sizeMax ? Number(f.sizeMax) : 0);
+  if (sizeMax && !((+p.size_m2 || 0) > 0 && +p.size_m2 <= sizeMax)) return false;
 
   const walkMax = mcp.walk_max != null ? Number(mcp.walk_max) : (f.walk ? Number(f.walk) : 0);
   if (walkMax && (!p.walk_min || +p.walk_min > walkMax)) return false;

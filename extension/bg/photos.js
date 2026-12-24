@@ -371,6 +371,8 @@ async function runAutoEnrichChips() {
       ];
       const sizeMin = +(m.size_min ?? f.size ?? 0);
       if (sizeMin) filters.push({ col: "size_m2", op: "gte", value: sizeMin });
+      const sizeMax = +(m.size_max ?? f.sizeMax ?? 0); // 24/12: khoảng ㎡ (VD 13–20)
+      if (sizeMax) filters.push({ col: "size_m2", op: "lte", value: sizeMax });
       // kiểu phòng khách cần (VD 1ldk, 2ldk, 1ldk_2ldk) → so với layout đã chuẩn hoá (bỏ S / +S)
       const lays = [...(Array.isArray(m.layouts) && m.layouts.length ? m.layouts : Array.isArray(f.lays) && f.lays.length ? f.lays : m.layout ? [m.layout] : f.lay ? [f.lay] : [])]
         .flatMap((x) => String(x).toUpperCase().replace(/_ONLY$/, "").split("_")).filter((x) => /^\d[A-Z]*$|^4\+$/.test(x));

@@ -149,7 +149,7 @@ const critCenter = () => (NEAR.mode === "route" && NEAR.route?.stations?.length 
 const critNow = () => ({ near: nearOn() ? { lat: critCenter().lat, lon: critCenter().lon, km: NEAR.km, maxMin: NEAR.maxMin || 0, label: NEAR.label, ...(NEAR.points?.length > 1 ? { points: NEAR.points.map((x) => ({ lat: x.lat, lon: x.lon, label: x.label })), mode: NEAR.mode } : {}), ...(NEAR.mode === "route" && NEAR.route ? { route: NEAR.route } : {}) } : null,
   b: !nearOn() && BROWSE.on ? BROWSE.b : null,
   poly: BROWSE.poly || (nearOn() && NEAR.mode === "between" && NEAR.points?.length === 2 ? corridorPoly(NEAR.points[0], NEAR.points[1], NEAR.km) : null),
-  f: { priceMin: PF2.priceMin, price: PF2.price, lay: PF2.lay, lays: [...PF2.lays], size: PF2.size, walk: PF2.walk, src: PF2.src, feats: [...PF2.feats], kind: propKind },
+  f: { priceMin: PF2.priceMin, price: PF2.price, lay: PF2.lay, lays: [...PF2.lays], size: PF2.size, sizeMax: PF2.sizeMax, walk: PF2.walk, src: PF2.src, feats: [...PF2.feats], kind: propKind },
   mcp: { ...(routeStationNames() ? { stations: routeStationNames() } : {}), ...(PF2.lays.size ? { layouts: [...PF2.lays] } : {}), ...(PF2.priceMin ? { budget_min_man: +PF2.priceMin } : {}), ...(PF2.price ? { budget_man: +PF2.price } : {}) } });
 function matchCrit(p, c) {
   if (!p.available || p.kind === "buy") return false;
@@ -169,6 +169,8 @@ function matchCrit(p, c) {
   else if (f.lay && layOf(p) !== f.lay) return false;
   const minSize = m.size_min != null ? +m.size_min : (f.size ? +f.size : 0);
   if (minSize && (+p.size_m2 || 0) < minSize) return false;
+  const maxSize = m.size_max != null ? +m.size_max : (f.sizeMax ? +f.sizeMax : 0);
+  if (maxSize && !((+p.size_m2 || 0) > 0 && +p.size_m2 <= maxSize)) return false;
   const maxWalk = m.walk_max != null ? +m.walk_max : (f.walk ? +f.walk : 0);
   if (maxWalk && !(p.walk_min && p.walk_min <= maxWalk)) return false;
   if (f.src && srcOf(p) !== f.src) return false;
@@ -441,9 +443,12 @@ function renderSavedSearches() {
   box.hidden = false;
   // 23/12: thu gọn mặc định 4 dòng (+ dòng đang mở) — 15 dòng đẩy danh sách căn xuống quá sâu
   const SS_FOLD = 10; // giữ như Long dặn trước: hiện 10 người đầu
-  const visible = savedShowAll ? savedSearches : savedSearches.filter((x, i) => i < SS_FOLD || x.id === activeSavedSearchId);
+  // 24/12: ⭐ Đáng chú ý luôn nổi lên đầu, 🔕 Không phản hồi chìm xuống cuối (giữ thứ tự kéo thả trong từng nhóm)
+  const ord = orderedSaved();
+  const visible = savedShowAll ? ord : ord.filter((x, i) => i < SS_FOLD || x.id === activeSavedSearchId);
+  const nHot = ord.filter((s) => ssGroup(s) === 0).length, nCold = ord.filter((s) => ssGroup(s) === 2).length;
   const headHtml = `<div class="ss-head">
-      <span class="ss-head-l">💾 <b>Tìm kiếm đã lưu (${savedSearches.length})</b> <button type="button" class="btn btn-primary sm ss-new-btn" data-ss-new title="Bỏ chọn khách hiện tại, xoá bộ lọc cũ và chuyển nhanh tới ô tìm kiếm cho khách mới">＋ Tìm kiếm mới</button></span>
+      <span class="ss-head-l">💾 <b>Tìm kiếm đã lưu (${savedSearches.length})</b>${nHot ? ` <span class="ss-head-tag is-hot">⭐ ${nHot}</span>` : ""}${nCold ? ` <span class="ss-head-tag is-cold">🔕 ${nCold}</span>` : ""} <button type="button" class="btn btn-primary sm ss-new-btn" data-ss-new title="Bỏ chọn khách hiện tại, xoá bộ lọc cũ và chuyển nhanh tới ô tìm kiếm cho khách mới">＋ Tìm kiếm mới</button></span>
       <span class="muted">Mỗi khách 1 dòng · kéo ☰ hoặc bấm ▲▼ để đổi vị trí</span>
     </div>`;
   const listHtml = `<div class="ss-list">${visible.map((s, idx) => {
@@ -468,15 +473,20 @@ function renderSavedSearches() {
     }
     const warnHtml = warns.map((w) => `<span class="ss-warn ss-warn-${w.cls}" title="${esc(w.tip)}">${esc(w.text)}</span>`).join("");
     const warnTip = warns.length ? ` · ${warns.map((w) => w.tip).join(" ")}` : "";
-    const rowCls = ["ss-row", isActive ? "is-active" : "", freshN && !isActive ? "has-new" : ""].filter(Boolean).join(" ");
+    const g = ssGroup(s), oi = ord.indexOf(s);
+    const rowCls = ["ss-row", isActive ? "is-active" : "", freshN && !isActive ? "has-new" : "", g === 0 ? "is-hot" : "", g === 2 ? "is-cold" : ""].filter(Boolean).join(" ");
+    const coldDays = g === 2 && s.crit.flag_at ? Math.floor((Date.now() - Date.parse(s.crit.flag_at)) / 864e5) : null;
     return `<div class="${rowCls}" draggable="true" data-ss-row="${s.id}">
+      <span class="ss-num" title="Thứ tự ${oi + 1} / ${ord.length}">${oi + 1}</span>
       <span class="ss-drag" title="Kéo thả lên / xuống để sắp xếp">☰</span>
       <span class="ss-ord">
-        <button type="button" class="ss-mv" data-ss-up="${s.id}"${savedSearches.indexOf(s) === 0 ? " disabled" : ""} aria-label="Đưa lên trên" title="Đưa lên trên">▲</button>
-        <button type="button" class="ss-mv" data-ss-down="${s.id}"${savedSearches.indexOf(s) === savedSearches.length - 1 ? " disabled" : ""} aria-label="Đưa xuống dưới" title="Đưa xuống dưới">▼</button>
+        <button type="button" class="ss-mv" data-ss-up="${s.id}"${oi === 0 || ssGroup(ord[oi - 1]) !== g ? " disabled" : ""} aria-label="Đưa lên trên" title="Đưa lên trên">▲</button>
+        <button type="button" class="ss-mv" data-ss-down="${s.id}"${oi === ord.length - 1 || ssGroup(ord[oi + 1]) !== g ? " disabled" : ""} aria-label="Đưa xuống dưới" title="Đưa xuống dưới">▼</button>
       </span>
+      <button type="button" class="ss-flag${g === 0 ? " is-on" : ""}" data-ss-flag="hot" data-ss-id="${s.id}" aria-pressed="${g === 0}" aria-label="Đáng chú ý" title="${g === 0 ? "⭐ Đang đánh dấu Đáng chú ý — bấm để bỏ" : "⭐ Đánh dấu khách Đáng chú ý (nổi lên đầu danh sách)"}">⭐</button>
+      <button type="button" class="ss-flag ss-flag-cold${g === 2 ? " is-on" : ""}" data-ss-flag="cold" data-ss-id="${s.id}" aria-pressed="${g === 2}" aria-label="Không phản hồi" title="${g === 2 ? `🔕 Khách không phản hồi${coldDays != null ? ` (${coldDays} ngày)` : ""} — bấm khi khách trả lời lại` : "🔕 Khách không phản hồi (tô đỏ, đẩy xuống cuối)"}">🔕</button>
       <button type="button" class="ss-row-main${freshN ? " has-new" : ""}${isActive ? " is-active" : ""}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${totalN} căn hợp toàn kho${freshN ? ` · +${freshN} căn mới` : ""}${dropN ? ` · ${dropN} căn vừa giảm giá 14 ngày qua` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""}${warnTip} · bấm để mở trên bản đồ">
-        <span class="ss-row-name">${isActive ? "✓ " : ""}${esc(s.name)}</span>
+        <span class="ss-row-name">${isActive ? "✓ " : ""}${esc(s.name)}${g === 2 ? `<span class="ss-cold-tag">không phản hồi${coldDays ? ` ${coldDays}n` : ""}</span>` : ""}</span>
         <span class="ss-row-meta"><span class="ss-cnt">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${dropN ? `<span class="ss-drop" role="button" tabindex="0" data-ss-open-drop="${s.id}" title="Bấm để lọc ngay ${dropN} căn vừa giảm giá">📉${dropN}</span>` : ""}${warnHtml}</span>
       </button>
       ${fbBtnHtml(s)}
@@ -527,24 +537,45 @@ async function persistSavedOrder() {
   const err = res.find((r) => r?.error)?.error;
   if (err) toast("Không lưu được thứ tự: " + err.message);
 }
+// 24/12: nhóm hiển thị — 0 = ⭐ Đáng chú ý (đầu), 1 = thường, 2 = 🔕 Không phản hồi (cuối)
+const ssGroup = (s) => (s?.crit?.flag === "hot" ? 0 : s?.crit?.flag === "cold" ? 2 : 1);
+function orderedSaved() {
+  return savedSearches.map((s, i) => [s, i]).sort((a, b) => ssGroup(a[0]) - ssGroup(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
+// ▲▼ / kéo thả làm trên thứ tự đang hiện (đã chia nhóm), rồi lưu đúng thứ tự đó → số thứ tự khớp với sort_order
 async function moveSavedSearch(id, delta) {
-  const i = savedSearches.findIndex((x) => x.id === id);
+  const ord = orderedSaved();
+  const i = ord.findIndex((x) => x.id === id);
   const j = i + delta;
-  if (i < 0 || j < 0 || j >= savedSearches.length) return;
-  const [item] = savedSearches.splice(i, 1);
-  savedSearches.splice(j, 0, item);
+  if (i < 0 || j < 0 || j >= ord.length || ssGroup(ord[i]) !== ssGroup(ord[j])) return;
+  const [item] = ord.splice(i, 1);
+  ord.splice(j, 0, item);
+  savedSearches = ord; state.savedSearches = savedSearches;
   renderSavedSearches();
   await persistSavedOrder();
 }
 async function reorderSavedSearch(fromId, toId) {
   if (!fromId || !toId || fromId === toId) return;
-  const i = savedSearches.findIndex((x) => x.id === fromId);
-  const j = savedSearches.findIndex((x) => x.id === toId);
+  const ord = orderedSaved();
+  const i = ord.findIndex((x) => x.id === fromId);
+  const j = ord.findIndex((x) => x.id === toId);
   if (i < 0 || j < 0) return;
-  const [item] = savedSearches.splice(i, 1);
-  savedSearches.splice(j, 0, item);
+  if (ssGroup(ord[i]) !== ssGroup(ord[j])) { toast("Dòng ⭐ luôn ở đầu, dòng 🔕 luôn ở cuối — bỏ dấu ⭐ / 🔕 trước nếu muốn đổi chỗ."); return; }
+  const [item] = ord.splice(i, 1);
+  ord.splice(j, 0, item);
+  savedSearches = ord; state.savedSearches = savedSearches;
   renderSavedSearches();
   await persistSavedOrder();
+}
+async function toggleSavedFlag(id, flag) {
+  const s = savedSearches.find((x) => x.id === id); if (!s) return;
+  s.crit = s.crit || {};
+  const off = s.crit.flag === flag;
+  if (off) { delete s.crit.flag; delete s.crit.flag_at; } else { s.crit.flag = flag; s.crit.flag_at = new Date().toISOString(); }
+  renderSavedSearches();
+  await persistSavedCrit(s);
+  toast(off ? `Đã bỏ dấu ${flag === "hot" ? "⭐ Đáng chú ý" : "🔕 Không phản hồi"} cho “${s.name}”.`
+    : flag === "hot" ? `⭐ “${s.name}” đã lên đầu danh sách.` : `🔕 “${s.name}” — tô đỏ, đẩy xuống cuối. Bấm 🔕 lần nữa khi khách trả lời lại.`);
 }
 async function renameSavedSearch(id) {
   const s = savedSearches.find((x) => x.id === id); if (!s) return;
@@ -685,7 +716,7 @@ function startNewSearch() {
   setNewSince(0);
   sentFilter = "all";
   exclOpen = false;
-  Object.assign(PF2, { pref: "", city: "", priceMin: "", price: "", lay: "", size: "", walk: "", fresh: "", src: "" });
+  Object.assign(PF2, { pref: "", city: "", priceMin: "", price: "", lay: "", size: "", sizeMax: "", walk: "", fresh: "", src: "" });
   PF2.lays.clear();
   PF2.feats.clear();
   propKind = "";
@@ -719,6 +750,7 @@ async function updateActiveSavedSearch() {
   if (PF2.lays.size) cleanMcp.layouts = [...PF2.lays];
   else if (PF2.lay) cleanMcp.layout = PF2.lay;
   if (PF2.size) cleanMcp.size_min = +PF2.size;
+  if (PF2.sizeMax) cleanMcp.size_max = +PF2.sizeMax;
   if (PF2.walk) cleanMcp.walk_max = +PF2.walk;
   if (propKind) cleanMcp.kind = propKind;
   if (PF2.feats.has("ad3")) cleanMcp.ad_min = 3;
@@ -737,6 +769,7 @@ async function updateActiveSavedSearch() {
     ...(prev.move_in ? { move_in: prev.move_in } : {}),
     ...(Array.isArray(prev.sent_ids) && prev.sent_ids.length ? { sent_ids: prev.sent_ids } : {}),
     ...(Array.isArray(prev.excluded_ids) && prev.excluded_ids.length ? { excluded_ids: prev.excluded_ids } : {}),
+    ...(prev.flag ? { flag: prev.flag, flag_at: prev.flag_at } : {}),
   };
   const { error } = await sb.from("saved_searches").update({ crit: merged }).eq("id", s.id);
   if (error) { toast("Không cập nhật được tìm kiếm: " + error.message); return; }
@@ -754,7 +787,7 @@ async function openSavedSearch(id, { onlyDrops = false } = {}) {
   activeSavedSearchPrevSeen = Date.parse(s.last_seen_at || 0);
   userTouchedLays = false;
   setNewSince(activeSavedSearchPrevSeen);
-  Object.assign(PF2, { pref: "", city: "", fresh: "", priceMin: f.priceMin || (c.mcp?.budget_min_man ? String(c.mcp.budget_min_man) : ""), price: f.price || (c.mcp?.budget_man ? String(c.mcp.budget_man) : ""), lay: f.lay || "", size: f.size || (c.mcp?.size_min ? String(c.mcp.size_min) : ""), walk: f.walk || (c.mcp?.walk_max ? String(c.mcp.walk_max) : ""), src: f.src || "" });
+  Object.assign(PF2, { pref: "", city: "", fresh: "", priceMin: f.priceMin || (c.mcp?.budget_min_man ? String(c.mcp.budget_min_man) : ""), price: f.price || (c.mcp?.budget_man ? String(c.mcp.budget_man) : ""), lay: f.lay || "", size: f.size || (c.mcp?.size_min ? String(c.mcp.size_min) : ""), sizeMax: f.sizeMax || (c.mcp?.size_max ? String(c.mcp.size_max) : ""), walk: f.walk || (c.mcp?.walk_max ? String(c.mcp.walk_max) : ""), src: f.src || "" });
   const initLays = Array.isArray(c.mcp?.layouts) && c.mcp.layouts.length ? c.mcp.layouts : (Array.isArray(f.lays) && f.lays.length ? f.lays : []);
   PF2.lays = new Set(initLays.map((x) => { const k = String(x).toLowerCase(); return k === "1k" ? "1k_only" : k === "1dk" ? "1dk_only" : k; }));
   PF2.feats = new Set(f.feats || []); propKind = f.kind || c.mcp?.kind || "";
@@ -926,7 +959,7 @@ async function bulkWeb(publish) {
 
 // allArea / withNoAd: mặc định TẮT → chỉ hiện căn Kanto có AD (riêng Nhà Leo phủ TOÀN NHẬT BẢN ≤25 man). leoNoAd: lọc nhanh căn Leo chưa nhập AD.
 let propShow = 48;
-const PF2 = { pref: "", city: "", priceMin: "", price: "", lay: "", lays: new Set(), walk: "", size: "", fresh: "", src: "", sort: "best", feats: new Set(), allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false };
+const PF2 = { pref: "", city: "", priceMin: "", price: "", lay: "", lays: new Set(), walk: "", size: "", sizeMax: "", fresh: "", src: "", sort: "best", feats: new Set(), allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false };
 const expOk = (p) => PF2.withExpired || !isExpired(p);
 // Long 18/12: căn quá 25 man/tháng (gồm phí) không cần → mặc định ẩn (13/12 là 13 man)
 const MAX13 = 250000;
@@ -992,11 +1025,14 @@ function collapseLeoCheapest(arr) {
   return out;
 }
 const NEAR_SORTS = ["fit", "dist", "time"];
+// 24/12: kho có cả căn 6–15㎡ (≈790 căn < 15㎡) → thêm mức nhỏ + ô nhập khoảng ㎡ chính xác (Từ–Đến)
+const SIZE_STEPS = ["10", "13", "15", "18", "20", "25", "30", "40", "50"];
 const pass2 = (p) => (!PF2.pref || areaOf(p) === PF2.pref) && (!PF2.city || cityOf(p) === PF2.city)
   && (!PF2.priceMin || monthlyOf(p) >= +PF2.priceMin * 10000)
   && (!PF2.price || (PF2.price === "10+" ? monthlyOf(p) >= 100000 : monthlyOf(p) <= +PF2.price * 10000))
   && (PF2.lays.size ? matchMcpLayout(p, [...PF2.lays]) : (!PF2.lay || layOf(p) === PF2.lay)) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))
   && (!PF2.size || (+p.size_m2 || 0) >= +PF2.size) // 18/12: diện tích tối thiểu
+  && (!PF2.sizeMax || ((+p.size_m2 || 0) > 0 && +p.size_m2 <= +PF2.sizeMax)) // 24/12: tối đa (căn chưa rõ ㎡ bị loại)
   && (!PF2.fresh || addedDays(p) < +PF2.fresh)
   && (!PF2.src || srcOf(p) === PF2.src) // 18/12: căn mới thêm vào app trong N ngày
   && (propFilter === "all" || p.foreigner_ok !== false) // 23/12: luôn ẩn tuyệt đối căn ghi rõ 外国籍不可 ở mọi chế độ tìm
@@ -1009,7 +1045,7 @@ function renderFilters2(n, sc = {}) {
   const prefs = PF2.allArea ? [...KANTO, ...others] : KANTO;
   const cities = PF2.pref ? [...new Set(state.properties.filter((p) => areaOf(p) === PF2.pref).map(cityOf).filter(Boolean))] : [];
   const sel = (k, label, opts) => `<label class="pf-sel"><span>${label}</span><select data-pf="${k}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(PF2[k]) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
-  const advCnt = (PF2.src ? 1 : 0) + (PF2.fresh ? 1 : 0) + (PF2.size ? 1 : 0) + PF2.feats.size + (PF2.allArea ? 1 : 0) + (PF2.withNoAd ? 1 : 0) + (PF2.leoNoAd ? 1 : 0) + (PF2.over13 ? 1 : 0) + (PF2.withExpired ? 1 : 0);
+  const advCnt = (PF2.src ? 1 : 0) + (PF2.fresh ? 1 : 0) + (PF2.size ? 1 : 0) + (PF2.sizeMax ? 1 : 0) + PF2.feats.size + (PF2.allArea ? 1 : 0) + (PF2.withNoAd ? 1 : 0) + (PF2.leoNoAd ? 1 : 0) + (PF2.over13 ? 1 : 0) + (PF2.withExpired ? 1 : 0);
   const active = PF2.pref || PF2.priceMin || PF2.price || PF2.lay || PF2.lays.size || PF2.walk || advCnt;
   const scopeBtn = (k, t, extra, tip) => `<button type="button" data-pfscope="${k}" aria-pressed="${PF2[k]}" title="${esc(tip)}">${esc(t)}${extra ? ` <span class="muted">(+${extra})</span>` : ""}</button>`;
   const wasOpen = $("#pf-adv")?.open; if (wasOpen !== undefined) pfAdvOpen = wasOpen;
@@ -1027,7 +1063,8 @@ function renderFilters2(n, sc = {}) {
       <div class="pf-sels pf-sels-adv">
         ${sel("src", "Nguồn", [["", "Mọi nguồn"], ["itandi", "ITANDI"], ["atbb", "ATBB"], ["leo", "Leo (trang Leo)"], ["other", "Khác"]])}
         ${sel("fresh", "Căn mới thêm", [["", "Mọi lúc"], ["1", "🆕 24 giờ qua"], ["3", "🆕 3 ngày qua"], ["7", "🆕 7 ngày qua"]])}
-        ${sel("size", "Diện tích tối thiểu", [["", "Mọi diện tích"], ["15", "≥ 15㎡"], ["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"], ["50", "≥ 50㎡"]])}
+        ${sel("size", "Diện tích tối thiểu", [["", "Mọi diện tích"], ...SIZE_STEPS.map((v) => [v, `≥ ${v}㎡`]), ...(PF2.size && !SIZE_STEPS.includes(PF2.size) ? [[PF2.size, `≥ ${PF2.size}㎡`]] : [])])}
+        ${sel("sizeMax", "Diện tích tối đa", [["", "Không giới hạn"], ...SIZE_STEPS.map((v) => [v, `≤ ${v}㎡`]), ...(PF2.sizeMax && !SIZE_STEPS.includes(PF2.sizeMax) ? [[PF2.sizeMax, `≤ ${PF2.sizeMax}㎡`]] : [])])}
       </div>
       <div class="chips pf-scope" role="group" aria-label="Phạm vi danh sách">
         ${scopeBtn("allArea", "Cả ngoài Kanto", PF2.allArea ? 0 : sc.outArea, "Mặc định tắt: chỉ hiện căn ở Tokyo, Saitama, Chiba, Kanagawa")}
@@ -1051,7 +1088,7 @@ function renderFilters2(n, sc = {}) {
 const NQ_CORE = [
   ["price", "💴 Giá", [["6", "≤ 6 man"], ["8", "≤ 8"], ["10", "≤ 10"], ["12", "≤ 12"], ["15", "≤ 15"], ["20", "≤ 20"], ["25", "≤ 25"]]],
   ["lays", "🚪 Sơ đồ", [["1r", "1R"], ["1k_only", "1K"], ["1dk_only", "1DK"], ["1ldk", "1LDK"], ["2k", "2K"], ["2dk", "2DK"], ["2ldk", "2LDK"], ["3dk", "3DK"], ["3ldk", "3LDK"], ["4+", "4LDK+"]]],
-  ["size", "📐 ㎡", [["20", "≥ 20"], ["25", "≥ 25"], ["30", "≥ 30"], ["40", "≥ 40"], ["50", "≥ 50"]]],
+  ["size", "📐 ㎡", [["13", "≥ 13"], ["15", "≥ 15"], ["20", "≥ 20"], ["25", "≥ 25"], ["30", "≥ 30"], ["40", "≥ 40"]]],
   ["feat", "🌏 Nhanh", [["foreign", "外国籍可"], ["fgsd", "可 + 相談"], ["two_ok", "👥 2 người"], ["share_ok", "🤝 Ở ghép"], ["verified3d", "🟢 Mới kiểm ≤3n"], ["pet", "🐾 Pet"], ["zero", "0 cọc 0 lễ"]]],
 ];
 const NQ_MORE = [
@@ -1067,7 +1104,7 @@ const NQ_MORE = [
 const NQ_CORE_EN = [
   ["price", "💴 Price", [["6", "≤ ¥60k"], ["8", "≤ ¥80k"], ["10", "≤ ¥100k"], ["12", "≤ ¥120k"], ["15", "≤ ¥150k"], ["20", "≤ ¥200k"], ["25", "≤ ¥250k"]]],
   ["lays", "🚪 Layout", [["1r", "1R"], ["1k_only", "1K"], ["1dk_only", "1DK"], ["1ldk", "1LDK"], ["2k", "2K"], ["2dk", "2DK"], ["2ldk", "2LDK"], ["3dk", "3DK"], ["3ldk", "3LDK"], ["4+", "4LDK+"]]],
-  ["size", "📐 Area", [["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"], ["50", "≥ 50㎡"]]],
+  ["size", "📐 Area", [["13", "≥ 13㎡"], ["15", "≥ 15㎡"], ["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"]]],
   ["feat", "🌏 Quick", [["foreign", "Foreigner OK"], ["fgsd", "OK / Ask"], ["two_ok", "👥 2 People"], ["share_ok", "🤝 Share OK"], ["verified3d", "🟢 Verified ≤3d"], ["pet", "🐾 Pet OK"], ["zero", "¥0 Deposit & Key"]]],
 ];
 const NQ_MORE_EN = [
@@ -1081,7 +1118,7 @@ const NQ_MORE_EN = [
 const NQ_CORE_JA = [
   ["price", "💴 家賃", [["6", "≤ 6万"], ["8", "≤ 8万"], ["10", "≤ 10万"], ["12", "≤ 12万"], ["15", "≤ 15万"], ["20", "≤ 20万"], ["25", "≤ 25万"]]],
   ["lays", "🚪 間取り", [["1r", "1R"], ["1k_only", "1K"], ["1dk_only", "1DK"], ["1ldk", "1LDK"], ["2k", "2K"], ["2dk", "2DK"], ["2ldk", "2LDK"], ["3dk", "3DK"], ["3ldk", "3LDK"], ["4+", "4LDK+"]]],
-  ["size", "📐 面積", [["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"], ["50", "≥ 50㎡"]]],
+  ["size", "📐 面積", [["13", "≥ 13㎡"], ["15", "≥ 15㎡"], ["20", "≥ 20㎡"], ["25", "≥ 25㎡"], ["30", "≥ 30㎡"], ["40", "≥ 40㎡"]]],
   ["feat", "🌏 こだわり", [["foreign", "外国籍可"], ["fgsd", "可＋相談"], ["two_ok", "👥 二人入居可"], ["share_ok", "🤝 シェア可"], ["verified3d", "🟢 3日以内確認"], ["pet", "🐾 ペット可"], ["zero", "敷礼0円"]]],
 ];
 const NQ_MORE_JA = [
@@ -1112,7 +1149,7 @@ function renderNearQuick(n) {
   const core = lang === "en" ? NQ_CORE_EN : lang === "ja" ? NQ_CORE_JA : NQ_CORE;
   const more = lang === "en" ? NQ_MORE_EN : lang === "ja" ? NQ_MORE_JA : NQ_MORE;
   const on = (k, v) => (k === "feat" ? PF2.feats.has(v) : k === "lays" ? PF2.lays.has(v) : k === "kind" ? propKind === v : k === "min" ? String(NEAR.maxMin || "") === v : PF2[k] === v);
-  const hasAny = PF2.priceMin || PF2.price || PF2.lay || PF2.lays.size || PF2.size || PF2.walk || PF2.fresh || PF2.src || PF2.feats.size || propKind;
+  const hasAny = PF2.priceMin || PF2.price || PF2.lay || PF2.lays.size || PF2.size || PF2.sizeMax || PF2.walk || PF2.fresh || PF2.src || PF2.feats.size || propKind;
   const moreCnt = more.reduce((acc, [k, , opts]) => acc + opts.filter(([v]) => on(k, v)).length, 0);
   const phFrom = lang === "en" ? "Min" : lang === "ja" ? "下限" : "Từ";
   const phTo = lang === "en" ? "Max" : lang === "ja" ? "上限" : "Đến";
@@ -1120,7 +1157,9 @@ function renderNearQuick(n) {
   const renderGroup = ([k, label, opts]) => {
     const extra = k === "price"
       ? `<span class="nq-range" title="${lang === "en" ? "Exact monthly rent range (×¥10,000, e.g. 8 to 11)" : lang === "ja" ? "家賃範囲（万円）" : "Nhập khoảng giá chính xác (VD: 18 đến 23 man)"}"><input type="number" step="0.5" min="0" max="50" inputmode="decimal" id="nq-pmin" placeholder="${phFrom}" value="${esc(PF2.priceMin || "")}" aria-label="${phFrom}">–<input type="number" step="0.5" min="0" max="50" inputmode="decimal" id="nq-pmax" placeholder="${phTo}" value="${esc(PF2.price || "")}" aria-label="${phTo}"><span>${unitTxt}</span></span>`
-      : "";
+      : k === "size"
+        ? `<span class="nq-range" title="${lang === "en" ? "Exact floor area range in ㎡ (e.g. 13 to 20)" : lang === "ja" ? "面積範囲（㎡）" : "Nhập khoảng diện tích chính xác (VD: 13 đến 20㎡) — có max thì căn chưa rõ ㎡ bị ẩn"}"><input type="number" step="1" min="0" max="200" inputmode="numeric" id="nq-smin" placeholder="${phFrom}" value="${esc(PF2.size || "")}" aria-label="${phFrom} ㎡">–<input type="number" step="1" min="0" max="200" inputmode="numeric" id="nq-smax" placeholder="${phTo}" value="${esc(PF2.sizeMax || "")}" aria-label="${phTo} ㎡"><span>㎡</span></span>`
+        : "";
     return `<span class="nq-g"><span class="nq-l">${label}</span>${opts.map(([v, t]) => `<button type="button" data-nq="${k}" data-v="${v}" aria-pressed="${on(k, v)}">${esc(t)}</button>`).join("")}${extra}</span>`;
   };
   const moreLabel = lang === "en" ? "⚙ More filters" : lang === "ja" ? "⚙ 詳細条件" : "⚙ Thêm lọc";
@@ -1134,7 +1173,7 @@ function renderNearQuick(n) {
 }
 function nearQuick(k, v) {
   propShow = 48;
-  if (k === "reset") { userTouchedLays = true; Object.assign(PF2, { priceMin: "", price: "", lay: "", walk: "", size: "", fresh: "", src: "" }); PF2.lays.clear(); PF2.feats.clear(); propKind = ""; $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === ""))); }
+  if (k === "reset") { userTouchedLays = true; Object.assign(PF2, { priceMin: "", price: "", lay: "", walk: "", size: "", sizeMax: "", fresh: "", src: "" }); PF2.lays.clear(); PF2.feats.clear(); propKind = ""; $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === ""))); }
   else if (k === "lays") { userTouchedLays = true; PF2.lay = ""; PF2.lays.has(v) ? PF2.lays.delete(v) : PF2.lays.add(v); }
   else if (["price", "lay", "walk", "size", "fresh", "src"].includes(k)) { PF2[k] = PF2[k] === v ? "" : v; if (k === "fresh" && PF2.fresh && !NEAR_SORTS.includes(PF2.sort)) PF2.sort = "added"; }
   else if (k === "feat") PF2.feats.has(v) ? PF2.feats.delete(v) : PF2.feats.add(v);
@@ -1431,7 +1470,7 @@ function renderMatches(p) {
 /* ═════════ Trang đề xuất ═════════ */
 // 19/12 (phễu khách): tạo nhanh thẻ khách từ lượt tìm trên bản đồ — điền sẵn khu vực, ngân sách, sơ đồ, ㎡ đang lọc; hẹn việc tiếp theo hôm nay
 async function quickClient(name, origin) {
-  const need = [PF2.lay && { "1k": "1R/1K", "1dk": "1DK/1LDK", "2": "2K trở lên" }[PF2.lay], PF2.size && `≥ ${PF2.size}㎡`, PF2.feats?.has("flat1") && "1 tầng"].filter(Boolean).join(", ");
+  const need = [PF2.lay && { "1k": "1R/1K", "1dk": "1DK/1LDK", "2": "2K trở lên" }[PF2.lay], PF2.size && `≥ ${PF2.size}㎡`, PF2.sizeMax && `≤ ${PF2.sizeMax}㎡`, PF2.feats?.has("flat1") && "1 tầng"].filter(Boolean).join(", ");
   const row = { name, stage: "new", need: "rent", area: origin?.label || null, budget: PF2.price ? `≤ ${PF2.price} man` : null, source: "facebook",
     next_action: "Gửi trang đề xuất, hỏi khách thích căn nào để hẹn xem", next_action_at: today(),
     notes: [`Tạo từ bản đồ ${today()} — tìm quanh ${origin?.label || "?"}.`, need && `Điều kiện: ${need}`].filter(Boolean).join("\n") };
@@ -1851,10 +1890,11 @@ export function findForClient(c) {
   if (!c) return;
   const area = String(c.area || c.place || "").trim();
   if (!area) { toast("Khách chưa ghi khu vực / ga / trường — nhập vào thẻ khách rồi bấm lại."); return; }
-  Object.assign(PF2, { price: "", lay: "", walk: "", size: "", fresh: "" }); PF2.feats.clear();
+  Object.assign(PF2, { price: "", lay: "", walk: "", size: "", sizeMax: "", fresh: "" }); PF2.feats.clear();
   const lay = String(c.layout || c.need_layout || "").toUpperCase();
   if (/2|3/.test(lay.charAt(0))) PF2.lay = "2"; else if (/DK|LDK/.test(lay)) PF2.lay = "1dk"; else if (/1R|1K/.test(lay)) PF2.lay = "1k";
-  if (+c.size_min) PF2.size = String([15, 20, 25, 30, 40, 50].filter((x) => x <= +c.size_min).pop() || "");
+  if (+c.size_min) PF2.size = String(+c.size_min); // 24/12: giữ đúng số (có ô nhập ㎡), không làm tròn xuống mức 15/20/25…
+  if (+c.size_max) PF2.sizeMax = String(+c.size_max);
   state.goTab?.("props");
   const text = [area, c.budget, c.people && `${c.people} người`].filter(Boolean).join(", ");
   nearSearch(text, { mapMode: true });
@@ -2017,18 +2057,20 @@ export function initProps() {
   });
   let priceInputT = null;
   $("#near-box")?.addEventListener("input", (e) => {
-    const inp = e.target.closest("#nq-pmin, #nq-pmax");
+    const inp = e.target.closest("#nq-pmin, #nq-pmax, #nq-smin, #nq-smax");
     if (!inp) return;
     clearTimeout(priceInputT);
     const id = inp.id, val = inp.value.trim();
     priceInputT = setTimeout(() => {
       if (id === "nq-pmin") PF2.priceMin = val;
       if (id === "nq-pmax") PF2.price = val;
+      if (id === "nq-smin") PF2.size = val && +val > 0 ? String(+val) : "";
+      if (id === "nq-smax") PF2.sizeMax = val && +val > 0 ? String(+val) : "";
       propShow = 48;
       const focusId = document.activeElement?.id;
       const selStart = document.activeElement?.selectionStart;
       renderProps();
-      if (focusId === "nq-pmin" || focusId === "nq-pmax") {
+      if (["nq-pmin", "nq-pmax", "nq-smin", "nq-smax"].includes(focusId)) {
         const el = $("#" + focusId);
         if (el) { el.focus(); try { if (selStart != null) el.setSelectionRange(selStart, selStart); } catch {} }
       }
@@ -2047,6 +2089,7 @@ export function initProps() {
     const sDate = e.target.closest("[data-ss-date]"); if (sDate) editSavedMoveIn(sDate.dataset.ssDate);
     const sr = e.target.closest("[data-ss-rename]"); if (sr) renameSavedSearch(sr.dataset.ssRename);
     const sfb = e.target.closest("[data-ss-fb]"); if (sfb) setClientFb(sfb.dataset.ssFb);
+    const sfl = e.target.closest("[data-ss-flag]"); if (sfl) toggleSavedFlag(sfl.dataset.ssId, sfl.dataset.ssFlag);
     const suUp = e.target.closest("[data-ss-up]"); if (suUp) moveSavedSearch(suUp.dataset.ssUp, -1);
     const suDn = e.target.closest("[data-ss-down]"); if (suDn) moveSavedSearch(suDn.dataset.ssDown, 1);
     if (e.target.closest("[data-ss-more]")) { savedShowAll = !savedShowAll; renderSavedSearches(); }
@@ -2163,7 +2206,7 @@ export function initProps() {
       const layMap = { "1r": "1R", "1k_only": "1K", "1k": "1R/1K", "1dk_only": "1DK", "1dk": "1DK/1LDK", "1ldk": "1LDK", "2k": "2K", "2dk": "2DK", "2ldk": "2LDK", "3dk": "3DK", "3ldk": "3LDK", "4+": "4LDK+", "2": "2K+" };
       const lays = PF2.lays.size ? [...PF2.lays].map((k) => layMap[k] || k.toUpperCase()) : (PF2.lay ? [layMap[PF2.lay] || PF2.lay.toUpperCase()] : []);
       if (lays.length) out.push(`🚪 ${lays.join(" · ")}`);
-      if (PF2.size) out.push(`📐 ≥ ${PF2.size}㎡`);
+      if (PF2.size || PF2.sizeMax) out.push(`📐 ${PF2.size && PF2.sizeMax ? `${PF2.size}–${PF2.sizeMax}㎡` : PF2.size ? `≥ ${PF2.size}㎡` : `≤ ${PF2.sizeMax}㎡`}`);
       if (PF2.walk) out.push(isEn ? `🚶 ≤ ${PF2.walk} min walk` : `🚶 駅徒歩${PF2.walk}分以内`);
       if (propKind === "leo") out.push(isEn ? "🏠 Furnished (Leopalace)" : "🏠 家具家電付（レオパレス）");
       else if (propKind === "rent") out.push(isEn ? "🏠 Standard Apartment" : "🏠 一般賃貸");
@@ -2201,7 +2244,7 @@ export function initProps() {
     },
     // ghim tím (ITANDI chưa có trong app): áp cùng bộ lọc giá / sơ đồ / ㎡ / ga; căn đã có trong app thì không vẽ trùng
     extraOk: (p, m) => (!PF2.price || (+p.rent || 0) + (+p.kanri || 0) <= +PF2.price * 10000) && (!PF2.lay || layOf(p) === PF2.lay)
-      && (!PF2.size || (+p.size_m2 || 0) >= +PF2.size) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))
+      && (!PF2.size || (+p.size_m2 || 0) >= +PF2.size) && (!PF2.sizeMax || ((+p.size_m2 || 0) > 0 && +p.size_m2 <= +PF2.sizeMax)) && (!PF2.walk || (p.walk_min && p.walk_min <= +PF2.walk))
       && !appUrls().has(p.source_url) && inArea({ lat: m?.lat, lon: m?.lon }),
     onParsed: (r) => { // ngân sách / số người đọc được từ tin nhắn khách → đặt sẵn bộ lọc (Long chỉnh lại được)
       if (r.budgetMan) PF2.price = (() => { const v = Math.max(5, Math.ceil(r.budgetMan)); return String([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 20, 25].find((x) => x >= v) || 25); })();
@@ -2238,7 +2281,7 @@ export function initProps() {
     if (f) { const k = f.dataset.pft; PF2.feats.has(k) ? PF2.feats.delete(k) : PF2.feats.add(k); renderProps(); }
     else if (s) { const k = s.dataset.pfscope; PF2[k] = !PF2[k]; renderProps(); }
     else if (l) { PF2.leoNoAd = !PF2.leoNoAd; renderProps(); }
-    else if (r) { pfAdvOpen = false; Object.assign(PF2, { pref: "", city: "", priceMin: "", price: "", lay: "", walk: "", size: "", fresh: "", src: "", allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false }); PF2.lays.clear(); PF2.feats.clear(); renderProps(); }
+    else if (r) { pfAdvOpen = false; Object.assign(PF2, { pref: "", city: "", priceMin: "", price: "", lay: "", walk: "", size: "", sizeMax: "", fresh: "", src: "", allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false }); PF2.lays.clear(); PF2.feats.clear(); renderProps(); }
     else if (e.target.closest("[data-pfjunk]")) cleanJunk();
     else if (e.target.closest("[data-near-itandi]")) liveSearchAt({ lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label, km: NEAR.km });
     else if (e.target.closest("[data-near-leo]")) leoNearNow(e.target.closest("[data-near-leo]"));

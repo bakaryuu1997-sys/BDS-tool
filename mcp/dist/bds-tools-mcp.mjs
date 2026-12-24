@@ -19216,6 +19216,7 @@ function evaluatePropertyFilters(p, meta, opts) {
   if (opts.kind === "rent" && isLeoHome(p)) fails.push("kind");
   if (opts.layout && !layoutMatches(p, opts.layout)) fails.push("layout");
   if (opts.size_min && (+p.size_m2 || 0) < Number(opts.size_min)) fails.push("size_min");
+  if (opts.size_max && !((+p.size_m2 || 0) > 0 && +p.size_m2 <= Number(opts.size_max))) fails.push("size_max");
   if (opts.ad_min > 0 && (+p.ad_months || 0) < Number(opts.ad_min)) fails.push("ad_min");
   if (opts.zero_initial && !p.zero_initial && !p.landlord_zero_plan) fails.push("zero_initial");
   if (opts.walk_max && (!p.walk_min || +p.walk_min > Number(opts.walk_max))) fails.push("walk_max");
@@ -19269,6 +19270,7 @@ var FAIL_LABEL = {
   kind: "Kh\xF4ng \u0111\xFAng lo\u1EA1i nh\xE0 (Leo / th\u01B0\u1EDDng)",
   layout: "Kh\xF4ng \u0111\xFAng s\u01A1 \u0111\u1ED3 ph\xF2ng",
   size_min: "Di\u1EC7n t\xEDch nh\u1ECF h\u01A1n y\xEAu c\u1EA7u",
+  size_max: "Di\u1EC7n t\xEDch l\u1EDBn h\u01A1n m\u1EE9c t\u1ED1i \u0111a (ho\u1EB7c ch\u01B0a r\xF5 \u33A1)",
   ad_min: "AD th\u1EA5p h\u01A1n m\u1EE9c t\u1ED1i thi\u1EC3u",
   zero_initial: "Kh\xF4ng ph\u1EA3i 0 c\u1ECDc 0 l\u1EC5",
   walk_max: "\u0110i b\u1ED9 ra ga xa h\u01A1n gi\u1EDBi h\u1EA1n",
@@ -19555,6 +19557,7 @@ async function buildSavedSearchCrit(args = {}) {
     price: args.budget_man != null && args.budget_man !== "" ? String(args.budget_man) : "",
     lay: toUiLayoutBucket(layoutsArr || args.layout),
     size: args.size_min != null && args.size_min !== "" ? String(args.size_min) : "",
+    sizeMax: args.size_max != null && args.size_max !== "" ? String(args.size_max) : "",
     walk: args.walk_max != null && args.walk_max !== "" ? String(args.walk_max) : "",
     src: ["itandi", "atbb", "leo"].includes(String(args.src || "")) ? String(args.src) : "",
     kind,
@@ -19575,6 +19578,7 @@ async function buildSavedSearchCrit(args = {}) {
     layout: args.layout || void 0,
     layouts: layoutsArr,
     size_min: args.size_min != null && args.size_min !== "" ? Number(args.size_min) : void 0,
+    size_max: args.size_max != null && args.size_max !== "" ? Number(args.size_max) : void 0,
     walk_max: args.walk_max != null && args.walk_max !== "" ? Number(args.walk_max) : void 0,
     ad_min: adMin != null ? adMin : void 0,
     kind: kind || void 0,
@@ -19613,6 +19617,8 @@ function matchPropWithSavedCrit(p, meta, crit = {}, transitCache = null) {
   if (lay && !layoutMatches(p, lay)) return false;
   const sizeMin = mcp.size_min != null ? Number(mcp.size_min) : f.size ? Number(f.size) : 0;
   if (sizeMin && (+p.size_m2 || 0) < sizeMin) return false;
+  const sizeMax = mcp.size_max != null ? Number(mcp.size_max) : f.sizeMax ? Number(f.sizeMax) : 0;
+  if (sizeMax && !((+p.size_m2 || 0) > 0 && +p.size_m2 <= sizeMax)) return false;
   const walkMax = mcp.walk_max != null ? Number(mcp.walk_max) : f.walk ? Number(f.walk) : 0;
   if (walkMax && (!p.walk_min || +p.walk_min > walkMax)) return false;
   const kind = mcp.kind || f.kind || "";
@@ -19800,6 +19806,7 @@ var SEARCH_TOOLS = [
         zero_initial: { type: "boolean", description: "true = ch\u1EC9 c\u0103n 0 c\u1ECDc 0 l\u1EC5" },
         kind: { type: "string", enum: ["any", "rent", "leo"], description: "B\u1EAFt bu\u1ED9c ch\u1ECDn 'leo' khi kh\xE1ch h\u1ECFi nh\xE0 Leo/Leopalace/c\xF3 \u0111\u1ED3; 'rent' khi h\u1ECFi nh\xE0 th\u01B0\u1EDDng; 'any' n\u1EBFu kh\xF4ng ph\xE2n bi\u1EC7t." },
         size_min: { type: "number", description: "Di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u (m\xB2)" },
+        size_max: { type: "number", description: "Di\u1EC7n t\xEDch t\u1ED1i \u0111a (m\xB2) \u2014 VD kh\xE1ch mu\u1ED1n ph\xF2ng nh\u1ECF 13\u201320\u33A1 th\xEC size_min 13 + size_max 20; c\u0103n ch\u01B0a r\xF5 \u33A1 b\u1ECB lo\u1EA1i" },
         campaign: { type: "string", enum: ["double", "free1", "free2", "rei0"], description: "\u01AFu \u0111\xE3i: double, free1, free2, rei0" },
         foreigner_strict: { type: "boolean", description: "true = CH\u1EC8 l\u1EA5y c\u0103n ghi r\xF5 \u5916\u56FD\u4EBA\u53EF / \u76F8\u8AC7 (b\u1ECF c\u0103n ch\u01B0a ghi r\xF5)" },
         two_people: { type: "boolean", description: "true = lo\u1EA1i c\u0103n ch\u1EC9 cho 1 ng\u01B0\u1EDDi (\u5358\u8EAB\u9650\u5B9A)" },
@@ -20027,6 +20034,7 @@ var SEARCH_TOOLS = [
         ad_min: adMin,
         kind,
         size_min: args.size_min,
+        size_max: args.size_max,
         zero_initial: zeroInitial,
         walk_max: args.walk_max,
         foreigner_strict: foreignerStrict,
@@ -21667,6 +21675,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         layout: { type: "string", enum: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1ldk_2ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"] },
         layouts: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch s\u01A1 \u0111\u1ED3 ch\u1EA5p nh\u1EADn (VD: ['1LDK','2LDK'])" },
         size_min: { type: "number", description: "Di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u (\u33A1)" },
+        size_max: { type: "number", description: "Di\u1EC7n t\xEDch t\u1ED1i \u0111a (\u33A1)" },
         walk_max: { type: "integer", description: "\u0110i b\u1ED9 t\u1ED1i \u0111a ra ga (ph\xFAt)" },
         ad_min: { type: "number", description: "AD t\u1ED1i thi\u1EC3u (th\xE1ng, VD 1 = 100%, 2 = 200%, 3 = 300%)" },
         kind: { type: "string", enum: ["any", "rent", "leo"] },
@@ -21709,10 +21718,13 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         const old = before?.crit || {};
         if (onlyMoveIn && mi.hasAny) {
           crit = { ...old, mcp: applyMoveInToCritMcp(old.mcp || {}, mi.patch) };
-        } else if (crit && !given.some((k) => LOC_KEYS.includes(k))) {
-          for (const k of ["near", "poly", "b"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
-          if (Array.isArray(old.mcp?.stations) && old.mcp.stations.length && !crit.mcp?.stations) crit.mcp = { ...crit.mcp || {}, stations: old.mcp.stations };
+        } else if (crit) {
+          if (!given.some((k) => LOC_KEYS.includes(k))) {
+            for (const k of ["near", "poly", "b"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
+            if (Array.isArray(old.mcp?.stations) && old.mcp.stations.length && !crit.mcp?.stations) crit.mcp = { ...crit.mcp || {}, stations: old.mcp.stations };
+          }
           for (const k of ["excluded_ids", "sent_ids"]) if (Array.isArray(old[k]) && !crit[k]) crit[k] = old[k];
+          for (const k of ["flag", "flag_at"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
         }
         const patch = clean({
           name: name ? String(name).trim() : void 0,
@@ -21803,6 +21815,9 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
             missing_move_in_prompt: miStatus === "unknown" ? "Ch\u01B0a r\xF5 ng\xE0y v\xE0o \u1EDF \u2014 h\u1ECFi kh\xE1ch kho\u1EA3ng th\xE1ng/tu\u1EA7n d\u1EF1 ki\u1EBFn d\u1ECDn v\xE0o" : void 0,
             deadline_warnings: dlWarns.length ? dlWarns : void 0,
             warnings: warnings.length ? warnings : void 0,
+            // 24/12: Long đánh dấu trên app — hot = ⭐ Đáng chú ý (ưu tiên), cold = 🔕 Khách không phản hồi (đừng gửi dồn)
+            flag: s.crit?.flag === "hot" || s.crit?.flag === "cold" ? s.crit.flag : void 0,
+            flag_note: s.crit?.flag === "hot" ? "\u2B50 \u0110\xE1ng ch\xFA \xFD \u2014 \u01B0u ti\xEAn t\xECm & g\u1EEDi c\u0103n" : s.crit?.flag === "cold" ? `\u{1F515} Kh\xE1ch kh\xF4ng ph\u1EA3n h\u1ED3i${s.crit.flag_at ? ` t\u1EEB ${String(s.crit.flag_at).slice(0, 10)}` : ""} \u2014 \u0111\u1EEBng g\u1EEDi d\u1ED3n, ch\u1EC9 nh\u1EAFn l\u1EA1i khi c\xF3 c\u0103n th\u1EADt s\u1EF1 t\u1ED1t` : void 0,
             last_seen_at: s.last_seen_at,
             created_at: s.created_at
           });
@@ -24550,6 +24565,7 @@ server.registerTool("find_homes", {
     zero_initial: external_exports.boolean().optional().describe("true = ch\u1EC9 0 c\u1ECDc 0 l\u1EC5"),
     kind: external_exports.enum(["any", "rent", "leo"]).optional(),
     size_min: external_exports.number().optional(),
+    size_max: external_exports.number().optional().describe("Di\u1EC7n t\xEDch t\u1ED1i \u0111a (\u33A1)"),
     campaign: external_exports.enum(["double", "free1", "free2", "rei0"]).optional(),
     foreigner_strict: external_exports.boolean().optional(),
     two_people: external_exports.boolean().optional(),
@@ -24638,6 +24654,7 @@ server.registerTool("save_search", {
     layout: external_exports.enum(["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1ldk_2ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"]).optional(),
     layouts: external_exports.array(external_exports.string()).optional(),
     size_min: external_exports.number().optional(),
+    size_max: external_exports.number().optional().describe("Di\u1EC7n t\xEDch t\u1ED1i \u0111a (\u33A1)"),
     walk_max: external_exports.number().int().optional(),
     ad_min: external_exports.number().optional(),
     kind: external_exports.enum(["any", "rent", "leo"]).optional(),
