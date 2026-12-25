@@ -45,6 +45,10 @@
     return (z || plan0 ? 0 : r * (+p.shiki || 0) + r * (+p.rei || 0)) + r * rate + (plan0 ? 0 : m + m * 0.5 + 40000);
   };
   const box = $("#detail");
+  // Lấy (hoặc tạo) thẻ trong <head>, ví dụ <link rel="canonical"> hay <meta name="robots">
+  const headTag = (tag, attr, val) => document.head.querySelector(`${tag}[${attr}="${val}"]`) || document.head.appendChild(Object.assign(document.createElement(tag), { [attr]: val }));
+  // Căn đã gỡ / không có: báo Google đừng lập chỉ mục trang trống này
+  const noindex = () => headTag("meta", "name", "robots").setAttribute("content", "noindex, follow");
 
   function render(p) {
     const name = [p.layout, p.size_m2 && `${p.size_m2}㎡`].filter(Boolean).join(" · ") || p.title;
@@ -53,7 +57,7 @@
     // SEO: mô tả + canonical riêng cho từng căn
     const desc = `${name}${st ? " · " + st : ""}${p.area ? " · " + p.area : ""} · ${p.kind === "buy" ? money(+p.price || 0) : money(+p.rent || 0) + T.per}${p.kind !== "buy" && p.rent ? " · " + T.movein + " " + money(cost(p)) : ""}. Japan Home Support.`;
     document.querySelector('meta[name="description"]')?.setAttribute("content", desc);
-    document.querySelector('link[rel="canonical"]')?.setAttribute("href", `https://baryuu.com/nha/?id=${encodeURIComponent(p.id)}${LANG === "vi" ? "" : "&lang=" + LANG}`);
+    headTag("link", "rel", "canonical").setAttribute("href", `https://baryuu.com/nha/?id=${encodeURIComponent(p.id)}${LANG === "vi" ? "" : "&lang=" + LANG}`);
     const photos = [...(p.photos || []).filter((x) => x !== p.plan_photo).map((path) => ({ path, plan: false })), ...(p.plan_photo ? [{ path: p.plan_photo, plan: true }] : [])];
     const feats = [p.zero_initial && T.feats.zero, (p.furnished || p.kind === "leo") && T.feats.furn, p.foreigner_ok && T.feats.foreign, p.pet_ok && T.feats.pet].filter(Boolean);
     const hl = LANG === "vi" ? String(p.highlights || "").split(/\n+/).map((s) => s.replace(/^[-•・*\s]+/, "").trim()).filter(Boolean) : [];
@@ -127,7 +131,7 @@
       const outKanto = (x) => { const m = String(x.area || "").match(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/); return !!m && !["東京都", "埼玉県", "千葉県", "神奈川県"].includes(m[1]); };
       const p = (Array.isArray(rows) ? rows : []).find((x) => x.id === id && x.ad_allowed !== false && !outKanto(x));
       if (p) render(p);
-      else box.innerHTML = `<div class="d-empty"><p>${esc(T.notFound)}</p><a class="btn btn-gold" href="${HOME}#nha-mau">${esc(T.seeOthers)} →</a></div>`;
+      else noindex(), box.innerHTML = `<div class="d-empty"><p>${esc(T.notFound)}</p><a class="btn btn-gold" href="${HOME}#nha-mau">${esc(T.seeOthers)} →</a></div>`;
     })
     .catch(() => { box.innerHTML = `<div class="d-empty"><a class="btn btn-gold" href="${HOME}#nha-mau">${esc(T.seeOthers)} →</a></div>`; });
 })();
