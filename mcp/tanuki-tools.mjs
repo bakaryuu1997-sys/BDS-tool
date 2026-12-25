@@ -6,6 +6,7 @@ import { join, dirname, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { photoUrl } from "../tools/content.js";
 import { buildTanukiStory, gatherTanukiInputs, TANUKI_FORMATS, TANUKI_FORMAT_LABELS, LEGACY_STYLE_MAP } from "../tools/api/_tanuki-story.mjs";
+import { lintContent } from "../tools/api/_bds-brand.mjs";
 
 export function registerTanukiTools(ctx) {
   const { server, z, sel, ins, slim, ok, clean } = ctx;
@@ -88,6 +89,9 @@ export function registerTanukiTools(ctx) {
         const ov = custom_beats[i] || custom_beats.find((x) => x.beat && x.beat === b.beat);
         return ov ? { ...b, ...clean(ov) } : b;
       });
+      // 25/12: lời AI tự sửa phải đúng luật Long (cùng bộ kiểm với MCP từ xa)
+      const bad = beats.map((b, i) => ({ i, r: lintContent([b.voice_ja, b.sub_en, b.sub_ja, b.cta_main].filter(Boolean).join("\n"), { kind: "video_line", property: p }) })).filter((x) => !x.r.ok);
+      if (bad.length) return fail(`⛔ Lời thoại chưa đạt luật ở cảnh ${bad.map((x) => `${x.i} (${x.r.errors.map((e) => e.msg).join("; ")})`).join(" · ")}. Sửa custom_beats hoặc bỏ để dùng lời của bộ tạo kịch bản.`);
     }
     const f = story.facts;
     const specId = `tanuki-${String(p.id).slice(0, 8)}-${story.format}`;
@@ -119,7 +123,7 @@ export function registerTanukiTools(ctx) {
       beats,
       caption: story.caption,
     };
-    const warn = p.ad_allowed ? undefined : "⚠ Căn này chưa có 広告転載可 — CHỈ DÙNG NHÁP NỘI BỘ, KHÔNG ĐĂNG CÔNG KHAI!";
+    const warn = undefined; // 25/12: Long chốt bài / video mạng xã hội không cần 広告転載可
     const summary = { format: story.format, format_label: story.format_label, hook_id: story.hook_id, cta_id: story.cta_id, extra_property_ids: spec.extra_property_ids.length ? spec.extra_property_ids : undefined, lead_themes: inputs.themes, available_formats: TANUKI_FORMAT_LABELS, photos_downloaded: localPhotos.length, warning: warn };
     if (render) {
       const cpMod = await import("node:child_process");

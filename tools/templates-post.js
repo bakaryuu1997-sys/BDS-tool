@@ -7,6 +7,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const tidy = (s) => s.replace(/\n{3,}/g, "\n\n").trim();
 
 export const GROUP_STYLES = [
+  { id: "mini", name: "Siêu ngắn (4 dòng)", desc: "Ga · phút đi bộ + #thành phố · giá (mỗi người nếu ở 2 người) · mời nhắn tin — Long chốt 25/12, MẶC ĐỊNH" },
   { id: "simple", name: "Đơn giản (icon)", desc: "Mỗi dòng 1 icon, ngắn, dễ đọc · cuối bài có tên công ty (Long chốt 13/12)" },
   { id: "std", name: "Chuẩn", desc: "Đầy đủ thông tin, hợp hầu hết nhóm nhà" },
   { id: "short", name: "Ngắn gọn", desc: "4–5 dòng, hợp nhóm đông bài" },
@@ -47,8 +48,49 @@ const contactEn = () => `📩 Message me directly (English · Tiếng Việt · 
 const SUPPORT_EN = "🤝 English support from viewing to key handover: application, screening (審査), guarantor company and contract.";
 
 /* Bài nhóm theo căn. lang: "vi" | "en"; variant: số thứ tự nhóm (đổi câu mở đầu để không trùng y hệt) */
+// 25/12: tên Latin cho hashtag thành phố (#Yokohama, #Shinjuku…) — Kanto
+const CITY_EN = {
+  千代田区: "Chiyoda", 中央区: "Chuo", 港区: "Minato", 新宿区: "Shinjuku", 文京区: "Bunkyo", 台東区: "Taito", 墨田区: "Sumida", 江東区: "Koto", 品川区: "Shinagawa", 目黒区: "Meguro", 大田区: "Ota", 世田谷区: "Setagaya", 渋谷区: "Shibuya", 中野区: "Nakano", 杉並区: "Suginami", 豊島区: "Toshima", 北区: "Kita", 荒川区: "Arakawa", 板橋区: "Itabashi", 練馬区: "Nerima", 足立区: "Adachi", 葛飾区: "Katsushika", 江戸川区: "Edogawa",
+  八王子市: "Hachioji", 立川市: "Tachikawa", 武蔵野市: "Musashino", 三鷹市: "Mitaka", 府中市: "Fuchu", 調布市: "Chofu", 町田市: "Machida", 小金井市: "Koganei", 小平市: "Kodaira", 日野市: "Hino", 東村山市: "Higashimurayama", 国分寺市: "Kokubunji", 西東京市: "Nishitokyo", 多摩市: "Tama", 狛江市: "Komae", 昭島市: "Akishima",
+  横浜市: "Yokohama", 川崎市: "Kawasaki", 相模原市: "Sagamihara", 横須賀市: "Yokosuka", 藤沢市: "Fujisawa", 厚木市: "Atsugi", 大和市: "Yamato", 平塚市: "Hiratsuka", 海老名市: "Ebina", 茅ヶ崎市: "Chigasaki",
+  さいたま市: "Saitama", 川口市: "Kawaguchi", 川越市: "Kawagoe", 所沢市: "Tokorozawa", 越谷市: "Koshigaya", 草加市: "Soka", 春日部市: "Kasukabe", 上尾市: "Ageo", 戸田市: "Toda", 蕨市: "Warabi", 朝霞市: "Asaka", 和光市: "Wako", 新座市: "Niiza", 熊谷市: "Kumagaya", 狭山市: "Sayama", 入間市: "Iruma", 坂戸市: "Sakado", 鴻巣市: "Konosu", 桶川市: "Okegawa", 三郷市: "Misato", 八潮市: "Yashio", 富士見市: "Fujimi", ふじみ野市: "Fujimino",
+  千葉市: "Chiba", 船橋市: "Funabashi", 市川市: "Ichikawa", 松戸市: "Matsudo", 柏市: "Kashiwa", 浦安市: "Urayasu", 習志野市: "Narashino", 八千代市: "Yachiyo", 市原市: "Ichihara", 流山市: "Nagareyama", 佐倉市: "Sakura", 成田市: "Narita",
+};
+const CITY_KEYS = Object.keys(CITY_EN).sort((a, b) => b.length - a.length);
+export const cityEnOf = (p) => {
+  const a = String(p.address || "").replace(/^(東京都|神奈川県|埼玉県|千葉県)/, "");
+  const tokyo = /^東京都/.test(String(p.address || ""));
+  // quận (…区) chỉ dùng cho Tokyo; ngoài Tokyo lấy tên thành phố (…市) đứng đầu địa chỉ — tránh さいたま市北区 → #Kita
+  const k = CITY_KEYS.find((x) => (x.endsWith("区") ? tokyo && a.startsWith(x) : a.startsWith(x)));
+  return (k && CITY_EN[k]) || prefEn(p) || "";
+};
+const isLeoP = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
+/* 25/12 — "Siêu ngắn" theo bài Long đăng: 4 dòng, người xem hiểu ngay; ảnh phòng nói phần còn lại.
+   🚉 KATAKURACHO Station / 🚶 10-min walk · #Yokohama / 👥 For 2 people — ¥34,000/person/month / 📩 Message me for details */
+function miniPost(p, lang) {
+  const r = stationRoma(p);
+  const st = /^[A-Z]/.test(r) ? r : "";
+  const city = cityEnOf(p).replace(/\s+/g, "");
+  const monthly = (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0) + (isLeoP(p) && !+p.monthly_extra ? 550 : 0);
+  const two = p.two_person_ok === true || isLeoP(p); // Leo 1K nhận 2 người (điều kiện Leo của Long)
+  const per = Math.round(monthly / 2 / 1000) * 1000;
+  if (lang === "vi") return [
+    st ? `🚉 Ga ${st}` : `🚉 ${p.station || ""}`,
+    `🚶 ${p.walk_min ? `Đi bộ ${p.walk_min} phút` : "Gần ga"}${city ? ` · #${city}` : ""}`,
+    two ? `👥 Cho 2 người — ${yenEn(per)}/người/tháng` : `💴 ${yenEn(monthly)}/tháng (gồm phí)`,
+    "📩 Nhắn mình để xem chi tiết",
+  ].join("\u000a");
+  return [
+    st ? `🚉 ${st} Station` : `🚉 ${prefEn(p) || "Tokyo"}`,
+    `🚶 ${p.walk_min ? `${p.walk_min}-min walk` : "Near the station"}${city ? ` · #${city}` : ""}`,
+    two ? `👥 For 2 people — ${yenEn(per)}/person/month` : `💴 ${yenEn(monthly)}/month (all-in)`,
+    "📩 Message me for details",
+  ].join("\u000a");
+}
+
 export function groupPost(p, style = "simple", lang = "vi", variant = 0) {
   const f = facts(p);
+  if (style === "mini") return miniPost(p, lang);
   if (style === "simple") return tidy(simplePost(p, f, lang));
   return tidy(lang === "en" ? groupPostEn(p, f, style, variant) : groupPostVi(p, f, style, variant));
 }

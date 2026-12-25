@@ -16,7 +16,7 @@ const leadsFrom = (code) => (state.clients || []).filter((c) => c.src === code).
 /* ═════════ Trạng thái ═════════ */
 let mode = "prop", propId = "", channels = [], logs = [], chFilter = "todo", chType = "all", chQuery = "", chCountry = "all", ideaId = "";
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* chế độ riêng tư */ } } };
-let gStyle = ls.get("bds-gstyle") || "simple";
+let gStyle = ls.get("bds-gstyle2") || "mini"; // 25/12: Long chốt bài siêu ngắn 4 dòng làm mặc định (khoá mới để bỏ lựa chọn "simple" cũ đã nhớ)
 // Ngôn ngữ bài đăng (11/12: tập trung khách nước ngoài → mặc định tiếng Anh cho mọi nền tảng + mọi nhóm, kể cả nhóm Việt)
 let postLang = ls.get("bds-post-lang") === "vi" ? "vi" : "en";
 // Ngôn ngữ ảnh thẻ trong tab Đăng (riêng với tab Nhà / Ảnh thẻ): mặc định tiếng Anh
@@ -177,7 +177,7 @@ function renderGroupStyle() {
   const p = currentProp();
   $("#gs-preview").hidden = mode !== "prop" || !p;
   if (p) { $("#gs-en").value = groupPost(p, gStyle, "en", 0); $("#gs-vi").value = groupPost(p, gStyle, "vi", 0); }
-  $$("#ch-style [data-gs]").forEach((b) => b.addEventListener("click", () => { gStyle = b.dataset.gs; ls.set("bds-gstyle", gStyle); renderGroupStyle(); }));
+  $$("#ch-style [data-gs]").forEach((b) => b.addEventListener("click", () => { gStyle = b.dataset.gs; ls.set("bds-gstyle2", gStyle); renderGroupStyle(); }));
 }
 // Số trên nút quốc gia = số nhóm khớp bộ lọc trạng thái + loại đang chọn (11/12: trước đây đếm cả nhóm chưa vào → "16" nhưng chỉ hiện 4).
 // Đang xem "Chưa đăng hôm nay" thì ghi thêm số nhóm CHƯA VÀO của nước đó (bấm để xem, xin vào nhóm).

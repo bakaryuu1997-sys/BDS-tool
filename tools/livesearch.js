@@ -162,7 +162,7 @@ export function initLiveSearch() {
   $("#lv-list").addEventListener("click", async (e) => {
     const s = e.target.closest("[data-lvsave]"), c = e.target.closest("[data-lvpost]");
     if (s) { s.disabled = true; await save(+s.dataset.lvsave); }
-    if (c && !c.disabled) { const it = results[+c.dataset.lvpost]; await copyText(groupPost({ ...it.prop, foreigner_ok: it.prop.foreigner_ok }, "simple", "en")); toast("Đã copy bài (tiếng Anh, kiểu đơn giản). Nhớ xác nhận còn trống trước khi đăng."); }
+    if (c && !c.disabled) { const it = results[+c.dataset.lvpost]; await copyText(groupPost({ ...it.prop, foreigner_ok: it.prop.foreigner_ok }, "mini", "en")); toast("Đã copy bài 4 dòng (tiếng Anh). Nhớ xác nhận còn trống trước khi đăng."); }
   });
   $("#lv-kanto").addEventListener("click", async () => {
     const b = $("#lv-kanto"); b.disabled = true;

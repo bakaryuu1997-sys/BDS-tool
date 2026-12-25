@@ -11,6 +11,8 @@ import { apiCall, sel, ins, upd, del, slim } from "./_bds-http.mjs";
 import { SEARCH_TOOLS } from "./_bds-tools-search.mjs";
 import { CRM_TOOLS } from "./_bds-tools-crm.mjs";
 import { EXTRA_TOOLS } from "./_bds-tools-extras.mjs";
+import { BRAND_TOOLS } from "./_bds-tools-brand.mjs";
+import { DAILY_TOOLS } from "./_bds-tools-daily.mjs";
 
 const TOOL_SCOPE = {
   save_client: "crm_write",
@@ -34,6 +36,7 @@ const TOOL_SCOPE = {
   refresh_shortlist: "ext_trigger",
   trigger_ext_scan: "ext_trigger",
   tanuki_video_spec: "ext_trigger",
+  daily_post_plan: "ext_trigger",
   rollback_audit: "property_write",
 };
 
@@ -139,7 +142,7 @@ function attachWriteMeta(tool) {
   };
 }
 
-export const TOOLS = [...SEARCH_TOOLS, ...CRM_TOOLS, ...EXTRA_TOOLS, ROLLBACK_TOOL].map(attachWriteMeta);
+export const TOOLS = [...BRAND_TOOLS, ...DAILY_TOOLS, ...SEARCH_TOOLS, ...CRM_TOOLS, ...EXTRA_TOOLS, ROLLBACK_TOOL].map(attachWriteMeta);
 export const TOOL_MAP = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 
 export async function runTool(apiKey, name, args = {}) {

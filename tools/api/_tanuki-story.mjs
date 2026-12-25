@@ -86,6 +86,8 @@ const CTAS = [
   { id: "dm_needs", voice: "2人暮らしでも、ペットがいても、初期費用をおさえたくても、まずはDMで相談してね！", main: "2 people? Pet? Low move-in cost?", sub: "DM me your needs — EN / VI / 日本語", ja: "2人・ペット・初期費用、DMで相談OK" },
   { id: "dm_save", voice: "引っ越しが決まったら、この動画を保存してDMしてね。英語もベトナム語も大丈夫！", main: "Save this & DM me when you move", sub: "English & Tiếng Việt OK", ja: "保存して、引っ越しのときにDMしてね" },
   { id: "dm_like", voice: "この部屋が気になったら、DMで「この部屋」って送ってね。空きを確認します！", main: "Like this room? DM “THIS ROOM”", sub: "I’ll check it’s still available", ja: "DMで「この部屋」→ 空きを確認します" },
+  { id: "dm_budget", voice: "予算と住みたい駅をDMで送ってね。条件に合う部屋をリストにして送ります！", main: "DM your budget + station", sub: "I’ll send a list that fits · EN / VI OK", ja: "予算＋駅をDM → 合う部屋をリストで" },
+  { id: "dm_month", voice: "引っ越しの月が決まっている人は、DMで教えてね。その時期に入れる部屋を探します！", main: "Moving soon? DM me your month", sub: "I’ll find rooms for that timing", ja: "引っ越し月をDM → その時期の部屋を探します" },
 ];
 
 const photoAt = (photos, i) => photos.length ? photos[i % photos.length] : "";
@@ -121,6 +123,8 @@ const FORMATS = {
       { id: "pf_look", ja: (f) => `${f.stSpoken}駅から徒歩${f.walk}分で、月${f.monthlySpoken}。中、見てみる？`, en: (f) => `${f.monthlyTxt}/mo · ${f.walk} min to ${f.stEn} — wanna see inside?` },
       { id: "pf_this", ja: (f) => `月${f.monthlySpoken}で、こんな部屋に住めます。`, en: (f) => `This is what ${f.monthlyTxt}/mo gets you near ${f.stEn}` },
       { id: "pf_budget", ja: (f) => `予算${Math.ceil(f.monthly / 10000)}万円以下で探してる人、ちょっと見て！`, en: (f) => `Budget under ¥${Math.ceil(f.monthly / 10000)}0k? Look at this` },
+      { id: "pf_walk", ja: (f) => `駅まで${f.walk}分、家賃は月${f.monthlySpoken}。この条件、どう？`, en: (f) => `${f.walk} min to the station, ${f.monthlyTxt}/mo — how’s that?` },
+      { id: "pf_room", ja: (f) => `${f.stSpoken}駅の${f.layoutSpoken}、月${f.monthlySpoken}です。`, en: (f) => `${f.layout || "Room"} near ${f.stEn} — ${f.monthlyTxt}/mo` },
     ],
     build(f, { photos }, hook) {
       const s = strengths(f);
@@ -138,6 +142,8 @@ const FORMATS = {
     hooks: [
       { id: "ss_near", ja: (f) => `${f.stSpoken}駅の近くで部屋を探してる人へ。`, en: (f) => `Looking for a room near ${f.stEn}?` },
       { id: "ss_found", ja: (f) => `${f.stSpoken}駅で、外国人オッケーの部屋、見つけました。`, en: (f) => `Found one near ${f.stEn} — foreigners OK` },
+      { id: "ss_live", ja: (f) => `${f.stSpoken}に住みたい人、この部屋見てみて。`, en: (f) => `Want to live in ${f.stEn}? Look at this` },
+      { id: "ss_commute", ja: (f) => `${f.stSpoken}駅まで歩いて${f.walk}分の部屋です。`, en: (f) => `${f.walk} min walk to ${f.stEn} Station` },
     ],
     build(f, { photos }, hook) {
       const s = strengths(f).filter((x) => x.k !== "fgn");
@@ -156,6 +162,8 @@ const FORMATS = {
     hooks: [
       { id: "cb_how", ja: () => "この部屋、引っ越しのとき、最初にいくら必要だと思う？", en: () => "How much do you REALLY pay to move in?" },
       { id: "cb_hidden", ja: () => "家賃だけ見て決めると、あとでびっくりするよ。", en: () => "Rent isn’t the full story — here’s the move-in cost" },
+      { id: "cb_real", ja: () => "初期費用、ほんとはいくらかかるか全部見せます。", en: () => "Every yen you pay to move in — shown" },
+      { id: "cb_budget", ja: (f) => `家賃${f.monthlySpoken}の部屋、最初にいくら用意すればいい？`, en: (f) => `Rent ${f.monthlyTxt} — how much cash do you need upfront?` },
     ],
     build(f, { photos }, hook) {
       const c = costLines(f);
@@ -175,6 +183,8 @@ const FORMATS = {
     hooks: [
       { id: "tp_couple", ja: () => "2人で住める部屋、意外と少ないんだよね。", en: () => "Couples: 2-person rooms are hard to find in Japan" },
       { id: "tp_q", ja: (f) => `${f.layoutSpoken}に2人で住めるの？この部屋は、オッケーです。`, en: (f) => `Can 2 people live in a ${f.layout || "room"}? This one: YES` },
+      { id: "tp_split", ja: (f) => `2人で住んだら、1人あたり月${yenSpoken(Math.round(f.monthly / 2 / 1000) * 1000)}。`, en: (f) => `Split it: ${yen(Math.round(f.monthly / 2 / 1000) * 1000)} each per month` },
+      { id: "tp_friend", ja: () => "友だちやパートナーと住める部屋、探してる？", en: () => "Looking for a place to share with a friend or partner?" },
     ],
     build(f, { photos }, hook) {
       const s = strengths(f).filter((x) => x.k !== "two" && x.k !== "fgn");
@@ -193,6 +203,7 @@ const FORMATS = {
     hooks: [
       { id: "pt_hard", ja: () => "ペットと一緒に住める部屋、探すの大変じゃない？", en: () => "Moving to Japan with your pet? Read this" },
       { id: "pt_dog", ja: (f) => `${f.stSpoken}駅で、ペット相談できる部屋です。`, en: (f) => `Pet-friendly room near ${f.stEn}` },
+      { id: "pt_with", ja: () => "ペットを置いて引っ越しなんて、できないよね。", en: () => "Not moving without your pet? Same." },
     ],
     build(f, { photos }, hook) {
       return [
@@ -210,6 +221,7 @@ const FORMATS = {
     hooks: [
       { id: "dp_pov", ja: () => "日本に着いた日。スーツケースひとつで、この部屋に住めます。", en: () => "POV: Day 1 in Japan, 1 suitcase, this room" },
       { id: "dp_buy", ja: () => "引っ越した日に、家具を買いに行かなくていい部屋。", en: () => "No furniture shopping on your first day" },
+      { id: "dp_key", ja: () => "鍵をもらったその日から、ふつうに暮らせる部屋。", en: () => "Get the key, live normally from day one" },
     ],
     build(f, { photos }, hook) {
       return [
@@ -227,6 +239,7 @@ const FORMATS = {
     hooks: [
       { id: "ba_before", ja: () => "まだ日本に来てなくても、部屋は決められるって知ってた？", en: () => "Not in Japan yet? You can still book your room" },
       { id: "ba_visa", ja: () => "ビザを待ってる人、部屋はいまから準備できます。", en: () => "Waiting for your visa? Sort your room now" },
+      { id: "ba_fly", ja: () => "日本に来る前に、住む場所を決めておきたい人へ。", en: () => "Want your room sorted before you fly to Japan?" },
     ],
     build(f, { photos }, hook) {
       return [
@@ -243,6 +256,7 @@ const FORMATS = {
     hooks: [
       { id: "hf_bad", ja: () => "先に悪いところ言います。", en: () => "Bad news first. Then why I’d still take it" },
       { id: "hf_real", ja: () => "いいことだけ言う紹介、もうやめます。", en: () => "No sugarcoating — the real pros & cons" },
+      { id: "hf_one", ja: () => "この部屋、弱点がひとつあります。", en: () => "This room has one weak point. Here it is" },
     ],
     build(f, { photos }, hook) {
       const w = weakPoint(f), s = strengths(f).filter((x) => x.k !== "fgn");
@@ -262,6 +276,7 @@ const FORMATS = {
     hooks: [
       { id: "li_zero", ja: () => "敷金ゼロ、礼金ゼロ。最初のお金、かなり変わります。", en: () => "No deposit. No key money. Big difference" },
       { id: "li_save", ja: () => "引っ越しで貯金がなくなるの、こわくない？", en: () => "Scared moving costs will eat your savings?" },
+      { id: "li_low", ja: () => "最初に払うお金、できるだけ少なくしたい人へ。", en: () => "Want to keep move-in cash as low as possible?" },
     ],
     build(f, { photos }, hook) {
       const c = costLines(f, 4);
@@ -279,6 +294,7 @@ const FORMATS = {
     hooks: [
       { id: "tr_pick", ja: (f, max) => `${f.city || f.stSpoken}で、月${max}万円以下の部屋、3つ選びました。`, en: (f, max) => `3 rooms in ${f.prefEn || "Kanto"} under ¥${max}0k — pick one` },
       { id: "tr_which", ja: () => "この3つなら、どれに住みたい？", en: () => "Room 1, 2 or 3 — which would you pick?" },
+      { id: "tr_area", ja: (f) => `${f.city || f.stSpoken}で探してる人、3つ比べてみて。`, en: (f) => `House-hunting in ${f.prefEn || "Kanto"}? Compare these 3` },
     ],
     build(f, { photos, extras }, hook) {
       const all = [{ f, photo: photoAt(photos, 0), photo2: photoAt(photos, 1) }, ...extras.slice(0, 2)];

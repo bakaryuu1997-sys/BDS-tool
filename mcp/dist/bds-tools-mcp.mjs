@@ -16430,6 +16430,7 @@ var LS = SHOW_LEGAL ? LEGAL_SHORT : "";
 var cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 var tidy = (s) => s.replace(/\n{3,}/g, "\n\n").trim();
 var GROUP_STYLES = [
+  { id: "mini", name: "Si\xEAu ng\u1EAFn (4 d\xF2ng)", desc: "Ga \xB7 ph\xFAt \u0111i b\u1ED9 + #th\xE0nh ph\u1ED1 \xB7 gi\xE1 (m\u1ED7i ng\u01B0\u1EDDi n\u1EBFu \u1EDF 2 ng\u01B0\u1EDDi) \xB7 m\u1EDDi nh\u1EAFn tin \u2014 Long ch\u1ED1t 25/12, M\u1EB6C \u0110\u1ECANH" },
   { id: "simple", name: "\u0110\u01A1n gi\u1EA3n (icon)", desc: "M\u1ED7i d\xF2ng 1 icon, ng\u1EAFn, d\u1EC5 \u0111\u1ECDc \xB7 cu\u1ED1i b\xE0i c\xF3 t\xEAn c\xF4ng ty (Long ch\u1ED1t 13/12)" },
   { id: "std", name: "Chu\u1EA9n", desc: "\u0110\u1EA7y \u0111\u1EE7 th\xF4ng tin, h\u1EE3p h\u1EA7u h\u1EBFt nh\xF3m nh\xE0" },
   { id: "short", name: "Ng\u1EAFn g\u1ECDn", desc: "4\u20135 d\xF2ng, h\u1EE3p nh\xF3m \u0111\xF4ng b\xE0i" },
@@ -16474,8 +16475,123 @@ var contactEn = () => `\u{1F4E9} Message me directly (English \xB7 Ti\u1EBFng Vi
 \u{1F310} ${WEB}/en/
 ${MORE_EN}`;
 var SUPPORT_EN2 = "\u{1F91D} English support from viewing to key handover: application, screening (\u5BE9\u67FB), guarantor company and contract.";
+var CITY_EN = {
+  \u5343\u4EE3\u7530\u533A: "Chiyoda",
+  \u4E2D\u592E\u533A: "Chuo",
+  \u6E2F\u533A: "Minato",
+  \u65B0\u5BBF\u533A: "Shinjuku",
+  \u6587\u4EAC\u533A: "Bunkyo",
+  \u53F0\u6771\u533A: "Taito",
+  \u58A8\u7530\u533A: "Sumida",
+  \u6C5F\u6771\u533A: "Koto",
+  \u54C1\u5DDD\u533A: "Shinagawa",
+  \u76EE\u9ED2\u533A: "Meguro",
+  \u5927\u7530\u533A: "Ota",
+  \u4E16\u7530\u8C37\u533A: "Setagaya",
+  \u6E0B\u8C37\u533A: "Shibuya",
+  \u4E2D\u91CE\u533A: "Nakano",
+  \u6749\u4E26\u533A: "Suginami",
+  \u8C4A\u5CF6\u533A: "Toshima",
+  \u5317\u533A: "Kita",
+  \u8352\u5DDD\u533A: "Arakawa",
+  \u677F\u6A4B\u533A: "Itabashi",
+  \u7DF4\u99AC\u533A: "Nerima",
+  \u8DB3\u7ACB\u533A: "Adachi",
+  \u845B\u98FE\u533A: "Katsushika",
+  \u6C5F\u6238\u5DDD\u533A: "Edogawa",
+  \u516B\u738B\u5B50\u5E02: "Hachioji",
+  \u7ACB\u5DDD\u5E02: "Tachikawa",
+  \u6B66\u8535\u91CE\u5E02: "Musashino",
+  \u4E09\u9DF9\u5E02: "Mitaka",
+  \u5E9C\u4E2D\u5E02: "Fuchu",
+  \u8ABF\u5E03\u5E02: "Chofu",
+  \u753A\u7530\u5E02: "Machida",
+  \u5C0F\u91D1\u4E95\u5E02: "Koganei",
+  \u5C0F\u5E73\u5E02: "Kodaira",
+  \u65E5\u91CE\u5E02: "Hino",
+  \u6771\u6751\u5C71\u5E02: "Higashimurayama",
+  \u56FD\u5206\u5BFA\u5E02: "Kokubunji",
+  \u897F\u6771\u4EAC\u5E02: "Nishitokyo",
+  \u591A\u6469\u5E02: "Tama",
+  \u72DB\u6C5F\u5E02: "Komae",
+  \u662D\u5CF6\u5E02: "Akishima",
+  \u6A2A\u6D5C\u5E02: "Yokohama",
+  \u5DDD\u5D0E\u5E02: "Kawasaki",
+  \u76F8\u6A21\u539F\u5E02: "Sagamihara",
+  \u6A2A\u9808\u8CC0\u5E02: "Yokosuka",
+  \u85E4\u6CA2\u5E02: "Fujisawa",
+  \u539A\u6728\u5E02: "Atsugi",
+  \u5927\u548C\u5E02: "Yamato",
+  \u5E73\u585A\u5E02: "Hiratsuka",
+  \u6D77\u8001\u540D\u5E02: "Ebina",
+  \u8305\u30F6\u5D0E\u5E02: "Chigasaki",
+  \u3055\u3044\u305F\u307E\u5E02: "Saitama",
+  \u5DDD\u53E3\u5E02: "Kawaguchi",
+  \u5DDD\u8D8A\u5E02: "Kawagoe",
+  \u6240\u6CA2\u5E02: "Tokorozawa",
+  \u8D8A\u8C37\u5E02: "Koshigaya",
+  \u8349\u52A0\u5E02: "Soka",
+  \u6625\u65E5\u90E8\u5E02: "Kasukabe",
+  \u4E0A\u5C3E\u5E02: "Ageo",
+  \u6238\u7530\u5E02: "Toda",
+  \u8568\u5E02: "Warabi",
+  \u671D\u971E\u5E02: "Asaka",
+  \u548C\u5149\u5E02: "Wako",
+  \u65B0\u5EA7\u5E02: "Niiza",
+  \u718A\u8C37\u5E02: "Kumagaya",
+  \u72ED\u5C71\u5E02: "Sayama",
+  \u5165\u9593\u5E02: "Iruma",
+  \u5742\u6238\u5E02: "Sakado",
+  \u9D3B\u5DE3\u5E02: "Konosu",
+  \u6876\u5DDD\u5E02: "Okegawa",
+  \u4E09\u90F7\u5E02: "Misato",
+  \u516B\u6F6E\u5E02: "Yashio",
+  \u5BCC\u58EB\u898B\u5E02: "Fujimi",
+  \u3075\u3058\u307F\u91CE\u5E02: "Fujimino",
+  \u5343\u8449\u5E02: "Chiba",
+  \u8239\u6A4B\u5E02: "Funabashi",
+  \u5E02\u5DDD\u5E02: "Ichikawa",
+  \u677E\u6238\u5E02: "Matsudo",
+  \u67CF\u5E02: "Kashiwa",
+  \u6D66\u5B89\u5E02: "Urayasu",
+  \u7FD2\u5FD7\u91CE\u5E02: "Narashino",
+  \u516B\u5343\u4EE3\u5E02: "Yachiyo",
+  \u5E02\u539F\u5E02: "Ichihara",
+  \u6D41\u5C71\u5E02: "Nagareyama",
+  \u4F50\u5009\u5E02: "Sakura",
+  \u6210\u7530\u5E02: "Narita"
+};
+var CITY_KEYS = Object.keys(CITY_EN).sort((a, b) => b.length - a.length);
+var cityEnOf = (p) => {
+  const a = String(p.address || "").replace(/^(東京都|神奈川県|埼玉県|千葉県)/, "");
+  const tokyo = /^東京都/.test(String(p.address || ""));
+  const k = CITY_KEYS.find((x) => x.endsWith("\u533A") ? tokyo && a.startsWith(x) : a.startsWith(x));
+  return k && CITY_EN[k] || prefEn(p) || "";
+};
+var isLeoP = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
+function miniPost(p, lang) {
+  const r = stationRoma(p);
+  const st = /^[A-Z]/.test(r) ? r : "";
+  const city = cityEnOf(p).replace(/\s+/g, "");
+  const monthly = (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0) + (isLeoP(p) && !+p.monthly_extra ? 550 : 0);
+  const two = p.two_person_ok === true || isLeoP(p);
+  const per = Math.round(monthly / 2 / 1e3) * 1e3;
+  if (lang === "vi") return [
+    st ? `\u{1F689} Ga ${st}` : `\u{1F689} ${p.station || ""}`,
+    `\u{1F6B6} ${p.walk_min ? `\u0110i b\u1ED9 ${p.walk_min} ph\xFAt` : "G\u1EA7n ga"}${city ? ` \xB7 #${city}` : ""}`,
+    two ? `\u{1F465} Cho 2 ng\u01B0\u1EDDi \u2014 ${yenEn2(per)}/ng\u01B0\u1EDDi/th\xE1ng` : `\u{1F4B4} ${yenEn2(monthly)}/th\xE1ng (g\u1ED3m ph\xED)`,
+    "\u{1F4E9} Nh\u1EAFn m\xECnh \u0111\u1EC3 xem chi ti\u1EBFt"
+  ].join("\n");
+  return [
+    st ? `\u{1F689} ${st} Station` : `\u{1F689} ${prefEn(p) || "Tokyo"}`,
+    `\u{1F6B6} ${p.walk_min ? `${p.walk_min}-min walk` : "Near the station"}${city ? ` \xB7 #${city}` : ""}`,
+    two ? `\u{1F465} For 2 people \u2014 ${yenEn2(per)}/person/month` : `\u{1F4B4} ${yenEn2(monthly)}/month (all-in)`,
+    "\u{1F4E9} Message me for details"
+  ].join("\n");
+}
 function groupPost(p, style = "simple", lang = "vi", variant = 0) {
   const f = facts(p);
+  if (style === "mini") return miniPost(p, lang);
   if (style === "simple") return tidy(simplePost(p, f, lang));
   return tidy(lang === "en" ? groupPostEn(p, f, style, variant) : groupPostVi(p, f, style, variant));
 }
@@ -18697,6 +18813,169 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
   };
 }
 
+// ../tools/api/_bds-brand.mjs
+var PAGES = {
+  page: { name: "Japan Home Support (EN)", lang: "en" },
+  page_ja: { name: "\u30B8\u30E3\u30D1\u30F3\u30DB\u30FC\u30E0\u30B5\u30DD\u30FC\u30C8 \u5916\u56FD\u4EBA\u5411\u3051\u8CC3\u8CB8", lang: "en" },
+  page_mm: { name: "Myanmar Home Support Japan", lang: "en" },
+  page_id: { name: "Indonesia Home Support Japan", lang: "en" },
+  me: { name: "Facebook c\xE1 nh\xE2n Long", lang: "en" }
+};
+var GROUP_LIMIT_PER_PAGE_DAY = 4;
+var GROUP_LIMIT_TOTAL_DAY = 15;
+var BLOCKED_GROUP_RE = /short[\s-]?term|sublet|monthly|weekly|マンスリー|ウィークリー|share\s?house|sharehouse|シェアハウス|ルームシェア|dorm|dormitory|ký túc|ktx|homestay|bed\s?space|bedspace|guest\s?house|airbnb|cheap|格安|激安|giá\s*rẻ|(?:^|[\s,.(|・])rẻ(?=$|[\s,.)|・])/i;
+var groupBlockedReason = (name = "") => {
+  const m = String(name).match(BLOCKED_GROUP_RE);
+  return m ? `nh\xF3m "${name}" c\xF3 "${m[0]}" \u2014 Long kh\xF4ng \u0111\u0103ng nh\xF3m thu\xEA ng\u1EAFn h\u1EA1n / share house / KTX / homestay / nh\xF3m "r\u1EBB"` : "";
+};
+function pageKeyOf(v = "") {
+  const s = String(v || "").toLowerCase();
+  if (/page_ja|ジャパンホーム|外国人向け|\bja\b/.test(s)) return "page_ja";
+  if (/page_mm|myanmar|\bmm\b/.test(s)) return "page_mm";
+  if (/page_id|indonesia|\bid\b/.test(s)) return "page_id";
+  if (/^me$|cá nhân|ca nhan|personal|long nguyen|profile/.test(s)) return "me";
+  if (/page|japan home support|jhs/.test(s)) return "page";
+  return s || "";
+}
+var BRAND_RULES = {
+  audience: "Kh\xE1ch ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i \u1EDF Kanto (60 ng\xE0y qua: 22 b\xE0i t\xECm nh\xE0 ti\u1EBFng Vi\u1EC7t, 11 ti\u1EBFng Anh, 1 ti\u1EBFng Nh\u1EADt). H\u1EE3p \u0111\u1ED3ng t\u1EEB 1 n\u0103m tr\u1EDF l\xEAn; kh\xF4ng l\xE0m share house / \u1EDF gh\xE9p / KTX / homestay / thu\xEA ng\u1EAFn h\u1EA1n.",
+  language: "M\u1ECDi b\xE0i Facebook (Page, nh\xF3m, trang c\xE1 nh\xE2n) v\xE0 caption TikTok vi\u1EBFt TI\u1EBENG ANH (Long ch\u1ED1t 11/12). C\xE2u m\u1EDF \u0111\u1EA7u trong nh\xF3m c\xF3 th\u1EC3 \u0111\u1ED5i theo ng\xF4n ng\u1EEF nh\xF3m, nh\u01B0ng ch\u1EC9 d\xF9ng th\xF4ng tin c\xF3 trong b\xE0i g\u1ED1c. Video Tanuki: gi\u1ECDng Nh\u1EADt, ch\u1EEF ch\xEDnh ti\u1EBFng Anh.",
+  which_homes: "Ch\u1EC9 c\u0103n c\xF2n tr\u1ED1ng, x\xE1c nh\u1EADn \u2264 7 ng\xE0y (\u304A\u3068\u308A\u5E83\u544A), nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, AD \u2265 50% (0.5 th\xE1ng), \u2264 25 man/th\xE1ng. \u5E83\u544A\u8EE2\u8F09\u53EF KH\xD4NG b\u1EAFt bu\u1ED9c v\u1EDBi b\xE0i Facebook / TikTok (Long ch\u1ED1t 25/12: 'c\u1EE9 \u0111\u0103ng th\xF4i') \u2014 ch\u1EC9 trang web baryuu.com (Nh\xE0 m\u1EABu) v\u1EABn c\u1EA7n \u5E83\u544A\u8EE2\u8F09\u53EF. B\xE0i c\xF4ng khai: ch\u1EC9 c\u0103n Kanto (Tokyo \xB7 Saitama \xB7 Chiba \xB7 Kanagawa), k\u1EC3 c\u1EA3 Leo. Leo ngo\xE0i Kanto (\u25CE/\u25CB) ch\u1EC9 g\u1EEDi ri\xEAng cho kh\xE1ch, kh\xF4ng \u0111\u0103ng.",
+  post_format: [
+    "D\xF9ng \u0111\xFAng b\xE0i fb_post_package tr\u1EA3 v\u1EC1 (m\u1EABu 'Si\xEAu ng\u1EAFn' Long ch\u1ED1t 25/12) \u2014 KH\xD4NG t\u1EF1 vi\u1EBFt l\u1EA1i ki\u1EC3u kh\xE1c, KH\xD4NG vi\u1EBFt d\xE0i.",
+    "\u0110\xFAng 4 d\xF2ng, m\u1ED7i d\xF2ng 1 icon: \u{1F689} T\xCAN GA Station \xB7 \u{1F6B6} N-min walk \xB7 #Th\xE0nhPh\u1ED1 \xB7 \u{1F465} For 2 people \u2014 \xA5X/person/month (ho\u1EB7c \u{1F4B4} \xA5X/month all-in) \xB7 \u{1F4E9} Message me for details.",
+    "\u1EA2nh ph\xF2ng th\u1EADt n\xF3i ph\u1EA7n c\xF2n l\u1EA1i \u2014 kh\xF4ng th\xEAm \u0111o\u1EA1n gi\u1EDBi thi\u1EC7u, kh\xF4ng li\u1EC7t k\xEA ti\u1EC7n nghi, kh\xF4ng hashtag d\xE0i.",
+    "V\xED d\u1EE5 \u0111\xFAng (b\xE0i Long \u0111\u0103ng):\n\u{1F689} KATAKURACHO Station\n\u{1F6B6} 10-min walk \xB7 #Yokohama\n\u{1F465} For 2 people \u2014 \xA534,000/person/month\n\u{1F4E9} Message me for details",
+    "K\u1EBFt b\u1EB1ng l\u1EDDi m\u1EDDi NH\u1EAEN TIN (Message / DM / Inbox), kh\xF4ng xin comment ki\u1EC3u 'Comment YES or NO', '\u3042\u308A\uFF1F\u306A\u3057\uFF1F'.",
+    "Ph\u1EA7n quan tr\u1ECDng l\xE0 VIDEO: nhi\u1EC1u n\u1ED9i dung hay, kh\xF4ng l\u1EB7p l\u1EA1i \u2014 d\xF9ng tanuki_video_spec (format auto)."
+  ],
+  never: [
+    "Kh\xF4ng ch\xE8n link ngo\xE0i (baryuu.com hay b\u1EA5t k\u1EF3 http/www) v\xE0o b\xE0i Page / nh\xF3m / TikTok \u2014 link \u0111\xE3 c\xF3 trong th\xF4ng tin Page.",
+    "Kh\xF4ng ghi s\u1ED1 \u0111i\u1EC7n tho\u1EA1i (k\u1EC3 c\u1EA3 c\u1EE7a \u7BA1\u7406\u4F1A\u793E); li\xEAn h\u1EC7 ch\u1EC9 qua Messenger.",
+    "Kh\xF4ng nh\u1EAFc AD / \u5E83\u544A\u6599 / hoa h\u1ED3ng / ghi ch\xFA n\u1ED9i b\u1ED9.",
+    "Kh\xF4ng d\xF9ng: cheap, cheapest, lowest price, best price, gi\xE1 r\u1EBB, r\u1EBB nh\u1EA5t, \u683C\u5B89, \u6FC0\u5B89, \u6700\u5B89, \u6700\u9AD8.",
+    "Kh\xF4ng h\u1EE9a th\u1EA9m \u0111\u1ECBnh: guaranteed approval, 100% approval, ch\u1EAFc ch\u1EAFn qua th\u1EA9m \u0111\u1ECBnh, \u5BE9\u67FB\u306A\u3057.",
+    "Kh\xF4ng t\u1EF1 nh\u1EADn \u0111i\u1EC1u d\u1EEF li\u1EC7u kh\xF4ng c\xF3: 'verified', 'everyone welcome', 'no Japanese needed / non-Japanese speakers OK', 'online contract', 'apply from abroad', 'no guarantor', 'move in today', 'free rent', 'furnished', 'pets OK', 'no deposit', 'no key money'\u2026 ch\u1EC9 ghi khi c\u0103n c\xF3 \u0111\xFAng th\xF4ng tin \u0111\xF3.",
+    "Kh\xF4ng \u0111\u0103ng nh\xF3m thu\xEA ng\u1EAFn h\u1EA1n / share house / KTX / homestay / nh\xF3m c\xF3 ch\u1EEF 'cheap / \u683C\u5B89 / r\u1EBB'."
+  ],
+  groups: `M\u1ED7i Page t\u1ED1i \u0111a ${GROUP_LIMIT_PER_PAGE_DAY} nh\xF3m / ng\xE0y (c\xE1ch nhau 2\u20133 ph\xFAt), t\u1ED5ng m\u1ECDi danh t\xEDnh \u2264 ${GROUP_LIMIT_TOTAL_DAY} nh\xF3m / ng\xE0y. Th\u1EA5y c\u1EA3nh b\xE1o "b\u1ECB h\u1EA1n ch\u1EBF" / checkpoint / CAPTCHA \u2192 D\u1EEANG NGAY, b\xE1o Long. \u0110\u0103ng xong g\u1ECDi log_post (k\xE8m text b\xE0i \u0111\xE3 \u0111\u0103ng + account_name Page) \u2014 log_post ki\u1EC3m b\xE0i v\xE0 gi\u1EDBi h\u1EA1n, v\u01B0\u1EE3t l\xE0 t\u1EEB ch\u1ED1i.`,
+  daily_schedule: {
+    note: "Long ch\u1ED1t 25/12: AI n\xE0o k\u1EBFt n\u1ED1i MCP c\u0169ng t\u1EF1 \u0111\u0103ng theo l\u1ECBch n\xE0y m\u1ED7i ng\xE0y (Long \u0111\xE3 cho ph\xE9p, kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i t\u1EEBng b\xE0i).",
+    personal: [
+      "09:00 \u2014 Facebook c\xE1 nh\xE2n: c\u0103n Leo t\u1ED1t nh\u1EA5t (g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh)",
+      "12:00 \u2014 Facebook c\xE1 nh\xE2n: c\u0103n nh\xE0 th\u01B0\u1EDDng c\xF9ng ki\u1EC3u (g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh)",
+      "18:00 \u2014 Facebook c\xE1 nh\xE2n: c\u0103n nh\xE0 th\u01B0\u1EDDng r\u1ED9ng (2LDK / 3LDK t\u1ED1t)",
+      "21:00 \u2014 Facebook c\xE1 nh\xE2n: c\u0103n VIP (trung t\xE2m, \u2265 15 man, \u0111\u1EB9p / m\u1EDBi, \u0111\u1EA7u v\xE0o th\u1EA5p, AD cao)"
+    ],
+    pages: "4 Page (Japan Home Support EN \xB7 \u30B8\u30E3\u30D1\u30F3\u30DB\u30FC\u30E0\u30B5\u30DD\u30FC\u30C8 \xB7 Myanmar Home Support \xB7 Indonesia Home Support): c\xF9ng 4 khung 09:00 / 12:00 / 18:00 / 21:00 nh\u01B0ng C\u0102N KH\xC1C b\xE0i c\xE1 nh\xE2n, + 14:00 video Tanuki. Page h\u1EB9n gi\u1EDD \u0111\u01B0\u1EE3c trong Meta Business Suite (h\u1EB9n c\u1EA3 ng\xE0y t\u1EEB s\xE1ng).",
+    steps: [
+      "07:30 \u2014 daily_post_plan({ mode: 'prepare' }): ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC cho \u1EE9ng vi\xEAn (m\xE1y nh\xE0 c\xF3 C\u1ED1c C\u1ED1c ph\u1EA3i b\u1EADt).",
+      "08:30 \u2014 daily_post_plan({ mode: 'pick' }): nh\u1EADn c\u0103n + b\xE0i 4\u20135 d\xF2ng \u0111\xE3 ki\u1EC3m lu\u1EADt cho t\u1EEBng khung, t\u1EEBng \u0111\u1ED1i t\u01B0\u1EE3ng (personal / pages).",
+      "\u0110\u0103ng NGUY\xCAN V\u0102N `text` + \u1EA3nh ph\xF2ng th\u1EADt c\u1EE7a c\u0103n (\u1EA3nh \u0111\u1EB9p nh\u1EA5t tr\u01B0\u1EDBc, kh\xF4ng \u1EA3nh s\u01A1 \u0111\u1ED3 \u0111\u1EA7u ti\xEAn). Kh\xF4ng th\xEAm c\xE2u, link, hashtag d\xE0i.",
+      "14:00 (Page): tanuki_video_spec({ property_id: c\u0103n Page c\u1EE7a khung 09:00 / 12:00, format: 'auto' }) \u2192 d\u1EF1ng \u2192 \u0111\u0103ng Reels l\xEAn 4 Page.",
+      "M\u1ED7i b\xE0i \u0111\u0103ng xong: log_post({ platform: 'fb_personal' | 'fb_page', account_name: 'me' | 'page' | 'page_ja' | 'page_mm' | 'page_id', property_id, text }).",
+      "Khung n\xE0o daily_post_plan b\xE1o ready = false \u2192 B\u1ECE khung \u0111\xF3 (kh\xF4ng \u0111\u0103ng c\u0103n thi\u1EBFu \u1EA3nh / ch\u01B0a ki\u1EC3m c\xF2n tr\u1ED1ng), b\xE1o Long.",
+      "Th\u1EA5y 'b\u1ECB h\u1EA1n ch\u1EBF' / checkpoint / CAPTCHA tr\xEAn Facebook \u2192 D\u1EEANG NGAY m\u1ECDi l\u01B0\u1EE3t \u0111\u0103ng, b\xE1o Long."
+    ]
+  },
+  video: "Video Tanuki: d\xF9ng tanuki_video_spec (format auto). Gi\u1ECDng nam thanh ni\xEAn tr\u1EBB avocado_v2:vd7409_ja_jp_80feffae t\u1ED1c \u0111\u1ED9 112. L\u1EDDi tho\u1EA1i AI t\u1EF1 s\u1EEDa (custom_beats) c\u0169ng qua b\u1ED9 ki\u1EC3m n\xE0y.",
+  workflow: [
+    "1. content_rules (\u0111\u1ECDc lu\u1EADt \u2014 g\u1ECDi 1 l\u1EA7n \u0111\u1EA7u phi\xEAn).",
+    "2. list_properties({ postable: true }) ch\u1ECDn c\u0103n.",
+    "3. fb_post_package({ property_id }) \u2192 b\xE0i 4 d\xF2ng \u0111\xFAng m\u1EABu + k\u1EBFt qu\u1EA3 ki\u1EC3m + nh\xF3m c\xF2n \u0111\u01B0\u1EE3c \u0111\u0103ng h\xF4m nay theo t\u1EEBng Page.",
+    "4. S\u1EEDa c\xE2u (n\u1EBFu c\u1EA7n) \u2192 check_content({ text, property_id }) ph\u1EA3i ok = true.",
+    "5. Long / AI \u0111\u0103ng tay \u2192 log_post({ platform, channel_id, account_name, text })."
+  ]
+};
+function brandRulesText() {
+  const R2 = BRAND_RULES;
+  return [
+    `KH\xC1CH: ${R2.audience}`,
+    `NG\xD4N NG\u1EEE: ${R2.language}`,
+    `C\u0102N \u0110\u01AF\u1EE2C \u0110\u0102NG: ${R2.which_homes}`,
+    "M\u1EAAU B\xC0I:",
+    ...R2.post_format.map((x) => `- ${x}`),
+    "TUY\u1EC6T \u0110\u1ED0I KH\xD4NG:",
+    ...R2.never.map((x) => `- ${x}`),
+    `NH\xD3M: ${R2.groups}`,
+    `VIDEO: ${R2.video}`,
+    "QUY TR\xCCNH:",
+    ...R2.workflow,
+    `L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y: ${R2.daily_schedule.note}`,
+    ...R2.daily_schedule.personal.map((x) => `- ${x}`),
+    `- ${R2.daily_schedule.pages}`,
+    "C\xC1CH CH\u1EA0Y L\u1ECACH:",
+    ...R2.daily_schedule.steps.map((x) => `- ${x}`)
+  ].join("\n");
+}
+var BANNED = [
+  [/\b(cheap(est)?|lowest\s+price|best\s+price|bargain)\b/i, "t\u1EEB c\u1EA5m (cheap / lowest price\u2026)"],
+  [/giá\s*rẻ|rẻ\s*nhất|siêu\s*rẻ/i, "t\u1EEB c\u1EA5m (gi\xE1 r\u1EBB / r\u1EBB nh\u1EA5t)"],
+  [/格安|激安|最安|最高/, "t\u1EEB c\u1EA5m (\u683C\u5B89 / \u6FC0\u5B89 / \u6700\u5B89 / \u6700\u9AD8)"],
+  [/guarantee[ds]?\s*(approval|to\s+pass)|100\s*%\s*(approval|pass)|always\s+approved|chắc\s*chắn\s*(qua|đậu)|審査\s*(なし|不要|無し)|no\s+screening/i, "h\u1EE9a th\u1EA9m \u0111\u1ECBnh"],
+  [/\bverified\b|\bxác\s*minh\b/i, "t\u1EF1 nh\u1EADn 'verified' (kh\xF4ng c\xF3 c\u01A1 s\u1EDF trong d\u1EEF li\u1EC7u c\u0103n)"],
+  [/everyone\s+(is\s+)?welcome|anyone\s+can\s+rent|no\s+japanese\s+(needed|required)|non[-\s]japanese\s+speakers?|without\s+japanese/i, "h\u1EE9a chung v\u1EC1 th\u1EA9m \u0111\u1ECBnh / ti\u1EBFng Nh\u1EADt (nh\xE0 th\u01B0\u1EDDng c\u1EA7n nghe \u0111\u01B0\u1EE3c cu\u1ED9c g\u1ECDi th\u1EA9m \u0111\u1ECBnh ti\u1EBFng Nh\u1EADt)"],
+  [/\b(ad|広告料|広告費|commission|hoa\s*hồng)\b\s*[:：]?\s*\d/i, "nh\u1EAFc AD / \u5E83\u544A\u6599 / hoa h\u1ED3ng"],
+  [/広告料|広告費|ＡＤ\d|AD\s*\d+\s*(%|ヶ月|か月|month)/i, "nh\u1EAFc AD / \u5E83\u544A\u6599"]
+];
+var LINK_RE = /https?:\/\/\S+|www\.\S+|\b[a-z0-9-]+\.(com|jp|net|co\.jp|vn|me)\b\/?\S*/i;
+var PHONE_RE = /(?:\+?81[-\s]?|0)\d{1,4}[-\s]?\d{2,4}[-\s]?\d{3,4}/;
+var COMMENT_BAIT = /comment\s+(yes|no|"?yes"?\s*(or|\/)\s*"?no"?)|comment\s+(below|your)|vote\s+yes|あり[？?]\s*なし[？?]|アリ[？?]\s*ナシ[？?]|コメント(で|欄で)?(投票|教えて)|bình\s*luận\s*(có|không)/i;
+var DM_RE = /\b(message|dm|inbox|messenger|pm)\b|nhắn|inbox|メッセージ|DM/i;
+var CLAIMS = [
+  { re: /online\s+(contract|application|apply)|オンライン契約|IT重説|ký\s*online/i, ok: (p, t) => /オンライン(契約|申込|相談)|IT重説|電子契約/.test(t), label: "online contract" },
+  { re: /apply\s+(from\s+)?abroad|before\s+(you\s+)?(arrive|coming)|来日前|chưa\s*sang\s*nhật/i, ok: (p) => isLeo(p), label: "apply from abroad (ch\u1EC9 Leo)" },
+  { re: /no\s+(personal\s+)?guarantor\s+(needed|required)|保証人不要|không\s*cần\s*(người\s*)?bảo\s*lãnh/i, ok: (p, t) => /保証会社|保証人不要/.test(t), label: "no guarantor" },
+  { re: /move\s+in\s+(right\s+away|today|now|immediately)|即入居|vào\s*ở\s*ngay/i, ok: (p, t) => /即入居|即入可|即時/.test(t), label: "move in right away" },
+  { re: /free\s+rent|フリーレント|miễn\s*(phí\s*)?tiền\s*nhà/i, ok: (p, t) => /フリーレント|家賃\s*\d\s*[ヶか]月\s*無料|ヶ月無料/.test(t), label: "free rent" },
+  { re: /\bfurnished\b|家具(家電)?付|có\s*sẵn\s*đồ/i, ok: (p) => !!p.furnished || isLeo(p), label: "furnished" },
+  { re: /\bpets?\s+(ok|allowed|welcome|friendly)|ペット(可|相談)|nuôi\s*thú/i, ok: (p) => p.pet_ok === true, label: "pets OK" },
+  { re: /no\s+deposit|deposit\s*[:：]?\s*(¥\s*)?0\b|敷金\s*(0|ゼロ|なし|無し)|không\s*cọc/i, ok: (p) => !(+p.shiki > 0) || !!p.zero_initial || !!p.landlord_zero_plan, label: "no deposit" },
+  { re: /no\s+key\s+money|key\s+money\s*[:：]?\s*(¥\s*)?0\b|礼金\s*(0|ゼロ|なし|無し)|không\s*lễ/i, ok: (p, t) => !(+p.rei > 0) || !!p.zero_initial || !!p.landlord_zero_plan || /ダブル割|礼金\s*(0|ゼロ|なし)/.test(t), label: "no key money" },
+  { re: /foreigners?\s+(welcome|ok)|外国(人|籍)\s*(可|OK|歓迎)|nhận\s*người\s*nước\s*ngoài/i, ok: (p) => p.foreigner_ok === true, label: "foreigners welcome" },
+  { re: /2\s*people\s*ok|two\s+people|二人入居可|2\s*người/i, ok: (p) => p.two_person_ok === true, label: "2 people OK" }
+];
+var isLeo = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
+function lintContent(text, { kind = "fb_post", property = null, lang = "en" } = {}) {
+  const t = String(text || "");
+  const errors = [], warnings = [];
+  const add = (arr, code, msg, match) => arr.push({ code, msg, ...match ? { match: String(match).slice(0, 60) } : {} });
+  for (const [re, label] of BANNED) {
+    const m = t.match(re);
+    if (m) add(errors, "banned", label, m[0]);
+  }
+  if (kind !== "message") {
+    const lm = t.match(LINK_RE);
+    if (lm) add(errors, "link", "c\xF3 link ngo\xE0i \u2014 b\xE0i Page / nh\xF3m / TikTok kh\xF4ng ch\xE8n link (link c\xF3 s\u1EB5n trong th\xF4ng tin Page)", lm[0]);
+    const pm = t.match(PHONE_RE);
+    if (pm && pm[0].replace(/\D/g, "").length >= 10) add(errors, "phone", "c\xF3 s\u1ED1 \u0111i\u1EC7n tho\u1EA1i \u2014 ch\u1EC9 li\xEAn h\u1EC7 qua Messenger", pm[0]);
+    const cb = t.match(COMMENT_BAIT);
+    if (cb) add(errors, "comment_bait", "xin comment (yes/no, \u3042\u308A/\u306A\u3057) \u2014 ch\u1ED1t b\u1EB1ng l\u1EDDi m\u1EDDi NH\u1EAEN TIN", cb[0]);
+  }
+  if (property) {
+    const src = `${property.source_text || ""} ${property.notes || ""} ${property.highlights || ""}`.normalize("NFKC");
+    for (const c of CLAIMS) {
+      const m = t.match(c.re);
+      if (m && !c.ok(property, src)) add(errors, "claim", `ghi "${c.label}" nh\u01B0ng d\u1EEF li\u1EC7u c\u0103n kh\xF4ng c\xF3 \u2014 b\u1ECF d\xF2ng n\xE0y`, m[0]);
+    }
+    if (kind === "fb_post" || kind === "caption") {
+      const monthly = (+property.rent || 0) + (+property.kanri || 0) + (+property.monthly_extra || 0) || 0;
+      const nums = [...t.matchAll(/¥\s?([\d,]{4,})|([\d,]{4,})\s*(円|yen)/gi)].map((x) => +(x[1] || x[2]).replace(/,/g, ""));
+      const allowed = [monthly, +property.rent, +property.kanri, +property.monthly_extra, monthly + (isLeo(property) && !+property.monthly_extra ? 550 : 0)].filter((x) => x > 0);
+      if (nums.length && !nums.some((n) => allowed.some((a) => Math.abs(a - n) <= 1))) add(warnings, "price", `gi\xE1 trong b\xE0i (${nums.slice(0, 3).map((n) => "\xA5" + n.toLocaleString("en-US")).join(", ")}) kh\xF4ng kh\u1EDBp gi\xE1 c\u0103n (\xA5${monthly.toLocaleString("en-US")}/th\xE1ng g\u1ED3m ph\xED) \u2014 ki\u1EC3m tra l\u1EA1i`);
+    }
+  }
+  if (kind === "fb_post") {
+    if (!DM_RE.test(t)) add(errors, "cta", "thi\u1EBFu l\u1EDDi m\u1EDDi nh\u1EAFn tin (Message / DM / Inbox)");
+    const lines = t.split(/\n/).filter((l) => l.trim());
+    if (lines.length > 8) add(warnings, "long", `b\xE0i d\xE0i ${lines.length} d\xF2ng \u2014 m\u1EABu Long l\xE0 4 d\xF2ng ng\u1EAFn (ga \xB7 ph\xFAt \u0111i b\u1ED9 + #th\xE0nh ph\u1ED1 \xB7 gi\xE1 \xB7 m\u1EDDi nh\u1EAFn tin)`);
+    if (lines.some((l) => l.length > 120)) add(warnings, "paragraph", "c\xF3 \u0111o\u1EA1n v\u0103n d\xE0i > 120 k\xFD t\u1EF1 \u2014 m\u1ED7i d\xF2ng 1 \xFD ng\u1EAFn");
+  }
+  if ((kind === "fb_post" || kind === "caption") && lang === "en" && /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(t)) add(warnings, "lang", "b\xE0i ti\u1EBFng Anh c\xF3 ch\u1EEF ti\u1EBFng Vi\u1EC7t \u2014 b\xE0i Facebook / TikTok vi\u1EBFt ti\u1EBFng Anh");
+  return { ok: errors.length === 0, errors, warnings };
+}
+var lintSummary = (r) => r.ok ? "\u2705 \u0110\u1EA1t lu\u1EADt \u0111\u0103ng b\xE0i" : `\u26D4 ${r.errors.length} l\u1ED7i: ${r.errors.map((e2) => e2.msg).join(" \xB7 ")}`;
+
 // ../tools/api/_bds-http.mjs
 var API_URL = `${SUPABASE_URL}/functions/v1/ai-api`;
 var BDS_INSTRUCTIONS = `BDS Tools c\u1EE7a Nguy\u1EC5n Th\xE0nh Long (Japan Home Support \xB7 \u682A\u5F0F\u4F1A\u793EST\u30CF\u30A6\u30B8\u30F3\u30B0, m\xF4i gi\u1EDBi nh\xE0 \u1EDF Kanto cho ng\u01B0\u1EDDi Vi\u1EC7t v\xE0 ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i).
@@ -18704,7 +18983,17 @@ Quy t\u1EAFc ngh\u1EC1 b\u1EAFt bu\u1ED9c:
 - Kh\xF4ng \u0111\u0103ng c\u0103n \u0111\xE3 c\xF3 ng\u01B0\u1EDDi thu\xEA hay qu\xE1 7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn (\u304A\u3068\u308A\u5E83\u544A). Ki\u1EC3m tra stale / need_check tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch; n\u1EBFu true, nh\u1EAFc Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc.
 - AD (ad_months) v\xE0 ghi ch\xFA l\u1EE3i nhu\u1EADn ch\u1EC9 \u0111\u1EC3 n\u1ED9i b\u1ED9 cho Long xem, KH\xD4NG \u0111\u01B0a v\xE0o tin nh\u1EAFn g\u1EEDi kh\xE1ch hay trang \u0111\u1EC1 xu\u1EA5t.
 - Kh\xF4ng d\xF9ng ch\u1EEF "gi\xE1 r\u1EBB", "\u683C\u5B89", "\u6700\u9AD8", "ch\u1EAFc ch\u1EAFn qua th\u1EA9m \u0111\u1ECBnh".
-- Kh\xF4ng \u0111\u0103ng qu\xE1 ${DAILY_GROUP_LIMIT} nh\xF3m Facebook/ng\xE0y; t\xECm kh\xE1ch Facebook ch\u1EC9 \u0111\u1ECDc v\xE0 l\u01B0u, KH\xD4NG t\u1EF1 nh\u1EAFn tin hay k\u1EBFt b\u1EA1n thay Long.`;
+- Kh\xF4ng \u0111\u0103ng qu\xE1 ${DAILY_GROUP_LIMIT} nh\xF3m Facebook/ng\xE0y; t\xECm kh\xE1ch Facebook ch\u1EC9 \u0111\u1ECDc v\xE0 l\u01B0u, KH\xD4NG t\u1EF1 nh\u1EAFn tin hay k\u1EBFt b\u1EA1n thay Long.
+N\u1ED8I DUNG C\xD4NG KHAI (b\xE0i Facebook / caption TikTok / video) \u2014 M\u1ECCI AI ph\u1EA3i theo c\xF9ng m\u1ED9t lu\u1EADt c\u1EE7a Long:
+- TR\u01AF\u1EDAC KHI so\u1EA1n b\u1EA5t k\u1EF3 b\xE0i / caption / l\u1EDDi tho\u1EA1i n\xE0o: g\u1ECDi content_rules (lu\u1EADt \u0111\u1EA7y \u0111\u1EE7). B\xE0i Facebook: d\xF9ng NGUY\xCAN V\u0102N fb_post_package (b\xE0i 4 d\xF2ng + nh\xF3m c\xF2n \u0111\u01B0\u1EE3c \u0111\u0103ng h\xF4m nay) ho\u1EB7c daily_post_plan theo l\u1ECBch \u2014 KH\xD4NG t\u1EF1 vi\u1EBFt ki\u1EC3u kh\xE1c.
+- T\xF3m t\u1EAFt: ti\u1EBFng Anh \xB7 b\xE0i SI\xCAU NG\u1EAEN 4 d\xF2ng (\u{1F689} GA Station \xB7 \u{1F6B6} N-min walk \xB7 #Th\xE0nhPh\u1ED1 \xB7 \u{1F465} For 2 people \u2014 \xA5X/person/month \xB7 \u{1F4E9} Message me for details) + \u1EA3nh ph\xF2ng th\u1EADt \xB7 k\u1EBFt b\u1EB1ng l\u1EDDi m\u1EDDi NH\u1EAEN TIN (kh\xF4ng 'Comment YES or NO') \xB7 kh\xF4ng link ngo\xE0i, kh\xF4ng s\u1ED1 \u0111i\u1EC7n tho\u1EA1i, kh\xF4ng AD \xB7 kh\xF4ng 'cheap / verified / everyone welcome / non-Japanese speakers OK / online contract' n\u1EBFu d\u1EEF li\u1EC7u kh\xF4ng c\xF3 \xB7 \u5E83\u544A\u8EE2\u8F09\u53EF KH\xD4NG b\u1EAFt bu\u1ED9c v\u1EDBi b\xE0i m\u1EA1ng x\xE3 h\u1ED9i (Long ch\u1ED1t 25/12). Ph\u1EA7n quan tr\u1ECDng l\xE0 VIDEO hay, kh\xF4ng l\u1EB7p l\u1EA1i.
+- Nh\xF3m: \u2264 ${GROUP_LIMIT_PER_PAGE_DAY} nh\xF3m / Page / ng\xE0y, t\u1ED5ng \u2264 ${GROUP_LIMIT_TOTAL_DAY}; kh\xF4ng \u0111\u0103ng nh\xF3m thu\xEA ng\u1EAFn h\u1EA1n / share house / KTX / homestay / nh\xF3m 'cheap'. Th\u1EA5y 'b\u1ECB h\u1EA1n ch\u1EBF' / checkpoint \u2192 D\u1EEANG.
+- S\u1EEDa c\xE2u \u2192 check_content ph\u1EA3i ok. \u0110\u0103ng xong \u2192 log_post k\xE8m text + account_name (page / page_ja / page_mm / page_id / me); log_post t\u1EEB ch\u1ED1i b\xE0i sai lu\u1EADt ho\u1EB7c v\u01B0\u1EE3t gi\u1EDBi h\u1EA1n.
+- Video: tanuki_video_spec (format auto); l\u1EDDi t\u1EF1 s\u1EEDa trong custom_beats c\u0169ng b\u1ECB ki\u1EC3m.
+L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12 \u2014 AI k\u1EBFt n\u1ED1i MCP t\u1EF1 l\xE0m, kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i t\u1EEBng b\xE0i):
+- Facebook c\xE1 nh\xE2n 4 b\xE0i: 09:00 Leo t\u1ED1t nh\u1EA5t \xB7 12:00 nh\xE0 th\u01B0\u1EDDng g\u1EA7n ga gi\xE1 h\u1EE3p l\xFD \xB7 18:00 nh\xE0 r\u1ED9ng 2LDK/3LDK \xB7 21:00 c\u0103n VIP trung t\xE2m \u2265 15 man.
+- 4 Page: c\xF9ng 4 khung (c\u0103n kh\xE1c b\xE0i c\xE1 nh\xE2n) + 14:00 video Tanuki (h\u1EB9n gi\u1EDD trong Meta Business Suite).
+- 07:30 daily_post_plan({ mode: "prepare" }) \u2192 08:30 daily_post_plan({ mode: "pick" }) \u2192 \u0111\u0103ng NGUY\xCAN V\u0102N text + \u1EA3nh ph\xF2ng th\u1EADt \u0111\xFAng gi\u1EDD \u2192 log_post m\u1ED7i b\xE0i. Khung b\xE1o ready = false th\xEC b\u1ECF, b\xE1o Long. Chi ti\u1EBFt: content_rules.`;
 var ALLOWED_TABLES = /* @__PURE__ */ new Set([
   "clients",
   "properties",
@@ -19395,8 +19684,8 @@ async function liveCheckPublicListing(p) {
 }
 var propSummary = (p) => {
   const meta = extractPropMeta(p);
-  const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
-  const effExtra = +p.monthly_extra || 0 || (isLeo ? 550 : 0);
+  const isLeo4 = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+  const effExtra = +p.monthly_extra || 0 || (isLeo4 ? 550 : 0);
   const monthlyTotal = p.kind === "buy" ? null : (+p.rent || 0) + (+p.kanri || 0) + effExtra;
   return {
     id: p.id,
@@ -19413,7 +19702,7 @@ var propSummary = (p) => {
     rent: p.rent,
     kanri: p.kanri,
     monthly_extra: effExtra,
-    monthly_extra_note: isLeo && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : void 0,
+    monthly_extra_note: isLeo4 && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : void 0,
     monthly_total: monthlyTotal,
     price: p.price,
     zero_initial: p.zero_initial,
@@ -20739,14 +21028,14 @@ var SEARCH_TOOLS = [
     handler: async (key, { id, include_source_text }) => {
       const p = await one(key, "properties", id);
       const meta = extractPropMeta(p);
-      const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
-      const effExtra = +p.monthly_extra || 0 || (isLeo ? 550 : 0);
+      const isLeo4 = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+      const effExtra = +p.monthly_extra || 0 || (isLeo4 ? 550 : 0);
       const out = {
         ...p,
         title: cleanTitle(p),
         station: cleanStationName(p) || p.station,
         monthly_extra: effExtra,
-        monthly_extra_note: isLeo && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : void 0,
+        monthly_extra_note: isLeo4 && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : void 0,
         monthly_total: p.kind === "buy" ? null : (+p.rent || 0) + (+p.kanri || 0) + effExtra,
         photo_urls: (p.photos || []).map(photoUrl),
         photos_count: (p.photos || []).length,
@@ -22541,7 +22830,7 @@ var yenSpoken = (n) => {
   }
   return `${v}\u5186`;
 };
-var isLeoP = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
+var isLeoP2 = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
 var PREF_EN = [[/^東京都/, "Tokyo"], [/^神奈川県/, "Kanagawa"], [/^埼玉県/, "Saitama"], [/^千葉県/, "Chiba"]];
 var cityJa = (addr = "") => (String(addr).match(/(東京都[^区市町村]*[区市町村]|横浜市|川崎市|さいたま市|千葉市|相模原市|[^都道府県]+県[^市]*市)/)?.[1] || "").replace(/^東京都/, "").replace(/^(埼玉|千葉|神奈川)県/, "");
 var romaCap = (s = "") => String(s).replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim();
@@ -22554,7 +22843,7 @@ var layoutSpoken = (l = "") => {
   return `${NUM_KANA[+m[1]] || m[1]}${{ K: "\u30B1\u30FC", DK: "\u30C7\u30A3\u30FC\u30B1\u30FC", LDK: "\u30A8\u30EB\u30C7\u30A3\u30FC\u30B1\u30FC" }[m[2]]}`;
 };
 function tanukiFacts(p, { station_kana } = {}) {
-  const leo = isLeoP(p);
+  const leo = isLeoP2(p);
   const envFee = +p.monthly_extra || 0 || (leo ? 550 : 0);
   const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
   const text = `${p.source_text || ""} ${p.highlights || ""} ${p.notes || ""}`.normalize("NFKC");
@@ -22562,7 +22851,7 @@ function tanukiFacts(p, { station_kana } = {}) {
   const stEn = p.station_roma ? romaCap(p.station_roma).replace(/ Station$/i, "") : st;
   const size = +p.size_m2 || 0;
   const built = +p.built_year || 0;
-  const age = built ? Math.max(0, (/* @__PURE__ */ new Date()).getFullYear() - built) : 0;
+  const age2 = built ? Math.max(0, (/* @__PURE__ */ new Date()).getFullYear() - built) : 0;
   const cost = detailedInitialCost(p);
   const shiki0 = +p.shiki === 0 || !!p.zero_initial || !!p.landlord_zero_plan;
   const rei0 = +p.rei === 0 || !!p.zero_initial || !!p.landlord_zero_plan || leo && leoCampaign(p).rei0;
@@ -22583,7 +22872,7 @@ function tanukiFacts(p, { station_kana } = {}) {
     size,
     sizeR: Math.round(size),
     built,
-    age,
+    age: age2,
     floor: +p.floor || 0,
     furnished: !!p.furnished || leo,
     pet: p.pet_ok === true,
@@ -22627,7 +22916,9 @@ var CTAS = [
   { id: "dm_station", voice: "\u3053\u306E\u99C5\u3058\u3083\u306A\u304F\u3066\u3082\u5927\u4E08\u592B\u3002\u4F4F\u307F\u305F\u3044\u99C5\u3092DM\u3067\u6559\u3048\u3066\u304F\u308C\u305F\u3089\u3001\u305D\u306E\u8FD1\u304F\u3067\u63A2\u3057\u307E\u3059\uFF01", main: "Not your area? DM me your station", sub: "I\u2019ll search near it for you \xB7 EN / VI OK", ja: "\u307B\u304B\u306E\u99C5\u3082DM\u3067\u63A2\u3057\u307E\u3059" },
   { id: "dm_needs", voice: "2\u4EBA\u66AE\u3089\u3057\u3067\u3082\u3001\u30DA\u30C3\u30C8\u304C\u3044\u3066\u3082\u3001\u521D\u671F\u8CBB\u7528\u3092\u304A\u3055\u3048\u305F\u304F\u3066\u3082\u3001\u307E\u305A\u306FDM\u3067\u76F8\u8AC7\u3057\u3066\u306D\uFF01", main: "2 people? Pet? Low move-in cost?", sub: "DM me your needs \u2014 EN / VI / \u65E5\u672C\u8A9E", ja: "2\u4EBA\u30FB\u30DA\u30C3\u30C8\u30FB\u521D\u671F\u8CBB\u7528\u3001DM\u3067\u76F8\u8AC7OK" },
   { id: "dm_save", voice: "\u5F15\u3063\u8D8A\u3057\u304C\u6C7A\u307E\u3063\u305F\u3089\u3001\u3053\u306E\u52D5\u753B\u3092\u4FDD\u5B58\u3057\u3066DM\u3057\u3066\u306D\u3002\u82F1\u8A9E\u3082\u30D9\u30C8\u30CA\u30E0\u8A9E\u3082\u5927\u4E08\u592B\uFF01", main: "Save this & DM me when you move", sub: "English & Ti\u1EBFng Vi\u1EC7t OK", ja: "\u4FDD\u5B58\u3057\u3066\u3001\u5F15\u3063\u8D8A\u3057\u306E\u3068\u304D\u306BDM\u3057\u3066\u306D" },
-  { id: "dm_like", voice: "\u3053\u306E\u90E8\u5C4B\u304C\u6C17\u306B\u306A\u3063\u305F\u3089\u3001DM\u3067\u300C\u3053\u306E\u90E8\u5C4B\u300D\u3063\u3066\u9001\u3063\u3066\u306D\u3002\u7A7A\u304D\u3092\u78BA\u8A8D\u3057\u307E\u3059\uFF01", main: "Like this room? DM \u201CTHIS ROOM\u201D", sub: "I\u2019ll check it\u2019s still available", ja: "DM\u3067\u300C\u3053\u306E\u90E8\u5C4B\u300D\u2192 \u7A7A\u304D\u3092\u78BA\u8A8D\u3057\u307E\u3059" }
+  { id: "dm_like", voice: "\u3053\u306E\u90E8\u5C4B\u304C\u6C17\u306B\u306A\u3063\u305F\u3089\u3001DM\u3067\u300C\u3053\u306E\u90E8\u5C4B\u300D\u3063\u3066\u9001\u3063\u3066\u306D\u3002\u7A7A\u304D\u3092\u78BA\u8A8D\u3057\u307E\u3059\uFF01", main: "Like this room? DM \u201CTHIS ROOM\u201D", sub: "I\u2019ll check it\u2019s still available", ja: "DM\u3067\u300C\u3053\u306E\u90E8\u5C4B\u300D\u2192 \u7A7A\u304D\u3092\u78BA\u8A8D\u3057\u307E\u3059" },
+  { id: "dm_budget", voice: "\u4E88\u7B97\u3068\u4F4F\u307F\u305F\u3044\u99C5\u3092DM\u3067\u9001\u3063\u3066\u306D\u3002\u6761\u4EF6\u306B\u5408\u3046\u90E8\u5C4B\u3092\u30EA\u30B9\u30C8\u306B\u3057\u3066\u9001\u308A\u307E\u3059\uFF01", main: "DM your budget + station", sub: "I\u2019ll send a list that fits \xB7 EN / VI OK", ja: "\u4E88\u7B97\uFF0B\u99C5\u3092DM \u2192 \u5408\u3046\u90E8\u5C4B\u3092\u30EA\u30B9\u30C8\u3067" },
+  { id: "dm_month", voice: "\u5F15\u3063\u8D8A\u3057\u306E\u6708\u304C\u6C7A\u307E\u3063\u3066\u3044\u308B\u4EBA\u306F\u3001DM\u3067\u6559\u3048\u3066\u306D\u3002\u305D\u306E\u6642\u671F\u306B\u5165\u308C\u308B\u90E8\u5C4B\u3092\u63A2\u3057\u307E\u3059\uFF01", main: "Moving soon? DM me your month", sub: "I\u2019ll find rooms for that timing", ja: "\u5F15\u3063\u8D8A\u3057\u6708\u3092DM \u2192 \u305D\u306E\u6642\u671F\u306E\u90E8\u5C4B\u3092\u63A2\u3057\u307E\u3059" }
 ];
 var photoAt = (photos, i) => photos.length ? photos[i % photos.length] : "";
 var seq = (photos, from, n, labels = []) => photos.length ? Array.from({ length: Math.min(n, photos.length) }, (_, k) => [photoAt(photos, from + k), labels[k] || ""]) : void 0;
@@ -22660,7 +22951,9 @@ var FORMATS = {
     hooks: [
       { id: "pf_look", ja: (f) => `${f.stSpoken}\u99C5\u304B\u3089\u5F92\u6B69${f.walk}\u5206\u3067\u3001\u6708${f.monthlySpoken}\u3002\u4E2D\u3001\u898B\u3066\u307F\u308B\uFF1F`, en: (f) => `${f.monthlyTxt}/mo \xB7 ${f.walk} min to ${f.stEn} \u2014 wanna see inside?` },
       { id: "pf_this", ja: (f) => `\u6708${f.monthlySpoken}\u3067\u3001\u3053\u3093\u306A\u90E8\u5C4B\u306B\u4F4F\u3081\u307E\u3059\u3002`, en: (f) => `This is what ${f.monthlyTxt}/mo gets you near ${f.stEn}` },
-      { id: "pf_budget", ja: (f) => `\u4E88\u7B97${Math.ceil(f.monthly / 1e4)}\u4E07\u5186\u4EE5\u4E0B\u3067\u63A2\u3057\u3066\u308B\u4EBA\u3001\u3061\u3087\u3063\u3068\u898B\u3066\uFF01`, en: (f) => `Budget under \xA5${Math.ceil(f.monthly / 1e4)}0k? Look at this` }
+      { id: "pf_budget", ja: (f) => `\u4E88\u7B97${Math.ceil(f.monthly / 1e4)}\u4E07\u5186\u4EE5\u4E0B\u3067\u63A2\u3057\u3066\u308B\u4EBA\u3001\u3061\u3087\u3063\u3068\u898B\u3066\uFF01`, en: (f) => `Budget under \xA5${Math.ceil(f.monthly / 1e4)}0k? Look at this` },
+      { id: "pf_walk", ja: (f) => `\u99C5\u307E\u3067${f.walk}\u5206\u3001\u5BB6\u8CC3\u306F\u6708${f.monthlySpoken}\u3002\u3053\u306E\u6761\u4EF6\u3001\u3069\u3046\uFF1F`, en: (f) => `${f.walk} min to the station, ${f.monthlyTxt}/mo \u2014 how\u2019s that?` },
+      { id: "pf_room", ja: (f) => `${f.stSpoken}\u99C5\u306E${f.layoutSpoken}\u3001\u6708${f.monthlySpoken}\u3067\u3059\u3002`, en: (f) => `${f.layout || "Room"} near ${f.stEn} \u2014 ${f.monthlyTxt}/mo` }
     ],
     build(f, { photos }, hook) {
       const s = strengths(f);
@@ -22677,7 +22970,9 @@ var FORMATS = {
     eligible: (f) => !!f.st && f.st !== "\u99C5",
     hooks: [
       { id: "ss_near", ja: (f) => `${f.stSpoken}\u99C5\u306E\u8FD1\u304F\u3067\u90E8\u5C4B\u3092\u63A2\u3057\u3066\u308B\u4EBA\u3078\u3002`, en: (f) => `Looking for a room near ${f.stEn}?` },
-      { id: "ss_found", ja: (f) => `${f.stSpoken}\u99C5\u3067\u3001\u5916\u56FD\u4EBA\u30AA\u30C3\u30B1\u30FC\u306E\u90E8\u5C4B\u3001\u898B\u3064\u3051\u307E\u3057\u305F\u3002`, en: (f) => `Found one near ${f.stEn} \u2014 foreigners OK` }
+      { id: "ss_found", ja: (f) => `${f.stSpoken}\u99C5\u3067\u3001\u5916\u56FD\u4EBA\u30AA\u30C3\u30B1\u30FC\u306E\u90E8\u5C4B\u3001\u898B\u3064\u3051\u307E\u3057\u305F\u3002`, en: (f) => `Found one near ${f.stEn} \u2014 foreigners OK` },
+      { id: "ss_live", ja: (f) => `${f.stSpoken}\u306B\u4F4F\u307F\u305F\u3044\u4EBA\u3001\u3053\u306E\u90E8\u5C4B\u898B\u3066\u307F\u3066\u3002`, en: (f) => `Want to live in ${f.stEn}? Look at this` },
+      { id: "ss_commute", ja: (f) => `${f.stSpoken}\u99C5\u307E\u3067\u6B69\u3044\u3066${f.walk}\u5206\u306E\u90E8\u5C4B\u3067\u3059\u3002`, en: (f) => `${f.walk} min walk to ${f.stEn} Station` }
     ],
     build(f, { photos }, hook) {
       const s = strengths(f).filter((x) => x.k !== "fgn");
@@ -22695,7 +22990,9 @@ var FORMATS = {
     eligible: (f) => !!f.cost && f.cost.total_yen > 0,
     hooks: [
       { id: "cb_how", ja: () => "\u3053\u306E\u90E8\u5C4B\u3001\u5F15\u3063\u8D8A\u3057\u306E\u3068\u304D\u3001\u6700\u521D\u306B\u3044\u304F\u3089\u5FC5\u8981\u3060\u3068\u601D\u3046\uFF1F", en: () => "How much do you REALLY pay to move in?" },
-      { id: "cb_hidden", ja: () => "\u5BB6\u8CC3\u3060\u3051\u898B\u3066\u6C7A\u3081\u308B\u3068\u3001\u3042\u3068\u3067\u3073\u3063\u304F\u308A\u3059\u308B\u3088\u3002", en: () => "Rent isn\u2019t the full story \u2014 here\u2019s the move-in cost" }
+      { id: "cb_hidden", ja: () => "\u5BB6\u8CC3\u3060\u3051\u898B\u3066\u6C7A\u3081\u308B\u3068\u3001\u3042\u3068\u3067\u3073\u3063\u304F\u308A\u3059\u308B\u3088\u3002", en: () => "Rent isn\u2019t the full story \u2014 here\u2019s the move-in cost" },
+      { id: "cb_real", ja: () => "\u521D\u671F\u8CBB\u7528\u3001\u307B\u3093\u3068\u306F\u3044\u304F\u3089\u304B\u304B\u308B\u304B\u5168\u90E8\u898B\u305B\u307E\u3059\u3002", en: () => "Every yen you pay to move in \u2014 shown" },
+      { id: "cb_budget", ja: (f) => `\u5BB6\u8CC3${f.monthlySpoken}\u306E\u90E8\u5C4B\u3001\u6700\u521D\u306B\u3044\u304F\u3089\u7528\u610F\u3059\u308C\u3070\u3044\u3044\uFF1F`, en: (f) => `Rent ${f.monthlyTxt} \u2014 how much cash do you need upfront?` }
     ],
     build(f, { photos }, hook) {
       const c = costLines(f);
@@ -22714,7 +23011,9 @@ var FORMATS = {
     eligible: (f) => f.two,
     hooks: [
       { id: "tp_couple", ja: () => "2\u4EBA\u3067\u4F4F\u3081\u308B\u90E8\u5C4B\u3001\u610F\u5916\u3068\u5C11\u306A\u3044\u3093\u3060\u3088\u306D\u3002", en: () => "Couples: 2-person rooms are hard to find in Japan" },
-      { id: "tp_q", ja: (f) => `${f.layoutSpoken}\u306B2\u4EBA\u3067\u4F4F\u3081\u308B\u306E\uFF1F\u3053\u306E\u90E8\u5C4B\u306F\u3001\u30AA\u30C3\u30B1\u30FC\u3067\u3059\u3002`, en: (f) => `Can 2 people live in a ${f.layout || "room"}? This one: YES` }
+      { id: "tp_q", ja: (f) => `${f.layoutSpoken}\u306B2\u4EBA\u3067\u4F4F\u3081\u308B\u306E\uFF1F\u3053\u306E\u90E8\u5C4B\u306F\u3001\u30AA\u30C3\u30B1\u30FC\u3067\u3059\u3002`, en: (f) => `Can 2 people live in a ${f.layout || "room"}? This one: YES` },
+      { id: "tp_split", ja: (f) => `2\u4EBA\u3067\u4F4F\u3093\u3060\u3089\u30011\u4EBA\u3042\u305F\u308A\u6708${yenSpoken(Math.round(f.monthly / 2 / 1e3) * 1e3)}\u3002`, en: (f) => `Split it: ${yen2(Math.round(f.monthly / 2 / 1e3) * 1e3)} each per month` },
+      { id: "tp_friend", ja: () => "\u53CB\u3060\u3061\u3084\u30D1\u30FC\u30C8\u30CA\u30FC\u3068\u4F4F\u3081\u308B\u90E8\u5C4B\u3001\u63A2\u3057\u3066\u308B\uFF1F", en: () => "Looking for a place to share with a friend or partner?" }
     ],
     build(f, { photos }, hook) {
       const s = strengths(f).filter((x) => x.k !== "two" && x.k !== "fgn");
@@ -22732,7 +23031,8 @@ var FORMATS = {
     eligible: (f) => f.pet,
     hooks: [
       { id: "pt_hard", ja: () => "\u30DA\u30C3\u30C8\u3068\u4E00\u7DD2\u306B\u4F4F\u3081\u308B\u90E8\u5C4B\u3001\u63A2\u3059\u306E\u5927\u5909\u3058\u3083\u306A\u3044\uFF1F", en: () => "Moving to Japan with your pet? Read this" },
-      { id: "pt_dog", ja: (f) => `${f.stSpoken}\u99C5\u3067\u3001\u30DA\u30C3\u30C8\u76F8\u8AC7\u3067\u304D\u308B\u90E8\u5C4B\u3067\u3059\u3002`, en: (f) => `Pet-friendly room near ${f.stEn}` }
+      { id: "pt_dog", ja: (f) => `${f.stSpoken}\u99C5\u3067\u3001\u30DA\u30C3\u30C8\u76F8\u8AC7\u3067\u304D\u308B\u90E8\u5C4B\u3067\u3059\u3002`, en: (f) => `Pet-friendly room near ${f.stEn}` },
+      { id: "pt_with", ja: () => "\u30DA\u30C3\u30C8\u3092\u7F6E\u3044\u3066\u5F15\u3063\u8D8A\u3057\u306A\u3093\u3066\u3001\u3067\u304D\u306A\u3044\u3088\u306D\u3002", en: () => "Not moving without your pet? Same." }
     ],
     build(f, { photos }, hook) {
       return [
@@ -22749,7 +23049,8 @@ var FORMATS = {
     eligible: (f, { photos }) => f.furnished && photos.length >= 3,
     hooks: [
       { id: "dp_pov", ja: () => "\u65E5\u672C\u306B\u7740\u3044\u305F\u65E5\u3002\u30B9\u30FC\u30C4\u30B1\u30FC\u30B9\u3072\u3068\u3064\u3067\u3001\u3053\u306E\u90E8\u5C4B\u306B\u4F4F\u3081\u307E\u3059\u3002", en: () => "POV: Day 1 in Japan, 1 suitcase, this room" },
-      { id: "dp_buy", ja: () => "\u5F15\u3063\u8D8A\u3057\u305F\u65E5\u306B\u3001\u5BB6\u5177\u3092\u8CB7\u3044\u306B\u884C\u304B\u306A\u304F\u3066\u3044\u3044\u90E8\u5C4B\u3002", en: () => "No furniture shopping on your first day" }
+      { id: "dp_buy", ja: () => "\u5F15\u3063\u8D8A\u3057\u305F\u65E5\u306B\u3001\u5BB6\u5177\u3092\u8CB7\u3044\u306B\u884C\u304B\u306A\u304F\u3066\u3044\u3044\u90E8\u5C4B\u3002", en: () => "No furniture shopping on your first day" },
+      { id: "dp_key", ja: () => "\u9375\u3092\u3082\u3089\u3063\u305F\u305D\u306E\u65E5\u304B\u3089\u3001\u3075\u3064\u3046\u306B\u66AE\u3089\u305B\u308B\u90E8\u5C4B\u3002", en: () => "Get the key, live normally from day one" }
     ],
     build(f, { photos }, hook) {
       return [
@@ -22766,7 +23067,8 @@ var FORMATS = {
     eligible: (f) => f.leo,
     hooks: [
       { id: "ba_before", ja: () => "\u307E\u3060\u65E5\u672C\u306B\u6765\u3066\u306A\u304F\u3066\u3082\u3001\u90E8\u5C4B\u306F\u6C7A\u3081\u3089\u308C\u308B\u3063\u3066\u77E5\u3063\u3066\u305F\uFF1F", en: () => "Not in Japan yet? You can still book your room" },
-      { id: "ba_visa", ja: () => "\u30D3\u30B6\u3092\u5F85\u3063\u3066\u308B\u4EBA\u3001\u90E8\u5C4B\u306F\u3044\u307E\u304B\u3089\u6E96\u5099\u3067\u304D\u307E\u3059\u3002", en: () => "Waiting for your visa? Sort your room now" }
+      { id: "ba_visa", ja: () => "\u30D3\u30B6\u3092\u5F85\u3063\u3066\u308B\u4EBA\u3001\u90E8\u5C4B\u306F\u3044\u307E\u304B\u3089\u6E96\u5099\u3067\u304D\u307E\u3059\u3002", en: () => "Waiting for your visa? Sort your room now" },
+      { id: "ba_fly", ja: () => "\u65E5\u672C\u306B\u6765\u308B\u524D\u306B\u3001\u4F4F\u3080\u5834\u6240\u3092\u6C7A\u3081\u3066\u304A\u304D\u305F\u3044\u4EBA\u3078\u3002", en: () => "Want your room sorted before you fly to Japan?" }
     ],
     build(f, { photos }, hook) {
       return [
@@ -22782,7 +23084,8 @@ var FORMATS = {
     eligible: (f) => !!weakPoint(f),
     hooks: [
       { id: "hf_bad", ja: () => "\u5148\u306B\u60AA\u3044\u3068\u3053\u308D\u8A00\u3044\u307E\u3059\u3002", en: () => "Bad news first. Then why I\u2019d still take it" },
-      { id: "hf_real", ja: () => "\u3044\u3044\u3053\u3068\u3060\u3051\u8A00\u3046\u7D39\u4ECB\u3001\u3082\u3046\u3084\u3081\u307E\u3059\u3002", en: () => "No sugarcoating \u2014 the real pros & cons" }
+      { id: "hf_real", ja: () => "\u3044\u3044\u3053\u3068\u3060\u3051\u8A00\u3046\u7D39\u4ECB\u3001\u3082\u3046\u3084\u3081\u307E\u3059\u3002", en: () => "No sugarcoating \u2014 the real pros & cons" },
+      { id: "hf_one", ja: () => "\u3053\u306E\u90E8\u5C4B\u3001\u5F31\u70B9\u304C\u3072\u3068\u3064\u3042\u308A\u307E\u3059\u3002", en: () => "This room has one weak point. Here it is" }
     ],
     build(f, { photos }, hook) {
       const w = weakPoint(f), s = strengths(f).filter((x) => x.k !== "fgn");
@@ -22801,7 +23104,8 @@ var FORMATS = {
     eligible: (f) => f.zero || f.freeRent > 0,
     hooks: [
       { id: "li_zero", ja: () => "\u6577\u91D1\u30BC\u30ED\u3001\u793C\u91D1\u30BC\u30ED\u3002\u6700\u521D\u306E\u304A\u91D1\u3001\u304B\u306A\u308A\u5909\u308F\u308A\u307E\u3059\u3002", en: () => "No deposit. No key money. Big difference" },
-      { id: "li_save", ja: () => "\u5F15\u3063\u8D8A\u3057\u3067\u8CAF\u91D1\u304C\u306A\u304F\u306A\u308B\u306E\u3001\u3053\u308F\u304F\u306A\u3044\uFF1F", en: () => "Scared moving costs will eat your savings?" }
+      { id: "li_save", ja: () => "\u5F15\u3063\u8D8A\u3057\u3067\u8CAF\u91D1\u304C\u306A\u304F\u306A\u308B\u306E\u3001\u3053\u308F\u304F\u306A\u3044\uFF1F", en: () => "Scared moving costs will eat your savings?" },
+      { id: "li_low", ja: () => "\u6700\u521D\u306B\u6255\u3046\u304A\u91D1\u3001\u3067\u304D\u308B\u3060\u3051\u5C11\u306A\u304F\u3057\u305F\u3044\u4EBA\u3078\u3002", en: () => "Want to keep move-in cash as low as possible?" }
     ],
     build(f, { photos }, hook) {
       const c = costLines(f, 4);
@@ -22818,7 +23122,8 @@ var FORMATS = {
     eligible: (f, { extras }) => Array.isArray(extras) && extras.length >= 2,
     hooks: [
       { id: "tr_pick", ja: (f, max) => `${f.city || f.stSpoken}\u3067\u3001\u6708${max}\u4E07\u5186\u4EE5\u4E0B\u306E\u90E8\u5C4B\u30013\u3064\u9078\u3073\u307E\u3057\u305F\u3002`, en: (f, max) => `3 rooms in ${f.prefEn || "Kanto"} under \xA5${max}0k \u2014 pick one` },
-      { id: "tr_which", ja: () => "\u3053\u306E3\u3064\u306A\u3089\u3001\u3069\u308C\u306B\u4F4F\u307F\u305F\u3044\uFF1F", en: () => "Room 1, 2 or 3 \u2014 which would you pick?" }
+      { id: "tr_which", ja: () => "\u3053\u306E3\u3064\u306A\u3089\u3001\u3069\u308C\u306B\u4F4F\u307F\u305F\u3044\uFF1F", en: () => "Room 1, 2 or 3 \u2014 which would you pick?" },
+      { id: "tr_area", ja: (f) => `${f.city || f.stSpoken}\u3067\u63A2\u3057\u3066\u308B\u4EBA\u30013\u3064\u6BD4\u3079\u3066\u307F\u3066\u3002`, en: (f) => `House-hunting in ${f.prefEn || "Kanto"}? Compare these 3` }
     ],
     build(f, { photos, extras }, hook) {
       const all = [{ f, photo: photoAt(photos, 0), photo2: photoAt(photos, 1) }, ...extras.slice(0, 2)];
@@ -22993,6 +23298,120 @@ async function gatherTanukiInputs(q, p, { format = "auto", extra_property_ids } 
   return { recent: recentFromJobs(jobs), themes: leadThemes(leads), siblings };
 }
 
+// ../tools/api/_bds-tools-brand.mjs
+var isLeo2 = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
+async function groupQuotaToday(key) {
+  const logs = await sel(key, "post_log", { select: "channel_id,account_name,status,platform,created_at", filters: [{ col: "created_at", op: "gte", value: `${today()}T00:00:00+09:00` }], limit: 500 }).catch(() => []);
+  const done = logs.filter((l) => l.platform === "fb_group" && l.channel_id && (!l.status || l.status === "published" || l.status === "approved"));
+  const byPage = {};
+  for (const l of done) {
+    const k = pageKeyOf(l.account_name) || "?";
+    byPage[k] = (byPage[k] || /* @__PURE__ */ new Set()).add(l.channel_id);
+  }
+  const total = new Set(done.map((l) => l.channel_id)).size;
+  return { total, byPage: Object.fromEntries(Object.entries(byPage).map(([k, v]) => [k, v.size])), postedIds: new Set(done.map((l) => l.channel_id)) };
+}
+function postBlockers(p) {
+  const out = [];
+  if (!p.available) out.push("c\u0103n \u0111\xE3 h\u1EBFt / \u0111\xE3 \u1EA9n");
+  if (isStale(p)) out.push(`x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng ${ageDays(p)} ng\xE0y tr\u01B0\u1EDBc (> 7 ng\xE0y, \u304A\u3068\u308A\u5E83\u544A) \u2014 g\u1ECDi \u7BA1\u7406\u4F1A\u793E / refresh_shortlist tr\u01B0\u1EDBc`);
+  if (p.foreigner_ok !== true) out.push("ch\u01B0a ghi r\xF5 nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (foreigner_ok \u2260 true)");
+  if (!canPost({ ...p, ad_allowed: true }) && p.available && !isStale(p)) out.push("ngo\xE0i Kanto ho\u1EB7c h\u1EBFt h\u1EA1n \u2014 ch\u1EC9 \u0111\u0103ng c\u0103n Kanto (Tokyo \xB7 Saitama \xB7 Chiba \xB7 Kanagawa)");
+  if (!isLeo2(p) && !(+p.ad_months >= 0.5)) out.push("AD < 50% \u2014 Long ch\u1EC9 \u0111\u0103ng c\u0103n AD \u2265 0.5 th\xE1ng");
+  const m = (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
+  if (m > 25e4) out.push("> 25 man/th\xE1ng \u2014 ngo\xE0i nh\xF3m c\u0103n Long \u0111\u0103ng");
+  return out;
+}
+var BRAND_TOOLS = [
+  {
+    name: "content_rules",
+    title: "\u0110\u1ECCC \u0110\u1EA6U TI\xCAN: lu\u1EADt \u0111\u0103ng b\xE0i / caption / video c\u1EE7a Long (m\u1ECDi AI)",
+    description: "Tr\u1EA3 v\u1EC1 to\xE0n b\u1ED9 lu\u1EADt \u0111\u0103ng b\xE0i Facebook, caption TikTok, l\u1EDDi tho\u1EA1i video c\u1EE7a Japan Home Support: kh\xE1ch, ng\xF4n ng\u1EEF (ti\u1EBFng Anh), c\u0103n \u0111\u01B0\u1EE3c \u0111\u0103ng, m\u1EABu b\xE0i '\u0110\u01A1n gi\u1EA3n (icon)', \u0111i\u1EC1u TUY\u1EC6T \u0110\u1ED0I KH\xD4NG l\xE0m, gi\u1EDBi h\u1EA1n nh\xF3m theo Page, quy tr\xECnh 5 b\u01B0\u1EDBc. G\u1ECDi 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n b\u1EA5t k\u1EF3 n\u1ED9i dung c\xF4ng khai n\xE0o.",
+    readOnly: true,
+    parameters: { type: "object", properties: {} },
+    handler: async () => slim({ rules_text: brandRulesText(), rules: BRAND_RULES, pages: PAGES, group_limits: { per_page_per_day: GROUP_LIMIT_PER_PAGE_DAY, total_per_day: GROUP_LIMIT_TOTAL_DAY } })
+  },
+  {
+    name: "check_content",
+    title: "Ki\u1EC3m b\xE0i / caption / l\u1EDDi tho\u1EA1i tr\u01B0\u1EDBc khi \u0111\u0103ng (b\u1EAFt bu\u1ED9c)",
+    description: "Ki\u1EC3m 1 \u0111o\u1EA1n n\u1ED9i dung theo lu\u1EADt Long: t\u1EEB c\u1EA5m (cheap / gi\xE1 r\u1EBB / \u683C\u5B89\u2026), link ngo\xE0i, s\u1ED1 \u0111i\u1EC7n tho\u1EA1i, AD, h\u1EE9a th\u1EA9m \u0111\u1ECBnh, c\xE2u xin comment, thi\u1EBFu t\xEAn c\xF4ng ty / l\u1EDDi m\u1EDDi nh\u1EAFn tin, v\xE0 (n\u1EBFu truy\u1EC1n property_id) m\u1ECDi \u0111i\u1EC1u b\xE0i t\u1EF1 nh\u1EADn m\xE0 d\u1EEF li\u1EC7u c\u0103n kh\xF4ng c\xF3 (online contract, furnished, pets OK, no deposit, free rent\u2026) + gi\xE1 l\u1EC7ch. ok = false th\xEC PH\u1EA2I s\u1EEDa tr\u01B0\u1EDBc khi \u0111\u0103ng; log_post s\u1EBD t\u1EEB ch\u1ED1i b\xE0i ch\u01B0a \u0111\u1EA1t.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      required: ["text"],
+      properties: {
+        text: { type: "string", description: "N\u1ED9i dung c\u1EA7n ki\u1EC3m" },
+        kind: { type: "string", enum: ["fb_post", "caption", "video_line", "message"], description: "fb_post (b\xE0i Page / nh\xF3m / c\xE1 nh\xE2n, m\u1EB7c \u0111\u1ECBnh) \xB7 caption (TikTok / Reels) \xB7 video_line (l\u1EDDi tho\u1EA1i) \xB7 message (tin nh\u1EAFn ri\xEAng cho kh\xE1ch)" },
+        property_id: { type: "string", description: "UUID c\u0103n \u0111\u01B0\u1EE3c n\xF3i t\u1EDBi \u2014 \u0111\u1EC3 ki\u1EC3m c\xE1c \u0111i\u1EC1u b\xE0i t\u1EF1 nh\u1EADn" },
+        lang: { type: "string", enum: ["en", "vi", "ja"] }
+      }
+    },
+    handler: async (key, { text, kind = "fb_post", property_id, lang = "en" } = {}) => {
+      const p = property_id ? await one(key, "properties", property_id) : null;
+      const r = lintContent(text, { kind, property: p, lang });
+      return slim({ ...r, summary: lintSummary(r), post_blockers: p && kind !== "message" ? postBlockers(p) : void 0 });
+    }
+  },
+  {
+    name: "fb_post_package",
+    title: "B\xE0i Facebook \u0111\xFAng m\u1EABu Long + nh\xF3m c\xF2n \u0111\u01B0\u1EE3c \u0111\u0103ng h\xF4m nay (d\xF9ng thay v\xEC t\u1EF1 vi\u1EBFt)",
+    description: "T\u1EEB 1 c\u0103n \u2192 b\xE0i 'Si\xEAu ng\u1EAFn' 4 d\xF2ng \u0111\xFAng m\u1EABu Long ch\u1ED1t 25/12 (\u{1F689} GA Station \xB7 \u{1F6B6} N-min walk \xB7 #Th\xE0nhPh\u1ED1 \xB7 \u{1F465} For 2 people \u2014 \xA5X/person/month \xB7 \u{1F4E9} Message me for details; kh\xF4ng link), \u0111\xE3 ch\u1EA1y check_content; ki\u1EC3m c\u0103n c\xF3 \u0111\u01B0\u1EE3c \u0111\u0103ng kh\xF4ng (\u2264 7 ng\xE0y, Kanto, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, AD \u2265 50% \u2014 \u5E83\u544A\u8EE2\u8F09\u53EF KH\xD4NG b\u1EAFt bu\u1ED9c v\u1EDBi b\xE0i m\u1EA1ng x\xE3 h\u1ED9i); v\xE0 danh s\xE1ch nh\xF3m c\xF2n \u0111\u01B0\u1EE3c \u0111\u0103ng H\xD4M NAY theo t\u1EEBng Page (\u2264 4 nh\xF3m / Page / ng\xE0y, t\u1ED5ng \u2264 15, b\u1ECF nh\xF3m thu\xEA ng\u1EAFn h\u1EA1n / share house / 'cheap', b\u1ECF nh\xF3m \u0111\xE3 \u0111\u0103ng 3 ng\xE0y qua). D\xF9ng nguy\xEAn v\u0103n b\xE0i n\xE0y; mu\u1ED1n s\u1EEDa c\xE2u th\xEC ch\u1EA1y l\u1EA1i check_content.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      required: ["property_id"],
+      properties: {
+        property_id: { type: "string" },
+        lang: { type: "string", enum: ["en", "vi"], description: "M\u1EB7c \u0111\u1ECBnh en (Long ch\u1ED1t m\u1ECDi b\xE0i Facebook ti\u1EBFng Anh)" },
+        style: { type: "string", enum: ["mini", "simple"], description: "mini (M\u1EB6C \u0110\u1ECANH, 4 d\xF2ng \u2014 Long ch\u1ED1t 25/12) \xB7 simple (m\u1EABu icon d\xE0i h\u01A1n 13/12, ch\u1EC9 khi Long y\xEAu c\u1EA7u)" },
+        page: { type: "string", enum: Object.keys(PAGES), description: "Ch\u1EC9 l\u1EA5y nh\xF3m c\u1EE7a 1 danh t\xEDnh (page = Page EN, page_ja, page_mm, page_id, me = c\xE1 nh\xE2n)" },
+        max_groups: { type: "integer", description: "T\u1ED1i \u0111a bao nhi\xEAu nh\xF3m g\u1EE3i \xFD (m\u1EB7c \u0111\u1ECBnh 8)" }
+      }
+    },
+    handler: async (key, { property_id, lang = "en", style = "mini", page, max_groups = 8 } = {}) => {
+      const p = await one(key, "properties", property_id);
+      const blockers = postBlockers(p);
+      const text = groupPost(p, style === "simple" ? "simple" : "mini", lang);
+      const check = lintContent(text, { kind: "fb_post", property: p, lang });
+      const quota = await groupQuotaToday(key);
+      const totalLeft = Math.max(0, GROUP_LIMIT_TOTAL_DAY - quota.total);
+      const chans = await sel(key, "channels", { select: "id,name,url,joined_as,member_status,share_blocked,rules_limit_ads,last_posted_at,lang,category,kind,pinned,members,posts_month", filters: [{ col: "kind", op: "eq", value: "fb_group" }], limit: 500 }).catch(() => []);
+      const recent = Date.now() - 3 * 864e5;
+      const skipped = [];
+      const groupsByPage = {};
+      for (const pk of page ? [page] : Object.keys(PAGES)) {
+        const left = Math.min(totalLeft, Math.max(0, GROUP_LIMIT_PER_PAGE_DAY - (quota.byPage[pk] || 0)));
+        if (!left) {
+          groupsByPage[pk] = { page: PAGES[pk].name, left_today: 0, groups: [] };
+          continue;
+        }
+        const pool = chans.filter((c) => (c.joined_as || []).includes(pk) && (c.member_status || "joined") === "joined").filter((c) => {
+          const why = groupBlockedReason(c.name) || (c.share_blocked && pk !== "me" ? "nh\xF3m ch\u1EB7n chia s\u1EBB t\u1EEB Page" : "") || (c.rules_limit_ads ? "nh\xF3m h\u1EA1n ch\u1EBF b\xE0i qu\u1EA3ng c\xE1o" : "") || (quota.postedIds.has(c.id) ? "\u0111\xE3 \u0111\u0103ng h\xF4m nay" : "") || (c.last_posted_at && Date.parse(c.last_posted_at) > recent ? "\u0111\xE3 \u0111\u0103ng trong 3 ng\xE0y qua" : "");
+          if (why) {
+            skipped.push({ name: c.name, page: pk, why });
+            return false;
+          }
+          return true;
+        }).sort((a, b) => chScore(b) - chScore(a)).slice(0, Math.min(left, max_groups));
+        groupsByPage[pk] = { page: PAGES[pk].name, left_today: left, groups: pool.map((c) => ({ channel_id: c.id, name: c.name, url: c.url })) };
+      }
+      return slim({
+        can_post: !blockers.length,
+        blockers: blockers.length ? blockers : void 0,
+        text,
+        check: { ok: check.ok, summary: lintSummary(check), errors: check.errors.length ? check.errors : void 0, warnings: check.warnings.length ? check.warnings : void 0 },
+        groups_today: { posted: quota.total, limit: GROUP_LIMIT_TOTAL_DAY, left: totalLeft, by_page: groupsByPage },
+        skipped_groups: skipped.slice(0, 12),
+        how_to: [
+          "\u0110\u0103ng nguy\xEAn v\u0103n `text` (Page / nh\xF3m / c\xE1 nh\xE2n). Kh\xF4ng th\xEAm link, s\u1ED1 \u0111i\u1EC7n tho\u1EA1i, AD.",
+          `M\u1ED7i Page t\u1ED1i \u0111a ${GROUP_LIMIT_PER_PAGE_DAY} nh\xF3m / ng\xE0y, c\xE1ch 2\u20133 ph\xFAt; t\u1ED5ng \u2264 ${GROUP_LIMIT_TOTAL_DAY}. Th\u1EA5y 'b\u1ECB h\u1EA1n ch\u1EBF' / checkpoint \u2192 D\u1EEANG.`,
+          "\u0110\u0103ng xong m\u1ED7i nh\xF3m: log_post({ platform: 'fb_group', channel_id, account_name: '<page key>', text, property_id })."
+        ]
+      });
+    }
+  }
+];
+
 // ../tools/api/_bds-tools-extras.mjs
 var EXTRA_TOOLS = [
   {
@@ -23046,11 +23465,11 @@ var EXTRA_TOOLS = [
     handler: async (key, { property_id, style = "auto", format = "auto", hook_id, cta_id, extra_property_ids, station_kana, level = "2", voice_backend = "avocado_v2", custom_beats, render = false, wait_sec = 0, dry_run = false } = {}) => {
       const p = await one(key, "properties", property_id);
       const meta = extractPropMeta(p);
-      const postableOk = canPost(p) && !meta.moshikomi && p.foreigner_ok === true;
+      const postableOk = canPost({ ...p, ad_allowed: true }) && !meta.moshikomi && p.foreigner_ok === true;
       const fmtReq = TANUKI_FORMATS.includes(format) ? format : LEGACY_STYLE_MAP[style] || "auto";
-      const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
-      const envFee = +p.monthly_extra || 0 || (isLeo ? 550 : 0);
-      const envFeeNote = isLeo && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : envFee ? `\u6708\u984D\u305D\u306E\u4ED6 \xA5${envFee}` : void 0;
+      const isLeo4 = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+      const envFee = +p.monthly_extra || 0 || (isLeo4 ? 550 : 0);
+      const envFeeNote = isLeo4 && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : envFee ? `\u6708\u984D\u305D\u306E\u4ED6 \xA5${envFee}` : void 0;
       const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
       const shortName = cleanTitle(p).split(" \xB7 ").pop() || cleanTitle(p) || "Apartment";
       const st = cleanStationName(p) || p.station || "\u99C5";
@@ -23089,6 +23508,10 @@ var EXTRA_TOOLS = [
           }
           return next;
         });
+      }
+      if (Array.isArray(custom_beats) && custom_beats.length) {
+        const bad = beats.map((b, i) => ({ i, r: lintContent([b.voice_ja, b.sub_en, b.sub_ja, b.cta_main].filter(Boolean).join("\n"), { kind: "video_line", property: p }) })).filter((x) => !x.r.ok);
+        if (bad.length) throw Object.assign(new Error(`\u26D4 L\u1EDDi tho\u1EA1i ch\u01B0a \u0111\u1EA1t lu\u1EADt \u1EDF c\u1EA3nh ${bad.map((x) => `${x.i} (${x.r.errors.map((e2) => e2.msg).join("; ")})`).join(" \xB7 ")}. S\u1EEDa custom_beats ho\u1EB7c b\u1ECF \u0111\u1EC3 d\xF9ng l\u1EDDi c\u1EE7a b\u1ED9 t\u1EA1o k\u1ECBch b\u1EA3n.`), { status: 400 });
       }
       if (render && (voice_backend === "avocado_v2" || voice_backend === "custom_audio")) {
         const missingIdx = beats.map((b, i) => (b.voice_ja || "").trim() && !b.audio_url && !b.audio_base64 && !b.audio_path ? i : -1).filter((i) => i >= 0);
@@ -23146,7 +23569,7 @@ var EXTRA_TOOLS = [
         caption: story.caption
       };
       const warnings = [];
-      if (!postableOk) warnings.push("\u26A0 C\u0103n n\xE0y ch\u01B0a \u0111\u1EA1t \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n \u0111\u0103ng c\xF4ng khai (can_post=false ho\u1EB7c moshikomi ho\u1EB7c ch\u01B0a x\xE1c nh\u1EADn foreigner_ok) \u2014 ch\u1EC9 d\xF9ng nh\xE1p n\u1ED9i b\u1ED9!");
+      if (!postableOk) warnings.push("\u26A0 C\u0103n n\xE0y ch\u01B0a \u0111\u1EA1t \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n \u0111\u0103ng (qu\xE1 7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn / ngo\xE0i Kanto / c\xF3 \u7533\u8FBC / ch\u01B0a x\xE1c nh\u1EADn foreigner_ok) \u2014 ch\u1EC9 d\xF9ng nh\xE1p n\u1ED9i b\u1ED9!");
       if (roomUrls.length < 4) warnings.push(`\u26A0 C\u0103n ch\u1EC9 c\xF3 ${roomUrls.length} \u1EA3nh ph\xF2ng \u2014 n\xEAn ch\u1ECDn c\u0103n \u2265 4 \u1EA3nh t\u1EEB list_properties(postable=true).`);
       let job = null;
       if (render && dry_run) {
@@ -23463,15 +23886,37 @@ var EXTRA_TOOLS = [
         property_id: { type: "string", description: "UUID c\u0103n nh\xE0 \u0111\xE3 \u0111\u0103ng (tu\u1EF3 ch\u1ECDn)" },
         post_url: { type: "string", description: "Link b\xE0i \u0111\u0103ng c\xF4ng khai (tu\u1EF3 ch\u1ECDn)" },
         lang: { type: "string", enum: ["vi", "en", "ja", "my"] },
-        account_name: { type: "string", description: "T\xEAn t\xE0i kho\u1EA3n / Page \u0111\u0103ng (VD: 'Page JHS EN', 'Personal Long')" },
+        account_name: { type: "string", description: "Danh t\xEDnh \u0111\u0103ng: page (Page EN) \xB7 page_ja \xB7 page_mm \xB7 page_id \xB7 me (c\xE1 nh\xE2n Long). D\xF9ng \u0111\u1EC3 t\xEDnh gi\u1EDBi h\u1EA1n 4 nh\xF3m / Page / ng\xE0y." },
+        text: { type: "string", description: "B\u1EAET BU\u1ED8C v\u1EDBi fb_group / fb_page / fb_personal / tiktok: n\u1ED9i dung \u0111\xE3 \u0111\u0103ng \u2014 \u0111\u01B0\u1EE3c ki\u1EC3m theo lu\u1EADt Long (check_content), l\u1ED7i th\xEC t\u1EEB ch\u1ED1i ghi" },
         status: { type: "string", enum: ["published", "pending_admin", "approved", "rejected"], description: "M\u1EB7c \u0111\u1ECBnh published; pending_admin = b\xE0i \u0111ang ch\u1EDD admin duy\u1EC7t" },
         qualified_dms: { type: "integer", description: "S\u1ED1 DM kh\xE1ch \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n ph\xE1t sinh t\u1EEB b\xE0i n\xE0y" }
       }
     },
-    handler: async (key, { platform, channel_id, property_id, post_url, lang, account_name, status = "published", qualified_dms, dry_run = false } = {}) => {
+    handler: async (key, { platform, channel_id, property_id, post_url, lang, account_name, text, status = "published", qualified_dms, dry_run = false } = {}) => {
       const t = today();
-      const dailyLimit = getDailyGroupLimit();
-      const row = clean({ platform, channel_id, property_id, post_url, lang, account_name, status, qualified_dms: qualified_dms != null ? Math.max(0, Math.round(Number(qualified_dms))) : void 0 });
+      const dailyLimit = Math.min(getDailyGroupLimit(), GROUP_LIMIT_TOTAL_DAY);
+      const isPublic = ["fb_group", "fb_page", "fb_personal", "tiktok"].includes(platform) && status !== "rejected";
+      const pk = pageKeyOf(account_name) || (platform === "fb_personal" ? "me" : platform === "fb_page" || platform === "fb_group" ? "page" : "");
+      const refuse = (msg, extra = {}) => {
+        throw Object.assign(new Error(`\u26D4 log_post t\u1EEB ch\u1ED1i: ${msg}`), { status: 400, details: extra });
+      };
+      if (isPublic) {
+        if (!String(text || "").trim()) refuse("thi\u1EBFu `text` (n\u1ED9i dung \u0111\xE3 \u0111\u0103ng) \u2014 b\u1EAFt bu\u1ED9c \u0111\u1EC3 ki\u1EC3m theo lu\u1EADt Long. L\u1EA5y b\xE0i chu\u1EA9n b\u1EB1ng fb_post_package.");
+        const prop = property_id ? await one(key, "properties", property_id).catch(() => null) : null;
+        const chk = lintContent(text, { kind: platform === "tiktok" ? "caption" : "fb_post", property: prop, lang: lang || "en" });
+        if (!chk.ok) refuse(`b\xE0i ch\u01B0a \u0111\u1EA1t lu\u1EADt: ${chk.errors.map((e2) => e2.msg).join(" \xB7 ")}. S\u1EEDa r\u1ED3i g\u1ECDi l\u1EA1i (d\xF9ng check_content \u0111\u1EC3 th\u1EED).`, { errors: chk.errors });
+      }
+      if (platform === "fb_group" && (status === "published" || status === "approved")) {
+        if (!channel_id) refuse("\u0111\u0103ng nh\xF3m c\u1EA7n channel_id (t\u1EEB fb_post_package / list_channels).");
+        const ch = await one(key, "channels", channel_id).catch(() => null);
+        const why = groupBlockedReason(ch?.name || "");
+        if (why) refuse(why);
+        const quota = await groupQuotaToday(key);
+        if (quota.postedIds.has(channel_id)) refuse(`nh\xF3m "${ch?.name || channel_id}" \u0111\xE3 \u0111\u0103ng h\xF4m nay.`);
+        if (quota.total >= dailyLimit) refuse(`\u0111\xE3 \u0111\u1EE7 ${dailyLimit} nh\xF3m h\xF4m nay (m\u1ECDi danh t\xEDnh) \u2014 D\u1EEANG \u0111\u1EC3 b\u1EA3o v\u1EC7 t\xE0i kho\u1EA3n / Page.`);
+        if ((quota.byPage[pk] || 0) >= GROUP_LIMIT_PER_PAGE_DAY) refuse(`danh t\xEDnh "${pk}" \u0111\xE3 \u0111\u0103ng ${GROUP_LIMIT_PER_PAGE_DAY} nh\xF3m h\xF4m nay (t\u1ED1i \u0111a ${GROUP_LIMIT_PER_PAGE_DAY} / Page / ng\xE0y).`);
+      }
+      const row = clean({ platform, channel_id, property_id, post_url, lang, account_name: pk || account_name, status, qualified_dms: qualified_dms != null ? Math.max(0, Math.round(Number(qualified_dms))) : void 0 });
       if (dry_run) return slim({ dry_run: true, target_table: "post_log", diff: { before: null, after: row }, daily_group_limit: dailyLimit });
       const [created] = await ins(key, "post_log", row);
       if (channel_id && (status === "published" || status === "approved")) {
@@ -23527,6 +23972,152 @@ var EXTRA_TOOLS = [
   }
 ];
 
+// ../tools/api/_bds-tools-daily.mjs
+var HUBS = [["\u65B0\u5BBF", "Shinjuku"], ["\u6E0B\u8C37", "Shibuya"], ["\u6C60\u888B", "Ikebukuro"], ["\u6771\u4EAC", "Tokyo"], ["\u4E0A\u91CE", "Ueno"], ["\u54C1\u5DDD", "Shinagawa"], ["\u6A2A\u6D5C", "Yokohama"], ["\u5927\u5BAE", "Omiya"]];
+var hubLookups = null;
+var hubs = () => hubLookups ||= HUBS.map(([ja, en]) => ({ ja, en, lk: resolveRailStation(ja) ? buildTransitLookup(ja, { maxTransfers: 1 }) : null })).filter((h) => h.lk);
+function nearestHub(p) {
+  let best = null;
+  for (const h of hubs()) {
+    const r = h.lk.lookup(p, 0);
+    if (!r) continue;
+    if (r.train_min == null) continue;
+    const train = Math.round((r.wait_min || 0) + r.train_min + (r.transfer_min || 0));
+    if (!best || train < best.min) best = { hub: h.en, hubJa: h.ja, min: train, transfers: r.transfers || 0 };
+  }
+  return best;
+}
+var isLeo3 = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
+var monthlyOf = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0) + (isLeo3(p) && !+p.monthly_extra ? 550 : 0);
+var roomPhotos = (p) => Array.isArray(p.photos) ? p.photos.filter((k) => k && k !== p.plan_photo) : [];
+var liveHours = (p) => {
+  const t = Math.max(Date.parse(p.checked_at || 0) || 0, Date.parse(p.detail_checked_at || 0) || 0, p.confirmed_at ? Date.parse(p.confirmed_at + "T12:00:00+09:00") : 0);
+  return t ? (Date.now() - t) / 36e5 : 999;
+};
+var layN = (p) => +(String(p.layout || "").match(/^(\d)/)?.[1] || 1);
+var CENTRAL = /東京都(港区|渋谷区|新宿区|千代田区|中央区|目黒区|品川区|文京区|豊島区|台東区|江東区|中野区|世田谷区)|横浜市(西区|中区)/;
+var age = (p) => +p.built_year ? (/* @__PURE__ */ new Date()).getFullYear() - +p.built_year : 30;
+var COLS = "id,title,kind,source_url,address,station,station_roma,walk_min,lat,lon,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,layout,size_m2,built_year,floor,foreigner_ok,two_person_ok,pet_ok,furnished,ad_months,ad_allowed,photos,plan_photo,available,checked_at,detail_checked_at,confirmed_at,check_note,updated_at,created_at,rented_at,source_text,notes,highlights";
+var SLOTS = [
+  {
+    id: "leo_best",
+    time: "09:00",
+    label: "Leo t\u1ED1t nh\u1EA5t \u2014 g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh",
+    query: [{ col: "kind", op: "eq", value: "leo" }, { col: "rent", op: "lte", value: 9e4 }],
+    ok: (p, h) => isLeo3(p) && monthlyOf(p) <= 9e4 && (+p.walk_min || 99) <= 12 && (!h || h.min <= 40),
+    score: (p, h) => -monthlyOf(p) / 1e4 - (+p.walk_min || 15) * 0.25 - (h ? h.min : 45) * 0.12 + (+p.ad_months || 0) * 0.6 - age(p) * 0.05
+  },
+  {
+    id: "rent_best",
+    time: "12:00",
+    label: "Nh\xE0 th\u01B0\u1EDDng \u2014 g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh",
+    query: [{ col: "kind", op: "eq", value: "rent" }, { col: "rent", op: "lte", value: 9e4 }, { col: "walk_min", op: "lte", value: 12 }, { col: "ad_months", op: "gte", value: 0.5 }],
+    ok: (p, h) => !isLeo3(p) && monthlyOf(p) <= 95e3 && (!h || h.min <= 40),
+    score: (p, h) => -monthlyOf(p) / 1e4 - (+p.walk_min || 15) * 0.25 - (h ? h.min : 45) * 0.12 + Math.min(3, +p.ad_months || 0) * 0.8 - age(p) * 0.06 + (p.zero_initial ? 0.8 : 0)
+  },
+  {
+    id: "rent_large",
+    time: "18:00",
+    label: "Nh\xE0 th\u01B0\u1EDDng r\u1ED9ng \u2014 2LDK / 3LDK t\u1ED1t",
+    query: [{ col: "kind", op: "eq", value: "rent" }, { col: "size_m2", op: "gte", value: 40 }, { col: "rent", op: "lte", value: 25e4 }, { col: "ad_months", op: "gte", value: 0.5 }],
+    ok: (p) => !isLeo3(p) && layN(p) >= 2 && /LDK/i.test(p.layout || "") && +p.size_m2 >= 45 && monthlyOf(p) <= 25e4 && (+p.walk_min || 99) <= 15,
+    score: (p, h) => (+p.size_m2 || 0) / 10 + (layN(p) >= 3 ? 1.5 : 0) - monthlyOf(p) / 4e4 - (+p.walk_min || 15) * 0.2 - (h ? h.min : 45) * 0.06 + Math.min(3, +p.ad_months || 0) * 0.8 - age(p) * 0.08
+  },
+  {
+    id: "vip",
+    time: "21:00",
+    label: "C\u0103n VIP \u2014 trung t\xE2m, \u2265 15 man, \u0111\u1EB9p / m\u1EDBi, \u0111\u1EA7u v\xE0o th\u1EA5p, AD cao",
+    query: [{ col: "rent", op: "gte", value: 14e4 }, { col: "rent", op: "lte", value: 35e4 }, { col: "ad_months", op: "gte", value: 0.5 }],
+    ok: (p) => CENTRAL.test(p.address || "") && monthlyOf(p) >= 15e4 && age(p) <= 15 && (+p.walk_min || 99) <= 10,
+    score: (p) => Math.min(4, +p.ad_months || 0) * 1.2 - age(p) * 0.15 - (+p.walk_min || 10) * 0.2 + ((+p.shiki || 0) === 0 ? 0.8 : 0) + ((+p.rei || 0) === 0 ? 0.8 : 0) + (p.zero_initial ? 1 : 0)
+  }
+];
+function postFor(p, slot, h) {
+  const lines = groupPost(p, "mini", "en").split("\n");
+  if (h && h.min > 0 && h.min <= 45) lines.splice(2, 0, `\u{1F686} ~${h.min} min to ${h.hub}${h.transfers ? "" : " (direct)"}`);
+  if (slot.id === "vip") {
+    const pts = [+p.built_year && age(p) <= 10 && `Built ${p.built_year}`, (p.zero_initial || !+p.shiki && !+p.rei) && "No deposit \xB7 No key money", p.size_m2 && `${p.layout || ""} ${Math.round(+p.size_m2)}m\xB2`.trim()].filter(Boolean);
+    if (pts.length) lines.splice(lines.length - 1, 0, `\u2728 ${pts.slice(0, 2).join(" \xB7 ")}`);
+  }
+  if (slot.id === "rent_large" && p.size_m2) lines.splice(lines.length - 1, 0, `\u{1F4D0} ${p.layout || ""} \xB7 ${Math.round(+p.size_m2)}m\xB2`.trim());
+  return lines.join("\n");
+}
+async function postedRecently(key, days = 14) {
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  const rows = await sel(key, "post_log", { select: "property_id", filters: [{ col: "created_at", op: "gte", value: since }], limit: 1e3 }).catch(() => []);
+  return new Set(rows.map((r) => r.property_id).filter(Boolean));
+}
+var DAILY_TOOLS = [
+  {
+    name: "daily_post_plan",
+    title: "L\u1ECBch \u0111\u0103ng m\u1ED7i ng\xE0y: ch\u1ECDn c\u0103n cho 09:00 / 12:00 / (14:00 video) / 18:00 / 21:00",
+    description: "Theo l\u1ECBch Long ch\u1ED1t 25/12. Facebook c\xE1 nh\xE2n 4 b\xE0i: 09:00 Leo t\u1ED1t nh\u1EA5t (g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh) \xB7 12:00 nh\xE0 th\u01B0\u1EDDng c\xF9ng ki\u1EC3u \xB7 18:00 nh\xE0 th\u01B0\u1EDDng r\u1ED9ng 2LDK/3LDK \xB7 21:00 c\u0103n VIP (trung t\xE2m, \u2265 15 man, m\u1EDBi, \u0111\u1EA7u v\xE0o th\u1EA5p, AD cao). 4 Page: c\xF9ng 4 khung (c\u0103n KH\xC1C b\xE0i c\xE1 nh\xE2n) + 14:00 video Tanuki. Ch\u1EC9 ch\u1ECDn c\u0103n c\xF2n tr\u1ED1ng v\u1EEBa ki\u1EC3m, \u2265 5 \u1EA3nh ph\xF2ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, ch\u01B0a \u0111\u0103ng 14 ng\xE0y. mode 'prepare' (ch\u1EA1y s\xE1ng s\u1EDBm ho\u1EB7c t\u1ED1i h\xF4m tr\u01B0\u1EDBc): nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC cho \u1EE9ng vi\xEAn; mode 'pick' (m\u1EB7c \u0111\u1ECBnh): ch\u1ED1t c\u0103n + b\xE0i 4\u20135 d\xF2ng \u0111\xE3 ki\u1EC3m lu\u1EADt + gi\u1EDD \u0111\u0103ng. \u0110\u0103ng xong m\u1ED7i b\xE0i g\u1ECDi log_post.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        mode: { type: "string", enum: ["pick", "prepare"], description: "pick (m\u1EB7c \u0111\u1ECBnh) = ch\u1ED1t c\u0103n + b\xE0i; prepare = nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u1EA3nh + ki\u1EC3m c\xF2n tr\u1ED1ng cho \u1EE9ng vi\xEAn" },
+        audience: { type: "string", enum: ["both", "personal", "pages"], description: "M\u1EB7c \u0111\u1ECBnh both" },
+        min_photos: { type: "integer", description: "S\u1ED1 \u1EA3nh ph\xF2ng t\u1ED1i thi\u1EC3u (m\u1EB7c \u0111\u1ECBnh 5)" }
+      }
+    },
+    handler: async (key, { mode = "pick", audience = "both", min_photos = 5, dry_run = false } = {}) => {
+      const posted = await postedRecently(key);
+      const used = /* @__PURE__ */ new Set();
+      const plan = [], queue = /* @__PURE__ */ new Set(), notes = [];
+      const audiences = audience === "both" ? ["personal", "pages"] : [audience];
+      for (const slot of SLOTS) {
+        const rows = await sel(key, "properties", { select: COLS, filters: [{ col: "available", op: "eq", value: true }, { col: "foreigner_ok", op: "eq", value: true }, ...slot.query], limit: 1500 }).catch(() => []);
+        const cands = rows.filter((p) => isKanto2(p) && !isMoshikomiOrGone(p)?.gone && !p.rented_at && !posted.has(p.id)).map((p) => {
+          const h = p.lat != null ? nearestHub(p) : null;
+          return { p, h };
+        }).filter(({ p, h }) => slot.ok(p, h)).map((c) => ({ ...c, s: slot.score(c.p, c.h), photos: roomPhotos(c.p).length, live: liveHours(c.p) })).sort((a, b) => b.s - a.s);
+        const ready = (c) => c.photos >= min_photos && c.live <= (isLeo3(c.p) ? 30 : 24) && !isStale(c.p);
+        if (mode === "prepare") {
+          cands.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo3(c.p)).forEach((c) => queue.add(c.p.id));
+          plan.push({ slot: slot.id, time: slot.time, label: slot.label, candidates: cands.length, ready_now: cands.filter(ready).length, queued: cands.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo3(c.p)).length, leo_need_photos: isLeo3(cands[0]?.p) ? cands.slice(0, 8).filter((c) => c.photos < min_photos).map((c) => c.p.title).slice(0, 5) : void 0 });
+          continue;
+        }
+        for (const aud of audiences) {
+          const pick = cands.find((c) => ready(c) && !used.has(c.p.id));
+          if (!pick) {
+            plan.push({ audience: aud, slot: slot.id, time: slot.time, label: slot.label, ready: false, reason: `ch\u01B0a c\xF3 c\u0103n \u0111\u1EE7 ${min_photos} \u1EA3nh ph\xF2ng + v\u1EEBa ki\u1EC3m c\xF2n tr\u1ED1ng (\u1EE9ng vi\xEAn: ${cands.length}, c\xF3 \u0111\u1EE7 \u1EA3nh: ${cands.filter((c) => c.photos >= min_photos).length})`, next_best: cands.slice(0, 3).map((c) => slim({ id: c.p.id, title: c.p.title, photos: c.photos, live_check_hours: Math.round(c.live) })) });
+            continue;
+          }
+          used.add(pick.p.id);
+          const text = postFor(pick.p, slot, pick.h);
+          const chk = lintContent(text, { kind: "fb_post", property: pick.p });
+          const p = pick.p;
+          plan.push(slim({
+            audience: aud,
+            slot: slot.id,
+            time: slot.time,
+            label: slot.label,
+            ready: true,
+            property: { id: p.id, title: p.title, monthly: monthlyOf(p), layout: p.layout, size_m2: p.size_m2, built_year: p.built_year, walk_min: p.walk_min, station: p.station, ad_months: p.ad_months, photos: pick.photos, live_check_hours: Math.round(pick.live), hub: pick.h ? `${pick.h.hub} ~${pick.h.min} ph\xFAt t\xE0u` : void 0, app_link: `https://app.baryuu.com/?go=prop&id=${p.id}`, source_url: p.source_url },
+            text,
+            check: chk.ok ? "\u2705 \u0111\u1EA1t lu\u1EADt" : lintSummary(chk),
+            post_to: aud === "personal" ? "Facebook c\xE1 nh\xE2n (account_name: me)" : "4 Page: page \xB7 page_ja \xB7 page_mm \xB7 page_id"
+          }));
+        }
+      }
+      if (mode === "prepare") {
+        const ids = [...queue];
+        if (dry_run) return slim({ dry_run: true, mode, would_queue: ids.length, plan });
+        for (let i = 0; i < ids.length; i += 10) await ins(key, "ext_jobs", { kind: "refresh-shortlist", status: "queued", args: { property_ids: ids.slice(i, i + 10), task: "refresh-shortlist", temp_hours: 168 } }).catch(() => null);
+        return slim({ mode, date: today(), queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), plan, note: ids.length ? "\u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC (m\xE1y nh\xE0 c\xF3 C\u1ED1c C\u1ED1c ph\u1EA3i \u0111ang b\u1EADt). Kho\u1EA3ng 10\u201330 ph\xFAt sau g\u1ECDi l\u1EA1i daily_post_plan (mode pick)." : "\u1EE8ng vi\xEAn \u0111\xE3 \u0111\u1EE7 \u1EA3nh + v\u1EEBa ki\u1EC3m \u2014 g\u1ECDi mode pick." });
+      }
+      const pagesVideo = audiences.includes("pages") ? (() => {
+        const pool = plan.filter((x) => x.ready && x.audience === "pages").map((x) => x.property.id);
+        return { time: "14:00", label: "Video Tanuki (4 Page)", how: `tanuki_video_spec({ property_id: "${pool[0] || "<c\u0103n \u0111\u1EE7 \u1EA3nh>"}", format: "auto" }) \u2014 d\xF9ng c\u0103n Page c\u1EE7a khung 09:00 ho\u1EB7c 12:00 (\u0111\xE3 \u0111\u1EE7 \u1EA3nh), b\u1ED9 t\u1EA1o k\u1ECBch b\u1EA3n t\u1EF1 ch\u1ECDn khung kh\xF4ng tr\xF9ng video g\u1EA7n nh\u1EA5t.` };
+      })() : void 0;
+      const missing = plan.filter((x) => !x.ready).length;
+      if (missing) notes.push(`${missing} khung ch\u01B0a c\xF3 c\u0103n s\u1EB5n s\xE0ng \u2014 g\u1ECDi daily_post_plan({ mode: "prepare" }) \u0111\u1EC3 ti\u1EC7n \xEDch l\u1EA5y \u1EA3nh + ki\u1EC3m c\xF2n tr\u1ED1ng, r\u1ED3i g\u1ECDi l\u1EA1i.`);
+      return slim({ date: today(), schedule: plan, video_14h: pagesVideo, notes: notes.length ? notes : void 0, rules: "\u0110\u0103ng nguy\xEAn v\u0103n `text` + \u1EA3nh ph\xF2ng th\u1EADt (\u1EA3nh \u0111\u1EB9p nh\u1EA5t \u0111\u1EA7u ti\xEAn). \u0110\u0103ng xong: log_post({ platform: 'fb_personal' | 'fb_page', account_name, property_id, text })." });
+    }
+  }
+];
+
 // ../tools/api/_bds.mjs
 var TOOL_SCOPE = {
   save_client: "crm_write",
@@ -23550,6 +24141,7 @@ var TOOL_SCOPE = {
   refresh_shortlist: "ext_trigger",
   trigger_ext_scan: "ext_trigger",
   tanuki_video_spec: "ext_trigger",
+  daily_post_plan: "ext_trigger",
   rollback_audit: "property_write"
 };
 var REDACT_KEYS = /password|token|secret|key|authorization|cookie|email|phone|contact|audio_base64/i;
@@ -23650,7 +24242,7 @@ function attachWriteMeta(tool) {
     parameters: { ...tool.parameters || { type: "object" }, type: "object", properties: props }
   };
 }
-var TOOLS = [...SEARCH_TOOLS, ...CRM_TOOLS, ...EXTRA_TOOLS, ROLLBACK_TOOL].map(attachWriteMeta);
+var TOOLS = [...BRAND_TOOLS, ...DAILY_TOOLS, ...SEARCH_TOOLS, ...CRM_TOOLS, ...EXTRA_TOOLS, ROLLBACK_TOOL].map(attachWriteMeta);
 var TOOL_MAP = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 async function runTool(apiKey, name, args = {}) {
   const tool = TOOL_MAP[name];
@@ -23701,7 +24293,7 @@ async function runTool(apiKey, name, args = {}) {
 
 // crm-content-tools.mjs
 function registerCrmContentTools(ctx2) {
-  const { server: server2, z, api: api2, sel: sel3, one: one3, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2 } = ctx2;
+  const { server: server2, z, api: api2, sel: sel3, one: one3, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2, runShared } = ctx2;
   const CLIENT_FIELDS = {
     name: z.string().optional(),
     channel: z.string().optional().describe("facebook/zalo/line/phone/email/other"),
@@ -23831,8 +24423,20 @@ function registerCrmContentTools(ctx2) {
   server2.registerTool("mark_posted", {
     title: "\u0110\xE1nh d\u1EA5u \u0111\xE3 \u0111\u0103ng",
     description: `Ghi nh\u1EADt k\xFD sau khi Long \u0111\xE3 \u0111\u0103ng. platform: ${PLATFORMS.map((p) => p.key).join(", ")}, ho\u1EB7c fb_group/zalo_group k\xE8m channel_id.`,
-    inputSchema: { platform: z.string(), channel_id: z.string().optional(), property_id: z.string().optional(), post_url: z.string().optional().describe("Link b\xE0i v\u1EEBa \u0111\u0103ng"), lang: z.enum(["vi", "en", "ja"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i \u0111\u0103ng") }
-  }, async ({ platform, channel_id, property_id, post_url, lang }) => ok2((await ins3("post_log", clean3({ platform, channel_id, property_id, post_url, lang })))[0], "\u0110\xE3 ghi nh\u1EADt k\xFD \u0111\u0103ng."));
+    inputSchema: {
+      platform: z.string(),
+      channel_id: z.string().optional(),
+      property_id: z.string().optional(),
+      post_url: z.string().optional().describe("Link b\xE0i v\u1EEBa \u0111\u0103ng"),
+      lang: z.enum(["vi", "en", "ja"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i \u0111\u0103ng"),
+      account_name: z.string().optional().describe("Danh t\xEDnh \u0111\u0103ng: page \xB7 page_ja \xB7 page_mm \xB7 page_id \xB7 me"),
+      text: z.string().optional().describe("N\u1ED9i dung \u0111\xE3 \u0111\u0103ng \u2014 B\u1EAET BU\u1ED8C v\u1EDBi nh\xF3m / Page / c\xE1 nh\xE2n / TikTok, \u0111\u01B0\u1EE3c ki\u1EC3m theo lu\u1EADt Long")
+    }
+  }, async ({ platform, channel_id, property_id, post_url, lang, account_name, text }) => {
+    const MAP = { fb_group: "fb_group", fb_page: "fb_page", own_group: "fb_group", fb_personal: "fb_personal", tiktok: "tiktok" };
+    if (MAP[platform] && runShared) return ok2(await runShared("log_post", clean3({ platform: MAP[platform], channel_id, property_id, post_url, lang, account_name, text })), "\u0110\xE3 ki\u1EC3m + ghi nh\u1EADt k\xFD \u0111\u0103ng.");
+    return ok2((await ins3("post_log", clean3({ platform, channel_id, property_id, post_url, lang })))[0], "\u0110\xE3 ghi nh\u1EADt k\xFD \u0111\u0103ng.");
+  });
   server2.registerTool("post_texts", {
     title: "T\u1EA1o b\xE0i \u0111\u0103ng cho m\u1ECDi n\u1EC1n t\u1EA3ng",
     description: `T\u1EEB m\u1ED9t c\u0103n (property_id), n\u1ED9i dung t\u1EF1 vi\u1EBFt (free_text) ho\u1EB7c b\xE0i ki\u1EBFn th\u1EE9c c\xF3 s\u1EB5n (idea) \u2192 b\xE0i cho t\u1EEBng n\u1EC1n t\u1EA3ng, link \u0111\xE3 g\u1EAFn m\xE3 ngu\u1ED3n ?src=, k\xE8m link m\u1EDF trang \u0111\u0103ng. lang: "en" (M\u1EB6C \u0110\u1ECANH, kh\xE1ch n\u01B0\u1EDBc ngo\xE0i: m\u1ECDi n\u1EC1n t\u1EA3ng + m\u1ECDi nh\xF3m k\u1EC3 c\u1EA3 nh\xF3m Vi\u1EC7t \u0111\u1EC1u ti\u1EBFng Anh; b\xE0i Page/Instagram/TikTok kh\xF4ng c\xF3 link) ho\u1EB7c "vi" (b\xE0i ti\u1EBFng Vi\u1EC7t c\u0169; nh\xF3m n\u01B0\u1EDBc ngo\xE0i v\u1EABn ti\u1EBFng Anh). Ch\u1EC9 \u0111\u0103ng c\u0103n Kanto. channel_ids: th\xEAm b\xE0i ri\xEAng cho t\u1EEBng nh\xF3m (m\u1ED7i nh\xF3m c\xE2u m\u1EDF \u0111\u1EA7u kh\xE1c + m\xE3 ngu\u1ED3n ri\xEAng). style (b\xE0i nh\xF3m theo c\u0103n): ${GROUP_STYLES.map((g) => `${g.id}=${g.name}`).join(", ")}. idea: ${POST_IDEAS.map((x) => `${x.id}=${x.title}`).join(", ")}.`,
@@ -23847,7 +24451,7 @@ function registerCrmContentTools(ctx2) {
       lang: z.enum(["en", "vi"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i: en (m\u1EB7c \u0111\u1ECBnh) | vi")
     },
     annotations: { readOnlyHint: true }
-  }, async ({ property_id, free_text, idea, style = "simple", link, platforms, channel_ids = [], lang = "en" }) => {
+  }, async ({ property_id, free_text, idea, style = "mini", link, platforms, channel_ids = [], lang = "en" }) => {
     const ideaOnly = !!idea && !free_text;
     if (ideaOnly) free_text = ideaText(idea, lang);
     if (!property_id && !free_text) throw new Error("C\u1EA7n property_id, free_text ho\u1EB7c idea.");
@@ -23855,7 +24459,6 @@ function registerCrmContentTools(ctx2) {
     const warns = p ? [
       isStale(p) && `\u26A0 C\u0103n n\xE0y x\xE1c nh\u1EADn ${ageDays(p)} ng\xE0y tr\u01B0\u1EDBc: g\u1ECDi \u7BA1\u7406\u4F1A\u793E ki\u1EC3m tra c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi \u0111\u0103ng (\u304A\u3068\u308A\u5E83\u544A).`,
       !p.available && "\u26A0 C\u0103n \u0111\xE3 H\u1EBFt: kh\xF4ng n\xEAn \u0111\u0103ng.",
-      !p.ad_allowed && "\u26D4 C\u0103n n\xE0y ch\u01B0a t\xEDch \u5E83\u544A\u8EE2\u8F09\u53EF (\u0111\u01B0\u1EE3c ph\xE9p qu\u1EA3ng c\xE1o): kh\xF4ng \u0111\u0103ng c\xF4ng khai khi ch\u01B0a \u0111\u01B0\u1EE3c \u7BA1\u7406\u4F1A\u793E cho ph\xE9p.",
       !isKanto(p) && "\u26D4 C\u0103n ngo\xE0i Kanto ho\u1EB7c ch\u01B0a r\xF5 khu v\u1EF1c: t\u1EEB 11/12 ch\u1EC9 \u0111\u0103ng c\u0103n \u1EDF Tokyo, Saitama, Chiba, Kanagawa."
     ].filter(Boolean) : [];
     const warn = warns.join(" ");
@@ -24458,6 +25061,8 @@ function registerTanukiTools(ctx2) {
         const ov = custom_beats[i] || custom_beats.find((x) => x.beat && x.beat === b.beat);
         return ov ? { ...b, ...clean3(ov) } : b;
       });
+      const bad = beats.map((b, i) => ({ i, r: lintContent([b.voice_ja, b.sub_en, b.sub_ja, b.cta_main].filter(Boolean).join("\n"), { kind: "video_line", property: p }) })).filter((x) => !x.r.ok);
+      if (bad.length) return fail(`\u26D4 L\u1EDDi tho\u1EA1i ch\u01B0a \u0111\u1EA1t lu\u1EADt \u1EDF c\u1EA3nh ${bad.map((x) => `${x.i} (${x.r.errors.map((e2) => e2.msg).join("; ")})`).join(" \xB7 ")}. S\u1EEDa custom_beats ho\u1EB7c b\u1ECF \u0111\u1EC3 d\xF9ng l\u1EDDi c\u1EE7a b\u1ED9 t\u1EA1o k\u1ECBch b\u1EA3n.`);
     }
     const f = story.facts;
     const specId = `tanuki-${String(p.id).slice(0, 8)}-${story.format}`;
@@ -24500,7 +25105,7 @@ function registerTanukiTools(ctx2) {
       beats,
       caption: story.caption
     };
-    const warn = p.ad_allowed ? void 0 : "\u26A0 C\u0103n n\xE0y ch\u01B0a c\xF3 \u5E83\u544A\u8EE2\u8F09\u53EF \u2014 CH\u1EC8 D\xD9NG NH\xC1P N\u1ED8I B\u1ED8, KH\xD4NG \u0110\u0102NG C\xD4NG KHAI!";
+    const warn = void 0;
     const summary = { format: story.format, format_label: story.format_label, hook_id: story.hook_id, cta_id: story.cta_id, extra_property_ids: spec.extra_property_ids.length ? spec.extra_property_ids : void 0, lead_themes: inputs.themes, available_formats: TANUKI_FORMAT_LABELS, photos_downloaded: localPhotos.length, warning: warn };
     if (render) {
       const cpMod = await import("node:child_process");
@@ -24575,8 +25180,8 @@ var pickFields = (o, fields) => fields?.length ? Object.fromEntries(fields.filte
 var STAGES2 = { new: "M\u1EDBi", proposed: "\u0110\xE3 g\u1EEDi nh\xE0", viewing: "\u0110i xem (\u5185\u898B)", applied: "N\u1ED9p h\u1ED3 s\u01A1 (\u7533\u8FBC)", screening: "Th\u1EA9m \u0111\u1ECBnh (\u5BE9\u67FB)", contract: "K\xFD h\u1EE3p \u0111\u1ED3ng", moved_in: "\u0110\xE3 nh\u1EADn nh\xE0", lost: "D\u1EEBng" };
 var ACTIVE2 = ["new", "proposed", "viewing", "applied", "screening", "contract"];
 var propSummary2 = (p) => {
-  const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
-  const effExtra = +p.monthly_extra || 0 || (isLeo ? 550 : 0);
+  const isLeo4 = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
+  const effExtra = +p.monthly_extra || 0 || (isLeo4 ? 550 : 0);
   return {
     id: p.id,
     title: p.title,
@@ -24590,7 +25195,7 @@ var propSummary2 = (p) => {
     rent: p.rent,
     kanri: p.kanri,
     monthly_extra: effExtra,
-    monthly_extra_note: isLeo && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : void 0,
+    monthly_extra_note: isLeo4 && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : void 0,
     monthly_total: p.kind === "buy" ? null : (+p.rent || 0) + (+p.kanri || 0) + effExtra,
     price: p.price,
     zero_initial: p.zero_initial,
@@ -24619,7 +25224,9 @@ D\u1EEF li\u1EC7u: properties (c\u0103n nh\xE0), clients (kh\xE1ch), channels (n
 Quy t\u1EAFc ngh\u1EC1 (b\u1EAFt bu\u1ED9c):
 - Kh\xF4ng \u0111\u0103ng c\u0103n \u0111\xE3 c\xF3 ng\u01B0\u1EDDi thu\xEA hay qu\xE1 7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn (\u304A\u3068\u308A\u5E83\u544A). Ki\u1EC3m tra "stale" tr\u01B0\u1EDBc khi t\u1EA1o b\xE0i; n\u1EBFu stale, nh\u1EAFc Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E r\u1ED3i d\xF9ng set_property_status.
 - Kh\xF4ng d\xF9ng ch\u1EEF "gi\xE1 r\u1EBB", "\u683C\u5B89", "\u6700\u9AD8", "ch\u1EAFc ch\u1EAFn qua th\u1EA9m \u0111\u1ECBnh".
-- Kh\xF4ng \u0111\u0103ng qu\xE1 ${DAILY_GROUP_LIMIT} nh\xF3m Facebook/ng\xE0y. Nh\xF3m FB ph\u1EA3i \u0111\u0103ng tay: d\xF9ng post_texts \u0111\u1EC3 l\u1EA5y b\xE0i + link nh\xF3m, r\u1ED3i mark_posted sau khi Long \u0111\u0103ng.
+- Kh\xF4ng \u0111\u0103ng qu\xE1 ${DAILY_GROUP_LIMIT} nh\xF3m Facebook/ng\xE0y (m\u1ED7i Page \u2264 4 nh\xF3m/ng\xE0y). Nh\xF3m FB ph\u1EA3i \u0111\u0103ng tay: d\xF9ng fb_post_package (ho\u1EB7c post_texts) \u0111\u1EC3 l\u1EA5y b\xE0i \u0111\xFAng m\u1EABu + nh\xF3m c\xF2n \u0111\u01B0\u1EE3c \u0111\u0103ng, r\u1ED3i mark_posted k\xE8m text sau khi Long \u0111\u0103ng.
+- L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12, t\u1EF1 l\xE0m kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i): Facebook c\xE1 nh\xE2n 09:00 Leo t\u1ED1t nh\u1EA5t \xB7 12:00 nh\xE0 th\u01B0\u1EDDng \xB7 18:00 nh\xE0 r\u1ED9ng 2LDK/3LDK \xB7 21:00 VIP; 4 Page c\xF9ng 4 khung (c\u0103n kh\xE1c) + 14:00 video Tanuki. 07:30 daily_post_plan prepare \u2192 08:30 pick \u2192 \u0111\u0103ng nguy\xEAn v\u0103n + \u1EA3nh th\u1EADt \u2192 mark_posted. Chi ti\u1EBFt: content_rules.
+- N\u1ED8I DUNG C\xD4NG KHAI: g\u1ECDi content_rules tr\u01B0\u1EDBc khi so\u1EA1n b\xE0i / caption / l\u1EDDi tho\u1EA1i; b\xE0i Facebook d\xF9ng nguy\xEAn v\u0103n fb_post_package; s\u1EEDa c\xE2u th\xEC check_content ph\u1EA3i ok. Ti\u1EBFng Anh, b\xE0i SI\xCAU NG\u1EAEN 4 d\xF2ng (\u{1F689} GA Station \xB7 \u{1F6B6} N-min walk \xB7 #Th\xE0nhPh\u1ED1 \xB7 \u{1F465} For 2 people \u2014 \xA5X/person/month \xB7 \u{1F4E9} Message me for details) + \u1EA3nh th\u1EADt, m\u1EDDi NH\u1EAEN TIN, kh\xF4ng link / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / AD, kh\xF4ng t\u1EF1 nh\u1EADn \u0111i\u1EC1u d\u1EEF li\u1EC7u c\u0103n kh\xF4ng c\xF3. \u5E83\u544A\u8EE2\u8F09\u53EF kh\xF4ng b\u1EAFt bu\u1ED9c v\u1EDBi b\xE0i m\u1EA1ng x\xE3 h\u1ED9i (Long 25/12).
 - Th\xF4ng tin c\xE1 nh\xE2n c\u1EE7a kh\xE1ch (t\xEAn, li\xEAn h\u1EC7, visa) ch\u1EC9 d\xF9ng trong tool, kh\xF4ng \u0111\u01B0a ra d\u1ECBch v\u1EE5 b\xEAn ngo\xE0i.
 - H\u1ECFi l\u1EA1i Long tr\u01B0\u1EDBc khi xo\xE1 d\u1EEF li\u1EC7u.
 - T\xECm kh\xE1ch Facebook: ch\u1EC9 \u0111\u1ECDc v\xE0 l\u01B0u v\xE0o fb_leads. KH\xD4NG t\u1EF1 nh\u1EAFn tin, KH\xD4NG k\u1EBFt b\u1EA1n, KH\xD4NG comment thay Long.`
@@ -25079,7 +25686,30 @@ server.registerTool("add_property_photo", {
   const saved = await upd2("properties", property_id, { photos, ...as_plan ? { plan_photo: up.path } : {} });
   return ok({ path: up.path, url: up.url, photos: saved.photos.length, plan_photo: saved.plan_photo }, "\u0110\xE3 th\xEAm \u1EA3nh.");
 });
-var ctx = { server, z: external_exports, api, sel: sel2, one: one2, ins: ins2, upd: upd2, del: del2, slim: slim2, ok, clean: clean2, dropLong: dropLong2, pickFields, STAGES: STAGES2, ACTIVE: ACTIVE2, propSummary: propSummary2, OUT_DIR, REPORT_DIR };
+var ctx = { server, z: external_exports, api, sel: sel2, one: one2, ins: ins2, upd: upd2, del: del2, slim: slim2, ok, clean: clean2, dropLong: dropLong2, pickFields, STAGES: STAGES2, ACTIVE: ACTIVE2, propSummary: propSummary2, OUT_DIR, REPORT_DIR, runShared: (name, args) => runTool(API_KEY, name, args) };
+server.registerTool("content_rules", {
+  title: "\u0110\u1ECCC \u0110\u1EA6U TI\xCAN: lu\u1EADt \u0111\u0103ng b\xE0i / caption / video c\u1EE7a Long",
+  description: "Lu\u1EADt \u0111\u1EA7y \u0111\u1EE7 cho b\xE0i Facebook, caption TikTok, l\u1EDDi tho\u1EA1i video (ng\xF4n ng\u1EEF, c\u0103n \u0111\u01B0\u1EE3c \u0111\u0103ng, m\u1EABu b\xE0i icon, \u0111i\u1EC1u c\u1EA5m, gi\u1EDBi h\u1EA1n nh\xF3m theo Page, quy tr\xECnh). G\u1ECDi tr\u01B0\u1EDBc khi so\u1EA1n n\u1ED9i dung c\xF4ng khai.",
+  inputSchema: {},
+  annotations: { readOnlyHint: true }
+}, async () => ok(await runTool(API_KEY, "content_rules", {})));
+server.registerTool("check_content", {
+  title: "Ki\u1EC3m b\xE0i / caption / l\u1EDDi tho\u1EA1i tr\u01B0\u1EDBc khi \u0111\u0103ng",
+  description: "Ki\u1EC3m theo lu\u1EADt Long: t\u1EEB c\u1EA5m, link, s\u1ED1 \u0111i\u1EC7n tho\u1EA1i, AD, h\u1EE9a th\u1EA9m \u0111\u1ECBnh, xin comment, thi\u1EBFu t\xEAn c\xF4ng ty / l\u1EDDi m\u1EDDi nh\u1EAFn tin, \u0111i\u1EC1u t\u1EF1 nh\u1EADn m\xE0 d\u1EEF li\u1EC7u c\u0103n kh\xF4ng c\xF3 (truy\u1EC1n property_id). ok = false th\xEC ph\u1EA3i s\u1EEDa.",
+  inputSchema: { text: external_exports.string(), kind: external_exports.enum(["fb_post", "caption", "video_line", "message"]).optional(), property_id: external_exports.string().optional(), lang: external_exports.enum(["en", "vi", "ja"]).optional() },
+  annotations: { readOnlyHint: true }
+}, async (args) => ok(await runTool(API_KEY, "check_content", args)));
+server.registerTool("fb_post_package", {
+  title: "B\xE0i Facebook \u0111\xFAng m\u1EABu Long + nh\xF3m c\xF2n \u0111\u01B0\u1EE3c \u0111\u0103ng h\xF4m nay",
+  description: "B\xE0i '\u0110\u01A1n gi\u1EA3n (icon)' \u0111\xE3 ki\u1EC3m + c\u0103n c\xF3 \u0111\u01B0\u1EE3c \u0111\u0103ng kh\xF4ng + nh\xF3m c\xF2n \u0111\u01B0\u1EE3c \u0111\u0103ng h\xF4m nay theo t\u1EEBng Page (\u2264 4 / Page / ng\xE0y, t\u1ED5ng \u2264 15, b\u1ECF nh\xF3m ng\u1EAFn h\u1EA1n / share house / cheap). D\xF9ng nguy\xEAn v\u0103n b\xE0i n\xE0y.",
+  inputSchema: { property_id: external_exports.string(), lang: external_exports.enum(["en", "vi"]).optional(), page: external_exports.enum(["page", "page_ja", "page_mm", "page_id", "me"]).optional(), max_groups: external_exports.number().int().optional() },
+  annotations: { readOnlyHint: true }
+}, async (args) => ok(await runTool(API_KEY, "fb_post_package", args)));
+server.registerTool("daily_post_plan", {
+  title: "L\u1ECBch \u0111\u0103ng m\u1ED7i ng\xE0y: ch\u1ECDn c\u0103n 09:00 / 12:00 / (14:00 video) / 18:00 / 21:00",
+  description: "Long ch\u1ED1t 25/12 \u2014 c\xE1 nh\xE2n: 09:00 Leo t\u1ED1t nh\u1EA5t \xB7 12:00 nh\xE0 th\u01B0\u1EDDng g\u1EA7n ga gi\xE1 h\u1EE3p l\xFD \xB7 18:00 nh\xE0 r\u1ED9ng 2LDK/3LDK \xB7 21:00 VIP trung t\xE2m \u2265 15 man; 4 Page: c\xF9ng 4 khung (c\u0103n kh\xE1c) + 14:00 video Tanuki. Ch\u1EC9 c\u0103n c\xF2n tr\u1ED1ng v\u1EEBa ki\u1EC3m + \u2265 5 \u1EA3nh ph\xF2ng. mode prepare = nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u1EA3nh + ki\u1EC3m \u7533\u8FBC; mode pick = ch\u1ED1t c\u0103n + b\xE0i \u0111\xE3 ki\u1EC3m lu\u1EADt.",
+  inputSchema: { mode: external_exports.enum(["pick", "prepare"]).optional(), audience: external_exports.enum(["both", "personal", "pages"]).optional(), min_photos: external_exports.number().int().optional(), dry_run: external_exports.boolean().optional() }
+}, async (args) => ok(await runTool(API_KEY, "daily_post_plan", args)));
 registerCrmContentTools(ctx);
 registerFbLeadsTools(ctx);
 registerB2bTools(ctx);

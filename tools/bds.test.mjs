@@ -1176,7 +1176,8 @@ test("Full-control Remote MCP (35 tools): save_property, set_property_status, pu
     // 7. list_channels + log_post
     const ch = await runTool(FAKE_KEY, "list_channels", { only_unposted_today: true });
     assert.equal(ch.count, 1);
-    const lp = await runTool(FAKE_KEY, "log_post", { platform: "fb_group", channel_id: "ch-1", property_id: "prop-fc-1", lang: "en" });
+    // 25/12: log_post giờ bắt buộc text (kiểm luật đăng bài trước khi ghi)
+    const lp = await runTool(FAKE_KEY, "log_post", { platform: "fb_group", channel_id: "ch-1", property_id: "prop-fc-1", lang: "en", account_name: "page", text: "🏠 1K near the station\n💬 Message me for details!\n🏢 ST Housing Co., Ltd." });
     assert.equal(lp.logged, true);
     assert.equal(postLogInserted?.platform, "fb_group");
   }, async (_url, init) => {
@@ -1392,7 +1393,7 @@ test("Hồi quy P2 23/12: queue_inbox_lead chống trùng + approve_inbox_lead t
 test("Hồi quy kiểm toán 23/12: 100% write tools hỗ trợ dry_run, list_clients tìm được khách paused theo tên, delete_saved_search dry_run không xoá", async () => {
   const { TOOLS } = await import("./api/_bds.mjs");
   const writes = TOOLS.filter((t) => !t.readOnly);
-  assert.equal(writes.length, 22);
+  assert.equal(writes.length, 23); // 25/12: + daily_post_plan (mode prepare ghi ext_jobs)
   for (const t of writes) {
     assert.match(t.handler.toString(), /dry_run/, `Write tool ${t.name} thiếu xử lý dry_run!`);
   }
@@ -1535,4 +1536,91 @@ test("Bảo lãnh 25/12: chưa ghi → 100%, có ghi % → đúng %, Leo 「保�
   const leo = detailedInitialCost({ ...base, kind: "leo", source_url: "https://www.leopalace21.com/x", source_text: "保証委託料（個人契約のみ）\n利用料の100％～120％（契約時）" });
   assert.equal(leo.breakdown.guarantor_yen, 55000);
   assert.equal(leo.breakdown.guarantor_status, "đã xác nhận");
+});
+
+test("Luật đăng bài 25/12: fb_post_package trả bài đúng mẫu + nhóm theo Page; check_content bắt bài AI tự viết; log_post từ chối bài sai luật / nhóm cấm / vượt 4 nhóm mỗi Page", async () => {
+  const todayIso = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const prop = { id: "p1", available: true, ad_allowed: true, confirmed_at: todayIso, checked_at: NOW_ISO, updated_at: NOW_ISO, created_at: NOW_ISO, foreigner_ok: true, furnished: true, kind: "leo", source_url: "https://www.leopalace21.com/x", rent: 54000, kanri: 6000, monthly_extra: 550, shiki: 0, rei: 0, layout: "1K", size_m2: 23.61, walk_min: 10, station: "武蔵砂川", station_roma: "musashi-sunagawa", address: "東京都立川市", ad_months: 2 };
+  const chans = [
+    { id: "g1", name: "Foreigners in Tokyo", kind: "fb_group", joined_as: ["page"], member_status: "joined" },
+    { id: "g2", name: "Cheap Tokyo Housing Short-term", kind: "fb_group", joined_as: ["page"], member_status: "joined" },
+    { id: "g3", name: "Nepali Students In Japan", kind: "fb_group", joined_as: ["page_ja"], member_status: "joined" },
+  ];
+  const logs = [1, 2, 3, 4].map((i) => ({ channel_id: `old${i}`, account_name: "page_ja", platform: "fb_group", status: "published", created_at: NOW_ISO }));
+  await withMockFetch(async () => {
+    const pkg = await runTool(FAKE_KEY, "fb_post_package", { property_id: "p1" });
+    assert.equal(pkg.can_post, true);
+    assert.equal(pkg.check.ok, true, pkg.check.summary);
+    assert.equal(pkg.text, ["🚉 MUSASHI-SUNAGAWA Station", "🚶 10-min walk · #Tachikawa", "👥 For 2 people — ¥30,000/person/month", "📩 Message me for details"].join("\n")); // 25/12: mẫu siêu ngắn 4 dòng Long chốt
+    assert.doesNotMatch(pkg.text, /https?:\/\//);
+    assert.deepEqual(pkg.groups_today.by_page.page.groups.map((g) => g.channel_id), ["g1"]); // nhóm "Cheap … Short-term" bị loại
+    assert.equal(pkg.groups_today.by_page.page_ja.left_today, 0); // page_ja đã đủ 4 nhóm hôm nay
+    const bad = await runTool(FAKE_KEY, "check_content", { property_id: "p1", text: "Would you live here? Comment YES or NO!\n🌏 Online contract available\nVisit baryuu.com" });
+    assert.equal(bad.ok, false);
+    assert.ok(["comment_bait", "claim", "link"].every((c) => bad.errors.some((e) => e.code === c)));
+    await assert.rejects(runTool(FAKE_KEY, "log_post", { platform: "fb_group", channel_id: "g1", account_name: "page", property_id: "p1" }), /thiếu `text`/);
+    await assert.rejects(runTool(FAKE_KEY, "log_post", { platform: "fb_group", channel_id: "g1", account_name: "page", property_id: "p1", text: "Cheap room! Comment YES" }), /chưa đạt luật/);
+    await assert.rejects(runTool(FAKE_KEY, "log_post", { platform: "fb_group", channel_id: "g2", account_name: "page", property_id: "p1", text: pkg.text }), /Cheap/);
+    await assert.rejects(runTool(FAKE_KEY, "log_post", { platform: "fb_group", channel_id: "g3", account_name: "page_ja", property_id: "p1", text: pkg.text }), /đã đăng 4 nhóm/);
+    const okLog = await runTool(FAKE_KEY, "log_post", { platform: "fb_group", channel_id: "g1", account_name: "Japan Home Support (EN)", property_id: "p1", text: pkg.text });
+    assert.equal(okLog.logged, true);
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "whoami") return new Response(JSON.stringify({ ok: true, key_name: "ai", scopes: ["*"] }), { status: 200 });
+    const byId = (body.filters || []).find((f) => f.col === "id")?.value;
+    if (body.table === "properties") return new Response(JSON.stringify({ ok: true, rows: [prop] }), { status: 200 });
+    if (body.table === "channels" && body.op === "select") return new Response(JSON.stringify({ ok: true, rows: byId ? chans.filter((c) => c.id === byId) : chans }), { status: 200 });
+    if (body.table === "post_log" && body.op === "select") return new Response(JSON.stringify({ ok: true, rows: logs }), { status: 200 });
+    if (body.table === "post_log" && body.op === "insert") return new Response(JSON.stringify({ ok: true, rows: [{ id: "log-new", ...body.values }] }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});
+
+test("Lịch đăng 25/12: daily_post_plan chọn đúng khung (Leo 9h · nhà thường 12h · rộng 18h · VIP 21h), chỉ căn đủ ảnh + vừa kiểm, cá nhân và Page khác căn; prepare nhờ tiện ích lấy ảnh", async () => {
+  const fresh = NOW_ISO, ph = (n) => Array.from({ length: n }, (_, i) => `https://ex/${i}.jpg`);
+  const base = { available: true, foreigner_ok: true, checked_at: fresh, confirmed_at: new Date().toISOString().slice(0, 10), updated_at: fresh, created_at: fresh, ad_allowed: false, shiki: 0, rei: 0, lat: 35.6895, lon: 139.6917, station: "新宿", station_roma: "shinjuku" };
+  const rows = [
+    { ...base, id: "leo1", kind: "leo", source_url: "https://www.leopalace21.com/a", rent: 60000, kanri: 6000, layout: "1K", walk_min: 5, address: "東京都中野区", photos: ph(7), built_year: 2008 },
+    { ...base, id: "leo2", kind: "leo", source_url: "https://www.leopalace21.com/b", rent: 62000, kanri: 6000, layout: "1K", walk_min: 6, address: "東京都中野区", photos: ph(7), built_year: 2006 },
+    { ...base, id: "leo3", kind: "leo", source_url: "https://www.leopalace21.com/c", rent: 50000, kanri: 6000, layout: "1K", walk_min: 4, address: "東京都中野区", photos: ph(2), built_year: 2010 }, // thiếu ảnh → không chọn
+    { ...base, id: "r1", kind: "rent", source_url: "https://itandibb.com/rent_rooms/1", rent: 70000, kanri: 5000, layout: "1K", walk_min: 6, address: "東京都新宿区", photos: ph(6), ad_months: 1, built_year: 2015 },
+    { ...base, id: "r2", kind: "rent", source_url: "https://itandibb.com/rent_rooms/2", rent: 72000, kanri: 5000, layout: "1K", walk_min: 7, address: "東京都新宿区", photos: ph(6), ad_months: 2, built_year: 2016 },
+    { ...base, id: "r3", kind: "rent", source_url: "https://itandibb.com/rent_rooms/3", rent: 65000, kanri: 5000, layout: "1K", walk_min: 5, address: "東京都新宿区", photos: ph(2), ad_months: 1, built_year: 2018 }, // thiếu ảnh → prepare
+    { ...base, id: "big1", kind: "rent", source_url: "https://itandibb.com/rent_rooms/4", rent: 180000, kanri: 10000, layout: "2LDK", size_m2: 60, walk_min: 8, address: "東京都中野区", photos: ph(8), ad_months: 1, built_year: 2012 },
+    { ...base, id: "vip1", kind: "rent", source_url: "https://itandibb.com/rent_rooms/5", rent: 190000, kanri: 10000, layout: "1LDK", size_m2: 45, walk_min: 4, address: "東京都港区", photos: ph(9), ad_months: 2, built_year: 2021 },
+  ];
+  const jobs = [];
+  await withMockFetch(async () => {
+    const r = await runTool(FAKE_KEY, "daily_post_plan", { audience: "personal" });
+    const by = Object.fromEntries(r.schedule.map((x) => [x.slot, x]));
+    assert.equal(by.leo_best.property.id, "leo1");
+    assert.equal(by.leo_best.time, "09:00");
+    assert.match(by.leo_best.text, /min to Shinjuku|Station/);
+    assert.ok(["r1", "r2"].includes(by.rent_best.property.id));
+    assert.equal(by.rent_large.property.id, "big1");
+    assert.equal(by.vip.property.id, "vip1");
+    assert.ok(r.schedule.every((x) => !x.ready || x.check === "✅ đạt luật"), JSON.stringify(r.schedule.map((x) => x.check)));
+    const both = await runTool(FAKE_KEY, "daily_post_plan", { audience: "both" });
+    const leoPicks = both.schedule.filter((x) => x.slot === "leo_best" && x.ready).map((x) => x.property.id);
+    assert.deepEqual(leoPicks, ["leo1", "leo2"]); // cá nhân và Page khác căn
+    assert.equal(both.video_14h.time, "14:00");
+    const prep = await runTool(FAKE_KEY, "daily_post_plan", { mode: "prepare", audience: "personal" });
+    assert.ok(prep.queued_rooms >= 1);
+    assert.ok(jobs.some((j) => j.kind === "refresh-shortlist" && j.args.property_ids.includes("r3")));
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "whoami") return new Response(JSON.stringify({ ok: true, key_name: "ai", scopes: ["*"] }), { status: 200 });
+    if (body.table === "properties" && body.op === "select") {
+      const f = body.filters || [];
+      const get = (c, op) => f.find((x) => x.col === c && x.op === op)?.value;
+      let out = rows;
+      if (get("kind", "eq")) out = out.filter((p) => p.kind === get("kind", "eq"));
+      if (get("rent", "lte") != null) out = out.filter((p) => p.rent <= get("rent", "lte"));
+      if (get("rent", "gte") != null) out = out.filter((p) => p.rent >= get("rent", "gte"));
+      if (get("size_m2", "gte") != null) out = out.filter((p) => (p.size_m2 || 0) >= get("size_m2", "gte"));
+      return new Response(JSON.stringify({ ok: true, rows: out }), { status: 200 });
+    }
+    if (body.table === "ext_jobs" && body.op === "insert") { jobs.push(body.values); return new Response(JSON.stringify({ ok: true, rows: [{ id: "j1", ...body.values }] }), { status: 200 }); }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
 });

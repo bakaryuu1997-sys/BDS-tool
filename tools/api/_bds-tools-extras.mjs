@@ -21,6 +21,8 @@ import {
   asBool, addDaysStr, FAIL_LABEL, propSummary,
 } from "./_bds-meta.mjs";
 import { buildTanukiStory, gatherTanukiInputs, TANUKI_FORMATS, TANUKI_FORMAT_LABELS, LEGACY_STYLE_MAP } from "./_tanuki-story.mjs";
+import { lintContent, groupBlockedReason, pageKeyOf, GROUP_LIMIT_PER_PAGE_DAY, GROUP_LIMIT_TOTAL_DAY } from "./_bds-brand.mjs";
+import { groupQuotaToday } from "./_bds-tools-brand.mjs";
 
 export const EXTRA_TOOLS = [
   {
@@ -74,7 +76,7 @@ export const EXTRA_TOOLS = [
     handler: async (key, { property_id, style = "auto", format = "auto", hook_id, cta_id, extra_property_ids, station_kana, level = "2", voice_backend = "avocado_v2", custom_beats, render = false, wait_sec = 0, dry_run = false } = {}) => {
       const p = await one(key, "properties", property_id);
       const meta = extractPropMeta(p);
-      const postableOk = canPost(p) && !meta.moshikomi && p.foreigner_ok === true;
+      const postableOk = canPost({ ...p, ad_allowed: true }) && !meta.moshikomi && p.foreigner_ok === true; // 25/12: 広告転載可 không bắt buộc với video / bài mạng xã hội (Long chốt)
       // 25/12: bộ tạo kịch bản mới (_tanuki-story.mjs): 10 khung kể chuyện khác nhau thật, chỉ nói điều có trong dữ liệu căn,
       // giá + ga ngay giây đầu, chữ chính tiếng Anh, kết bằng lời mời NHẮN TIN, chống lặp theo các video đã dựng.
       const fmtReq = TANUKI_FORMATS.includes(format) ? format : (LEGACY_STYLE_MAP[style] || "auto");
@@ -125,6 +127,11 @@ export const EXTRA_TOOLS = [
         });
       }
 
+      // 25/12: lời thoại / phụ đề AI tự sửa cũng phải đúng luật Long (không tự nhận điều dữ liệu không có, không xin comment, không từ cấm)
+      if (Array.isArray(custom_beats) && custom_beats.length) {
+        const bad = beats.map((b, i) => ({ i, r: lintContent([b.voice_ja, b.sub_en, b.sub_ja, b.cta_main].filter(Boolean).join("\n"), { kind: "video_line", property: p }) })).filter((x) => !x.r.ok);
+        if (bad.length) throw Object.assign(new Error(`⛔ Lời thoại chưa đạt luật ở cảnh ${bad.map((x) => `${x.i} (${x.r.errors.map((e) => e.msg).join("; ")})`).join(" · ")}. Sửa custom_beats hoặc bỏ để dùng lời của bộ tạo kịch bản.`), { status: 400 });
+      }
       // STRICT OFFICIAL VOICE GUARD: never silently fall back to voice cloning when official avocado_v2 is requested!
       if (render && (voice_backend === "avocado_v2" || voice_backend === "custom_audio")) {
         const missingIdx = beats
@@ -178,7 +185,7 @@ export const EXTRA_TOOLS = [
       };
 
       const warnings = [];
-      if (!postableOk) warnings.push("⚠ Căn này chưa đạt đủ điều kiện đăng công khai (can_post=false hoặc moshikomi hoặc chưa xác nhận foreigner_ok) — chỉ dùng nháp nội bộ!");
+      if (!postableOk) warnings.push("⚠ Căn này chưa đạt đủ điều kiện đăng (quá 7 ngày chưa xác nhận / ngoài Kanto / có 申込 / chưa xác nhận foreigner_ok) — chỉ dùng nháp nội bộ!");
       if (roomUrls.length < 4) warnings.push(`⚠ Căn chỉ có ${roomUrls.length} ảnh phòng — nên chọn căn ≥ 4 ảnh từ list_properties(postable=true).`);
 
       let job = null;
@@ -510,15 +517,36 @@ export const EXTRA_TOOLS = [
         property_id: { type: "string", description: "UUID căn nhà đã đăng (tuỳ chọn)" },
         post_url: { type: "string", description: "Link bài đăng công khai (tuỳ chọn)" },
         lang: { type: "string", enum: ["vi", "en", "ja", "my"] },
-        account_name: { type: "string", description: "Tên tài khoản / Page đăng (VD: 'Page JHS EN', 'Personal Long')" },
+        account_name: { type: "string", description: "Danh tính đăng: page (Page EN) · page_ja · page_mm · page_id · me (cá nhân Long). Dùng để tính giới hạn 4 nhóm / Page / ngày." },
+        text: { type: "string", description: "BẮT BUỘC với fb_group / fb_page / fb_personal / tiktok: nội dung đã đăng — được kiểm theo luật Long (check_content), lỗi thì từ chối ghi" },
         status: { type: "string", enum: ["published", "pending_admin", "approved", "rejected"], description: "Mặc định published; pending_admin = bài đang chờ admin duyệt" },
         qualified_dms: { type: "integer", description: "Số DM khách đủ điều kiện phát sinh từ bài này" },
       },
     },
-    handler: async (key, { platform, channel_id, property_id, post_url, lang, account_name, status = "published", qualified_dms, dry_run = false } = {}) => {
+    handler: async (key, { platform, channel_id, property_id, post_url, lang, account_name, text, status = "published", qualified_dms, dry_run = false } = {}) => {
       const t = today();
-      const dailyLimit = getDailyGroupLimit();
-      const row = clean({ platform, channel_id, property_id, post_url, lang, account_name, status, qualified_dms: qualified_dms != null ? Math.max(0, Math.round(Number(qualified_dms))) : undefined });
+      const dailyLimit = Math.min(getDailyGroupLimit(), GROUP_LIMIT_TOTAL_DAY);
+      // 25/12: KIỂM TRƯỚC KHI GHI (trước đây chỉ cảnh báo sau khi đã ghi) — nội dung theo luật Long, nhóm bị cấm, giới hạn theo Page / ngày
+      const isPublic = ["fb_group", "fb_page", "fb_personal", "tiktok"].includes(platform) && status !== "rejected";
+      const pk = pageKeyOf(account_name) || (platform === "fb_personal" ? "me" : platform === "fb_page" || platform === "fb_group" ? "page" : "");
+      const refuse = (msg, extra = {}) => { throw Object.assign(new Error(`⛔ log_post từ chối: ${msg}`), { status: 400, details: extra }); };
+      if (isPublic) {
+        if (!String(text || "").trim()) refuse("thiếu `text` (nội dung đã đăng) — bắt buộc để kiểm theo luật Long. Lấy bài chuẩn bằng fb_post_package.");
+        const prop = property_id ? await one(key, "properties", property_id).catch(() => null) : null;
+        const chk = lintContent(text, { kind: platform === "tiktok" ? "caption" : "fb_post", property: prop, lang: lang || "en" });
+        if (!chk.ok) refuse(`bài chưa đạt luật: ${chk.errors.map((e) => e.msg).join(" · ")}. Sửa rồi gọi lại (dùng check_content để thử).`, { errors: chk.errors });
+      }
+      if (platform === "fb_group" && (status === "published" || status === "approved")) {
+        if (!channel_id) refuse("đăng nhóm cần channel_id (từ fb_post_package / list_channels).");
+        const ch = await one(key, "channels", channel_id).catch(() => null);
+        const why = groupBlockedReason(ch?.name || "");
+        if (why) refuse(why);
+        const quota = await groupQuotaToday(key);
+        if (quota.postedIds.has(channel_id)) refuse(`nhóm "${ch?.name || channel_id}" đã đăng hôm nay.`);
+        if (quota.total >= dailyLimit) refuse(`đã đủ ${dailyLimit} nhóm hôm nay (mọi danh tính) — DỪNG để bảo vệ tài khoản / Page.`);
+        if ((quota.byPage[pk] || 0) >= GROUP_LIMIT_PER_PAGE_DAY) refuse(`danh tính "${pk}" đã đăng ${GROUP_LIMIT_PER_PAGE_DAY} nhóm hôm nay (tối đa ${GROUP_LIMIT_PER_PAGE_DAY} / Page / ngày).`);
+      }
+      const row = clean({ platform, channel_id, property_id, post_url, lang, account_name: pk || account_name, status, qualified_dms: qualified_dms != null ? Math.max(0, Math.round(Number(qualified_dms))) : undefined });
       if (dry_run) return slim({ dry_run: true, target_table: "post_log", diff: { before: null, after: row }, daily_group_limit: dailyLimit });
       const [created] = await ins(key, "post_log", row);
       if (channel_id && (status === "published" || status === "approved")) {

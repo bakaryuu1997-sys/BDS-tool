@@ -7,6 +7,7 @@ import {
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
 import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, LEAD_VIA, commentFor, messengerUrl } from "../fbleads.js";
+import { GROUP_LIMIT_PER_PAGE_DAY, GROUP_LIMIT_TOTAL_DAY } from "./_bds-brand.mjs";
 
 export const API_URL = `${SUPABASE_URL}/functions/v1/ai-api`;
 
@@ -15,7 +16,17 @@ Quy tắc nghề bắt buộc:
 - Không đăng căn đã có người thuê hay quá 7 ngày chưa xác nhận (おとり広告). Kiểm tra stale / need_check trước khi gửi khách; nếu true, nhắc Long gọi 管理会社 xác nhận còn trống trước.
 - AD (ad_months) và ghi chú lợi nhuận chỉ để nội bộ cho Long xem, KHÔNG đưa vào tin nhắn gửi khách hay trang đề xuất.
 - Không dùng chữ "giá rẻ", "格安", "最高", "chắc chắn qua thẩm định".
-- Không đăng quá ${DAILY_GROUP_LIMIT} nhóm Facebook/ngày; tìm khách Facebook chỉ đọc và lưu, KHÔNG tự nhắn tin hay kết bạn thay Long.`;
+- Không đăng quá ${DAILY_GROUP_LIMIT} nhóm Facebook/ngày; tìm khách Facebook chỉ đọc và lưu, KHÔNG tự nhắn tin hay kết bạn thay Long.
+NỘI DUNG CÔNG KHAI (bài Facebook / caption TikTok / video) — MỌI AI phải theo cùng một luật của Long:
+- TRƯỚC KHI soạn bất kỳ bài / caption / lời thoại nào: gọi content_rules (luật đầy đủ). Bài Facebook: dùng NGUYÊN VĂN fb_post_package (bài 4 dòng + nhóm còn được đăng hôm nay) hoặc daily_post_plan theo lịch — KHÔNG tự viết kiểu khác.
+- Tóm tắt: tiếng Anh · bài SIÊU NGẮN 4 dòng (🚉 GA Station · 🚶 N-min walk · #ThànhPhố · 👥 For 2 people — ¥X/person/month · 📩 Message me for details) + ảnh phòng thật · kết bằng lời mời NHẮN TIN (không 'Comment YES or NO') · không link ngoài, không số điện thoại, không AD · không 'cheap / verified / everyone welcome / non-Japanese speakers OK / online contract' nếu dữ liệu không có · 広告転載可 KHÔNG bắt buộc với bài mạng xã hội (Long chốt 25/12). Phần quan trọng là VIDEO hay, không lặp lại.
+- Nhóm: ≤ ${GROUP_LIMIT_PER_PAGE_DAY} nhóm / Page / ngày, tổng ≤ ${GROUP_LIMIT_TOTAL_DAY}; không đăng nhóm thuê ngắn hạn / share house / KTX / homestay / nhóm 'cheap'. Thấy 'bị hạn chế' / checkpoint → DỪNG.
+- Sửa câu → check_content phải ok. Đăng xong → log_post kèm text + account_name (page / page_ja / page_mm / page_id / me); log_post từ chối bài sai luật hoặc vượt giới hạn.
+- Video: tanuki_video_spec (format auto); lời tự sửa trong custom_beats cũng bị kiểm.
+LỊCH ĐĂNG MỖI NGÀY (Long chốt 25/12 — AI kết nối MCP tự làm, không cần hỏi lại từng bài):
+- Facebook cá nhân 4 bài: 09:00 Leo tốt nhất · 12:00 nhà thường gần ga giá hợp lý · 18:00 nhà rộng 2LDK/3LDK · 21:00 căn VIP trung tâm ≥ 15 man.
+- 4 Page: cùng 4 khung (căn khác bài cá nhân) + 14:00 video Tanuki (hẹn giờ trong Meta Business Suite).
+- 07:30 daily_post_plan({ mode: "prepare" }) → 08:30 daily_post_plan({ mode: "pick" }) → đăng NGUYÊN VĂN text + ảnh phòng thật đúng giờ → log_post mỗi bài. Khung báo ready = false thì bỏ, báo Long. Chi tiết: content_rules.`;
 
 export const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",

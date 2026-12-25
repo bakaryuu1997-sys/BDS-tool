@@ -11,7 +11,7 @@ import { CARD_TEMPLATES } from "../tools/cards.js";
 import { renderCardPng } from "./render.mjs";
 
 export function registerCrmContentTools(ctx) {
-  const { server, z, api, sel, one, ins, upd, del, slim, ok, clean, dropLong, pickFields, STAGES, ACTIVE, propSummary, OUT_DIR, REPORT_DIR } = ctx;
+  const { server, z, api, sel, one, ins, upd, del, slim, ok, clean, dropLong, pickFields, STAGES, ACTIVE, propSummary, OUT_DIR, REPORT_DIR, runShared } = ctx;
 /* ═════════ Khách ═════════ */
 const CLIENT_FIELDS = {
   name: z.string().optional(), channel: z.string().optional().describe("facebook/zalo/line/phone/email/other"), contact: z.string().optional(), fb_url: z.string().optional().describe("Link Facebook / Messenger của khách (https://www.facebook.com/…, https://www.messenger.com/…, https://m.me/…) — hiện nút 💬 trên chip Tìm kiếm đã lưu"),
@@ -78,8 +78,14 @@ server.registerTool("delete_channel", { title: "Xoá nhóm", description: "Bỏ 
   async ({ id }) => { await del("channels", id); return ok("Đã xoá nhóm."); });
 server.registerTool("mark_posted", {
   title: "Đánh dấu đã đăng", description: `Ghi nhật ký sau khi Long đã đăng. platform: ${PLATFORMS.map((p) => p.key).join(", ")}, hoặc fb_group/zalo_group kèm channel_id.`,
-  inputSchema: { platform: z.string(), channel_id: z.string().optional(), property_id: z.string().optional(), post_url: z.string().optional().describe("Link bài vừa đăng"), lang: z.enum(["vi", "en", "ja"]).optional().describe("Ngôn ngữ bài đăng") },
-}, async ({ platform, channel_id, property_id, post_url, lang }) => ok((await ins("post_log", clean({ platform, channel_id, property_id, post_url, lang })))[0], "Đã ghi nhật ký đăng."));
+  inputSchema: { platform: z.string(), channel_id: z.string().optional(), property_id: z.string().optional(), post_url: z.string().optional().describe("Link bài vừa đăng"), lang: z.enum(["vi", "en", "ja"]).optional().describe("Ngôn ngữ bài đăng"),
+    account_name: z.string().optional().describe("Danh tính đăng: page · page_ja · page_mm · page_id · me"), text: z.string().optional().describe("Nội dung đã đăng — BẮT BUỘC với nhóm / Page / cá nhân / TikTok, được kiểm theo luật Long") },
+}, async ({ platform, channel_id, property_id, post_url, lang, account_name, text }) => {
+  // 25/12: bài công khai đi qua log_post dùng chung (kiểm nội dung + nhóm bị cấm + ≤ 4 nhóm / Page / ngày, tổng ≤ 15) — giống MCP từ xa
+  const MAP = { fb_group: "fb_group", fb_page: "fb_page", own_group: "fb_group", fb_personal: "fb_personal", tiktok: "tiktok" };
+  if (MAP[platform] && runShared) return ok(await runShared("log_post", clean({ platform: MAP[platform], channel_id, property_id, post_url, lang, account_name, text })), "Đã kiểm + ghi nhật ký đăng.");
+  return ok((await ins("post_log", clean({ platform, channel_id, property_id, post_url, lang })))[0], "Đã ghi nhật ký đăng.");
+});
 
 /* ═════════ Nội dung đăng ═════════ */
 server.registerTool("post_texts", {
@@ -88,7 +94,7 @@ server.registerTool("post_texts", {
   inputSchema: { property_id: z.string().optional(), free_text: z.string().optional(), idea: z.enum(POST_IDEAS.map((x) => x.id)).optional(), style: z.enum(GROUP_STYLES.map((g) => g.id)).optional(), link: z.string().optional().describe("Link kèm bài tự viết (mặc định baryuu.com)"), platforms: z.array(z.string()).optional(), channel_ids: z.array(z.string()).optional(),
     lang: z.enum(["en", "vi"]).optional().describe("Ngôn ngữ bài: en (mặc định) | vi") },
   annotations: { readOnlyHint: true },
-}, async ({ property_id, free_text, idea, style = "simple", link, platforms, channel_ids = [], lang = "en" }) => {
+}, async ({ property_id, free_text, idea, style = "mini", link, platforms, channel_ids = [], lang = "en" }) => {
   const ideaOnly = !!idea && !free_text; // bài kiến thức có sẵn → mỗi nhóm dùng đúng bản ngôn ngữ
   if (ideaOnly) free_text = ideaText(idea, lang);
   if (!property_id && !free_text) throw new Error("Cần property_id, free_text hoặc idea.");
@@ -96,7 +102,6 @@ server.registerTool("post_texts", {
   const warns = p ? [
     isStale(p) && `⚠ Căn này xác nhận ${ageDays(p)} ngày trước: gọi 管理会社 kiểm tra còn trống trước khi đăng (おとり広告).`,
     !p.available && "⚠ Căn đã Hết: không nên đăng.",
-    !p.ad_allowed && "⛔ Căn này chưa tích 広告転載可 (được phép quảng cáo): không đăng công khai khi chưa được 管理会社 cho phép.",
     !isKanto(p) && "⛔ Căn ngoài Kanto hoặc chưa rõ khu vực: từ 11/12 chỉ đăng căn ở Tokyo, Saitama, Chiba, Kanagawa.",
   ].filter(Boolean) : [];
   const warn = warns.join(" ");
