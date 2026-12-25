@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import {
   SUPABASE_URL, APP_URL, PAGE_URL, GROUP_URL, PLATFORMS, PL_SRC, SRC_NAME, propText, propTitle, freeText, withSrc, chSrc, chCat, chScore, perDay, easyPost,
   rankChannels, groupKey, CAT_NAME, today, daysUntil, isStale, ageDays, initialCost, man, photoUrl, contentFor, DAILY_GROUP_LIMIT,
-  COUNTRIES, COUNTRY_NAME, isJoined, dealScore, dealCmp, canPost, isExpired, isRunning, seenDays, leoCampaign,
+  COUNTRIES, COUNTRY_NAME, isJoined, dealScore, dealCmp, canPost, isExpired, isRunning, seenDays, leoCampaign, leoApOf,
 } from "../tools/content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "../tools/templates-post.js";
 import { geocodeText, kmBetween, travelMin } from "../tools/geo.js";
@@ -88,6 +88,7 @@ const propSummary = (p) => {
     confirmed_at: p.confirmed_at, stale: isStale(p), days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p), expired: isExpired(p) || undefined,
     photos: (p.photos || []).length, has_plan: !!p.plan_photo, initial_cost_est: p.kind === "buy" ? null : Math.round(initialCost(p).total),
     ad_months: p.ad_months, deal: dealScore(p).tier || undefined, deal_score: dealScore(p).score, can_post: canPost(p),
+    leo_ap: leoApOf(p) || undefined,
   };
 };
 
@@ -99,6 +100,7 @@ Quy tắc nghề (bắt buộc):
 - Không dùng chữ "giá rẻ", "格安", "最高", "chắc chắn qua thẩm định".
 - Không đăng quá ${DAILY_GROUP_LIMIT} nhóm Facebook/ngày (mỗi Page ≤ 4 nhóm/ngày). Nhóm FB phải đăng tay: dùng fb_post_package (hoặc post_texts) để lấy bài đúng mẫu + nhóm còn được đăng, rồi mark_posted kèm text sau khi Long đăng.
 - LỊCH ĐĂNG MỖI NGÀY (Long chốt 25/12, tự làm không cần hỏi lại): Facebook cá nhân 09:00 Leo tốt nhất · 12:00 nhà thường · 18:00 nhà rộng 2LDK/3LDK · 21:00 VIP; 4 Page cùng 4 khung (căn khác) + 14:00 video Tanuki. 07:30 daily_post_plan prepare → 08:30 pick → đăng nguyên văn + ảnh thật → mark_posted. Chi tiết: content_rules.
+- KHÁCH CÁ NHÂN / PAGE: khách nhắn qua Facebook / Messenger cá nhân của Long → save_client({ inbox: "personal" }); nhắn qua Page (Meta Business Suite inbox) → inbox: "page". save_search tự xếp dòng vào khung 👤 / 📄 theo khách (hoặc truyền inbox). Không rõ thì hỏi Long, đừng đoán.
 - NỘI DUNG CÔNG KHAI: gọi content_rules trước khi soạn bài / caption / lời thoại; bài Facebook dùng nguyên văn fb_post_package; sửa câu thì check_content phải ok. Tiếng Anh, bài SIÊU NGẮN 4 dòng (🚉 GA Station · 🚶 N-min walk · #ThànhPhố · 👥 For 2 people — ¥X/person/month · 📩 Message me for details) + ảnh thật, mời NHẮN TIN, không link / số điện thoại / AD, không tự nhận điều dữ liệu căn không có. 広告転載可 không bắt buộc với bài mạng xã hội (Long 25/12).
 - Thông tin cá nhân của khách (tên, liên hệ, visa) chỉ dùng trong tool, không đưa ra dịch vụ bên ngoài.
 - Hỏi lại Long trước khi xoá dữ liệu.
@@ -363,6 +365,7 @@ server.registerTool("save_search", {
     id: z.string().optional().describe("UUID tìm kiếm đã lưu cần cập nhật (bỏ trống = tạo mới)"),
     name: z.string().optional().describe("Tên chip hiển thị (VD: 'Clément · 戸田公園/戸田 ≤9 man')"),
     client_id: z.string().optional().describe("UUID khách trong CRM để gắn liên kết"),
+    inbox: z.enum(["personal", "page"]).optional().describe("Khung trên app: personal = 👤 Facebook cá nhân, page = 📄 Page (bỏ trống = theo hồ sơ khách)"),
     place: z.string().optional(),
     commute_to: z.string().optional(),
     max_minutes: z.number().int().optional(),

@@ -32,7 +32,7 @@ description: Mở hộp thư Facebook (Page Japan Home Support qua Meta Business
    - không hứa chắc chắn qua thẩm định, không "giá rẻ", không nói xấu công ty khác;
    - không hỏi thông tin nhạy cảm qua chat (số thẻ ngoại kiều, số tài khoản).
 5. **Gửi / chờ duyệt** theo chế độ ở trên.
-6. **Lưu vào BDS Tools:** `save_client` (tên Facebook, nhu cầu, khu vực, ngân sách, ngày vào, số người, visa, `src` nếu biết đến từ nhóm nào, ghi chú "đã trả lời ngày …"). Khách đã có thì chỉ cập nhật.
+6. **Lưu vào BDS Tools:** `save_client` (tên Facebook, nhu cầu, khu vực, ngân sách, ngày vào, số người, visa, `src` nếu biết đến từ nhóm nào, **`inbox`: "page" nếu đọc tin ở Meta Business Suite (Page), "personal" nếu ở Messenger / Facebook cá nhân**, ghi chú "đã trả lời ngày …"). Khách đã có thì chỉ cập nhật. App chia "Tìm kiếm đã lưu" thành 2 khung 👤 cá nhân / 📄 Page theo `inbox`.
 7. **Báo cáo:** bảng khách · cần gì · đã trả lời / đang chờ Long duyệt · việc tiếp theo (gửi căn, hẹn gọi, tìm thêm).
 
 ## Bình luận dưới bài đăng nhóm

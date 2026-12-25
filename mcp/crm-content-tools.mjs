@@ -15,6 +15,7 @@ export function registerCrmContentTools(ctx) {
 /* ═════════ Khách ═════════ */
 const CLIENT_FIELDS = {
   name: z.string().optional(), channel: z.string().optional().describe("facebook/zalo/line/phone/email/other"), contact: z.string().optional(), fb_url: z.string().optional().describe("Link Facebook / Messenger của khách (https://www.facebook.com/…, https://www.messenger.com/…, https://m.me/…) — hiện nút 💬 trên chip Tìm kiếm đã lưu"),
+  inbox: z.enum(["personal", "page"]).optional().describe("Khách nhắn qua đâu: personal = Facebook / Messenger cá nhân của Long, page = Page (Meta Business Suite). App chia Tìm kiếm đã lưu thành 2 khung 👤 / 📄 theo trường này"),
   need: z.enum(["rent", "leo", "buy", "stay"]).optional(), stage: z.enum(Object.keys(STAGES)).optional().describe(Object.entries(STAGES).map(([k, v]) => `${k}=${v}`).join(", ")),
   area: z.string().optional(), budget: z.string().optional().describe("VD '7 man'"), move_in: z.string().optional().describe("YYYY-MM-DD"), people: z.number().int().optional(),
   visa: z.string().optional(), visa_expiry: z.string().optional(), source: z.string().optional(), contract_end: z.string().optional(),
@@ -28,7 +29,7 @@ server.registerTool("list_clients", {
   let rows = await sel("clients", { order: { col: "updated_at", asc: false }, limit: 1000 });
   if (stage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage)); else if (stage !== "all") rows = rows.filter((c) => c.stage === stage);
   if (query) { const q = query.toLowerCase(); rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q)); }
-  return ok(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang })), `${rows.length} khách`);
+  return ok(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang, inbox: c.inbox || "unknown" })), `${rows.length} khách`);
 });
 server.registerTool("get_client", { title: "Chi tiết khách", description: "Thông tin khách + các trang đề xuất đã gửi.", inputSchema: { id: z.string() }, annotations: { readOnlyHint: true } },
   async ({ id }) => { const c = await one("clients", id); const props = await sel("proposals", { filters: [{ col: "client_id", op: "eq", value: id }] }); return ok({ ...c, stage_label: STAGES[c.stage], proposals: props.map((p) => ({ title: p.title, link: `${APP_URL}/p/${p.slug}`, created_at: p.created_at, items: p.items.length })) }); });
@@ -37,7 +38,7 @@ server.registerTool("save_client", {
   inputSchema: { id: z.string().optional(), ...CLIENT_FIELDS },
 }, async ({ id, ...f }) => {
   const v = clean(f);
-  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at });
+  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, inbox: c.inbox || "unknown", next_action: c.next_action, next_action_at: c.next_action_at });
   if (id) return ok(brief(await upd("clients", id, v)), "Đã cập nhật khách.");
   if (!v.name) throw new Error("Cần name.");
   return ok(brief((await ins("clients", { need: "rent", stage: "new", next_action_at: today(), ...v }))[0]), "Đã thêm khách.");

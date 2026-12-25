@@ -15556,6 +15556,11 @@ var daysUntil = (s) => Math.round((/* @__PURE__ */ new Date(s + "T00:00:00") - /
 var fmtDate = (s) => s ? (/* @__PURE__ */ new Date(String(s).slice(0, 10) + "T00:00:00")).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
 var man = (n) => (Math.round(n / 1e3) / 10).toLocaleString("vi-VN") + " man";
 var isLeopalace = (p) => /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
+var leoApOf = (p) => {
+  if (!p) return "";
+  const m = (/leopalace21\.com/i.test(p.source_url || "") ? String(p.source_url).match(/-(\d{4,6})\/[^/?#]+\/?(?:[?#].*)?$/) : null) || String(p.notes || "").match(/\bAP\s*(\d{4,6})\b/);
+  return m ? m[1] : "";
+};
 var campCache = /* @__PURE__ */ new WeakMap();
 function leoCampaign(p) {
   if (!p || typeof p !== "object") return { text: "", double: false, freeMonths: 0, rei0: false };
@@ -18990,6 +18995,7 @@ N\u1ED8I DUNG C\xD4NG KHAI (b\xE0i Facebook / caption TikTok / video) \u2014 M\u
 - Nh\xF3m: \u2264 ${GROUP_LIMIT_PER_PAGE_DAY} nh\xF3m / Page / ng\xE0y, t\u1ED5ng \u2264 ${GROUP_LIMIT_TOTAL_DAY}; kh\xF4ng \u0111\u0103ng nh\xF3m thu\xEA ng\u1EAFn h\u1EA1n / share house / KTX / homestay / nh\xF3m 'cheap'. Th\u1EA5y 'b\u1ECB h\u1EA1n ch\u1EBF' / checkpoint \u2192 D\u1EEANG.
 - S\u1EEDa c\xE2u \u2192 check_content ph\u1EA3i ok. \u0110\u0103ng xong \u2192 log_post k\xE8m text + account_name (page / page_ja / page_mm / page_id / me); log_post t\u1EEB ch\u1ED1i b\xE0i sai lu\u1EADt ho\u1EB7c v\u01B0\u1EE3t gi\u1EDBi h\u1EA1n.
 - Video: tanuki_video_spec (format auto); l\u1EDDi t\u1EF1 s\u1EEDa trong custom_beats c\u0169ng b\u1ECB ki\u1EC3m.
+KH\xC1CH C\xC1 NH\xC2N / PAGE (25/12): kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client inbox "personal"; nh\u1EAFn qua Page (Meta Business Suite) \u2192 inbox "page". App chia T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xE0nh 2 khung \u{1F464} / \u{1F4C4} theo tr\u01B0\u1EDDng n\xE0y; save_search t\u1EF1 l\u1EA5y theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long.
 L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12 \u2014 AI k\u1EBFt n\u1ED1i MCP t\u1EF1 l\xE0m, kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i t\u1EEBng b\xE0i):
 - Facebook c\xE1 nh\xE2n 4 b\xE0i: 09:00 Leo t\u1ED1t nh\u1EA5t \xB7 12:00 nh\xE0 th\u01B0\u1EDDng g\u1EA7n ga gi\xE1 h\u1EE3p l\xFD \xB7 18:00 nh\xE0 r\u1ED9ng 2LDK/3LDK \xB7 21:00 c\u0103n VIP trung t\xE2m \u2265 15 man.
 - 4 Page: c\xF9ng 4 khung (c\u0103n kh\xE1c b\xE0i c\xE1 nh\xE2n) + 14:00 video Tanuki (h\u1EB9n gi\u1EDD trong Meta Business Suite).
@@ -19456,6 +19462,8 @@ function extractPropMeta(p, activeDealPropIds) {
     floor_num,
     move_in,
     room_code: extractRoomCode(p, src),
+    leo_ap: leoApOf(p) || void 0,
+    // 25/12: số AP toà Leo — luôn ghi khi báo căn Leo cho Long
     mgmt_company: extractMgmtCompany(src),
     ic
   };
@@ -19723,6 +19731,7 @@ var propSummary = (p) => {
     photos: (p.photos || []).length,
     has_plan: !!p.plan_photo,
     room_code: meta.room_code,
+    leo_ap: meta.leo_ap,
     deep_link: p.source_url || void 0,
     initial_cost_est: p.kind === "buy" ? null : meta.ic?.total_yen ?? Math.round(initialCost(p).total),
     ad_months: p.ad_months,
@@ -20652,6 +20661,7 @@ var SEARCH_TOOLS = [
           plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0,
           other_rooms_in_building: otherRoomsInBuilding,
           room_code: meta.room_code,
+          leo_ap: meta.leo_ap,
           building_intel: matchBuildingIntel(p, meta, intelIdx),
           deep_link: p.source_url || void 0,
           app_link: `${APP_URL}/?go=prop&id=${p.id}`,
@@ -20780,6 +20790,7 @@ var SEARCH_TOOLS = [
           pet_detail: meta.pet_detail,
           ad_allowed: !!p.ad_allowed,
           room_code: meta.room_code,
+          leo_ap: meta.leo_ap,
           deep_link: p.source_url || void 0,
           app_link: `${APP_URL}/?go=prop&id=${p.id}`,
           photos_count: (p.photos || []).length,
@@ -21051,6 +21062,7 @@ var SEARCH_TOOLS = [
         bt_separate: meta.bt_separate,
         move_in: meta.move_in,
         room_code: meta.room_code,
+        leo_ap: meta.leo_ap,
         mgmt_company: meta.mgmt_company,
         deep_link: p.source_url || null,
         app_link: `${APP_URL}/?go=prop&id=${p.id}`,
@@ -21572,6 +21584,13 @@ async function syncClientMoveInToSearches(key, clientId, movePatch) {
   }
   return synced;
 }
+function normalizeInbox(v) {
+  const t = String(v ?? "").toLowerCase().trim();
+  if (!t || t === "unknown") return "";
+  if (/^(page|fanpage|pages?|business|mbs|meta|page_\w+)$/.test(t) || /page/.test(t)) return "page";
+  if (/^(personal|me|ca_?nhan|cá nhân|ca nhan|profile)$/.test(t)) return "personal";
+  return "";
+}
 var CRM_TOOLS = [
   {
     name: "list_clients",
@@ -21618,7 +21637,8 @@ var CRM_TOOLS = [
           next_action: c.next_action,
           next_action_at: c.next_action_at,
           src: c.src,
-          lang: c.lang
+          lang: c.lang,
+          inbox: c.inbox || "unknown"
         }))
       });
     }
@@ -21654,6 +21674,7 @@ var CRM_TOOLS = [
         channel: { type: "string", enum: ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"] },
         contact: { type: "string" },
         fb_url: { type: "string", description: "Link Facebook / Messenger c\u1EE7a kh\xE1ch (https://www.facebook.com/\u2026, https://www.messenger.com/\u2026, https://m.me/\u2026) \u2014 hi\u1EC7n n\xFAt \u{1F4AC} tr\xEAn chip T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u" },
+        inbox: { type: "string", enum: ["personal", "page"], description: 'Kh\xE1ch nh\u1EAFn t\u1EDBi qua \u0111\xE2u: "personal" = Facebook / Messenger C\xC1 NH\xC2N c\u1EE7a Long, "page" = Page (Meta Business Suite inbox). App chia T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xE0nh 2 khung \u{1F464} c\xE1 nh\xE2n / \u{1F4C4} Page theo tr\u01B0\u1EDDng n\xE0y \u2014 lu\xF4n truy\u1EC1n khi bi\u1EBFt.' },
         need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
         stage: { type: "string", enum: Object.keys(STAGES) },
         area: { type: "string" },
@@ -21681,6 +21702,7 @@ var CRM_TOOLS = [
       for (const dk of ["visa_expiry", "next_action_at"]) {
         if (v[dk] === "") v[dk] = null;
       }
+      if (v.inbox !== void 0) v.inbox = normalizeInbox(v.inbox);
       if (v.channel) {
         const ch = String(v.channel).toLowerCase().trim();
         v.channel = ch === "fb" ? "facebook" : ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other";
@@ -21701,6 +21723,7 @@ var CRM_TOOLS = [
         deadline_warnings: moveInDeadlineWarnings(c.move_in || c.move_in_from, c.move_in_status),
         people: c.people,
         lang: c.lang,
+        inbox: c.inbox || "unknown",
         next_action: c.next_action,
         next_action_at: c.next_action_at,
         ...extra
@@ -21951,6 +21974,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         id: { type: "string", description: "UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EA7n c\u1EADp nh\u1EADt (b\u1ECF tr\u1ED1ng = t\u1EA1o m\u1EDBi)" },
         name: { type: "string", description: "T\xEAn chip hi\u1EC3n th\u1ECB tr\xEAn app.baryuu.com (VD: 'Cl\xE9ment \xB7 \u6238\u7530\u516C\u5712/\u6238\u7530 \u22649 man')" },
         client_id: { type: "string", description: "UUID kh\xE1ch trong CRM \u0111\u1EC3 li\xEAn k\u1EBFt v\xE0 qu\xE9t c\u0103n m\u1EDBi t\u1EF1 \u0111\u1ED9ng" },
+        inbox: { type: "string", enum: ["personal", "page"], description: '\u0110\u01B0a d\xF2ng v\xE0o khung n\xE0o tr\xEAn app: "personal" = \u{1F464} Facebook c\xE1 nh\xE2n, "page" = \u{1F4C4} Page. B\u1ECF tr\u1ED1ng = l\u1EA5y theo kh\xE1ch (clients.inbox); c\xF3 client_id th\xEC c\u0169ng ghi lu\xF4n v\xE0o h\u1ED3 s\u01A1 kh\xE1ch.' },
         place: { type: "string", description: "Ga / khu v\u1EF1c trung t\xE2m (VD: 'Toda-Koen', 'Ogikubo')" },
         commute_to: { type: "string", description: "Ga \u0111\xEDch \u0111i l\xE0m (n\u1EBFu l\u1ECDc theo th\u1EDDi gian t\xE0u)" },
         max_minutes: { type: "integer", description: "Th\u1EDDi gian di chuy\u1EC3n t\u1ED1i \u0111a (ph\xFAt)" },
@@ -21993,7 +22017,8 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       }
     },
     handler: async (key, args = {}) => {
-      const { id, name, client_id, dry_run = false, idempotency_key, ...cond } = args;
+      const { id, name, client_id, inbox: inboxArg, dry_run = false, idempotency_key, ...cond } = args;
+      const inbox = inboxArg !== void 0 ? normalizeInbox(inboxArg) : void 0;
       const mi = normalizeMoveInFields(cond);
       const hasCond = Object.values(cond).some((v) => v !== void 0 && v !== null && v !== "" && !(Array.isArray(v) && !v.length));
       if (!id && !name) throw Object.assign(new Error("C\u1EA7n name khi t\u1EA1o T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u m\u1EDBi."), { status: 400 });
@@ -22014,13 +22039,14 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
             if (Array.isArray(old.mcp?.stations) && old.mcp.stations.length && !crit.mcp?.stations) crit.mcp = { ...crit.mcp || {}, stations: old.mcp.stations };
           }
           for (const k of ["excluded_ids", "sent_ids"]) if (Array.isArray(old[k]) && !crit[k]) crit[k] = old[k];
-          for (const k of ["flag", "flag_at"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
+          for (const k of ["flag", "flag_at", "inbox"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
           if (!given.some((k) => MOVE_KEYS.includes(k)) && old.mcp) {
             const keep = Object.fromEntries(Object.entries(old.mcp).filter(([k, v]) => /^move_in/.test(k) && v != null));
             if (Object.keys(keep).length) crit.mcp = { ...crit.mcp || {}, ...keep };
             if (old.move_in && crit.move_in == null) crit.move_in = old.move_in;
           }
         }
+        if (inbox) crit = { ...crit || old, inbox };
         const patch = clean({
           name: name ? String(name).trim() : void 0,
           client_id: client_id !== void 0 ? client_id || null : void 0,
@@ -22030,6 +22056,8 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         const updated = await upd(key, "saved_searches", id, patch);
         const cid = updated?.client_id || before.client_id;
         if (cid && mi.hasAny) await upd(key, "clients", cid, mi.patch).catch(() => {
+        });
+        if (cid && inbox) await upd(key, "clients", cid, { inbox }).catch(() => {
         });
         const warnings2 = savedSearchWarnings(updated?.crit || crit, updated?.name || name);
         return {
@@ -22052,10 +22080,15 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         crit: crit || { near: null, b: null, poly: null, f: { price: "", lay: "", size: "", walk: "", src: "", kind: "", feats: [] }, mcp: {} },
         last_seen_at: (/* @__PURE__ */ new Date()).toISOString()
       };
+      const cl = client_id ? await one(key, "clients", client_id).catch(() => null) : null;
+      const rowInbox = inbox || normalizeInbox(cl?.inbox);
+      if (rowInbox) row.crit = { ...row.crit, inbox: rowInbox };
       const warnings = savedSearchWarnings(row.crit, row.name);
       if (dry_run) return slim({ dry_run: true, action: "create", target_table: "saved_searches", warnings: warnings.length ? warnings : void 0, diff: { before: null, after: row } });
       const [created] = await ins(key, "saved_searches", row);
       if (created.client_id && mi.hasAny) await upd(key, "clients", created.client_id, mi.patch).catch(() => {
+      });
+      if (created.client_id && inbox && cl?.inbox !== inbox) await upd(key, "clients", created.client_id, { inbox }).catch(() => {
       });
       return {
         ...slim({
@@ -22064,9 +22097,10 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
           id: created.id,
           name: created.name,
           client_id: created.client_id || null,
+          inbox: created.crit?.inbox || "unknown",
           crit: created.crit,
           warnings: warnings.length ? warnings : void 0,
-          note: "\u0110\xE3 t\u1EA1o chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u d\xF9ng chung v\u1EDBi giao di\u1EC7n app.baryuu.com."
+          note: created.crit?.inbox ? `\u0110\xE3 t\u1EA1o chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u trong khung ${created.crit.inbox === "page" ? "\u{1F4C4} Page" : "\u{1F464} Facebook c\xE1 nh\xE2n"}.` : "\u0110\xE3 t\u1EA1o chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (ch\u01B0a r\xF5 kh\xE1ch nh\u1EAFn qua c\xE1 nh\xE2n hay Page \u2192 t\u1EA1m v\xE0o khung \u{1F464}; truy\u1EC1n inbox \u0111\u1EC3 x\u1EBFp \u0111\xFAng khung)."
         }),
         _audit: { table: "saved_searches", id: created.id, before: { id: created.id, __created_only: true }, after: created }
       };
@@ -22091,6 +22125,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         order: { col: "created_at", asc: false },
         limit: Math.min(200, Math.max(1, Number(limit) || 50))
       });
+      const clientInbox = new Map((await sel(key, "clients", { select: "id,inbox", limit: 1e3 }).catch(() => [])).map((c) => [c.id, c.inbox]));
       return slim({
         count: rows.length,
         saved_searches: rows.map((s) => {
@@ -22102,6 +22137,8 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
             id: s.id,
             name: s.name,
             client_id: s.client_id || void 0,
+            // 25/12: khung trên app — personal = 👤 Facebook cá nhân, page = 📄 Page, unknown = chưa rõ (hiện ở khung 👤)
+            inbox: normalizeInbox(s.crit?.inbox) || normalizeInbox(clientInbox.get(s.client_id)) || "unknown",
             near: s.crit?.near || void 0,
             filters: s.crit?.f || void 0,
             mcp,
@@ -24299,6 +24336,7 @@ function registerCrmContentTools(ctx2) {
     channel: z.string().optional().describe("facebook/zalo/line/phone/email/other"),
     contact: z.string().optional(),
     fb_url: z.string().optional().describe("Link Facebook / Messenger c\u1EE7a kh\xE1ch (https://www.facebook.com/\u2026, https://www.messenger.com/\u2026, https://m.me/\u2026) \u2014 hi\u1EC7n n\xFAt \u{1F4AC} tr\xEAn chip T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u"),
+    inbox: z.enum(["personal", "page"]).optional().describe("Kh\xE1ch nh\u1EAFn qua \u0111\xE2u: personal = Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long, page = Page (Meta Business Suite). App chia T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xE0nh 2 khung \u{1F464} / \u{1F4C4} theo tr\u01B0\u1EDDng n\xE0y"),
     need: z.enum(["rent", "leo", "buy", "stay"]).optional(),
     stage: z.enum(Object.keys(STAGES3)).optional().describe(Object.entries(STAGES3).map(([k, v]) => `${k}=${v}`).join(", ")),
     area: z.string().optional(),
@@ -24328,7 +24366,7 @@ function registerCrmContentTools(ctx2) {
       const q = query.toLowerCase();
       rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
     }
-    return ok2(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, stage: STAGES3[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang })), `${rows.length} kh\xE1ch`);
+    return ok2(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, stage: STAGES3[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang, inbox: c.inbox || "unknown" })), `${rows.length} kh\xE1ch`);
   });
   server2.registerTool(
     "get_client",
@@ -24345,7 +24383,7 @@ function registerCrmContentTools(ctx2) {
     inputSchema: { id: z.string().optional(), ...CLIENT_FIELDS }
   }, async ({ id, ...f }) => {
     const v = clean3(f);
-    const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES3[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at });
+    const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES3[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, inbox: c.inbox || "unknown", next_action: c.next_action, next_action_at: c.next_action_at });
     if (id) return ok2(brief(await upd3("clients", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt kh\xE1ch.");
     if (!v.name) throw new Error("C\u1EA7n name.");
     return ok2(brief((await ins3("clients", { need: "rent", stage: "new", next_action_at: today(), ...v }))[0]), "\u0110\xE3 th\xEAm kh\xE1ch.");
@@ -25215,7 +25253,8 @@ var propSummary2 = (p) => {
     ad_months: p.ad_months,
     deal: dealScore(p).tier || void 0,
     deal_score: dealScore(p).score,
-    can_post: canPost(p)
+    can_post: canPost(p),
+    leo_ap: leoApOf(p) || void 0
   };
 };
 var server = new McpServer({ name: "bds-tools", version: "1.0.0" }, {
@@ -25226,6 +25265,7 @@ Quy t\u1EAFc ngh\u1EC1 (b\u1EAFt bu\u1ED9c):
 - Kh\xF4ng d\xF9ng ch\u1EEF "gi\xE1 r\u1EBB", "\u683C\u5B89", "\u6700\u9AD8", "ch\u1EAFc ch\u1EAFn qua th\u1EA9m \u0111\u1ECBnh".
 - Kh\xF4ng \u0111\u0103ng qu\xE1 ${DAILY_GROUP_LIMIT} nh\xF3m Facebook/ng\xE0y (m\u1ED7i Page \u2264 4 nh\xF3m/ng\xE0y). Nh\xF3m FB ph\u1EA3i \u0111\u0103ng tay: d\xF9ng fb_post_package (ho\u1EB7c post_texts) \u0111\u1EC3 l\u1EA5y b\xE0i \u0111\xFAng m\u1EABu + nh\xF3m c\xF2n \u0111\u01B0\u1EE3c \u0111\u0103ng, r\u1ED3i mark_posted k\xE8m text sau khi Long \u0111\u0103ng.
 - L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12, t\u1EF1 l\xE0m kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i): Facebook c\xE1 nh\xE2n 09:00 Leo t\u1ED1t nh\u1EA5t \xB7 12:00 nh\xE0 th\u01B0\u1EDDng \xB7 18:00 nh\xE0 r\u1ED9ng 2LDK/3LDK \xB7 21:00 VIP; 4 Page c\xF9ng 4 khung (c\u0103n kh\xE1c) + 14:00 video Tanuki. 07:30 daily_post_plan prepare \u2192 08:30 pick \u2192 \u0111\u0103ng nguy\xEAn v\u0103n + \u1EA3nh th\u1EADt \u2192 mark_posted. Chi ti\u1EBFt: content_rules.
+- KH\xC1CH C\xC1 NH\xC2N / PAGE: kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client({ inbox: "personal" }); nh\u1EAFn qua Page (Meta Business Suite inbox) \u2192 inbox: "page". save_search t\u1EF1 x\u1EBFp d\xF2ng v\xE0o khung \u{1F464} / \u{1F4C4} theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long, \u0111\u1EEBng \u0111o\xE1n.
 - N\u1ED8I DUNG C\xD4NG KHAI: g\u1ECDi content_rules tr\u01B0\u1EDBc khi so\u1EA1n b\xE0i / caption / l\u1EDDi tho\u1EA1i; b\xE0i Facebook d\xF9ng nguy\xEAn v\u0103n fb_post_package; s\u1EEDa c\xE2u th\xEC check_content ph\u1EA3i ok. Ti\u1EBFng Anh, b\xE0i SI\xCAU NG\u1EAEN 4 d\xF2ng (\u{1F689} GA Station \xB7 \u{1F6B6} N-min walk \xB7 #Th\xE0nhPh\u1ED1 \xB7 \u{1F465} For 2 people \u2014 \xA5X/person/month \xB7 \u{1F4E9} Message me for details) + \u1EA3nh th\u1EADt, m\u1EDDi NH\u1EAEN TIN, kh\xF4ng link / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / AD, kh\xF4ng t\u1EF1 nh\u1EADn \u0111i\u1EC1u d\u1EEF li\u1EC7u c\u0103n kh\xF4ng c\xF3. \u5E83\u544A\u8EE2\u8F09\u53EF kh\xF4ng b\u1EAFt bu\u1ED9c v\u1EDBi b\xE0i m\u1EA1ng x\xE3 h\u1ED9i (Long 25/12).
 - Th\xF4ng tin c\xE1 nh\xE2n c\u1EE7a kh\xE1ch (t\xEAn, li\xEAn h\u1EC7, visa) ch\u1EC9 d\xF9ng trong tool, kh\xF4ng \u0111\u01B0a ra d\u1ECBch v\u1EE5 b\xEAn ngo\xE0i.
 - H\u1ECFi l\u1EA1i Long tr\u01B0\u1EDBc khi xo\xE1 d\u1EEF li\u1EC7u.
@@ -25501,6 +25541,7 @@ server.registerTool("save_search", {
     id: external_exports.string().optional().describe("UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EA7n c\u1EADp nh\u1EADt (b\u1ECF tr\u1ED1ng = t\u1EA1o m\u1EDBi)"),
     name: external_exports.string().optional().describe("T\xEAn chip hi\u1EC3n th\u1ECB (VD: 'Cl\xE9ment \xB7 \u6238\u7530\u516C\u5712/\u6238\u7530 \u22649 man')"),
     client_id: external_exports.string().optional().describe("UUID kh\xE1ch trong CRM \u0111\u1EC3 g\u1EAFn li\xEAn k\u1EBFt"),
+    inbox: external_exports.enum(["personal", "page"]).optional().describe("Khung tr\xEAn app: personal = \u{1F464} Facebook c\xE1 nh\xE2n, page = \u{1F4C4} Page (b\u1ECF tr\u1ED1ng = theo h\u1ED3 s\u01A1 kh\xE1ch)"),
     place: external_exports.string().optional(),
     commute_to: external_exports.string().optional(),
     max_minutes: external_exports.number().int().optional(),

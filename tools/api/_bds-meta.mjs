@@ -1,7 +1,7 @@
 // Metadata extraction, deduplication, filter evaluation, building_intel index & saved_search matcher (split from _bds.mjs).
 import {
   today, isStale, ageDays, initialCost, detailedInitialCost,
-  isRunning, isExpired, dealScore, canPost, monthlyRent, STATIONS, placeAlias,
+  isRunning, isExpired, dealScore, canPost, monthlyRent, STATIONS, placeAlias, leoApOf,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
@@ -309,6 +309,7 @@ export function extractPropMeta(p, activeDealPropIds) {
     floor_num,
     move_in,
     room_code: extractRoomCode(p, src),
+    leo_ap: leoApOf(p) || undefined, // 25/12: số AP toà Leo — luôn ghi khi báo căn Leo cho Long
     mgmt_company: extractMgmtCompany(src),
     ic,
   };
@@ -557,7 +558,7 @@ export const propSummary = (p) => {
     ad_allowed: p.ad_allowed, web_published: p.web_published,
     confirmed_at: p.confirmed_at, stale: isStale(p), days_since_confirmed: ageDays(p) >= 999 ? null : ageDays(p),
     expired: isExpired(p) || undefined, photos: (p.photos || []).length, has_plan: !!p.plan_photo,
-    room_code: meta.room_code, deep_link: p.source_url || undefined,
+    room_code: meta.room_code, leo_ap: meta.leo_ap, deep_link: p.source_url || undefined,
     initial_cost_est: p.kind === "buy" ? null : meta.ic?.total_yen ?? Math.round(initialCost(p).total),
     ad_months: p.ad_months, deal: dealScore(p).tier || undefined, deal_score: dealScore(p).score, can_post: canPost(p),
   };

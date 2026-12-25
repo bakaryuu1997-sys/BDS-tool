@@ -1624,3 +1624,50 @@ test("Lịch đăng 25/12: daily_post_plan chọn đúng khung (Leo 9h · nhà t
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
 });
+
+test("25/12: khung 👤 cá nhân / 📄 Page — save_search lấy inbox theo khách, giữ khi cập nhật, list trả về inbox", async () => {
+  const { normalizeInbox } = await import("./api/_bds-tools-crm.mjs");
+  assert.equal(normalizeInbox("page"), "page");
+  assert.equal(normalizeInbox("page_ja"), "page");
+  assert.equal(normalizeInbox("me"), "personal");
+  assert.equal(normalizeInbox("personal"), "personal");
+  assert.equal(normalizeInbox("messenger"), ""); // mơ hồ (Page cũng dùng Messenger) → không đoán
+  assert.equal(normalizeInbox(""), "");
+  const store = [];
+  const clientUpdates = [];
+  const client = { id: "c-page-1", name: "Michelle", stage: "new", inbox: "page" };
+  await withMockFetch(async () => {
+    const created = await runTool(FAKE_KEY, "save_search", { name: "Michelle · Tozai ≤6 man", client_id: client.id, place: "Toyocho", budget_man: 6 });
+    assert.equal(created.inbox, "page");
+    assert.equal(created.crit.inbox, "page");
+    const upd1 = await runTool(FAKE_KEY, "save_search", { id: created.id, budget_man: 6.5 });
+    assert.equal(upd1.crit.inbox, "page", "đổi giá không được làm mất khung");
+    const upd2 = await runTool(FAKE_KEY, "save_search", { id: created.id, inbox: "personal" });
+    assert.equal(upd2.crit.inbox, "personal");
+    assert.equal(upd2.crit.mcp.budget_man, 6.5, "chỉ đổi khung → giữ nguyên điều kiện");
+    assert.ok(clientUpdates.some((v) => v.inbox === "personal"), "đổi khung ghi luôn vào hồ sơ khách");
+    const listed = await runTool(FAKE_KEY, "list_saved_searches", {});
+    assert.equal(listed.saved_searches[0].inbox, "personal");
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    const res = (rows) => new Response(JSON.stringify({ ok: true, rows }), { status: 200 });
+    if (body.table === "saved_searches") {
+      if (body.op === "insert") { const row = { id: "ss-in-1", created_at: NOW_ISO, ...body.values }; store.push(row); return res([row]); }
+      if (body.op === "update") { const i = store.findIndex((r) => r.id === body.filters[0].value); store[i] = { ...store[i], ...body.values }; return res([store[i]]); }
+      return res(store);
+    }
+    if (body.table === "clients") {
+      if (body.op === "update") { clientUpdates.push(body.values); Object.assign(client, body.values); return res([client]); }
+      return res([client]);
+    }
+    return res([]);
+  });
+});
+
+test("25/12: số AP căn Leo — lấy từ link (giữ số 0 đầu), không có thì từ ghi chú; nhà thường không có AP", async () => {
+  const { leoApOf } = await import("./content.js");
+  assert.equal(leoApOf({ notes: "AP 3137", source_url: "https://www.leopalace21.com/properties/chintai/saitama/kawaguchi-shi-11203/revance-higashiurawa-03137/103" }), "03137");
+  assert.equal(leoApOf({ notes: "Leo đại lý · AP 41409 · 推奨◎" }), "41409");
+  assert.equal(leoApOf({ source_url: "https://atbb-r.athome.jp/bukken/18109605/18109605/readonly", notes: "" }), "");
+  assert.equal(leoApOf(null), "");
+});

@@ -3,7 +3,8 @@
 // bản đồ ghim căn. Lọc giá / sơ đồ / AD… ở thanh lọc bên dưới vẫn chạy trực tiếp.
 // Toạ độ căn: cột properties.lat/lon (ITANDI trả sẵn; căn khác lấy từ địa chỉ qua 国土地理院). Không gửi dữ liệu khách ra ngoài:
 // chỉ gửi chữ địa điểm (ga / địa chỉ) cho dịch vụ tìm toạ độ công khai (HeartRails, GSI, OpenStreetMap).
-import { $, esc, man, initialCost, promptDialog } from "./core.js";
+import { $, esc, man, initialCost, promptDialog, copyText, toast } from "./core.js";
+import { leoApOf } from "./content.js";
 import { kmBetween, travelMin, parseNear, geocodeText } from "./geo.js";
 export { kmBetween, travelMin, parseNear, geocodeText };
 
@@ -453,7 +454,7 @@ function sideHtml(list) {
         <span class="near-i-n${picked.has(p.id) ? " pk" : ""}${isSent ? " sent" : drop ? " drop" : isNew ? " nw" : ""}">${picked.has(p.id) ? "✓" : isSent ? "✓" : drop ? "📉" : i + 1}</span>
         <span class="near-i-b"><b>${isNew ? `<span class="near-fresh-pill">🆕 MỚI</span> ` : ""}${drop ? `<span class="near-drop-pill" title="Vừa giảm giá: ${esc(drop.txt)}">📉 Giảm ${esc(drop.diff)}</span> ` : ""}${isSent ? `<span class="near-sent-tag">✓ Đã gửi</span> ` : ""}${intelTag}${esc(p.title || "")}</b>
         ${drop ? `<span class="near-drop-txt">📉 ${esc(drop.txt)}</span>` : ""}
-        <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? " · Leo" : ""}${fgBadge}${occBadge}</span>
+        <span>${monthly(p) ? `${manTxt(monthly(p))} man/tháng` : ""}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}${isLeoP(p) ? ` · Leo${leoApOf(p) ? ` · AP ${leoApOf(p)}` : ""}` : ""}${fgBadge}${occBadge}</span>
         ${leoSibsTxt(p, "vi") ? `<span class="near-i-st">${esc(leoSibsTxt(p, "vi"))}</span>` : ""}
         ${ageHtml(p)}
         ${(() => { const h = lineInfo(p); return h ? `<span class="near-i-d">🚃 Gần ${esc(h.s.name)} (${h.d < 1 ? Math.round(h.d * 1000) + " m" : h.d.toFixed(1) + " km"})${h.min != null ? ` · ≈ <b>${h.min} phút</b> tới ${esc(LINE.st[LINE.dest].name)} (ước tính)` : ""}</span>` : ""; })()}
@@ -532,6 +533,7 @@ export async function drawMap(list, onOpen, outerList = []) {
         return;
       }
       const o = e.target.closest("[data-near-open]"); if (o) { openCb?.(o.dataset.nearOpen); return; }
+      const ap = e.target.closest("[data-near-copy-ap]"); if (ap) { copyText(ap.dataset.nearCopyAp).then(() => toast(`Đã copy số AP ${ap.dataset.nearCopyAp}`), () => {}); return; }
       const rx = e.target.closest("[data-near-relax]"); if (rx) { hooks.onRelax?.(rx.dataset.nearRelax); return; }
       const sn = e.target.closest("[data-near-sent]"); if (sn) { e.stopPropagation(); hooks.onToggleSent?.(sn.dataset.nearSent); return; }
       const ex = e.target.closest("[data-near-excl]"); if (ex) { e.stopPropagation(); hooks.onExclude?.(ex.dataset.nearExcl); return; }
@@ -708,6 +710,7 @@ async function pick(id, fromList, keepView) {
       ${(() => { const dr = hooks.getDrop?.(p.id); return dr ? `<div class="near-d-m"><span class="badge drop-b">📉 Vừa giảm ${esc(dr.diff)}: ${esc(dr.txt)}</span></div>` : ""; })()}
       ${(() => { const it = hooks.getIntel?.(p); return it ? `<div class="near-d-m"><span class="badge ${it.foreigner_status === "ng" ? "intel-ng" : "intel-ok"}">🏆 Trí nhớ toà nhà: ${esc([it.foreigner_status === "ok" ? "Đã duyệt người nước ngoài" : it.foreigner_status === "negotiable" ? "相談" : it.foreigner_status === "ng" ? "Từng từ chối gai" : "", it.guarantor_rate && `Bảo lãnh ${it.guarantor_rate}%`, it.mgmt_company].filter(Boolean).join(" · "))}</span></div>` : ""; })()}
       <b class="near-d-t">${esc(p.title || "")}</b>
+      ${leoApOf(p) ? `<div class="near-d-m"><button type="button" class="near-ap" data-near-copy-ap="${esc(leoApOf(p))}" title="Bấm để copy số AP — dán vào ô tìm trên trang Leo">🏷 AP <b>${esc(leoApOf(p))}</b> 📋</button></div>` : ""}
       <div class="near-d-m">${monthly(p) ? `<b>${manTxt(monthly(p))} man</b>/tháng (gồm phí)` : ""}${ic ? ` · đầu vào ≈ ${manTxt(ic)} man` : ""}${+p.ad_months ? ` · <b>AD ${Math.round(p.ad_months * 100)}%</b>` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}</div>
       <div class="near-d-m">${esc([p.layout, p.size_m2 && p.size_m2 + "㎡", p.station && `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`].filter(Boolean).join(" · "))}</div>
       ${leoSibsTxt(p, "vi") ? `<div class="near-d-m">${esc(leoSibsTxt(p, "vi"))}</div>` : ""}

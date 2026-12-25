@@ -1,7 +1,7 @@
 // Tab "Nhà": lưu căn, đọc text REINS/ATBB, tạo bài đăng (không dùng AI), ảnh thẻ,
 // ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
 import { sb, SUPABASE_URL, APP_URL, WEB, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv, confirmDialog, promptDialog } from "./core.js";
-import { leoCampaign, fullQuoteText } from "./content.js";
+import { leoCampaign, fullQuoteText, leoApOf } from "./content.js";
 import { liveCheckHours, sendBlockReason } from "./content.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
@@ -411,6 +411,7 @@ function moveInPillHtml(s) {
 let showOuterPins = (() => { try { return localStorage.getItem("bds-show-outer") !== "0"; } catch { return true; } })();
 let savedShowAll = false;
 let ssQuery = "";
+let newSearchInbox = ""; // 25/12: bấm ＋ trong khung 👤 / 📄 → tìm kiếm lưu tiếp theo vào đúng khung đó
 let dragSavedId = null;
 function syncMapSaveBtns() {
   const act = activeSaved();
@@ -451,14 +452,20 @@ function renderSavedSearches() {
   // 25/12: ô 🔍 tìm tên — khớp tên tìm kiếm hoặc tên khách CRM (bỏ dấu / hoa thường); khi đang tìm thì hiện mọi dòng khớp, kể cả dòng bị thu gọn
   const qn = norm(ssQuery);
   const hit = (s) => { if (!qn) return true; const cl = s.client_id ? state.clients.find((c) => c.id === s.client_id) : null; return norm(`${s.name} ${cl?.name || ""} ${cl?.area || ""}`).includes(qn); };
-  const visible = qn ? ord.filter(hit) : savedShowAll ? ord : ord.filter((x, i) => i < SS_FOLD || x.id === activeSavedSearchId);
+  // 25/12: 2 khung riêng — 👤 Facebook cá nhân / 📄 Page (Long: "không biết đâu là page đâu là cá nhân"); thu gọn 10 dòng mỗi khung
+  const boxes = SS_BOXES.map((bx) => {
+    const all = ord.filter((s) => ssBox(s) === bx.n);
+    const vis = qn ? all.filter(hit) : savedShowAll ? all : all.filter((x, i) => i < SS_FOLD || x.id === activeSavedSearchId);
+    return { ...bx, all, vis };
+  });
+  const visible = boxes.flatMap((bx) => bx.vis);
   const nHot = ord.filter((s) => ssGroup(s) === 0).length, nCold = ord.filter((s) => ssGroup(s) === 2).length;
   const headHtml = `<div class="ss-head">
-      <span class="ss-head-l">💾 <b>Tìm kiếm đã lưu (${savedSearches.length})</b>${nHot ? ` <span class="ss-head-tag is-hot">⭐ ${nHot}</span>` : ""}${nCold ? ` <span class="ss-head-tag is-cold">🔕 ${nCold}</span>` : ""} <button type="button" class="btn btn-primary sm ss-new-btn" data-ss-new title="Bỏ chọn khách hiện tại, xoá bộ lọc cũ và chuyển nhanh tới ô tìm kiếm cho khách mới">＋ Tìm kiếm mới</button></span>
+      <span class="ss-head-l">💾 <b>Tìm kiếm đã lưu (${savedSearches.length})</b>${nHot ? ` <span class="ss-head-tag is-hot">⭐ ${nHot}</span>` : ""}${nCold ? ` <span class="ss-head-tag is-cold">🔕 ${nCold}</span>` : ""}</span>
       <input type="search" id="ss-q" class="ss-q" placeholder="🔍 Tìm tên khách…" value="${esc(ssQuery)}" aria-label="Tìm tên khách trong Tìm kiếm đã lưu" autocomplete="off">
-      <span class="muted">${qn ? `${visible.length} / ${ord.length} dòng khớp` : "Mỗi khách 1 dòng · kéo ☰ hoặc bấm ▲▼ để đổi vị trí"}</span>
+      <span class="muted">${qn ? `${visible.length} / ${ord.length} dòng khớp` : "Mỗi khách 1 dòng · kéo ☰ hoặc ▲▼ để đổi vị trí · bấm 👤 / 📄 để chuyển khung"}</span>
     </div>`;
-  const listHtml = `<div class="ss-list">${visible.map((s, idx) => {
+  const rowHtml = (s, ni, nAll) => {
     const isActive = s.id === activeSavedSearchId;
     const refSeen = Date.parse(s.last_seen_at || 0);
     const localAll = state.properties.filter((p) => matchCrit(p, s.crit));
@@ -481,14 +488,15 @@ function renderSavedSearches() {
     const warnHtml = warns.map((w) => `<span class="ss-warn ss-warn-${w.cls}" title="${esc(w.tip)}">${esc(w.text)}</span>`).join("");
     const warnTip = warns.length ? ` · ${warns.map((w) => w.tip).join(" ")}` : "";
     const g = ssGroup(s), oi = ord.indexOf(s);
+    const inbox = ssInbox(s);
     const rowCls = ["ss-row", isActive ? "is-active" : "", freshN && !isActive ? "has-new" : "", g === 0 ? "is-hot" : "", g === 2 ? "is-cold" : ""].filter(Boolean).join(" ");
     const coldDays = g === 2 && s.crit.flag_at ? Math.floor((Date.now() - Date.parse(s.crit.flag_at)) / 864e5) : null;
     return `<div class="${rowCls}" draggable="true" data-ss-row="${s.id}">
-      <span class="ss-num" title="Thứ tự ${oi + 1} / ${ord.length}">${oi + 1}</span>
+      <span class="ss-num" title="Thứ tự ${ni} / ${nAll}">${ni}</span>
       <span class="ss-drag" title="Kéo thả lên / xuống để sắp xếp">☰</span>
       <span class="ss-ord">
-        <button type="button" class="ss-mv" data-ss-up="${s.id}"${oi === 0 || ssGroup(ord[oi - 1]) !== g ? " disabled" : ""} aria-label="Đưa lên trên" title="Đưa lên trên">▲</button>
-        <button type="button" class="ss-mv" data-ss-down="${s.id}"${oi === ord.length - 1 || ssGroup(ord[oi + 1]) !== g ? " disabled" : ""} aria-label="Đưa xuống dưới" title="Đưa xuống dưới">▼</button>
+        <button type="button" class="ss-mv" data-ss-up="${s.id}"${!ssSameSlot(s, ord[oi - 1]) ? " disabled" : ""} aria-label="Đưa lên trên" title="Đưa lên trên">▲</button>
+        <button type="button" class="ss-mv" data-ss-down="${s.id}"${!ssSameSlot(s, ord[oi + 1]) ? " disabled" : ""} aria-label="Đưa xuống dưới" title="Đưa xuống dưới">▼</button>
       </span>
       <button type="button" class="ss-flag${g === 0 ? " is-on" : ""}" data-ss-flag="hot" data-ss-id="${s.id}" aria-pressed="${g === 0}" aria-label="Đáng chú ý" title="${g === 0 ? "⭐ Đang đánh dấu Đáng chú ý — bấm để bỏ" : "⭐ Đánh dấu khách Đáng chú ý (nổi lên đầu danh sách)"}">⭐</button>
       <button type="button" class="ss-flag ss-flag-cold${g === 2 ? " is-on" : ""}" data-ss-flag="cold" data-ss-id="${s.id}" aria-pressed="${g === 2}" aria-label="Không phản hồi" title="${g === 2 ? `🔕 Khách không phản hồi${coldDays != null ? ` (${coldDays} ngày)` : ""} — bấm khi khách trả lời lại` : "🔕 Khách không phản hồi (tô đỏ, đẩy xuống cuối)"}">🔕</button>
@@ -496,17 +504,25 @@ function renderSavedSearches() {
         <span class="ss-row-name">${isActive ? "✓ " : ""}${esc(s.name)}${g === 2 ? `<span class="ss-cold-tag">không phản hồi${coldDays ? ` ${coldDays}n` : ""}</span>` : ""}</span>
         <span class="ss-row-meta"><span class="ss-cnt">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${dropN ? `<span class="ss-drop" role="button" tabindex="0" data-ss-open-drop="${s.id}" title="Bấm để lọc ngay ${dropN} căn vừa giảm giá">📉${dropN}</span>` : ""}${warnHtml}</span>
       </button>
+      <button type="button" class="ss-inbox${inbox ? ` is-${inbox}` : " is-unknown"}" data-ss-inbox="${s.id}" aria-label="${inbox === "page" ? "Khách nhắn qua Page" : "Khách nhắn qua Facebook cá nhân"} — bấm để chuyển khung" title="${inbox === "page" ? "📄 Khách nhắn qua Page — bấm để chuyển sang 👤 Facebook cá nhân" : inbox ? "👤 Khách nhắn qua Facebook cá nhân — bấm để chuyển sang 📄 Page" : "Chưa rõ khách nhắn qua đâu (tạm để khung 👤 cá nhân) — bấm nếu khách nhắn qua 📄 Page"}">${inbox === "page" ? "📄" : "👤"}${inbox ? "" : "?"}</button>
       ${fbBtnHtml(s)}
       ${moveInPillHtml(s)}
       <button type="button" class="ss-icon" data-ss-rename="${s.id}" aria-label="Đổi tên ${esc(s.name)}" title="Đổi tên tìm kiếm này">✏</button>
       <button type="button" class="ss-icon ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button>
     </div>`;
-  }).join("")}</div>`;
-  const moreHtml = qn
-    ? (visible.length ? "" : `<p class="muted ss-q-empty">Không có khách nào khớp “${esc(ssQuery)}” — thử gõ ít chữ hơn, hoặc bấm ＋ Tìm kiếm mới.</p>`)
-    : savedSearches.length > visible.length || savedShowAll && savedSearches.length > SS_FOLD
-    ? `<div class="ss-more-wrap"><button type="button" class="btn btn-ghost sm ss-more-btn" data-ss-more>${savedShowAll ? `▴ Thu gọn (hiện ${SS_FOLD} người đầu)` : `▾ Xem thêm ${savedSearches.length - visible.length} người nữa (tổng ${savedSearches.length})`}</button></div>`
-    : "";
+  };
+  const listHtml = boxes.map((bx) => {
+    const more = qn ? "" : bx.all.length > bx.vis.length || savedShowAll && bx.all.length > SS_FOLD
+      ? `<div class="ss-more-wrap"><button type="button" class="btn btn-ghost sm ss-more-btn" data-ss-more>${savedShowAll ? `▴ Thu gọn (hiện ${SS_FOLD} người đầu mỗi khung)` : `▾ Xem thêm ${bx.all.length - bx.vis.length} người nữa (khung này ${bx.all.length})`}</button></div>`
+      : "";
+    const empty = bx.vis.length ? "" : `<p class="muted ss-box-empty">${qn ? "Không có khách nào khớp ở khung này." : bx.emptyText}</p>`;
+    return `<section class="ss-box ss-box-${bx.key}" data-ss-box="${bx.key}" aria-label="${esc(bx.label)}">
+      <div class="ss-box-head"><span class="ss-box-title">${bx.icon} <b>${esc(bx.label)}</b> <span class="ss-box-n">${bx.all.length}</span></span>
+        <button type="button" class="btn btn-primary sm ss-new-btn" data-ss-new data-ss-new-inbox="${bx.key}" title="${esc(bx.newTip)}">＋ Tìm kiếm mới</button></div>
+      <div class="ss-list">${bx.vis.map((s) => rowHtml(s, bx.all.indexOf(s) + 1, bx.all.length)).join("")}</div>${empty}${more}
+    </section>`;
+  }).join("");
+  const moreHtml = qn && !visible.length ? `<p class="muted ss-q-empty">Không có khách nào khớp “${esc(ssQuery)}” — thử gõ ít chữ hơn, hoặc bấm ＋ Tìm kiếm mới.</p>` : "";
   const active = activeSaved();
   const exclIds = active ? (Array.isArray(active?.crit?.excluded_ids) ? active.crit.excluded_ids : []) : [...manualExclSet];
   const mergedSent = activeSentSet();
@@ -549,15 +565,42 @@ async function persistSavedOrder() {
 }
 // 24/12: nhóm hiển thị — 0 = ⭐ Đáng chú ý (đầu), 1 = thường, 2 = 🔕 Không phản hồi (cuối)
 const ssGroup = (s) => (s?.crit?.flag === "hot" ? 0 : s?.crit?.flag === "cold" ? 2 : 1);
+// 25/12: khung — 0 = 👤 Facebook cá nhân (gồm cả "chưa rõ"), 1 = 📄 Page. Nguồn: crit.inbox của dòng, rồi clients.inbox của khách
+const SS_BOXES = [
+  { n: 0, key: "personal", icon: "👤", label: "Facebook cá nhân", newTip: "Tìm kiếm mới cho khách nhắn qua Facebook / Messenger CÁ NHÂN", emptyText: "Chưa có khách nào nhắn qua Facebook cá nhân." },
+  { n: 1, key: "page", icon: "📄", label: "Page", newTip: "Tìm kiếm mới cho khách nhắn qua PAGE (Meta Business Suite)", emptyText: "Chưa có khách nào nhắn qua Page — bấm 👤 trên dòng khách để chuyển sang 📄 Page." },
+];
+const ssClientOf = (s) => (s?.client_id ? state.clients.find((c) => c.id === s.client_id) : null);
+const ssInbox = (s) => { const v = s?.crit?.inbox || ssClientOf(s)?.inbox; return v === "page" || v === "personal" ? v : ""; };
+const ssBox = (s) => (ssInbox(s) === "page" ? 1 : 0);
+const ssSameSlot = (a, b) => !!(a && b) && ssBox(a) === ssBox(b) && ssGroup(a) === ssGroup(b);
 function orderedSaved() {
-  return savedSearches.map((s, i) => [s, i]).sort((a, b) => ssGroup(a[0]) - ssGroup(b[0]) || a[1] - b[1]).map((x) => x[0]);
+  return savedSearches.map((s, i) => [s, i]).sort((a, b) => ssBox(a[0]) - ssBox(b[0]) || ssGroup(a[0]) - ssGroup(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
+async function toggleSavedInbox(id) {
+  const s = savedSearches.find((x) => x.id === id); if (!s) return;
+  const next = ssInbox(s) === "page" ? "personal" : "page";
+  s.crit = { ...(s.crit || {}), inbox: next };
+  const c = ssClientOf(s);
+  if (c) c.inbox = next;
+  // vừa chuyển khung → lên đầu khung mới (ngay dưới các dòng ⭐)
+  const i0 = savedSearches.indexOf(s);
+  if (i0 > 0) { savedSearches.splice(i0, 1); savedSearches.unshift(s); }
+  renderSavedSearches();
+  await persistSavedCrit(s);
+  if (c) {
+    const { error } = await sb.from("clients").update({ inbox: next }).eq("id", c.id);
+    if (error) toast("Không lưu được khung của khách: " + error.message);
+  }
+  persistSavedOrder();
+  toast(next === "page" ? `📄 “${s.name}” → khung Page.` : `👤 “${s.name}” → khung Facebook cá nhân.`);
 }
 // ▲▼ / kéo thả làm trên thứ tự đang hiện (đã chia nhóm), rồi lưu đúng thứ tự đó → số thứ tự khớp với sort_order
 async function moveSavedSearch(id, delta) {
   const ord = orderedSaved();
   const i = ord.findIndex((x) => x.id === id);
   const j = i + delta;
-  if (i < 0 || j < 0 || j >= ord.length || ssGroup(ord[i]) !== ssGroup(ord[j])) return;
+  if (i < 0 || j < 0 || j >= ord.length || !ssSameSlot(ord[i], ord[j])) return;
   const [item] = ord.splice(i, 1);
   ord.splice(j, 0, item);
   savedSearches = ord; state.savedSearches = savedSearches;
@@ -570,6 +613,7 @@ async function reorderSavedSearch(fromId, toId) {
   const i = ord.findIndex((x) => x.id === fromId);
   const j = ord.findIndex((x) => x.id === toId);
   if (i < 0 || j < 0) return;
+  if (ssBox(ord[i]) !== ssBox(ord[j])) { toast("Muốn chuyển khách sang khung kia thì bấm 👤 / 📄 trên dòng khách."); return; }
   if (ssGroup(ord[i]) !== ssGroup(ord[j])) { toast("Dòng ⭐ luôn ở đầu, dòng 🔕 luôn ở cuối — bỏ dấu ⭐ / 🔕 trước nếu muốn đổi chỗ."); return; }
   const [item] = ord.splice(i, 1);
   ord.splice(j, 0, item);
@@ -715,8 +759,11 @@ async function saveSearchNow() {
   const kindTag = propKind === "leo" ? " · Leo" : propKind === "rent" ? " · nhà thường" : "";
   const name = await promptDialog(`Tên tìm kiếm (VD tên khách + khu)${propKind === "leo" ? " — ⚠ đang CHỈ lọc Nhà Leo" : propKind === "rent" ? " — đang lọc Nhà thường (bỏ Leo)" : ""}:`, (c ? `${c.name} · ${NEAR.label || "khu vẽ"}` : NEAR.label || "Khu đang xem") + kindTag);
   if (!name) return;
-  const { data, error } = await sb.from("saved_searches").insert({ name: name.trim(), client_id: cid || null, crit: critNow() }).select("*").single();
+  const inbox = newSearchInbox || (c?.inbox === "page" || c?.inbox === "personal" ? c.inbox : "");
+  const crit = critNow(); if (inbox) crit.inbox = inbox;
+  const { data, error } = await sb.from("saved_searches").insert({ name: name.trim(), client_id: cid || null, crit }).select("*").single();
   if (error) { toast("Không lưu được: " + error.message); return; }
+  if (c && inbox && !c.inbox) { c.inbox = inbox; sb.from("clients").update({ inbox }).eq("id", c.id).then(() => {}, () => {}); }
   // 24/12: tìm kiếm mới lên đầu (ngay dưới các dòng ⭐) và LƯU thứ tự — trước chỉ lên đầu tạm, F5 lại rơi xuống cuối
   savedSearches.unshift(data); renderSavedSearches(); refreshSavedStats(); persistSavedOrder(); toast(`Đã lưu “${data.name}”. Có căn mới hợp sẽ hiện 🔔 ở đây.`);
 }
@@ -781,6 +828,7 @@ async function updateActiveSavedSearch() {
     ...(Array.isArray(prev.sent_ids) && prev.sent_ids.length ? { sent_ids: prev.sent_ids } : {}),
     ...(Array.isArray(prev.excluded_ids) && prev.excluded_ids.length ? { excluded_ids: prev.excluded_ids } : {}),
     ...(prev.flag ? { flag: prev.flag, flag_at: prev.flag_at } : {}),
+    ...(prev.inbox ? { inbox: prev.inbox } : {}),
   };
   const { error } = await sb.from("saved_searches").update({ crit: merged }).eq("id", s.id);
   if (error) { toast("Không cập nhật được tìm kiếm: " + error.message); return; }
@@ -1285,7 +1333,7 @@ function renderProps() {
     return `<li class="card pcard${selected.has(p.id) ? " sel" : ""}">${selMode ? `<label class="pcard-check" title="Chọn căn này"><input type="checkbox" data-sel="${p.id}"${selected.has(p.id) ? " checked" : ""} aria-label="Chọn ${esc(p.title)}"></label>` : ""}<button type="button" data-id="${p.id}">
       ${p.photos?.length ? `<img src="${esc(photoUrl(p.thumbs?.[p.photos[0]] || p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
       <span class="pcard-body">
-        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${adBadge}${p.kind === "buy" ? "" : fgBadge(p)}${p.kind === "buy" ? "" : intelBadge(p)}${p.kind === "buy" ? "" : petBadge(p)}${leaseBadge(p)}${anomBadge(p)}${priceDrop.has(p.id) ? `<span class="badge drop-b" title="Vừa giảm giá: ${esc(priceDrop.get(p.id).txt)}">📉 Giảm ${esc(priceDrop.get(p.id).diff)}</span>` : ""}${p.multi_floor ? `<span class="badge mz-b" title="${p.multi_floor === "メゾネット" ? "Căn 2 tầng (メゾネット) — khách muốn 1 tầng thì bỏ" : "Có gác xép (ロフト)"}">🪜 ${esc(p.multi_floor)}</span>` : ""}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
+        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${leoApOf(p) ? `<span class="badge ap-b" title="Số AP trên trang Leo">AP ${esc(leoApOf(p))}</span>` : ""}${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${adBadge}${p.kind === "buy" ? "" : fgBadge(p)}${p.kind === "buy" ? "" : intelBadge(p)}${p.kind === "buy" ? "" : petBadge(p)}${leaseBadge(p)}${anomBadge(p)}${priceDrop.has(p.id) ? `<span class="badge drop-b" title="Vừa giảm giá: ${esc(priceDrop.get(p.id).txt)}">📉 Giảm ${esc(priceDrop.get(p.id).diff)}</span>` : ""}${p.multi_floor ? `<span class="badge mz-b" title="${p.multi_floor === "メゾネット" ? "Căn 2 tầng (メゾネット) — khách muốn 1 tầng thì bỏ" : "Có gác xép (ロフト)"}">🪜 ${esc(p.multi_floor)}</span>` : ""}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
         <span class="card-name">${esc(p.title)}</span>
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
         ${p.available && /^⚠/.test(p.check_note || "") ? `<span class="card-next stale">${esc(p.check_note)}</span>` : ""}
@@ -2114,7 +2162,9 @@ export function initProps() {
     if (e.target.closest("[data-near-itandi]")) { const sp = searchPoint(); if (sp) liveSearchAt(sp); }
     const ab = e.target.closest("[data-near-atbb]"); if (ab) atbbNearNow(ab);
     if (e.target.closest("[data-save-search]")) saveSearchNow();
-    if (e.target.closest("[data-ss-new]")) { startNewSearch(); return; }
+    const ssNew = e.target.closest("[data-ss-new]");
+    if (ssNew) { newSearchInbox = ssNew.dataset.ssNewInbox || (activeSaved() ? ssInbox(activeSaved()) : ""); startNewSearch(); return; }
+    const sIn = e.target.closest("[data-ss-inbox]"); if (sIn) { toggleSavedInbox(sIn.dataset.ssInbox); return; }
     if (e.target.closest("[data-ss-update]")) updateActiveSavedSearch();
     const ssDrop = e.target.closest("[data-ss-open-drop]");
     if (ssDrop) { e.stopPropagation(); openSavedSearch(ssDrop.dataset.ssOpenDrop, { onlyDrops: true }); return; }

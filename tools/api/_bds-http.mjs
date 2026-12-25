@@ -23,6 +23,7 @@ NỘI DUNG CÔNG KHAI (bài Facebook / caption TikTok / video) — MỌI AI ph�
 - Nhóm: ≤ ${GROUP_LIMIT_PER_PAGE_DAY} nhóm / Page / ngày, tổng ≤ ${GROUP_LIMIT_TOTAL_DAY}; không đăng nhóm thuê ngắn hạn / share house / KTX / homestay / nhóm 'cheap'. Thấy 'bị hạn chế' / checkpoint → DỪNG.
 - Sửa câu → check_content phải ok. Đăng xong → log_post kèm text + account_name (page / page_ja / page_mm / page_id / me); log_post từ chối bài sai luật hoặc vượt giới hạn.
 - Video: tanuki_video_spec (format auto); lời tự sửa trong custom_beats cũng bị kiểm.
+KHÁCH CÁ NHÂN / PAGE (25/12): khách nhắn qua Facebook / Messenger cá nhân của Long → save_client inbox "personal"; nhắn qua Page (Meta Business Suite) → inbox "page". App chia Tìm kiếm đã lưu thành 2 khung 👤 / 📄 theo trường này; save_search tự lấy theo khách (hoặc truyền inbox). Không rõ thì hỏi Long.
 LỊCH ĐĂNG MỖI NGÀY (Long chốt 25/12 — AI kết nối MCP tự làm, không cần hỏi lại từng bài):
 - Facebook cá nhân 4 bài: 09:00 Leo tốt nhất · 12:00 nhà thường gần ga giá hợp lý · 18:00 nhà rộng 2LDK/3LDK · 21:00 căn VIP trung tâm ≥ 15 man.
 - 4 Page: cùng 4 khung (căn khác bài cá nhân) + 14:00 video Tanuki (hẹn giờ trong Meta Business Suite).

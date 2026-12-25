@@ -34,6 +34,13 @@ export const man = (n) => (Math.round(n / 1000) / 10).toLocaleString("vi-VN") + 
 
 /* ─── Chi phí ban đầu ước tính của một căn (thuê) ─── */
 export const isLeopalace = (p) => /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
+// 25/12: số AP của toà Leo (Long gõ số này vào ô tìm trên trang Leo) — ghi trong notes "AP 41409" hoặc trong link …/apricot-41409/101
+export const leoApOf = (p) => {
+  if (!p) return "";
+  // link trước: giữ số 0 đầu như trang Leo (…-03137/103 → "03137"; notes có khi ghi "AP 3137")
+  const m = (/leopalace21\.com/i.test(p.source_url || "") ? String(p.source_url).match(/-(\d{4,6})\/[^/?#]+\/?(?:[?#].*)?$/) : null) || String(p.notes || "").match(/\bAP\s*(\d{4,6})\b/);
+  return m ? m[1] : "";
+};
 /* 18/12: Ưu đãi Leo (キャンペーン) đọc từ text gốc trang Leo — "ダブル割（礼金・前家賃なし）", "最大家賃2ヶ月無料", "礼金ゼロ"…
    { text, double, freeMonths, rei0 } · có bộ nhớ đệm theo căn (gọi nhiều lần khi lọc không tốn) */
 const campCache = new WeakMap();

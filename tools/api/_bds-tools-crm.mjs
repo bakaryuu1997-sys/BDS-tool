@@ -106,6 +106,15 @@ async function syncClientMoveInToSearches(key, clientId, movePatch) {
   return synced;
 }
 
+// 25/12: hộp thư khách nhắn tới — "personal" (Facebook / Messenger cá nhân của Long) | "page" (Page, Meta Business Suite)
+export function normalizeInbox(v) {
+  const t = String(v ?? "").toLowerCase().trim();
+  if (!t || t === "unknown") return "";
+  if (/^(page|fanpage|pages?|business|mbs|meta|page_\w+)$/.test(t) || /page/.test(t)) return "page";
+  if (/^(personal|me|ca_?nhan|cá nhân|ca nhan|profile)$/.test(t)) return "personal";
+  return "";
+}
+
 export const CRM_TOOLS = [
   {
     name: "list_clients",
@@ -138,6 +147,7 @@ export const CRM_TOOLS = [
           move_in: c.move_in, move_in_from: c.move_in_from, move_in_to: c.move_in_to, move_in_text: c.move_in_text,
           move_in_status: c.move_in_status, move_in_display: formatMoveInDisplay(c),
           people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang,
+          inbox: c.inbox || "unknown",
         })),
       });
     },
@@ -173,6 +183,7 @@ export const CRM_TOOLS = [
         channel: { type: "string", enum: ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"] },
         contact: { type: "string" },
         fb_url: { type: "string", description: "Link Facebook / Messenger của khách (https://www.facebook.com/…, https://www.messenger.com/…, https://m.me/…) — hiện nút 💬 trên chip Tìm kiếm đã lưu" },
+        inbox: { type: "string", enum: ["personal", "page"], description: "Khách nhắn tới qua đâu: \"personal\" = Facebook / Messenger CÁ NHÂN của Long, \"page\" = Page (Meta Business Suite inbox). App chia Tìm kiếm đã lưu thành 2 khung 👤 cá nhân / 📄 Page theo trường này — luôn truyền khi biết." },
         need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
         stage: { type: "string", enum: Object.keys(STAGES) },
         area: { type: "string" },
@@ -200,6 +211,7 @@ export const CRM_TOOLS = [
       for (const dk of ["visa_expiry", "next_action_at"]) {
         if (v[dk] === "") v[dk] = null;
       }
+      if (v.inbox !== undefined) v.inbox = normalizeInbox(v.inbox);
       if (v.channel) {
         const ch = String(v.channel).toLowerCase().trim();
         v.channel = ch === "fb" ? "facebook" : (["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other");
@@ -209,7 +221,7 @@ export const CRM_TOOLS = [
         move_in: c.move_in, move_in_from: c.move_in_from, move_in_to: c.move_in_to, move_in_text: c.move_in_text,
         move_in_status: c.move_in_status, move_in_display: formatMoveInDisplay(c),
         deadline_warnings: moveInDeadlineWarnings(c.move_in || c.move_in_from, c.move_in_status),
-        people: c.people, lang: c.lang, next_action: c.next_action, next_action_at: c.next_action_at,
+        people: c.people, lang: c.lang, inbox: c.inbox || "unknown", next_action: c.next_action, next_action_at: c.next_action_at,
         ...extra,
       });
       if (id) {
@@ -435,6 +447,7 @@ export const CRM_TOOLS = [
         id: { type: "string", description: "UUID tìm kiếm đã lưu cần cập nhật (bỏ trống = tạo mới)" },
         name: { type: "string", description: "Tên chip hiển thị trên app.baryuu.com (VD: 'Clément · 戸田公園/戸田 ≤9 man')" },
         client_id: { type: "string", description: "UUID khách trong CRM để liên kết và quét căn mới tự động" },
+        inbox: { type: "string", enum: ["personal", "page"], description: "Đưa dòng vào khung nào trên app: \"personal\" = 👤 Facebook cá nhân, \"page\" = 📄 Page. Bỏ trống = lấy theo khách (clients.inbox); có client_id thì cũng ghi luôn vào hồ sơ khách." },
         place: { type: "string", description: "Ga / khu vực trung tâm (VD: 'Toda-Koen', 'Ogikubo')" },
         commute_to: { type: "string", description: "Ga đích đi làm (nếu lọc theo thời gian tàu)" },
         max_minutes: { type: "integer", description: "Thời gian di chuyển tối đa (phút)" },
@@ -477,7 +490,8 @@ export const CRM_TOOLS = [
       },
     },
     handler: async (key, args = {}) => {
-      const { id, name, client_id, dry_run = false, idempotency_key, ...cond } = args;
+      const { id, name, client_id, inbox: inboxArg, dry_run = false, idempotency_key, ...cond } = args;
+      const inbox = inboxArg !== undefined ? normalizeInbox(inboxArg) : undefined;
       const mi = normalizeMoveInFields(cond);
       const hasCond = Object.values(cond).some((v) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length));
       if (!id && !name) throw Object.assign(new Error("Cần name khi tạo Tìm kiếm đã lưu mới."), { status: 400 });
@@ -501,7 +515,7 @@ export const CRM_TOOLS = [
           }
           // 24/12: luôn giữ căn đã gửi / đã loại + cờ ⭐ Đáng chú ý / 🔕 Không phản hồi (trước đây đổi khu vực là mất hết)
           for (const k of ["excluded_ids", "sent_ids"]) if (Array.isArray(old[k]) && !crit[k]) crit[k] = old[k];
-          for (const k of ["flag", "flag_at"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
+          for (const k of ["flag", "flag_at", "inbox"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
           // 25/12: đổi điều kiện khác mà không nêu ngày vào → giữ ngày / khoảng ngày vào ở cũ (trước đây mất "T2–T3/2027")
           if (!given.some((k) => MOVE_KEYS.includes(k)) && old.mcp) {
             const keep = Object.fromEntries(Object.entries(old.mcp).filter(([k, v]) => /^move_in/.test(k) && v != null));
@@ -509,6 +523,7 @@ export const CRM_TOOLS = [
             if (old.move_in && crit.move_in == null) crit.move_in = old.move_in;
           }
         }
+        if (inbox) crit = { ...(crit || old), inbox };
         const patch = clean({
           name: name ? String(name).trim() : undefined,
           client_id: client_id !== undefined ? (client_id || null) : undefined,
@@ -518,6 +533,7 @@ export const CRM_TOOLS = [
         const updated = await upd(key, "saved_searches", id, patch);
         const cid = updated?.client_id || before.client_id;
         if (cid && mi.hasAny) await upd(key, "clients", cid, mi.patch).catch(() => {});
+        if (cid && inbox) await upd(key, "clients", cid, { inbox }).catch(() => {});
         const warnings = savedSearchWarnings(updated?.crit || crit, updated?.name || name);
         return {
           ...slim({
@@ -539,10 +555,15 @@ export const CRM_TOOLS = [
         crit: crit || { near: null, b: null, poly: null, f: { price: "", lay: "", size: "", walk: "", src: "", kind: "", feats: [] }, mcp: {} },
         last_seen_at: new Date().toISOString(),
       };
+      // 25/12: khung 👤 cá nhân / 📄 Page — lấy theo tham số, không có thì theo hồ sơ khách
+      const cl = client_id ? await one(key, "clients", client_id).catch(() => null) : null;
+      const rowInbox = inbox || normalizeInbox(cl?.inbox);
+      if (rowInbox) row.crit = { ...row.crit, inbox: rowInbox };
       const warnings = savedSearchWarnings(row.crit, row.name);
       if (dry_run) return slim({ dry_run: true, action: "create", target_table: "saved_searches", warnings: warnings.length ? warnings : undefined, diff: { before: null, after: row } });
       const [created] = await ins(key, "saved_searches", row);
       if (created.client_id && mi.hasAny) await upd(key, "clients", created.client_id, mi.patch).catch(() => {});
+      if (created.client_id && inbox && cl?.inbox !== inbox) await upd(key, "clients", created.client_id, { inbox }).catch(() => {});
       return {
         ...slim({
           saved: true,
@@ -550,9 +571,10 @@ export const CRM_TOOLS = [
           id: created.id,
           name: created.name,
           client_id: created.client_id || null,
+          inbox: created.crit?.inbox || "unknown",
           crit: created.crit,
           warnings: warnings.length ? warnings : undefined,
-          note: "Đã tạo chip 💾 Tìm kiếm đã lưu dùng chung với giao diện app.baryuu.com.",
+          note: created.crit?.inbox ? `Đã tạo chip 💾 Tìm kiếm đã lưu trong khung ${created.crit.inbox === "page" ? "📄 Page" : "👤 Facebook cá nhân"}.` : "Đã tạo chip 💾 Tìm kiếm đã lưu (chưa rõ khách nhắn qua cá nhân hay Page → tạm vào khung 👤; truyền inbox để xếp đúng khung).",
         }),
         _audit: { table: "saved_searches", id: created.id, before: { id: created.id, __created_only: true }, after: created },
       };
@@ -577,6 +599,7 @@ export const CRM_TOOLS = [
         order: { col: "created_at", asc: false },
         limit: Math.min(200, Math.max(1, Number(limit) || 50)),
       });
+      const clientInbox = new Map((await sel(key, "clients", { select: "id,inbox", limit: 1000 }).catch(() => [])).map((c) => [c.id, c.inbox]));
       return slim({
         count: rows.length,
         saved_searches: rows.map((s) => {
@@ -588,6 +611,8 @@ export const CRM_TOOLS = [
             id: s.id,
             name: s.name,
             client_id: s.client_id || undefined,
+            // 25/12: khung trên app — personal = 👤 Facebook cá nhân, page = 📄 Page, unknown = chưa rõ (hiện ở khung 👤)
+            inbox: normalizeInbox(s.crit?.inbox) || normalizeInbox(clientInbox.get(s.client_id)) || "unknown",
             near: s.crit?.near || undefined,
             filters: s.crit?.f || undefined,
             mcp,

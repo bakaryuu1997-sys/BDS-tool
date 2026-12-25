@@ -925,6 +925,24 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .saved-search-box { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
 .ss-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; font-size: .86em; }
 .ss-list { display: flex; flex-direction: column; gap: 5px; width: 100%; }
+/* 25/12: 2 khung 👤 Facebook cá nhân / 📄 Page */
+.ss-box { width: 100%; border: 1px solid var(--c-line, #3c3a36); border-radius: 12px; padding: 6px 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+.ss-box + .ss-box { margin-top: 8px; }
+.ss-box-personal { border-left: 4px solid #4c8dff; }
+.ss-box-page { border-left: 4px solid #b07cff; }
+.ss-box-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 0 2px; }
+.ss-box-title { font-size: .92em; }
+.ss-box-n { display: inline-block; min-width: 1.6em; padding: 0 6px; border-radius: 999px; text-align: center; font-size: .82em; font-weight: 700; background: color-mix(in srgb, currentColor 14%, transparent); }
+.ss-box-personal .ss-box-title b { color: #8db5ff; }
+.ss-box-page .ss-box-title b { color: #c9a6ff; }
+.ss-box-empty { margin: 0; padding: 4px 4px 2px; font-size: .86em; }
+.ss-inbox { flex: 0 0 auto; border: 1px solid transparent; background: none; border-radius: 8px; padding: 2px 4px; font-size: .95em; line-height: 1; cursor: pointer; color: inherit; }
+.ss-inbox:hover { border-color: var(--c-line, #555); }
+.ss-inbox.is-unknown { opacity: .55; font-size: .85em; }
+/* 25/12: số AP căn Leo */
+.near-ap { border: 1px solid color-mix(in srgb, #e8c37a 55%, transparent); background: color-mix(in srgb, #e8c37a 12%, transparent); color: inherit; border-radius: 8px; padding: 2px 8px; font: inherit; cursor: pointer; }
+.near-ap:hover { background: color-mix(in srgb, #e8c37a 24%, transparent); }
+.badge.ap-b { font-variant-numeric: tabular-nums; }
 .ss-row { display: flex; align-items: center; gap: 4px; width: 100%; border: 1px solid var(--c-line, #3c3a36); border-radius: 10px; padding: 2px 6px; background: color-mix(in srgb, var(--c-surface, #1a1917) 80%, transparent); transition: border-color .15s, background .15s, box-shadow .15s; }
 .ss-row:hover { border-color: color-mix(in srgb, #e8c37a 55%, var(--c-line, #444)); }
 .ss-row.has-new { border-color: #2ecc71; background: color-mix(in srgb, #1e9e5a 12%, transparent); }
