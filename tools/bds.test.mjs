@@ -48,7 +48,9 @@ test("detailedInitialCost: thiếu dữ liệu bảo lãnh trả null / chưa x�
     source_text: "賃料 7.5万円 共益費 5,000円 敷金なし 礼金なし",
   });
   assert.equal(res.breakdown.guarantor_pct, null);
-  assert.equal(res.breakdown.guarantor_status, "chưa xác nhận (tạm tính ~50%)");
+  // 25/12: chưa ghi tỷ lệ → tạm tính 100% (khách nước ngoài thường 100%; trước 50% làm báo khách hụt đầu vào)
+  assert.equal(res.breakdown.guarantor_status, "chưa xác nhận (tạm tính ~100% — khách nước ngoài thường 100%)");
+  assert.equal(res.breakdown.guarantor_yen, 80000);
   assert.ok(res.total_yen > 0);
   assert.ok(res.zero_note);
 
@@ -169,7 +171,7 @@ test("find_homes (Ogikubo · 2 người + tìm đơn giản): loại moshikomi, 
     assert.equal(h.title, "Ogikubo Valid 1DK");
     assert.equal(h.room_code, "ATBB-12345678");
     assert.equal(h.initial_breakdown.guarantor_pct, undefined); // slim bỏ null nhưng guarantor_status vẫn giữ
-    assert.equal(h.initial_breakdown.guarantor_status, "chưa xác nhận (tạm tính ~50%)");
+    assert.equal(h.initial_breakdown.guarantor_status, "chưa xác nhận (tạm tính ~100% — khách nước ngoài thường 100%)");
 
     // 2. Tìm kiếm đơn giản chỉ nhập tên ga
     const simple = await runTool(FAKE_KEY, "find_homes", { place: "Ogikubo" });
@@ -1524,4 +1526,13 @@ test("Tanuki 25/12: khung kể chuyện mới — không trùng khung gần nh�
     if (body.table === "fb_leads") return new Response(JSON.stringify({ ok: true, rows: [{ content: "2 người cần nhà đầu vào thấp", people: 2 }] }), { status: 200 });
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
+});
+
+test("Bảo lãnh 25/12: chưa ghi → 100%, có ghi % → đúng %, Leo 「保証委託料 … 利用料の100％」 → đọc được", () => {
+  const base = { rent: 52000, kanri: 3000, shiki: 1, rei: 0, broker_fee_rate: 1.1 };
+  assert.equal(detailedInitialCost(base).breakdown.guarantor_yen, 55000);
+  assert.equal(detailedInitialCost({ ...base, guarantor_rate: 50 }).breakdown.guarantor_yen, 27500);
+  const leo = detailedInitialCost({ ...base, kind: "leo", source_url: "https://www.leopalace21.com/x", source_text: "保証委託料（個人契約のみ）\n利用料の100％～120％（契約時）" });
+  assert.equal(leo.breakdown.guarantor_yen, 55000);
+  assert.equal(leo.breakdown.guarantor_status, "đã xác nhận");
 });

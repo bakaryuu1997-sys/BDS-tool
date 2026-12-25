@@ -19,7 +19,7 @@ export const GROUP_STYLES = [
 
 const yenEn = (n) => `¥${Math.round(+n || 0).toLocaleString("en-US")}`;
 const yenJa = (n) => `${Math.round(+n || 0).toLocaleString("ja-JP")}円`;
-const COST_EN = ["Deposit (shikikin)", "Key money (reikin)", "Agency fee", "First month's rent", "Guarantor company (~50%)", "Insurance + lock change"];
+const COST_EN = ["Deposit (shikikin)", "Key money (reikin)", "Agency fee", "First month's rent", "Guarantor company (~100%)", "Insurance + lock change"];
 
 function facts(p) {
   const st = stationVi(p), stShort = st ? st.split(" (")[0] : "";

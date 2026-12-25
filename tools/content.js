@@ -59,7 +59,7 @@ export function initialCost(p) {
     ["Tiền lễ 礼金", zero || plan0 ? 0 : r * (+p.rei || 0)],
     ["Phí môi giới 仲介手数料", r * rate],
     ["Tiền nhà tháng đầu 前家賃", plan0 ? 0 : m],
-    ["Bảo lãnh 保証会社 (~50%)", plan0 ? 0 : m * 0.5],
+    ["Bảo lãnh 保証会社 (~100%)", plan0 ? 0 : m * 1.0], // 25/12: người nước ngoài thường 100% (trước tạm tính 50% → báo khách hụt 2–3 man)
     ["Bảo hiểm + thay khoá", plan0 ? 0 : 40000],
   ].filter((i) => i[1] > 0);
   return { items, total: items.reduce((a, i) => a + i[1], 0) };
@@ -90,7 +90,7 @@ export function detailedInitialCost(p) {
 
   let guarantor_pct = p.guarantor_rate != null && p.guarantor_rate !== "" ? +p.guarantor_rate : null;
   if (guarantor_pct == null) {
-    const gp = src.match(/(?:初回保証料|家賃保証|保証会社)[^\n\d%％]{0,35}?(\d{2,3})\s*[%％]/);
+    const gp = src.match(/(?:初回保証料|家賃保証|保証会社|保証委託料)[^\d%％]{0,35}?(\d{2,3})\s*[%％]/); // 25/12: + 保証委託料 (Leo: 「利用料の100％」, có xuống dòng)
     if (gp) guarantor_pct = +gp[1];
   }
   let guarantor_yen = 0;
@@ -101,7 +101,7 @@ export function detailedInitialCost(p) {
     } else {
       const gy = matchMoney(/(?:初回保証料|保証委託料)[^\n\d]{0,18}?([\d.,]+)\s*(万円|円)/);
       if (gy != null && gy >= 5000) guarantor_yen = gy;
-      else { guarantor_yen = Math.round(m * 0.5); guarantor_estimated = true; }
+      else { guarantor_yen = Math.round(m * 1.0); guarantor_estimated = true; } // 25/12: mặc định 100% (khách nước ngoài) — trước 50%
     }
   }
 
@@ -168,7 +168,7 @@ export function detailedInitialCost(p) {
       first_month_yen,
       guarantor_yen,
       guarantor_pct: guarantor_pct ?? null,
-      guarantor_status: plan0 ? "gồm trong gói 0円" : guarantor_estimated ? "chưa xác nhận (tạm tính ~50%)" : "đã xác nhận",
+      guarantor_status: plan0 ? "gồm trong gói 0円" : guarantor_estimated ? "chưa xác nhận (tạm tính ~100% — khách nước ngoài thường 100%)" : "đã xác nhận",
       fire_insurance_yen,
       key_exchange_yen,
       cleaning_upfront_yen,
@@ -205,7 +205,7 @@ export function fullQuoteText(p, lang = "en") {
     .replace("Tiền lễ 礼金", "Key money (礼金)")
     .replace("Phí môi giới 仲介手数料", "Agency fee")
     .replace("Tiền nhà tháng đầu 前家賃", "1st month rent (incl. mgmt fee)")
-    .replace("Bảo lãnh 保証会社 (~50%)", "Guarantor fee (est. ~50%)")
+    .replace("Bảo lãnh 保証会社 (~100%)", "Guarantor fee (est. ~100%)")
     .replace("Bảo hiểm + thay khoá", "Fire insurance + key exchange (est.)");
   const lines = [
     `🏠 ${name}`,

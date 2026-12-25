@@ -15580,7 +15580,8 @@ function initialCost(p) {
     ["Ti\u1EC1n l\u1EC5 \u793C\u91D1", zero || plan0 ? 0 : r * (+p.rei || 0)],
     ["Ph\xED m\xF4i gi\u1EDBi \u4EF2\u4ECB\u624B\u6570\u6599", r * rate],
     ["Ti\u1EC1n nh\xE0 th\xE1ng \u0111\u1EA7u \u524D\u5BB6\u8CC3", plan0 ? 0 : m],
-    ["B\u1EA3o l\xE3nh \u4FDD\u8A3C\u4F1A\u793E (~50%)", plan0 ? 0 : m * 0.5],
+    ["B\u1EA3o l\xE3nh \u4FDD\u8A3C\u4F1A\u793E (~100%)", plan0 ? 0 : m * 1],
+    // 25/12: người nước ngoài thường 100% (trước tạm tính 50% → báo khách hụt 2–3 man)
     ["B\u1EA3o hi\u1EC3m + thay kho\xE1", plan0 ? 0 : 4e4]
   ].filter((i) => i[1] > 0);
   return { items, total: items.reduce((a, i) => a + i[1], 0) };
@@ -15608,7 +15609,7 @@ function detailedInitialCost(p) {
   const first_month_yen = plan0 || freeM >= 1 ? 0 : Math.round(m);
   let guarantor_pct = p.guarantor_rate != null && p.guarantor_rate !== "" ? +p.guarantor_rate : null;
   if (guarantor_pct == null) {
-    const gp = src.match(/(?:初回保証料|家賃保証|保証会社)[^\n\d%％]{0,35}?(\d{2,3})\s*[%％]/);
+    const gp = src.match(/(?:初回保証料|家賃保証|保証会社|保証委託料)[^\d%％]{0,35}?(\d{2,3})\s*[%％]/);
     if (gp) guarantor_pct = +gp[1];
   }
   let guarantor_yen = 0;
@@ -15620,7 +15621,7 @@ function detailedInitialCost(p) {
       const gy = matchMoney(/(?:初回保証料|保証委託料)[^\n\d]{0,18}?([\d.,]+)\s*(万円|円)/);
       if (gy != null && gy >= 5e3) guarantor_yen = gy;
       else {
-        guarantor_yen = Math.round(m * 0.5);
+        guarantor_yen = Math.round(m * 1);
         guarantor_estimated = true;
       }
     }
@@ -15686,7 +15687,7 @@ function detailedInitialCost(p) {
       first_month_yen,
       guarantor_yen,
       guarantor_pct: guarantor_pct ?? null,
-      guarantor_status: plan0 ? "g\u1ED3m trong g\xF3i 0\u5186" : guarantor_estimated ? "ch\u01B0a x\xE1c nh\u1EADn (t\u1EA1m t\xEDnh ~50%)" : "\u0111\xE3 x\xE1c nh\u1EADn",
+      guarantor_status: plan0 ? "g\u1ED3m trong g\xF3i 0\u5186" : guarantor_estimated ? "ch\u01B0a x\xE1c nh\u1EADn (t\u1EA1m t\xEDnh ~100% \u2014 kh\xE1ch n\u01B0\u1EDBc ngo\xE0i th\u01B0\u1EDDng 100%)" : "\u0111\xE3 x\xE1c nh\u1EADn",
       fire_insurance_yen,
       key_exchange_yen,
       cleaning_upfront_yen,
@@ -16440,7 +16441,7 @@ var GROUP_STYLES = [
 ];
 var yenEn2 = (n) => `\xA5${Math.round(+n || 0).toLocaleString("en-US")}`;
 var yenJa2 = (n) => `${Math.round(+n || 0).toLocaleString("ja-JP")}\u5186`;
-var COST_EN = ["Deposit (shikikin)", "Key money (reikin)", "Agency fee", "First month's rent", "Guarantor company (~50%)", "Insurance + lock change"];
+var COST_EN = ["Deposit (shikikin)", "Key money (reikin)", "Agency fee", "First month's rent", "Guarantor company (~100%)", "Insurance + lock change"];
 function facts(p) {
   const st = stationVi(p), stShort = st ? st.split(" (")[0] : "";
   const buy = p.kind === "buy", ic = initialCost(p);

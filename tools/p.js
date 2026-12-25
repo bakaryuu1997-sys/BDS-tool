@@ -14,7 +14,7 @@ const T = {
         estTag: "ước tính", verTag: "đã xác minh",
         confirmed: "Thông tin xác nhận ngày", gone: "Trang này đã hết hạn hoặc không tồn tại. Nhắn Long để nhận danh sách mới nhé.", fail: "Không gửi được, bạn nhắn Long qua Zalo/Messenger nhé.",
         ask: "Có câu hỏi? Nhắn mình bất cứ lúc nào:", call: "Gọi điện", note: "Giá và tình trạng có thể thay đổi; căn có thể đã có người đặt. Chi phí vào nhà là ước tính.", sold: "Đã có người đặt",
-        rows: ["Tiền cọc 敷金", "Tiền lễ 礼金", "Phí môi giới 仲介手数料", "Tiền nhà tháng đầu 前家賃", "Bảo lãnh 保証会社 (~50%)", "Bảo hiểm + thay khoá"], price: "Giá bán", locale: "vi-VN",
+        rows: ["Tiền cọc 敷金", "Tiền lễ 礼金", "Phí môi giới 仲介手数料", "Tiền nhà tháng đầu 前家賃", "Bảo lãnh 保証会社 (~100%)", "Bảo hiểm + thay khoá"], price: "Giá bán", locale: "vi-VN",
         cmpTitle: "So sánh nhanh", cmpCols: ["Căn", "Tháng", "Đầu vào ≈", "Diện tích", "Ga"], prefLabel: "Ngày giờ muốn xem (tuỳ chọn)", prefPh: "VD: Thứ 7 14:00 hoặc sau 18:00", formCta: "Gửi điều kiện tìm căn khác",
         pass: "Chưa hợp", passed: "Đã ghi nhận phản hồi", passWhy: ["Giá cao", "Xa / vị trí", "Sơ đồ", "Khác"] },
   en: { role: "· Real estate in Japan", walk: "min walk", station: "", month: "/ month", kanri: "mgmt fee", initial: "Est. move-in total", detail: "See cost breakdown (estimate)", total: "Estimated total",
@@ -26,7 +26,7 @@ const T = {
         estTag: "est.", verTag: "verified",
         confirmed: "Information checked on", gone: "This page has expired or doesn't exist. Message Long for an updated list.", fail: "Couldn't send. Please message Long on Zalo/Messenger.",
         ask: "Questions? Message me any time:", call: "Call", note: "Prices and availability may change; a place may already be taken. Move-in costs are estimates.", sold: "Already taken",
-        rows: ["Deposit", "Key money", "Agency fee", "First month's rent", "Guarantor (~50%)", "Insurance & lock change"], price: "Price", locale: "en-GB",
+        rows: ["Deposit", "Key money", "Agency fee", "First month's rent", "Guarantor (~100%)", "Insurance & lock change"], price: "Price", locale: "en-GB",
         cmpTitle: "Quick comparison", cmpCols: ["Home", "Monthly", "Move-in ≈", "Size", "Station"], prefLabel: "Preferred viewing date/time (optional)", prefPh: "e.g. Sat 14:00 or weekday evenings", formCta: "Send new search conditions",
         pass: "Not a fit", passed: "Feedback sent", passWhy: ["Price too high", "Too far", "Layout", "Other"] },
   ja: { role: "· 外国人向け不動産サポート", walk: "分", station: "", month: "／月", kanri: "管理費", initial: "初期費用目安", detail: "初期費用の内訳（目安）", total: "合計（目安）",
@@ -38,7 +38,7 @@ const T = {
         estTag: "目安", verTag: "確認済",
         confirmed: "情報確認日", gone: "このページは有効期限切れか、存在しません。担当者までご連絡ください。", fail: "送信できませんでした。Zalo・Messengerでご連絡ください。",
         ask: "ご質問はお気軽にどうぞ：", call: "電話", note: "価格・空室状況は変わる場合があります。初期費用は目安です。", sold: "成約済み",
-        rows: ["敷金", "礼金", "仲介手数料", "前家賃", "保証会社（目安50%）", "火災保険・鍵交換"], price: "価格", locale: "ja-JP",
+        rows: ["敷金", "礼金", "仲介手数料", "前家賃", "保証会社（目安100%）", "火災保険・鍵交換"], price: "価格", locale: "ja-JP",
         cmpTitle: "比較表", cmpCols: ["物件", "月額", "初期費用目安", "広さ", "最寄駅"], prefLabel: "内見希望日時（任意）", prefPh: "例：土曜14時、平日18時以降", formCta: "新しい希望条件を送る",
         pass: "見送る", passed: "フィードバック送信済み", passWhy: ["家賃が高い", "場所が遠い", "間取り", "その他"] },
 };
@@ -67,7 +67,7 @@ function cost(p) {
   const leo = p.leo_direct || /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
   const rate = leo ? 0 : (p.broker_fee_rate == null || p.broker_fee_rate === "" ? 1.1 : Math.max(0, +p.broker_fee_rate));
   const hasGRate = p.guarantor_rate != null && +p.guarantor_rate > 0;
-  const gRate = hasGRate ? (+p.guarantor_rate > 1 ? +p.guarantor_rate / 100 : +p.guarantor_rate) : 0.5;
+  const gRate = hasGRate ? (+p.guarantor_rate > 1 ? +p.guarantor_rate / 100 : +p.guarantor_rate) : 1.0; // 25/12: chưa ghi tỷ lệ → tạm tính 100% (khách nước ngoài)
   const hasKeyIns = p.key_exchange_yen != null || p.fire_insurance_yen != null;
   const keyIns = hasKeyIns ? (+p.key_exchange_yen || 0) + (+p.fire_insurance_yen || 0) : 40000;
   const v = [z || plan0 ? 0 : r * (+p.shiki || 0), z || plan0 ? 0 : r * (+p.rei || 0), r * rate, plan0 ? 0 : m, plan0 ? 0 : m * gRate, plan0 ? 0 : keyIns];
@@ -194,7 +194,7 @@ async function main() {
       if (p.built_year) tags.push(`${L.built} ${p.built_year}`);
       if (p.floor) tags.push(`${L.floor} ${esc(p.floor)}`);
       const mapQ = encodeURIComponent(p.address || p.station || p.title);
-      const rows = L.rows.map((lbl, k) => k === 4 ? lbl.replace(/50%/, `${c.gPct}%`) : lbl);
+      const rows = L.rows.map((lbl, k) => k === 4 ? lbl.replace(/\d+%/, `${c.gPct}%`) : lbl);
       return `<article class="home" aria-labelledby="h${i}">
         <div class="gallery-wrap">
           <div class="gallery" data-gal="${i}">${p.photos.length ? p.photos.map((u, k) => `<img src="${esc(u)}" alt="${esc(p.title)} ${k + 1}" loading="${i ? "lazy" : "eager"}" data-zoom="${i}:${k}">`).join("") : `<div class="noimg">${esc(p.layout || L.noimg)}</div>`}</div>
