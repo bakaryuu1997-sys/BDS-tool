@@ -114,6 +114,15 @@ def localize_spec(spec: dict, job_dir: Path) -> Path:
                 elif isinstance(item, str):
                     new_grid.append(download_if_http(item, media_dir, f"b{idx:02d}_g{gi}"))
             b["photos"] = new_grid
+        # 25/12: chuỗi ảnh đổi trong 1 cảnh (khung kể chuyện mới) — gồm cả ảnh của căn phụ trong video "3 căn"
+        if isinstance(b.get("photo_seq"), list):
+            new_seq = []
+            for si, item in enumerate(b["photo_seq"]):
+                src = item[0] if isinstance(item, list) and item else item
+                lbl = item[1] if isinstance(item, list) and len(item) > 1 else ""
+                if src:
+                    new_seq.append([download_if_http(src, media_dir, f"b{idx:02d}_s{si}"), lbl])
+            b["photo_seq"] = new_seq
         if b.get("audio_base64"):
             b["audio_path"] = save_base64_audio(b["audio_base64"], media_dir, f"b{idx:02d}_aud")
             b.pop("audio_base64", None)
@@ -196,7 +205,9 @@ def build_beat_photo_audit(spec: dict):
             "is_plan": bool(b.get("is_plan")),
             "photo": b.get("photo") or None,
             "photos_grid": b.get("photos") or None,
+            "photo_seq": b.get("photo_seq") or None,
             "sub_ja": b.get("sub_ja"),
+            "sub_en": b.get("sub_en"),
         })
     return audit
 
@@ -280,6 +291,7 @@ def process_job(api_key: str, api_url: str, job: dict):
             "download_expires_hours": 24 if mp4_url else None,
             "caption_file": caption_local,
             "style": spec.get("style"),
+            "format": spec.get("format"),
             "duration_sec": float(m_dur.group(1)) if m_dur else None,
             "size_kb": int(m_dur.group(2)) if m_dur else None,
             "audio_check": "PASS",

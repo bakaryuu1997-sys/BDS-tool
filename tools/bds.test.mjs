@@ -1491,3 +1491,37 @@ test("Hồi quy Leo cùng toà: luôn chọn phòng giá thấp nhất (レオ�
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
   });
 });
+
+test("Tanuki 25/12: khung kể chuyện mới — không trùng khung gần nhất, chốt bằng lời mời nhắn tin, không bịa 'Online contract', khung 3 căn có căn phụ", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const base = { available: true, foreigner_ok: true, ad_allowed: true, confirmed_at: today, checked_at: NOW_ISO, updated_at: NOW_ISO, created_at: NOW_ISO, kind: "leo", source_url: "https://www.leopalace21.com/x", furnished: true, layout: "1K", size_m2: 19.87, shiki: 0, rei: 0, address: "神奈川県横浜市港北区日吉本町1", photos: ["https://ex/a.jpg", "https://ex/b.jpg", "https://ex/c.jpg", "https://ex/d.jpg", "https://ex/e.jpg"] };
+  const main = { ...base, id: "p-main", title: "Leo · 日吉本町 101", station: "日吉本町", station_roma: "hiyoshi-honcho", walk_min: 7, rent: 68000, kanri: 3500 };
+  const sibs = [{ ...base, id: "p-s1", station: "綱島", walk_min: 9, rent: 64000, kanri: 3000 }, { ...base, id: "p-s2", station: "菊名", walk_min: 5, rent: 70000, kanri: 3000 }];
+  await withMockFetch(async () => {
+    const r = await runTool(FAKE_KEY, "tanuki_video_spec", { property_id: "p-main" });
+    assert.notEqual(r.format, "low_initial", "không lặp khung vừa dùng");
+    const last = r.spec.beats[r.spec.beats.length - 1];
+    assert.equal(last.beat, "cta");
+    assert.match(`${last.voice_ja} ${last.sub_en}`, /DM/);
+    assert.doesNotMatch(r.spec.caption, /Online contract|Comment YES/i);
+    assert.equal(r.spec.sub_primary, "en");
+    assert.ok(r.spec.beats.length >= 4 && r.spec.beats.length <= 6);
+    const three = await runTool(FAKE_KEY, "tanuki_video_spec", { property_id: "p-main", format: "three_rooms" });
+    assert.equal(three.format, "three_rooms");
+    assert.deepEqual(three.extra_property_ids, ["p-s1", "p-s2"]);
+    assert.equal(three.spec.beats.filter((b) => /^room_/.test(b.beat)).length, 3);
+    const legacy = await runTool(FAKE_KEY, "tanuki_video_spec", { property_id: "p-main", style: "honest_roast" });
+    assert.ok(legacy.format, "kiểu cũ vẫn chạy");
+  }, async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "whoami") return new Response(JSON.stringify({ ok: true, key_name: "ai", scopes: ["read", "crm_write", "property_write", "publish", "ext_trigger"] }), { status: 200 });
+    if (body.table === "properties" && body.op === "select") {
+      const byId = (body.filters || []).find((f) => f.col === "id");
+      const rows = byId ? [main, ...sibs].filter((x) => (Array.isArray(byId.value) ? byId.value : [byId.value]).includes(x.id)) : sibs;
+      return new Response(JSON.stringify({ ok: true, rows }), { status: 200 });
+    }
+    if (body.table === "ext_jobs" && body.op === "select") return new Response(JSON.stringify({ ok: true, rows: [{ args: { spec: { format: "low_initial", hook_id: "li_zero", cta_id: "dm_home" } } }] }), { status: 200 });
+    if (body.table === "fb_leads") return new Response(JSON.stringify({ ok: true, rows: [{ content: "2 người cần nhà đầu vào thấp", people: 2 }] }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  });
+});

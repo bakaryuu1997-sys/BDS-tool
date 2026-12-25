@@ -15528,7 +15528,7 @@ var StdioServerTransport = class {
 };
 
 // server.mjs
-import { readFileSync as readFileSync5, existsSync as existsSync5, writeFileSync as writeFileSync4, mkdirSync as mkdirSync4, statSync as statSync3 } from "node:fs";
+import { readFileSync as readFileSync4, existsSync as existsSync5, writeFileSync as writeFileSync4, mkdirSync as mkdirSync4, statSync as statSync3 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
 import { join as join5, extname as extname2, resolve, dirname as dirname2 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
@@ -16046,8 +16046,8 @@ function propText(p, key, variant = 0, lang = "en") {
     case "x": {
       const tail = `
 ${WEB}${legalShort() ? "\n" + legalShort() : ""}`;
-      const head = `\u{1F3E0} ${p.layout || ""} ${shortWhere} \xB7 ${price}${perks.length ? " \xB7 " + perks.slice(0, 2).join(", ") : ""} #thuenhanhat #tokyo`;
-      return truncate(head, 280 - 23 - legalShort().length - 3) + tail;
+      const head2 = `\u{1F3E0} ${p.layout || ""} ${shortWhere} \xB7 ${price}${perks.length ? " \xB7 " + perks.slice(0, 2).join(", ") : ""} #thuenhanhat #tokyo`;
+      return truncate(head2, 280 - 23 - legalShort().length - 3) + tail;
     }
     case "tiktok":
       return [
@@ -16150,8 +16150,8 @@ function propTextEn(p, key, variant = 0) {
     case "x": {
       const tail = `
 ${WEB}/en/${legalShort() ? "\n" + legalShort() : ""}`;
-      const head = `\u{1F3E0} ${lay} ${where} \xB7 ${price}${perks.length ? " \xB7 " + perks.slice(0, 2).join(" \xB7 ") : ""} #TokyoApartment #RentInJapan`;
-      return truncate(head, 280 - 23 - legalShort().length - 3) + tail;
+      const head2 = `\u{1F3E0} ${lay} ${where} \xB7 ${price}${perks.length ? " \xB7 " + perks.slice(0, 2).join(" \xB7 ") : ""} #TokyoApartment #RentInJapan`;
+      return truncate(head2, 280 - 23 - legalShort().length - 3) + tail;
     }
     case "tiktok": {
       const hook = buy ? `Buying a home in Japan as a foreigner? \u{1F3E1} ${lay} ${where} \xB7 ${price}` : p.zero_initial ? `No deposit. No key money. ${lay} ${where} for ${price} \u{1F525}` : p.furnished ? `Fully furnished ${lay} ${where}: move in with just a suitcase \u{1F9F3}` : `POV: you found a ${lay} ${where} for ${price} \u{1F440}`;
@@ -22525,11 +22525,473 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
   }
 ];
 
+// ../tools/api/_tanuki-story.mjs
+var yen2 = (n) => "\xA5" + Math.round(+n || 0).toLocaleString("en-US");
+var yenSpoken = (n) => {
+  const v = Math.round(+n || 0);
+  if (v >= 1e4) {
+    const m = Math.floor(v / 1e4), r = v % 1e4;
+    return r ? `${m}\u4E07${r}\u5186` : `${m}\u4E07\u5186`;
+  }
+  return `${v}\u5186`;
+};
+var isLeoP = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
+var PREF_EN = [[/^東京都/, "Tokyo"], [/^神奈川県/, "Kanagawa"], [/^埼玉県/, "Saitama"], [/^千葉県/, "Chiba"]];
+var cityJa = (addr = "") => (String(addr).match(/(東京都[^区市町村]*[区市町村]|横浜市|川崎市|さいたま市|千葉市|相模原市|[^都道府県]+県[^市]*市)/)?.[1] || "").replace(/^東京都/, "").replace(/^(埼玉|千葉|神奈川)県/, "");
+var romaCap = (s = "") => String(s).replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+var NUM_KANA = ["", "\u30EF\u30F3", "\u30C4\u30FC", "\u30B9\u30EA\u30FC", "\u30D5\u30A9\u30FC", "\u30D5\u30A1\u30A4\u30D6"];
+var layoutSpoken = (l = "") => {
+  const u = String(l || "").toUpperCase().replace(/\s+/g, "");
+  if (/^1R$/.test(u)) return "\u30EF\u30F3\u30EB\u30FC\u30E0";
+  const m = u.match(/^(\d)S?(LDK|DK|K)$/);
+  if (!m) return "\u304A\u90E8\u5C4B";
+  return `${NUM_KANA[+m[1]] || m[1]}${{ K: "\u30B1\u30FC", DK: "\u30C7\u30A3\u30FC\u30B1\u30FC", LDK: "\u30A8\u30EB\u30C7\u30A3\u30FC\u30B1\u30FC" }[m[2]]}`;
+};
+function tanukiFacts(p, { station_kana } = {}) {
+  const leo = isLeoP(p);
+  const envFee = +p.monthly_extra || 0 || (leo ? 550 : 0);
+  const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
+  const text = `${p.source_text || ""} ${p.highlights || ""} ${p.notes || ""}`.normalize("NFKC");
+  const st = String(p.station || "").replace(/駅$/, "").trim() || "\u99C5";
+  const stEn = p.station_roma ? romaCap(p.station_roma).replace(/ Station$/i, "") : st;
+  const size = +p.size_m2 || 0;
+  const built = +p.built_year || 0;
+  const age = built ? Math.max(0, (/* @__PURE__ */ new Date()).getFullYear() - built) : 0;
+  const cost = detailedInitialCost(p);
+  const shiki0 = +p.shiki === 0 || !!p.zero_initial || !!p.landlord_zero_plan;
+  const rei0 = +p.rei === 0 || !!p.zero_initial || !!p.landlord_zero_plan || leo && leoCampaign(p).rei0;
+  const prefEn2 = (PREF_EN.find(([re]) => re.test(p.address || "")) || [])[1] || "";
+  return {
+    p,
+    leo,
+    envFee,
+    monthly,
+    monthlyTxt: yen2(monthly),
+    monthlySpoken: yenSpoken(monthly),
+    st,
+    stSpoken: String(station_kana || st).replace(/駅$/, ""),
+    stEn,
+    walk: +p.walk_min || 0,
+    layout: String(p.layout || "").toUpperCase(),
+    layoutSpoken: layoutSpoken(p.layout),
+    size,
+    sizeR: Math.round(size),
+    built,
+    age,
+    floor: +p.floor || 0,
+    furnished: !!p.furnished || leo,
+    pet: p.pet_ok === true,
+    petDetail: String(p.pet_detail || "").slice(0, 30),
+    two: p.two_person_ok === true,
+    bathSep: /バス・?トイレ別|BT別|風呂・?トイレ別|セパレート/.test(text),
+    autolock: /オートロック/.test(text),
+    shiki0,
+    rei0,
+    zero: shiki0 && rei0,
+    freeRent: cost?.free_rent_months || 0,
+    cost,
+    city: cityJa(p.address),
+    prefEn: prefEn2
+  };
+}
+function weakPoint(f) {
+  if (f.walk >= 12) return { ja: `\u99C5\u304B\u3089\u5F92\u6B69${f.walk}\u5206`, en: `${f.walk} min walk to the station`, spoken: `${f.stSpoken}\u99C5\u304B\u3089\u5F92\u6B69${f.walk}\u5206` };
+  if (f.size && f.size < 18) return { ja: `\u5E83\u3055${f.sizeR}\u33A1\u3067\u30B3\u30F3\u30D1\u30AF\u30C8`, en: `Compact: ${f.sizeR}\u33A1`, spoken: `\u5E83\u3055\u306F${f.sizeR}\u5E73\u7C73\u3001\u6B63\u76F4\u30B3\u30F3\u30D1\u30AF\u30C8` };
+  if (f.age >= 25) return { ja: `\u7BC9${f.age}\u5E74`, en: `Built ${f.age} years ago`, spoken: `\u5EFA\u7269\u306F\u7BC9${f.age}\u5E74` };
+  if (f.floor === 1) return { ja: "1\u968E\u306E\u304A\u90E8\u5C4B", en: "Ground-floor room", spoken: "\u304A\u90E8\u5C4B\u306F1\u968E" };
+  return null;
+}
+function strengths(f) {
+  const out = [];
+  if (f.zero) out.push({ k: "zero", ja: "\u6577\u91D10\u30FB\u793C\u91D10", en: "No deposit \xB7 No key money", spoken: "\u6577\u91D1\u3082\u793C\u91D1\u3082\u30BC\u30ED" });
+  else if (f.rei0) out.push({ k: "rei0", ja: "\u793C\u91D10\u5186", en: "No key money", spoken: "\u793C\u91D1\u306F\u30BC\u30ED" });
+  if (f.freeRent) out.push({ k: "free", ja: `\u5BB6\u8CC3${f.freeRent}\u30F6\u6708\u7121\u6599`, en: `${f.freeRent} month${f.freeRent > 1 ? "s" : ""} free rent`, spoken: `\u5BB6\u8CC3${f.freeRent}\u30F6\u6708\u7121\u6599` });
+  if (f.furnished) out.push({ k: "furn", ja: "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D", en: "Furnished \u2014 bed, fridge, washer", spoken: "\u5BB6\u5177\u3082\u5BB6\u96FB\u3082\u3064\u3044\u3066\u308B" });
+  if (f.two) out.push({ k: "two", ja: "2\u4EBA\u5165\u5C45OK", en: "2 people OK", spoken: "2\u4EBA\u3067\u4F4F\u3093\u3067\u3082\u30AA\u30C3\u30B1\u30FC" });
+  if (f.pet) out.push({ k: "pet", ja: "\u30DA\u30C3\u30C8\u76F8\u8AC7OK", en: "Pets OK (ask)", spoken: "\u30DA\u30C3\u30C8\u3082\u76F8\u8AC7\u3067\u304D\u308B" });
+  if (f.bathSep) out.push({ k: "bath", ja: "\u30D0\u30B9\u30FB\u30C8\u30A4\u30EC\u5225", en: "Separate bath & toilet", spoken: "\u304A\u98A8\u5442\u3068\u30C8\u30A4\u30EC\u306F\u3079\u3064\u3079\u3064" });
+  if (f.walk && f.walk <= 7) out.push({ k: "walk", ja: `\u99C5\u5F92\u6B69${f.walk}\u5206`, en: `${f.walk} min to ${f.stEn}`, spoken: `\u99C5\u307E\u3067\u6B69\u3044\u3066${f.walk}\u5206` });
+  if (f.autolock) out.push({ k: "lock", ja: "\u30AA\u30FC\u30C8\u30ED\u30C3\u30AF", en: "Auto-lock entrance", spoken: "\u30AA\u30FC\u30C8\u30ED\u30C3\u30AF\u3064\u304D" });
+  if (f.age && f.age <= 10) out.push({ k: "new", ja: `\u7BC9${f.age}\u5E74\u306E\u65B0\u3057\u3081\u7269\u4EF6`, en: `Built ${f.age} yrs ago \u2014 fairly new`, spoken: `\u7BC9${f.age}\u5E74\u3067\u307E\u3060\u65B0\u3057\u3044` });
+  out.push({ k: "fgn", ja: "\u5916\u56FD\u4EBAOK", en: "Foreigners welcome", spoken: "\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u30AA\u30C3\u30B1\u30FC" });
+  return out;
+}
+var CTAS = [
+  { id: "dm_home", voice: "\u6C17\u306B\u306A\u3063\u305F\u3089\u3001DM\u3067\u300C\u3078\u3084\u300D\u3063\u3066\u9001\u3063\u3066\u306D\u3002\u99C5\u3068\u4E88\u7B97\u3092\u66F8\u3044\u3066\u304F\u308C\u305F\u3089\u3001\u5408\u3046\u90E8\u5C4B\u3092\u63A2\u3057\u3066\u9001\u308A\u307E\u3059\uFF01", main: "DM \u201CHOME\u201D + station + budget", sub: "I\u2019ll send rooms that fit \xB7 EN / VI / \u65E5\u672C\u8A9E OK", ja: "DM\u3067\u300C\u3078\u3084\u300D\uFF0B\u99C5\uFF0B\u4E88\u7B97 \u2192 \u5408\u3046\u90E8\u5C4B\u3092\u9001\u308A\u307E\u3059" },
+  { id: "dm_station", voice: "\u3053\u306E\u99C5\u3058\u3083\u306A\u304F\u3066\u3082\u5927\u4E08\u592B\u3002\u4F4F\u307F\u305F\u3044\u99C5\u3092DM\u3067\u6559\u3048\u3066\u304F\u308C\u305F\u3089\u3001\u305D\u306E\u8FD1\u304F\u3067\u63A2\u3057\u307E\u3059\uFF01", main: "Not your area? DM me your station", sub: "I\u2019ll search near it for you \xB7 EN / VI OK", ja: "\u307B\u304B\u306E\u99C5\u3082DM\u3067\u63A2\u3057\u307E\u3059" },
+  { id: "dm_needs", voice: "2\u4EBA\u66AE\u3089\u3057\u3067\u3082\u3001\u30DA\u30C3\u30C8\u304C\u3044\u3066\u3082\u3001\u521D\u671F\u8CBB\u7528\u3092\u304A\u3055\u3048\u305F\u304F\u3066\u3082\u3001\u307E\u305A\u306FDM\u3067\u76F8\u8AC7\u3057\u3066\u306D\uFF01", main: "2 people? Pet? Low move-in cost?", sub: "DM me your needs \u2014 EN / VI / \u65E5\u672C\u8A9E", ja: "2\u4EBA\u30FB\u30DA\u30C3\u30C8\u30FB\u521D\u671F\u8CBB\u7528\u3001DM\u3067\u76F8\u8AC7OK" },
+  { id: "dm_save", voice: "\u5F15\u3063\u8D8A\u3057\u304C\u6C7A\u307E\u3063\u305F\u3089\u3001\u3053\u306E\u52D5\u753B\u3092\u4FDD\u5B58\u3057\u3066DM\u3057\u3066\u306D\u3002\u82F1\u8A9E\u3082\u30D9\u30C8\u30CA\u30E0\u8A9E\u3082\u5927\u4E08\u592B\uFF01", main: "Save this & DM me when you move", sub: "English & Ti\u1EBFng Vi\u1EC7t OK", ja: "\u4FDD\u5B58\u3057\u3066\u3001\u5F15\u3063\u8D8A\u3057\u306E\u3068\u304D\u306BDM\u3057\u3066\u306D" },
+  { id: "dm_like", voice: "\u3053\u306E\u90E8\u5C4B\u304C\u6C17\u306B\u306A\u3063\u305F\u3089\u3001DM\u3067\u300C\u3053\u306E\u90E8\u5C4B\u300D\u3063\u3066\u9001\u3063\u3066\u306D\u3002\u7A7A\u304D\u3092\u78BA\u8A8D\u3057\u307E\u3059\uFF01", main: "Like this room? DM \u201CTHIS ROOM\u201D", sub: "I\u2019ll check it\u2019s still available", ja: "DM\u3067\u300C\u3053\u306E\u90E8\u5C4B\u300D\u2192 \u7A7A\u304D\u3092\u78BA\u8A8D\u3057\u307E\u3059" }
+];
+var photoAt = (photos, i) => photos.length ? photos[i % photos.length] : "";
+var seq = (photos, from, n, labels = []) => photos.length ? Array.from({ length: Math.min(n, photos.length) }, (_, k) => [photoAt(photos, from + k), labels[k] || ""]) : void 0;
+var head = (f) => `${f.st}\u99C5 \u5F92\u6B69${f.walk}\u5206 \xB7 ${f.layout} ${f.sizeR ? f.sizeR + "\u33A1" : ""}`.trim();
+function costLines(f, max = 5) {
+  const c = f.cost;
+  if (!c) return null;
+  const b = c.breakdown || {};
+  const rows = [
+    ["\u6577\u91D1", "deposit", b.shiki_yen],
+    ["\u793C\u91D1", "key money", b.rei_yen],
+    ["\u4EF2\u4ECB\u624B\u6570\u6599", "agent fee", b.broker_fee_yen],
+    ["\u524D\u5BB6\u8CC3", "1st month rent", b.first_month_yen],
+    ["\u4FDD\u8A3C\u6599", "guarantor", b.guarantor_yen],
+    ["\u4FDD\u967A\u30FB\u9375", "insurance & key", (b.fire_insurance_yen || 0) + (b.key_exchange_yen || 0)]
+  ].filter(([, , v]) => v != null);
+  const paid = rows.filter(([, , v]) => v > 0), zero = rows.filter(([, , v]) => v === 0);
+  const shown = paid.slice(0, max - (zero.length ? 1 : 0)).map(([ja, en, v]) => [`${ja} ${en}`, yen2(v)]);
+  if (zero.length) shown.unshift([zero.slice(0, 3).map((x) => x[0]).join("\u30FB"), "\xA50"]);
+  const zEn = zero.slice(0, 3).map((x) => x[1]);
+  const enZero = zEn.length ? `No ${zEn.length > 1 ? `${zEn.slice(0, -1).join(", ")} or ${zEn[zEn.length - 1]}` : zEn[0]}` : "";
+  const enTop = paid.slice(0, 2).map(([, en, v]) => `${en} ${yen2(v)}`).join(" \xB7 ");
+  return { lines: shown.slice(0, max), total: c.total_yen, totalTxt: yen2(Math.round(c.total_yen / 1e3) * 1e3), estimated: (c.estimated_parts || []).length > 0, en: [enZero, enTop].filter(Boolean).join(" \xB7 "), paidJa: paid.map((x) => x[0]), zeroJa: zero.map((x) => x[0]) };
+}
+var FORMATS = {
+  // 1. Giá + ga ngay giây đầu, 4 cảnh, nhanh
+  price_first: {
+    label: "Gi\xE1 tr\u01B0\u1EDBc \u2014 4 c\u1EA3nh nhanh",
+    eligible: () => true,
+    hooks: [
+      { id: "pf_look", ja: (f) => `${f.stSpoken}\u99C5\u304B\u3089\u5F92\u6B69${f.walk}\u5206\u3067\u3001\u6708${f.monthlySpoken}\u3002\u4E2D\u3001\u898B\u3066\u307F\u308B\uFF1F`, en: (f) => `${f.monthlyTxt}/mo \xB7 ${f.walk} min to ${f.stEn} \u2014 wanna see inside?` },
+      { id: "pf_this", ja: (f) => `\u6708${f.monthlySpoken}\u3067\u3001\u3053\u3093\u306A\u90E8\u5C4B\u306B\u4F4F\u3081\u307E\u3059\u3002`, en: (f) => `This is what ${f.monthlyTxt}/mo gets you near ${f.stEn}` },
+      { id: "pf_budget", ja: (f) => `\u4E88\u7B97${Math.ceil(f.monthly / 1e4)}\u4E07\u5186\u4EE5\u4E0B\u3067\u63A2\u3057\u3066\u308B\u4EBA\u3001\u3061\u3087\u3063\u3068\u898B\u3066\uFF01`, en: (f) => `Budget under \xA5${Math.ceil(f.monthly / 1e4)}0k? Look at this` }
+    ],
+    build(f, { photos }, hook) {
+      const s = strengths(f);
+      return [
+        { beat: "hook", pose: "shock", sfx: "oh", chip: `\u6708${f.monthlyTxt}`, photo: photoAt(photos, 0), photo_tag: head(f), sub_en: hook.en(f), sub_ja: `${f.st}\u99C5 \u5F92\u6B69${f.walk}\u5206\u30FB\u6708${f.monthlyTxt}`, voice_ja: hook.ja(f) },
+        { beat: "tour", pose: "point", sfx: "ding", chip: s[0].ja, photo_seq: seq(photos, 1, 3), sub_en: `${s[0].en} \xB7 ${(s[1] || s[0]).en}`, sub_ja: `${s[0].ja}\u30FB${(s[1] || s[0]).ja}`, voice_ja: `${s[0].spoken}\u3001\u3057\u304B\u3082${(s[1] || s[0]).spoken}\u3002` },
+        { beat: "detail", pose: "happy", sfx: "pop", chip: (s[2] || s[0]).ja, photo: photoAt(photos, 4), photo_tag: `${f.layoutSpoken !== "\u304A\u90E8\u5C4B" ? f.layout : ""} ${f.sizeR ? f.sizeR + "\u33A1" : ""}`.trim() || void 0, sub_en: (s[2] || s[0]).en, sub_ja: (s[2] || s[0]).ja, voice_ja: s[2] ? `\u305D\u308C\u306B\u3001${s[2].spoken}\u3002` : `\u5E83\u3055\u306F${f.sizeR || 20}\u5E73\u7C73\u3002` }
+      ];
+    }
+  },
+  // 2. Gọi tên ga trong câu mở (người ta tìm nhà theo ga: Oji, Akabane, Matsudo…)
+  station_search: {
+    label: "T\xECm theo ga",
+    eligible: (f) => !!f.st && f.st !== "\u99C5",
+    hooks: [
+      { id: "ss_near", ja: (f) => `${f.stSpoken}\u99C5\u306E\u8FD1\u304F\u3067\u90E8\u5C4B\u3092\u63A2\u3057\u3066\u308B\u4EBA\u3078\u3002`, en: (f) => `Looking for a room near ${f.stEn}?` },
+      { id: "ss_found", ja: (f) => `${f.stSpoken}\u99C5\u3067\u3001\u5916\u56FD\u4EBA\u30AA\u30C3\u30B1\u30FC\u306E\u90E8\u5C4B\u3001\u898B\u3064\u3051\u307E\u3057\u305F\u3002`, en: (f) => `Found one near ${f.stEn} \u2014 foreigners OK` }
+    ],
+    build(f, { photos }, hook) {
+      const s = strengths(f).filter((x) => x.k !== "fgn");
+      return [
+        { beat: "hook", pose: "point", sfx: "oh", chip: `${f.st}\u99C5`, photo: photoAt(photos, 0), photo_tag: head(f), sub_en: hook.en(f), sub_ja: `${f.st}\u99C5\u3067\u90E8\u5C4B\u3055\u304C\u3057\u4E2D\u306E\u4EBA\u3078`, voice_ja: hook.ja(f) },
+        { beat: "price", pose: "happy", sfx: "ding", chip: `\u5F92\u6B69${f.walk}\u5206`, photo_seq: seq(photos, 1, 2), sub_en: `${f.walk} min walk \xB7 ${f.monthlyTxt}/mo all-in`, sub_ja: `\u5F92\u6B69${f.walk}\u5206\u30FB\u7BA1\u7406\u8CBB\u3053\u307F\u6708${f.monthlyTxt}`, voice_ja: `\u99C5\u304B\u3089\u6B69\u3044\u3066${f.walk}\u5206\u3001\u7BA1\u7406\u8CBB\u3053\u307F\u3067\u6708${f.monthlySpoken}\u3067\u3059\u3002` },
+        ...s.length ? [{ beat: "plus", pose: "approve", sfx: "pop", chip: s[0].ja, photo_seq: seq(photos, 3, 2), sub_en: s.slice(0, 2).map((x) => x.en).join(" \xB7 "), sub_ja: s.slice(0, 2).map((x) => x.ja).join("\u30FB"), voice_ja: `${s[0].spoken}${s[1] ? `\u3001${s[1].spoken}` : ""}\u3002` }] : []
+      ];
+    }
+  },
+  // 3. Bóc tách chi phí đầu vào (khách hỏi "đầu vào bao nhiêu" nhiều nhất)
+  cost_breakdown: {
+    label: "\u0110\u1EA7u v\xE0o th\u1EADt bao nhi\xEAu",
+    theme: "initial",
+    eligible: (f) => !!f.cost && f.cost.total_yen > 0,
+    hooks: [
+      { id: "cb_how", ja: () => "\u3053\u306E\u90E8\u5C4B\u3001\u5F15\u3063\u8D8A\u3057\u306E\u3068\u304D\u3001\u6700\u521D\u306B\u3044\u304F\u3089\u5FC5\u8981\u3060\u3068\u601D\u3046\uFF1F", en: () => "How much do you REALLY pay to move in?" },
+      { id: "cb_hidden", ja: () => "\u5BB6\u8CC3\u3060\u3051\u898B\u3066\u6C7A\u3081\u308B\u3068\u3001\u3042\u3068\u3067\u3073\u3063\u304F\u308A\u3059\u308B\u3088\u3002", en: () => "Rent isn\u2019t the full story \u2014 here\u2019s the move-in cost" }
+    ],
+    build(f, { photos }, hook) {
+      const c = costLines(f);
+      const months = (c.total / Math.max(1, f.monthly)).toFixed(1);
+      return [
+        { beat: "hook", pose: "hmm", sfx: "oh", chip: "\u521D\u671F\u8CBB\u7528\u30C1\u30A7\u30C3\u30AF", photo: photoAt(photos, 0), photo_tag: head(f), sub_en: hook.en(f), sub_ja: `\u6708${f.monthlyTxt}\u306E\u90E8\u5C4B\u3001\u521D\u671F\u8CBB\u7528\u306F\uFF1F`, voice_ja: hook.ja(f) },
+        { beat: "cost", pose: "point", sfx: "ding", chip: "\u5185\u8A33 Breakdown", photo: photoAt(photos, 1), show_cost: true, cost_title: "\u521D\u671F\u8CBB\u7528 Move-in cost", cost_lines: c.lines, sub_en: c.en, sub_ja: "\u5185\u8A33\u306F\u3053\u3093\u306A\u611F\u3058", voice_ja: `${c.zeroJa.length ? `${c.zeroJa.slice(0, 3).join("\u3068")}\u306F\u30BC\u30ED\u3002` : ""}\u304B\u304B\u308B\u306E\u306F\u3001${c.paidJa.slice(0, 4).join("\u3001")}\u3002` },
+        { beat: "total", pose: "approve", sfx: "stamp", chip: `\u5408\u8A08 ${c.totalTxt}`, photo: photoAt(photos, 2), stamp: c.totalTxt, stamp_sub: `${c.estimated ? "\u76EE\u5B89 \xB7 " : ""}\u5BB6\u8CC3\u306E\u7D04${months}\u30F6\u6708\u5206`, sub_en: `Total \u2248 ${c.totalTxt} (${months}\xD7 monthly rent)${c.estimated ? " \xB7 estimate" : ""}`, sub_ja: `\u5408\u8A08 \u7D04${c.totalTxt}\uFF08\u5BB6\u8CC3${months}\u30F6\u6708\u5206\uFF09`, voice_ja: `\u5408\u8A08\u3067\u3001\u3060\u3044\u305F\u3044${yenSpoken(Math.round(c.total / 1e3) * 1e3)}\u3002\u5BB6\u8CC3\u306E${months}\u30F6\u6708\u5206\u304F\u3089\u3044\u3067\u3059\u3002` }
+      ];
+    }
+  },
+  // 4. Ở 2 người
+  two_people: {
+    label: "\u1EDE 2 ng\u01B0\u1EDDi",
+    theme: "two",
+    eligible: (f) => f.two,
+    hooks: [
+      { id: "tp_couple", ja: () => "2\u4EBA\u3067\u4F4F\u3081\u308B\u90E8\u5C4B\u3001\u610F\u5916\u3068\u5C11\u306A\u3044\u3093\u3060\u3088\u306D\u3002", en: () => "Couples: 2-person rooms are hard to find in Japan" },
+      { id: "tp_q", ja: (f) => `${f.layoutSpoken}\u306B2\u4EBA\u3067\u4F4F\u3081\u308B\u306E\uFF1F\u3053\u306E\u90E8\u5C4B\u306F\u3001\u30AA\u30C3\u30B1\u30FC\u3067\u3059\u3002`, en: (f) => `Can 2 people live in a ${f.layout || "room"}? This one: YES` }
+    ],
+    build(f, { photos }, hook) {
+      const s = strengths(f).filter((x) => x.k !== "two" && x.k !== "fgn");
+      return [
+        { beat: "hook", pose: "shock", sfx: "oh", chip: "2\u4EBA\u5165\u5C45OK", photo: photoAt(photos, 0), photo_tag: head(f), sub_en: hook.en(f), sub_ja: "2\u4EBA\u5165\u5C45OK\u306E\u90E8\u5C4B", voice_ja: hook.ja(f) },
+        { beat: "space", pose: "point", sfx: "ding", chip: `${f.layout} ${f.sizeR}\u33A1`, photo_seq: seq(photos, 1, 3), sub_en: `${f.layout} \xB7 ${f.sizeR}\u33A1 \xB7 ${f.monthlyTxt}/mo for both`, sub_ja: `${f.layout}\u30FB${f.sizeR}\u33A1\u30FB\u6708${f.monthlyTxt}`, voice_ja: `\u5E83\u3055\u306F${f.sizeR}\u5E73\u7C73\u3002\u5BB6\u8CC3\u306F2\u4EBA\u3067\u6708${f.monthlySpoken}\u3002` },
+        ...s[0] ? [{ beat: "plus", pose: "happy", sfx: "pop", chip: s[0].ja, photo: photoAt(photos, 4), sub_en: s.slice(0, 2).map((x) => x.en).join(" \xB7 "), sub_ja: s.slice(0, 2).map((x) => x.ja).join("\u30FB"), voice_ja: `${s[0].spoken}${s[1] ? `\u3001\u305D\u308C\u306B${s[1].spoken}` : ""}\u3002` }] : []
+      ];
+    }
+  },
+  // 5. Nuôi thú cưng
+  pet_ok: {
+    label: "Nu\xF4i th\xFA c\u01B0ng",
+    theme: "pet",
+    eligible: (f) => f.pet,
+    hooks: [
+      { id: "pt_hard", ja: () => "\u30DA\u30C3\u30C8\u3068\u4E00\u7DD2\u306B\u4F4F\u3081\u308B\u90E8\u5C4B\u3001\u63A2\u3059\u306E\u5927\u5909\u3058\u3083\u306A\u3044\uFF1F", en: () => "Moving to Japan with your pet? Read this" },
+      { id: "pt_dog", ja: (f) => `${f.stSpoken}\u99C5\u3067\u3001\u30DA\u30C3\u30C8\u76F8\u8AC7\u3067\u304D\u308B\u90E8\u5C4B\u3067\u3059\u3002`, en: (f) => `Pet-friendly room near ${f.stEn}` }
+    ],
+    build(f, { photos }, hook) {
+      return [
+        { beat: "hook", pose: "shock", sfx: "oh", chip: "\u30DA\u30C3\u30C8\u76F8\u8AC7OK", photo: photoAt(photos, 0), photo_tag: head(f), sub_en: hook.en(f), sub_ja: "\u30DA\u30C3\u30C8\u76F8\u8AC7OK\u306E\u90E8\u5C4B", voice_ja: hook.ja(f) },
+        { beat: "rule", pose: "point", sfx: "ding", chip: f.petDetail || "\u6761\u4EF6\u306F\u8981\u78BA\u8A8D", photo_seq: seq(photos, 1, 2), sub_en: f.petDetail ? `Pet rule: ${f.petDetail}` : "Pet size/type: I\u2019ll confirm for you", sub_ja: f.petDetail ? `\u6761\u4EF6\uFF1A${f.petDetail}` : "\u30DA\u30C3\u30C8\u306E\u7A2E\u985E\u30FB\u5927\u304D\u3055\u306F\u78BA\u8A8D\u3057\u307E\u3059", voice_ja: "\u30DA\u30C3\u30C8\u306E\u7A2E\u985E\u3084\u5927\u304D\u3055\u306E\u6761\u4EF6\u306F\u3001DM\u3067\u805E\u3044\u3066\u304F\u308C\u305F\u3089\u78BA\u8A8D\u3057\u307E\u3059\u3002" },
+        { beat: "price", pose: "happy", sfx: "pop", chip: `\u6708${f.monthlyTxt}`, photo: photoAt(photos, 3), photo_tag: head(f), sub_en: `${f.monthlyTxt}/mo \xB7 ${f.walk} min to ${f.stEn}`, sub_ja: `\u6708${f.monthlyTxt}\u30FB\u5F92\u6B69${f.walk}\u5206`, voice_ja: `\u5BB6\u8CC3\u306F\u6708${f.monthlySpoken}\u3001\u99C5\u304B\u3089${f.walk}\u5206\u3067\u3059\u3002` }
+      ];
+    }
+  },
+  // 6. POV ngày đầu sang Nhật (căn có đồ)
+  day_one_pov: {
+    label: "POV ng\xE0y \u0111\u1EA7u t\u1EDBi Nh\u1EADt",
+    theme: "furnished",
+    eligible: (f, { photos }) => f.furnished && photos.length >= 3,
+    hooks: [
+      { id: "dp_pov", ja: () => "\u65E5\u672C\u306B\u7740\u3044\u305F\u65E5\u3002\u30B9\u30FC\u30C4\u30B1\u30FC\u30B9\u3072\u3068\u3064\u3067\u3001\u3053\u306E\u90E8\u5C4B\u306B\u4F4F\u3081\u307E\u3059\u3002", en: () => "POV: Day 1 in Japan, 1 suitcase, this room" },
+      { id: "dp_buy", ja: () => "\u5F15\u3063\u8D8A\u3057\u305F\u65E5\u306B\u3001\u5BB6\u5177\u3092\u8CB7\u3044\u306B\u884C\u304B\u306A\u304F\u3066\u3044\u3044\u90E8\u5C4B\u3002", en: () => "No furniture shopping on your first day" }
+    ],
+    build(f, { photos }, hook) {
+      return [
+        { beat: "hook", pose: "wave", sfx: "whoosh", chip: "Day 1", photo: photoAt(photos, 0), photo_tag: head(f), sub_en: hook.en(f), sub_ja: "\u65E5\u672C1\u65E5\u76EE\u3001\u3053\u306E\u90E8\u5C4B\u3078", voice_ja: hook.ja(f) },
+        { beat: "pov", pose: "happy", sfx: "pop", chip: "\u3059\u3050\u4F4F\u3081\u308B", photo_seq: seq(photos, 1, 3, ["Day 1 \xB7 15:00", "Day 1 \xB7 16:00", "Day 1 \xB7 20:00"]), sub_en: "Bed, fridge, washer \u2014 already here", sub_ja: "\u30D9\u30C3\u30C9\u3082\u51B7\u8535\u5EAB\u3082\u6D17\u6FEF\u6A5F\u3082\u3042\u308B", voice_ja: "\u30D9\u30C3\u30C9\u3082\u3001\u51B7\u8535\u5EAB\u3082\u3001\u6D17\u6FEF\u6A5F\u3082\u3001\u6700\u521D\u304B\u3089\u3042\u308A\u307E\u3059\u3002" },
+        { beat: "price", pose: "approve", sfx: "ding", chip: `\u6708${f.monthlyTxt}`, photo: photoAt(photos, 4), photo_tag: head(f), sub_en: `${f.monthlyTxt}/mo \xB7 ${f.walk} min to ${f.stEn}`, sub_ja: `\u6708${f.monthlyTxt}\u30FB${f.st}\u99C5 \u5F92\u6B69${f.walk}\u5206`, voice_ja: `\u5BB6\u8CC3\u306F\u6708${f.monthlySpoken}\u3002${f.stSpoken}\u99C5\u304B\u3089${f.walk}\u5206\u3067\u3059\u3002` }
+      ];
+    }
+  },
+  // 7. Chưa sang Nhật vẫn thuê được (Leo — theo điều kiện Leo của Long)
+  before_arrival: {
+    label: "Ch\u01B0a sang Nh\u1EADt v\u1EABn thu\xEA \u0111\u01B0\u1EE3c (Leo)",
+    theme: "abroad",
+    eligible: (f) => f.leo,
+    hooks: [
+      { id: "ba_before", ja: () => "\u307E\u3060\u65E5\u672C\u306B\u6765\u3066\u306A\u304F\u3066\u3082\u3001\u90E8\u5C4B\u306F\u6C7A\u3081\u3089\u308C\u308B\u3063\u3066\u77E5\u3063\u3066\u305F\uFF1F", en: () => "Not in Japan yet? You can still book your room" },
+      { id: "ba_visa", ja: () => "\u30D3\u30B6\u3092\u5F85\u3063\u3066\u308B\u4EBA\u3001\u90E8\u5C4B\u306F\u3044\u307E\u304B\u3089\u6E96\u5099\u3067\u304D\u307E\u3059\u3002", en: () => "Waiting for your visa? Sort your room now" }
+    ],
+    build(f, { photos }, hook) {
+      return [
+        { beat: "hook", pose: "shock", sfx: "oh", chip: "\u6765\u65E5\u524D\u3067\u3082OK", photo: photoAt(photos, 0), photo_tag: head(f), sub_en: hook.en(f), sub_ja: "\u6765\u65E5\u524D\u3067\u3082\u90E8\u5C4B\u3055\u304C\u3057OK", voice_ja: hook.ja(f) },
+        { beat: "room", pose: "point", sfx: "ding", chip: "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D", photo_seq: seq(photos, 1, 3), sub_en: "Furnished \u2014 move in with just a suitcase", sub_ja: "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D\u3001\u30B9\u30FC\u30C4\u30B1\u30FC\u30B9\u3060\u3051\u3067OK", voice_ja: "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D\u3060\u304B\u3089\u3001\u7740\u3044\u305F\u305D\u306E\u65E5\u304B\u3089\u4F4F\u3081\u307E\u3059\u3002" },
+        { beat: "price", pose: "approve", sfx: "pop", chip: `\u6708${f.monthlyTxt}`, photo: photoAt(photos, 4), photo_tag: head(f), sub_en: `${f.monthlyTxt}/mo incl. fees \xB7 ${f.stEn}`, sub_ja: `\u7BA1\u7406\u8CBB\u3053\u307F\u6708${f.monthlyTxt}`, voice_ja: `\u7BA1\u7406\u8CBB\u3053\u307F\u3067\u6708${f.monthlySpoken}\u3067\u3059\u3002` }
+      ];
+    }
+  },
+  // 8. Nói thật điểm yếu trước (chỉ khi dữ liệu có điểm yếu rõ)
+  honest_first: {
+    label: "N\xF3i th\u1EADt \u0111i\u1EC3m y\u1EBFu tr\u01B0\u1EDBc",
+    eligible: (f) => !!weakPoint(f),
+    hooks: [
+      { id: "hf_bad", ja: () => "\u5148\u306B\u60AA\u3044\u3068\u3053\u308D\u8A00\u3044\u307E\u3059\u3002", en: () => "Bad news first. Then why I\u2019d still take it" },
+      { id: "hf_real", ja: () => "\u3044\u3044\u3053\u3068\u3060\u3051\u8A00\u3046\u7D39\u4ECB\u3001\u3082\u3046\u3084\u3081\u307E\u3059\u3002", en: () => "No sugarcoating \u2014 the real pros & cons" }
+    ],
+    build(f, { photos }, hook) {
+      const w = weakPoint(f), s = strengths(f).filter((x) => x.k !== "fgn");
+      return [
+        { beat: "hook", pose: "hmm", sfx: "oh", chip: "\u672C\u97F3\u30EC\u30D3\u30E5\u30FC", photo: photoAt(photos, 0), photo_tag: head(f), sub_en: hook.en(f), sub_ja: "\u5148\u306B\u5F31\u70B9\u304B\u3089\u8A00\u3044\u307E\u3059", voice_ja: hook.ja(f) },
+        { beat: "minus", pose: "hmm", sfx: "pop", chip: `\u25B3 ${w.ja}`, photo: photoAt(photos, 1), photo_tag: `\u25B3 ${w.ja}`, sub_en: `Downside: ${w.en}`, sub_ja: `\u5F31\u70B9\uFF1A${w.ja}`, voice_ja: `${w.spoken}\u3002\u3053\u3053\u306F\u4EBA\u3092\u9078\u3073\u307E\u3059\u3002` },
+        { beat: "plus", pose: "happy", sfx: "ding", chip: `\u3007 ${(s[0] || { ja: "\u6708" + f.monthlyTxt }).ja}`, photo_seq: seq(photos, 2, 2), sub_en: `But: ${s.slice(0, 2).map((x) => x.en).join(" \xB7 ") || `${f.monthlyTxt}/mo`}`, sub_ja: `\u3067\u3082\uFF1A${s.slice(0, 2).map((x) => x.ja).join("\u30FB")}`, voice_ja: s.length ? `\u3067\u3082\u3001${s[0].spoken}${s[1] ? `\u3001${s[1].spoken}` : ""}\u3002` : "\u3067\u3082\u3001\u305D\u306E\u3076\u3093\u5BB6\u8CC3\u306F\u304A\u3055\u3048\u3081\u3002" },
+        { beat: "price", pose: "approve", sfx: "stamp", chip: `\u6708${f.monthlyTxt}`, photo: photoAt(photos, 4), photo_tag: head(f), sub_en: `${f.monthlyTxt}/mo \u2014 worth it for you?`, sub_ja: `\u6708${f.monthlyTxt}\u3001\u3042\u306A\u305F\u306A\u3089\u3069\u3046\uFF1F`, voice_ja: `\u3053\u308C\u3067\u6708${f.monthlySpoken}\u3002\u79C1\u306A\u3089\u3001\u3042\u308A\u3067\u3059\u3002` }
+      ];
+    }
+  },
+  // 9. Đầu vào thấp (0 cọc 0 lễ / miễn tháng đầu)
+  low_initial: {
+    label: "\u0110\u1EA7u v\xE0o th\u1EA5p",
+    theme: "initial",
+    eligible: (f) => f.zero || f.freeRent > 0,
+    hooks: [
+      { id: "li_zero", ja: () => "\u6577\u91D1\u30BC\u30ED\u3001\u793C\u91D1\u30BC\u30ED\u3002\u6700\u521D\u306E\u304A\u91D1\u3001\u304B\u306A\u308A\u5909\u308F\u308A\u307E\u3059\u3002", en: () => "No deposit. No key money. Big difference" },
+      { id: "li_save", ja: () => "\u5F15\u3063\u8D8A\u3057\u3067\u8CAF\u91D1\u304C\u306A\u304F\u306A\u308B\u306E\u3001\u3053\u308F\u304F\u306A\u3044\uFF1F", en: () => "Scared moving costs will eat your savings?" }
+    ],
+    build(f, { photos }, hook) {
+      const c = costLines(f, 4);
+      return [
+        { beat: "hook", pose: "shock", sfx: "oh", chip: f.zero ? "\u6577\u91D10\u30FB\u793C\u91D10" : `${f.freeRent}\u30F6\u6708\u7121\u6599`, photo: photoAt(photos, 0), photo_tag: head(f), sub_en: hook.en(f), sub_ja: f.zero ? "\u6577\u91D10\u5186\u30FB\u793C\u91D10\u5186" : `\u5BB6\u8CC3${f.freeRent}\u30F6\u6708\u7121\u6599`, voice_ja: hook.ja(f) },
+        ...c ? [{ beat: "cost", pose: "point", sfx: "ding", chip: `\u521D\u671F\u8CBB\u7528 \u7D04${c.totalTxt}`, photo: photoAt(photos, 1), show_cost: true, cost_title: "\u521D\u671F\u8CBB\u7528 Move-in cost", cost_lines: c.lines, sub_en: `Move-in \u2248 ${c.totalTxt}${c.estimated ? " (estimate)" : ""}`, sub_ja: `\u521D\u671F\u8CBB\u7528 \u7D04${c.totalTxt}`, voice_ja: `\u6700\u521D\u306B\u304B\u304B\u308B\u306E\u306F\u3001\u3060\u3044\u305F\u3044${yenSpoken(Math.round(c.total / 1e3) * 1e3)}\u3002` }] : [],
+        { beat: "room", pose: "happy", sfx: "pop", chip: `\u6708${f.monthlyTxt}`, photo_seq: seq(photos, 2, 3), sub_en: `${f.monthlyTxt}/mo \xB7 ${f.walk} min to ${f.stEn}`, sub_ja: `\u6708${f.monthlyTxt}\u30FB\u5F92\u6B69${f.walk}\u5206`, voice_ja: `\u5BB6\u8CC3\u306F\u6708${f.monthlySpoken}\u3001${f.stSpoken}\u99C5\u304B\u3089${f.walk}\u5206\u3002` }
+      ];
+    }
+  },
+  // 10. 3 căn trong 1 video (cùng khu, cùng tầm giá) — cần ≥ 2 căn phụ có ảnh
+  three_rooms: {
+    label: "3 c\u0103n c\xF9ng khu",
+    eligible: (f, { extras }) => Array.isArray(extras) && extras.length >= 2,
+    hooks: [
+      { id: "tr_pick", ja: (f, max) => `${f.city || f.stSpoken}\u3067\u3001\u6708${max}\u4E07\u5186\u4EE5\u4E0B\u306E\u90E8\u5C4B\u30013\u3064\u9078\u3073\u307E\u3057\u305F\u3002`, en: (f, max) => `3 rooms in ${f.prefEn || "Kanto"} under \xA5${max}0k \u2014 pick one` },
+      { id: "tr_which", ja: () => "\u3053\u306E3\u3064\u306A\u3089\u3001\u3069\u308C\u306B\u4F4F\u307F\u305F\u3044\uFF1F", en: () => "Room 1, 2 or 3 \u2014 which would you pick?" }
+    ],
+    build(f, { photos, extras }, hook) {
+      const all = [{ f, photo: photoAt(photos, 0), photo2: photoAt(photos, 1) }, ...extras.slice(0, 2)];
+      const max = Math.ceil(Math.max(...all.map((x) => x.f.monthly)) / 1e4);
+      const usedK = /* @__PURE__ */ new Set();
+      const s0m = new Map(all.map((x) => {
+        const pick = strengths(x.f).find((k) => k.k !== "fgn" && !usedK.has(k.k));
+        if (pick) usedK.add(pick.k);
+        return [x, pick];
+      }));
+      const s0 = (x) => s0m.get(x);
+      return [
+        { beat: "hook", pose: "shock", sfx: "oh", chip: "3\u9078", photo_seq: all.map((x, i) => [x.photo, `${i + 1}`]), price_label: `3\u9078 \xB7 \u2264 \xA5${max}0,000/\u6708`, st_line: all.map((x) => x.f.st).join(" / "), sub_en: hook.en(f, max), sub_ja: `\u6708${max}\u4E07\u5186\u4EE5\u4E0B\u306E\u90E8\u5C4B 3\u9078`, voice_ja: hook.ja(f, max) },
+        ...all.map((x, i) => ({
+          beat: `room_${i + 1}`,
+          pose: ["point", "happy", "approve"][i],
+          sfx: ["ding", "pop", "ding"][i],
+          chip: `No.${i + 1}`,
+          photo_seq: [[x.photo, ""], [x.photo2 || x.photo, ""]],
+          price_label: `No.${i + 1} \xB7 ${x.f.monthlyTxt}/\u6708`,
+          st_line: head(x.f),
+          prop_line: `${x.f.st}\u99C5 \xB7 ${x.f.layout} ${x.f.sizeR}\u33A1`,
+          sub_en: `#${i + 1} ${x.f.monthlyTxt} \xB7 ${x.f.walk} min to ${x.f.stEn}${s0(x) ? ` \xB7 ${s0(x).en}` : ""}`,
+          sub_ja: `${i + 1}\u756A ${x.f.st}\u99C5\u30FB\u6708${x.f.monthlyTxt}`,
+          voice_ja: `${i + 1}\u756A\u3001${x.f.stSpoken}\u99C5\u3001\u6708${x.f.monthlySpoken}${s0(x) ? `\u3001${s0(x).spoken}` : ""}\u3002`
+        }))
+      ];
+    }
+  }
+};
+var TANUKI_FORMATS = Object.keys(FORMATS);
+var TANUKI_FORMAT_LABELS = Object.fromEntries(Object.entries(FORMATS).map(([k, v]) => [k, v.label]));
+function leadThemes(rows = []) {
+  const t = { initial: 0, two: 0, pet: 0, furnished: 0, abroad: 0 };
+  for (const r of rows) {
+    const s = `${r.content || ""} ${r.need || ""}`;
+    if (/初期|敷金|礼金|deposit|key money|đầu vào|tiền cọc|move-?in cost/i.test(s)) t.initial++;
+    if (+r.people >= 2 || /2 ?người|hai người|2人|two people|couple|vợ chồng|family|gia đình/i.test(s)) t.two++;
+    if (/ペット|\bpet|dog|cat|chó|mèo|thú cưng/i.test(s)) t.pet++;
+    if (/家具|furnish|nội thất|đồ đạc/i.test(s)) t.furnished++;
+    if (/来日|chưa sang|before (coming|arriv)|visa|ビザ/i.test(s)) t.abroad++;
+  }
+  return t;
+}
+function pickSiblings(p, rows = [], max = 2) {
+  const m0 = (+p.rent || 0) + (+p.kanri || 0);
+  const out = [], seenSt = /* @__PURE__ */ new Set([p.station]);
+  for (const r of rows) {
+    if (r.id === p.id || !Array.isArray(r.photos) || !r.photos.length || r.foreigner_ok !== true) continue;
+    if (!canPost(r)) continue;
+    const m = (+r.rent || 0) + (+r.kanri || 0);
+    if (!m || Math.abs(m - m0) > m0 * 0.25) continue;
+    if (seenSt.has(r.station) && out.length) continue;
+    seenSt.add(r.station);
+    out.push(r);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+function buildTanukiStory({ p, photos = [], extras = [], recent = [], themes = {}, format = "auto", station_kana, hook_id, cta_id } = {}) {
+  const f = tanukiFacts(p, { station_kana });
+  const ex = extras.map((x) => {
+    const ef = tanukiFacts(x.p);
+    const ph = (x.photos || []).filter(Boolean);
+    return { f: ef, photo: ph[0] || "", photo2: ph[1] || ph[0] || "" };
+  }).filter((x) => x.photo);
+  const ctx2 = { photos: photos.filter(Boolean), extras: ex };
+  const recentFormats = recent.map((r) => r.format).filter(Boolean);
+  const usedHooks = new Set(recent.slice(0, 12).map((r) => r.hook).filter(Boolean));
+  const usedCtas = recent.slice(0, 3).map((r) => r.cta).filter(Boolean);
+  let fmt = FORMATS[format] && FORMATS[format].eligible(f, ctx2) ? format : "";
+  if (!fmt) {
+    const elig = TANUKI_FORMATS.filter((k) => FORMATS[k].eligible(f, ctx2));
+    const fresh = elig.filter((k) => !recentFormats.slice(0, 4).includes(k));
+    const pool = fresh.length ? fresh : elig;
+    const w = pool.map((k) => {
+      const th = FORMATS[k].theme;
+      const last = recentFormats.indexOf(k);
+      return 1 + (th && themes[th] ? Math.min(4, themes[th]) : 0) + (last === -1 ? 1.5 : Math.min(1.5, last * 0.2));
+    });
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    fmt = pool[pool.length - 1];
+    for (let i = 0; i < pool.length; i++) {
+      r -= w[i];
+      if (r <= 0) {
+        fmt = pool[i];
+        break;
+      }
+    }
+  }
+  const F = FORMATS[fmt];
+  const hooks = F.hooks.filter((h) => !usedHooks.has(h.id));
+  const hook = F.hooks.find((h) => h.id === hook_id) || (hooks.length ? hooks : F.hooks)[Math.floor(Math.random() * (hooks.length || F.hooks.length))];
+  const ctaPool = CTAS.filter((c) => !usedCtas.includes(c.id) && !(fmt === "three_rooms" && c.id === "dm_like"));
+  const cta = CTAS.find((c) => c.id === cta_id) || ctaPool[Math.floor(Math.random() * ctaPool.length)] || CTAS[0];
+  const beats = F.build(f, ctx2, hook);
+  const lastPhoto = photoAt(ctx2.photos, 5) || photoAt(ctx2.photos, 0);
+  beats.push({
+    beat: "cta",
+    pose: "wave",
+    sfx: "whoosh",
+    chip: "DM OK",
+    photo: fmt === "three_rooms" ? void 0 : lastPhoto,
+    photo_seq: fmt === "three_rooms" ? [[ctx2.photos[0], "1"], ...ex.slice(0, 2).map((x, i) => [x.photo, `${i + 2}`])] : void 0,
+    photo_tag: fmt === "three_rooms" ? void 0 : head(f),
+    cta_main: fmt === "three_rooms" ? "DM 1, 2 or 3" : cta.main,
+    cta_sub: cta.sub,
+    sub_en: fmt === "three_rooms" ? "DM me 1, 2 or 3 \u2014 or your station" : cta.main,
+    sub_ja: fmt === "three_rooms" ? "1\u30FB2\u30FB3\u3001DM\u3067\u6559\u3048\u3066\u306D" : cta.ja,
+    voice_ja: fmt === "three_rooms" ? "\u6C17\u306B\u306A\u3063\u305F\u756A\u53F7\u3092\u3001DM\u3067\u9001\u3063\u3066\u306D\u3002\u307B\u304B\u306E\u99C5\u3067\u3082\u63A2\u3057\u307E\u3059\uFF01" : cta.voice
+  });
+  for (const b of beats) {
+    b.min_sec = b.photo_seq ? Math.max(1.8, 1.5 * b.photo_seq.length) : 1.6;
+    if (b.photo_seq) {
+      b.photo_seq = b.photo_seq.filter((x) => x && x[0]);
+      if (!b.photo_seq.length) delete b.photo_seq;
+    }
+    if (!b.photo && !b.photo_seq && ctx2.photos[0]) b.photo = ctx2.photos[0];
+  }
+  const s = strengths(f).filter((x) => x.k !== "fgn").slice(0, 3);
+  const caption = fmt === "three_rooms" ? [
+    `\u{1F3E0} 3 rooms under \xA5${Math.ceil(Math.max(f.monthly, ...ex.map((x) => x.f.monthly)) / 1e4)}0k/mo \u2014 foreigners OK`,
+    ...[{ f }, ...ex.slice(0, 2)].map((x, i) => `${i + 1}\uFE0F\u20E3 ${x.f.stEn} \xB7 ${x.f.layout} ${x.f.sizeR}\u33A1 \xB7 ${x.f.monthlyTxt}/mo`),
+    "",
+    "\u{1F4AC} DM me 1, 2 or 3 \u2014 or your station & budget",
+    "EN \xB7 Ti\u1EBFng Vi\u1EC7t \xB7 \u65E5\u672C\u8A9E OK",
+    "#RentInJapan #TokyoApartment #ForeignersInJapan #\u5916\u56FD\u4EBAOK #\u90E8\u5C4B\u63A2\u3057 #JapanHomeSupport"
+  ].join("\n") : [
+    `\u{1F3E0} ${f.stEn}${f.prefEn ? `, ${f.prefEn}` : ""} \xB7 ${f.layout} ${f.sizeR ? f.sizeR + "\u33A1" : ""} \u2014 ${f.monthlyTxt}/mo${f.envFee ? " (incl. fees)" : ""}`,
+    `\u{1F683} ${f.walk} min walk to ${f.stEn}`,
+    `\u2705 ${["Foreigners OK", ...s.map((x) => x.en)].slice(0, 3).join(" \xB7 ")}`,
+    "",
+    `\u{1F4AC} ${cta.main} \u2014 ${cta.sub}`,
+    "#RentInJapan #TokyoApartment #ForeignersInJapan #\u5916\u56FD\u4EBAOK #\u90E8\u5C4B\u63A2\u3057 #JapanHomeSupport"
+  ].join("\n");
+  return { format: fmt, format_label: F.label, hook_id: hook.id, cta_id: fmt === "three_rooms" ? "dm_123" : cta.id, beats, caption, sub_primary: "en", facts: { monthly: f.monthly, station: f.st, station_en: f.stEn, walk: f.walk, layout: f.layout, size_m2: f.size, badge: f.zero ? "\u6577\u793C0\u5186" : f.rei0 ? "\u793C\u91D10\u5186" : f.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u4ED8" : "\u5916\u56FD\u4EBAOK" } };
+}
+var recentFromJobs = (jobs = []) => jobs.map((j) => ({ format: j.args?.spec?.format || j.args?.style, hook: j.args?.spec?.hook_id, cta: j.args?.spec?.cta_id })).filter((x) => x.format);
+var LEGACY_STYLE_MAP = { nidomi: "price_first", quiz_price: "price_first", honest_roast: "honest_first", budget_challenge: "low_initial", suitcase_pov: "day_one_pov", vs_debate: "honest_first" };
+async function gatherTanukiInputs(q, p, { format = "auto", extra_property_ids } = {}) {
+  const since60 = new Date(Date.now() - 60 * 864e5).toISOString();
+  const [jobs, leads] = await Promise.all([
+    q("ext_jobs", { select: "args,created_at", filters: [{ col: "kind", op: "eq", value: "tanuki-render" }], order: { col: "created_at", asc: false }, limit: 12 }).catch(() => []),
+    q("fb_leads", { select: "content,need,people", filters: [{ col: "created_at", op: "gte", value: since60 }], limit: 300 }).catch(() => [])
+  ]);
+  let siblings = [];
+  if (format === "auto" || format === "three_rooms") {
+    const SIB_COLS = "id,title,station,station_roma,walk_min,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,layout,size_m2,built_year,address,ad_allowed,ad_months,foreigner_ok,pet_ok,two_person_ok,furnished,kind,photos,plan_photo,source_url,source_text,available,confirmed_at,checked_at,updated_at,created_at,rented_at,web_published";
+    if (Array.isArray(extra_property_ids) && extra_property_ids.length) {
+      siblings = await q("properties", { select: SIB_COLS, filters: [{ col: "id", op: "in", value: extra_property_ids.slice(0, 2) }], limit: 2 }).catch(() => []);
+    } else {
+      const city = cityJa(p.address);
+      const m0 = (+p.rent || 0) + (+p.kanri || 0);
+      if (city && m0) {
+        const rows = await q("properties", {
+          select: SIB_COLS,
+          filters: [
+            { col: "available", op: "eq", value: true },
+            { col: "foreigner_ok", op: "eq", value: true },
+            { col: "ad_allowed", op: "eq", value: true },
+            { col: "address", op: "ilike", value: `%${city}%` },
+            { col: "rent", op: "lte", value: Math.round(m0 * 1.2) },
+            { col: "rent", op: "gte", value: Math.round(m0 * 0.7) }
+          ],
+          order: { col: "ad_months", asc: false },
+          limit: 40
+        }).catch(() => []);
+        siblings = pickSiblings(p, rows, 2);
+      }
+    }
+  }
+  return { recent: recentFromJobs(jobs), themes: leadThemes(leads), siblings };
+}
+
 // ../tools/api/_bds-tools-extras.mjs
 var EXTRA_TOOLS = [
   {
     name: "tanuki_video_spec",
-    title: "T\u1EA1o k\u1ECBch b\u1EA3n & d\u1EF1ng video Tanuki Boss (gi\u1ECDng g\u1ED1c avocado_v2 + 6 phong c\xE1ch)",
+    title: "T\u1EA1o k\u1ECBch b\u1EA3n & d\u1EF1ng video Tanuki Boss (gi\u1ECDng g\u1ED1c avocado_v2 + 10 khung k\u1EC3 chuy\u1EC7n, ch\u1ED1t b\u1EB1ng l\u1EDDi m\u1EDDi nh\u1EAFn tin)",
     description: "T\u1EA1o spec JSON & d\u1EF1ng video MP4 1080\xD71920 Tanuki Boss (\u30BF\u30CC\u30AD\u793E\u9577). GI\u1ECCNG TANUKI: gi\u1ECDng NAM THANH NI\xCAN TR\u1EBA, vui, t\u1EF1 nhi\xEAn \u0111ang d\xF9ng (avocado_v2:vd7409_ja_jp_80feffae, t\u1ED1c \u0111\u1ED9 112; b\u1EA3n clone qwen3-tts tr\xEAn m\xE1y Long l\xE0 c\xF9ng gi\u1ECDng n\xE0y). KH\xD4NG d\xF9ng gi\u1ECDng n\u1EEF, gi\u1ECDng gi\xE0, edge-tts, VOICEVOX hay gi\u1ECDng Windows cho video \u0111\u0103ng. QUY T\u1EAEC GI\u1ECCNG CH\xCDNH TH\u1EE8C: M\u1EB7c \u0111\u1ECBnh voice_backend='avocado_v2' \u2014 B\u1EAET BU\u1ED8C truy\u1EC1n audio g\u1ED1c (t\u1EA1o t\u1EEB avocado_v2:vd7409_ja_jp_80feffae t\u1ED1c \u0111\u1ED9 112) qua custom_beats[i].audio_url ho\u1EB7c audio_base64; TUY\u1EC6T \u0110\u1ED0I KH\xD4NG d\xF9ng gi\u1ECDng clone (qwen3-tts) cho video ch\xEDnh th\u1EE9c (ch\u1EC9 d\xF9ng qwen3-tts cho nh\xE1p n\u1ED9i b\u1ED9). QUY T\u1EAEC \u1EA2NH: xem photo_urls tr\u01B0\u1EDBc r\u1ED3i truy\u1EC1n \u0111\xFAng photo (URL ho\u1EB7c ch\u1EC9 s\u1ED1 0..N) & photos ([[url_or_index, nh\xE3n \u0111\xFAng c\u1EA3nh]]) v\xE0o custom_beats \u0111\u1EC3 kh\xF4ng l\u1EC7ch nh\xE3n (b\u1EBFp/ph\xF2ng/ngo\u1EA1i th\u1EA5t) v\xE0 kh\xF4ng d\xEDnh s\u01A1 \u0111\u1ED3 v\xE0o l\u01B0\u1EDBi ph\xF2ng.",
     readOnly: false,
     parameters: {
@@ -22537,13 +22999,17 @@ var EXTRA_TOOLS = [
       required: ["property_id"],
       properties: {
         property_id: { type: "string", description: "UUID c\u1EE7a c\u0103n trong BDS Tools (l\u1EA5y t\u1EEB list_properties postable=true)" },
-        style: { type: "string", enum: ["auto", "nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"], description: "auto = t\u1EF1 xoay v\xF2ng kh\xF4ng tr\xF9ng 2 video g\u1EA7n nh\u1EA5t" },
+        format: { type: "string", enum: ["auto", "price_first", "station_search", "cost_breakdown", "two_people", "pet_ok", "day_one_pov", "before_arrival", "honest_first", "low_initial", "three_rooms"], description: "Khung k\u1EC3 chuy\u1EC7n. auto = t\u1EF1 ch\u1ECDn khung h\u1EE3p c\u0103n (ch\u1EC9 khung c\xF3 d\u1EEF li\u1EC7u th\u1EADt), \u01B0u ti\xEAn ch\u1EE7 \u0111\u1EC1 kh\xE1ch \u0111ang h\u1ECFi tr\xEAn Facebook, kh\xF4ng tr\xF9ng 4 video g\u1EA7n nh\u1EA5t. price_first (gi\xE1 tr\u01B0\u1EDBc, 4 c\u1EA3nh nhanh) \xB7 station_search (g\u1ECDi t\xEAn ga \u2014 ng\u01B0\u1EDDi ta t\xECm nh\xE0 theo ga) \xB7 cost_breakdown (\u0111\u1EA7u v\xE0o th\u1EADt bao nhi\xEAu) \xB7 two_people (\u1EDF 2 ng\u01B0\u1EDDi, c\u1EA7n two_person_ok) \xB7 pet_ok (c\u1EA7n pet_ok) \xB7 day_one_pov (POV ng\xE0y \u0111\u1EA7u, c\u0103n c\xF3 \u0111\u1ED3) \xB7 before_arrival (ch\u01B0a sang Nh\u1EADt v\u1EABn thu\xEA, ch\u1EC9 Leo) \xB7 honest_first (n\xF3i th\u1EADt \u0111i\u1EC3m y\u1EBFu tr\u01B0\u1EDBc, c\u1EA7n \u0111i\u1EC3m y\u1EBFu r\xF5) \xB7 low_initial (0 c\u1ECDc 0 l\u1EC5 / mi\u1EC5n ti\u1EC1n nh\xE0) \xB7 three_rooms (3 c\u0103n c\xF9ng khu trong 1 video)" },
+        hook_id: { type: "string", description: "Gi\u1EEF \u0111\xFAng c\xE2u m\u1EDF c\u1EE7a l\u1EA7n g\u1ECDi tr\u01B0\u1EDBc (l\u1EA5y t\u1EEB k\u1EBFt qu\u1EA3 l\u1EA7n 1) khi g\u1ECDi l\u1EA1i k\xE8m audio" },
+        cta_id: { type: "string", description: "Gi\u1EEF \u0111\xFAng c\xE2u ch\u1ED1t (l\u1EDDi m\u1EDDi nh\u1EAFn tin) c\u1EE7a l\u1EA7n g\u1ECDi tr\u01B0\u1EDBc" },
+        extra_property_ids: { type: "array", items: { type: "string" }, description: "Khung three_rooms: 2 c\u0103n ph\u1EE5 (l\u1EA5y t\u1EEB k\u1EBFt qu\u1EA3 l\u1EA7n 1 \u0111\u1EC3 gi\u1EEF nguy\xEAn)" },
+        style: { type: "string", enum: ["auto", "nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"], description: "C\u0168 \u2014 v\u1EABn nh\u1EADn \u0111\u1EC3 kh\xF4ng v\u1EE1 prompt c\u0169, t\u1EF1 \u0111\u1ED5i sang khung m\u1EDBi g\u1EA7n nh\u1EA5t. D\xF9ng format thay th\u1EBF." },
         station_kana: { type: "string", description: "Hiragana c\u1EE7a t\xEAn ga kh\xF3 \u0111\u1ECDc (VD: '\u3053\u305F\u3051\u3080\u304B\u3044\u306F\u3089') \u0111\u1EC3 \u0111\u1ECDc chu\u1EA9n 100%" },
         level: { type: "string", enum: ["1", "2", "3"], description: "M\u1EB7c \u0111\u1ECBnh 2" },
         voice_backend: { type: "string", enum: ["avocado_v2", "custom_audio", "qwen3-tts"], description: "M\u1EB7c \u0111\u1ECBnh avocado_v2 (CH\xCDNH TH\u1EE8C: b\u1EAFt bu\u1ED9c c\xF3 audio_url ho\u1EB7c audio_base64 t\u1EEBng nh\u1ECBp t\u1EEB gi\u1ECDng g\u1ED1c avocado_v2:vd7409_ja_jp_80feffae t\u1ED1c \u0111\u1ED9 112; c\u1EA5m fallback clone). Ch\u1EC9 d\xF9ng qwen3-tts cho b\u1EA3n nh\xE1p n\u1ED9i b\u1ED9." },
         custom_beats: {
           type: "array",
-          description: "M\u1EA3ng 6 nh\u1ECBp tho\u1EA1i + \u1EA3nh \u0111\xFAng c\u1EA3nh + audio g\u1ED1c t\u1EEBng nh\u1ECBp. Truy\u1EC1n photo (URL ho\u1EB7c ch\u1EC9 s\u1ED1 \u1EA3nh 0..N), photos ([[url_or_index, 'nh\xE3n \u0111\xFAng c\u1EA3nh']]), v\xE0 audio_url ho\u1EB7c audio_base64 (mp3/wav gi\u1ECDng g\u1ED1c avocado_v2 t\u1ED1c \u0111\u1ED9 112).",
+          description: "M\u1EA3ng nh\u1ECBp (S\u1ED0 C\u1EA2NH TU\u1EF2 KHUNG \u2014 \u0111\xFAng theo spec.beats l\u1EA7n g\u1ECDi \u0111\u1EA7u) + \u1EA3nh \u0111\xFAng c\u1EA3nh + audio g\u1ED1c t\u1EEBng nh\u1ECBp. Truy\u1EC1n photo (URL ho\u1EB7c ch\u1EC9 s\u1ED1 \u1EA3nh 0..N), photos ([[url_or_index, 'nh\xE3n \u0111\xFAng c\u1EA3nh']]), v\xE0 audio_url ho\u1EB7c audio_base64 (mp3/wav gi\u1ECDng g\u1ED1c avocado_v2 t\u1ED1c \u0111\u1ED9 112).",
           items: {
             type: "object",
             properties: {
@@ -22571,126 +23037,36 @@ var EXTRA_TOOLS = [
         wait_sec: { type: "integer", description: "Tu\u1EF3 ch\u1ECDn: ch\u1EDD t\u1ED1i \u0111a N gi\xE2y (0\u201325) xem worker \u0111\xE3 xong ch\u01B0a; m\u1EB7c \u0111\u1ECBnh 0" }
       }
     },
-    handler: async (key, { property_id, style = "auto", station_kana, level = "2", voice_backend = "avocado_v2", custom_beats, render = false, wait_sec = 0, dry_run = false } = {}) => {
+    handler: async (key, { property_id, style = "auto", format = "auto", hook_id, cta_id, extra_property_ids, station_kana, level = "2", voice_backend = "avocado_v2", custom_beats, render = false, wait_sec = 0, dry_run = false } = {}) => {
       const p = await one2(key, "properties", property_id);
       const meta = extractPropMeta(p);
       const postableOk = canPost(p) && !meta.moshikomi && p.foreigner_ok === true;
-      const STYLES = ["nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"];
-      let chosenStyle = STYLES.includes(style) ? style : "";
-      if (!chosenStyle) {
-        const recentJobs = await sel(key, "ext_jobs", {
-          select: "args",
-          filters: [{ col: "kind", op: "eq", value: "tanuki-render" }],
-          order: { col: "created_at", asc: false },
-          limit: 3
-        }).catch(() => []);
-        const recent = new Set(recentJobs.map((j) => j.args?.spec?.style).filter(Boolean));
-        const pool = STYLES.filter((s) => !recent.has(s));
-        chosenStyle = pool[Math.floor(Math.random() * pool.length)] || STYLES[0];
-      }
+      const fmtReq = TANUKI_FORMATS.includes(format) ? format : LEGACY_STYLE_MAP[style] || "auto";
       const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
       const envFee = +p.monthly_extra || 0 || (isLeo ? 550 : 0);
       const envFeeNote = isLeo && !+p.monthly_extra ? "\u74B0\u5883\u7DAD\u6301\u8CBB \xA5550/\u6708\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\u5FC5\u9808\uFF09" : envFee ? `\u6708\u984D\u305D\u306E\u4ED6 \xA5${envFee}` : void 0;
       const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
-      const isRei0 = +p.rei === 0 || /礼金ゼロ/.test(p.notes || "");
-      const isShiki0 = +p.shiki === 0 || !!p.zero_initial;
       const shortName = cleanTitle(p).split(" \xB7 ").pop() || cleanTitle(p) || "Apartment";
       const st = cleanStationName(p) || p.station || "\u99C5";
-      const stSpoken = (station_kana || st).replace(/駅$/, "");
       const walk = +p.walk_min || 0;
-      const areaShort = (p.address || "").match(/(東京都[^区市]*[区市]|横浜市|川崎市|さいたま市|千葉市|埼玉県[^市]*市|千葉県[^市]*市|神奈川県[^市]*市)/)?.[1]?.replace(/^東京都/, "\u6771\u4EAC") || st.replace(/駅$/, "");
-      const yen2 = (n) => "\xA5" + Math.round(+n || 0).toLocaleString("ja-JP");
-      const yenSpoken = (n) => {
-        const v = Math.round(+n || 0);
-        if (v >= 1e4) {
-          const m = Math.floor(v / 1e4), r = v % 1e4;
-          return r ? `${m}\u4E07${r}\u5186` : `${m}\u4E07\u5186`;
-        }
-        return `${v}\u5186`;
-      };
-      const spokenYen = yenSpoken(monthly);
-      const badge = isRei0 && isShiki0 ? "\u6577\u793C0\u5186" : isRei0 ? "\u793C\u91D10\u5186" : isShiki0 ? "\u6577\u91D10\u5186" : p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u4ED8" : "\u6CE8\u76EE\u7269\u4EF6";
-      const honestMinus = walk >= 13 ? `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206` : (+p.size_m2 || 99) < 18 ? `\u30B3\u30F3\u30D1\u30AF\u30C8 ${p.size_m2}\u33A1` : (+p.built_year || 9999) < 2008 ? `\u7BC9${p.built_year}\u5E74` : `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206`;
+      const toUrl = (k) => /^https?:\/\//i.test(k) ? k : photoUrl(k);
       const rawPhotos = Array.isArray(p.photos) ? p.photos.filter(Boolean) : [];
-      const allPhotoUrls = rawPhotos.map((k) => /^https?:\/\//i.test(k) ? k : photoUrl(k));
+      const allPhotoUrls = rawPhotos.map(toUrl);
       const planKey = p.plan_photo || "";
-      const roomUrls = rawPhotos.filter((k) => k !== planKey).slice(0, 8).map((k) => /^https?:\/\//i.test(k) ? k : photoUrl(k));
-      const planUrl = planKey ? /^https?:\/\//i.test(planKey) ? planKey : photoUrl(planKey) : "";
+      const roomUrls = rawPhotos.filter((k) => k !== planKey).slice(0, 8).map(toUrl);
+      const planUrl = planKey ? toUrl(planKey) : "";
       const resolvePhotoRef = (ref) => {
         if (typeof ref === "number" && Number.isInteger(ref) && allPhotoUrls[ref]) return allPhotoUrls[ref];
         if (typeof ref === "string" && /^\d+$/.test(ref) && allPhotoUrls[Number(ref)]) return allPhotoUrls[Number(ref)];
-        if (typeof ref === "string" && ref) return /^https?:\/\//i.test(ref) ? ref : photoUrl(ref);
+        if (typeof ref === "string" && ref) return toUrl(ref);
         return "";
       };
-      const p0 = roomUrls[0] || "", p1 = roomUrls[1] || p0, p2 = roomUrls[2] || p0, p3 = roomUrls[3] || p0, p4 = roomUrls[4] || p1, p5 = roomUrls[5] || p2;
-      const grid4 = roomUrls.length >= 4 ? [[roomUrls[0], "\u5199\u771F\u2460"], [roomUrls[1], "\u5199\u771F\u2461"], [roomUrls[2], "\u5199\u771F\u2462"], [roomUrls[3], "\u5199\u771F\u2463"]] : void 0;
-      const grid2 = roomUrls.length >= 6 ? [[roomUrls[4], "\u8A2D\u5099\u2460"], [roomUrls[5], "\u8A2D\u5099\u2461"]] : void 0;
-      const planPoints = [
-        ["\u3007", `${p.layout || "1K"}\u30FB${p.size_m2 || ""}\u33A1`],
-        ["\u3007", p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D\u30FB\u3059\u3050\u4F4F\u3081\u308B" : "\u30D0\u30B9\u30C8\u30A4\u30EC\u5225\u30FB\u304D\u308C\u3044"],
-        ["\u3007", isShiki0 && isRei0 ? "\u6577\u91D10\u30FB\u793C\u91D10\u3067\u521D\u671F\u8CBB\u7528\u25CE" : isShiki0 ? "\u6577\u91D10\u5186\u30FB\u5916\u56FD\u4EBAOK" : "\u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u53EF"],
-        ["\u3007", `${st} \u5F92\u6B69${walk}\u5206`],
-        ["\u25B3", honestMinus]
-      ];
-      const costLines = [
-        ["\u6577\u91D1 / \u793C\u91D1", `${isShiki0 ? "\xA50" : `${p.shiki || 0}\u30F6\u6708`} / ${isRei0 ? "\xA50" : `${p.rei || 0}\u30F6\u6708`}`],
-        ["\u4EF2\u4ECB\u624B\u6570\u6599", isLeo ? "\xA50\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\uFF09" : "\u8981\u78BA\u8A8D"],
-        [envFee ? `\u6708\u984D\u5408\u8A08\uFF08\u74B0\u5883\u7DAD\u6301\u8CBB\xA5${envFee}\u8FBC\uFF09` : "\u6708\u984D\u5408\u8A08", yen2(monthly)]
-      ];
-      const furnJa = p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D" : "\u8A2D\u5099\u3070\u3063\u3061\u308A";
-      const zeroJa = isShiki0 && isRei0 ? "\u6577\u91D1\u3082\u793C\u91D1\u3082\u30BC\u30ED" : isRei0 ? "\u793C\u91D1\u30BC\u30ED" : isShiki0 ? "\u6577\u91D1\u30BC\u30ED" : "\u5916\u56FD\u4EBA\u30AA\u30C3\u30B1\u30FC";
-      const layJa = (p.layout || "\u30EF\u30F3\u30B1\u30FC").replace(/1K/i, "\u30EF\u30F3\u30B1\u30FC").replace(/1R/i, "\u30EF\u30F3\u30EB\u30FC\u30E0");
-      const byStyle = {
-        nidomi: [
-          { beat: "hook", pose: "shock", sfx: "oh", chip: "\u793E\u9577\u304C\u4E8C\u5EA6\u898B!?", photo: p0, photo_tag: `${areaShort} \xB7 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: `${areaShort}\u3067\u6708${yen2(monthly)}\u30FB${badge}!?`, sub_en: `${yen2(monthly)}/mo \xB7 ${st} ${walk}m \xB7 ${badge}`, voice_ja: `\u5BB6\u8CC3\u3092\u805E\u3044\u3066\u3001\u30BF\u30CC\u30AD\u793E\u9577\u304C\u4E8C\u5EA6\u898B\u3057\u307E\u3057\u305F\u3002\u3048\u3063\u3001${areaShort}\u3067${spokenYen}\uFF1F\u3057\u304B\u3082${zeroJa}\uFF1F` },
-          { beat: "check_1", pose: "point", sfx: "ding", chip: "\u5BA4\u5185\u305C\u3093\u3076\u898B\u305B", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `${furnJa}\u3067\u66AE\u3089\u3057\u3084\u3059\u3055\u5408\u683C\uFF01`, sub_en: p.furnished ? "Furnished & move-in ready!" : "Bright layout & clean finish!", voice_ja: `${furnJa}\u306E${layJa}\u3067\u3059\u3002\u304A\u90E8\u5C4B\u306E\u5E83\u3055\u3082\u8A2D\u5099\u3082\u3001\u306F\u3044\u5408\u683C\uFF01` },
-          { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u6C34\u307E\u308F\u308A\u5408\u683C", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u53EF", sub_ja: "\u30D0\u30B9\u30C8\u30A4\u30EC\u3079\u3064\u3079\u3064\uFF06\u5916\u56FD\u4EBAOK\uFF01", sub_en: "Foreigner-friendly \xB7 Online contract OK", voice_ja: "\u304A\u98A8\u5442\u3068\u30C8\u30A4\u30EC\u3082\u3079\u3064\u3079\u3064\u3067\u3001\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u30AA\u30F3\u30E9\u30A4\u30F3\u3067\u624B\u7D9A\u304D\u3067\u304D\u307E\u3059\u3002\u3053\u3053\u3082\u5408\u683C\uFF01" },
-          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u3067\u3082\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${honestMinus}\uFF01`, sub_en: `Honest note: ${honestMinus}`, voice_ja: `\u3067\u3082\u3001\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
-          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306E\u5224\u5B9A", photo: p1, photo_tag: `\u3007 ${badge}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u6761\u4EF6\uFF0B\u521D\u671F\u8CBB\u7528\u3067\u304A\u3059\u3059\u3081\uFF01", show_cost: true, cost_lines: costLines, sub_ja: "\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F", sub_en: "Would you live here? Yes or No?", voice_ja: `\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F${zeroJa}\u3067\u521D\u671F\u8CBB\u7528\u3082\u6291\u3048\u3084\u3059\u3044\u3067\u3059\u3002` },
-          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u30B3\u30E1\u30F3\u30C8\u6B53\u8FCE", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u4F4F\u307F\u305F\u3044\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your station \xB7 Any language OK", voice_ja: `\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u304F\u3060\u3055\u3044\u306D\u3002\u3042\u3001\u5BB6\u8CC3\u3092\u3082\u3046\u4E00\u5EA6\u8A00\u3044\u307E\u3059\u3002${spokenYen}\u3067\u3059\u3002` }
-        ],
-        quiz_price: [
-          { beat: "hook", pose: "shock", sfx: "oh", chip: "\u5BB6\u8CC3\u5F53\u3066\u30AF\u30A4\u30BA", photo: p0, photo_tag: `${areaShort} \xB7 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: "\u3053\u306E\u90E8\u5C4B\u3001\u5BB6\u8CC3\u3044\u304F\u3089\u3060\u3068\u601D\u3046\uFF1F3\u79D2\u3067\u4E88\u60F3\uFF01", sub_en: "Guess the rent in 3 sec!", voice_ja: `\u3061\u3087\u3063\u3068\u5F85\u3063\u3066\uFF01${areaShort}\u306E\u3053\u306E\u304A\u90E8\u5C4B\u3001\u5BB6\u8CC3\u3044\u304F\u3089\u3060\u3068\u601D\u3044\u307E\u3059\uFF1F3\u79D2\u3067\u5F53\u3066\u3066\u307F\u3066\uFF01` },
-          { beat: "check_1", pose: "point", sfx: "ding", chip: "\u30D2\u30F3\u30C8\u2460 \u5BA4\u5185", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u30D2\u30F3\u30C8\uFF01${furnJa}\u30FB\u5E83\u3055${p.size_m2 || ""}\u33A1\uFF01`, sub_en: `Clue 1: ${p.size_m2 || ""}\u33A1 \xB7 ${p.furnished ? "Furnished" : "Clean interior"}`, voice_ja: `\u30D2\u30F3\u30C8\u51FA\u3057\u307E\u3059\u3088\u3002${furnJa}\u3067\u5E83\u3055\u306F${p.size_m2 || 20}\u5E73\u7C73\u3002\u30AD\u30C3\u30C1\u30F3\u3082\u304A\u98A8\u5442\u3082\u3057\u3063\u304B\u308A\u3057\u3066\u307E\u3059\u3002` },
-          { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u30D2\u30F3\u30C8\u2461 \u6761\u4EF6", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}\u30FB\u5916\u56FD\u4EBAOK`, sub_ja: `\u3055\u3089\u306B${badge}\uFF06\u5916\u56FD\u4EBAOK\uFF01\u3044\u304F\u3089\uFF1F`, sub_en: `Clue 2: ${badge} & Foreigners OK!`, voice_ja: `\u3057\u304B\u3082${zeroJa}\u3067\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u30AA\u30C3\u30B1\u30FC\uFF01\u3055\u3042\u3001\u4E88\u60F3\u3067\u304D\u307E\u3057\u305F\uFF1F` },
-          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u6B63\u89E3\u306E\u524D\u306B\u6CE8\u610F\u70B9", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u6B63\u89E3\u306E\u524D\u306B\u6B63\u76F4\u30C8\u30FC\u30AF\uFF1A${honestMinus}`, sub_en: `Before the answer: ${honestMinus}`, voice_ja: `\u6B63\u89E3\u306E\u524D\u306B\u3072\u3068\u3064\u3060\u3051\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
-          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u6B63\u89E3\u767A\u8868\uFF01", photo: p1, photo_tag: `\u6B63\u89E3 ${yen2(monthly)}/\u6708`, stamp: "\u5408\u683C / PASS", stamp_sub: `\u6B63\u89E3\u306F \u6708${yen2(monthly)}\uFF01`, show_cost: true, cost_lines: costLines, sub_ja: `\u6B63\u89E3\u306F\u6708${yen2(monthly)}\uFF01\u4E88\u60F3\u5F53\u305F\u3063\u305F\uFF1F`, sub_en: `Answer: ${yen2(monthly)}/mo! Did you guess right?`, voice_ja: `\u6B63\u89E3\u306F\u3001\u6708${spokenYen}\u3067\u3057\u305F\uFF01\u4E88\u60F3\u3088\u308A\u9AD8\u304B\u3063\u305F\uFF1F\u5B89\u304B\u3063\u305F\uFF1F` },
-          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u4E88\u60F3\u3092\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u5F53\u305F\u3063\u305F\u4EBA\uFF06\u5E0C\u671B\u306E\u99C5\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your guess or your station!", voice_ja: "\u4E88\u60F3\u304C\u5F53\u305F\u3063\u305F\u4EBA\u3082\u3001\u307B\u304B\u306E\u99C5\u3092\u63A2\u3057\u305F\u3044\u4EBA\u3082\u3001\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u306D\uFF01" }
-        ],
-        honest_roast: [
-          { beat: "hook", pose: "hmm", sfx: "oh", chip: "\u793E\u9577\u306E\u672C\u97F3\u5BE9\u67FB", photo: p0, photo_tag: `${areaShort} \xB7 \u6708${yen2(monthly)}`, sub_ja: "\u3044\u3044\u3053\u3068\u3070\u304B\u308A\u8A00\u3046\u4E0D\u52D5\u7523\u5C4B\u3001\u602A\u3057\u304F\u306A\u3044\uFF1F", sub_en: "Honest review! Downsides first", voice_ja: "\u3044\u3044\u3053\u3068\u3070\u3063\u304B\u308A\u8A00\u3046\u4E0D\u52D5\u7523\u5C4B\u3001\u3061\u3087\u3063\u3068\u602A\u3057\u304F\u306A\u3044\u3067\u3059\u304B\uFF1F\u30BF\u30CC\u30AD\u793E\u9577\u304C\u672C\u97F3\u3067\u30C4\u30C3\u30B3\u30DF\u307E\u3059\uFF01" },
-          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u307E\u305A\u5F31\u70B9\u304B\u3089\uFF01", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u5148\u306B\u5F31\u70B9\uFF01\u6B63\u76F4\u3001${honestMinus}\u3002`, sub_en: `Downside first: ${honestMinus}`, voice_ja: `\u3044\u304D\u306A\u308A\u5F31\u70B9\u304B\u3089\u8A00\u3044\u307E\u3059\u306D\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
-          { beat: "check_1", pose: "point", sfx: "ding", chip: "\u3067\u3082\u4E2D\u8EAB\u304C\u5F37\u3044", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u3067\u3082\u4E2D\u3092\u898B\u305F\u3089\u2026${furnJa}\u3067\u30EC\u30D9\u30EB\u9AD8\u3044\uFF01`, sub_en: `BUT inside: ${p.size_m2 || ""}\u33A1 & super clean!`, voice_ja: `\u3067\u3082\u306D\u3001\u4E2D\u3092\u898B\u305F\u3089\u3073\u3063\u304F\u308A\u3002${furnJa}\u3067\u5BA4\u5185\u304D\u308C\u3044\u3001\u30AD\u30C3\u30C1\u30F3\u3082\u3061\u3083\u3093\u3068\u4F7F\u3048\u307E\u3059\u3002` },
-          { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u521D\u671F\u8CBB\u7528\u3082\u5F37\u3044", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}\u30FB\u5916\u56FD\u4EBAOK`, sub_ja: `\u3057\u304B\u3082${badge}\uFF06\u5916\u56FD\u4EBAOK\uFF01`, sub_en: `Plus ${badge} & foreigner-friendly!`, voice_ja: `\u3057\u304B\u3082${zeroJa}\u3067\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u5BE9\u67FB\u76F8\u8AC7\u3057\u3084\u3059\u3044\u3093\u3067\u3059\u3002` },
-          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u672C\u97F3\u306E\u7D50\u8AD6", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u5F31\u70B9\u3042\u308A\u3067\u3082\u30B3\u30B9\u30D1\u52DD\u3061\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u6708${yen2(monthly)}\u306A\u3089\u5168\u7136\u30A2\u30EA\u3058\u3083\u306A\u3044\uFF1F`, sub_en: `At ${yen2(monthly)}/mo \u2014 totally worth it?`, voice_ja: `\u5F31\u70B9\u306F\u3042\u308B\u3051\u3069\u3001\u6708${spokenYen}\u3067\u3053\u306E\u6761\u4EF6\u306A\u3089\u30BF\u30CC\u30AD\u793E\u9577\u7684\u306B\u306F\u5408\u683C\u3067\u3059\uFF01` },
-          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u672C\u97F3\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u307F\u3093\u306A\u306F\u30A2\u30EA\uFF1F\u30CA\u30B7\uFF1F\u5E0C\u671B\u99C5\u3082\u30B3\u30E1\u30F3\u30C8\u3078\uFF01", sub_en: "Deal or pass? Drop your station below!", voice_ja: "\u307F\u3093\u306A\u306F\u30A2\u30EA\uFF1F\u30CA\u30B7\uFF1F\u672C\u97F3\u3067\u30C1\u30A7\u30C3\u30AF\u3057\u3066\u307B\u3057\u3044\u99C5\u304C\u3042\u308C\u3070\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01" }
-        ],
-        budget_challenge: [
-          { beat: "hook", pose: "shock", sfx: "oh", chip: "\u4E88\u7B97\u30C1\u30E3\u30EC\u30F3\u30B8", photo: p0, photo_tag: `\u6708${yen2(monthly)} \xB7 ${badge}`, sub_ja: `\u6708${yen2(monthly)}\u3067\u672C\u5F53\u306B\u307E\u3068\u3082\u306A\u90E8\u5C4B\u3042\u308B\u306E\uFF1F`, sub_en: `Can you live well for ${yen2(monthly)}/mo?`, voice_ja: `${areaShort}\u3067\u6708${spokenYen}\u3063\u3066\u3001\u307B\u3093\u3068\u306B\u3061\u3083\u3093\u3068\u4F4F\u3081\u308B\u90E8\u5C4B\u3042\u308B\u306E\uFF1F\u30BF\u30CC\u30AD\u793E\u9577\u304C\u691C\u8A3C\u3057\u307E\u3059\uFF01` },
-          { beat: "check_1", pose: "point", sfx: "ding", chip: "\u691C\u8A3C\u2460 \u304A\u90E8\u5C4B", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: `${p.size_m2 || ""}\u33A1\uFF0B${furnJa}\uFF01\u60F3\u50CF\u4EE5\u4E0A\u306B\u5FEB\u9069`, sub_en: `${p.size_m2 || ""}\u33A1 \xB7 Better than expected!`, voice_ja: `\u898B\u3066\u304F\u3060\u3055\u3044\u3001${furnJa}\u3067\u3053\u306E\u660E\u308B\u3055\uFF01\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u4F59\u88D5\u3067\u304F\u3064\u308D\u3052\u307E\u3059\u3002` },
-          { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u691C\u8A3C\u2461 \u521D\u671F\u8CBB\u7528", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}`, sub_ja: `${badge}\u3060\u304B\u3089\u8CAF\u91D1\u3092\u5B88\u308C\u308B\uFF01`, sub_en: `${badge} keeps your upfront cost low!`, voice_ja: `\u3055\u3089\u306B${zeroJa}\uFF01\u521D\u671F\u8CBB\u7528\u3067\u8CAF\u91D1\u304C\u6D88\u3048\u308B\u5FC3\u914D\u3092\u6E1B\u3089\u305B\u307E\u3059\u3002` },
-          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u552F\u4E00\u306E\u30AC\u30DE\u30F3\u70B9", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u30AC\u30DE\u30F3\u30DD\u30A4\u30F3\u30C8\u306F1\u3064\uFF1A${honestMinus}`, sub_en: `One tradeoff: ${honestMinus}`, voice_ja: `\u305F\u3060\u3072\u3068\u3064\u3060\u3051\u30AC\u30DE\u30F3\u30DD\u30A4\u30F3\u30C8\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
-          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u691C\u8A3C\u7D50\u679C", photo: p1, photo_tag: "\u3007 \u691C\u8A3C\u30AF\u30EA\u30A2\uFF01", stamp: "\u5408\u683C / PASS", stamp_sub: `\u6708${yen2(monthly)}\u30C1\u30E3\u30EC\u30F3\u30B8\u6210\u529F\uFF01`, show_cost: true, cost_lines: costLines, sub_ja: "\u7D50\u8AD6\uFF1A\u5BB6\u8CC3\u3092\u6291\u3048\u305F\u3044\u4EBA\u306E\u5927\u6B63\u89E3\uFF01", sub_en: "Verdict: Smart pick for saving monthly rent", voice_ja: `\u691C\u8A3C\u7D50\u679C\u3001\u5927\u6210\u529F\uFF01\u6BCE\u6708${spokenYen}\u3067\u3053\u3053\u307E\u3067\u63C3\u3046\u306A\u3089\u5927\u6E80\u8DB3\u3067\u3059\u3002` },
-          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u4E88\u7B97\u3092\u6559\u3048\u3066", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u3042\u306A\u305F\u306E\u5E0C\u671B\u4E88\u7B97\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Drop your budget & station \u2014 I'll hunt next!", voice_ja: "\u6B21\u306B\u691C\u8A3C\u3057\u3066\u307B\u3057\u3044\u4E88\u7B97\u3068\u99C5\u540D\u3001\u30B3\u30E1\u30F3\u30C8\u3067\u30EA\u30AF\u30A8\u30B9\u30C8\u3057\u3066\u306D\uFF01" }
-        ],
-        suitcase_pov: [
-          { beat: "hook", pose: "shock", sfx: "oh", chip: "\u5F15\u3063\u8D8A\u3057POV", photo: p0, photo_tag: `${areaShort} \xB7 ${badge}`, sub_ja: "\u30B9\u30FC\u30C4\u30B1\u30FC\u30B91\u500B\u3067\u65E5\u672C\u751F\u6D3B\u30B9\u30BF\u30FC\u30C8\u3067\u304D\u308B\u90E8\u5C4B\uFF01", sub_en: "POV: Moving to Japan with just 1 suitcase!", voice_ja: "\u3053\u308C\u304B\u3089\u65E5\u672C\u306B\u5F15\u3063\u8D8A\u3059\u4EBA\u3001\u898B\u3066\uFF01\u30B9\u30FC\u30C4\u30B1\u30FC\u30B9\u3072\u3068\u3064\u3067\u4F4F\u3081\u3061\u3083\u3046\u304A\u90E8\u5C4B\u3001\u898B\u3064\u3051\u307E\u3057\u305F\uFF01" },
-          { beat: "check_1", pose: "point", sfx: "ding", chip: "\u8CB7\u3044\u51FA\u3057\u4E0D\u8981!?", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}`, sub_ja: `${furnJa}\u3060\u304B\u3089\u521D\u65E5\u304B\u3089\u3050\u3063\u3059\u308A\uFF01`, sub_en: p.furnished ? "Bed, AC, appliances ready on Day 1!" : "Ready to move in smoothly!", voice_ja: p.furnished ? "\u5BB6\u5177\u3082\u5BB6\u96FB\u3082\u6700\u521D\u304B\u3089\u63C3\u3063\u3066\u308B\u304B\u3089\u3001\u521D\u65E5\u306B\u8CB7\u3044\u51FA\u3057\u3078\u8D70\u3089\u306A\u304F\u3066\u30AA\u30C3\u30B1\u30FC\uFF01" : "\u304A\u90E8\u5C4B\u304C\u3059\u3063\u304D\u308A\u3057\u3066\u3044\u3066\u3001\u65B0\u751F\u6D3B\u3092\u6C17\u6301\u3061\u3088\u304F\u30B9\u30BF\u30FC\u30C8\u3067\u304D\u307E\u3059\uFF01" },
-          { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u5916\u56FD\u4EBA\u30B5\u30DD\u30FC\u30C8", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04", sub_ja: "\u5916\u56FD\u4EBAOK\uFF06\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04\u3067\u5B89\u5FC3\uFF01", sub_en: "Foreigners welcome \xB7 Online contract OK!", voice_ja: "\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u5927\u6B53\u8FCE\u3067\u3001\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04\u306B\u3082\u5BFE\u5FDC\u3057\u3066\u307E\u3059\u3088\u3002" },
-          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u30C1\u30A7\u30C3\u30AF\u9805\u76EE", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u3053\u3053\u3060\u3051\u30C1\u30A7\u30C3\u30AF\uFF1A${honestMinus}`, sub_en: `Quick heads-up: ${honestMinus}`, voice_ja: `\u3072\u3068\u3064\u3060\u3051\u4E8B\u524D\u306B\u30C1\u30A7\u30C3\u30AF\uFF01${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
-          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306E\u304A\u3059\u3059\u3081", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u65B0\u751F\u6D3B\u30B9\u30BF\u30FC\u30C8\u306B\u3074\u3063\u305F\u308A\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u6708${yen2(monthly)}\u30FB${badge}\u3067\u30E9\u30AF\u30E9\u30AF\u5165\u5C45\uFF01`, sub_en: `${yen2(monthly)}/mo \xB7 ${badge} \xB7 Easy move-in!`, voice_ja: `\u6708${spokenYen}\u3067${zeroJa}\u3002\u65E5\u672C\u3067\u306E\u65B0\u751F\u6D3B\u306B\u30BF\u30CC\u30AD\u793E\u9577\u304B\u3089\u5408\u683C\u30B9\u30BF\u30F3\u30D7\uFF01` },
-          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u5F15\u3063\u8D8A\u3057\u6642\u671F\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your move-in month & station!", voice_ja: "\u5F15\u3063\u8D8A\u3057\u4E88\u5B9A\u306E\u6708\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u304F\u308C\u305F\u3089\u3001\u3074\u3063\u305F\u308A\u306E\u304A\u90E8\u5C4B\u63A2\u3057\u307E\u3059\u3088\uFF01" }
-        ],
-        vs_debate: [
-          { beat: "hook", pose: "shock", sfx: "oh", chip: "\u3042\u308A\uFF1F\u306A\u3057\uFF1F", photo: p0, photo_tag: `\u6708${yen2(monthly)} \xB7 \u5F92\u6B69${walk}\u5206`, sub_ja: `\u5F92\u6B69${walk}\u5206\u3060\u3051\u3069\u6708${yen2(monthly)}\uFF06${badge}\u2026\u3042\u308A\uFF1F\u306A\u3057\uFF1F`, sub_en: `${walk}m walk BUT ${yen2(monthly)}/mo & ${badge} \u2014 Yes or No?`, voice_ja: `\u307F\u3093\u306A\u306B\u30AC\u30C1\u3067\u805E\u3044\u3066\u3044\u3044\uFF1F\u99C5\u304B\u3089\u5F92\u6B69${walk}\u5206\u3060\u3051\u3069\u3001${areaShort}\u3067\u6708${spokenYen}\u306E${zeroJa}\u2026\u3053\u308C\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F` },
-          { beat: "check_1", pose: "point", sfx: "ding", chip: "\u3042\u308A\u6D3E\u306E\u7406\u7531", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u3042\u308A\u6D3E\uFF1A${furnJa}\uFF06\u90E8\u5C4B\u304C\u30AD\u30EC\u30A4\u3059\u304E\uFF01`, sub_en: `Team YES: ${p.size_m2 || ""}\u33A1 & super clean!`, voice_ja: `\u3042\u308A\u6D3E\u306E\u7406\u7531\u306F\u3053\u3061\u3089\u3002\u5BA4\u5185\u3053\u3093\u306A\u306B\u30AD\u30EC\u30A4\u3067${furnJa}\u3067\u3059\u3002` },
-          { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u3055\u3089\u306B\u8FFD\u3044\u98A8", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30D0\u30B9\u30C8\u30A4\u30EC\u5225", sub_ja: "\u30D0\u30B9\u30C8\u30A4\u30EC\u3079\u3064\u3079\u3064\uFF0B\u5916\u56FD\u4EBAOK\uFF01", sub_en: "Separate bath/toilet + Foreigners OK!", voice_ja: "\u304A\u98A8\u5442\u3068\u30C8\u30A4\u30EC\u3082\u3079\u3064\u3079\u3064\u3067\u3001\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u76F8\u8AC7\u30AA\u30C3\u30B1\u30FC\u3002" },
-          { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u306A\u3057\u6D3E\u306E\u7406\u7531", photo: planUrl || p3, is_plan: !!planUrl, plan_points: planUrl ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u306A\u3057\u6D3E\uFF1A\u3084\u3063\u3071\u308A${honestMinus}\u304C\u6C17\u306B\u306A\u308B\uFF1F`, sub_en: `Team NO: ${honestMinus}`, voice_ja: `\u306A\u3057\u6D3E\u306E\u6C17\u6301\u3061\u3082\u308F\u304B\u308A\u307E\u3059\u3002\u96E8\u306E\u65E5\u306B${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u306F\u60A9\u3080\u3088\u306D\u3002` },
-          { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306F\u3042\u308A\u6D3E\uFF01", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u3053\u306E\u6761\u4EF6\u306A\u3089\u3042\u308A\u6D3E\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u30BF\u30CC\u30AD\u793E\u9577\u306F\u3042\u308A\u6D3E\uFF01\u6708${yen2(monthly)}\u306F\u8CB4\u91CD`, sub_en: `Tanuki votes YES at ${yen2(monthly)}/mo!`, voice_ja: `\u30BF\u30CC\u30AD\u793E\u9577\u306F\u65AD\u7136\u3042\u308A\u6D3E\uFF01${spokenYen}\u3067${zeroJa}\u306F\u8CB4\u91CD\u3067\u3059\u3002` },
-          { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u30B3\u30E1\u30F3\u30C8\u3067\u6295\u7968", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u300C\u3042\u308A\u300D\u304B\u300C\u306A\u3057\u300D\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u306D\uFF01", sub_en: "Vote YES or NO + drop your station below!", voice_ja: "\u3042\u306A\u305F\u306F\u3042\u308A\uFF1F\u306A\u3057\uFF1F\u30B3\u30E1\u30F3\u30C8\u6B04\u3067\u6295\u7968\u3057\u3066\u306D\uFF01" }
-        ]
-      };
-      let beats = byStyle[chosenStyle] || byStyle.nidomi;
+      const inputs = await gatherTanukiInputs((table, opts) => sel(key, table, opts), p, { format: fmtReq, extra_property_ids });
+      const extras = inputs.siblings.map((r) => ({ p: r, photos: (Array.isArray(r.photos) ? r.photos : []).filter((k) => k && k !== r.plan_photo).slice(0, 2).map(toUrl) }));
+      const story = buildTanukiStory({ p, photos: roomUrls, extras, recent: inputs.recent, themes: inputs.themes, format: fmtReq, station_kana, hook_id, cta_id });
+      const chosenStyle = story.format;
+      const badge = story.facts.badge;
+      let beats = story.beats;
       if (Array.isArray(custom_beats) && custom_beats.length) {
         beats = beats.map((b, i) => {
           const ov = custom_beats[i] || custom_beats.find((x) => x.beat && x.beat === b.beat);
@@ -22699,6 +23075,7 @@ var EXTRA_TOOLS = [
           if (ov.photo !== void 0) {
             next.photo = resolvePhotoRef(ov.photo);
             if (!ov.photos) delete next.photos;
+            delete next.photo_seq;
           }
           if (Array.isArray(ov.photos)) {
             next.photos = ov.photos.map((item) => Array.isArray(item) ? [resolvePhotoRef(item[0]), item[1] || ""] : [resolvePhotoRef(item), ""]).filter((x) => x[0]);
@@ -22720,6 +23097,11 @@ var EXTRA_TOOLS = [
         schema: "jhs.tanuki.video_spec.v1",
         level: Number(level),
         style: chosenStyle,
+        format: story.format,
+        hook_id: story.hook_id,
+        cta_id: story.cta_id,
+        sub_primary: story.sub_primary,
+        extra_property_ids: inputs.siblings.map((r) => r.id),
         id: specId,
         output_base: `marketing/tanuki/out/${specId}`,
         brand_bible: "marketing/tanuki/brand-bible.json",
@@ -22755,12 +23137,7 @@ var EXTRA_TOOLS = [
           plan_photo_url: planUrl || void 0
         },
         beats,
-        caption: `\u{1F3E0} ${areaShort} ${p.furnished ? "Furnished " : ""}${p.layout || ""} (${p.size_m2 || ""}\u33A1) \u2014 ${yen2(monthly)}/mo${envFee ? ` (incl. \xA5${envFee} env. fee)` : ""}
-\u{1F683} ${walk} min walk to ${st}
-\u2705 ${badge} \xB7 Foreigners OK \xB7 Online contract
-
-Would you live here? Comment YES or NO \u2014 or drop your station!
-\u4F4F\u307F\u305F\u3044\u99C5\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF08EN / \u65E5\u672C\u8A9E / VI OK\uFF09`
+        caption: story.caption
       };
       const warnings = [];
       if (!postableOk) warnings.push("\u26A0 C\u0103n n\xE0y ch\u01B0a \u0111\u1EA1t \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n \u0111\u0103ng c\xF4ng khai (can_post=false ho\u1EB7c moshikomi ho\u1EB7c ch\u01B0a x\xE1c nh\u1EADn foreigner_ok) \u2014 ch\u1EC9 d\xF9ng nh\xE1p n\u1ED9i b\u1ED9!");
@@ -22790,7 +23167,14 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
       return slim({
         spec,
         style: chosenStyle,
-        available_styles: STYLES,
+        format: story.format,
+        format_label: story.format_label,
+        hook_id: story.hook_id,
+        cta_id: story.cta_id,
+        extra_property_ids: inputs.siblings.length ? inputs.siblings.map((r) => r.id) : void 0,
+        lead_themes: inputs.themes,
+        available_formats: TANUKI_FORMAT_LABELS,
+        next_step: render ? void 0 : "B\u1EA3n ch\xEDnh th\u1EE9c: t\u1EA1o audio gi\u1ECDng g\u1ED1c cho T\u1EEANG c\u1EA3nh trong spec.beats (s\u1ED1 c\u1EA3nh tu\u1EF3 khung), r\u1ED3i g\u1ECDi l\u1EA1i tanuki_video_spec v\u1EDBi C\xD9NG format + hook_id + cta_id + extra_property_ids v\xE0 custom_beats[i].audio_url/audio_base64, render: true.",
         photos_count: roomUrls.length,
         has_plan: !!planUrl,
         postable_ok: postableOk,
@@ -23779,13 +24163,13 @@ function registerB2bTools(ctx2) {
       for (let i = 2; existsSync(report_file); i++) report_file = join3(REPORT_DIR2, `${date}-${label}-${i}.md`);
       writeFileSync2(report_file, buildReport(res, { label: report_label || clientInfo?.name || "kh\xE1ch", criteria, batch: Array.isArray(loaded.data) ? {} : loaded.data, batchFile: loaded.file, date }), "utf8");
     }
-    const head = { run_id, report_file, batch_file: String(loaded.file).split(/[\\/]/).pop(), site: loaded.data?.site, scanned_at: loaded.data?.scanned_at, client: clientInfo ? { id: clientInfo.id, name: clientInfo.name, lang: clientInfo.lang } : void 0 };
+    const head2 = { run_id, report_file, batch_file: String(loaded.file).split(/[\\/]/).pop(), site: loaded.data?.site, scanned_at: loaded.data?.scanned_at, client: clientInfo ? { id: clientInfo.id, name: clientInfo.name, lang: clientInfo.lang } : void 0 };
     if (detail === "full") {
       const { _scored_all, _excluded_all, ...full } = res;
-      return ok2({ ...head, criteria, ...full });
+      return ok2({ ...head2, criteria, ...full });
     }
     return ok2(
-      { ...head, ...toBrief(res), ...save_report ? {} : { client_message: res.client_message } },
+      { ...head2, ...toBrief(res), ...save_report ? {} : { client_message: res.client_message } },
       save_report ? "B\xE1o c\xE1o \u0111\u1EE7 \u0111\xE3 ghi v\xE0o report_file. Ch\u1EC9 c\u1EA7n tr\u1EA3 Long: \u0111\u01B0\u1EDDng d\u1EABn file + b\u1EA3ng Top (rank, AD, \u0111\u1EA7u v\xE0o, t\u1ED5ng/th\xE1ng, c\u0103n, ga, link). L\u01B0u c\u0103n: save_batch_to_proposal({ run_id, indices: [rank\u2026] })." : "L\u01B0u c\u0103n: save_batch_to_proposal({ run_id, indices: [rank\u2026] })."
     );
   });
@@ -23989,12 +24373,12 @@ function registerB2bTools(ctx2) {
 }
 
 // tanuki-tools.mjs
-import { readFileSync as readFileSync4, existsSync as existsSync4, writeFileSync as writeFileSync3, mkdirSync as mkdirSync3 } from "node:fs";
-import { join as join4, dirname } from "node:path";
+import { existsSync as existsSync4, writeFileSync as writeFileSync3, mkdirSync as mkdirSync3 } from "node:fs";
+import { join as join4, dirname, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 function registerTanukiTools(ctx2) {
-  const { server: server2, z, api: api2, sel: sel3, one: one4, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2 } = ctx2;
-  const TANUKI_STYLES = ["nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"];
+  const { server: server2, z, sel: sel3, ins: ins3, slim: slim3, ok: ok2, clean: clean3 } = ctx2;
+  const fail = (msg) => ({ content: [{ type: "text", text: msg }], isError: true });
   function findBdsRoot() {
     let d = dirname(fileURLToPath(import.meta.url));
     for (let i = 0; i < 6; i++) {
@@ -24003,126 +24387,32 @@ function registerTanukiTools(ctx2) {
     }
     return process.cwd();
   }
-  function yenToJaSpoken(n) {
-    const v = Math.round(+n || 0);
-    if (v >= 1e4) {
-      const manPart = Math.floor(v / 1e4);
-      const rem = v % 1e4;
-      return rem ? `${manPart}\u4E07${rem}\u5186` : `${manPart}\u4E07\u5186`;
-    }
-    return `${v}\u5186`;
-  }
-  function pickNextStyle(bdsRoot, requested) {
-    if (requested && requested !== "auto" && TANUKI_STYLES.includes(requested)) return requested;
-    const histFile = join4(bdsRoot, "marketing", "tanuki", "specs", "_style_history.json");
-    let hist = [];
+  async function fetchTo(dir, key, name) {
+    const url = /^https?:\/\//i.test(key) ? key : photoUrl(key);
+    const ext = (extname(String(key).split("?")[0]) || ".jpg").slice(0, 5);
+    const dst = join4(dir, `${name}${ext}`);
     try {
-      hist = JSON.parse(readFileSync4(histFile, "utf8"));
+      if (!existsSync4(dst)) {
+        const r = await fetch(url);
+        if (r.ok) writeFileSync3(dst, Buffer.from(await r.arrayBuffer()));
+      }
+      return existsSync4(dst) ? dst : "";
     } catch {
+      return "";
     }
-    const recent = new Set(hist.slice(-2));
-    const pool = TANUKI_STYLES.filter((s) => !recent.has(s));
-    const chosen = pool[Math.floor(Math.random() * pool.length)] || TANUKI_STYLES[0];
-    try {
-      mkdirSync3(dirname(histFile), { recursive: true });
-      writeFileSync3(histFile, JSON.stringify([...hist.slice(-10), chosen]), "utf8");
-    } catch {
-    }
-    return chosen;
-  }
-  function buildStyledBeats({ style, p, monthly, yen: yen2, badge, st, stSpoken, walk, areaShort, honestMinus, isShiki0, isRei0, isLeo, localPhotos, localPlan }) {
-    const spokenYen = yenToJaSpoken(monthly);
-    const p0 = localPhotos[0] || "";
-    const p1 = localPhotos[1] || p0;
-    const p2 = localPhotos[2] || p0;
-    const p3 = localPhotos[3] || p0;
-    const p4 = localPhotos[4] || p1;
-    const p5 = localPhotos[5] || p2;
-    const grid4 = localPhotos.length >= 4 ? [
-      [localPhotos[0], "\u5199\u771F\u2460"],
-      [localPhotos[1], "\u5199\u771F\u2461"],
-      [localPhotos[2], "\u5199\u771F\u2462"],
-      [localPhotos[3], "\u5199\u771F\u2463"]
-    ] : void 0;
-    const grid2 = localPhotos.length >= 6 ? [
-      [localPhotos[4], "\u8A2D\u5099\u2460"],
-      [localPhotos[5], "\u8A2D\u5099\u2461"]
-    ] : void 0;
-    const planPoints = [
-      ["\u3007", `${p.layout || "1K"}\u30FB${p.size_m2 || ""}\u33A1`],
-      ["\u3007", p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D\u30FB\u3059\u3050\u4F4F\u3081\u308B" : "\u30D0\u30B9\u30C8\u30A4\u30EC\u5225\u30FB\u304D\u308C\u3044"],
-      ["\u3007", isShiki0 && isRei0 ? "\u6577\u91D10\u30FB\u793C\u91D10\u3067\u521D\u671F\u8CBB\u7528\u25CE" : isShiki0 ? "\u6577\u91D10\u5186\u30FB\u5916\u56FD\u4EBAOK" : "\u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u53EF"],
-      ["\u3007", `${st} \u5F92\u6B69${walk}\u5206`],
-      ["\u25B3", honestMinus]
-    ];
-    const costLines = [
-      ["\u6577\u91D1 / \u793C\u91D1", `${isShiki0 ? "\xA50" : `${p.shiki || 0}\u30F6\u6708`} / ${isRei0 ? "\xA50" : `${p.rei || 0}\u30F6\u6708`}`],
-      ["\u4EF2\u4ECB\u624B\u6570\u6599", isLeo ? "\xA50\uFF08\u30EC\u30AA\u30D1\u30EC\u30B9\uFF09" : "\u8981\u78BA\u8A8D"],
-      ["\u6708\u984D\u5408\u8A08", yen2(monthly)]
-    ];
-    const furnJa = p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u3064\u304D" : "\u8A2D\u5099\u3070\u3063\u3061\u308A";
-    const zeroJa = isShiki0 && isRei0 ? "\u6577\u91D1\u3082\u793C\u91D1\u3082\u30BC\u30ED" : isRei0 ? "\u793C\u91D1\u30BC\u30ED" : isShiki0 ? "\u6577\u91D1\u30BC\u30ED" : "\u5916\u56FD\u4EBA\u30AA\u30C3\u30B1\u30FC";
-    const templates = {
-      nidomi: [
-        { beat: "hook", pose: "shock", sfx: "oh", chip: "\u793E\u9577\u304C\u4E8C\u5EA6\u898B!?", photo: p0, photo_tag: `${areaShort} \xB7 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: `${areaShort}\u3067\u6708${yen2(monthly)}\u30FB${badge}!?`, sub_en: `${yen2(monthly)}/mo \xB7 ${st} ${walk}m \xB7 ${badge}`, voice_ja: `\u5BB6\u8CC3\u3092\u805E\u3044\u3066\u3001\u30BF\u30CC\u30AD\u793E\u9577\u304C\u4E8C\u5EA6\u898B\u3057\u307E\u3057\u305F\u3002\u3048\u3063\u3001${areaShort}\u3067${spokenYen}\uFF1F\u3057\u304B\u3082${zeroJa}\uFF1F` },
-        { beat: "check_1", pose: "point", sfx: "ding", chip: "\u5BA4\u5185\u305C\u3093\u3076\u898B\u305B", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `${furnJa}\u3067\u66AE\u3089\u3057\u3084\u3059\u3055\u5408\u683C\uFF01`, sub_en: p.furnished ? "Furnished & move-in ready!" : "Bright layout & clean finish!", voice_ja: `${furnJa}\u306E${(p.layout || "\u30EF\u30F3\u30B1\u30FC").replace(/1K/i, "\u30EF\u30F3\u30B1\u30FC").replace(/1R/i, "\u30EF\u30F3\u30EB\u30FC\u30E0")}\u3067\u3059\u3002\u304A\u90E8\u5C4B\u306E\u5E83\u3055\u3082\u8A2D\u5099\u3082\u3001\u306F\u3044\u5408\u683C\uFF01` },
-        { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u6C34\u307E\u308F\u308A\u5408\u683C", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u53EF", sub_ja: "\u30D0\u30B9\u30C8\u30A4\u30EC\u3079\u3064\u3079\u3064\uFF06\u5916\u56FD\u4EBAOK\uFF01", sub_en: "Foreigner-friendly \xB7 Online contract OK", voice_ja: "\u6C34\u307E\u308F\u308A\u3082\u304D\u308C\u3044\u3067\u3001\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u30AA\u30F3\u30E9\u30A4\u30F3\u3067\u624B\u7D9A\u304D\u3067\u304D\u307E\u3059\u3002\u3053\u3053\u3082\u5408\u683C\uFF01" },
-        { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u3067\u3082\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${honestMinus}\uFF01`, sub_en: `Honest note: ${honestMinus}`, voice_ja: `\u3067\u3082\u3001\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3001${honestMinus}\u3060\u3051\u306F\u8981\u30C1\u30A7\u30C3\u30AF\u3067\u3059\u3002` },
-        { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306E\u5224\u5B9A", photo: p1, photo_tag: `\u3007 ${badge}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u30B3\u30B9\u30D1\uFF0B\u6761\u4EF6\u3067\u304A\u3059\u3059\u3081\uFF01", show_cost: true, cost_lines: costLines, sub_ja: "\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F", sub_en: "Would you live here? Yes or No?", voice_ja: `\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F${zeroJa}\u3060\u304B\u3089\u3001\u5F15\u3063\u8D8A\u3057\u8CBB\u7528\u3082\u3050\u3063\u3068\u6291\u3048\u3084\u3059\u3044\u3067\u3059\u3002` },
-        { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u30B3\u30E1\u30F3\u30C8\u6B53\u8FCE", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u4F4F\u307F\u305F\u3044\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your station \xB7 Any language OK", voice_ja: `\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u304F\u3060\u3055\u3044\u306D\u3002\u3042\u3001\u5BB6\u8CC3\u3092\u3082\u3046\u4E00\u5EA6\u8A00\u3044\u307E\u3059\u3002${spokenYen}\u3067\u3059\u3002` }
-      ],
-      quiz_price: [
-        { beat: "hook", pose: "shock", sfx: "oh", chip: "\u5BB6\u8CC3\u5F53\u3066\u30AF\u30A4\u30BA", photo: p0, photo_tag: `${areaShort} \xB7 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: "\u3053\u306E\u90E8\u5C4B\u3001\u5BB6\u8CC3\u3044\u304F\u3089\u3060\u3068\u601D\u3046\uFF1F3\u79D2\u3067\u4E88\u60F3\uFF01", sub_en: "Guess the rent in 3 sec! Tokyo/Kanto 1K", voice_ja: `\u3061\u3087\u3063\u3068\u5F85\u3063\u3066\uFF01${areaShort}\u306E\u3053\u306E\u304A\u90E8\u5C4B\u3001\u5BB6\u8CC3\u3044\u304F\u3089\u3060\u3068\u601D\u3044\u307E\u3059\uFF1F3\u79D2\u3067\u5F53\u3066\u3066\u307F\u3066\uFF01` },
-        { beat: "check_1", pose: "point", sfx: "ding", chip: "\u30D2\u30F3\u30C8\u2460 \u5BA4\u5185", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u30D2\u30F3\u30C8\uFF01${furnJa}\u30FB\u5E83\u3055${p.size_m2 || ""}\u33A1\uFF01`, sub_en: `Clue 1: ${p.size_m2 || ""}\u33A1 \xB7 ${p.furnished ? "Furnished" : "Clean interior"}`, voice_ja: `\u30D2\u30F3\u30C8\u51FA\u3057\u307E\u3059\u3088\u3002${furnJa}\u3067\u5E83\u3055\u306F${p.size_m2 || 20}\u5E73\u7C73\u3002\u30AD\u30C3\u30C1\u30F3\u3082\u304A\u98A8\u5442\u3082\u3057\u3063\u304B\u308A\u3057\u3066\u307E\u3059\u3002` },
-        { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u30D2\u30F3\u30C8\u2461 \u6761\u4EF6", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}\u30FB\u5916\u56FD\u4EBAOK`, sub_ja: `\u3055\u3089\u306B${badge}\uFF06\u5916\u56FD\u4EBAOK\uFF01\u3044\u304F\u3089\uFF1F`, sub_en: `Clue 2: ${badge} & Foreigners OK!`, voice_ja: `\u3057\u304B\u3082${zeroJa}\u3067\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u30AA\u30C3\u30B1\u30FC\uFF01\u3055\u3042\u3001\u4E88\u60F3\u3067\u304D\u307E\u3057\u305F\uFF1F` },
-        { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u6B63\u89E3\u306E\u524D\u306B\u6CE8\u610F\u70B9", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u6B63\u89E3\u306E\u524D\u306B\u6B63\u76F4\u30C8\u30FC\u30AF\uFF1A${honestMinus}`, sub_en: `Before the answer: ${honestMinus}`, voice_ja: `\u6B63\u89E3\u306E\u524D\u306B\u3072\u3068\u3064\u3060\u3051\u6B63\u76F4\u306B\u8A00\u3044\u307E\u3059\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002` },
-        { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u6B63\u89E3\u767A\u8868\uFF01", photo: p1, photo_tag: `\u6B63\u89E3 ${yen2(monthly)}/\u6708`, stamp: "\u5408\u683C / PASS", stamp_sub: `\u6B63\u89E3\u306F \u6708${yen2(monthly)}\uFF01`, show_cost: true, cost_lines: costLines, sub_ja: `\u6B63\u89E3\u306F\u6708${yen2(monthly)}\uFF01\u4E88\u60F3\u5F53\u305F\u3063\u305F\uFF1F`, sub_en: `Answer: ${yen2(monthly)}/mo! Did you guess right?`, voice_ja: `\u6B63\u89E3\u306F\u3001\u6708${spokenYen}\u3067\u3057\u305F\uFF01\u4E88\u60F3\u3088\u308A\u9AD8\u304B\u3063\u305F\uFF1F\u5B89\u304B\u3063\u305F\uFF1F` },
-        { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u4E88\u60F3\u3092\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u5F53\u305F\u3063\u305F\u4EBA\uFF06\u5E0C\u671B\u306E\u99C5\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your guess or your dream station!", voice_ja: "\u4E88\u60F3\u304C\u5F53\u305F\u3063\u305F\u4EBA\u3082\u3001\u307B\u304B\u306E\u99C5\u3092\u63A2\u3057\u305F\u3044\u4EBA\u3082\u3001\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u306D\uFF01" }
-      ],
-      honest_roast: [
-        { beat: "hook", pose: "hmm", sfx: "oh", chip: "\u793E\u9577\u306E\u672C\u97F3\u5BE9\u67FB", photo: p0, photo_tag: `${areaShort} \xB7 \u6708${yen2(monthly)}`, sub_ja: "\u3044\u3044\u3053\u3068\u3070\u304B\u308A\u8A00\u3046\u4E0D\u52D5\u7523\u5C4B\u3001\u602A\u3057\u304F\u306A\u3044\uFF1F", sub_en: "Honest review! No sugarcoating this room", voice_ja: `\u3044\u3044\u3053\u3068\u3070\u3063\u304B\u308A\u8A00\u3046\u4E0D\u52D5\u7523\u5C4B\u3001\u3061\u3087\u3063\u3068\u602A\u3057\u304F\u306A\u3044\u3067\u3059\u304B\uFF1F\u4ECA\u65E5\u306F\u30BF\u30CC\u30AD\u793E\u9577\u304C\u672C\u97F3\u3067\u30C4\u30C3\u30B3\u30DF\u307E\u3059\uFF01` },
-        { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u307E\u305A\u5F31\u70B9\u304B\u3089\uFF01", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u5148\u306B\u5F31\u70B9\uFF01\u6B63\u76F4\u3001${honestMinus}\u3002`, sub_en: `First the downside: ${honestMinus}`, voice_ja: `\u3044\u304D\u306A\u308A\u5F31\u70B9\u304B\u3089\u8A00\u3044\u307E\u3059\u306D\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3002\u99C5\u30C1\u30AB\u7D76\u5BFE\u6D3E\u306B\u306F\u5411\u304B\u306A\u3044\u304B\u3082\u3002` },
-        { beat: "check_1", pose: "point", sfx: "ding", chip: "\u3067\u3082\u4E2D\u8EAB\u304C\u5F37\u3044", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u3067\u3082\u4E2D\u3092\u898B\u305F\u3089\u2026${furnJa}\u3067\u30EC\u30D9\u30EB\u9AD8\u3044\uFF01`, sub_en: `BUT inside: ${p.size_m2 || ""}\u33A1 & super clean!`, voice_ja: `\u3067\u3082\u306D\u3001\u4E2D\u3092\u898B\u305F\u3089\u3073\u3063\u304F\u308A\u3002${furnJa}\u3067\u5BA4\u5185\u304D\u308C\u3044\u3001\u30AD\u30C3\u30C1\u30F3\u3082\u3061\u3083\u3093\u3068\u4F7F\u3048\u307E\u3059\u3002` },
-        { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u521D\u671F\u8CBB\u7528\u3082\u5F37\u3044", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}\u30FB\u5916\u56FD\u4EBAOK`, sub_ja: `\u3057\u304B\u3082${badge}\uFF06\u5916\u56FD\u4EBAOK\uFF01`, sub_en: `Plus ${badge} & foreigner-friendly!`, voice_ja: `\u3057\u304B\u3082${zeroJa}\u3067\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u5BE9\u67FB\u76F8\u8AC7\u3057\u3084\u3059\u3044\u3093\u3067\u3059\u3002\u3053\u3053\u3001\u304B\u306A\u308A\u63A8\u305B\u307E\u3059\uFF01` },
-        { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u672C\u97F3\u306E\u7D50\u8AD6", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u5F31\u70B9\u3042\u308A\u3067\u3082\u30B3\u30B9\u30D1\u52DD\u3061\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u6708${yen2(monthly)}\u306A\u3089\u5168\u7136\u30A2\u30EA\u3058\u3083\u306A\u3044\uFF1F`, sub_en: `At ${yen2(monthly)}/mo \u2014 totally worth it?`, voice_ja: `\u5F31\u70B9\u306F\u3042\u308B\u3051\u3069\u3001\u6708${spokenYen}\u3067\u3053\u306E\u6761\u4EF6\u306A\u3089\u30BF\u30CC\u30AD\u793E\u9577\u7684\u306B\u306F\u6587\u53E5\u306A\u3057\u3067\u5408\u683C\u3067\u3059\uFF01` },
-        { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u672C\u97F3\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u307F\u3093\u306A\u306F\u30A2\u30EA\uFF1F\u30CA\u30B7\uFF1F\u5E0C\u671B\u99C5\u3082\u30B3\u30E1\u30F3\u30C8\u3078\uFF01", sub_en: "Deal or pass? Drop your station below!", voice_ja: "\u307F\u3093\u306A\u306F\u30A2\u30EA\uFF1F\u30CA\u30B7\uFF1F\u672C\u97F3\u3067\u30C1\u30A7\u30C3\u30AF\u3057\u3066\u307B\u3057\u3044\u99C5\u304C\u3042\u308C\u3070\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01" }
-      ],
-      budget_challenge: [
-        { beat: "hook", pose: "shock", sfx: "oh", chip: "\u30B3\u30B9\u30D1\u6700\u5F37\u63A2\u3057", photo: p0, photo_tag: `\u6708${yen2(monthly)} \xB7 ${badge}`, sub_ja: `\u6708${yen2(monthly)}\u3067\u672C\u5F53\u306B\u307E\u3068\u3082\u306A\u90E8\u5C4B\u3042\u308B\u306E\uFF1F`, sub_en: `Can you live well for ${yen2(monthly)}/mo?`, voice_ja: `${areaShort}\u3067\u6708${spokenYen}\u3063\u3066\u3001\u307B\u3093\u3068\u306B\u3061\u3083\u3093\u3068\u4F4F\u3081\u308B\u90E8\u5C4B\u3042\u308B\u306E\uFF1F\u30BF\u30CC\u30AD\u793E\u9577\u304C\u691C\u8A3C\u3057\u307E\u3059\uFF01` },
-        { beat: "check_1", pose: "point", sfx: "ding", chip: "\u691C\u8A3C\u2460 \u304A\u90E8\u5C4B", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${p.layout || ""} ${p.size_m2 || ""}\u33A1`, sub_ja: `${p.size_m2 || ""}\u33A1\uFF0B${furnJa}\uFF01\u60F3\u50CF\u4EE5\u4E0A\u306B\u5FEB\u9069`, sub_en: `${p.size_m2 || ""}\u33A1 \xB7 Better than expected!`, voice_ja: `\u898B\u3066\u304F\u3060\u3055\u3044\u3001${furnJa}\u3067\u3053\u306E\u660E\u308B\u3055\uFF01\u3072\u3068\u308A\u66AE\u3089\u3057\u306A\u3089\u4F59\u88D5\u3067\u304F\u3064\u308D\u3052\u308B\u30B5\u30A4\u30BA\u611F\u3067\u3059\u3002` },
-        { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u691C\u8A3C\u2461 \u521D\u671F\u8CBB\u7528", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: `\u3007 ${badge}`, sub_ja: `${badge}\u3060\u304B\u3089\u8CAF\u91D1\u3092\u5B88\u308C\u308B\uFF01`, sub_en: `${badge} keeps your upfront cost low!`, voice_ja: `\u3055\u3089\u306B${zeroJa}\uFF01\u521D\u671F\u8CBB\u7528\u3067\u8CAF\u91D1\u304C\u6D88\u3048\u308B\u5FC3\u914D\u3092\u3050\u3063\u3068\u6E1B\u3089\u305B\u307E\u3059\u3002` },
-        { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u552F\u4E00\u306E\u30AC\u30DE\u30F3\u70B9", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u30AC\u30DE\u30F3\u30DD\u30A4\u30F3\u30C8\u306F1\u3064\uFF1A${honestMinus}`, sub_en: `One tradeoff: ${honestMinus}`, voice_ja: `\u305F\u3060\u3072\u3068\u3064\u3060\u3051\u30AC\u30DE\u30F3\u30DD\u30A4\u30F3\u30C8\u3002${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3067\u3059\u3002\u3044\u3044\u904B\u52D5\u3060\u3068\u601D\u3048\u308B\u4EBA\u5411\u3051\uFF01` },
-        { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u691C\u8A3C\u7D50\u679C", photo: p1, photo_tag: `\u3007 \u691C\u8A3C\u30AF\u30EA\u30A2\uFF01`, stamp: "\u5408\u683C / PASS", stamp_sub: `\u6708${yen2(monthly)}\u30C1\u30E3\u30EC\u30F3\u30B8\u6210\u529F\uFF01`, show_cost: true, cost_lines: costLines, sub_ja: "\u7D50\u8AD6\uFF1A\u5BB6\u8CC3\u3092\u6291\u3048\u305F\u3044\u4EBA\u306E\u5927\u6B63\u89E3\uFF01", sub_en: "Verdict: Smart pick for saving monthly rent", voice_ja: `\u691C\u8A3C\u7D50\u679C\u3001\u5927\u6210\u529F\uFF01\u6BCE\u6708${spokenYen}\u3067\u3053\u3053\u307E\u3067\u63C3\u3046\u306A\u3089\u3001\u6D6E\u3044\u305F\u304A\u91D1\u3067\u7F8E\u5473\u3057\u3044\u3082\u306E\u98DF\u3079\u3089\u308C\u307E\u3059\u3088\u3002` },
-        { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u4E88\u7B97\u3092\u6559\u3048\u3066", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u3042\u306A\u305F\u306E\u5E0C\u671B\u4E88\u7B97\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Drop your budget & station \u2014 I'll hunt next!", voice_ja: "\u6B21\u306B\u691C\u8A3C\u3057\u3066\u307B\u3057\u3044\u4E88\u7B97\u3068\u99C5\u540D\u3001\u305C\u3072\u30B3\u30E1\u30F3\u30C8\u3067\u30EA\u30AF\u30A8\u30B9\u30C8\u3057\u3066\u306D\uFF01" }
-      ],
-      suitcase_pov: [
-        { beat: "hook", pose: "shock", sfx: "oh", chip: "\u5F15\u3063\u8D8A\u3057POV", photo: p0, photo_tag: `${areaShort} \xB7 ${badge}`, sub_ja: "\u30B9\u30FC\u30C4\u30B1\u30FC\u30B91\u500B\u3067\u65E5\u672C\u751F\u6D3B\u30B9\u30BF\u30FC\u30C8\u3067\u304D\u308B\u90E8\u5C4B\uFF01", sub_en: "POV: Moving to Japan with just 1 suitcase!", voice_ja: `\u3053\u308C\u304B\u3089\u65E5\u672C\u306B\u5F15\u3063\u8D8A\u3059\u4EBA\u3001\u3061\u3087\u3063\u3068\u898B\u3066\uFF01\u30B9\u30FC\u30C4\u30B1\u30FC\u30B9\u3072\u3068\u3064\u3067\u4F4F\u3081\u3061\u3083\u3046\u304A\u90E8\u5C4B\u3001\u898B\u3064\u3051\u307E\u3057\u305F\uFF01` },
-        { beat: "check_1", pose: "point", sfx: "ding", chip: "\u8CB7\u3044\u51FA\u3057\u4E0D\u8981!?", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}`, sub_ja: `${furnJa}\u3060\u304B\u3089\u521D\u65E5\u304B\u3089\u3050\u3063\u3059\u308A\uFF01`, sub_en: p.furnished ? "Bed, AC, appliances ready on Day 1!" : "Ready to move in smoothly!", voice_ja: p.furnished ? "\u5BB6\u5177\u3082\u5BB6\u96FB\u3082\u6700\u521D\u304B\u3089\u63C3\u3063\u3066\u308B\u304B\u3089\u3001\u5F15\u3063\u8D8A\u3057\u521D\u65E5\u306B\u5BB6\u96FB\u91CF\u8CA9\u5E97\u3078\u8D70\u3089\u306A\u304F\u3066\u30AA\u30C3\u30B1\u30FC\uFF01" : "\u304A\u90E8\u5C4B\u304C\u3059\u3063\u304D\u308A\u3057\u3066\u3044\u3066\u3001\u65B0\u3057\u3044\u751F\u6D3B\u3092\u6C17\u6301\u3061\u3088\u304F\u30B9\u30BF\u30FC\u30C8\u3067\u304D\u307E\u3059\uFF01" },
-        { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u5916\u56FD\u4EBA\u30B5\u30DD\u30FC\u30C8", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04", sub_ja: "\u5916\u56FD\u4EBAOK\uFF06\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04\u3067\u5B89\u5FC3\uFF01", sub_en: "Foreigners welcome \xB7 Online contract OK!", voice_ja: "\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u5927\u6B53\u8FCE\u3067\u3001\u30AA\u30F3\u30E9\u30A4\u30F3\u5951\u7D04\u306B\u3082\u5BFE\u5FDC\u3002\u3053\u3068\u3070\u304C\u4E0D\u5B89\u3067\u3082\u5927\u4E08\u592B\u3067\u3059\u3088\u3002" },
-        { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u30C1\u30A7\u30C3\u30AF\u9805\u76EE", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u3053\u3053\u3060\u3051\u30C1\u30A7\u30C3\u30AF\uFF1A${honestMinus}`, sub_en: `Quick heads-up: ${honestMinus}`, voice_ja: `\u3072\u3068\u3064\u3060\u3051\u4E8B\u524D\u306B\u30C1\u30A7\u30C3\u30AF\uFF01${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u3002\u901A\u52E4\u30EB\u30FC\u30C8\u3060\u3051\u78BA\u8A8D\u3057\u3066\u304A\u3053\u3046\u306D\u3002` },
-        { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306E\u304A\u3059\u3059\u3081", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u65B0\u751F\u6D3B\u30B9\u30BF\u30FC\u30C8\u306B\u3074\u3063\u305F\u308A\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u6708${yen2(monthly)}\u30FB${badge}\u3067\u30E9\u30AF\u30E9\u30AF\u5165\u5C45\uFF01`, sub_en: `${yen2(monthly)}/mo \xB7 ${badge} \xB7 Easy move-in!`, voice_ja: `\u6708${spokenYen}\u3067${zeroJa}\u3002\u65E5\u672C\u3067\u306E\u3072\u3068\u308A\u66AE\u3089\u3057\u30C7\u30D3\u30E5\u30FC\u306B\u3001\u30BF\u30CC\u30AD\u793E\u9577\u304B\u3089\u5408\u683C\u30B9\u30BF\u30F3\u30D7\uFF01` },
-        { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u5F15\u3063\u8D8A\u3057\u6642\u671F\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF01", sub_en: "Comment your move-in month & station!", voice_ja: "\u5F15\u3063\u8D8A\u3057\u4E88\u5B9A\u306E\u6708\u3068\u99C5\u540D\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u304F\u308C\u305F\u3089\u3001\u3074\u3063\u305F\u308A\u306E\u304A\u90E8\u5C4B\u63A2\u3057\u307E\u3059\u3088\uFF01" }
-      ],
-      vs_debate: [
-        { beat: "hook", pose: "shock", sfx: "oh", chip: "\u3042\u308A\uFF1F\u306A\u3057\uFF1F", photo: p0, photo_tag: `\u6708${yen2(monthly)} \xB7 \u5F92\u6B69${walk}\u5206`, sub_ja: `\u5F92\u6B69${walk}\u5206\u3060\u3051\u3069\u6708${yen2(monthly)}\uFF06${badge}\u2026\u3042\u308A\uFF1F\u306A\u3057\uFF1F`, sub_en: `${walk}m walk BUT ${yen2(monthly)}/mo & ${badge} \u2014 Yes or No?`, voice_ja: `\u307F\u3093\u306A\u306B\u30AC\u30C1\u3067\u805E\u3044\u3066\u3044\u3044\uFF1F\u99C5\u304B\u3089\u5F92\u6B69${walk}\u5206\u3060\u3051\u3069\u3001${areaShort}\u3067\u6708${spokenYen}\u306E${zeroJa}\u2026\u3053\u308C\u3001\u3042\u308A\uFF1F\u306A\u3057\uFF1F` },
-        { beat: "check_1", pose: "point", sfx: "ding", chip: "\u3042\u308A\u6D3E\u306E\u7406\u7531", photo: grid4 ? void 0 : p1, photos: grid4, photo_tag: `\u3007 ${furnJa}\u30FB${p.size_m2 || ""}\u33A1`, sub_ja: `\u3042\u308A\u6D3E\uFF1A${furnJa}\uFF06\u90E8\u5C4B\u304C\u30AD\u30EC\u30A4\u3059\u304E\uFF01`, sub_en: `Team YES: ${p.size_m2 || ""}\u33A1 & super clean!`, voice_ja: `\u3042\u308A\u6D3E\u306E\u7406\u7531\u306F\u3053\u3061\u3089\u3002\u5BA4\u5185\u3053\u3093\u306A\u306B\u30AD\u30EC\u30A4\u3067${furnJa}\u3001\u6BCE\u65E5\u5E30\u308B\u306E\u304C\u697D\u3057\u304F\u306A\u308A\u307E\u3059\u3002` },
-        { beat: "check_2", pose: "happy", sfx: "pop", chip: "\u3055\u3089\u306B\u8FFD\u3044\u98A8", photo: grid2 ? void 0 : p2, photos: grid2, photo_tag: "\u3007 \u5916\u56FD\u4EBAOK\u30FB\u30D0\u30B9\u30C8\u30A4\u30EC\u5225", sub_ja: "\u30D0\u30B9\u30C8\u30A4\u30EC\u3079\u3064\u3079\u3064\uFF0B\u5916\u56FD\u4EBAOK\uFF01", sub_en: "Separate bath/toilet + Foreigners OK!", voice_ja: "\u304A\u98A8\u5442\u3068\u30C8\u30A4\u30EC\u3082\u3079\u3064\u3079\u3064\u3067\u3001\u5916\u56FD\u4EBA\u306E\u65B9\u3082\u76F8\u8AC7\u30AA\u30C3\u30B1\u30FC\u3002\u6761\u4EF6\u304B\u306A\u308A\u5F37\u3044\u3067\u3059\u3002" },
-        { beat: "honest_minus", pose: "hmm", sfx: "pop", chip: "\u306A\u3057\u6D3E\u306E\u7406\u7531", photo: localPlan || p3, is_plan: !!localPlan, plan_points: localPlan ? planPoints : void 0, photo_tag: `\u25B3 ${honestMinus}`, sub_ja: `\u306A\u3057\u6D3E\uFF1A\u3084\u3063\u3071\u308A${honestMinus}\u304C\u6C17\u306B\u306A\u308B\uFF1F`, sub_en: `Team NO: ${honestMinus}`, voice_ja: `\u306A\u3057\u6D3E\u306E\u6C17\u6301\u3061\u3082\u308F\u304B\u308A\u307E\u3059\u3002\u96E8\u306E\u65E5\u306B${stSpoken}\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206\u306F\u3001\u3061\u3087\u3063\u3068\u60A9\u3080\u3088\u306D\u3002` },
-        { beat: "verdict_cost", pose: "approve", sfx: "stamp", chip: "\u793E\u9577\u306F\u3042\u308A\u6D3E\uFF01", photo: p1, photo_tag: `\u3007 \u6708${yen2(monthly)}`, stamp: "\u5408\u683C / PASS", stamp_sub: "\u67086\u4E07\u53F0\u30B3\u30B9\u30D1\u306F\u5F37\u3044\uFF01", show_cost: true, cost_lines: costLines, sub_ja: `\u30BF\u30CC\u30AD\u793E\u9577\u306F\u3042\u308A\u6D3E\uFF01\u6708${yen2(monthly)}\u306F\u8CB4\u91CD`, sub_en: `Tanuki votes YES at ${yen2(monthly)}/mo!`, voice_ja: `\u30BF\u30CC\u30AD\u793E\u9577\u306F\u65AD\u7136\u3042\u308A\u6D3E\uFF01${spokenYen}\u3067${zeroJa}\u306F\u3001\u306A\u304B\u306A\u304B\u51FA\u3066\u3053\u306A\u3044\u597D\u6761\u4EF6\u3067\u3059\u3002` },
-        { beat: "cta", pose: "wave", sfx: "whoosh", chip: "\u30B3\u30E1\u30F3\u30C8\u3067\u6295\u7968", photo: p5, photo_tag: "EN \xB7 \u65E5\u672C\u8A9E \xB7 VI OK", sub_ja: "\u300C\u3042\u308A\u300D\u304B\u300C\u306A\u3057\u300D\u30B3\u30E1\u30F3\u30C8\u3067\u6559\u3048\u3066\u306D\uFF01", sub_en: "Vote YES or NO + drop your station below!", voice_ja: "\u3042\u306A\u305F\u306F\u3042\u308A\uFF1F\u306A\u3057\uFF1F\u30B3\u30E1\u30F3\u30C8\u6B04\u3067\u6295\u7968\u3057\u3066\u306D\uFF01\u307B\u304B\u306E\u99C5\u306E\u30EA\u30AF\u30A8\u30B9\u30C8\u3082\u5F85\u3063\u3066\u307E\u3059\uFF01" }
-      ]
-    };
-    return templates[style] || templates.nidomi;
   }
   server2.registerTool("tanuki_video_spec", {
-    title: "T\u1EA1o k\u1ECBch b\u1EA3n/video Tanuki (Level 1\u20133, 6 phong c\xE1ch vui/trend)",
-    description: "T\u1EA1o spec JSON & d\u1EF1ng th\u1EB3ng video MP4 1080\xD71920 Tanuki Boss (\u30BF\u30CC\u30AD\u793E\u9577) \u0111\u1ED3ng nh\u1EA5t tr\xEAn M\u1ECCI AI client (Claude, ChatGPT, Muse, Cursor, Antigravity). GI\u1ECCNG TANUKI: gi\u1ECDng NAM THANH NI\xCAN TR\u1EBA, vui, t\u1EF1 nhi\xEAn \u0111ang d\xF9ng (avocado_v2:vd7409_ja_jp_80feffae, t\u1ED1c \u0111\u1ED9 112; b\u1EA3n clone qwen3-tts tr\xEAn m\xE1y Long l\xE0 c\xF9ng gi\u1ECDng n\xE0y). KH\xD4NG d\xF9ng gi\u1ECDng n\u1EEF, gi\u1ECDng gi\xE0, edge-tts, VOICEVOX hay gi\u1ECDng Windows cho video \u0111\u0103ng. T\u1EF1 t\u1EA3i \u1EA3nh ph\xF2ng th\u1EADt t\u1EEB Supabase, t\u1EF1 xoay v\xF2ng 6 phong c\xE1ch n\xF3i chuy\u1EC7n vui/b\u1EAFt trend kh\xF4ng l\u1EB7p (ho\u1EB7c nh\u1EADn custom_beats do AI t\u1EF1 vi\u1EBFt), t\u1EF1 clone gi\u1ECDng chu\u1EA9n avocado_v2:vd7409_ja_jp_80feffae b\u1EB1ng Qwen3-TTS tr\xEAn RTX 2050 v\xE0 ki\u1EC3m tra kh\xF4ng c\xE2m tr\u01B0\u1EDBc khi xu\u1EA5t. T\u1EF1 b\u1ECF AD/S\u0110T/link ngo\xE0i.",
+    title: "T\u1EA1o k\u1ECBch b\u1EA3n/video Tanuki (10 khung k\u1EC3 chuy\u1EC7n, ch\u1ED1t b\u1EB1ng l\u1EDDi m\u1EDDi nh\u1EAFn tin)",
+    description: "T\u1EA1o spec JSON & d\u1EF1ng video MP4 1080\xD71920 Tanuki Boss (\u30BF\u30CC\u30AD\u793E\u9577) tr\xEAn m\xE1y Long. GI\u1ECCNG TANUKI: gi\u1ECDng NAM THANH NI\xCAN TR\u1EBA, vui, t\u1EF1 nhi\xEAn (avocado_v2:vd7409_ja_jp_80feffae, t\u1ED1c \u0111\u1ED9 112; b\u1EA3n clone qwen3-tts tr\xEAn m\xE1y l\xE0 c\xF9ng gi\u1ECDng n\xE0y). KH\xD4NG d\xF9ng gi\u1ECDng n\u1EEF / gi\u1ECDng gi\xE0 / edge-tts / VOICEVOX / gi\u1ECDng Windows cho video \u0111\u0103ng. K\u1ECBch b\u1EA3n: 10 khung k\u1EC3 chuy\u1EC7n kh\xE1c nhau (gi\xE1 tr\u01B0\u1EDBc, t\xECm theo ga, \u0111\u1EA7u v\xE0o th\u1EADt bao nhi\xEAu, \u1EDF 2 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, POV ng\xE0y \u0111\u1EA7u, ch\u01B0a sang Nh\u1EADt (Leo), n\xF3i th\u1EADt \u0111i\u1EC3m y\u1EBFu, \u0111\u1EA7u v\xE0o th\u1EA5p, 3 c\u0103n c\xF9ng khu) \u2014 t\u1EF1 ch\u1ECDn khung c\xF3 d\u1EEF li\u1EC7u th\u1EADt, \u01B0u ti\xEAn \u0111i\u1EC1u kh\xE1ch \u0111ang h\u1ECFi tr\xEAn Facebook, kh\xF4ng tr\xF9ng khung/c\xE2u m\u1EDF/c\xE2u ch\u1ED1t c\u1EE7a c\xE1c video g\u1EA7n nh\u1EA5t. Ch\u1EEF ch\xEDnh ti\u1EBFng Anh (kh\xE1ch ch\u1EE7 y\u1EBFu Vi\u1EC7t/Anh), ti\u1EBFng Nh\u1EADt nh\u1ECF b\xEAn d\u01B0\u1EDBi; k\u1EBFt b\u1EB1ng l\u1EDDi m\u1EDDi NH\u1EAEN TIN. T\u1EF1 b\u1ECF AD/S\u0110T/link ngo\xE0i.",
     inputSchema: {
       property_id: z.string().describe("UUID c\u1EE7a c\u0103n trong BDS Tools"),
-      style: z.enum(["auto", "nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"]).optional().describe("auto = t\u1EF1 xoay v\xF2ng kh\xF4ng tr\xF9ng 2 video g\u1EA7n nh\u1EA5t; nidomi (gi\u1EADt m\xECnh xem l\u1EA1i gi\xE1), quiz_price (\u0111o\xE1n gi\xE1 3 gi\xE2y), honest_roast (ch\xEA th\u1EADt tr\u01B0\u1EDBc khen sau), budget_challenge (th\u1EED th\xE1ch ng\xE2n s\xE1ch), suitcase_pov (k\xE9o vali sang Nh\u1EADt), vs_debate (tranh lu\u1EADn \u3042\u308A/\u306A\u3057 h\xFAt comment)"),
-      station_kana: z.string().optional().describe("C\xE1ch \u0111\u1ECDc Hiragana c\u1EE7a t\xEAn ga hi\u1EBFm (VD: '\u3053\u305F\u3051\u3080\u304B\u3044\u306F\u3089') \u0111\u1EC3 gi\u1ECDng AI \u0111\u1ECDc chu\u1EA9n 100%"),
-      level: z.enum(["1", "2", "3"]).optional().describe("1 = sprite t\u1EF1 \u0111\u1ED9ng, 2 = k\xE8m prompt clip AI (Kling/Runway/Veo), 3 = k\xE8m c\u1EA5u h\xECnh PNGTuber/Live2D"),
-      voice_backend: z.enum(["qwen3-tts", "auto", "avocado_v2", "custom_audio", "voicevox", "edge-tts"]).optional().describe("M\u1EB7c \u0111\u1ECBnh qwen3-tts = clone \u0111\xFAng gi\u1ECDng Tanuki (nam thanh ni\xEAn tr\u1EBB, vui, t\u1EF1 nhi\xEAn) t\u1EEB m\u1EABu g\u1ED1c avocado_v2:vd7409_ja_jp_80feffae (t\u1ED1c \u0111\u1ED9 112) tr\xEAn GPU m\xE1y; clone l\u1ED7i th\xEC d\u1EEBng, kh\xF4ng t\u1EF1 \u0111\u1ED5i gi\u1ECDng. voicevox / edge-tts ch\u1EC9 \u0111\u1EC3 xem th\u1EED, KH\xD4NG \u0111\u0103ng."),
+      format: z.enum(["auto", ...TANUKI_FORMATS]).optional().describe("Khung k\u1EC3 chuy\u1EC7n; auto = t\u1EF1 ch\u1ECDn (khuy\xEAn d\xF9ng)"),
+      hook_id: z.string().optional().describe("Gi\u1EEF \u0111\xFAng c\xE2u m\u1EDF c\u1EE7a l\u1EA7n g\u1ECDi tr\u01B0\u1EDBc"),
+      cta_id: z.string().optional().describe("Gi\u1EEF \u0111\xFAng c\xE2u ch\u1ED1t c\u1EE7a l\u1EA7n g\u1ECDi tr\u01B0\u1EDBc"),
+      extra_property_ids: z.array(z.string()).optional().describe("three_rooms: 2 c\u0103n ph\u1EE5 (gi\u1EEF nguy\xEAn t\u1EEB l\u1EA7n g\u1ECDi tr\u01B0\u1EDBc)"),
+      style: z.enum(["auto", "nidomi", "quiz_price", "honest_roast", "budget_challenge", "suitcase_pov", "vs_debate"]).optional().describe("C\u0168 \u2014 t\u1EF1 \u0111\u1ED5i sang khung m\u1EDBi g\u1EA7n nh\u1EA5t; d\xF9ng format thay th\u1EBF"),
+      station_kana: z.string().optional().describe("C\xE1ch \u0111\u1ECDc Hiragana c\u1EE7a t\xEAn ga hi\u1EBFm (VD: '\u3053\u305F\u3051\u3080\u304B\u3044\u306F\u3089')"),
+      voice_backend: z.enum(["qwen3-tts", "auto", "avocado_v2", "custom_audio", "voicevox", "edge-tts"]).optional().describe("M\u1EB7c \u0111\u1ECBnh qwen3-tts = clone \u0111\xFAng gi\u1ECDng Tanuki tr\xEAn GPU m\xE1y; clone l\u1ED7i th\xEC d\u1EEBng, kh\xF4ng t\u1EF1 \u0111\u1ED5i gi\u1ECDng. voicevox / edge-tts ch\u1EC9 \u0111\u1EC3 xem th\u1EED, KH\xD4NG \u0111\u0103ng."),
       custom_beats: z.array(z.object({
         beat: z.string().optional(),
         pose: z.enum(["shock", "point", "happy", "hmm", "approve", "wave"]).optional(),
@@ -24130,82 +24420,49 @@ function registerTanukiTools(ctx2) {
         photo_tag: z.string().optional(),
         sub_ja: z.string().optional(),
         sub_en: z.string().optional(),
-        voice_ja: z.string().optional()
-      })).optional().describe("T\xF9y ch\u1ECDn: AI t\u1EF1 s\xE1ng t\u1EA1o l\u1EDDi tho\u1EA1i voice_ja / ph\u1EE5 \u0111\u1EC1 sub_ja / sub_en vui & b\u1EAFt trend h\u01A1n ghi \u0111\xE8 l\xEAn 6 nh\u1ECBp (gi\u1EEF nguy\xEAn \u1EA3nh ph\xF2ng th\u1EADt, l\u01B0\u1EDBi 2\xD72, m\u1EB7t b\u1EB1ng, gi\u1ECDng clone v\xE0 khung th\u01B0\u01A1ng hi\u1EC7u)"),
+        voice_ja: z.string().optional(),
+        audio_path: z.string().optional()
+      })).optional().describe("Tu\u1EF3 ch\u1ECDn: ghi \u0111\xE8 l\u1EDDi tho\u1EA1i / ph\u1EE5 \u0111\u1EC1 theo th\u1EE9 t\u1EF1 c\u1EA3nh c\u1EE7a spec.beats (s\u1ED1 c\u1EA3nh tu\u1EF3 khung)"),
       render: z.boolean().optional().describe("true = t\u1EA3i \u1EA3nh, l\u01B0u spec JSON v\xE0 ch\u1EA1y marketing/tanuki_video.py xu\u1EA5t MP4 1080\xD71920 ngay")
     },
     annotations: { readOnlyHint: false }
-  }, async ({ property_id, style = "auto", station_kana, level = "2", voice_backend = "qwen3-tts", custom_beats, render = false }) => {
-    const rows = await sel3("properties", {
-      select: "id,title,station,walk_min,rent,kanri,monthly_extra,shiki,rei,zero_initial,layout,size_m2,built_year,address,ad_allowed,foreigner_ok,pet_ok,furnished,kind,photos,plan_photo,source_url,notes",
-      filters: [{ col: "id", op: "eq", value: property_id }],
-      limit: 1
-    });
+  }, async ({ property_id, format = "auto", hook_id, cta_id, extra_property_ids, style = "auto", station_kana, voice_backend = "qwen3-tts", custom_beats, render = false }) => {
+    const rows = await sel3("properties", { filters: [{ col: "id", op: "eq", value: property_id }], limit: 1 });
     const p = rows[0];
     if (!p) return fail("Kh\xF4ng t\xECm th\u1EA5y c\u0103n: " + property_id);
+    const fmtReq = TANUKI_FORMATS.includes(format) ? format : LEGACY_STYLE_MAP[style] || "auto";
+    const inputs = await gatherTanukiInputs((table, opts) => sel3(table, opts), p, { format: fmtReq, extra_property_ids });
     const bdsRoot = findBdsRoot();
-    const chosenStyle = pickNextStyle(bdsRoot, style);
-    const specId = `tanuki-${String(p.id).slice(0, 8)}-${chosenStyle}`;
     const specDir = join4(bdsRoot, "marketing", "tanuki", "specs");
-    const photoDir = join4(specDir, specId, "photos");
-    const localPhotos = [];
-    let localPlan = "";
-    const rawPhotos = Array.isArray(p.photos) ? p.photos.filter(Boolean) : [];
-    const planKey = p.plan_photo || "";
-    const roomKeys = rawPhotos.filter((k) => k !== planKey).slice(0, 6);
-    if (render || roomKeys.length) {
-      mkdirSync3(photoDir, { recursive: true });
-      for (let i = 0; i < roomKeys.length; i++) {
-        const url = /^https?:\/\//i.test(roomKeys[i]) ? roomKeys[i] : photoUrl(roomKeys[i]);
-        const ext = extname(roomKeys[i]).split("?")[0] || ".jpg";
-        const dst = join4(photoDir, `room_${String(i + 1).padStart(2, "0")}${ext}`);
-        try {
-          if (!existsSync4(dst)) {
-            const r = await fetch(url);
-            if (r.ok) writeFileSync3(dst, Buffer.from(await r.arrayBuffer()));
-          }
-          if (existsSync4(dst)) localPhotos.push(dst);
-        } catch {
-        }
-      }
-      if (planKey) {
-        const pUrl = /^https?:\/\//i.test(planKey) ? planKey : photoUrl(planKey);
-        const pExt = extname(planKey).split("?")[0] || ".jpg";
-        const pDst = join4(photoDir, `plan${pExt}`);
-        try {
-          if (!existsSync4(pDst)) {
-            const r = await fetch(pUrl);
-            if (r.ok) writeFileSync3(pDst, Buffer.from(await r.arrayBuffer()));
-          }
-          if (existsSync4(pDst)) localPlan = pDst;
-        } catch {
-        }
-      }
+    const workId = `tanuki-${String(p.id).slice(0, 8)}-${Date.now().toString(36)}`;
+    const photoDir = join4(specDir, workId, "photos");
+    mkdirSync3(photoDir, { recursive: true });
+    const roomKeys = (Array.isArray(p.photos) ? p.photos.filter(Boolean) : []).filter((k) => k !== p.plan_photo).slice(0, 6);
+    const localPhotos = (await Promise.all(roomKeys.map((k, i) => fetchTo(photoDir, k, `room_${String(i + 1).padStart(2, "0")}`)))).filter(Boolean);
+    const extras = [];
+    for (const [si, r] of inputs.siblings.entries()) {
+      const keys = (Array.isArray(r.photos) ? r.photos : []).filter((k) => k && k !== r.plan_photo).slice(0, 2);
+      const ph = (await Promise.all(keys.map((k, i) => fetchTo(photoDir, k, `sib${si + 1}_${i + 1}`)))).filter(Boolean);
+      if (ph.length) extras.push({ p: r, photos: ph });
     }
-    const envFee = /leopalace21\.com/.test(p.source_url || "") && !+p.monthly_extra ? 550 : +p.monthly_extra || 0;
-    const monthly = (+p.rent || 0) + (+p.kanri || 0) + envFee;
-    const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
-    const isRei0 = +p.rei === 0 || /礼金ゼロ/.test(p.notes || "");
-    const isShiki0 = +p.shiki === 0 || !!p.zero_initial;
-    const shortName = String(p.title || "").split(" \xB7 ").pop() || p.title || "Apartment";
-    const st = p.station || "\u99C5";
-    const stSpoken = (station_kana || st).replace(/駅$/, "");
-    const walk = +p.walk_min || 0;
-    const areaShort = (p.address || "").match(/(東京都[^区市]*[区市]|横浜市|川崎市|さいたま市|千葉市|埼玉県[^市]*市|千葉県[^市]*市|神奈川県[^市]*市)/)?.[1]?.replace(/^東京都/, "\u6771\u4EAC") || st.replace(/駅$/, "");
-    const yen2 = (n) => "\xA5" + Math.round(+n || 0).toLocaleString("ja-JP");
-    const badge = isRei0 && isShiki0 ? "\u6577\u793C0\u5186" : isRei0 ? "\u793C\u91D10\u5186" : isShiki0 ? "\u6577\u91D10\u5186" : p.furnished ? "\u5BB6\u5177\u5BB6\u96FB\u4ED8" : "\u6CE8\u76EE\u7269\u4EF6";
-    const honestMinus = walk >= 13 ? `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206` : (+p.size_m2 || 99) < 18 ? `\u30B3\u30F3\u30D1\u30AF\u30C8 ${p.size_m2}\u33A1` : (+p.built_year || 9999) < 2008 ? `\u7BC9${p.built_year}\u5E74` : `\u99C5\u307E\u3067\u5F92\u6B69${walk}\u5206`;
-    let beats = buildStyledBeats({ style: chosenStyle, p, monthly, yen: yen2, badge, st, stSpoken, walk, areaShort, honestMinus, isShiki0, isRei0, isLeo, localPhotos, localPlan });
+    const story = buildTanukiStory({ p, photos: localPhotos, extras, recent: inputs.recent, themes: inputs.themes, format: fmtReq, station_kana, hook_id, cta_id });
+    let beats = story.beats;
     if (Array.isArray(custom_beats) && custom_beats.length) {
       beats = beats.map((b, i) => {
         const ov = custom_beats[i] || custom_beats.find((x) => x.beat && x.beat === b.beat);
         return ov ? { ...b, ...clean3(ov) } : b;
       });
     }
+    const f = story.facts;
+    const specId = `tanuki-${String(p.id).slice(0, 8)}-${story.format}`;
     const spec = {
-      schema: "jhs.tanuki.video_spec.v1",
-      level: Number(level),
-      style: chosenStyle,
+      schema: "jhs.tanuki.video_spec.v2",
+      style: story.format,
+      format: story.format,
+      hook_id: story.hook_id,
+      cta_id: story.cta_id,
+      sub_primary: story.sub_primary,
+      extra_property_ids: inputs.siblings.map((r) => r.id),
       id: specId,
       output_base: join4(bdsRoot, "marketing", "tanuki", "out", specId),
       brand_bible: "marketing/tanuki/brand-bible.json",
@@ -24224,41 +24481,32 @@ function registerTanukiTools(ctx2) {
       },
       property: {
         id: p.id,
-        building_short: shortName,
-        station: st,
-        walk_min: walk,
-        layout: p.layout || "",
+        building_short: String(p.title || "").split(" \xB7 ").pop() || "Apartment",
+        station: f.station,
+        walk_min: f.walk,
+        layout: f.layout,
         size_m2: p.size_m2 || 0,
         built_year: p.built_year || "",
-        monthly_total: monthly,
-        badge
+        monthly_total: f.monthly,
+        badge: f.badge,
+        all_photo_locals: localPhotos
       },
       beats,
-      ai_video_prompts: Number(level) >= 2 ? {
-        reference_image: "marketing/tanuki/avatar-tanuki-master.jpg",
-        manifest: "marketing/tanuki/ai-video-clips.json",
-        note: "D\xF9ng Kling/Runway/Hailuo/Veo t\u1EA1o 5 clip 3s n\u1EC1n magenta #FF00FF b\u1ECF v\xE0o marketing/tanuki/clips/ \u2192 tanuki_video.py t\u1EF1 thay sprite t\u0129nh b\u1EB1ng clip chuy\u1EC3n \u0111\u1ED9ng th\u1EADt!"
-      } : void 0,
-      rig_pack: Number(level) >= 3 ? "marketing/tanuki/rig-pack.json" : void 0,
-      caption: `\u{1F3E0} ${areaShort} ${p.furnished ? "Furnished " : ""}${p.layout || ""} (${p.size_m2 || ""}\u33A1) \u2014 ${yen2(monthly)}/mo
-\u{1F683} ${walk} min walk to ${st}
-\u2705 ${badge} \xB7 Foreigners OK \xB7 Online contract
-
-Would you live here? Comment YES or NO \u2014 or drop your station!
-\u4F4F\u307F\u305F\u3044\u99C5\u3092\u30B3\u30E1\u30F3\u30C8\u3057\u3066\u306D\uFF08EN / \u65E5\u672C\u8A9E / VI OK\uFF09
-#TokyoApartment #RentInJapan #ForeignersInJapan #JapanHomeSupport #\u6771\u4EAC\u8CC3\u8CB8 #\u5916\u56FD\u4EBAOK #\u30BF\u30CC\u30AD\u793E\u9577\u306E\u90E8\u5C4B\u30C1\u30A7\u30C3\u30AF`
+      caption: story.caption
     };
     const warn = p.ad_allowed ? void 0 : "\u26A0 C\u0103n n\xE0y ch\u01B0a c\xF3 \u5E83\u544A\u8EE2\u8F09\u53EF \u2014 CH\u1EC8 D\xD9NG NH\xC1P N\u1ED8I B\u1ED8, KH\xD4NG \u0110\u0102NG C\xD4NG KHAI!";
+    const summary = { format: story.format, format_label: story.format_label, hook_id: story.hook_id, cta_id: story.cta_id, extra_property_ids: spec.extra_property_ids.length ? spec.extra_property_ids : void 0, lead_themes: inputs.themes, available_formats: TANUKI_FORMAT_LABELS, photos_downloaded: localPhotos.length, warning: warn };
     if (render) {
       const cpMod = await import("node:child_process");
-      mkdirSync3(specDir, { recursive: true });
       const specFile = join4(specDir, `${spec.id}.json`);
       writeFileSync3(specFile, JSON.stringify(spec, null, 2), "utf8");
       const py = cpMod.spawnSync("python", [join4(bdsRoot, "marketing", "tanuki_video.py"), specFile], { cwd: bdsRoot, encoding: "utf8" });
       if (py.status !== 0) return fail(`Render l\u1ED7i: ${(py.stderr || py.stdout || "").slice(-600)}`);
-      return ok2({ spec_file: specFile, style: chosenStyle, mp4: `${spec.output_base}.mp4`, cover: `${spec.output_base}-cover.jpg`, caption_file: `${spec.output_base}-caption.txt`, photos_downloaded: localPhotos.length, has_plan: !!localPlan, stdout: py.stdout.slice(-700), warning: warn });
+      ins3("ext_jobs", { kind: "tanuki-render", status: "done", args: { local: true, property_id: p.id, style: story.format, spec: { id: spec.id, format: story.format, hook_id: story.hook_id, cta_id: story.cta_id } }, done_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => {
+      });
+      return ok2({ ...summary, spec_file: specFile, mp4: `${spec.output_base}.mp4`, cover: `${spec.output_base}-cover.jpg`, caption_file: `${spec.output_base}-caption.txt`, stdout: py.stdout.slice(-700) });
     }
-    return ok2({ spec, style: chosenStyle, available_styles: TANUKI_STYLES, photos_downloaded: localPhotos.length, has_plan: !!localPlan, warning: warn });
+    return ok2(slim3({ ...summary, spec }));
   });
 }
 
@@ -24266,7 +24514,7 @@ Would you live here? Comment YES or NO \u2014 or drop your station!
 var CONFIG_DIR = join5(homedir3(), ".bds-tools");
 var cfg = (() => {
   try {
-    return JSON.parse(readFileSync5(join5(CONFIG_DIR, "config.json"), "utf8"));
+    return JSON.parse(readFileSync4(join5(CONFIG_DIR, "config.json"), "utf8"));
   } catch {
     return {};
   }
@@ -24809,7 +25057,7 @@ server.registerTool("add_property_photo", {
   let buf, ct;
   if (file_path) {
     const fp = resolve(file_path);
-    buf = readFileSync5(fp);
+    buf = readFileSync4(fp);
     ct = MIME[extname2(fp).toLowerCase()];
     if (!ct) throw new Error("Ch\u1EC9 nh\u1EADn \u1EA3nh jpg/png/webp/gif/avif/svg");
   } else if (url) {

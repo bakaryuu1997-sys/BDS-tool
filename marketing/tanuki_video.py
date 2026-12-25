@@ -17,6 +17,7 @@ import asyncio
 import json
 import math
 import os
+import re
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("MKL_NUM_THREADS", "1")
@@ -76,15 +77,32 @@ FONT_REG_CANDIDATES = [
 ]
 
 
-def load_font(size, bold=True):
-    cands = FONT_BOLD_CANDIDATES if bold else FONT_REG_CANDIDATES
+# 25/12: chữ tiếng Anh / tiếng Việt (không có chữ Nhật) dùng font Latin có đủ dấu tiếng Việt —
+# font Nhật BIZ UD Gothic có chữ Latin bán độ rộng (nhìn giãn "isn' t") và thiếu dấu ("Ti?ng Vi?t")
+LATIN_BOLD_CANDIDATES = [r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\arialbd.ttf"]
+LATIN_REG_CANDIDATES = [r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\arial.ttf"]
+_CJK_RE = re.compile("[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]")
+_FONT_CACHE = {}
+
+
+def load_font(size, bold=True, text=None):
+    latin = text is not None and not _CJK_RE.search(str(text))
+    key = (int(size), bool(bold), latin)
+    if key in _FONT_CACHE:
+        return _FONT_CACHE[key]
+    cands = (LATIN_BOLD_CANDIDATES if bold else LATIN_REG_CANDIDATES) if latin else []
+    cands = cands + (FONT_BOLD_CANDIDATES if bold else FONT_REG_CANDIDATES)
+    font = None
     for p in cands:
         if os.path.exists(p):
             try:
-                return ImageFont.truetype(p, size)
+                font = ImageFont.truetype(p, int(size))
+                break
             except Exception:
                 pass
-    return ImageFont.load_default()
+    font = font or ImageFont.load_default()
+    _FONT_CACHE[key] = font
+    return font
 
 
 def cutout_white(src_path, dst_path):
@@ -420,10 +438,10 @@ def enhance_room_photo(im):
 def fit_text_line(draw, text, max_w, max_size, min_size=18, bold=True):
     """Return (font, fitted_text) guaranteed NEVER to overflow max_w."""
     for sz in range(max_size, min_size - 1, -2):
-        f = load_font(sz, bold=bold)
+        f = load_font(sz, bold=bold, text=text)
         if draw.textlength(text, font=f) <= max_w:
             return f, text
-    f = load_font(min_size, bold=bold)
+    f = load_font(min_size, bold=bold, text=text)
     s = text
     while len(s) > 4 and draw.textlength(s + "…", font=f) > max_w:
         s = s[:-1]
@@ -717,6 +735,12 @@ def is_diagram_image(path):
 
 
 def render_video(spec_path):
+    # 25/12: console Nhật (cp932) không in được đường dẫn có chữ Việt ("dự án") → luôn in UTF-8, không bao giờ dừng vì log
+    for _st in (sys.stdout, sys.stderr):
+        try:
+            _st.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     spec_path = Path(spec_path).resolve()
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
     prop = spec["property"]
@@ -774,6 +798,16 @@ def render_video(spec_path):
                         used.add(cand)
                 if cleaned:
                     b["photos"] = cleaned
+            # 25/12: chuỗi ảnh trong 1 cảnh — bỏ sơ đồ 配置図, thay bằng ảnh phòng thật
+            if isinstance(b.get("photo_seq"), list) and b["photo_seq"]:
+                for item in b["photo_seq"]:
+                    fp = item[0] if isinstance(item, (list, tuple)) and item else ""
+                    if not fp:
+                        continue
+                    cp = Path(fp) if Path(fp).is_absolute() else ROOT / fp
+                    if cp.exists() and is_diagram_image(cp):
+                        item[0] = real_room_pool[ri % len(real_room_pool)]
+                        ri += 1
 
     work = Path(tempfile.mkdtemp(prefix="tanuki_build_"))
     print(f"[tanuki] Building {spec.get('id')} -> {out_base}.mp4")
@@ -979,9 +1013,18 @@ def render_video(spec_path):
         talk = float(rms_norm[fi])
 
         # Lazy-load current beat's photo / 2x2 grid / side-by-side floorplan
-        if bd["idx"] != cur_loaded_idx:
-            cur_loaded_idx = bd["idx"]
+        # 25/12: photo_seq = nhiều ảnh lần lượt trong 1 cảnh (~1,5 s/ảnh) cho nhịp nhanh kiểu TikTok
+        seq_items = [x for x in (bd.get("photo_seq") or []) if isinstance(x, (list, tuple)) and x and x[0]]
+        seq_step = bd["dur"] / max(1, len(seq_items))
+        sub_i = min(len(seq_items) - 1, int(bt / max(0.01, seq_step))) if seq_items else -1
+        sub_bt = bt - sub_i * seq_step if seq_items else bt
+        seq_label = (seq_items[sub_i][1] if len(seq_items[sub_i]) > 1 else "") if seq_items else ""
+        if (bd["idx"], sub_i) != cur_loaded_idx:
+            cur_loaded_idx = (bd["idx"], sub_i)
             ph = bd["_photo"]
+            if seq_items:
+                sp_ = seq_items[sub_i][0]
+                ph = sp_ if Path(sp_).is_absolute() else str(ROOT / sp_)
             bg_src = ph
             if not bg_src and bd.get("photos"):
                 first_p = bd["photos"][0]
@@ -994,7 +1037,7 @@ def render_video(spec_path):
                 cur_bg = bg_im
             else:
                 cur_bg = None
-            if bd.get("photos"):
+            if bd.get("photos") and not seq_items:
                 cur_card = prepare_grid_card(bd["photos"], card_w, card_h)
             elif ph:
                 cur_card = prepare_card_photo(ph, card_w, card_h, is_plan=bool(bd.get("is_plan")), plan_points=bd.get("plan_points"))
@@ -1010,7 +1053,8 @@ def render_video(spec_path):
             if bd.get("is_plan") or bd.get("photos") or bd.get("show_cost"):
                 crop_c = cur_card
             else:
-                zoom = 1.0 + 0.028 * bp + (0.05 * (1 - min(1.0, bt / 0.25)) if bd["idx"] > 0 else 0.0)
+                sub_p = min(1.0, sub_bt / max(0.01, seq_step)) if seq_items else bp
+                zoom = 1.0 + 0.04 * sub_p + (0.06 * (1 - min(1.0, sub_bt / 0.22)) if (bd["idx"] > 0 or sub_i > 0) else 0.0)
                 cw, ch = int(card_w / zoom), int(card_h / zoom)
                 ox, oy = (card_w - cw) // 2, (card_h - ch) // 2
                 crop_c = cur_card.crop((ox, oy, ox + cw, oy + ch)).resize((card_w, card_h), Image.Resampling.LANCZOS)
@@ -1023,14 +1067,15 @@ def render_video(spec_path):
         # Top Hook / Brand header (stays safe from top UI, y = 66..204)
         # On quiz_price videos, HIDE the actual rent until the beat that reveals the answer!
         hide_price_now = is_quiz_video and (bd["idx"] < quiz_reveal_idx)
-        price_display = "¥??,???/月" if hide_price_now else f"¥{int(prop['monthly_total']):,}/月"
+        price_display = "¥??,???/月" if hide_price_now else (bd.get("price_label") or f"¥{int(prop['monthly_total']):,}/月")
         price_color = (255, 228, 102) if hide_price_now else (255, 222, 118)
         top_badge = "3秒クイズ!" if hide_price_now else (prop.get("badge") or "注目物件")
 
         if bd.get("beat") == "hook":
             draw.rounded_rectangle([card_x, 66, card_x + card_w, 206], radius=28, fill=(8, 44, 36, 245), outline=(240, 208, 128), width=4)
-            draw_stroke_text(draw, (card_x + 30, 76), price_display, font=f_price, fill=price_color, stroke_fill=(4, 22, 18), stroke_width=4)
-            sub_top = f"{prop['station']} 徒歩{prop['walk_min']}分 · {prop['layout']} {prop['size_m2']}㎡"
+            f_pr_fit, pr_fit = fit_text_line(draw, price_display, card_w - 300, 76, 44, bold=True)
+            draw_stroke_text(draw, (card_x + 30, 76 + (76 - f_pr_fit.size) // 2), pr_fit, font=f_pr_fit, fill=price_color, stroke_fill=(4, 22, 18), stroke_width=4)
+            sub_top = bd.get("st_line") or f"{prop['station']} 徒歩{prop['walk_min']}分 · {prop['layout']} {prop['size_m2']}㎡"
             f_sub_fit, sub_top_fit = fit_text_line(draw, sub_top, card_w - 68, 34, 24, bold=True)
             draw.text((card_x + 34, 160), sub_top_fit, font=f_sub_fit, fill=CREAM)
             if top_badge:
@@ -1038,8 +1083,9 @@ def render_video(spec_path):
                 draw_badge(draw, card_x + card_w - bw - 22, 92, top_badge, CORAL, WHITE, f_pill, pad_x=22, pad_y=11)
         else:
             draw.rounded_rectangle([card_x, 86, card_x + card_w, 196], radius=24, fill=(8, 44, 36, 238), outline=(228, 194, 114, 210), width=3)
-            draw_stroke_text(draw, (card_x + 28, 104), price_display, font=load_font(48, True), fill=price_color, stroke_fill=(4, 22, 18), stroke_width=3)
-            st_line = f"{prop['station']} 徒歩{prop['walk_min']}分 · {prop['layout']}"
+            f_pr2, pr2 = fit_text_line(draw, price_display, 300, 48, 28, bold=True)
+            draw_stroke_text(draw, (card_x + 28, 104 + (48 - f_pr2.size) // 2), pr2, font=f_pr2, fill=price_color, stroke_fill=(4, 22, 18), stroke_width=3)
+            st_line = bd.get("st_line") or f"{prop['station']} 徒歩{prop['walk_min']}分 · {prop['layout']}"
             chip_txt = bd.get("chip", "タヌキ社長チェック")
             chip_col = CORAL if bd.get("pose") == "hmm" else (OK_GREEN if bd.get("pose") in ("happy", "approve") else (218, 148, 34))
             cw, _ = draw_badge(draw, 0, -500, chip_txt, chip_col, WHITE, f_tiny, pad_x=18, pad_y=9)
@@ -1049,17 +1095,22 @@ def render_video(spec_path):
             draw_badge(draw, card_x + card_w - cw - 18, 114, chip_txt, chip_col, WHITE, f_tiny, pad_x=18, pad_y=9)
 
         # Photo corner check badge (skip on multi-photo grids since every tile already carries its own crisp label!)
-        if bd.get("photo_tag") and len(bd.get("photos") or []) < 2:
+        tag_txt = seq_label or bd.get("photo_tag")
+        if tag_txt and (seq_items or len(bd.get("photos") or []) < 2):
             tag_bg = CORAL if bd.get("pose") == "hmm" else EMERALD
-            draw_badge(draw, card_x + 22, card_y + 22, bd["photo_tag"], tag_bg + (240,), WHITE, f_tag, pad_x=22, pad_y=10, radius=18)
+            draw_badge(draw, card_x + 22, card_y + 22, tag_txt, tag_bg + (240,), WHITE, f_tag, pad_x=22, pad_y=10, radius=18)
 
         # Compact 3-line initial cost overlay card on verdict beat
         if bd.get("show_cost"):
-            bx, by, bw, bh = card_x + 26, card_y + card_h - 266, card_w - 52, 240
+            c_rows = (bd.get("cost_lines") or [])[:5]
+            # 25/12: hiện từng dòng lần lượt (người xem đọc kịp) — tối đa 5 dòng
+            n_show = max(1, min(len(c_rows), 1 + int(bt / max(0.35, bd["dur"] / max(1, len(c_rows) + 1)))))
+            bh = 92 + 48 * len(c_rows)
+            bx, by, bw = card_x + 26, card_y + card_h - bh - 26, card_w - 52
             draw.rounded_rectangle([bx, by, bx + bw, by + bh], radius=24, fill=CREAM + (248,), outline=EMERALD, width=4)
-            draw.text((bx + 28, by + 18), "費用チェック", font=f_cost_h, fill=EMERALD)
+            draw.text((bx + 28, by + 18), bd.get("cost_title") or "費用チェック", font=f_cost_h, fill=EMERALD)
             y_row = by + 72
-            for lbl, val in bd.get("cost_lines", [])[:3]:
+            for lbl, val in c_rows[:n_show]:
                 f_cl, lbl_f = fit_text_line(draw, lbl, bw // 2 + 40, 30, 22, bold=True)
                 draw.text((bx + 30, y_row), lbl_f, font=f_cl, fill=INK)
                 tw = draw.textlength(val, font=f_cost)
@@ -1074,16 +1125,20 @@ def render_video(spec_path):
         # HIGH-IMPACT Japanese Variety-TV Telop Bar (y = 1044..1254, bold stroked white + radiant gold EN!)
         sx, sy, sw, sh = 42, 1044, W - 84, 210
         draw.rounded_rectangle([sx, sy, sx + sw, sy + sh], radius=26, fill=(7, 36, 30, 246), outline=(244, 212, 128, 240), width=4)
-        f_telop = load_font(54, bold=True)
-        ja_lines = wrap_text(draw, bd.get("sub_ja", ""), f_telop, sw - 54)[:2]
-        if len(ja_lines) == 1 and draw.textlength(ja_lines[0], font=load_font(62, True)) <= sw - 54:
-            f_telop = load_font(62, True)
-        ty = sy + (18 if len(ja_lines) == 2 else 36)
+        # 25/12: khách hỏi nhà trên FB chủ yếu tiếng Việt / tiếng Anh → chữ chính tiếng Anh to, tiếng Nhật nhỏ (giọng vẫn tiếng Nhật)
+        primary_en = str(spec.get("sub_primary", "ja")).lower() == "en" and bool(bd.get("sub_en"))
+        main_txt = bd.get("sub_en", "") if primary_en else bd.get("sub_ja", "")
+        small_txt = bd.get("sub_ja", "") if primary_en else bd.get("sub_en", "")
+        f_telop = load_font(52 if primary_en else 54, bold=True, text=main_txt)
+        ja_lines = wrap_text(draw, main_txt, f_telop, sw - 54)[:2]
+        if len(ja_lines) == 1 and draw.textlength(ja_lines[0], font=load_font(62, True, text=main_txt)) <= sw - 54:
+            f_telop = load_font(62, True, text=main_txt)
+        ty = sy + (14 if len(ja_lines) == 2 else 34)
         for ln in ja_lines:
             tw = draw.textlength(ln, font=f_telop)
             draw_stroke_text(draw, (sx + (sw - tw) // 2, ty), ln, font=f_telop, fill=WHITE, stroke_fill=(4, 20, 16), stroke_width=4)
-            ty += 62
-        en_txt = bd.get("sub_en", "")
+            ty += 60
+        en_txt = small_txt
         if en_txt:
             f_en_fit, en_fit = fit_text_line(draw, en_txt, sw - 48, 32, 22, bold=True)
             tw = draw.textlength(en_fit, font=f_en_fit)
@@ -1133,18 +1188,19 @@ def render_video(spec_path):
                 tip_x = rx if on_left else rx + rw
                 draw.polygon([(tip_x, ry + 84), (tip_x + (-28 if on_left else 28), ry + 104), (tip_x, ry + 124)], fill=(252, 249, 242, 248))
                 draw.rounded_rectangle([rx, ry, rx + rw, ry + rh], radius=26, fill=(252, 249, 242, 248), outline=(240, 208, 128), width=4)
-                draw_badge(draw, rx + 22, ry + 18, "タヌキ社長の部屋チェック", EMERALD, WHITE, load_font(22, True), pad_x=16, pad_y=6, radius=12)
+                draw_badge(draw, rx + 22, ry + 18, spec.get("series") or "タヌキ社長の部屋チェック", EMERALD, WHITE, load_font(22, True), pad_x=16, pad_y=6, radius=12)
                 if bd.get("beat") == "cta":
-                    f_h1, h1 = fit_text_line(draw, "駅名をコメントしてね！", rw - 44, 36, 24, bold=True)
+                    f_h1, h1 = fit_text_line(draw, bd.get("cta_main") or "DMで気軽に相談してね！", rw - 44, 36, 22, bold=True)
                     draw.text((rx + 22, ry + 72), h1, font=f_h1, fill=CORAL)
-                    f_h2, h2 = fit_text_line(draw, "Japan Home Support · EN / 日本語 / VI OK", rw - 44, 24, 18, bold=True)
-                    draw.text((rx + 22, ry + 132), h2, font=f_h2, fill=EMERALD)
+                    f_h2, h2 = fit_text_line(draw, bd.get("cta_sub") or "Japan Home Support · EN / 日本語 / VI OK", rw - 44, 26, 18, bold=True)
+                    draw.text((rx + 22, ry + 126), h2, font=f_h2, fill=EMERALD)
+                    draw.text((rx + 22, ry + 168), "Japan Home Support", font=load_font(21, True), fill=GOLD)
                 else:
                     callout_txt = bd.get("chip") or ("3秒で家賃当ててみて！" if hide_price_now else "Japan Home Support")
                     f_h1, h1 = fit_text_line(draw, callout_txt, rw - 44, 34, 22, bold=True)
                     h1_col = CORAL if bd.get("pose") in ("shock", "hmm") else EMERALD
                     draw.text((rx + 22, ry + 70), h1, font=f_h1, fill=h1_col)
-                    prop_line = f"{prop['building_short']}" + (f" · 築{prop['built_year']}年" if prop.get("built_year") else "")
+                    prop_line = bd.get("prop_line") or (f"{prop['building_short']}" + (f" · 築{prop['built_year']}年" if prop.get("built_year") else ""))
                     f_h2, h2 = fit_text_line(draw, prop_line, rw - 44, 24, 18, bold=True)
                     draw.text((rx + 22, ry + 124), h2, font=f_h2, fill=INK)
                     draw.text((rx + 22, ry + 162), "Japan Home Support · 外国人OK", font=load_font(21, True), fill=GOLD)
@@ -1180,18 +1236,18 @@ def render_video(spec_path):
             draw.polygon([(rx + 2, ry + 84), (rx - 26, ry + 104), (rx + 2, ry + 124)], fill=(252, 249, 242, 248))
             draw.rounded_rectangle([rx, ry, rx + rw, ry + rh], radius=26, fill=(252, 249, 242, 248), outline=(240, 208, 128), width=4)
             # Compact series badge top-left inside speech card
-            draw_badge(draw, rx + 22, ry + 18, "タヌキ社長の部屋チェック", EMERALD, WHITE, load_font(22, True), pad_x=16, pad_y=6, radius=12)
+            draw_badge(draw, rx + 22, ry + 18, spec.get("series") or "タヌキ社長の部屋チェック", EMERALD, WHITE, load_font(22, True), pad_x=16, pad_y=6, radius=12)
             if bd.get("beat") == "cta":
-                f_h1, h1 = fit_text_line(draw, "駅名をコメントしてね！", rw - 44, 36, 24, bold=True)
+                f_h1, h1 = fit_text_line(draw, bd.get("cta_main") or "DMで気軽に相談してね！", rw - 44, 36, 22, bold=True)
                 draw.text((rx + 22, ry + 72), h1, font=f_h1, fill=CORAL)
-                f_h2, h2 = fit_text_line(draw, "Japan Home Support · EN / 日本語 / VI OK", rw - 44, 24, 18, bold=True)
-                draw.text((rx + 22, ry + 132), h2, font=f_h2, fill=EMERALD)
+                f_h2, h2 = fit_text_line(draw, bd.get("cta_sub") or "Japan Home Support · EN / 日本語 / VI OK", rw - 44, 26, 18, bold=True)
+                draw.text((rx + 22, ry + 126), h2, font=f_h2, fill=EMERALD)
             else:
                 callout_txt = bd.get("chip") or ("3秒で家賃当ててみて！" if hide_price_now else "Japan Home Support")
                 f_h1, h1 = fit_text_line(draw, callout_txt, rw - 44, 34, 22, bold=True)
                 h1_col = CORAL if bd.get("pose") in ("shock", "hmm") else EMERALD
                 draw.text((rx + 22, ry + 70), h1, font=f_h1, fill=h1_col)
-                prop_line = f"{prop['building_short']}" + (f" · 築{prop['built_year']}年" if prop.get("built_year") else "")
+                prop_line = bd.get("prop_line") or (f"{prop['building_short']}" + (f" · 築{prop['built_year']}年" if prop.get("built_year") else ""))
                 f_h2, h2 = fit_text_line(draw, prop_line, rw - 44, 24, 18, bold=True)
                 draw.text((rx + 22, ry + 124), h2, font=f_h2, fill=INK)
                 draw.text((rx + 22, ry + 162), "Japan Home Support · 外国人OK", font=load_font(21, True), fill=GOLD)
