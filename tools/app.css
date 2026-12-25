@@ -942,6 +942,9 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .ss-row.is-cold { border-color: color-mix(in srgb, #e5484d 70%, transparent); background: color-mix(in srgb, #e5484d 13%, transparent); box-shadow: inset 4px 0 0 #e5484d; }
 .ss-row.is-cold .ss-row-name { opacity: .72; }
 .ss-cold-tag { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: #e5484d; color: #fff; font-size: .72em; font-weight: 700; vertical-align: middle; }
+.ss-q { flex: 1 1 220px; max-width: 320px; min-width: 160px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--c-line, #3c3a36); background: var(--c-surface, #1a1917); color: inherit; font: inherit; font-size: .9rem; }
+.ss-q:focus { outline: 2px solid #e8c37a; outline-offset: 1px; border-color: #e8c37a; }
+.ss-q-empty { margin: 6px 4px; }
 .ss-head-tag { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 999px; font-size: .8em; font-weight: 700; }
 .ss-head-tag.is-hot { background: color-mix(in srgb, #f5b82e 25%, transparent); color: #f5b82e; }
 .ss-head-tag.is-cold { background: color-mix(in srgb, #e5484d 25%, transparent); color: #ff8a8d; }

@@ -18,7 +18,7 @@ self.addEventListener("error", (e) => logErr("nền", e.error || e.message));
 self.addEventListener("unhandledrejection", (e) => logErr("nền (promise)", e.reason));
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type !== "ext-diag") return;
-  chrome.storage.local.get(["errLog", "itandiWatchStatus", "lastItandiWatch", "itandiCursor", "kantoStatus", "lastKantoAt", "kantoCursor", "freshStatus", "lastFreshAt", "leoStatus", "leoCursor", "lastLeoNear", "leoAliveAt", "atbbStatus", "atbbSearches", "lastAtbbReplay", "lastAtbbArea", "atbbDetailStatus", "autoEnrichStatus", "lastLeoSweepDone", "watchStatus", "newPropLast", "key"]).then((s) => {
+  chrome.storage.local.get(["errLog", "itandiWatchStatus", "lastItandiWatch", "itandiCursor", "kantoStatus", "lastKantoAt", "kantoCursor", "freshStatus", "lastFreshAt", "leoStatus", "leoCursor", "lastLeoNear", "leoAliveAt", "atbbStatus", "atbbSearches", "lastAtbbReplay", "lastAtbbArea", "atbbDetailStatus", "atbbKeepAlive", "autoEnrichStatus", "lastLeoSweepDone", "watchStatus", "newPropLast", "key"]).then((s) => {
     const { key, atbbSearches, ...rest } = s;
     // 1.9.14: điều kiện tìm ATBB đã nhớ (chỉ điều kiện, không có mã đăng nhập) → Claude đọc để dựng tìm kiếm theo quận
     rest.atbbConds = (atbbSearches || []).map((x) => { try { return JSON.parse(x.body).SearchCondition; } catch { return null; } });
@@ -280,6 +280,19 @@ async function checkGroups() {
 }
 
 const ensureAlarm = (name, info) => chrome.alarms.get(name, (a) => { if (!a) chrome.alarms.create(name, info); });
+// 1.9.53 (25/12): mỗi 30 phút ghi 1 bản tình trạng (chỉ chữ trạng thái + mốc giờ, KHÔNG có khoá / mã phiên) vào ext_jobs
+// → Claude / app kiểm tra từ xa được nguồn nào đang dừng, vì sao (trước đây chỉ đọc được khi ngồi trước máy có tiện ích).
+async function extHeartbeat() {
+  const s = await chrome.storage.local.get(["key", "errLog", "itandiWatchStatus", "lastItandiWatch", "kantoStatus", "lastKantoAt", "freshStatus", "lastFreshAt", "leoStatus", "leoAliveAt", "lastLeoSweepDone", "atbbStatus", "lastAtbbArea", "atbbDetailStatus", "atbbKeepAlive", "autoEnrichStatus"]);
+  if (!s.key) return;
+  const { key, errLog = [], ...st } = s;
+  const tabs = await chrome.tabs.query({ url: ["https://atbb-r.athome.jp/*", "https://itandibb.com/*", "https://*.itandibb.com/*"] }).catch(() => []);
+  const result = { v: chrome.runtime.getManifest().version, ...st, atbbTab: tabs.some((x) => /atbb-r\.athome/.test(x.url || "")), itandiTab: tabs.some((x) => /itandibb\.com/.test(x.url || "")), errors: errLog.slice(0, 3).map((e) => `${e.at?.slice(5, 16)} ${e.where}: ${String(e.msg).slice(0, 120)}`) };
+  aiCall({ op: "insert", table: "ext_jobs", values: { kind: "ext-diag", status: "done", result } }).catch(() => {});
+}
+ensureAlarm("ext-heartbeat", { periodInMinutes: 30 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "ext-heartbeat") extHeartbeat().catch(() => {}); });
+
 ensureAlarm("tour", { periodInMinutes: 20 });
 ensureAlarm("flush", { periodInMinutes: 1 });
 ensureAlarm("itandi-watch", { periodInMinutes: 30 });

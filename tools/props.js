@@ -410,6 +410,7 @@ function moveInPillHtml(s) {
 }
 let showOuterPins = (() => { try { return localStorage.getItem("bds-show-outer") !== "0"; } catch { return true; } })();
 let savedShowAll = false;
+let ssQuery = "";
 let dragSavedId = null;
 function syncMapSaveBtns() {
   const act = activeSaved();
@@ -447,11 +448,15 @@ function renderSavedSearches() {
   const SS_FOLD = 10; // giữ như Long dặn trước: hiện 10 người đầu
   // 24/12: ⭐ Đáng chú ý luôn nổi lên đầu, 🔕 Không phản hồi chìm xuống cuối (giữ thứ tự kéo thả trong từng nhóm)
   const ord = orderedSaved();
-  const visible = savedShowAll ? ord : ord.filter((x, i) => i < SS_FOLD || x.id === activeSavedSearchId);
+  // 25/12: ô 🔍 tìm tên — khớp tên tìm kiếm hoặc tên khách CRM (bỏ dấu / hoa thường); khi đang tìm thì hiện mọi dòng khớp, kể cả dòng bị thu gọn
+  const qn = norm(ssQuery);
+  const hit = (s) => { if (!qn) return true; const cl = s.client_id ? state.clients.find((c) => c.id === s.client_id) : null; return norm(`${s.name} ${cl?.name || ""} ${cl?.area || ""}`).includes(qn); };
+  const visible = qn ? ord.filter(hit) : savedShowAll ? ord : ord.filter((x, i) => i < SS_FOLD || x.id === activeSavedSearchId);
   const nHot = ord.filter((s) => ssGroup(s) === 0).length, nCold = ord.filter((s) => ssGroup(s) === 2).length;
   const headHtml = `<div class="ss-head">
       <span class="ss-head-l">💾 <b>Tìm kiếm đã lưu (${savedSearches.length})</b>${nHot ? ` <span class="ss-head-tag is-hot">⭐ ${nHot}</span>` : ""}${nCold ? ` <span class="ss-head-tag is-cold">🔕 ${nCold}</span>` : ""} <button type="button" class="btn btn-primary sm ss-new-btn" data-ss-new title="Bỏ chọn khách hiện tại, xoá bộ lọc cũ và chuyển nhanh tới ô tìm kiếm cho khách mới">＋ Tìm kiếm mới</button></span>
-      <span class="muted">Mỗi khách 1 dòng · kéo ☰ hoặc bấm ▲▼ để đổi vị trí</span>
+      <input type="search" id="ss-q" class="ss-q" placeholder="🔍 Tìm tên khách…" value="${esc(ssQuery)}" aria-label="Tìm tên khách trong Tìm kiếm đã lưu" autocomplete="off">
+      <span class="muted">${qn ? `${visible.length} / ${ord.length} dòng khớp` : "Mỗi khách 1 dòng · kéo ☰ hoặc bấm ▲▼ để đổi vị trí"}</span>
     </div>`;
   const listHtml = `<div class="ss-list">${visible.map((s, idx) => {
     const isActive = s.id === activeSavedSearchId;
@@ -497,7 +502,9 @@ function renderSavedSearches() {
       <button type="button" class="ss-icon ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button>
     </div>`;
   }).join("")}</div>`;
-  const moreHtml = savedSearches.length > visible.length || savedShowAll && savedSearches.length > SS_FOLD
+  const moreHtml = qn
+    ? (visible.length ? "" : `<p class="muted ss-q-empty">Không có khách nào khớp “${esc(ssQuery)}” — thử gõ ít chữ hơn, hoặc bấm ＋ Tìm kiếm mới.</p>`)
+    : savedSearches.length > visible.length || savedShowAll && savedSearches.length > SS_FOLD
     ? `<div class="ss-more-wrap"><button type="button" class="btn btn-ghost sm ss-more-btn" data-ss-more>${savedShowAll ? `▴ Thu gọn (hiện ${SS_FOLD} người đầu)` : `▾ Xem thêm ${savedSearches.length - visible.length} người nữa (tổng ${savedSearches.length})`}</button></div>`
     : "";
   const active = activeSaved();
@@ -2064,7 +2071,21 @@ export function initProps() {
     if (e.target.closest("#near-clear")) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); }
   });
   let priceInputT = null;
+  $("#near-box")?.addEventListener("keydown", (e) => {
+    if (e.target?.id !== "ss-q") return;
+    if (e.key === "Escape") { ssQuery = ""; renderSavedSearches(); $("#ss-q")?.focus(); }
+    if (e.key === "Enter") { e.preventDefault(); const first = $("#saved-search-box [data-ss-open]"); if (first) openSavedSearch(first.dataset.ssOpen); }
+  });
   $("#near-box")?.addEventListener("input", (e) => {
+    // 25/12: ô tìm tên nhanh trong Tìm kiếm đã lưu — vẽ lại ngay, giữ con trỏ trong ô
+    const ssq = e.target.closest("#ss-q");
+    if (ssq) {
+      ssQuery = ssq.value;
+      const pos = ssq.selectionStart;
+      renderSavedSearches();
+      const el = $("#ss-q"); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+      return;
+    }
     const inp = e.target.closest("#nq-pmin, #nq-pmax, #nq-smin, #nq-smax");
     if (!inp) return;
     clearTimeout(priceInputT);

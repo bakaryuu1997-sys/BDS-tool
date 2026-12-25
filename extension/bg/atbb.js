@@ -468,3 +468,49 @@ async function atbbStale(tab, where) {
 }
 // lượt nào ATBB trả kết quả bình thường → xoá bộ đếm 401
 chrome.runtime.onMessage.addListener((m) => { if (m?.type === "atbb-json-push") chrome.storage.local.set({ atbb401: 0 }).catch(() => {}); });
+
+/* ─── 1.9.53 (25/12): GIỮ PHIÊN ATBB 24/24 ───
+   Long: "session ATBB rất ngắn, không tự gọi dậy được". Nguyên nhân: tiện ích chỉ chạy ATBB 8h–22h → ban đêm tab nằm yên ~10 giờ
+   (và lúc máy ngủ) nên phiên hết, sáng nào cũng phải đăng nhập lại. Giờ: cứ 4 phút (cả ban đêm) tab ATBB đang mở gọi nhẹ 1 lệnh
+   đọc chi tiết 1 căn — đúng loại lệnh trang vẫn tự gọi, cùng phiên Long đang dùng (KHÔNG đăng nhập, KHÔNG mở phiên mới, KHÔNG nhập mật khẩu).
+   Mã phiên (token) hết mà phiên đăng nhập còn → tự tải lại tab lấy mã mới. Chỉ khi trang hiện ô đăng nhập mới báo Long. */
+let atbbPingBusy = false;
+async function atbbKeepAlive() {
+  if (atbbPingBusy || atbbDetailRunning || atbbSchedBusy) return;
+  const s = await chrome.storage.local.get(["key", "atbbAreaRunning", "atbbPingFail"]);
+  if (!s.key || (s.atbbAreaRunning && Date.now() - s.atbbAreaRunning < 15 * 60e3)) return;
+  const tab = (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" }))[0];
+  if (!tab) return; // không có tab → để bộ điều phối (8h–22h) tự mở lại tab; ban đêm không tự mở
+  atbbPingBusy = true;
+  try {
+    if (tab.autoDiscardable !== false) chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => {});
+    if (tab.discarded) { await chrome.tabs.reload(tab.id).catch(() => {}); return; }
+    const one = (await existingProps().catch(() => [])).find((p) => p.available && atbbIds(p.source_url).length === 2);
+    const id = one ? atbbIds(one.source_url)[1] : "";
+    const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", args: [id], func: async (bid) => {
+      const login = !!document.querySelector('input[type="password"]') || /login/i.test(location.href);
+      if (login) return { login: true };
+      if (!window.__bdsAtbbHdr) return { noHdr: true };
+      if (!bid) return { ok: true, skipped: true };
+      try {
+        window.__bdsSilent = true; // lệnh giữ phiên không được ghi như kết quả tìm của Long
+        const res = await fetch("https://api.atbb-r.athome.jp/api/bukken-readonly/" + bid, { headers: window.__bdsAtbbHdr });
+        return { status: res.status };
+      } catch (e) { return { err: String(e?.message || e) }; } finally { window.__bdsSilent = false; }
+    } }).catch((e) => [{ result: { err: String(e?.message || e) } }]);
+    const x = r?.result || {};
+    const stamp = new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
+    if (x.login) { sessionAlert("atbb"); await chrome.storage.local.set({ atbbKeepAlive: `${stamp} trang ATBB đang hiện ô đăng nhập — cần Long đăng nhập lại` }); return; }
+    if (x.noHdr || x.status === 401 || x.status === 403) {
+      // mã phiên cũ → tải lại tab (phiên đăng nhập vẫn còn thì trang tự lấy mã mới); 2 lần liền không được thì atbbStale báo Long
+      const fail = (+s.atbbPingFail || 0) + 1;
+      await chrome.storage.local.set({ atbbPingFail: fail, atbbKeepAlive: `${stamp} mã phiên cũ (${x.status || "chưa có"}) → tải lại tab ATBB` });
+      if (fail >= 2) { await chrome.storage.local.set({ atbbPingFail: 0 }); await atbbStale(tab, "giữ phiên"); }
+      else await chrome.tabs.reload(tab.id).catch(() => {});
+      return;
+    }
+    if (x.status && x.status < 500) await chrome.storage.local.set({ atbbPingFail: 0, atbbKeepAlive: `${stamp} phiên ATBB còn sống (${x.status})` });
+  } finally { atbbPingBusy = false; }
+}
+ensureAlarm("atbb-keepalive", { periodInMinutes: 4 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "atbb-keepalive") atbbKeepAlive().catch((e) => logErr("atbb-keepalive", e)); });
