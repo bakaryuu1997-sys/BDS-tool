@@ -2013,14 +2013,18 @@ async function renderExtHealth() {
   const st = (k) => stall[k]?.stalled;
   const src = [
     ["ITANDI", (itandiLoginBad || itandiErrAfterOk || st("itandi")) ? "bad" : (fresh(lastItandiOk) ? "ok" : "idle"), [st("itandi") && "⚠ " + stallText("ITANDI", stall.itandi), d.freshStatus, d.kantoStatus, d.itandiWatchStatus]],
-    ["ATBB", (atbbBad || st("atbb")) ? "bad" : (fresh(d.lastAtbbArea) ? "ok" : "idle"), [st("atbb") && "⚠ " + stallText("ATBB", stall.atbb), d.atbbStatus, d.atbbDetailStatus]],
+    ["ATBB", (atbbBad || st("atbb")) ? "bad" : (fresh(d.lastAtbbArea) ? "ok" : "idle"), [st("atbb") && "⚠ " + stallText("ATBB", stall.atbb), d.atbbStatus, d.atbbDetailStatus, d.atbbKeepAlive && "Giữ phiên: " + d.atbbKeepAlive]],
     ["Leo", (/đăng nhập|dừng|sót \d+ tỉnh/i.test(d.leoStatus || "") || st("leo")) ? "bad" : "ok", [st("leo") && "⚠ " + stallText("Leo", stall.leo), d.leoStatus]],
   ];
   const icon = { ok: "🟢", idle: "⚪", bad: "🔴" }, word = { ok: "đang chạy", idle: "chờ lượt", bad: "cần xem" };
   const anyBad = src.some((x) => x[1] === "bad") || !!jobs;
   box.hidden = false; box.className = "ext-health " + (anyBad ? "warn" : "ok");
-  box.innerHTML = `<details${anyBad ? " open" : ""}><summary>🧩 Tiện ích ${esc(d.version || "")} · ${src.map(([n, st]) => `${icon[st]} ${n} <span class="muted">${word[st]}</span>`).join(" · ")}</summary>
-    <ul class="eh-list">${src.map(([n, st, lines]) => `<li><b>${n}</b>: ${lines.filter(Boolean).map((l) => esc(l)).join(" · ") || "—"}</li>`).join("")}
+  // 25/12: nút ↗ mở nhanh trang nguồn (chuyển tới tab ghim đang mở, chưa có mới mở tab mới) — nguồn 🔴 có nút ngay trên dòng tóm tắt
+  const SITE_KEY = { ITANDI: "itandi", ATBB: "atbb", Leo: "leo" };
+  box.dataset.extV = d.version || "";
+  const openBtn = (n, cls = "") => `<button type="button" class="eh-open${cls}" data-eh-open="${SITE_KEY[n]}" title="Mở ${n} (chuyển tới tab đang mở; chưa có thì mở tab mới) — đăng nhập lại nếu cần">↗ Mở ${n}</button>`;
+  box.innerHTML = `<details${anyBad ? " open" : ""}><summary>🧩 Tiện ích ${esc(d.version || "")} · ${src.map(([n, st]) => `${icon[st]} ${n} <span class="muted">${word[st]}</span>${st === "bad" ? " " + openBtn(n, " is-bad") : ""}`).join(" · ")}</summary>
+    <ul class="eh-list">${src.map(([n, st, lines]) => `<li><b>${n}</b> ${openBtn(n)}: ${lines.filter(Boolean).map((l) => esc(l)).join(" · ") || "—"}</li>`).join("")}
     ${jobs ? `<li><b>⏳ Hàng đợi</b>: ${esc(jobs.text)}</li>` : ""}
     ${stall._err ? `<li class="muted">⚠ Chưa kiểm tra được nguồn có đứng không (máy chủ chậm) — tự thử lại sau 5 phút.</li>` : ""}
     ${d.autoEnrichStatus ? `<li><b>Ảnh căn hợp khách</b>: ${esc(d.autoEnrichStatus)}</li>` : ""}
@@ -2191,6 +2195,19 @@ export function initProps() {
   });
   $("#ext-health")?.addEventListener("click", async (e) => {
     if (e.target.closest("[data-eh-refresh]")) { renderExtHealth(); return; }
+    const op = e.target.closest("[data-eh-open]");
+    if (op) {
+      e.preventDefault(); e.stopPropagation(); // nút nằm trong <summary>: không đóng / mở ô
+      const site = op.dataset.ehOpen;
+      const URLS = { itandi: "https://itandibb.com/top", atbb: "https://atbb-r.athome.jp/", leo: "https://www.leopalace21.com/apps/tradeCondition/conditionAction.do" };
+      // tiện ích ≥ 1.9.54 có lệnh open-site (chuyển tới tab ghim đang mở); bản cũ → mở tab mới NGAY trong lúc bấm (đợi rồi mới mở sẽ bị chặn popup)
+      const v = String($("#ext-health")?.dataset.extV || "").split(".").map(Number);
+      const hasOpen = v.length === 3 && (v[0] > 1 || (v[0] === 1 && (v[1] > 9 || (v[1] === 9 && v[2] >= 54))));
+      if (!hasOpen) { window.open(URLS[site], "_blank"); toast("Đã mở tab mới. Tải lại tiện ích lên 1.9.54 để nút này chuyển thẳng tới tab ghim đang mở (không mở trùng)."); return; }
+      ext({ type: "open-site", site }, 4000).then((r) => { if (!r?.ok) throw new Error(r?.error || "không mở được"); })
+        .catch((err) => toast(`Không mở được ${site.toUpperCase()}: ${err.message || err}`));
+      return;
+    }
     const btn = e.target.closest("[data-eh-run]");
     if (!btn) return;
     const type = btn.dataset.ehRun;

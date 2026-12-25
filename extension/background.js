@@ -737,9 +737,27 @@ async function sessionAlert(site) {
       title: `🔑 ${S[0]} hết phiên — cần đăng nhập lại`, message: S[2], contextMessage: "Bấm để mở trang đăng nhập" });
   } catch {}
 }
+// 1.9.54 (25/12): mở nhanh trang nguồn — ưu tiên CHUYỂN TỚI tab ghim đang mở (ATBB 1 phiên / tài khoản, không mở trùng); chưa có mới mở tab mới
+const SITE_TAB_URL = { itandi: ["https://itandibb.com/*", "https://*.itandibb.com/*"], atbb: ["https://atbb-r.athome.jp/*"], leo: ["https://www.leopalace21.com/apps/tradeCondition/*"] };
+async function openSiteTab(site) {
+  const S = SESSION_SITES[site]; if (!S) return { ok: false, error: "Không rõ trang " + site };
+  const t = (await chrome.tabs.query({ url: SITE_TAB_URL[site] }).catch(() => []))[0];
+  if (t) {
+    await chrome.tabs.update(t.id, { active: true }).catch(() => {});
+    await chrome.windows.update(t.windowId, { focused: true }).catch(() => {});
+    return { ok: true, focused: true };
+  }
+  await chrome.tabs.create({ url: S[1], active: true });
+  return { ok: true, created: true };
+}
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m?.type !== "open-site") return;
+  openSiteTab(m.site).then(reply).catch((e) => reply({ ok: false, error: String(e?.message || e) }));
+  return true;
+});
 chrome.notifications.onClicked.addListener((id) => {
   const m = String(id).match(/^sess-(itandi|atbb|leo)-/);
-  if (m) chrome.tabs.create({ url: SESSION_SITES[m[1]][1] });
+  if (m) openSiteTab(m[1]).catch(() => {});
 });
 
 
