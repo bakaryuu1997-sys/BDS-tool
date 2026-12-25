@@ -189,7 +189,7 @@ export const SEARCH_TOOLS = [
         if (!lineInfo) throw Object.assign(new Error(`Không tìm thấy tuyến "${args.line}". Thử tên như Chuo, Yamanote, Saikyo, Tozai, hoặc chữ Nhật JR中央線.`), { status: 400 });
         targetStations = lineInfo.stations;
       } else if (Array.isArray(args.stations) && args.stations.length) {
-        const resolved = await Promise.all(args.stations.slice(0, 25).map(async (s) => {
+        const resolved = await Promise.all(args.stations.slice(0, 60).map(async (s) => { // 25/12: 25 → 60
           const st = resolveRailStation(s);
           if (st) return { name: st.name, lat: st.lat, lon: st.lon };
           const g = await fastGeocode(s).catch(() => null);

@@ -502,6 +502,12 @@ export const CRM_TOOLS = [
           // 24/12: luôn giữ căn đã gửi / đã loại + cờ ⭐ Đáng chú ý / 🔕 Không phản hồi (trước đây đổi khu vực là mất hết)
           for (const k of ["excluded_ids", "sent_ids"]) if (Array.isArray(old[k]) && !crit[k]) crit[k] = old[k];
           for (const k of ["flag", "flag_at"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
+          // 25/12: đổi điều kiện khác mà không nêu ngày vào → giữ ngày / khoảng ngày vào ở cũ (trước đây mất "T2–T3/2027")
+          if (!given.some((k) => MOVE_KEYS.includes(k)) && old.mcp) {
+            const keep = Object.fromEntries(Object.entries(old.mcp).filter(([k, v]) => /^move_in/.test(k) && v != null));
+            if (Object.keys(keep).length) crit.mcp = { ...(crit.mcp || {}), ...keep };
+            if (old.move_in && crit.move_in == null) crit.move_in = old.move_in;
+          }
         }
         const patch = clean({
           name: name ? String(name).trim() : undefined,

@@ -227,7 +227,9 @@ let clientLang = ""; // "" (agent VI) | "en" | "ja"
 export const getUiLang = () => clientLang || "vi";
 let tileLayer = null;
 const TILE_GSI = ["https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "<a href=\"https://maps.gsi.go.jp/development/ichiran.html\" target=\"_blank\">地理院タイル</a>" }];
-const TILE_EN = ["https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", { maxZoom: 19, subdomains: "abcd", attribution: "&copy; OpenStreetMap &copy; CARTO" }];
+// 25/12: CARTO Voyager giờ đòi khoá API → mọi ô bản đồ hiện "API KEY REQUIRED" khi đổi sang tiếng Anh.
+// Đổi sang Esri World Street Map: không cần khoá, nhãn song ngữ 日本語 + English (VD 北の丸公園 / Kitanomaru Garden).
+const TILE_EN = ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors" }];
 function syncMapTiles() {
   if (!map || !window.L) return;
   const wantEn = clientLang === "en";

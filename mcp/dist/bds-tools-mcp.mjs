@@ -18867,7 +18867,7 @@ async function apiCall(auth, body) {
   }
 }
 var sel = async (key, table, { filters = [], order, limit = 500, offset = 0, select = "*" } = {}) => (await apiCall(key, { op: "select", table, filters, order, limit, offset, select })).rows || [];
-var one2 = async (key, table, id) => {
+var one = async (key, table, id) => {
   const rows = await sel(key, table, { filters: [{ col: "id", op: "eq", value: id }], limit: 1 });
   if (!rows.length) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y ${table} id=${id}`), { status: 404 });
   return rows[0];
@@ -19196,7 +19196,7 @@ function layoutMatches(p, lay) {
   const isArr = Array.isArray(lay);
   const list = isArr ? lay : String(lay).split(/[,/、\s]+/).filter(Boolean);
   const exact = isArr || list.length > 1;
-  return list.length ? list.some((one4) => matchOneLayout(s, one4, exact)) : true;
+  return list.length ? list.some((one3) => matchOneLayout(s, one3, exact)) : true;
 }
 function toRpcLayout(lay) {
   if (!lay || Array.isArray(lay)) return null;
@@ -19513,7 +19513,7 @@ async function buildSavedSearchCrit(args = {}) {
     }
   }
   if (!resolvedStations.length && Array.isArray(args.stations) && args.stations.length) {
-    const res = await Promise.all(args.stations.slice(0, 25).map(async (s) => {
+    const res = await Promise.all(args.stations.slice(0, 60).map(async (s) => {
       const st = resolveRailStation(s);
       if (st) return { name: st.name, lat: st.lat, lon: st.lon };
       const g = await fastGeocode(s).catch(() => null);
@@ -19856,7 +19856,7 @@ var SEARCH_TOOLS = [
         if (!lineInfo) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y tuy\u1EBFn "${args.line}". Th\u1EED t\xEAn nh\u01B0 Chuo, Yamanote, Saikyo, Tozai, ho\u1EB7c ch\u1EEF Nh\u1EADt JR\u4E2D\u592E\u7DDA.`), { status: 400 });
         targetStations = lineInfo.stations;
       } else if (Array.isArray(args.stations) && args.stations.length) {
-        const resolved = await Promise.all(args.stations.slice(0, 25).map(async (s) => {
+        const resolved = await Promise.all(args.stations.slice(0, 60).map(async (s) => {
           const st = resolveRailStation(s);
           if (st) return { name: st.name, lat: st.lat, lon: st.lon };
           const g = await fastGeocode(s).catch(() => null);
@@ -20736,7 +20736,7 @@ var SEARCH_TOOLS = [
       }
     },
     handler: async (key, { id, include_source_text }) => {
-      const p = await one2(key, "properties", id);
+      const p = await one(key, "properties", id);
       const meta = extractPropMeta(p);
       const isLeo = p.kind === "leo" || /leopalace21\.com/.test(p.source_url || "");
       const effExtra = +p.monthly_extra || 0 || (isLeo ? 550 : 0);
@@ -20938,7 +20938,7 @@ var SEARCH_TOOLS = [
       };
       if (id) {
         if (!Object.keys(v).length) throw Object.assign(new Error("C\u1EA7n \xEDt nh\u1EA5t 1 tr\u01B0\u1EDDng \u0111\u1EC3 c\u1EADp nh\u1EADt."), { status: 400 });
-        const before = await one2(key, "properties", id);
+        const before = await one(key, "properties", id);
         if (dry_run) return slim({ dry_run: true, action: "update", target_table: "properties", diff: { before: propSummary(before), after: propSummary({ ...before, ...v }) } });
         v.updated_at = nowIso;
         const r = await upd(key, "properties", id, v);
@@ -21032,7 +21032,7 @@ var SEARCH_TOOLS = [
       }
     },
     handler: async (key, { property_id, publish, dry_run = false } = {}) => {
-      const p = await one2(key, "properties", property_id);
+      const p = await one(key, "properties", property_id);
       const wantPub = asBool(publish);
       if (wantPub) {
         const meta = extractPropMeta(p);
@@ -21341,7 +21341,7 @@ var CRM_TOOLS = [
     parameters: { type: "object", required: ["id"], properties: { id: { type: "string" } } },
     handler: async (key, { id }) => {
       const [c, props] = await Promise.all([
-        one2(key, "clients", id),
+        one(key, "clients", id),
         sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: id }] })
       ]);
       return slim({
@@ -21416,7 +21416,7 @@ var CRM_TOOLS = [
         ...extra
       });
       if (id) {
-        const before = await one2(key, "clients", id);
+        const before = await one(key, "clients", id);
         if (dry_run) return slim({ dry_run: true, action: "update", target_table: "clients", diff: { before: brief(before), after: brief({ ...before, ...v }) } });
         const updated = await upd(key, "clients", id, v);
         const synced = mi.hasAny ? await syncClientMoveInToSearches(key, id, mi.patch) : 0;
@@ -21471,7 +21471,7 @@ var CRM_TOOLS = [
     },
     handler: async (key, { client_id, property_ids, title, message, lang, mark_sent = false, allow_unverified = false, dry_run = false }) => {
       if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("C\u1EA7n \xEDt nh\u1EA5t 1 property_id."), { status: 400 });
-      const c = await one2(key, "clients", client_id);
+      const c = await one(key, "clients", client_id);
       const wantIds = [...new Set(property_ids.filter(Boolean))];
       const rows = await sel(key, "properties", { select: "id,title,available,rented_at,check_note,checked_at,detail_checked_at,confirmed_at,created_at,source_url", filters: [{ col: "id", op: "in", value: wantIds }], limit: 50 });
       const byId = new Map(rows.map((r) => [r.id, r]));
@@ -21714,7 +21714,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       let crit = hasCond && !(id && onlyMoveIn) ? await buildSavedSearchCrit(cond) : void 0;
       if (crit && mi.hasAny) crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, mi.patch);
       if (id) {
-        const before = await one2(key, "saved_searches", id);
+        const before = await one(key, "saved_searches", id);
         const old = before?.crit || {};
         if (onlyMoveIn && mi.hasAny) {
           crit = { ...old, mcp: applyMoveInToCritMcp(old.mcp || {}, mi.patch) };
@@ -21725,6 +21725,11 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
           }
           for (const k of ["excluded_ids", "sent_ids"]) if (Array.isArray(old[k]) && !crit[k]) crit[k] = old[k];
           for (const k of ["flag", "flag_at"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
+          if (!given.some((k) => MOVE_KEYS.includes(k)) && old.mcp) {
+            const keep = Object.fromEntries(Object.entries(old.mcp).filter(([k, v]) => /^move_in/.test(k) && v != null));
+            if (Object.keys(keep).length) crit.mcp = { ...crit.mcp || {}, ...keep };
+            if (old.move_in && crit.move_in == null) crit.move_in = old.move_in;
+          }
         }
         const patch = clean({
           name: name ? String(name).trim() : void 0,
@@ -21838,7 +21843,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       }
     },
     handler: async (key, { id, dry_run = false }) => {
-      const before = await one2(key, "saved_searches", id);
+      const before = await one(key, "saved_searches", id);
       if (dry_run) return slim({ dry_run: true, target_table: "saved_searches", diff: { before: { id: before.id, name: before.name, client_id: before.client_id }, after: null } });
       const n = await del(key, "saved_searches", id);
       return { deleted: n > 0, count: n, id, _audit: { table: "saved_searches", id, before, after: null } };
@@ -21869,7 +21874,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
     handler: async (key, { saved_search_id, client_id, exclude_ids, unexclude_ids, mark_sent_ids, unmark_sent_ids, dry_run = false, idempotency_key, ...rest } = {}) => {
       let row = null;
       if (saved_search_id) {
-        row = await one2(key, "saved_searches", saved_search_id);
+        row = await one(key, "saved_searches", saved_search_id);
       } else if (client_id) {
         const list = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: client_id }], order: { col: "created_at", asc: false }, limit: 1 });
         row = list[0] || null;
@@ -21951,7 +21956,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       let targetId = id;
       let before = null;
       if (targetId) {
-        before = await one2(key, "deals", targetId).catch(() => null);
+        before = await one(key, "deals", targetId).catch(() => null);
       } else if (v.client_id && v.property_id) {
         const existing = await sel(key, "deals", {
           filters: [{ col: "client_id", op: "eq", value: v.client_id }, { col: "property_id", op: "eq", value: v.property_id }],
@@ -22022,7 +22027,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       let syncedIntel = false;
       if (sync_building_intel && v.property_id && normRes !== "pending") {
         try {
-          const p = await one2(key, "properties", v.property_id);
+          const p = await one(key, "properties", v.property_id);
           const meta = extractPropMeta(p);
           const bKey = buildingKeyOf(p);
           const bName = normBuildingTitle(p) || cleanTitle(p);
@@ -22083,7 +22088,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       const since = new Date(Date.now() - Math.max(1, Math.min(14, Number(days) || 3)) * 864e5).toISOString();
       const lim = Math.min(15, Math.max(1, Number(limit_per_client) || 5));
       const [clients, recentProps, proposals, savedSearches] = await Promise.all([
-        client_id ? one2(key, "clients", client_id).then((c) => [c]) : sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 150 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
+        client_id ? one(key, "clients", client_id).then((c) => [c]) : sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 150 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
         sel(key, "properties", {
           select: SAFE_HOME_COLS,
           filters: [{ col: "available", op: "eq", value: true }, { col: "updated_at", op: "gte", value: since }],
@@ -22266,7 +22271,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       }
     },
     handler: async (key, { property_id, type, client_name, lang = "vi" }) => {
-      const p = await one2(key, "properties", property_id);
+      const p = await one(key, "properties", property_id);
       return { property_id: p.id, title: p.title, text: contentFor(p, type, client_name || "b\u1EA1n", lang) };
     }
   },
@@ -22334,7 +22339,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
     handler: async (key, { id, dry_run = false, ...fields }) => {
       const v = clean(fields);
       if (v.status) v.status_at = (/* @__PURE__ */ new Date()).toISOString();
-      const before = await one2(key, "fb_leads", id);
+      const before = await one(key, "fb_leads", id);
       if (dry_run) return slim({ dry_run: true, target_table: "fb_leads", diff: { before: { id: before.id, status: before.status, kind: before.kind }, after: { id: before.id, ...v } } });
       const r = await upd(key, "fb_leads", id, v);
       return {
@@ -22460,7 +22465,7 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
       }
     },
     handler: async (key, { lead_id, create_search = false, search_place, search_budget_man, search_layouts, search_kind, dry_run = false, idempotency_key, ...ov } = {}) => {
-      const lead = await one2(key, "fb_leads", lead_id);
+      const lead = await one(key, "fb_leads", lead_id);
       if (lead.status === "converted" && lead.client_id) {
         return slim({ approved: false, already_converted: true, client_id: lead.client_id, note: "Lead n\xE0y \u0111\xE3 \u0111\u01B0\u1EE3c duy\u1EC7t chuy\u1EC3n th\xE0nh kh\xE1ch CRM tr\u01B0\u1EDBc \u0111\xF3." });
       }
@@ -23038,7 +23043,7 @@ var EXTRA_TOOLS = [
       }
     },
     handler: async (key, { property_id, style = "auto", format = "auto", hook_id, cta_id, extra_property_ids, station_kana, level = "2", voice_backend = "avocado_v2", custom_beats, render = false, wait_sec = 0, dry_run = false } = {}) => {
-      const p = await one2(key, "properties", property_id);
+      const p = await one(key, "properties", property_id);
       const meta = extractPropMeta(p);
       const postableOk = canPost(p) && !meta.moshikomi && p.foreigner_ok === true;
       const fmtReq = TANUKI_FORMATS.includes(format) ? format : LEGACY_STYLE_MAP[style] || "auto";
@@ -23269,7 +23274,7 @@ var EXTRA_TOOLS = [
       let bKey = "";
       let mgmt = args.mgmt_company ? String(args.mgmt_company).trim() : "";
       if (args.property_id) {
-        const p = await one2(key, "properties", args.property_id);
+        const p = await one(key, "properties", args.property_id);
         const meta = extractPropMeta(p);
         bKey = buildingKeyOf(p);
         if (!bName) bName = normBuildingTitle(p) || cleanTitle(p);
@@ -23695,7 +23700,7 @@ async function runTool(apiKey, name, args = {}) {
 
 // crm-content-tools.mjs
 function registerCrmContentTools(ctx2) {
-  const { server: server2, z, api: api2, sel: sel3, one: one4, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2 } = ctx2;
+  const { server: server2, z, api: api2, sel: sel3, one: one3, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2 } = ctx2;
   const CLIENT_FIELDS = {
     name: z.string().optional(),
     channel: z.string().optional().describe("facebook/zalo/line/phone/email/other"),
@@ -23736,7 +23741,7 @@ function registerCrmContentTools(ctx2) {
     "get_client",
     { title: "Chi ti\u1EBFt kh\xE1ch", description: "Th\xF4ng tin kh\xE1ch + c\xE1c trang \u0111\u1EC1 xu\u1EA5t \u0111\xE3 g\u1EEDi.", inputSchema: { id: z.string() }, annotations: { readOnlyHint: true } },
     async ({ id }) => {
-      const c = await one4("clients", id);
+      const c = await one3("clients", id);
       const props = await sel3("proposals", { filters: [{ col: "client_id", op: "eq", value: id }] });
       return ok2({ ...c, stage_label: STAGES3[c.stage], proposals: props.map((p) => ({ title: p.title, link: `${APP_URL}/p/${p.slug}`, created_at: p.created_at, items: p.items.length })) });
     }
@@ -23756,7 +23761,7 @@ function registerCrmContentTools(ctx2) {
     "delete_client",
     { title: "Xo\xE1 kh\xE1ch", description: "Xo\xE1 h\u1EB3n kh\xE1ch. Kh\xF4ng kh\xF4i ph\u1EE5c \u0111\u01B0\u1EE3c. H\u1ECFi Long tr\u01B0\u1EDBc.", inputSchema: { id: z.string() }, annotations: { destructiveHint: true } },
     async ({ id }) => {
-      const c = await one4("clients", id);
+      const c = await one3("clients", id);
       await del3("clients", id);
       return ok2(`\u0110\xE3 xo\xE1 kh\xE1ch "${c.name}".`);
     }
@@ -23845,7 +23850,7 @@ function registerCrmContentTools(ctx2) {
     const ideaOnly = !!idea && !free_text;
     if (ideaOnly) free_text = ideaText(idea, lang);
     if (!property_id && !free_text) throw new Error("C\u1EA7n property_id, free_text ho\u1EB7c idea.");
-    const p = property_id ? await one4("properties", property_id) : null;
+    const p = property_id ? await one3("properties", property_id) : null;
     const warns = p ? [
       isStale(p) && `\u26A0 C\u0103n n\xE0y x\xE1c nh\u1EADn ${ageDays(p)} ng\xE0y tr\u01B0\u1EDBc: g\u1ECDi \u7BA1\u7406\u4F1A\u793E ki\u1EC3m tra c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi \u0111\u0103ng (\u304A\u3068\u308A\u5E83\u544A).`,
       !p.available && "\u26A0 C\u0103n \u0111\xE3 H\u1EBFt: kh\xF4ng n\xEAn \u0111\u0103ng.",
@@ -23860,7 +23865,7 @@ function registerCrmContentTools(ctx2) {
     });
     const groups = [];
     for (const [i, id] of channel_ids.entries()) {
-      const c = await one4("channels", id);
+      const c = await one3("channels", id);
       const en = lang === "en" || groupKey(c) === "group_en";
       const gt = p ? groupPost(p, style, en ? "en" : "vi", i) : freeText(ideaOnly || en && idea ? ideaText(idea, en ? "en" : "vi") : free_text, en ? "group_en" : "group", link, i, en ? "en" : "vi");
       groups.push({ channel_id: c.id, name: c.name, url: c.url, joined: isJoined(c), post_lang: en ? "en" : "vi", text: withSrc(gt, chSrc(c)) });
@@ -23872,7 +23877,7 @@ function registerCrmContentTools(ctx2) {
     description: "type: zalo (g\u1EEDi kh\xE1ch, c\xF3 t\xEAn kh\xE1ch), ja (h\u1ECFi \u7BA1\u7406\u4F1A\u793E c\xF2n tr\u1ED1ng + nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i), fb (b\xE0i Facebook).",
     inputSchema: { property_id: z.string(), type: z.enum(["zalo", "ja", "fb"]), client_name: z.string().optional() },
     annotations: { readOnlyHint: true }
-  }, async ({ property_id, type, client_name }) => ok2(contentFor(await one4("properties", property_id), type, client_name || "b\u1EA1n")));
+  }, async ({ property_id, type, client_name }) => ok2(contentFor(await one3("properties", property_id), type, client_name || "b\u1EA1n")));
   server2.registerTool(
     "list_card_templates",
     { title: "M\u1EABu \u1EA3nh th\u1EBB", description: "C\xE1c m\u1EABu \u1EA3nh th\u1EBB c\xF3 logo Japan Home Support.", inputSchema: {}, annotations: { readOnlyHint: true } },
@@ -23889,7 +23894,7 @@ function registerCrmContentTools(ctx2) {
       lang: z.enum(["vi", "en"]).optional().describe("en = b\u1EA3n ti\u1EBFng Anh cho nh\xF3m ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (ch\u1EEF s\u1EEDa ri\xEAng l\u01B0u \u1EDF card_text._en, s\u1EEDa b\u1EB1ng save_property card_text: {_en: {...}})")
     }
   }, async ({ property_id, template = "ivory", out_dir, include_image, lang = "en" }) => {
-    const p = await one4("properties", property_id);
+    const p = await one3("properties", property_id);
     const ids = template === "all" ? CARD_TEMPLATES.map((t) => t.id) : [template];
     if (!ids.every((id) => CARD_TEMPLATES.some((t) => t.id === id))) throw new Error(`M\u1EABu kh\xF4ng c\xF3. Ch\u1ECDn: ${CARD_TEMPLATES.map((t) => t.id).join(", ")}, all`);
     const out = [];
@@ -23903,7 +23908,7 @@ function registerCrmContentTools(ctx2) {
     description: "T\u1EA1o trang app.baryuu.com/p/\u2026 g\u1ED3m c\xE1c c\u0103n \u0111\xE3 ch\u1ECDn (kh\xE1ch m\u1EDF trang ho\u1EB7c b\u1EA5m 'Mu\u1ED1n \u0111i xem' s\u1EBD t\u1EF1 c\u1EADp nh\u1EADt b\u01B0\u1EDBc). Ch\u1EC9 chuy\u1EC3n sang '\u0110\xE3 g\u1EEDi nh\xE0' ngay n\u1EBFu mark_sent=true.",
     inputSchema: { client_id: z.string(), property_ids: z.array(z.string()).min(1), notes: z.record(z.string()).optional().describe("Ghi ch\xFA theo property_id"), title: z.string().optional(), message: z.string().optional(), lang: z.enum(["vi", "en", "ja"]).optional(), mark_sent: z.boolean().optional().describe("true = chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0 ngay (m\u1EB7c \u0111\u1ECBnh false: ch\u1EC9 chuy\u1EC3n khi kh\xE1ch m\u1EDF trang l\u1EA7n \u0111\u1EA7u)") }
   }, async ({ client_id, property_ids, notes = {}, title, message, lang, mark_sent = false }) => {
-    const c = await one4("clients", client_id);
+    const c = await one3("clients", client_id);
     const L = lang || c.lang || "vi";
     const row = {
       client_id,
@@ -23941,7 +23946,7 @@ function registerCrmContentTools(ctx2) {
 
 // fb-leads-tools.mjs
 function registerFbLeadsTools(ctx2) {
-  const { server: server2, z, api: api2, sel: sel3, one: one4, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2 } = ctx2;
+  const { server: server2, z, api: api2, sel: sel3, one: one3, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2 } = ctx2;
   const LEAD_IN = z.object({
     kind: z.enum(LEAD_KINDS.map(([k]) => k)).optional().describe("rent=thu\xEA nh\xE0 (nh\xE0 th\u01B0\u1EDDng / nh\xE0 Leo), buy=mua nh\xE0, other=kh\xE1c. Kh\xF4ng l\u01B0u share/ktx/stay. B\u1ECF tr\u1ED1ng \u2192 t\u1EF1 \u0111o\xE1n t\u1EEB n\u1ED9i dung"),
     source: z.enum(["post", "comment"]).describe("post = ng\u01B0\u1EDDi t\u1EF1 \u0111\u0103ng b\xE0i t\xECm nh\xE0; comment = ng\u01B0\u1EDDi comment h\u1ECFi t\xECm nh\xE0 d\u01B0\u1EDBi b\xE0i ng\u01B0\u1EDDi kh\xE1c"),
@@ -24052,7 +24057,7 @@ function registerFbLeadsTools(ctx2) {
 import { writeFileSync as writeFileSync2, mkdirSync as mkdirSync2 } from "node:fs";
 import { join as join3 } from "node:path";
 function registerB2bTools(ctx2) {
-  const { server: server2, z, api: api2, sel: sel3, one: one4, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2, CLIENT_FIELDS } = ctx2;
+  const { server: server2, z, api: api2, sel: sel3, one: one3, ins: ins3, upd: upd3, del: del3, slim: slim3, ok: ok2, clean: clean3, dropLong: dropLong3, pickFields: pickFields2, STAGES: STAGES3, ACTIVE: ACTIVE3, propSummary: propSummary3, OUT_DIR: OUT_DIR2, REPORT_DIR: REPORT_DIR2, CLIENT_FIELDS } = ctx2;
   function parseBudgetYen(b) {
     if (b == null || b === "") return null;
     if (typeof b === "number") return b > 0 && b < 1e3 ? Math.round(b * 1e4) : Math.round(b);
@@ -24082,7 +24087,7 @@ function registerB2bTools(ctx2) {
     let clientInfo = null;
     const criteria = { ...f };
     if (client_id) {
-      clientInfo = await one4("clients", client_id);
+      clientInfo = await one3("clients", client_id);
       if (criteria.max_rent_total == null && clientInfo.budget) criteria.max_rent_total = parseBudgetYen(clientInfo.budget);
       if (!criteria.preferred_stations?.length && clientInfo.area) criteria.preferred_stations = String(clientInfo.area).split(/[,、/・\s]+/).filter(Boolean);
       if (!criteria.client_lang && /^(vi|en|ja)$/.test(clientInfo.lang || "")) criteria.client_lang = clientInfo.lang;
@@ -24197,7 +24202,7 @@ function registerB2bTools(ctx2) {
     let cid = client_id;
     let clientObj = null;
     if (cid) {
-      clientObj = client_info && Object.keys(clean3(client_info)).length ? await upd3("clients", cid, clean3(client_info)) : await one4("clients", cid);
+      clientObj = client_info && Object.keys(clean3(client_info)).length ? await upd3("clients", cid, clean3(client_info)) : await one3("clients", cid);
     } else if (client_info?.name) {
       clientObj = (await ins3("clients", { need: "rent", stage: "new", next_action_at: today(), ...clean3(client_info) }))[0];
       cid = clientObj.id;
@@ -24538,7 +24543,7 @@ async function api(body) {
   return j;
 }
 var sel2 = async (table, { filters = [], order, limit = 500, select = "*" } = {}) => (await api({ op: "select", table, filters, order, limit, select })).rows;
-var one3 = async (table, id) => {
+var one2 = async (table, id) => {
   const rows = await sel2(table, { filters: [{ col: "id", op: "eq", value: id }], limit: 1 });
   if (!rows.length) throw new Error(`Kh\xF4ng t\xECm th\u1EA5y ${table} id=${id}`);
   return rows[0];
@@ -24989,7 +24994,7 @@ server.registerTool("save_property", {
 }, async ({ id, card_text_en, ...f }) => {
   const v = clean2(f);
   if (id) {
-    const old = await one3("properties", id);
+    const old = await one2("properties", id);
     if (v.web_published === true && !(v.ad_allowed ?? old.ad_allowed)) throw new Error("Kh\xF4ng th\u1EC3 \u0111\u0103ng l\xEAn baryuu.com khi ch\u01B0a c\xF3 \u5E83\u544A\u8EE2\u8F09\u53EF (ad_allowed = true).");
     if (v.ad_allowed === false) {
       v.web_published = false;
@@ -25042,7 +25047,7 @@ server.registerTool("delete_property", {
   inputSchema: { id: external_exports.string() },
   annotations: { destructiveHint: true }
 }, async ({ id }) => {
-  const p = await one3("properties", id);
+  const p = await one2("properties", id);
   await del2("properties", id);
   if (p.photos?.length) await api({ op: "remove_files", paths: p.photos.filter((x) => !/^https?:|^data:/.test(x)) }).catch(() => {
   });
@@ -25068,12 +25073,12 @@ server.registerTool("add_property_photo", {
   } else throw new Error("C\u1EA7n file_path ho\u1EB7c url.");
   if (as_plan && !/svg/.test(ct)) ({ buf, contentType: ct } = cropPlanBuffer2(buf, ct));
   const up = await api({ op: "upload", property_id, base64: Buffer.from(buf).toString("base64"), content_type: ct });
-  const p = await one3("properties", property_id);
+  const p = await one2("properties", property_id);
   const photos = as_cover ? [up.path, ...p.photos || []] : [...p.photos || [], up.path];
   const saved = await upd2("properties", property_id, { photos, ...as_plan ? { plan_photo: up.path } : {} });
   return ok({ path: up.path, url: up.url, photos: saved.photos.length, plan_photo: saved.plan_photo }, "\u0110\xE3 th\xEAm \u1EA3nh.");
 });
-var ctx = { server, z: external_exports, api, sel: sel2, one: one3, ins: ins2, upd: upd2, del: del2, slim: slim2, ok, clean: clean2, dropLong: dropLong2, pickFields, STAGES: STAGES2, ACTIVE: ACTIVE2, propSummary: propSummary2, OUT_DIR, REPORT_DIR };
+var ctx = { server, z: external_exports, api, sel: sel2, one: one2, ins: ins2, upd: upd2, del: del2, slim: slim2, ok, clean: clean2, dropLong: dropLong2, pickFields, STAGES: STAGES2, ACTIVE: ACTIVE2, propSummary: propSummary2, OUT_DIR, REPORT_DIR };
 registerCrmContentTools(ctx);
 registerFbLeadsTools(ctx);
 registerB2bTools(ctx);

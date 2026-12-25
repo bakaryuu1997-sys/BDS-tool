@@ -5,7 +5,7 @@ import {
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
-import { sel, clean, slim, isLeoHome } from "./_bds-http.mjs";
+import { sel, one, clean, slim, isLeoHome } from "./_bds-http.mjs"; // 25/12: thiếu one → find_homes có client_id luôn lỗi "one is not defined"
 
 /* ─── Phân tích chi tiết trạng thái căn, lọc cứng & chống moshikomi ─── */
 const MOSHIKOMI_NOTE_RE = /^⚠|(申込あり|申込対応中|先行申込|ただいま申込|申込中|申込済|一番手|二番手|2番手|商談中|募集停止|募集終了|成約済|ご成約|契約済|掲載終了|ngừng tuyển|không còn|gỡ tin|đã thuê|đã có người (?:nộp|đặt|thuê))/i;
@@ -640,7 +640,7 @@ export async function buildSavedSearchCrit(args = {}) {
     }
   }
   if (!resolvedStations.length && Array.isArray(args.stations) && args.stations.length) {
-    const res = await Promise.all(args.stations.slice(0, 25).map(async (s) => {
+    const res = await Promise.all(args.stations.slice(0, 60).map(async (s) => { // 25/12: 25 → 60 (khách 3 tuyến Tozai + Sobu + Toei Shinjuku = 55 ga)
       const st = resolveRailStation(s);
       if (st) return { name: st.name, lat: st.lat, lon: st.lon };
       const g = await fastGeocode(s).catch(() => null);
