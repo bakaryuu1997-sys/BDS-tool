@@ -110,10 +110,31 @@ function leoRooms(b) {
   return out;
 }
 // Lưu phòng Leo: thêm mới / cập nhật giá + ưu đãi + "đã xác nhận hôm nay"; phòng cũ của toà không còn trên trang đại lý → ẩn
+// 26/12: KHÔNG gọi existingProps(true) (quét cả 25k+ căn ITANDI/ATBB mỗi 10 toà → gây Postgres statement timeout!).
+// Chỉ truy vấn đúng các phòng Leo thuộc đúng 10 toà đang lưu (dùng chỉ mục source_url text_pattern_ops, < 50 ms).
 const leoGeoCache = new Map();
+async function leoExistingForBuildings(buildings) {
+  const byUrl = new Map();
+  const pubs = [...new Set((buildings || []).map((b) => (b.official ? b.official.replace("/properties/common/", "/properties/chintai/").replace(/\/$/, "") : "")).filter(Boolean))];
+  if (!pubs.length) return byUrl;
+  const resList = await Promise.all(pubs.map((pub) =>
+    aiCall({
+      op: "select",
+      table: "properties",
+      select: "id,source_url,available,lat",
+      filters: [{ col: "source_url", op: "like", value: `${pub}/%` }],
+      limit: 100,
+    }).catch(() => ({ rows: [] }))
+  ));
+  for (const r of resList) {
+    for (const p of (r?.rows || [])) {
+      if (p?.source_url) byUrl.set(String(p.source_url).replace(/\/$/, ""), p);
+    }
+  }
+  return byUrl;
+}
 async function leoSave(buildings) {
-  const list = await existingProps(true);
-  const byUrl = new Map(list.filter((p) => /leopalace21\.com/.test(p.source_url || "")).map((p) => [String(p.source_url).replace(/\/$/, ""), p]));
+  const byUrl = await leoExistingForBuildings(buildings);
   let added = 0, updated = 0, hidden = 0, skipped = 0;
   for (const b of buildings) {
     const rooms = leoRooms(b);

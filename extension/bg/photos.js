@@ -315,7 +315,7 @@ async function runExtJobs() {
     const since = new Date(Date.now() - 15 * 60e3).toISOString();
     const sincePhoto = new Date(Date.now() - 6 * 3600e3).toISOString();
     const PHOTO_KINDS = ["fetch-photos", "refresh-shortlist"];
-    aiCall({ op: "update", table: "ext_jobs", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: ["leo-near", "atbb-area", ...PHOTO_KINDS] }, { col: "created_at", op: "lt", value: sincePhoto }], values: { status: "expired", result: { error: "Quá 6 giờ chưa có tiện ích nào chạy việc này (máy có tiện ích bị tắt?) — bấm lại nếu vẫn cần." }, done_at: new Date().toISOString() } }).catch(() => {});
+    aiCall({ op: "update", table: "ext_jobs", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: ["leo-near", "atbb-area", ...PHOTO_KINDS] }, { col: "created_at", op: "lt", value: sincePhoto }], values: { status: "error", result: { error: "Quá 6 giờ chưa có tiện ích nào chạy việc này (máy có tiện ích bị tắt?) — bấm lại nếu vẫn cần.", expired: true }, done_at: new Date().toISOString() } }).catch(() => {});
     const hasAtbb = (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" })).length > 0;
     const kinds = hasAtbb ? ["leo-near", "atbb-area"] : ["leo-near"];
     const qSel = (ks, from) => aiCall({ op: "select", table: "ext_jobs", select: "id,kind,args", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: ks }, { col: "created_at", op: "gte", value: from }], order: { col: "created_at", asc: true }, limit: 3 });

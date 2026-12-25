@@ -206,6 +206,9 @@ async function refreshSavedStats() {
 }
 let savedStatsTimer = null;
 let realtimeStarted = false;
+let ssReloadTimer = null;
+let ssLocalWriteAt = 0; // lần cuối tab này tự ghi saved_searches (để bỏ qua sự kiện realtime của chính mình)
+let ssStatsAt = 0;
 function startSavedRealtime() {
   if (realtimeStarted) return;
   realtimeStarted = true;
@@ -217,7 +220,13 @@ function startSavedRealtime() {
     sb.channel("bds-saved-live")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "properties" }, bump)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "properties" }, bump)
-      .on("postgres_changes", { event: "*", schema: "public", table: "saved_searches" }, () => loadSavedSearches())
+      // 25/12: trước đây MỖI dòng đổi → tải lại cả danh sách + đếm lại (saved_search_stats ~1 s) ở MỌI tab; bấm 👤/📄 ghi 27 dòng
+      // → hàng trăm lượt nặng → app lag, không tải được căn / bản đồ. Giờ gom lại 1 lượt và bỏ qua tiếng vọng của chính tab này.
+      .on("postgres_changes", { event: "*", schema: "public", table: "saved_searches" }, () => {
+        if (Date.now() - ssLocalWriteAt < 4000) return;
+        clearTimeout(ssReloadTimer);
+        ssReloadTimer = setTimeout(() => loadSavedSearches({ fromRealtime: true }), 1500);
+      })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "ext_jobs" }, async (payload) => {
         const job = payload?.new;
         if (!job || !["done", "error"].includes(job.status)) return;
@@ -244,7 +253,7 @@ function startSavedRealtime() {
   } catch { /* fallback polling */ }
   setInterval(() => { if (document.visibilityState === "visible") refreshSavedStats(); }, 45_000);
 }
-async function loadSavedSearches() {
+async function loadSavedSearches({ fromRealtime = false } = {}) {
   const [{ data }, { data: pzs }, { data: intelRows }] = await Promise.all([
     // 24/12: dòng chưa có thứ tự (AI vừa tạo bằng save_search) lên đầu, mới nhất trước — giống lưu từ app
     sb.from("saved_searches").select("*").order("sort_order", { ascending: true, nullsFirst: true }).order("created_at", { ascending: false }),
@@ -263,7 +272,7 @@ async function loadSavedSearches() {
     for (const it of (pz.items || [])) if (it?.property_id) set.add(it.property_id);
   }
   renderSavedSearches();
-  refreshSavedStats();
+  if (!fromRealtime || Date.now() - ssStatsAt > 20_000) { ssStatsAt = Date.now(); refreshSavedStats(); }
   startSavedRealtime();
   state.renderToday?.();
 }
@@ -555,10 +564,14 @@ function renderSavedSearches() {
 }
 async function persistSavedOrder() {
   savedSearches = orderedSaved(); state.savedSearches = savedSearches; // lưu đúng thứ tự đang hiện (⭐ → thường → 🔕) để số thứ tự khớp sau F5
+  // 25/12: chỉ ghi dòng đổi vị trí thật (trước ghi cả 27 dòng mỗi lần bấm → bão realtime)
   const updates = savedSearches.map((s, i) => {
+    if (s.sort_order === i) return null;
     s.sort_order = i;
     return sb.from("saved_searches").update({ sort_order: i }).eq("id", s.id);
-  });
+  }).filter(Boolean);
+  if (!updates.length) return;
+  ssLocalWriteAt = Date.now();
   const res = await Promise.all(updates);
   const err = res.find((r) => r?.error)?.error;
   if (err) toast("Không lưu được thứ tự: " + err.message);
@@ -583,16 +596,13 @@ async function toggleSavedInbox(id) {
   s.crit = { ...(s.crit || {}), inbox: next };
   const c = ssClientOf(s);
   if (c) c.inbox = next;
-  // vừa chuyển khung → lên đầu khung mới (ngay dưới các dòng ⭐)
-  const i0 = savedSearches.indexOf(s);
-  if (i0 > 0) { savedSearches.splice(i0, 1); savedSearches.unshift(s); }
   renderSavedSearches();
+  // 25/12: chỉ 1 lượt ghi cho dòng + 1 cho khách (không ghi lại thứ tự cả danh sách)
   await persistSavedCrit(s);
   if (c) {
     const { error } = await sb.from("clients").update({ inbox: next }).eq("id", c.id);
     if (error) toast("Không lưu được khung của khách: " + error.message);
   }
-  persistSavedOrder();
   toast(next === "page" ? `📄 “${s.name}” → khung Page.` : `👤 “${s.name}” → khung Facebook cá nhân.`);
 }
 // ▲▼ / kéo thả làm trên thứ tự đang hiện (đã chia nhóm), rồi lưu đúng thứ tự đó → số thứ tự khớp với sort_order
@@ -712,6 +722,7 @@ async function toggleSentInActiveSearch(pid) {
   toast(has ? `Đã bỏ dấu đã gửi cho “${name}”.` : `Đã đánh dấu ✓ Đã gửi “${name}” cho ${s.name}.`);
 }
 async function persistSavedCrit(s) {
+  ssLocalWriteAt = Date.now();
   const { error } = await sb.from("saved_searches").update({ crit: s.crit }).eq("id", s.id);
   if (error) toast("Không lưu được thay đổi: " + error.message);
 }
@@ -2018,7 +2029,7 @@ export function sourceStalls() {
 async function sourceStallsFetch() {
   const { data, error } = await sb.rpc("source_health");
   if (error) throw new Error(error.message || "source_health lỗi");
-  const jh = (new Date().getUTCHours() + 9) % 24, off = jh < 8 || jh >= 22 ? 10 : 0; // ngoài giờ quét (22h–8h) nới thêm 10 giờ
+  const jh = (new Date().getUTCHours() + 9) % 24, off = jh < 10 || jh >= 22 ? 10 : 0; // ngoài giờ quét (22h–8h) + 2 giờ đệm đầu sáng (8h–10h) nới thêm 10 giờ để tránh báo đỏ giả lúc mới mở máy sáng sớm
   const out = {};
   for (const r of data || []) {
     const last = Math.max(Date.parse(r.last_new || 0) || 0, Date.parse(r.last_check || 0) || 0);
