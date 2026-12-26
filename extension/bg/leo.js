@@ -314,3 +314,19 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 });
 
 
+
+/* ─── 26/12: TỰ CHẠY NGAY khi Long vừa mở / đăng nhập trang đại lý Leo ───
+   Trước: lượt quét đã dừng ("trang Leo không trả danh sách quận" / "hết phiên") thì phải chờ báo thức 30 phút. */
+let leoReadyAt = 0;
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status !== "complete" || !/^https:\/\/www\.leopalace21\.com\/apps\/tradeCondition\//.test(tab?.url || "")) return;
+  if (quietTabs?.has?.(tabId) || Date.now() - leoReadyAt < 5 * 60e3) return;
+  leoReadyAt = Date.now();
+  (async () => {
+    const { leoStatus = "", leoRunning = 0 } = await chrome.storage.local.get(["leoStatus", "leoRunning"]);
+    if (leoRunning && Date.now() - leoRunning < 4 * 60e3) return;
+    if (!/dừng|hết phiên|chưa đăng nhập|đăng nhập lại/i.test(leoStatus)) return;
+    await sleep(3000);
+    await runLeoSweep(false);
+  })().catch(() => {});
+});

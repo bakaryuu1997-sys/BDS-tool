@@ -14,6 +14,8 @@ const ALLOWED_MODELS = [
 const MODEL_IDS = new Set(ALLOWED_MODELS.map((m) => m.id));
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_ROUNDS = 6;
+// Host ảnh căn được lấy hộ (⚡ Gửi nhanh copy ảnh): ITANDI, Leopalace, athome/ATBB, いい生活, Supabase Storage
+const IMG_HOSTS = /(?:^|\.)(?:itandi\.co\.jp|itandibb\.com|leopalace21\.com|athome\.co\.jp|athome\.jp|es-square\.net|e-seikatsu\.info|supabase\.co)$/i;
 
 export function sanitizeGeminiSchema(node) {
   if (!node || typeof node !== "object") return { type: "string" };
@@ -197,6 +199,26 @@ export default async function handler(req, res) {
     return;
   }
 
+  // 26/12: ⚡ Gửi nhanh copy / chia sẻ ẢNH căn — ảnh ITANDI / Leo / athome không cho trình duyệt đọc (không CORS) → lấy hộ qua đây (chỉ host ảnh nhà)
+  if (req.method === "GET" && req.query?.img) {
+    try {
+      const u = new URL(String(req.query.img));
+      if (u.protocol !== "https:" || !IMG_HOSTS.test(u.hostname)) { res.status(400).json({ ok: false, error: "Host ảnh không được phép." }); return; }
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+      const r = await fetch(u, { signal: ctl.signal, headers: { "User-Agent": "Mozilla/5.0 BDS-Tools" } }).finally(() => clearTimeout(t));
+      const type = r.headers.get("content-type") || "";
+      if (!r.ok || !/^image\//.test(type)) { res.status(502).json({ ok: false, error: `Không lấy được ảnh (HTTP ${r.status}).` }); return; }
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > 4e6) { res.status(413).json({ ok: false, error: "Ảnh quá lớn." }); return; }
+      res.setHeader("Content-Type", type);
+      res.setHeader("Cache-Control", "private, max-age=3600");
+      res.status(200).send(buf);
+    } catch (e) {
+      res.status(502).json({ ok: false, error: e.message });
+    }
+    return;
+  }
+
   if (req.method === "GET") {
     res.status(200).json({
       ok: true,
@@ -210,6 +232,18 @@ export default async function handler(req, res) {
 
   if (req.method !== "POST") {
     res.status(405).json({ ok: false, error: "Chỉ hỗ trợ GET và POST /api/chat." });
+    return;
+  }
+
+  // 26/12: app gọi thẳng 1 công cụ CHỈ ĐỌC (không qua Gemini) — ⚡ Gửi nhanh lấy đúng mẫu tin MCP property_message (giờ tàu theo bảng tàu Kanto)
+  const DIRECT_TOOLS = new Set(["property_message"]);
+  if (String(req.query?.tool || "") && DIRECT_TOOLS.has(String(req.query.tool))) {
+    try {
+      const body = await readLargeJson(req);
+      res.status(200).json({ ok: true, result: await runTool(auth, String(req.query.tool), body?.args || {}) });
+    } catch (e) {
+      res.status(e.status || 500).json({ ok: false, error: e.message });
+    }
     return;
   }
 

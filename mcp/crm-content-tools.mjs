@@ -3,7 +3,7 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   APP_URL, PAGE_URL, GROUP_URL, PLATFORMS, PL_SRC, SRC_NAME, propText, propTitle, freeText, withSrc, chSrc, chCat, chScore, perDay, easyPost,
-  rankChannels, groupKey, CAT_NAME, today, isStale, ageDays, photoUrl, contentFor, DAILY_GROUP_LIMIT,
+  rankChannels, groupKey, CAT_NAME, today, isStale, ageDays, photoUrl, DAILY_GROUP_LIMIT,
   COUNTRIES, COUNTRY_NAME, isJoined,
 } from "../tools/content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "../tools/templates-post.js";
@@ -117,10 +117,17 @@ server.registerTool("post_texts", {
     groups.push({ channel_id: c.id, name: c.name, url: c.url, joined: isJoined(c), post_lang: en ? "en" : "vi", text: withSrc(gt, chSrc(c)) }); }
   return ok({ warning: warn || undefined, page_url: PAGE_URL, own_group_url: GROUP_URL, platforms: list, groups });
 });
+// 26/12: chạy chung code server (tools/api/_bds-tools-crm.mjs) → cùng mẫu tin ngắn EN · VI · JA với nút ⚡ Gửi nhanh trong app
 server.registerTool("property_message", {
-  title: "Tin nhắn về một căn", description: "type: zalo (gửi khách, có tên khách), ja (hỏi 管理会社 còn trống + nhận người nước ngoài), fb (bài Facebook).",
-  inputSchema: { property_id: z.string(), type: z.enum(["zalo", "ja", "fb"]), client_name: z.string().optional() }, annotations: { readOnlyHint: true },
-}, async ({ property_id, type, client_name }) => ok(contentFor(await one("properties", property_id), type, client_name || "bạn")));
+  title: "Tin gửi khách theo căn (mẫu ngắn EN · VI · JA + ảnh)",
+  description: "type quick (mặc định, giống ⚡ Gửi nhanh trong app): tên toà (chữ Nhật) · tiền nhà + phí QL = tổng/tháng · cọc/lễ · địa chỉ tới tên khu · ga + phút đi bộ · giờ tàu tới ga khách yêu cầu (theo tìm kiếm đã lưu của client_id, hoặc to_station). Trả text theo lang + texts đủ 3 ngôn ngữ + photos. property_ids = nhiều căn 1 tin. Kiểu cũ: zalo (tin dài), ja (hỏi 管理会社), fb (bài dài cũ — bài Facebook dùng fb_post_package).",
+  inputSchema: {
+    property_id: z.string().optional(), property_ids: z.array(z.string()).max(8).optional(),
+    type: z.enum(["quick", "zalo", "ja", "fb"]).optional(), client_id: z.string().optional(), client_name: z.string().optional(),
+    lang: z.enum(["vi", "en", "ja"]).optional(), to_station: z.string().optional().describe("Ga khách yêu cầu, VD 'Kamata' / '蒲田'"),
+    link: z.string().optional().describe("Link trang ảnh baryuu.com/p/… gắn dòng cuối"),
+  }, annotations: { readOnlyHint: true },
+}, async (args) => ok(await runShared("property_message", args)));
 
 /* ═════════ Ảnh thẻ ═════════ */
 server.registerTool("list_card_templates", { title: "Mẫu ảnh thẻ", description: "Các mẫu ảnh thẻ có logo Japan Home Support.", inputSchema: {}, annotations: { readOnlyHint: true } },

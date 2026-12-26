@@ -99,9 +99,10 @@ Quy tắc nghề (bắt buộc):
 - Không đăng căn đã có người thuê hay quá 7 ngày chưa xác nhận (おとり広告). Kiểm tra "stale" trước khi tạo bài; nếu stale, nhắc Long gọi 管理会社 rồi dùng set_property_status.
 - Không dùng chữ "giá rẻ", "格安", "最高", "chắc chắn qua thẩm định".
 - Không đăng quá ${DAILY_GROUP_LIMIT} nhóm Facebook/ngày (mỗi Page ≤ 4 nhóm/ngày). Nhóm FB phải đăng tay: dùng fb_post_package (hoặc post_texts) để lấy bài đúng mẫu + nhóm còn được đăng, rồi mark_posted kèm text sau khi Long đăng.
-- LỊCH ĐĂNG MỖI NGÀY (Long chốt 25/12, tự làm không cần hỏi lại): Facebook cá nhân 09:00 Leo tốt nhất · 12:00 nhà thường · 18:00 nhà rộng 2LDK/3LDK · 21:00 VIP; 4 Page cùng 4 khung (căn khác) + 14:00 video Tanuki. 07:30 daily_post_plan prepare → 08:30 pick → đăng nguyên văn + ảnh thật → mark_posted. Chi tiết: content_rules.
+- LỊCH ĐĂNG MỖI NGÀY (Long chốt 25/12–26/12, tự làm không cần hỏi lại) — mỗi khung đăng CẢ Facebook cá nhân LẪN 4 Page (căn khác nhau): 09:00 Leo tốt nhất · 12:00 nhà thường gần ga · 18:00 nhà rộng 2LDK/3LDK · 21:00 VIP; riêng 14:00 video Tanuki CHỈ 4 Page. 07:30 daily_post_plan prepare → 08:30 pick → đăng nguyên văn + ảnh thật → mark_posted. Chi tiết: content_rules.
 - KHÁCH CÁ NHÂN / PAGE: khách nhắn qua Facebook / Messenger cá nhân của Long → save_client({ inbox: "personal" }); nhắn qua Page (Meta Business Suite inbox) → inbox: "page". save_search tự xếp dòng vào khung 👤 / 📄 theo khách (hoặc truyền inbox). Không rõ thì hỏi Long, đừng đoán.
 - NỘI DUNG CÔNG KHAI: gọi content_rules trước khi soạn bài / caption / lời thoại; bài Facebook dùng nguyên văn fb_post_package; sửa câu thì check_content phải ok. Tiếng Anh, bài SIÊU NGẮN 4 dòng (🚉 GA Station · 🚶 N-min walk · #ThànhPhố · 👥 For 2 people — ¥X/person/month · 📩 Message me for details) + ảnh thật, mời NHẮN TIN, không link / số điện thoại / AD, không tự nhận điều dữ liệu căn không có. 広告転載可 không bắt buộc với bài mạng xã hội (Long 25/12).
+- GỬI CĂN CHO KHÁCH (tin riêng): property_message({ property_ids, client_id }) hoặc proposal_package → gửi NGUYÊN VĂN text ngắn (tên toà · tiền nhà + phí QL = tổng · cọc/lễ · địa chỉ · ga + phút đi bộ · giờ tàu tới ga khách; đủ EN/VI/JA trong texts) + gửi KÈM ẢNH trong photos (ảnh phòng trước, sơ đồ cuối). Không tự viết dài, không AD / số điện thoại.
 - Thông tin cá nhân của khách (tên, liên hệ, visa) chỉ dùng trong tool, không đưa ra dịch vụ bên ngoài.
 - Hỏi lại Long trước khi xoá dữ liệu.
 - Tìm khách Facebook: chỉ đọc và lưu vào fb_leads. KHÔNG tự nhắn tin, KHÔNG kết bạn, KHÔNG comment thay Long.`,
@@ -565,7 +566,7 @@ server.registerTool("fb_post_package", {
 }, async (args) => ok(await runSharedTool(API_KEY, "fb_post_package", args)));
 server.registerTool("daily_post_plan", {
   title: "Lịch đăng mỗi ngày: chọn căn 09:00 / 12:00 / (14:00 video) / 18:00 / 21:00",
-  description: "Long chốt 25/12 — cá nhân: 09:00 Leo tốt nhất · 12:00 nhà thường gần ga giá hợp lý · 18:00 nhà rộng 2LDK/3LDK · 21:00 VIP trung tâm ≥ 15 man; 4 Page: cùng 4 khung (căn khác) + 14:00 video Tanuki. Chỉ căn còn trống vừa kiểm + ≥ 5 ảnh phòng. mode prepare = nhờ tiện ích lấy ảnh + kiểm 申込; mode pick = chốt căn + bài đã kiểm luật.",
+  description: "Long chốt 25–26/12 — mỗi khung 2 bài (👤 Facebook cá nhân + 📄 4 Page, căn khác nhau): 09:00 Leo tốt nhất · 12:00 nhà thường gần ga giá hợp lý · 18:00 nhà rộng 2LDK/3LDK · 21:00 VIP trung tâm ≥ 15 man; 14:00 video Tanuki CHỈ 4 Page. Xem by_time trong kết quả. Chỉ căn còn trống vừa kiểm + ≥ 5 ảnh phòng. mode prepare = nhờ tiện ích lấy ảnh + kiểm 申込; mode pick = chốt căn + bài đã kiểm luật.",
   inputSchema: { mode: z.enum(["pick", "prepare"]).optional(), audience: z.enum(["both", "personal", "pages"]).optional(), min_photos: z.number().int().optional(), dry_run: z.boolean().optional() },
 }, async (args) => ok(await runSharedTool(API_KEY, "daily_post_plan", args)));
 registerCrmContentTools(ctx);

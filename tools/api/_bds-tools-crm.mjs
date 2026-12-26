@@ -3,6 +3,7 @@ import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, WEB, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, getDailyGroupLimit, moveInDeadlineWarnings, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias, sendBlockReason, liveCheckHours, greetName,
+  QUICK_LANGS, quickMsgMany,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
@@ -20,6 +21,33 @@ import {
   savedSearchWarnings, buildSavedSearchCrit, matchPropWithSavedCrit,
   asBool, addDaysStr, FAIL_LABEL, propSummary,
 } from "./_bds-meta.mjs";
+
+/* 26/12 — tin gửi khách ngắn (quickMsg trong content.js): ga khách yêu cầu + giờ tàu từ ga gần căn tới ga đó (bảng tàu Kanto ngoại tuyến) */
+// "蒲田駅" / "Kamata" / "大井町/青物横丁/鮫洲" (nhãn bản đồ) → tên ga có trong bảng tàu, không có → ""
+const railTarget = (s) => { for (const v of [s, ...String(s || "").split(/[/／・,、]/)]) { const t = String(v || "").replace(/駅$/, "").trim(); if (t && resolveRailStation(t)) return t; } return ""; };
+async function clientTargetStation(key, clientId) {
+  const rows = await sel(key, "saved_searches", { select: "crit,created_at", filters: [{ col: "client_id", op: "eq", value: clientId }], order: { col: "created_at", asc: false }, limit: 5 }).catch(() => []);
+  for (const r of rows) {
+    const c = r.crit || {};
+    for (const s of [c.mcp?.commute_to, c.near?.label]) { const v = railTarget(s); if (v) return v; }
+  }
+  return "";
+}
+// → { to: "蒲田", commutes: { [id]: { to, min, transfers } } }; min = chờ + tàu + đổi tàu (đi bộ tới ga đã ghi ở dòng ga). Căn ngay tại ga đích → không ghi.
+export function quickCommutes(props, target) {
+  const out = { to: "", commutes: {} };
+  const t = String(target || "").replace(/駅$/, "").trim();
+  if (!t || !resolveRailStation(t)) return out;
+  const lk = buildTransitLookup(t, { maxTransfers: 2 });
+  if (!lk) return out;
+  out.to = lk.destStation.name;
+  for (const p of props) {
+    const r = lk.lookup(p, 0);
+    if (!r || !(r.train_min > 0)) continue;
+    out.commutes[p.id] = { to: out.to, min: r.wait_min + r.train_min + r.transfer_min, transfers: r.transfers, from: r.nearest_station };
+  }
+  return out;
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 function normalizeMoveInFields(fields = {}) {
@@ -386,7 +414,6 @@ export const CRM_TOOLS = [
       if (mark_sent && client.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
 
       const link = `${WEB}/p/${pz.slug}`;
-      const yenStr = (n) => `¥${Math.round(+n || 0).toLocaleString("ja-JP")}`;
       const bundles = chosen.map(({ p, meta }) => {
         const photos = (p.photos || []).map(photoUrl);
         const plan = p.plan_photo ? photoUrl(p.plan_photo) : null;
@@ -406,19 +433,11 @@ export const CRM_TOOLS = [
       });
       const allPhotos = [...new Set(bundles.flatMap((b) => [...(b.photo_urls || []), ...(b.plan_url ? [b.plan_url] : [])]))];
 
-      const summaryLines = chosen.map(({ p, meta }, i) => {
-        const m = yenStr(monthlyRent(p));
-        const ic = meta.ic ? yenStr(meta.ic.total_yen) : "—";
-        const st = p.station ? `${p.station}${p.walk_min ? ` ${p.walk_min}分` : ""}` : "";
-        if (L === "en") return `${i + 1}. ${p.title} (${p.layout || ""} · ${p.size_m2 || "?"}㎡ · ${st})\n   Monthly: ${m} · Est. Move-in: ~${ic}`;
-        if (L === "ja") return `${i + 1}. ${p.title}（${p.layout || ""}・${p.size_m2 || "?"}㎡・${st}）\n   月額: ${m} ／ 初期費用目安: 約${ic}`;
-        return `${i + 1}. ${p.title} (${p.layout || ""} · ${p.size_m2 || "?"}㎡ · ${st})\n   Hàng tháng: ${m} · Đầu vào dự kiến: ~${ic}`;
-      });
-      const customerMessage = L === "en"
-        ? `Hi${gn ? ` ${gn}` : ""}, I found ${chosen.length} option(s) matching your criteria:\n\n${summaryLines.join("\n")}\n\nFull photos, map & move-in breakdown:\n${link}\n\nLet me know which one you like so I can confirm availability and book a viewing!`
-        : L === "ja"
-          ? `${gn ? `${gn}様、` : ""}条件に合う物件を${chosen.length}件お送りします。\n\n${summaryLines.join("\n")}\n\n写真・地図・初期費用の詳細はこちら：\n${link}\n\n気になるお部屋がございましたら、最新の空室状況を確認いたします。`
-          : `Chào ${gn || "bạn"}, mình gửi bạn ${chosen.length} căn hợp điều kiện nhé:\n\n${summaryLines.join("\n")}\n\nXem ảnh, bản đồ & chi phí đầu vào từng khoản tại đây:\n${link}\n\nBạn ưng căn nào nhắn mình để mình gọi xác nhận trống và đặt lịch xem nha!`;
+      // 26/12: cùng mẫu tin ngắn với ⚡ Gửi nhanh / property_message (tên toà · tiền nhà + phí = tổng · cọc/lễ · địa chỉ · ga · giờ tàu tới ga khách)
+      const target = railTarget(origin_label) || await clientTargetStation(key, client_id);
+      const { to: toStation, commutes } = quickCommutes(chosen.map(({ p }) => p), target);
+      const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(chosen.map(({ p }) => p), l, { name: gn, link, commutes })]));
+      const customerMessage = texts[L] || texts.vi;
 
       return slim({
         created: true,
@@ -431,6 +450,8 @@ export const CRM_TOOLS = [
         all_photos: allPhotos,
         items: bundles,
         customer_message: customerMessage,
+        customer_messages: texts,
+        to_station: toStation || undefined,
         warning: bundles.some((b) => b.need_check) ? "Có căn chưa xác nhận trong 7 ngày (need_check=true) — nhớ gọi 管理会社 trước khi gửi." : undefined,
         _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz },
       });
@@ -1072,22 +1093,51 @@ export const CRM_TOOLS = [
   },
   {
     name: "property_message",
-    title: "Soạn tin nhắn theo căn",
-    description: "Sinh tin nhắn mẫu cho 1 căn: zalo (gửi khách), ja (hỏi 管理会社 tiếng Nhật), fb (bài đăng Facebook).",
+    title: "Tin gửi khách theo căn (mẫu ngắn EN · VI · JA + ảnh)",
+    description: "type quick (MẶC ĐỊNH — mẫu Long chốt 26/12, giống hệt nút ⚡ Gửi nhanh trong app): mỗi căn vài dòng — tên toà (chữ Nhật), tiền nhà + phí QL = tổng/tháng, cọc/lễ, địa chỉ tới tên khu, ga + phút đi bộ, giờ tàu tới ga khách yêu cầu (lấy từ tìm kiếm đã lưu của client_id: commute_to / ga trung tâm, hoặc truyền to_station). Trả text theo lang (vi/en/ja, mặc định theo khách) + texts đủ 3 ngôn ngữ + photos (link ảnh thật, sơ đồ để cuối). property_ids để gửi nhiều căn trong 1 tin. Kiểu cũ: zalo (tin dài), ja (hỏi 管理会社 tiếng Nhật), fb (bài dài cũ — bài Facebook dùng fb_post_package).",
     readOnly: true,
     parameters: {
       type: "object",
-      required: ["property_id", "type"],
       properties: {
         property_id: { type: "string" },
-        type: { type: "string", enum: ["zalo", "ja", "fb"] },
+        property_ids: { type: "array", items: { type: "string" }, description: "Nhiều căn trong 1 tin (tối đa 8), chỉ cho type quick" },
+        type: { type: "string", enum: ["quick", "zalo", "ja", "fb"], description: "Mặc định quick" },
+        client_id: { type: "string", description: "Khách nhận: lấy tên chào, ngôn ngữ, ga khách yêu cầu" },
         client_name: { type: "string" },
         lang: { type: "string", enum: ["vi", "ja", "en"] },
+        to_station: { type: "string", description: "Ga khách yêu cầu (đi làm / đi học), VD 'Kamata' hoặc '蒲田'. Bỏ trống = lấy theo tìm kiếm đã lưu của khách" },
+        link: { type: "string", description: "Link trang ảnh (baryuu.com/p/…) để gắn dòng cuối" },
       },
     },
-    handler: async (key, { property_id, type, client_name, lang = "vi" }) => {
-      const p = await one(key, "properties", property_id);
-      return { property_id: p.id, title: p.title, text: contentFor(p, type, client_name || "bạn", lang) };
+    handler: async (key, { property_id, property_ids, type = "quick", client_id, client_name, lang, to_station, link } = {}) => {
+      if (type !== "quick") {
+        if (!property_id) throw Object.assign(new Error("Cần property_id."), { status: 400 });
+        const p = await one(key, "properties", property_id);
+        return { property_id: p.id, title: p.title, text: contentFor(p, type, client_name || "bạn", lang || "vi") };
+      }
+      const ids = [...new Set([...(property_ids || []), ...(property_id ? [property_id] : [])].filter(Boolean))].slice(0, 8);
+      if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
+      const rows = await sel(key, "properties", { filters: [{ col: "id", op: "in", value: ids }], limit: 8 });
+      const byId = new Map(rows.map((p) => [p.id, p]));
+      const props = ids.map((id) => byId.get(id)).filter(Boolean);
+      if (!props.length) throw Object.assign(new Error("Không tìm thấy căn."), { status: 404 });
+      const client = client_id ? await one(key, "clients", client_id).catch(() => null) : null;
+      const asked = railTarget(to_station);
+      const target = asked || (client ? await clientTargetStation(key, client.id) : "");
+      const { to, commutes } = quickCommutes(props, target);
+      const name = client ? greetName(client) : (client_name && client_name !== "bạn" ? client_name : "");
+      const L = ["vi", "en", "ja"].includes(lang) ? lang : (client?.lang || "vi");
+      const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(props, l, { name, link, commutes })]));
+      return slim({
+        lang: L,
+        text: texts[L],
+        texts,
+        to_station: to || undefined,
+        to_station_note: to_station && !asked ? `Không tìm thấy ga "${to_station}" trong bảng tàu Kanto${to ? ` — dùng ga trong tìm kiếm đã lưu của khách (${to})` : " — bỏ dòng giờ tàu"}.` : undefined,
+        photos: props.flatMap((p) => [...(p.photos || []).map(photoUrl), ...(p.plan_photo ? [photoUrl(p.plan_photo)] : [])]),
+        items: props.map((p) => slim({ id: p.id, title: p.title, photos: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined, commute: commutes[p.id], block_reason: sendBlockReason(p) || undefined })),
+        warning: props.some((p) => sendBlockReason(p)) ? "Có căn chưa xác nhận còn 募集中 gần đây / đã ẩn (xem items[].block_reason) — kiểm tra trước khi gửi." : undefined,
+      });
     },
   },
   {

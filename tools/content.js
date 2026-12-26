@@ -477,6 +477,80 @@ function contentJaPost(p, type, clientName) {
   ].filter((l) => l !== false).join("\n").replace(/\n{3,}/g, "\n\n");
 }
 
+/* ═════════ Tin gửi khách SIÊU NGẮN (26/12, Long chốt) — dùng chung: ⚡ Gửi nhanh trong app, chat AI, MCP property_message / proposal_package ═════════
+   Mỗi căn ≤ 6 dòng: tên toà (chữ Nhật để Long tìm) · tiền nhà + phí QL = tổng/tháng · cọc / lễ · địa chỉ (tới tên khu) · ga + phút đi bộ · giờ tàu tới ga khách yêu cầu.
+   Không AD / hoa hồng / số điện thoại; không "giá rẻ / cheap / 格安". commute = { to, min, transfers } do nơi gọi tính (server: bảng tàu Kanto). */
+export const QUICK_LANGS = ["en", "vi", "ja"];
+const qYen = (n, L) => (L === "en" ? `¥${Math.round(+n || 0).toLocaleString("en-US")}` : L === "ja" ? `${Math.round(+n || 0).toLocaleString("ja-JP")}円` : `${Math.round(+n || 0).toLocaleString("vi-VN")}円`);
+const qStName = (s) => String(s || "").replace(/駅$/, "").trim();
+// "1K · 江戸川橋駅 徒歩3分 · TASUKI RICHESSE 新宿山吹町 701" → "TASUKI RICHESSE 新宿山吹町 701" (sơ đồ + ga đã có dòng riêng)
+export const quickName = (p) => String(p.title || "").split(/\s+[·|｜]\s+/)
+  .filter((s) => !/^(?:ワンルーム|[1-9]\s*S?(?:LDK|DK|LK|K|R))$/i.test(s.trim()) && !/駅\s*(?:徒歩|バス|車)\s*\d+\s*分$/.test(s.trim()))
+  .join(" · ").trim() || String(p.address || "Apartment");
+// Cọc / lễ (số tháng). Leo ダブル割 / 礼金0 → lễ 0. Không có dữ liệu → null (không đoán).
+export function depositKey(p) {
+  if (p.zero_initial || p.landlord_zero_plan) return { shiki: 0, rei: 0 };
+  const n = (v) => (v === null || v === undefined || v === "" || !isFinite(+v) ? null : +v);
+  let shiki = n(p.shiki), rei = n(p.rei);
+  if (rei && isLeopalace(p) && leoCampaign(p).rei0) rei = 0;
+  if (shiki === null && rei === null) return null;
+  return { shiki, rei };
+}
+const qMo = (m, L) => (L === "en" ? `${m} ${m === 1 ? "month" : "months"}` : L === "ja" ? `${m}ヶ月` : `${m} tháng`);
+function depositLine(p, L) {
+  const d = depositKey(p); if (!d) return "";
+  const { shiki, rei } = d;
+  if (L === "en") {
+    if (shiki === 0 && rei === 0) return "🔑 No deposit · No key money";
+    return `🔑 ${shiki === 0 ? "No deposit" : shiki == null ? "Deposit: ask" : `Deposit ${qMo(shiki, L)}`} · ${rei === 0 ? "No key money" : rei == null ? "Key money: ask" : `Key money ${qMo(rei, L)}`}`;
+  }
+  if (L === "ja") return `🔑 敷金${shiki == null ? "要確認" : shiki === 0 ? "0" : qMo(shiki, L)}・礼金${rei == null ? "要確認" : rei === 0 ? "0" : qMo(rei, L)}`;
+  if (shiki === 0 && rei === 0) return "🔑 0 cọc 0 lễ";
+  return `🔑 ${shiki === 0 ? "0 cọc" : shiki == null ? "Cọc: hỏi lại" : `Cọc ${qMo(shiki, L)}`} · ${rei === 0 ? "0 lễ" : rei == null ? "lễ: hỏi lại" : `lễ ${qMo(rei, L)}`}`;
+}
+function priceLine(p, L) {
+  const r = +p.rent || 0, fee = (+p.kanri || 0) + (+p.monthly_extra || 0), tot = r + fee;
+  if (!r) return "";
+  if (L === "en") return fee ? `💴 ${qYen(r, L)} + ${qYen(fee, L)} fee = ${qYen(tot, L)}/month` : `💴 ${qYen(r, L)}/month (no extra fee)`;
+  if (L === "ja") return fee ? `💴 賃料${qYen(r, L)}＋管理費${qYen(fee, L)}＝月額${qYen(tot, L)}` : `💴 月額${qYen(r, L)}（管理費なし）`;
+  return fee ? `💴 ${qYen(r, L)} + ${qYen(fee, L)} phí QL = ${qYen(tot, L)}/tháng` : `💴 ${qYen(r, L)}/tháng (không phí QL)`;
+}
+// Ga: Latinh (chữ Nhật) cho EN/VI; bus thì ghi số phút xe buýt (Leo hay ghi 交通: …/盛岡駅 バス23分)
+function stationLine(p, L) {
+  const ja = qStName(p.station); if (!ja) return "";
+  const roma = stationVi(p).includes("(") ? stationVi(p).split(" (")[0] : "";
+  const bus = +((`${p.station || ""} ${p.notes || ""}`.match(/バス\s*(\d{1,2})\s*分/) || [])[1] || 0);
+  const w = +p.walk_min || 0;
+  if (L === "ja") return `🚉 ${ja}駅 ${w ? `徒歩${w}分` : bus ? `バス${bus}分` : ""}`.trim();
+  if (L === "en") return `🚉 ${roma ? `${roma} (${ja}) Sta.` : `${ja}駅`} · ${w ? `${w} min walk` : bus ? `${bus} min by bus` : ""}`.replace(/ · $/, "");
+  return `🚉 Ga ${roma ? `${roma} (${ja})` : ja} · ${w ? `đi bộ ${w} phút` : bus ? `xe buýt ${bus} phút` : ""}`.replace(/ · $/, "");
+}
+function commuteLine(c, L) {
+  if (!c || !c.to || !(+c.min > 0)) return "";
+  const to = qStName(c.to), roma = STATION_ROMA[to], nm = roma ? `${roma[0].toUpperCase()}${roma.slice(1)}` : to;
+  const tr = +c.transfers || 0;
+  if (L === "en") return `🚆 ~${c.min} min by train to ${nm}${roma ? ` (${to})` : ""}${tr ? ` · ${tr} transfer${tr > 1 ? "s" : ""}` : " · direct"}`;
+  if (L === "ja") return `🚆 ${to}駅まで電車約${c.min}分${tr ? `（乗換${tr}回）` : "（乗換なし）"}`;
+  return `🚆 Tới ga ${nm}${roma ? ` (${to})` : ""}: ~${c.min} phút tàu${tr ? ` · đổi tàu ${tr} lần` : " · đi thẳng"}`;
+}
+export function quickMsg(p, lang = "vi", { commute = null } = {}) {
+  const L = QUICK_LANGS.includes(lang) ? lang : "vi";
+  const spec = [p.layout, p.size_m2 && `${p.size_m2}${L === "en" ? " m²" : "㎡"}`].filter(Boolean).join(" · ");
+  const area = areaOf(p);
+  return [`🏠 ${quickName(p)}${spec ? ` (${spec})` : ""}`, priceLine(p, L), depositLine(p, L), area ? `📍 ${area}` : "", stationLine(p, L), commuteLine(commute, L)].filter(Boolean).join("\n");
+}
+// Nhiều căn: chào 1 dòng (nếu có tên) + từng khối cách 1 dòng trống + 1 dòng link ảnh/bản đồ (nếu có)
+export function quickMsgMany(props, lang = "vi", { name = "", link = "", commutes = {} } = {}) {
+  const L = QUICK_LANGS.includes(lang) ? lang : "vi";
+  const many = props.length > 1;
+  const hi = L === "en" ? `Hi${name ? ` ${name}` : ""}! ${many ? `${props.length} homes for you 👇` : "A home for you 👇"}`
+    : L === "ja" ? `${name ? `${name}様、` : ""}${many ? `ご希望に近い物件${props.length}件です。` : "ご希望に近い物件です。"}`
+    : `Chào ${name || "bạn"}, ${many ? `mình gửi ${props.length} căn hợp điều kiện 👇` : "mình gửi bạn căn này 👇"}`;
+  const blocks = props.map((p, i) => (many ? `${i + 1}. ` : "") + quickMsg(p, L, { commute: commutes[p.id] || null }));
+  const tail = link ? (L === "en" ? `📸 Photos & map: ${link}` : L === "ja" ? `📸 写真・地図：${link}` : `📸 Ảnh + bản đồ: ${link}`) : "";
+  return [hi, ...blocks, tail].filter(Boolean).join("\n\n");
+}
+
 export function contentFor(p, type, clientName = "bạn", lang = "vi") {
   if (type !== "ja" && lang === "en") return contentEn(p, type, clientName);
   if (type !== "ja" && lang === "ja") return contentJaPost(p, type, clientName);

@@ -2,7 +2,8 @@
 // ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
 import { sb, SUPABASE_URL, APP_URL, WEB, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv, confirmDialog, promptDialog } from "./core.js";
 import { leoCampaign, fullQuoteText, leoApOf } from "./content.js";
-import { liveCheckHours, sendBlockReason } from "./content.js";
+import { liveCheckHours, sendBlockReason, greetName } from "./content.js";
+import { quickText, showSendPanel, photosOf } from "./chat-send.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
 import { NEAR, corridorPoly, routePoly, routeHasStation, routeStationNames, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi, getUiLang, setUiLang } from "./near.js";
@@ -1535,7 +1536,10 @@ function renderMatches(p) {
     </li>`).join("") : `<li class="muted">Chưa có khách nào hợp với căn này.</li>`;
   $$("#match-list [data-zalo]").forEach((b) => b.addEventListener("click", async () => {
     const c = state.clients.find((x) => x.id === b.dataset.zalo);
-    toast((await copyText(contentFor(p, "zalo", c.name))) ? `Đã copy tin cho ${c.name}.` : "Không copy được.");
+    // 26/12: cùng mẫu tin ngắn với ⚡ Gửi nhanh / MCP property_message
+    const { text } = await quickText([p], { lang: c.lang || "vi", clientId: c.id, name: greetName(c) });
+    const copied = await copyText(text);
+    showSendPanel({ text, copied, photos: photosOf([p]), fbUrl: clientFbUrl(c), name: greetName(c) || c.name });
   }));
   $$("#match-list [data-prop]").forEach((b) => b.addEventListener("click", () => { $("#prop-dlg").close(); openProposal(b.dataset.prop, [p.id]); }));
 }
@@ -1703,23 +1707,15 @@ async function quickSendProps(ids, lang = "vi", origin = null) {
   }
 
   const link = `${WEB}/p/${data.slug}`;
-  const first = props[0];
-  // 24/12: tên gửi khách — bỏ ghi chú nội bộ "(vợ Nhật)", "Khách 用賀", phần sau "·" / "+"
-  const gName = c && !/^\s*Khách\s/i.test(c.name || "") ? (String(c.name || "").replace(/\s*[（(][^）)]*[）)]/g, "").split(/\s*[·+]\s*/)[0].trim() || "") : "";
-  const moTxt = first?.rent ? `${(Math.round(((+first.rent || 0) + (+first.kanri || 0) + (+first.monthly_extra || 0)) / 1000) / 10)} man` : "";
-  const msg = useLang === "en"
-    ? `Hi${gName ? ` ${gName}` : ""}! Here ${props.length === 1 ? `is a home${moTxt ? ` (${moTxt}/mo)` : ""}` : `are ${props.length} matching homes`} with photos, map & estimated move-in cost. Let me know which one you'd like to check!\n${link}`
-    : useLang === "ja"
-      ? `${gName ? `${gName}様、` : ""}ご希望に近い物件${props.length === 1 ? (moTxt ? `（月額${moTxt}）` : "") : `${props.length}件`}の写真・地図・初期費用目安をまとめました。ぜひご覧ください！\n${link}`
-      : `Chào${gName ? ` ${gName}` : " bạn"}, mình gửi bạn xem nhanh ${props.length === 1 ? `căn này${moTxt ? ` (${moTxt}/tháng)` : ""}` : `${props.length} căn hợp điều kiện`} kèm ảnh phòng, bản đồ và chi phí đầu vào tại đây nha:\n${link}`;
-  await copyText(msg);
+  // 26/12 (Long): tin ngắn đúng mẫu MCP property_message — tên toà · tiền nhà + phí QL = tổng · cọc/lễ · địa chỉ · ga + phút đi bộ · giờ tàu tới ga khách
+  // + khung gửi nhanh: copy chữ, bấm ảnh để copy từng ảnh, 📤 chia sẻ chữ + ảnh (điện thoại), mở chat khách
+  const gName = greetName(c);
+  const { text: msg } = await quickText(props, { lang: useLang, clientId: c?.id, name: gName, link, toStation: origin?.label || "" });
+  const copied = await copyText(msg);
   clearPicked();
   renderProps();
-  // 24/12: có link Facebook / Messenger của khách → nút mở chat ngay trong thông báo (dán tin là xong)
-  const fbUrl = clientFbUrl(c);
-  toast(queuedPhotos
-    ? `⚡ Đã copy tin nhắn + link ${link} (Cốc Cốc đang tự nén & đẩy ảnh lên link trong vài giây!)`
-    : `⚡ Đã copy tin nhắn + link ${link} — dán gửi khách ngay!`, fbUrl ? { label: `💬 Mở chat ${gName || c.name}`, run: () => window.open(fbUrl, "_blank", "noopener") } : undefined);
+  showSendPanel({ text: msg, copied, photos: photosOf(props), fbUrl: clientFbUrl(c), name: gName || c?.name || "",
+    note: queuedPhotos ? "Cốc Cốc đang nén & đẩy ảnh lên link trong vài giây — căn chưa có ảnh sẽ hiện ảnh trên link." : "" });
 }
 const safeHttp = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : "");
 

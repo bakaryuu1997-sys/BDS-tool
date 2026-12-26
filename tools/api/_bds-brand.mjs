@@ -57,13 +57,15 @@ export const BRAND_RULES = {
   groups: `Mỗi Page tối đa ${GROUP_LIMIT_PER_PAGE_DAY} nhóm / ngày (cách nhau 2–3 phút), tổng mọi danh tính ≤ ${GROUP_LIMIT_TOTAL_DAY} nhóm / ngày. Thấy cảnh báo "bị hạn chế" / checkpoint / CAPTCHA → DỪNG NGAY, báo Long. Đăng xong gọi log_post (kèm text bài đã đăng + account_name Page) — log_post kiểm bài và giới hạn, vượt là từ chối.`,
   daily_schedule: {
     note: "Long chốt 25/12: AI nào kết nối MCP cũng tự đăng theo lịch này mỗi ngày (Long đã cho phép, không cần hỏi lại từng bài).",
+    // 26/12 (Long): mỗi khung nhà đăng CẢ trang cá nhân LẪN 4 Page; video Tanuki chỉ Page
     personal: [
-      "09:00 — Facebook cá nhân: căn Leo tốt nhất (gần ga, giá hợp lý, tới ga lớn nhanh)",
-      "12:00 — Facebook cá nhân: căn nhà thường cùng kiểu (gần ga, giá hợp lý, tới ga lớn nhanh)",
-      "18:00 — Facebook cá nhân: căn nhà thường rộng (2LDK / 3LDK tốt)",
-      "21:00 — Facebook cá nhân: căn VIP (trung tâm, ≥ 15 man, đẹp / mới, đầu vào thấp, AD cao)",
+      "09:00 — căn Leo tốt nhất (gần ga, giá hợp lý, tới ga lớn nhanh): 👤 Facebook cá nhân + 📄 4 Page (căn khác bài cá nhân)",
+      "12:00 — căn nhà thường cùng kiểu (gần ga, giá hợp lý, tới ga lớn nhanh): 👤 Facebook cá nhân + 📄 4 Page",
+      "14:00 — video Tanuki: CHỈ 📄 4 Page (không đăng trang cá nhân)",
+      "18:00 — căn nhà thường rộng (2LDK / 3LDK tốt): 👤 Facebook cá nhân + 📄 4 Page",
+      "21:00 — căn VIP (trung tâm, ≥ 15 man, đẹp / mới, đầu vào thấp, AD cao): 👤 Facebook cá nhân + 📄 4 Page",
     ],
-    pages: "4 Page (Japan Home Support EN · ジャパンホームサポート · Myanmar Home Support · Indonesia Home Support): cùng 4 khung 09:00 / 12:00 / 18:00 / 21:00 nhưng CĂN KHÁC bài cá nhân, + 14:00 video Tanuki. Page hẹn giờ được trong Meta Business Suite (hẹn cả ngày từ sáng).",
+    pages: "Mỗi khung nhà = 2 bài: 1 bài Facebook cá nhân (account_name me) + 1 bài cho cả 4 Page (Japan Home Support EN · ジャパンホームサポート · Myanmar Home Support · Indonesia Home Support), hai căn KHÁC nhau. Khi báo Long, ghi đủ cả 👤 cá nhân và 📄 Page cho từng khung. Page hẹn giờ được trong Meta Business Suite (hẹn cả ngày từ sáng).",
     steps: [
       "07:30 — daily_post_plan({ mode: 'prepare' }): tiện ích lấy đủ ảnh + kiểm 申込 cho ứng viên (máy nhà có Cốc Cốc phải bật).",
       "08:30 — daily_post_plan({ mode: 'pick' }): nhận căn + bài 4–5 dòng đã kiểm luật cho từng khung, từng đối tượng (personal / pages).",
@@ -74,6 +76,12 @@ export const BRAND_RULES = {
       "Thấy 'bị hạn chế' / checkpoint / CAPTCHA trên Facebook → DỪNG NGAY mọi lượt đăng, báo Long.",
     ],
   },
+  client_message: [
+    "Tin gửi KHÁCH (Messenger / Zalo riêng, không phải bài đăng): property_message({ property_ids, client_id }) — type quick mặc định — hoặc proposal_package (thêm trang ảnh baryuu.com/p/…). Gửi NGUYÊN VĂN text theo ngôn ngữ khách (texts có đủ EN · VI · JA), không tự viết dài.",
+    "Mỗi căn vài dòng: 🏠 tên toà (chữ Nhật) · 💴 tiền nhà + phí QL = tổng/tháng · 🔑 cọc / lễ ('0 cọc 0 lễ' hoặc 'cọc 1 tháng · lễ 1 tháng') · 📍 địa chỉ tới tên khu · 🚉 ga + phút đi bộ · 🚆 giờ tàu tới ga khách yêu cầu (tìm kiếm đã lưu của khách, hoặc to_station).",
+    "Gửi KÈM ẢNH: photos (ảnh phòng thật trước, sơ đồ cuối, ≤ 10) ngay sau chữ. Căn chưa có ảnh → fetch_photos / refresh_shortlist trước.",
+    "Không AD / hoa hồng / số điện thoại / giá rẻ. Có warning hoặc block_reason (chưa xác nhận còn 募集中) → kiểm 申込 trước khi gửi.",
+  ],
   video: "Video Tanuki: dùng tanuki_video_spec (format auto). Giọng nam thanh niên trẻ avocado_v2:vd7409_ja_jp_80feffae tốc độ 112. Lời thoại AI tự sửa (custom_beats) cũng qua bộ kiểm này.",
   workflow: [
     "1. content_rules (đọc luật — gọi 1 lần đầu phiên).",
@@ -91,6 +99,7 @@ export function brandRulesText() {
     "MẪU BÀI:", ...R.post_format.map((x) => `- ${x}`),
     "TUYỆT ĐỐI KHÔNG:", ...R.never.map((x) => `- ${x}`),
     `NHÓM: ${R.groups}`, `VIDEO: ${R.video}`, "QUY TRÌNH:", ...R.workflow,
+    "GỬI CĂN CHO KHÁCH:", ...R.client_message.map((x) => `- ${x}`),
     `LỊCH ĐĂNG MỖI NGÀY: ${R.daily_schedule.note}`, ...R.daily_schedule.personal.map((x) => `- ${x}`), `- ${R.daily_schedule.pages}`, "CÁCH CHẠY LỊCH:", ...R.daily_schedule.steps.map((x) => `- ${x}`),
   ].join("\n");
 }

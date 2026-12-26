@@ -85,8 +85,8 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 async function runAtbbReplay(force = false) {
   const s = await chrome.storage.local.get(["key", "atbbSearches", "lastAtbbReplay", "atbbReplayOn"]);
   if (!s.key || s.atbbReplayOn === false || !(s.atbbSearches || []).length) return { ok: true, skipped: true };
-  if (!force && (jstHour() < 8 || jstHour() >= 21 || Date.now() - (s.lastAtbbReplay || 0) < 28 * 60e3)) return { ok: true, skipped: true };
-  const tabs = await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" });
+  if (!force && (jstHour() < 8 || jstHour() >= 23 || Date.now() - (s.lastAtbbReplay || 0) < 28 * 60e3)) return { ok: true, skipped: true };
+  const tabs = await atbbTabsNewest();
   if (!tabs.length) { await chrome.storage.local.set({ atbbStatus: "ATBB: chưa mở tab ATBB — mở và đăng nhập ATBB賃貸 để tiện ích tự quét các tìm kiếm đã lưu." }); return { ok: true, skipped: true }; }
   let added = 0, hidden = 0, seen = 0, ran = 0;
   for (const tab of tabs) {
@@ -133,7 +133,7 @@ let atbbSchedBusy = false;
 async function runAtbbScheduler() {
   if (atbbSchedBusy) return;
   const s = await chrome.storage.local.get(["key", "sessAlert_atbb", "lastAtbbDetailAt", "atbbAreaRunning"]);
-  if (!s.key || jstHour() < 8 || jstHour() >= 22) return;
+  if (!s.key || jstHour() < 8 || jstHour() >= 23) return;
   // phiên hết → tạm dừng chờ Long đăng nhập; nhưng nếu tab ATBB đã có mã phiên (Long vừa đăng nhập / trang tự làm mới) thì chạy tiếp ngay
   if (s.sessAlert_atbb && Date.now() - s.sessAlert_atbb < 3 * 3600e3) {
     const t0 = await atbbTab(); if (!t0) return;
@@ -180,7 +180,7 @@ function atbbLog(r) {
 
 // 1.9.15: chạy 1 nhóm điều kiện tìm ATBB ngay trong tab ATBB đang mở (đúng phiên Long đang dùng — không đăng nhập mới, không đá phiên)
 async function atbbRunBodies(bodies) {
-  const tabs = await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" });
+  const tabs = await atbbTabsNewest();
   if (!tabs.length) throw new Error("Chưa mở tab ATBB");
   let added = 0, hidden = 0, pages = 0, rows = 0, login = false, need = false;
   for (const tab of tabs) {
@@ -232,8 +232,13 @@ async function atbbRunBodies(bodies) {
    a) Quét nền 30 phút/lần (8:00–21:00): 20 quận/lượt, mỗi quận trang 1 (100 căn mới cập nhật nhất) → vòng hết Kanto ~6 giờ.
    b) Tìm quanh 1 điểm (app tự gọi khi kho ít căn, hoặc AI qua ext_jobs): các quận quanh điểm, tối đa 5 trang/quận. */
 const ATBB_PREFS = { 11: "埼玉県", 12: "千葉県", 13: "東京都", 14: "神奈川県" };
+// 26/12 (Long: "tự chạy với trang mở mới nhất"): tab ATBB mới dùng nhất trước; tab ngủ / trang lỗi 401 / trang đăng nhập xếp cuối
+const atbbBadUrl = (u) => /\/error\/|login/i.test(u || "");
+async function atbbTabsNewest() {
+  return (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" })).sort((a, b) => (atbbBadUrl(a.url) ? 1 : 0) - (atbbBadUrl(b.url) ? 1 : 0) || (a.discarded ? 1 : 0) - (b.discarded ? 1 : 0) || (b.lastAccessed || 0) - (a.lastAccessed || 0));
+}
 async function atbbTab() {
-  const t = (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" })).sort((a, b) => (a.discarded ? 1 : 0) - (b.discarded ? 1 : 0) || (b.lastAccessed || 0) - (a.lastAccessed || 0));
+  const t = await atbbTabsNewest();
   const tab = t[0] || null;
   // 20/12: trình duyệt cho tab nền "ngủ" (discard) → mất phiên trong trang, quét lỗi "Frame was removed". Giữ tab ATBB luôn thức.
   if (tab && tab.autoDiscardable !== false) chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => {});
@@ -314,7 +319,7 @@ async function atbbAreaRun(cities, maxPages) {
 async function atbbSweep(force = false) {
   const s = await chrome.storage.local.get(["key", "atbbAreaCursor", "lastAtbbArea", "atbbAreaRunning", "atbbDeepDone"]);
   if (!s.key) return { ok: true, skipped: true };
-  if (!force && (jstHour() < 8 || jstHour() >= 21 || Date.now() - (s.lastAtbbArea || 0) < 28 * 60e3)) return { ok: true, skipped: true };
+  if (!force && (jstHour() < 8 || jstHour() >= 23 || Date.now() - (s.lastAtbbArea || 0) < 28 * 60e3)) return { ok: true, skipped: true };
   if (s.atbbAreaRunning && Date.now() - s.atbbAreaRunning < 15 * 60e3) return { ok: true, skipped: true };
   const tab = await atbbTab(); if (!tab) return { ok: true, skipped: true };
   await chrome.storage.local.set({ atbbAreaRunning: Date.now() });
@@ -456,11 +461,11 @@ async function atbbStale(tab, where) {
   await chrome.tabs.reload(tab.id).catch(() => {});
   await sleep(12000); // trang ATBB mở lại tự gọi API → atbb-hook.js bắt mã phiên mới
   const t2 = await chrome.tabs.get(tab.id).catch(() => null);
-  const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func: () => ({ hdr: !!window.__bdsAtbbHdr, login: !!document.querySelector('input[type="password"]') || /login/i.test(location.href) }) }).catch(() => [null]);
+  const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func: () => ({ hdr: !!window.__bdsAtbbHdr, login: !!document.querySelector('input[type="password"]') || /login|\/error\/40[13]/i.test(location.href) || /再度ログイン/.test(document.body?.innerText || "") }) }).catch(() => [null]);
   const st = r?.result || {};
-  if (st.login || /login/i.test(t2?.url || "")) {
+  if (st.login || /login|\/error\/40[13]/i.test(t2?.url || "")) {
     sessionAlert("atbb");
-    await chrome.storage.local.set({ atbbStatus: "ATBB: phiên đã hết — đăng nhập lại ATBB賃貸 trên tab đang mở (tiện ích tự chạy tiếp sau khi đăng nhập)." });
+    await chrome.storage.local.set({ atbbStatus: "ATBB: phiên đã hết — đăng nhập lại ở atbb.athome.jp (加盟店専用サイト) rồi mở ATBB賃貸; tiện ích tự chạy ngay khi trang ATBB賃貸 mở xong." });
     return { ok: false, error: "ATBB hết phiên" };
   }
   await chrome.storage.local.set({ atbb401: 0, atbbStatus: st.hdr ? `ATBB (${where}): đã tải lại tab, có mã phiên mới — lượt sau chạy tiếp` : `ATBB (${where}): đã tải lại tab nhưng trang chưa gọi API — mở 物件検索 / bấm tìm 1 lần` });
@@ -479,7 +484,7 @@ async function atbbKeepAlive() {
   if (atbbPingBusy || atbbDetailRunning || atbbSchedBusy) return;
   const s = await chrome.storage.local.get(["key", "atbbAreaRunning", "atbbPingFail"]);
   if (!s.key || (s.atbbAreaRunning && Date.now() - s.atbbAreaRunning < 15 * 60e3)) return;
-  const tab = (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" }))[0];
+  const tab = await atbbTab();
   if (!tab) return; // không có tab → để bộ điều phối (8h–22h) tự mở lại tab; ban đêm không tự mở
   atbbPingBusy = true;
   try {
@@ -488,7 +493,7 @@ async function atbbKeepAlive() {
     const one = (await existingProps().catch(() => [])).find((p) => p.available && atbbIds(p.source_url).length === 2);
     const id = one ? atbbIds(one.source_url)[1] : "";
     const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", args: [id], func: async (bid) => {
-      const login = !!document.querySelector('input[type="password"]') || /login/i.test(location.href);
+      const login = !!document.querySelector('input[type="password"]') || /login|\/error\/40[13]/i.test(location.href) || /再度ログイン/.test(document.body?.innerText || "");
       if (login) return { login: true };
       if (!window.__bdsAtbbHdr) return { noHdr: true };
       if (!bid) return { ok: true, skipped: true };
@@ -514,3 +519,20 @@ async function atbbKeepAlive() {
 }
 ensureAlarm("atbb-keepalive", { periodInMinutes: 4 });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "atbb-keepalive") atbbKeepAlive().catch((e) => logErr("atbb-keepalive", e)); });
+
+/* ─── 26/12: TỰ CHẠY NGAY khi Long vừa mở / đăng nhập ATBB賃貸 (tab mới nhất) ───
+   Trước: phải chờ báo thức 10 phút, và nếu vừa bị "hết phiên" thì tạm dừng 3 giờ → Long đăng nhập rồi mà ATBB vẫn đỏ.
+   Giờ: tab atbb-r tải xong (không phải trang lỗi) → đợi trang tự gọi API để bắt mã phiên → xoá cờ hết phiên → chạy bộ điều phối. */
+let atbbReadyAt = 0;
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status !== "complete" || !/^https:\/\/atbb-r\.athome\.jp\//.test(tab?.url || "") || atbbBadUrl(tab.url)) return;
+  if (quietTabs?.has?.(tabId) || Date.now() - atbbReadyAt < 2 * 60e3) return;
+  atbbReadyAt = Date.now();
+  (async () => {
+    await sleep(8000);
+    const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: () => !!window.__bdsAtbbHdr && !/再度ログイン/.test(document.body?.innerText || "") }).catch(() => [null]);
+    if (!r?.result) return;
+    await chrome.storage.local.set({ sessAlert_atbb: 0, atbb401: 0, atbbPingFail: 0, atbbStatus: "ATBB: vừa mở / đăng nhập — tiện ích chạy ngay…" });
+    await runAtbbScheduler();
+  })().catch((e) => logErr("atbb-ready", e));
+});

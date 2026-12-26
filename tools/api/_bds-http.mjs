@@ -25,9 +25,18 @@ NỘI DUNG CÔNG KHAI (bài Facebook / caption TikTok / video) — MỌI AI ph�
 - Video: tanuki_video_spec (format auto); lời tự sửa trong custom_beats cũng bị kiểm.
 KHÁCH CÁ NHÂN / PAGE (25/12): khách nhắn qua Facebook / Messenger cá nhân của Long → save_client inbox "personal"; nhắn qua Page (Meta Business Suite) → inbox "page". App chia Tìm kiếm đã lưu thành 2 khung 👤 / 📄 theo trường này; save_search tự lấy theo khách (hoặc truyền inbox). Không rõ thì hỏi Long.
 LỊCH ĐĂNG MỖI NGÀY (Long chốt 25/12 — AI kết nối MCP tự làm, không cần hỏi lại từng bài):
-- Facebook cá nhân 4 bài: 09:00 Leo tốt nhất · 12:00 nhà thường gần ga giá hợp lý · 18:00 nhà rộng 2LDK/3LDK · 21:00 căn VIP trung tâm ≥ 15 man.
-- 4 Page: cùng 4 khung (căn khác bài cá nhân) + 14:00 video Tanuki (hẹn giờ trong Meta Business Suite).
-- 07:30 daily_post_plan({ mode: "prepare" }) → 08:30 daily_post_plan({ mode: "pick" }) → đăng NGUYÊN VĂN text + ảnh phòng thật đúng giờ → log_post mỗi bài. Khung báo ready = false thì bỏ, báo Long. Chi tiết: content_rules.`;
+- 09:00 — Leo tốt nhất: 👤 Facebook cá nhân + 📄 4 Page (căn khác bài cá nhân).
+- 12:00 — Nhà thường gần ga, giá hợp lý: 👤 cá nhân + 📄 4 Page.
+- 14:00 — Video Tanuki: CHỈ 📄 4 Page (không đăng trang cá nhân).
+- 18:00 — Nhà rộng 2LDK / 3LDK: 👤 cá nhân + 📄 4 Page.
+- 21:00 — Căn VIP trung tâm ≥ 15 man: 👤 cá nhân + 📄 4 Page.
+- Mỗi khung = 2 bài: 1 bài Facebook cá nhân (account_name me) + 1 bài cho 4 Page (căn khác). Page hẹn giờ được trong Meta Business Suite.
+- 07:30 daily_post_plan({ mode: "prepare" }) → 08:30 daily_post_plan({ mode: "pick" }) → đăng NGUYÊN VĂN text + ảnh phòng thật đúng giờ → log_post mỗi bài. Khung báo ready = false thì bỏ, báo Long. Chi tiết: content_rules.
+GỬI CĂN CHO KHÁCH (Long chốt 26/12 — tin riêng qua Messenger / Zalo, KHÔNG phải bài đăng):
+- Dùng property_message({ property_ids, client_id }) (type quick, mặc định) hoặc proposal_package (kèm trang ảnh baryuu.com/p/…). Gửi NGUYÊN VĂN "text" (đúng ngôn ngữ khách; "texts" có đủ EN · VI · JA) — KHÔNG tự viết dài.
+- Mỗi căn chỉ vài dòng: 🏠 tên toà (chữ Nhật) · 💴 tiền nhà + phí QL = tổng/tháng · 🔑 cọc / lễ (VD "0 cọc 0 lễ") · 📍 địa chỉ tới tên khu · 🚉 ga + phút đi bộ · 🚆 giờ tàu tới ga khách yêu cầu (lấy từ tìm kiếm đã lưu của khách hoặc to_station).
+- Gửi KÈM ẢNH: "photos" (ảnh phòng thật trước, sơ đồ cuối, ≤ 10 ảnh) — gửi ảnh ngay sau chữ. Căn chưa có ảnh → fetch_photos / refresh_shortlist trước.
+- Không AD / hoa hồng / số điện thoại / "giá rẻ"; xem "warning" / items[].block_reason (chưa xác nhận còn 募集中 thì kiểm 申込 trước khi gửi).`;
 
 export const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",

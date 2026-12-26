@@ -79,7 +79,8 @@ export const DAILY_TOOLS = [
   {
     name: "daily_post_plan",
     title: "Lịch đăng mỗi ngày: chọn căn cho 09:00 / 12:00 / (14:00 video) / 18:00 / 21:00",
-    description: "Theo lịch Long chốt 25/12. Facebook cá nhân 4 bài: 09:00 Leo tốt nhất (gần ga, giá hợp lý, tới ga lớn nhanh) · 12:00 nhà thường cùng kiểu · 18:00 nhà thường rộng 2LDK/3LDK · 21:00 căn VIP (trung tâm, ≥ 15 man, mới, đầu vào thấp, AD cao). 4 Page: cùng 4 khung (căn KHÁC bài cá nhân) + 14:00 video Tanuki. Chỉ chọn căn còn trống vừa kiểm, ≥ 5 ảnh phòng, nhận người nước ngoài, chưa đăng 14 ngày. mode 'prepare' (chạy sáng sớm hoặc tối hôm trước): nhờ tiện ích lấy đủ ảnh + kiểm 申込 cho ứng viên; mode 'pick' (mặc định): chốt căn + bài 4–5 dòng đã kiểm luật + giờ đăng. Đăng xong mỗi bài gọi log_post.",
+    description: "Theo lịch Long chốt 25–26/12. MỖI KHUNG 2 BÀI — 👤 Facebook cá nhân + 📄 4 Page (căn khác nhau): 09:00 Leo tốt nhất (gần ga, giá hợp lý, tới ga lớn nhanh) · 12:00 nhà thường cùng kiểu · 18:00 nhà thường rộng 2LDK/3LDK · 21:00 căn VIP (trung tâm, ≥ 15 man, mới, đầu vào thấp, AD cao). 14:00 video Tanuki CHỈ 4 Page (không đăng cá nhân). Kết quả có by_time (tóm tắt từng khung, đọc cái này khi báo Long)." +
+      " Chỉ chọn căn còn trống vừa kiểm, ≥ 5 ảnh phòng, nhận người nước ngoài, chưa đăng 14 ngày. mode 'prepare' (chạy sáng sớm hoặc tối hôm trước): nhờ tiện ích lấy đủ ảnh + kiểm 申込 cho ứng viên; mode 'pick' (mặc định): chốt căn + bài 4–5 dòng đã kiểm luật + giờ đăng. Đăng xong mỗi bài gọi log_post.",
     readOnly: false,
     parameters: {
       type: "object",
@@ -137,7 +138,14 @@ export const DAILY_TOOLS = [
       })() : undefined;
       const missing = plan.filter((x) => !x.ready).length;
       if (missing) notes.push(`${missing} khung chưa có căn sẵn sàng — gọi daily_post_plan({ mode: "prepare" }) để tiện ích lấy ảnh + kiểm còn trống, rồi gọi lại.`);
-      return slim({ date: today(), schedule: plan, video_14h: pagesVideo, notes: notes.length ? notes : undefined, rules: "Đăng nguyên văn `text` + ảnh phòng thật (ảnh đẹp nhất đầu tiên). Đăng xong: log_post({ platform: 'fb_personal' | 'fb_page', account_name, property_id, text })." });
+      // 26/12: tóm tắt từng khung — mỗi khung nhà 👤 cá nhân + 📄 4 Page; 14:00 video chỉ Page (AI báo Long đọc cái này, đừng bỏ bài cá nhân)
+      const who = (x) => (x ? (x.ready ? x.property.title : `chưa có căn (${x.reason?.split(" (")[0] || "thiếu ảnh / chưa kiểm"})`) : "—");
+      const byTime = SLOTS.flatMap((slot) => {
+        const one = (a) => plan.find((x) => x.slot === slot.id && x.audience === a);
+        const row = `${slot.time} — ${slot.label.split(" — ")[0]}: ${audiences.includes("personal") ? `👤 cá nhân: ${who(one("personal"))}` : ""}${audiences.length > 1 ? " · " : ""}${audiences.includes("pages") ? `📄 4 Page: ${who(one("pages"))}` : ""}`;
+        return slot.time === "12:00" && pagesVideo ? [row, "14:00 — Video Tanuki: CHỈ 📄 4 Page (không đăng cá nhân)"] : [row];
+      });
+      return slim({ date: today(), by_time: byTime, schedule: plan, video_14h: pagesVideo, notes: notes.length ? notes : undefined, rules: "Đăng nguyên văn `text` + ảnh phòng thật (ảnh đẹp nhất đầu tiên). Đăng xong: log_post({ platform: 'fb_personal' | 'fb_page', account_name, property_id, text })." });
     },
   },
 ];
