@@ -30,9 +30,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// node_modules/uri-js/dist/es5/uri.all.js
+// ../../../../mcp/node_modules/uri-js/dist/es5/uri.all.js
 var require_uri_all = __commonJS({
-  "node_modules/uri-js/dist/es5/uri.all.js"(exports, module) {
+  "../../../../mcp/node_modules/uri-js/dist/es5/uri.all.js"(exports, module) {
     (function(global, factory) {
       typeof exports === "object" && typeof module !== "undefined" ? factory(exports) : typeof define === "function" && define.amd ? define(["exports"], factory) : factory(global.URI = global.URI || {});
     })(exports, function(exports2) {
@@ -1047,9 +1047,9 @@ var require_uri_all = __commonJS({
   }
 });
 
-// node_modules/fast-deep-equal/index.js
+// ../../../../mcp/node_modules/fast-deep-equal/index.js
 var require_fast_deep_equal = __commonJS({
-  "node_modules/fast-deep-equal/index.js"(exports, module) {
+  "../../../../mcp/node_modules/fast-deep-equal/index.js"(exports, module) {
     "use strict";
     module.exports = function equal(a, b) {
       if (a === b) return true;
@@ -1082,9 +1082,9 @@ var require_fast_deep_equal = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/compile/ucs2length.js
+// ../../../../mcp/node_modules/ajv/lib/compile/ucs2length.js
 var require_ucs2length = __commonJS({
-  "node_modules/ajv/lib/compile/ucs2length.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/compile/ucs2length.js"(exports, module) {
     "use strict";
     module.exports = function ucs2length(str) {
       var length = 0, len = str.length, pos = 0, value;
@@ -1101,9 +1101,9 @@ var require_ucs2length = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/compile/util.js
+// ../../../../mcp/node_modules/ajv/lib/compile/util.js
 var require_util = __commonJS({
-  "node_modules/ajv/lib/compile/util.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/compile/util.js"(exports, module) {
     "use strict";
     module.exports = {
       copy,
@@ -1285,9 +1285,9 @@ var require_util = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/compile/schema_obj.js
+// ../../../../mcp/node_modules/ajv/lib/compile/schema_obj.js
 var require_schema_obj = __commonJS({
-  "node_modules/ajv/lib/compile/schema_obj.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/compile/schema_obj.js"(exports, module) {
     "use strict";
     var util2 = require_util();
     module.exports = SchemaObject;
@@ -1297,9 +1297,9 @@ var require_schema_obj = __commonJS({
   }
 });
 
-// node_modules/json-schema-traverse/index.js
+// ../../../../mcp/node_modules/json-schema-traverse/index.js
 var require_json_schema_traverse = __commonJS({
-  "node_modules/json-schema-traverse/index.js"(exports, module) {
+  "../../../../mcp/node_modules/json-schema-traverse/index.js"(exports, module) {
     "use strict";
     var traverse = module.exports = function(schema, opts, cb) {
       if (typeof opts == "function") {
@@ -1381,9 +1381,9 @@ var require_json_schema_traverse = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/compile/resolve.js
+// ../../../../mcp/node_modules/ajv/lib/compile/resolve.js
 var require_resolve = __commonJS({
-  "node_modules/ajv/lib/compile/resolve.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/compile/resolve.js"(exports, module) {
     "use strict";
     var URI = require_uri_all();
     var equal = require_fast_deep_equal();
@@ -1602,9 +1602,9 @@ var require_resolve = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/compile/error_classes.js
+// ../../../../mcp/node_modules/ajv/lib/compile/error_classes.js
 var require_error_classes = __commonJS({
-  "node_modules/ajv/lib/compile/error_classes.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/compile/error_classes.js"(exports, module) {
     "use strict";
     var resolve2 = require_resolve();
     module.exports = {
@@ -1632,9 +1632,9 @@ var require_error_classes = __commonJS({
   }
 });
 
-// node_modules/fast-json-stable-stringify/index.js
+// ../../../../mcp/node_modules/fast-json-stable-stringify/index.js
 var require_fast_json_stable_stringify = __commonJS({
-  "node_modules/fast-json-stable-stringify/index.js"(exports, module) {
+  "../../../../mcp/node_modules/fast-json-stable-stringify/index.js"(exports, module) {
     "use strict";
     module.exports = function(data, opts) {
       if (!opts) opts = {};
@@ -1688,9 +1688,9 @@ var require_fast_json_stable_stringify = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/validate.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/validate.js
 var require_validate = __commonJS({
-  "node_modules/ajv/lib/dotjs/validate.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/validate.js"(exports, module) {
     "use strict";
     module.exports = function generate_validate(it, $keyword, $ruleType) {
       var out = "";
@@ -2146,9 +2146,9 @@ var require_validate = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/compile/index.js
+// ../../../../mcp/node_modules/ajv/lib/compile/index.js
 var require_compile = __commonJS({
-  "node_modules/ajv/lib/compile/index.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/compile/index.js"(exports, module) {
     "use strict";
     var resolve2 = require_resolve();
     var util2 = require_util();
@@ -2428,9 +2428,9 @@ var require_compile = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/cache.js
+// ../../../../mcp/node_modules/ajv/lib/cache.js
 var require_cache = __commonJS({
-  "node_modules/ajv/lib/cache.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/cache.js"(exports, module) {
     "use strict";
     var Cache = module.exports = function Cache2() {
       this._cache = {};
@@ -2450,9 +2450,9 @@ var require_cache = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/compile/formats.js
+// ../../../../mcp/node_modules/ajv/lib/compile/formats.js
 var require_formats = __commonJS({
-  "node_modules/ajv/lib/compile/formats.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/compile/formats.js"(exports, module) {
     "use strict";
     var util2 = require_util();
     var DATE = /^(\d\d\d\d)-(\d\d)-(\d\d)$/;
@@ -2562,9 +2562,9 @@ var require_formats = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/ref.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/ref.js
 var require_ref = __commonJS({
-  "node_modules/ajv/lib/dotjs/ref.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/ref.js"(exports, module) {
     "use strict";
     module.exports = function generate_ref(it, $keyword, $ruleType) {
       var out = " ";
@@ -2690,9 +2690,9 @@ var require_ref = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/allOf.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/allOf.js
 var require_allOf = __commonJS({
-  "node_modules/ajv/lib/dotjs/allOf.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/allOf.js"(exports, module) {
     "use strict";
     module.exports = function generate_allOf(it, $keyword, $ruleType) {
       var out = " ";
@@ -2736,9 +2736,9 @@ var require_allOf = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/anyOf.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/anyOf.js
 var require_anyOf = __commonJS({
-  "node_modules/ajv/lib/dotjs/anyOf.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/anyOf.js"(exports, module) {
     "use strict";
     module.exports = function generate_anyOf(it, $keyword, $ruleType) {
       var out = " ";
@@ -2813,9 +2813,9 @@ var require_anyOf = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/comment.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/comment.js
 var require_comment = __commonJS({
-  "node_modules/ajv/lib/dotjs/comment.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/comment.js"(exports, module) {
     "use strict";
     module.exports = function generate_comment(it, $keyword, $ruleType) {
       var out = " ";
@@ -2833,9 +2833,9 @@ var require_comment = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/const.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/const.js
 var require_const = __commonJS({
-  "node_modules/ajv/lib/dotjs/const.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/const.js"(exports, module) {
     "use strict";
     module.exports = function generate_const(it, $keyword, $ruleType) {
       var out = " ";
@@ -2893,9 +2893,9 @@ var require_const = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/contains.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/contains.js
 var require_contains = __commonJS({
-  "node_modules/ajv/lib/dotjs/contains.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/contains.js"(exports, module) {
     "use strict";
     module.exports = function generate_contains(it, $keyword, $ruleType) {
       var out = " ";
@@ -2975,9 +2975,9 @@ var require_contains = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/dependencies.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/dependencies.js
 var require_dependencies = __commonJS({
-  "node_modules/ajv/lib/dotjs/dependencies.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/dependencies.js"(exports, module) {
     "use strict";
     module.exports = function generate_dependencies(it, $keyword, $ruleType) {
       var out = " ";
@@ -3140,9 +3140,9 @@ var require_dependencies = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/enum.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/enum.js
 var require_enum = __commonJS({
-  "node_modules/ajv/lib/dotjs/enum.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/enum.js"(exports, module) {
     "use strict";
     module.exports = function generate_enum(it, $keyword, $ruleType) {
       var out = " ";
@@ -3209,9 +3209,9 @@ var require_enum = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/format.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/format.js
 var require_format = __commonJS({
-  "node_modules/ajv/lib/dotjs/format.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/format.js"(exports, module) {
     "use strict";
     module.exports = function generate_format(it, $keyword, $ruleType) {
       var out = " ";
@@ -3360,9 +3360,9 @@ var require_format = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/if.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/if.js
 var require_if = __commonJS({
-  "node_modules/ajv/lib/dotjs/if.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/if.js"(exports, module) {
     "use strict";
     module.exports = function generate_if(it, $keyword, $ruleType) {
       var out = " ";
@@ -3464,9 +3464,9 @@ var require_if = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/items.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/items.js
 var require_items = __commonJS({
-  "node_modules/ajv/lib/dotjs/items.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/items.js"(exports, module) {
     "use strict";
     module.exports = function generate_items(it, $keyword, $ruleType) {
       var out = " ";
@@ -3605,9 +3605,9 @@ var require_items = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/_limit.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/_limit.js
 var require_limit = __commonJS({
-  "node_modules/ajv/lib/dotjs/_limit.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/_limit.js"(exports, module) {
     "use strict";
     module.exports = function generate__limit(it, $keyword, $ruleType) {
       var out = " ";
@@ -3759,9 +3759,9 @@ var require_limit = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/_limitItems.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/_limitItems.js
 var require_limitItems = __commonJS({
-  "node_modules/ajv/lib/dotjs/_limitItems.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/_limitItems.js"(exports, module) {
     "use strict";
     module.exports = function generate__limitItems(it, $keyword, $ruleType) {
       var out = " ";
@@ -3843,9 +3843,9 @@ var require_limitItems = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/_limitLength.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/_limitLength.js
 var require_limitLength = __commonJS({
-  "node_modules/ajv/lib/dotjs/_limitLength.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/_limitLength.js"(exports, module) {
     "use strict";
     module.exports = function generate__limitLength(it, $keyword, $ruleType) {
       var out = " ";
@@ -3932,9 +3932,9 @@ var require_limitLength = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/_limitProperties.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/_limitProperties.js
 var require_limitProperties = __commonJS({
-  "node_modules/ajv/lib/dotjs/_limitProperties.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/_limitProperties.js"(exports, module) {
     "use strict";
     module.exports = function generate__limitProperties(it, $keyword, $ruleType) {
       var out = " ";
@@ -4016,9 +4016,9 @@ var require_limitProperties = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/multipleOf.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/multipleOf.js
 var require_multipleOf = __commonJS({
-  "node_modules/ajv/lib/dotjs/multipleOf.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/multipleOf.js"(exports, module) {
     "use strict";
     module.exports = function generate_multipleOf(it, $keyword, $ruleType) {
       var out = " ";
@@ -4100,9 +4100,9 @@ var require_multipleOf = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/not.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/not.js
 var require_not = __commonJS({
-  "node_modules/ajv/lib/dotjs/not.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/not.js"(exports, module) {
     "use strict";
     module.exports = function generate_not(it, $keyword, $ruleType) {
       var out = " ";
@@ -4189,9 +4189,9 @@ var require_not = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/oneOf.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/oneOf.js
 var require_oneOf = __commonJS({
-  "node_modules/ajv/lib/dotjs/oneOf.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/oneOf.js"(exports, module) {
     "use strict";
     module.exports = function generate_oneOf(it, $keyword, $ruleType) {
       var out = " ";
@@ -4264,9 +4264,9 @@ var require_oneOf = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/pattern.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/pattern.js
 var require_pattern = __commonJS({
-  "node_modules/ajv/lib/dotjs/pattern.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/pattern.js"(exports, module) {
     "use strict";
     module.exports = function generate_pattern(it, $keyword, $ruleType) {
       var out = " ";
@@ -4353,9 +4353,9 @@ var require_pattern = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/properties.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/properties.js
 var require_properties = __commonJS({
-  "node_modules/ajv/lib/dotjs/properties.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/properties.js"(exports, module) {
     "use strict";
     module.exports = function generate_properties(it, $keyword, $ruleType) {
       var out = " ";
@@ -4669,9 +4669,9 @@ var require_properties = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/propertyNames.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/propertyNames.js
 var require_propertyNames = __commonJS({
-  "node_modules/ajv/lib/dotjs/propertyNames.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/propertyNames.js"(exports, module) {
     "use strict";
     module.exports = function generate_propertyNames(it, $keyword, $ruleType) {
       var out = " ";
@@ -4747,9 +4747,9 @@ var require_propertyNames = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/required.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/required.js
 var require_required = __commonJS({
-  "node_modules/ajv/lib/dotjs/required.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/required.js"(exports, module) {
     "use strict";
     module.exports = function generate_required(it, $keyword, $ruleType) {
       var out = " ";
@@ -5007,9 +5007,9 @@ var require_required = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/uniqueItems.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/uniqueItems.js
 var require_uniqueItems = __commonJS({
-  "node_modules/ajv/lib/dotjs/uniqueItems.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/uniqueItems.js"(exports, module) {
     "use strict";
     module.exports = function generate_uniqueItems(it, $keyword, $ruleType) {
       var out = " ";
@@ -5096,9 +5096,9 @@ var require_uniqueItems = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/index.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/index.js
 var require_dotjs = __commonJS({
-  "node_modules/ajv/lib/dotjs/index.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/index.js"(exports, module) {
     "use strict";
     module.exports = {
       "$ref": require_ref(),
@@ -5133,9 +5133,9 @@ var require_dotjs = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/compile/rules.js
+// ../../../../mcp/node_modules/ajv/lib/compile/rules.js
 var require_rules = __commonJS({
-  "node_modules/ajv/lib/compile/rules.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/compile/rules.js"(exports, module) {
     "use strict";
     var ruleModules = require_dotjs();
     var toHash = require_util().toHash;
@@ -5227,9 +5227,9 @@ var require_rules = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/data.js
+// ../../../../mcp/node_modules/ajv/lib/data.js
 var require_data = __commonJS({
-  "node_modules/ajv/lib/data.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/data.js"(exports, module) {
     "use strict";
     var KEYWORDS = [
       "multipleOf",
@@ -5278,9 +5278,9 @@ var require_data = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/compile/async.js
+// ../../../../mcp/node_modules/ajv/lib/compile/async.js
 var require_async = __commonJS({
-  "node_modules/ajv/lib/compile/async.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/compile/async.js"(exports, module) {
     "use strict";
     var MissingRefError = require_error_classes().MissingRef;
     module.exports = compileAsync;
@@ -5345,9 +5345,9 @@ var require_async = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/dotjs/custom.js
+// ../../../../mcp/node_modules/ajv/lib/dotjs/custom.js
 var require_custom = __commonJS({
-  "node_modules/ajv/lib/dotjs/custom.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/dotjs/custom.js"(exports, module) {
     "use strict";
     module.exports = function generate_custom(it, $keyword, $ruleType) {
       var out = " ";
@@ -5569,9 +5569,9 @@ var require_custom = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/refs/json-schema-draft-07.json
+// ../../../../mcp/node_modules/ajv/lib/refs/json-schema-draft-07.json
 var require_json_schema_draft_07 = __commonJS({
-  "node_modules/ajv/lib/refs/json-schema-draft-07.json"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/refs/json-schema-draft-07.json"(exports, module) {
     module.exports = {
       $schema: "http://json-schema.org/draft-07/schema#",
       $id: "http://json-schema.org/draft-07/schema#",
@@ -5743,9 +5743,9 @@ var require_json_schema_draft_07 = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/definition_schema.js
+// ../../../../mcp/node_modules/ajv/lib/definition_schema.js
 var require_definition_schema = __commonJS({
-  "node_modules/ajv/lib/definition_schema.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/definition_schema.js"(exports, module) {
     "use strict";
     var metaSchema = require_json_schema_draft_07();
     module.exports = {
@@ -5784,9 +5784,9 @@ var require_definition_schema = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/keyword.js
+// ../../../../mcp/node_modules/ajv/lib/keyword.js
 var require_keyword = __commonJS({
-  "node_modules/ajv/lib/keyword.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/keyword.js"(exports, module) {
     "use strict";
     var IDENTIFIER = /^[a-z_$][a-z0-9_$-]*$/i;
     var customRuleCode = require_custom();
@@ -5884,9 +5884,9 @@ var require_keyword = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/refs/data.json
+// ../../../../mcp/node_modules/ajv/lib/refs/data.json
 var require_data2 = __commonJS({
-  "node_modules/ajv/lib/refs/data.json"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/refs/data.json"(exports, module) {
     module.exports = {
       $schema: "http://json-schema.org/draft-07/schema#",
       $id: "https://raw.githubusercontent.com/ajv-validator/ajv/master/lib/refs/data.json#",
@@ -5907,9 +5907,9 @@ var require_data2 = __commonJS({
   }
 });
 
-// node_modules/ajv/lib/ajv.js
+// ../../../../mcp/node_modules/ajv/lib/ajv.js
 var require_ajv = __commonJS({
-  "node_modules/ajv/lib/ajv.js"(exports, module) {
+  "../../../../mcp/node_modules/ajv/lib/ajv.js"(exports, module) {
     "use strict";
     var compileSchema = require_compile();
     var resolve2 = require_resolve();
@@ -6259,9 +6259,9 @@ var require_ajv = __commonJS({
   }
 });
 
-// node_modules/qrcode-generator/qrcode.js
+// ../../../../mcp/node_modules/qrcode-generator/qrcode.js
 var require_qrcode = __commonJS({
-  "node_modules/qrcode-generator/qrcode.js"(exports, module) {
+  "../../../../mcp/node_modules/qrcode-generator/qrcode.js"(exports, module) {
     var qrcode2 = function() {
       var qrcode3 = function(typeNumber, errorCorrectionLevel) {
         var PAD0 = 236;
@@ -7946,7 +7946,7 @@ var require_qrcode = __commonJS({
   }
 });
 
-// node_modules/zod/v3/external.js
+// ../../../../mcp/node_modules/zod/v3/external.js
 var external_exports = {};
 __export(external_exports, {
   BRAND: () => BRAND,
@@ -8058,7 +8058,7 @@ __export(external_exports, {
   void: () => voidType
 });
 
-// node_modules/zod/v3/helpers/util.js
+// ../../../../mcp/node_modules/zod/v3/helpers/util.js
 var util;
 (function(util2) {
   util2.assertEqual = (_) => {
@@ -8192,7 +8192,7 @@ var getParsedType = (data) => {
   }
 };
 
-// node_modules/zod/v3/ZodError.js
+// ../../../../mcp/node_modules/zod/v3/ZodError.js
 var ZodIssueCode = util.arrayToEnum([
   "invalid_type",
   "invalid_literal",
@@ -8310,7 +8310,7 @@ ZodError.create = (issues) => {
   return error;
 };
 
-// node_modules/zod/v3/locales/en.js
+// ../../../../mcp/node_modules/zod/v3/locales/en.js
 var errorMap = (issue, _ctx) => {
   let message;
   switch (issue.code) {
@@ -8413,7 +8413,7 @@ var errorMap = (issue, _ctx) => {
 };
 var en_default = errorMap;
 
-// node_modules/zod/v3/errors.js
+// ../../../../mcp/node_modules/zod/v3/errors.js
 var overrideErrorMap = en_default;
 function setErrorMap(map) {
   overrideErrorMap = map;
@@ -8422,7 +8422,7 @@ function getErrorMap() {
   return overrideErrorMap;
 }
 
-// node_modules/zod/v3/helpers/parseUtil.js
+// ../../../../mcp/node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
   const { data, path, errorMaps, issueData } = params;
   const fullPath = [...path, ...issueData.path || []];
@@ -8532,14 +8532,14 @@ var isDirty = (x) => x.status === "dirty";
 var isValid = (x) => x.status === "valid";
 var isAsync = (x) => typeof Promise !== "undefined" && x instanceof Promise;
 
-// node_modules/zod/v3/helpers/errorUtil.js
+// ../../../../mcp/node_modules/zod/v3/helpers/errorUtil.js
 var errorUtil;
 (function(errorUtil2) {
   errorUtil2.errToObj = (message) => typeof message === "string" ? { message } : message || {};
   errorUtil2.toString = (message) => typeof message === "string" ? message : message?.message;
 })(errorUtil || (errorUtil = {}));
 
-// node_modules/zod/v3/types.js
+// ../../../../mcp/node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
   constructor(parent, value, path, key) {
     this._cachedPath = [];
@@ -11987,7 +11987,7 @@ var coerce = {
 };
 var NEVER = INVALID;
 
-// node_modules/@modelcontextprotocol/sdk/dist/esm/types.js
+// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/types.js
 var LATEST_PROTOCOL_VERSION = "2025-06-18";
 var SUPPORTED_PROTOCOL_VERSIONS = [
   LATEST_PROTOCOL_VERSION,
@@ -12937,7 +12937,7 @@ var McpError = class extends Error {
   }
 };
 
-// node_modules/@modelcontextprotocol/sdk/dist/esm/shared/protocol.js
+// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/shared/protocol.js
 var DEFAULT_REQUEST_TIMEOUT_MSEC = 6e4;
 var Protocol = class {
   constructor(_options) {
@@ -13315,7 +13315,7 @@ function mergeCapabilities(base, additional) {
   }, { ...base });
 }
 
-// node_modules/@modelcontextprotocol/sdk/dist/esm/server/index.js
+// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/index.js
 var import_ajv = __toESM(require_ajv(), 1);
 var Server = class extends Protocol {
   /**
@@ -13508,7 +13508,7 @@ var Server = class extends Protocol {
   }
 };
 
-// node_modules/zod-to-json-schema/dist/esm/Options.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/Options.js
 var ignoreOverride = Symbol("Let zodToJsonSchema decide on which parser to use");
 var defaultOptions = {
   name: void 0,
@@ -13542,7 +13542,7 @@ var getDefaultOptions = (options) => typeof options === "string" ? {
   ...options
 };
 
-// node_modules/zod-to-json-schema/dist/esm/Refs.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/Refs.js
 var getRefs = (options) => {
   const _options = getDefaultOptions(options);
   const currentPath = _options.name !== void 0 ? [..._options.basePath, _options.definitionPath, _options.name] : _options.basePath;
@@ -13563,7 +13563,7 @@ var getRefs = (options) => {
   };
 };
 
-// node_modules/zod-to-json-schema/dist/esm/errorMessages.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/errorMessages.js
 function addErrorMessage(res, key, errorMessage, refs) {
   if (!refs?.errorMessages)
     return;
@@ -13579,7 +13579,7 @@ function setResponseValueAndErrors(res, key, value, errorMessage, refs) {
   addErrorMessage(res, key, errorMessage, refs);
 }
 
-// node_modules/zod-to-json-schema/dist/esm/getRelativePath.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/getRelativePath.js
 var getRelativePath = (pathA, pathB) => {
   let i = 0;
   for (; i < pathA.length && i < pathB.length; i++) {
@@ -13589,7 +13589,7 @@ var getRelativePath = (pathA, pathB) => {
   return [(pathA.length - i).toString(), ...pathB.slice(i)].join("/");
 };
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/any.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/any.js
 function parseAnyDef(refs) {
   if (refs.target !== "openAi") {
     return {};
@@ -13605,7 +13605,7 @@ function parseAnyDef(refs) {
   };
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/array.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/array.js
 function parseArrayDef(def, refs) {
   const res = {
     type: "array"
@@ -13629,7 +13629,7 @@ function parseArrayDef(def, refs) {
   return res;
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/bigint.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/bigint.js
 function parseBigintDef(def, refs) {
   const res = {
     type: "integer",
@@ -13675,24 +13675,24 @@ function parseBigintDef(def, refs) {
   return res;
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/boolean.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/boolean.js
 function parseBooleanDef() {
   return {
     type: "boolean"
   };
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/branded.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/branded.js
 function parseBrandedDef(_def, refs) {
   return parseDef(_def.type._def, refs);
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/catch.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/catch.js
 var parseCatchDef = (def, refs) => {
   return parseDef(def.innerType._def, refs);
 };
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/date.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/date.js
 function parseDateDef(def, refs, overrideDateStrategy) {
   const strategy = overrideDateStrategy ?? refs.dateStrategy;
   if (Array.isArray(strategy)) {
@@ -13751,7 +13751,7 @@ var integerDateParser = (def, refs) => {
   return res;
 };
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/default.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/default.js
 function parseDefaultDef(_def, refs) {
   return {
     ...parseDef(_def.innerType._def, refs),
@@ -13759,12 +13759,12 @@ function parseDefaultDef(_def, refs) {
   };
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/effects.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/effects.js
 function parseEffectsDef(_def, refs) {
   return refs.effectStrategy === "input" ? parseDef(_def.schema._def, refs) : parseAnyDef(refs);
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/enum.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/enum.js
 function parseEnumDef(def) {
   return {
     type: "string",
@@ -13772,7 +13772,7 @@ function parseEnumDef(def) {
   };
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/intersection.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/intersection.js
 var isJsonSchema7AllOfType = (type) => {
   if ("type" in type && type.type === "string")
     return false;
@@ -13814,7 +13814,7 @@ function parseIntersectionDef(def, refs) {
   } : void 0;
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/literal.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/literal.js
 function parseLiteralDef(def, refs) {
   const parsedType = typeof def.value;
   if (parsedType !== "bigint" && parsedType !== "number" && parsedType !== "boolean" && parsedType !== "string") {
@@ -13834,7 +13834,7 @@ function parseLiteralDef(def, refs) {
   };
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/string.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/string.js
 var emojiRegex2 = void 0;
 var zodPatterns = {
   /**
@@ -14159,7 +14159,7 @@ function stringifyRegExpWithFlags(regex, refs) {
   return pattern;
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/record.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/record.js
 function parseRecordDef(def, refs) {
   if (refs.target === "openAi") {
     console.warn("Warning: OpenAI may not support records in schemas! Try an array of key-value pairs instead.");
@@ -14211,7 +14211,7 @@ function parseRecordDef(def, refs) {
   return schema;
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/map.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/map.js
 function parseMapDef(def, refs) {
   if (refs.mapStrategy === "record") {
     return parseRecordDef(def, refs);
@@ -14236,7 +14236,7 @@ function parseMapDef(def, refs) {
   };
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/nativeEnum.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/nativeEnum.js
 function parseNativeEnumDef(def) {
   const object = def.values;
   const actualKeys = Object.keys(def.values).filter((key) => {
@@ -14250,7 +14250,7 @@ function parseNativeEnumDef(def) {
   };
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/never.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/never.js
 function parseNeverDef(refs) {
   return refs.target === "openAi" ? void 0 : {
     not: parseAnyDef({
@@ -14260,7 +14260,7 @@ function parseNeverDef(refs) {
   };
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/null.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/null.js
 function parseNullDef(refs) {
   return refs.target === "openApi3" ? {
     enum: ["null"],
@@ -14270,7 +14270,7 @@ function parseNullDef(refs) {
   };
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/union.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/union.js
 var primitiveMappings = {
   ZodString: "string",
   ZodNumber: "number",
@@ -14338,7 +14338,7 @@ var asAnyOf = (def, refs) => {
   return anyOf.length ? { anyOf } : void 0;
 };
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/nullable.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/nullable.js
 function parseNullableDef(def, refs) {
   if (["ZodString", "ZodNumber", "ZodBigInt", "ZodBoolean", "ZodNull"].includes(def.innerType._def.typeName) && (!def.innerType._def.checks || !def.innerType._def.checks.length)) {
     if (refs.target === "openApi3") {
@@ -14370,7 +14370,7 @@ function parseNullableDef(def, refs) {
   return base && { anyOf: [base, { type: "null" }] };
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/number.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/number.js
 function parseNumberDef(def, refs) {
   const res = {
     type: "number"
@@ -14419,7 +14419,7 @@ function parseNumberDef(def, refs) {
   return res;
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/object.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/object.js
 function parseObjectDef(def, refs) {
   const forceOptionalIntoNullable = refs.target === "openAi";
   const result = {
@@ -14489,7 +14489,7 @@ function safeIsOptional(schema) {
   }
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/optional.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/optional.js
 var parseOptionalDef = (def, refs) => {
   if (refs.currentPath.toString() === refs.propertyPath?.toString()) {
     return parseDef(def.innerType._def, refs);
@@ -14508,7 +14508,7 @@ var parseOptionalDef = (def, refs) => {
   } : parseAnyDef(refs);
 };
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/pipeline.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/pipeline.js
 var parsePipelineDef = (def, refs) => {
   if (refs.pipeStrategy === "input") {
     return parseDef(def.in._def, refs);
@@ -14528,12 +14528,12 @@ var parsePipelineDef = (def, refs) => {
   };
 };
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/promise.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/promise.js
 function parsePromiseDef(def, refs) {
   return parseDef(def.type._def, refs);
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/set.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/set.js
 function parseSetDef(def, refs) {
   const items = parseDef(def.valueType._def, {
     ...refs,
@@ -14553,7 +14553,7 @@ function parseSetDef(def, refs) {
   return schema;
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/tuple.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/tuple.js
 function parseTupleDef(def, refs) {
   if (def.rest) {
     return {
@@ -14581,24 +14581,24 @@ function parseTupleDef(def, refs) {
   }
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/undefined.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/undefined.js
 function parseUndefinedDef(refs) {
   return {
     not: parseAnyDef(refs)
   };
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/unknown.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/unknown.js
 function parseUnknownDef(refs) {
   return parseAnyDef(refs);
 }
 
-// node_modules/zod-to-json-schema/dist/esm/parsers/readonly.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/readonly.js
 var parseReadonlyDef = (def, refs) => {
   return parseDef(def.innerType._def, refs);
 };
 
-// node_modules/zod-to-json-schema/dist/esm/selectParser.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/selectParser.js
 var selectParser = (def, typeName, refs) => {
   switch (typeName) {
     case ZodFirstPartyTypeKind.ZodString:
@@ -14674,7 +14674,7 @@ var selectParser = (def, typeName, refs) => {
   }
 };
 
-// node_modules/zod-to-json-schema/dist/esm/parseDef.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parseDef.js
 function parseDef(def, refs, forceResolution = false) {
   const seenItem = refs.seen.get(def);
   if (refs.override) {
@@ -14730,7 +14730,7 @@ var addMeta = (def, refs, jsonSchema) => {
   return jsonSchema;
 };
 
-// node_modules/zod-to-json-schema/dist/esm/zodToJsonSchema.js
+// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/zodToJsonSchema.js
 var zodToJsonSchema = (schema, options) => {
   const refs = getRefs(options);
   let definitions = typeof options === "object" && options.definitions ? Object.entries(options.definitions).reduce((acc, [name2, schema2]) => ({
@@ -14792,7 +14792,7 @@ var zodToJsonSchema = (schema, options) => {
   return combined;
 };
 
-// node_modules/@modelcontextprotocol/sdk/dist/esm/server/completable.js
+// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/completable.js
 var McpZodTypeKind;
 (function(McpZodTypeKind2) {
   McpZodTypeKind2["Completable"] = "McpCompletable";
@@ -14844,7 +14844,7 @@ function processCreateParams2(params) {
   return { errorMap: customMap, description };
 }
 
-// node_modules/@modelcontextprotocol/sdk/dist/esm/server/mcp.js
+// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/mcp.js
 var McpServer = class {
   constructor(serverInfo, options) {
     this._registeredResources = {};
@@ -15432,10 +15432,10 @@ var EMPTY_COMPLETION_RESULT = {
   }
 };
 
-// node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
+// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
 import process2 from "node:process";
 
-// node_modules/@modelcontextprotocol/sdk/dist/esm/shared/stdio.js
+// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/shared/stdio.js
 var ReadBuffer = class {
   append(chunk) {
     this._buffer = this._buffer ? Buffer.concat([this._buffer, chunk]) : chunk;
@@ -15463,7 +15463,7 @@ function serializeMessage(message) {
   return JSON.stringify(message) + "\n";
 }
 
-// node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
+// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
 var StdioServerTransport = class {
   constructor(_stdin = process2.stdin, _stdout = process2.stdout) {
     this._stdin = _stdin;
@@ -15880,6 +15880,70 @@ function contentJaPost(p, type, clientName) {
     "\u2014",
     (SHOW_LEGAL ? LEGAL + "\n" : "") + confirmed
   ].filter((l) => l !== false).join("\n").replace(/\n{3,}/g, "\n\n");
+}
+var QUICK_LANGS = ["en", "vi", "ja"];
+var qYen = (n, L) => L === "en" ? `\xA5${Math.round(+n || 0).toLocaleString("en-US")}` : L === "ja" ? `${Math.round(+n || 0).toLocaleString("ja-JP")}\u5186` : `${Math.round(+n || 0).toLocaleString("vi-VN")}\u5186`;
+var qStName = (s) => String(s || "").replace(/駅$/, "").trim();
+var quickName = (p) => String(p.title || "").split(/\s+[·|｜]\s+/).filter((s) => !/^(?:ワンルーム|[1-9]\s*S?(?:LDK|DK|LK|K|R))$/i.test(s.trim()) && !/駅\s*(?:徒歩|バス|車)\s*\d+\s*分$/.test(s.trim())).join(" \xB7 ").trim() || String(p.address || "Apartment");
+function depositKey(p) {
+  if (p.zero_initial || p.landlord_zero_plan) return { shiki: 0, rei: 0 };
+  const n = (v) => v === null || v === void 0 || v === "" || !isFinite(+v) ? null : +v;
+  let shiki = n(p.shiki), rei = n(p.rei);
+  if (rei && isLeopalace(p) && leoCampaign(p).rei0) rei = 0;
+  if (shiki === null && rei === null) return null;
+  return { shiki, rei };
+}
+var qMo = (m, L) => L === "en" ? `${m} ${m === 1 ? "month" : "months"}` : L === "ja" ? `${m}\u30F6\u6708` : `${m} th\xE1ng`;
+function depositLine(p, L) {
+  const d = depositKey(p);
+  if (!d) return "";
+  const { shiki, rei } = d;
+  if (L === "en") {
+    if (shiki === 0 && rei === 0) return "\u{1F511} No deposit \xB7 No key money";
+    return `\u{1F511} ${shiki === 0 ? "No deposit" : shiki == null ? "Deposit: ask" : `Deposit ${qMo(shiki, L)}`} \xB7 ${rei === 0 ? "No key money" : rei == null ? "Key money: ask" : `Key money ${qMo(rei, L)}`}`;
+  }
+  if (L === "ja") return `\u{1F511} \u6577\u91D1${shiki == null ? "\u8981\u78BA\u8A8D" : shiki === 0 ? "0" : qMo(shiki, L)}\u30FB\u793C\u91D1${rei == null ? "\u8981\u78BA\u8A8D" : rei === 0 ? "0" : qMo(rei, L)}`;
+  if (shiki === 0 && rei === 0) return "\u{1F511} 0 c\u1ECDc 0 l\u1EC5";
+  return `\u{1F511} ${shiki === 0 ? "0 c\u1ECDc" : shiki == null ? "C\u1ECDc: h\u1ECFi l\u1EA1i" : `C\u1ECDc ${qMo(shiki, L)}`} \xB7 ${rei === 0 ? "0 l\u1EC5" : rei == null ? "l\u1EC5: h\u1ECFi l\u1EA1i" : `l\u1EC5 ${qMo(rei, L)}`}`;
+}
+function priceLine(p, L) {
+  const r = +p.rent || 0, fee = (+p.kanri || 0) + (+p.monthly_extra || 0), tot = r + fee;
+  if (!r) return "";
+  if (L === "en") return fee ? `\u{1F4B4} ${qYen(r, L)} + ${qYen(fee, L)} fee = ${qYen(tot, L)}/month` : `\u{1F4B4} ${qYen(r, L)}/month (no extra fee)`;
+  if (L === "ja") return fee ? `\u{1F4B4} \u8CC3\u6599${qYen(r, L)}\uFF0B\u7BA1\u7406\u8CBB${qYen(fee, L)}\uFF1D\u6708\u984D${qYen(tot, L)}` : `\u{1F4B4} \u6708\u984D${qYen(r, L)}\uFF08\u7BA1\u7406\u8CBB\u306A\u3057\uFF09`;
+  return fee ? `\u{1F4B4} ${qYen(r, L)} + ${qYen(fee, L)} ph\xED QL = ${qYen(tot, L)}/th\xE1ng` : `\u{1F4B4} ${qYen(r, L)}/th\xE1ng (kh\xF4ng ph\xED QL)`;
+}
+function stationLine(p, L) {
+  const ja = qStName(p.station);
+  if (!ja) return "";
+  const roma = stationVi(p).includes("(") ? stationVi(p).split(" (")[0] : "";
+  const bus = +((`${p.station || ""} ${p.notes || ""}`.match(/バス\s*(\d{1,2})\s*分/) || [])[1] || 0);
+  const w = +p.walk_min || 0;
+  if (L === "ja") return `\u{1F689} ${ja}\u99C5 ${w ? `\u5F92\u6B69${w}\u5206` : bus ? `\u30D0\u30B9${bus}\u5206` : ""}`.trim();
+  if (L === "en") return `\u{1F689} ${roma ? `${roma} (${ja}) Sta.` : `${ja}\u99C5`} \xB7 ${w ? `${w} min walk` : bus ? `${bus} min by bus` : ""}`.replace(/ · $/, "");
+  return `\u{1F689} Ga ${roma ? `${roma} (${ja})` : ja} \xB7 ${w ? `\u0111i b\u1ED9 ${w} ph\xFAt` : bus ? `xe bu\xFDt ${bus} ph\xFAt` : ""}`.replace(/ · $/, "");
+}
+function commuteLine(c, L) {
+  if (!c || !c.to || !(+c.min > 0)) return "";
+  const to = qStName(c.to), roma = STATION_ROMA[to], nm = roma ? `${roma[0].toUpperCase()}${roma.slice(1)}` : to;
+  const tr = +c.transfers || 0;
+  if (L === "en") return `\u{1F686} ~${c.min} min by train to ${nm}${roma ? ` (${to})` : ""}${tr ? ` \xB7 ${tr} transfer${tr > 1 ? "s" : ""}` : " \xB7 direct"}`;
+  if (L === "ja") return `\u{1F686} ${to}\u99C5\u307E\u3067\u96FB\u8ECA\u7D04${c.min}\u5206${tr ? `\uFF08\u4E57\u63DB${tr}\u56DE\uFF09` : "\uFF08\u4E57\u63DB\u306A\u3057\uFF09"}`;
+  return `\u{1F686} T\u1EDBi ga ${nm}${roma ? ` (${to})` : ""}: ~${c.min} ph\xFAt t\xE0u${tr ? ` \xB7 \u0111\u1ED5i t\xE0u ${tr} l\u1EA7n` : " \xB7 \u0111i th\u1EB3ng"}`;
+}
+function quickMsg(p, lang = "vi", { commute = null } = {}) {
+  const L = QUICK_LANGS.includes(lang) ? lang : "vi";
+  const spec = [p.layout, p.size_m2 && `${p.size_m2}${L === "en" ? " m\xB2" : "\u33A1"}`].filter(Boolean).join(" \xB7 ");
+  const area = areaOf(p);
+  return [`\u{1F3E0} ${quickName(p)}${spec ? ` (${spec})` : ""}`, priceLine(p, L), depositLine(p, L), area ? `\u{1F4CD} ${area}` : "", stationLine(p, L), commuteLine(commute, L)].filter(Boolean).join("\n");
+}
+function quickMsgMany(props, lang = "vi", { name = "", link = "", commutes = {} } = {}) {
+  const L = QUICK_LANGS.includes(lang) ? lang : "vi";
+  const many = props.length > 1;
+  const hi = L === "en" ? `Hi${name ? ` ${name}` : ""}! ${many ? `${props.length} homes for you \u{1F447}` : "A home for you \u{1F447}"}` : L === "ja" ? `${name ? `${name}\u69D8\u3001` : ""}${many ? `\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u7269\u4EF6${props.length}\u4EF6\u3067\u3059\u3002` : "\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u7269\u4EF6\u3067\u3059\u3002"}` : `Ch\xE0o ${name || "b\u1EA1n"}, ${many ? `m\xECnh g\u1EEDi ${props.length} c\u0103n h\u1EE3p \u0111i\u1EC1u ki\u1EC7n \u{1F447}` : "m\xECnh g\u1EEDi b\u1EA1n c\u0103n n\xE0y \u{1F447}"}`;
+  const blocks = props.map((p, i) => (many ? `${i + 1}. ` : "") + quickMsg(p, L, { commute: commutes[p.id] || null }));
+  const tail = link ? L === "en" ? `\u{1F4F8} Photos & map: ${link}` : L === "ja" ? `\u{1F4F8} \u5199\u771F\u30FB\u5730\u56F3\uFF1A${link}` : `\u{1F4F8} \u1EA2nh + b\u1EA3n \u0111\u1ED3: ${link}` : "";
+  return [hi, ...blocks, tail].filter(Boolean).join("\n\n");
 }
 function contentFor(p, type, clientName = "b\u1EA1n", lang = "vi") {
   if (type !== "ja" && lang === "en") return contentEn(p, type, clientName);
@@ -18546,6 +18610,55 @@ var NON_KANTO_LINES = [
     ]
   }
 ];
+var THROUGH_SERVICES = [
+  ["\u6771\u6B66\u6771\u4E0A\u672C\u7DDA", "\u6771\u4EAC\u30E1\u30C8\u30ED\u526F\u90FD\u5FC3\u7DDA", "\u548C\u5149\u5E02"],
+  ["\u6771\u6B66\u6771\u4E0A\u672C\u7DDA", "\u6771\u4EAC\u30E1\u30C8\u30ED\u6709\u697D\u753A\u7DDA", "\u548C\u5149\u5E02"],
+  ["\u897F\u6B66\u6709\u697D\u753A\u7DDA", "\u6771\u4EAC\u30E1\u30C8\u30ED\u526F\u90FD\u5FC3\u7DDA", "\u5C0F\u7AF9\u5411\u539F"],
+  ["\u897F\u6B66\u6709\u697D\u753A\u7DDA", "\u6771\u4EAC\u30E1\u30C8\u30ED\u6709\u697D\u753A\u7DDA", "\u5C0F\u7AF9\u5411\u539F"],
+  ["\u897F\u6B66\u6C60\u888B\u7DDA", "\u897F\u6B66\u6709\u697D\u753A\u7DDA", "\u7DF4\u99AC"],
+  ["\u6771\u4EAC\u30E1\u30C8\u30ED\u526F\u90FD\u5FC3\u7DDA", "\u6771\u6025\u6771\u6A2A\u7DDA", "\u6E0B\u8C37"],
+  ["\u6771\u6025\u6771\u6A2A\u7DDA", "\u6A2A\u6D5C\u307F\u306A\u3068\u307F\u3089\u3044\u7DDA", "\u6A2A\u6D5C"],
+  ["\u6771\u6025\u7530\u5712\u90FD\u5E02\u7DDA", "\u6771\u4EAC\u30E1\u30C8\u30ED\u534A\u8535\u9580\u7DDA", "\u6E0B\u8C37"],
+  ["\u6771\u4EAC\u30E1\u30C8\u30ED\u534A\u8535\u9580\u7DDA", "\u6771\u6B66\u4F0A\u52E2\u5D0E\u7DDA", "\u62BC\u4E0A"],
+  ["\u6771\u4EAC\u30E1\u30C8\u30ED\u5343\u4EE3\u7530\u7DDA", "\u5C0F\u7530\u6025\u5C0F\u7530\u539F\u7DDA", "\u4EE3\u3005\u6728\u4E0A\u539F"],
+  ["\u6771\u4EAC\u30E1\u30C8\u30ED\u5343\u4EE3\u7530\u7DDA", "JR\u5E38\u78D0\u7DDA\u5404\u99C5\u505C\u8ECA", "\u7DBE\u702C"],
+  ["\u6771\u4EAC\u30E1\u30C8\u30ED\u6771\u897F\u7DDA", "JR\u7DCF\u6B66\u7DDA", "\u4E2D\u91CE"],
+  ["\u6771\u4EAC\u30E1\u30C8\u30ED\u6771\u897F\u7DDA", "JR\u7DCF\u6B66\u7DDA", "\u897F\u8239\u6A4B"],
+  ["\u6771\u4EAC\u30E1\u30C8\u30ED\u6771\u897F\u7DDA", "\u6771\u8449\u9AD8\u901F\u9244\u9053", "\u897F\u8239\u6A4B"],
+  ["\u6771\u4EAC\u30E1\u30C8\u30ED\u5357\u5317\u7DDA", "\u57FC\u7389\u9AD8\u901F\u9244\u9053", "\u8D64\u7FBD\u5CA9\u6DF5"],
+  ["\u6771\u4EAC\u30E1\u30C8\u30ED\u5357\u5317\u7DDA", "\u6771\u6025\u76EE\u9ED2\u7DDA", "\u76EE\u9ED2"],
+  ["\u90FD\u55B6\u4E09\u7530\u7DDA", "\u6771\u6025\u76EE\u9ED2\u7DDA", "\u76EE\u9ED2"],
+  ["\u6771\u4EAC\u30E1\u30C8\u30ED\u65E5\u6BD4\u8C37\u7DDA", "\u6771\u6B66\u4F0A\u52E2\u5D0E\u7DDA", "\u5317\u5343\u4F4F"],
+  ["\u90FD\u55B6\u6D45\u8349\u7DDA", "\u4EAC\u6210\u62BC\u4E0A\u7DDA", "\u62BC\u4E0A"],
+  ["\u90FD\u55B6\u6D45\u8349\u7DDA", "\u4EAC\u6D5C\u6025\u884C\u672C\u7DDA", "\u6CC9\u5CB3\u5BFA"],
+  ["\u4EAC\u6210\u62BC\u4E0A\u7DDA", "\u4EAC\u6210\u672C\u7DDA", "\u9752\u7825"],
+  ["\u4EAC\u6210\u62BC\u4E0A\u7DDA", "\u5317\u7DCF\u9244\u9053", "\u4EAC\u6210\u9AD8\u7802"],
+  ["\u4EAC\u738B\u65B0\u7DDA", "\u4EAC\u738B\u7DDA", "\u7B39\u585A"],
+  ["\u4EAC\u738B\u7DDA", "\u4EAC\u738B\u76F8\u6A21\u539F\u7DDA", "\u8ABF\u5E03"],
+  ["JR\u57FC\u4EAC\u7DDA", "\u6771\u4EAC\u308A\u3093\u304B\u3044\u7DDA", "\u5927\u5D0E"]
+];
+var throughSet = /* @__PURE__ */ new Set();
+for (const [a, b, st] of THROUGH_SERVICES) {
+  throughSet.add(`${st}|${a}|${b}`);
+  throughSet.add(`${st}|${b}|${a}`);
+}
+var isThroughService = (station, lineA, lineB) => throughSet.has(`${station}|${lineA}|${lineB}`);
+var EXPRESS_LINES = /* @__PURE__ */ new Set([
+  "\u6771\u6B66\u6771\u4E0A\u672C\u7DDA",
+  "\u6771\u4EAC\u30E1\u30C8\u30ED\u526F\u90FD\u5FC3\u7DDA",
+  "\u6771\u6025\u6771\u6A2A\u7DDA",
+  "\u6771\u6025\u7530\u5712\u90FD\u5E02\u7DDA",
+  "\u897F\u6B66\u6C60\u888B\u7DDA",
+  "\u897F\u6B66\u65B0\u5BBF\u7DDA",
+  "\u5C0F\u7530\u6025\u5C0F\u7530\u539F\u7DDA",
+  "\u4EAC\u738B\u7DDA",
+  "\u4EAC\u738B\u76F8\u6A21\u539F\u7DDA",
+  "\u4EAC\u6D5C\u6025\u884C\u672C\u7DDA",
+  "\u4EAC\u6210\u672C\u7DDA",
+  "\u6771\u6B66\u4F0A\u52E2\u5D0E\u7DDA",
+  "\u3064\u304F\u3070\u30A8\u30AF\u30B9\u30D7\u30EC\u30B9\u7DDA",
+  "\u76F8\u6A21\u9244\u9053\u672C\u7DDA"
+]);
 var stationMap = /* @__PURE__ */ new Map();
 var adj = /* @__PURE__ */ new Map();
 var byStationEdges = /* @__PURE__ */ new Map();
@@ -18563,7 +18676,7 @@ for (const [lineName, sts] of Object.entries(kanto_rail_default)) {
       const [prevName, pLat, pLon] = sts[i - 1];
       const prevNode = `${prevName}|${lineName}`;
       const d = kmBetween(lat, lon, pLat, pLon);
-      const segMin = Math.max(1.5, d / 0.68 + 0.65);
+      const segMin = EXPRESS_LINES.has(lineName) ? Math.max(1.3, d / 0.85 + 0.35) : Math.max(1.5, d / 0.68 + 0.65);
       adj.get(node).push({ to: prevNode, min: segMin });
       if (!adj.has(prevNode)) adj.set(prevNode, []);
       adj.get(prevNode).push({ to: node, min: segMin });
@@ -18600,6 +18713,11 @@ function resolveRailLine(lineQuery, fromQuery, toQuery) {
   }
   if (!candidates.length) {
     candidates = allLineNames.filter((l) => l === q || l.includes(q));
+  }
+  if (!candidates.length && /[぀-ヿ一-鿿]/.test(q)) {
+    const core = (s) => String(s).replace(/^(?:JR|東京メトロ|メトロ|都営)/, "").replace(/(?:本線|線)$/, "");
+    const qc = core(q);
+    if (qc.length >= 2) candidates = allLineNames.filter((l) => core(l) === qc).concat(allLineNames.filter((l) => core(l) !== qc && core(l).includes(qc)));
   }
   if (!candidates.length) {
     const extLine = NON_KANTO_LINES.find((l) => l.re.test(String(lineQuery || "")));
@@ -18687,6 +18805,11 @@ function nearestRailStation(lat, lon, stationHint) {
   }
   return best ? { ...best, dist_km: bestD } : null;
 }
+function bikeMinFromWalk(walkMin) {
+  const w = Number(walkMin);
+  if (!Number.isFinite(w) || w <= 0) return null;
+  return Math.max(1, Math.ceil(w / 3));
+}
 function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = false } = {}) {
   const dest = resolveRailStation(destStationName);
   if (!dest) return null;
@@ -18724,7 +18847,7 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
   for (const node of byStationEdges.get(dest.name) || []) {
     const line = node.split("|")[1];
     const k = `${node}#0`;
-    const init = { node, station: dest.name, line, cost: 0, rideMin: 0, transfers: 0, destLine: line };
+    const init = { node, station: dest.name, line, cost: 0, rideMin: 0, transfers: 0, destLine: line, through: [] };
     dist.set(k, init);
     push(init);
   }
@@ -18744,32 +18867,34 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
           cost: nextCost,
           rideMin: cur.rideMin + edge.min,
           transfers: cur.transfers,
-          destLine: cur.destLine
+          destLine: cur.destLine,
+          through: cur.through
         };
         dist.set(k, next);
         push(next);
       }
     }
-    if (cur.transfers < transferLimit) {
-      for (const altNode of byStationEdges.get(cur.station) || []) {
-        if (altNode === cur.node) continue;
-        const altLine = altNode.split("|")[1];
-        const nt = cur.transfers + 1;
-        const k = `${altNode}#${nt}`;
-        const nextCost = cur.cost + TRANSFER_PENALTY;
-        if (!dist.has(k) || nextCost < dist.get(k).cost) {
-          const next = {
-            node: altNode,
-            station: cur.station,
-            line: altLine,
-            cost: nextCost,
-            rideMin: cur.rideMin,
-            transfers: nt,
-            destLine: cur.destLine
-          };
-          dist.set(k, next);
-          push(next);
-        }
+    for (const altNode of byStationEdges.get(cur.station) || []) {
+      if (altNode === cur.node) continue;
+      const altLine = altNode.split("|")[1];
+      const through = isThroughService(cur.station, cur.line, altLine);
+      if (!through && cur.transfers >= transferLimit) continue;
+      const nt = through ? cur.transfers : cur.transfers + 1;
+      const k = `${altNode}#${nt}`;
+      const nextCost = cur.cost + (through ? 0 : TRANSFER_PENALTY);
+      if (!dist.has(k) || nextCost < dist.get(k).cost) {
+        const next = {
+          node: altNode,
+          station: cur.station,
+          line: altLine,
+          cost: nextCost,
+          rideMin: cur.rideMin,
+          transfers: nt,
+          destLine: cur.destLine,
+          through: through ? [...cur.through, cur.station] : cur.through
+        };
+        dist.set(k, next);
+        push(next);
       }
     }
   }
@@ -18783,13 +18908,14 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
         rideMin: Math.round(val.rideMin),
         transfers: val.transfers,
         transferMin: val.transfers * TRANSFER_PENALTY,
+        through: val.through?.length ? [...val.through].reverse() : void 0,
         cost: val.cost
       });
     }
   }
   return {
     destStation: dest,
-    lookup(prop, finalWalkMin = 4) {
+    lookup(prop, finalWalkMin = 4, { access = "walk" } = {}) {
       const st = nearestRailStation(prop.lat, prop.lon, prop.station);
       if (!st) return null;
       const route = bestByStation.get(st.name);
@@ -18800,19 +18926,24 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
       const walkToSt = !isBusListed && sameListedStation && prop.walk_min != null && +prop.walk_min > 0 && +prop.walk_min <= 40 ? Math.round(+prop.walk_min) : st.dist_km != null ? Math.max(1, Math.min(35, Math.round(st.dist_km * 1.3 * 1e3 / 80))) : prop.walk_min != null && +prop.walk_min > 0 ? Math.min(35, Math.round(+prop.walk_min)) : 10;
       const waitMin = route.rideMin > 0 ? 3 : 0;
       const finalWalk = Math.max(0, Math.round(Number(finalWalkMin) || 0));
-      const total = walkToSt + waitMin + route.rideMin + route.transferMin + finalWalk;
+      const bikeMin = access === "bike" ? bikeMinFromWalk(walkToSt) : null;
+      const accessMin = bikeMin ?? walkToSt;
+      const accessLabel = bikeMin != null ? `xe \u0111\u1EA1p ${bikeMin}p (\u0111i b\u1ED9 ${walkToSt}p)` : `\u0111i b\u1ED9 ${walkToSt}p`;
+      const total = accessMin + waitMin + route.rideMin + route.transferMin + finalWalk;
       return {
         nearest_station: st.name,
         line: route.line,
         dest_line: route.destLine !== route.line ? route.destLine : void 0,
         transfers: route.transfers,
         walk_to_station_min: walkToSt,
+        bike_to_station_min: bikeMin ?? void 0,
         wait_min: waitMin,
         train_min: route.rideMin,
         transfer_min: route.transferMin,
+        through_service: route.through ? route.through.map((s) => `${s} (\u76F4\u901A)`).join(", ") : void 0,
         final_walk_min: finalWalk,
         total_min: total,
-        summary: route.rideMin > 0 ? `\u0111i b\u1ED9 ${walkToSt}p + ch\u1EDD ${waitMin}p + t\xE0u ${route.rideMin}p (${route.transfers === 0 ? "\u0111i th\u1EB3ng" : `${route.transfers} l\u1EA7n chuy\u1EC3n`}${route.transferMin ? ` +${route.transferMin}p` : ""}) + \u0111i b\u1ED9 cu\u1ED1i ${finalWalk}p = ${total} ph\xFAt` : `\u0111i b\u1ED9 ${walkToSt}p + \u0111i b\u1ED9 cu\u1ED1i ${finalWalk}p = ${total} ph\xFAt`
+        summary: route.rideMin > 0 ? `${accessLabel} + ch\u1EDD ${waitMin}p + t\xE0u ${route.rideMin}p (${route.transfers === 0 ? "\u0111i th\u1EB3ng" : `${route.transfers} l\u1EA7n chuy\u1EC3n`}${route.through ? `, ch\u1EA1y th\u1EB3ng li\xEAn th\xF4ng qua ${route.through.join("/")}` : ""}${route.transferMin ? ` +${route.transferMin}p` : ""}) + \u0111i b\u1ED9 cu\u1ED1i ${finalWalk}p = ${total} ph\xFAt` : `${accessLabel} + \u0111i b\u1ED9 cu\u1ED1i ${finalWalk}p = ${total} ph\xFAt`
       };
     }
   };
@@ -18866,13 +18997,15 @@ var BRAND_RULES = {
   groups: `M\u1ED7i Page t\u1ED1i \u0111a ${GROUP_LIMIT_PER_PAGE_DAY} nh\xF3m / ng\xE0y (c\xE1ch nhau 2\u20133 ph\xFAt), t\u1ED5ng m\u1ECDi danh t\xEDnh \u2264 ${GROUP_LIMIT_TOTAL_DAY} nh\xF3m / ng\xE0y. Th\u1EA5y c\u1EA3nh b\xE1o "b\u1ECB h\u1EA1n ch\u1EBF" / checkpoint / CAPTCHA \u2192 D\u1EEANG NGAY, b\xE1o Long. \u0110\u0103ng xong g\u1ECDi log_post (k\xE8m text b\xE0i \u0111\xE3 \u0111\u0103ng + account_name Page) \u2014 log_post ki\u1EC3m b\xE0i v\xE0 gi\u1EDBi h\u1EA1n, v\u01B0\u1EE3t l\xE0 t\u1EEB ch\u1ED1i.`,
   daily_schedule: {
     note: "Long ch\u1ED1t 25/12: AI n\xE0o k\u1EBFt n\u1ED1i MCP c\u0169ng t\u1EF1 \u0111\u0103ng theo l\u1ECBch n\xE0y m\u1ED7i ng\xE0y (Long \u0111\xE3 cho ph\xE9p, kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i t\u1EEBng b\xE0i).",
+    // 26/12 (Long): mỗi khung nhà đăng CẢ trang cá nhân LẪN 4 Page; video Tanuki chỉ Page
     personal: [
-      "09:00 \u2014 Facebook c\xE1 nh\xE2n: c\u0103n Leo t\u1ED1t nh\u1EA5t (g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh)",
-      "12:00 \u2014 Facebook c\xE1 nh\xE2n: c\u0103n nh\xE0 th\u01B0\u1EDDng c\xF9ng ki\u1EC3u (g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh)",
-      "18:00 \u2014 Facebook c\xE1 nh\xE2n: c\u0103n nh\xE0 th\u01B0\u1EDDng r\u1ED9ng (2LDK / 3LDK t\u1ED1t)",
-      "21:00 \u2014 Facebook c\xE1 nh\xE2n: c\u0103n VIP (trung t\xE2m, \u2265 15 man, \u0111\u1EB9p / m\u1EDBi, \u0111\u1EA7u v\xE0o th\u1EA5p, AD cao)"
+      "09:00 \u2014 c\u0103n Leo t\u1ED1t nh\u1EA5t (g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh): \u{1F464} Facebook c\xE1 nh\xE2n + \u{1F4C4} 4 Page (c\u0103n kh\xE1c b\xE0i c\xE1 nh\xE2n)",
+      "12:00 \u2014 c\u0103n nh\xE0 th\u01B0\u1EDDng c\xF9ng ki\u1EC3u (g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh): \u{1F464} Facebook c\xE1 nh\xE2n + \u{1F4C4} 4 Page",
+      "14:00 \u2014 video Tanuki: CH\u1EC8 \u{1F4C4} 4 Page (kh\xF4ng \u0111\u0103ng trang c\xE1 nh\xE2n)",
+      "18:00 \u2014 c\u0103n nh\xE0 th\u01B0\u1EDDng r\u1ED9ng (2LDK / 3LDK t\u1ED1t): \u{1F464} Facebook c\xE1 nh\xE2n + \u{1F4C4} 4 Page",
+      "21:00 \u2014 c\u0103n VIP (trung t\xE2m, \u2265 15 man, \u0111\u1EB9p / m\u1EDBi, \u0111\u1EA7u v\xE0o th\u1EA5p, AD cao): \u{1F464} Facebook c\xE1 nh\xE2n + \u{1F4C4} 4 Page"
     ],
-    pages: "4 Page (Japan Home Support EN \xB7 \u30B8\u30E3\u30D1\u30F3\u30DB\u30FC\u30E0\u30B5\u30DD\u30FC\u30C8 \xB7 Myanmar Home Support \xB7 Indonesia Home Support): c\xF9ng 4 khung 09:00 / 12:00 / 18:00 / 21:00 nh\u01B0ng C\u0102N KH\xC1C b\xE0i c\xE1 nh\xE2n, + 14:00 video Tanuki. Page h\u1EB9n gi\u1EDD \u0111\u01B0\u1EE3c trong Meta Business Suite (h\u1EB9n c\u1EA3 ng\xE0y t\u1EEB s\xE1ng).",
+    pages: "M\u1ED7i khung nh\xE0 = 2 b\xE0i: 1 b\xE0i Facebook c\xE1 nh\xE2n (account_name me) + 1 b\xE0i cho c\u1EA3 4 Page (Japan Home Support EN \xB7 \u30B8\u30E3\u30D1\u30F3\u30DB\u30FC\u30E0\u30B5\u30DD\u30FC\u30C8 \xB7 Myanmar Home Support \xB7 Indonesia Home Support), hai c\u0103n KH\xC1C nhau. Khi b\xE1o Long, ghi \u0111\u1EE7 c\u1EA3 \u{1F464} c\xE1 nh\xE2n v\xE0 \u{1F4C4} Page cho t\u1EEBng khung. Page h\u1EB9n gi\u1EDD \u0111\u01B0\u1EE3c trong Meta Business Suite (h\u1EB9n c\u1EA3 ng\xE0y t\u1EEB s\xE1ng).",
     steps: [
       "07:30 \u2014 daily_post_plan({ mode: 'prepare' }): ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC cho \u1EE9ng vi\xEAn (m\xE1y nh\xE0 c\xF3 C\u1ED1c C\u1ED1c ph\u1EA3i b\u1EADt).",
       "08:30 \u2014 daily_post_plan({ mode: 'pick' }): nh\u1EADn c\u0103n + b\xE0i 4\u20135 d\xF2ng \u0111\xE3 ki\u1EC3m lu\u1EADt cho t\u1EEBng khung, t\u1EEBng \u0111\u1ED1i t\u01B0\u1EE3ng (personal / pages).",
@@ -18883,6 +19016,12 @@ var BRAND_RULES = {
       "Th\u1EA5y 'b\u1ECB h\u1EA1n ch\u1EBF' / checkpoint / CAPTCHA tr\xEAn Facebook \u2192 D\u1EEANG NGAY m\u1ECDi l\u01B0\u1EE3t \u0111\u0103ng, b\xE1o Long."
     ]
   },
+  client_message: [
+    "Tin g\u1EEDi KH\xC1CH (Messenger / Zalo ri\xEAng, kh\xF4ng ph\u1EA3i b\xE0i \u0111\u0103ng): property_message({ property_ids, client_id }) \u2014 type quick m\u1EB7c \u0111\u1ECBnh \u2014 ho\u1EB7c proposal_package (th\xEAm trang \u1EA3nh baryuu.com/p/\u2026). G\u1EEDi NGUY\xCAN V\u0102N text theo ng\xF4n ng\u1EEF kh\xE1ch (texts c\xF3 \u0111\u1EE7 EN \xB7 VI \xB7 JA), kh\xF4ng t\u1EF1 vi\u1EBFt d\xE0i.",
+    "M\u1ED7i c\u0103n v\xE0i d\xF2ng: \u{1F3E0} t\xEAn to\xE0 (ch\u1EEF Nh\u1EADt) \xB7 \u{1F4B4} ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng/th\xE1ng \xB7 \u{1F511} c\u1ECDc / l\u1EC5 ('0 c\u1ECDc 0 l\u1EC5' ho\u1EB7c 'c\u1ECDc 1 th\xE1ng \xB7 l\u1EC5 1 th\xE1ng') \xB7 \u{1F4CD} \u0111\u1ECBa ch\u1EC9 t\u1EDBi t\xEAn khu \xB7 \u{1F689} ga + ph\xFAt \u0111i b\u1ED9 \xB7 \u{1F686} gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch y\xEAu c\u1EA7u (t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch, ho\u1EB7c to_station).",
+    "G\u1EEDi K\xC8M \u1EA2NH: photos (\u1EA3nh ph\xF2ng th\u1EADt tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i, \u2264 10) ngay sau ch\u1EEF. C\u0103n ch\u01B0a c\xF3 \u1EA3nh \u2192 fetch_photos / refresh_shortlist tr\u01B0\u1EDBc.",
+    "Kh\xF4ng AD / hoa h\u1ED3ng / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / gi\xE1 r\u1EBB. C\xF3 warning ho\u1EB7c block_reason (ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D) \u2192 ki\u1EC3m \u7533\u8FBC tr\u01B0\u1EDBc khi g\u1EEDi."
+  ],
   video: "Video Tanuki: d\xF9ng tanuki_video_spec (format auto). Gi\u1ECDng nam thanh ni\xEAn tr\u1EBB avocado_v2:vd7409_ja_jp_80feffae t\u1ED1c \u0111\u1ED9 112. L\u1EDDi tho\u1EA1i AI t\u1EF1 s\u1EEDa (custom_beats) c\u0169ng qua b\u1ED9 ki\u1EC3m n\xE0y.",
   workflow: [
     "1. content_rules (\u0111\u1ECDc lu\u1EADt \u2014 g\u1ECDi 1 l\u1EA7n \u0111\u1EA7u phi\xEAn).",
@@ -18906,6 +19045,8 @@ function brandRulesText() {
     `VIDEO: ${R2.video}`,
     "QUY TR\xCCNH:",
     ...R2.workflow,
+    "G\u1EECI C\u0102N CHO KH\xC1CH:",
+    ...R2.client_message.map((x) => `- ${x}`),
     `L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y: ${R2.daily_schedule.note}`,
     ...R2.daily_schedule.personal.map((x) => `- ${x}`),
     `- ${R2.daily_schedule.pages}`,
@@ -18997,9 +19138,18 @@ N\u1ED8I DUNG C\xD4NG KHAI (b\xE0i Facebook / caption TikTok / video) \u2014 M\u
 - Video: tanuki_video_spec (format auto); l\u1EDDi t\u1EF1 s\u1EEDa trong custom_beats c\u0169ng b\u1ECB ki\u1EC3m.
 KH\xC1CH C\xC1 NH\xC2N / PAGE (25/12): kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client inbox "personal"; nh\u1EAFn qua Page (Meta Business Suite) \u2192 inbox "page". App chia T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xE0nh 2 khung \u{1F464} / \u{1F4C4} theo tr\u01B0\u1EDDng n\xE0y; save_search t\u1EF1 l\u1EA5y theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long.
 L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12 \u2014 AI k\u1EBFt n\u1ED1i MCP t\u1EF1 l\xE0m, kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i t\u1EEBng b\xE0i):
-- Facebook c\xE1 nh\xE2n 4 b\xE0i: 09:00 Leo t\u1ED1t nh\u1EA5t \xB7 12:00 nh\xE0 th\u01B0\u1EDDng g\u1EA7n ga gi\xE1 h\u1EE3p l\xFD \xB7 18:00 nh\xE0 r\u1ED9ng 2LDK/3LDK \xB7 21:00 c\u0103n VIP trung t\xE2m \u2265 15 man.
-- 4 Page: c\xF9ng 4 khung (c\u0103n kh\xE1c b\xE0i c\xE1 nh\xE2n) + 14:00 video Tanuki (h\u1EB9n gi\u1EDD trong Meta Business Suite).
-- 07:30 daily_post_plan({ mode: "prepare" }) \u2192 08:30 daily_post_plan({ mode: "pick" }) \u2192 \u0111\u0103ng NGUY\xCAN V\u0102N text + \u1EA3nh ph\xF2ng th\u1EADt \u0111\xFAng gi\u1EDD \u2192 log_post m\u1ED7i b\xE0i. Khung b\xE1o ready = false th\xEC b\u1ECF, b\xE1o Long. Chi ti\u1EBFt: content_rules.`;
+- 09:00 \u2014 Leo t\u1ED1t nh\u1EA5t: \u{1F464} Facebook c\xE1 nh\xE2n + \u{1F4C4} 4 Page (c\u0103n kh\xE1c b\xE0i c\xE1 nh\xE2n).
+- 12:00 \u2014 Nh\xE0 th\u01B0\u1EDDng g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD: \u{1F464} c\xE1 nh\xE2n + \u{1F4C4} 4 Page.
+- 14:00 \u2014 Video Tanuki: CH\u1EC8 \u{1F4C4} 4 Page (kh\xF4ng \u0111\u0103ng trang c\xE1 nh\xE2n).
+- 18:00 \u2014 Nh\xE0 r\u1ED9ng 2LDK / 3LDK: \u{1F464} c\xE1 nh\xE2n + \u{1F4C4} 4 Page.
+- 21:00 \u2014 C\u0103n VIP trung t\xE2m \u2265 15 man: \u{1F464} c\xE1 nh\xE2n + \u{1F4C4} 4 Page.
+- M\u1ED7i khung = 2 b\xE0i: 1 b\xE0i Facebook c\xE1 nh\xE2n (account_name me) + 1 b\xE0i cho 4 Page (c\u0103n kh\xE1c). Page h\u1EB9n gi\u1EDD \u0111\u01B0\u1EE3c trong Meta Business Suite.
+- 07:30 daily_post_plan({ mode: "prepare" }) \u2192 08:30 daily_post_plan({ mode: "pick" }) \u2192 \u0111\u0103ng NGUY\xCAN V\u0102N text + \u1EA3nh ph\xF2ng th\u1EADt \u0111\xFAng gi\u1EDD \u2192 log_post m\u1ED7i b\xE0i. Khung b\xE1o ready = false th\xEC b\u1ECF, b\xE1o Long. Chi ti\u1EBFt: content_rules.
+G\u1EECI C\u0102N CHO KH\xC1CH (Long ch\u1ED1t 26/12 \u2014 tin ri\xEAng qua Messenger / Zalo, KH\xD4NG ph\u1EA3i b\xE0i \u0111\u0103ng):
+- D\xF9ng property_message({ property_ids, client_id }) (type quick, m\u1EB7c \u0111\u1ECBnh) ho\u1EB7c proposal_package (k\xE8m trang \u1EA3nh baryuu.com/p/\u2026). G\u1EEDi NGUY\xCAN V\u0102N "text" (\u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch; "texts" c\xF3 \u0111\u1EE7 EN \xB7 VI \xB7 JA) \u2014 KH\xD4NG t\u1EF1 vi\u1EBFt d\xE0i.
+- M\u1ED7i c\u0103n ch\u1EC9 v\xE0i d\xF2ng: \u{1F3E0} t\xEAn to\xE0 (ch\u1EEF Nh\u1EADt) \xB7 \u{1F4B4} ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng/th\xE1ng \xB7 \u{1F511} c\u1ECDc / l\u1EC5 (VD "0 c\u1ECDc 0 l\u1EC5") \xB7 \u{1F4CD} \u0111\u1ECBa ch\u1EC9 t\u1EDBi t\xEAn khu \xB7 \u{1F689} ga + ph\xFAt \u0111i b\u1ED9 \xB7 \u{1F686} gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch y\xEAu c\u1EA7u (l\u1EA5y t\u1EEB t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch ho\u1EB7c to_station).
+- G\u1EEDi K\xC8M \u1EA2NH: "photos" (\u1EA3nh ph\xF2ng th\u1EADt tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i, \u2264 10 \u1EA3nh) \u2014 g\u1EEDi \u1EA3nh ngay sau ch\u1EEF. C\u0103n ch\u01B0a c\xF3 \u1EA3nh \u2192 fetch_photos / refresh_shortlist tr\u01B0\u1EDBc.
+- Kh\xF4ng AD / hoa h\u1ED3ng / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / "gi\xE1 r\u1EBB"; xem "warning" / items[].block_reason (ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D th\xEC ki\u1EC3m \u7533\u8FBC tr\u01B0\u1EDBc khi g\u1EEDi).`;
 var ALLOWED_TABLES = /* @__PURE__ */ new Set([
   "clients",
   "properties",
@@ -19413,6 +19563,32 @@ function extractMgmtCompany(src) {
   if (!name && !phone) return void 0;
   return slim({ name, phone });
 }
+var TWO_PEOPLE_LIKELY_M2 = 25;
+var TWO_PEOPLE_SMALL_M2 = 18;
+var TWO_PEOPLE_LABEL = {
+  ok: "OK (ghi r\xF5 \u4E8C\u4EBA\u5165\u5C45\u53EF)",
+  likely: "c\xF3 kh\u1EA3 n\u0103ng (2 ph\xF2ng tr\u1EDF l\xEAn / \u2265 25\u33A1 \u2014 v\u1EABn n\xEAn h\u1ECFi \u7BA1\u7406\u4F1A\u793E)",
+  unknown: "c\u1EA7n h\u1ECFi \u7BA1\u7406\u4F1A\u793E (ch\u01B0a ghi \u4E8C\u4EBA\u5165\u5C45\u53EF)",
+  ng: "kh\xF4ng nh\u1EADn 2 ng\u01B0\u1EDDi (\u5358\u8EAB\u9650\u5B9A)"
+};
+var isSmallForTwo = (p) => (+p.size_m2 || 0) > 0 && +p.size_m2 < TWO_PEOPLE_SMALL_M2;
+function twoPeopleRank(p, meta) {
+  const base = { ok: 0, likely: 1, unknown: 2 }[meta?.two_people] ?? 3;
+  return (isSmallForTwo(p) ? 10 : 0) + base;
+}
+var SHARE_TITLE_RE = /シェア(?!ー)|share|ゲストハウス|guest\s*house|ドミトリー|dormitory|学生寮|社員寮|ソーシャルアパートメント|social\s*apartment/i;
+var SHARE_TEXT_RE = /シェアハウス|シェア型|シェアレジデンス|ゲストハウス|ドミトリー|個室シェア|学生寮|社員寮|ソーシャルアパートメント|共用(?:リビング|キッチン|ラウンジ)|share\s*house|guest\s*house/i;
+function isShareHouse(p) {
+  const title = `${p.title || ""} ${p.source_title || ""}`.normalize("NFKC").replace(/(?:ルーム)?シェア\s*(?:OK|ok|可|相談|応相談)|ルームシェア|クラシェア/g, "");
+  if (SHARE_TITLE_RE.test(title)) return true;
+  const txt = `${p.notes || ""} ${p.highlights || ""} ${p.source_text || ""}`.normalize("NFKC");
+  return SHARE_TEXT_RE.test(txt);
+}
+function stationAccessMin(p, access = "walk") {
+  const w = +p.walk_min || 0;
+  if (!w) return null;
+  return access === "bike" ? Math.max(1, Math.ceil(w / 3)) : w;
+}
 function extractPropMeta(p, activeDealPropIds) {
   const src = String(p.source_text || "").normalize("NFKC").replace(/　/g, " ");
   const txt = `${p.title || ""} ${p.notes || ""} ${p.highlights || ""} ${src}`;
@@ -19424,7 +19600,7 @@ function extractPropMeta(p, activeDealPropIds) {
   let two_people = "unknown";
   if (p.two_person_ok === false || /単身者?限定|一人(?:入居|暮らし)?限定|二人入居不可|2人入居不可|2人不可/.test(txt)) two_people = "ng";
   else if (p.two_person_ok === true || p.room_share_ok === true || /二人入居可|2人入居可|二人可|ルームシェア可|ファミリー可/.test(txt)) two_people = "ok";
-  else if ((parseInt(String(p.layout || ""), 10) || 1) >= 2 || isLeoHome(p) && (+p.size_m2 || 0) >= 30) two_people = "likely";
+  else if ((parseInt(String(p.layout || ""), 10) || 1) >= 2 || (+p.size_m2 || 0) >= TWO_PEOPLE_LIKELY_M2) two_people = "likely";
   let room_share = "unknown";
   if (p.room_share_ok === false || /ルームシェア\s*[:：]?\s*(?:不可|お断り|NG|ご遠慮)/.test(txt)) room_share = "ng";
   else if (p.room_share_ok === true || /ルームシェア\s*[:：]?\s*(?:可|OK|相談|応相談)/.test(txt)) room_share = "ok";
@@ -19451,6 +19627,9 @@ function extractPropMeta(p, activeDealPropIds) {
     moshikomi_reason: mosh.reason || void 0,
     foreigner,
     two_people,
+    two_people_label: TWO_PEOPLE_LABEL[two_people],
+    small_for_two: isSmallForTwo(p) || void 0,
+    share_house: isShareHouse(p) || void 0,
     room_share,
     children,
     pet,
@@ -19517,7 +19696,11 @@ function evaluatePropertyFilters(p, meta, opts) {
   if (opts.size_max && !((+p.size_m2 || 0) > 0 && +p.size_m2 <= Number(opts.size_max))) fails.push("size_max");
   if (opts.ad_min > 0 && (+p.ad_months || 0) < Number(opts.ad_min)) fails.push("ad_min");
   if (opts.zero_initial && !p.zero_initial && !p.landlord_zero_plan) fails.push("zero_initial");
-  if (opts.walk_max && (!p.walk_min || +p.walk_min > Number(opts.walk_max))) fails.push("walk_max");
+  if (meta.share_house ?? isShareHouse(p)) fails.push("share_house");
+  if (opts.station_access === "bike") {
+    const bm = stationAccessMin(p, "bike");
+    if (opts.bike_max && (bm == null || bm > Number(opts.bike_max))) fails.push("bike_max");
+  } else if (opts.walk_max && (!p.walk_min || +p.walk_min > Number(opts.walk_max))) fails.push("walk_max");
   if (meta.foreigner === "ng") fails.push("foreigner_ng");
   else if (opts.foreigner_strict && meta.foreigner !== "ok" && meta.foreigner !== "negotiable") fails.push("foreigner_unconfirmed");
   if (opts.two_people || opts.strict_two_people) {
@@ -19572,6 +19755,8 @@ var FAIL_LABEL = {
   ad_min: "AD th\u1EA5p h\u01A1n m\u1EE9c t\u1ED1i thi\u1EC3u",
   zero_initial: "Kh\xF4ng ph\u1EA3i 0 c\u1ECDc 0 l\u1EC5",
   walk_max: "\u0110i b\u1ED9 ra ga xa h\u01A1n gi\u1EDBi h\u1EA1n",
+  bike_max: "\u0110\u1EA1p xe ra ga xa h\u01A1n gi\u1EDBi h\u1EA1n (xe \u0111\u1EA1p \u2248 ph\xFAt \u0111i b\u1ED9 / 3)",
+  share_house: "Share house / \u1EDF gh\xE9p / KTX (Long kh\xF4ng l\xE0m)",
   foreigner_unconfirmed: "Ch\u01B0a ghi r\xF5 nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (c\u1EA7n h\u1ECFi \u7BA1\u7406\u4F1A\u793E)",
   foreigner_ng: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: c\u1EA5m ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (\u5916\u56FD\u4EBA\u4E0D\u53EF)",
   two_people_ng: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: ch\u1EC9 cho 1 ng\u01B0\u1EDDi (\u5358\u8EAB\u9650\u5B9A)",
@@ -20108,8 +20293,8 @@ var SEARCH_TOOLS = [
         size_max: { type: "number", description: "Di\u1EC7n t\xEDch t\u1ED1i \u0111a (m\xB2) \u2014 VD kh\xE1ch mu\u1ED1n ph\xF2ng nh\u1ECF 13\u201320\u33A1 th\xEC size_min 13 + size_max 20; c\u0103n ch\u01B0a r\xF5 \u33A1 b\u1ECB lo\u1EA1i" },
         campaign: { type: "string", enum: ["double", "free1", "free2", "rei0"], description: "\u01AFu \u0111\xE3i: double, free1, free2, rei0" },
         foreigner_strict: { type: "boolean", description: "true = CH\u1EC8 l\u1EA5y c\u0103n ghi r\xF5 \u5916\u56FD\u4EBA\u53EF / \u76F8\u8AC7 (b\u1ECF c\u0103n ch\u01B0a ghi r\xF5)" },
-        two_people: { type: "boolean", description: "true = lo\u1EA1i c\u0103n ch\u1EC9 cho 1 ng\u01B0\u1EDDi (\u5358\u8EAB\u9650\u5B9A)" },
-        strict_two_people: { type: "boolean", description: "true = CH\u1EC8 l\u1EA5y c\u0103n ghi r\xF5 \u4E8C\u4EBA\u5165\u5C45\u53EF ho\u1EB7c \u22652K/r\u1ED9ng" },
+        two_people: { type: "boolean", description: "true = kh\xE1ch 2 ng\u01B0\u1EDDi: lo\u1EA1i c\u0103n \u5358\u8EAB\u9650\u5B9A, x\u1EBFp OK (\u4E8C\u4EBA\u5165\u5C45\u53EF) \u2192 c\xF3 kh\u1EA3 n\u0103ng (2 ph\xF2ng+ / \u226525\u33A1) \u2192 c\u1EA7n h\u1ECFi; c\u0103n < 18\u33A1 lu\xF4n xu\u1ED1ng cu\u1ED1i. M\u1ED7i c\u0103n c\xF3 two_people_label." },
+        strict_two_people: { type: "boolean", description: "true = ch\u1EC9 gi\u1EEF c\u0103n OK (\u4E8C\u4EBA\u5165\u5C45\u53EF) + c\xF3 kh\u1EA3 n\u0103ng (2 ph\xF2ng+ / \u226525\u33A1), b\u1ECF nh\xF3m 'c\u1EA7n h\u1ECFi'" },
         children: { type: "boolean", description: "true = c\u1EA7n nh\u1EADn tr\u1EBB em (lo\u1EA1i \u5B50\u4F9B\u4E0D\u53EF)" },
         pet: { type: "boolean", description: "true = ch\u1EC9 c\u0103n nh\u1EADn th\xFA c\u01B0ng" },
         pet_type: { type: "string", enum: ["any", "cat", "dog"], description: "cat = c\u1EA7n nh\u1EADn m\xE8o (lo\u1EA1i \u732B\u4E0D\u53EF/\u72AC\u306E\u307F)" },
@@ -20120,7 +20305,9 @@ var SEARCH_TOOLS = [
         built_year_min: { type: "integer", description: "N\u0103m x\xE2y t\u1ED1i thi\u1EC3u (VD 2005)" },
         floor_min: { type: "integer", description: "T\u1EA7ng t\u1ED1i thi\u1EC3u (VD 2 = t\u1EEB t\u1EA7ng 2 tr\u1EDF l\xEAn)" },
         one_floor: { type: "boolean", description: "true = b\u1ECF c\u0103n c\xF3 g\xE1c/2 t\u1EA7ng" },
-        walk_max: { type: "integer", description: "\u0110i b\u1ED9 t\u1EDBi ga t\u1ED1i \u0111a (ph\xFAt)" },
+        walk_max: { type: "integer", description: "\u0110i b\u1ED9 t\u1EDBi ga t\u1ED1i \u0111a (ph\xFAt) \u2014 b\u1ECB b\u1ECF qua khi station_access='bike'" },
+        station_access: { type: "string", enum: ["walk", "bike"], description: "C\xE1ch kh\xE1ch ra ga: walk (m\u1EB7c \u0111\u1ECBnh) ho\u1EB7c bike = \u0111\u1EA1p xe (ph\xFAt xe \u2248 ph\xFAt \u0111i b\u1ED9 / 3; c\u0103n \u0111i b\u1ED9 15\u201322 ph\xFAt nh\u01B0 \u6210\u5897/\u548C\u5149\u5E02/\u4E09\u90F7 v\u1EABn \u0111\u01B0\u1EE3c gi\u1EEF)" },
+        bike_max: { type: "integer", description: "\u0110\u1EA1p xe t\u1EDBi ga t\u1ED1i \u0111a (ph\xFAt, m\u1EB7c \u0111\u1ECBnh 8 khi station_access='bike' \u2248 \u0111i b\u1ED9 24 ph\xFAt). Truy\u1EC1n bike_max = t\u1EF1 b\u1EADt station_access='bike'" },
         max_initial_man: { type: "number", description: "T\u1ED5ng \u0111\u1EA7u v\xE0o t\u1ED1i \u0111a g\u1ED3m th\xE1ng \u0111\u1EA7u (\u0111\u01A1n v\u1ECB man)" },
         max_guarantor_pct: { type: "number", description: "Ph\xED b\u1EA3o l\xE3nh \u0111\u1EA7u t\u1ED1i \u0111a (%)" },
         has_photos: { type: "boolean", description: "true = ch\u1EC9 l\u1EA5y c\u0103n \u0111\xE3 c\xF3 \u1EA3nh trong kho" },
@@ -20165,7 +20352,10 @@ var SEARCH_TOOLS = [
         if (!targetStations.length) throw Object.assign(new Error("Kh\xF4ng t\xECm ra ga n\xE0o trong danh s\xE1ch stations[]."), { status: 400 });
       }
       const targetStationNames = new Set(targetStations.map((s) => s.name));
-      const stationRadiusKm = Math.min(5, Math.max(0.3, Number(args.station_radius_km) || (args.walk_max ? Math.max(0.5, Number(args.walk_max) * 80 / 1e3 / 1.3) : 1.5)));
+      const stationAccess = args.station_access === "bike" || args.bike_max != null && args.bike_max !== "" ? "bike" : "walk";
+      const bikeMax = stationAccess === "bike" ? Math.min(30, Math.max(1, Number(args.bike_max) || 8)) : null;
+      const walkMaxEff = stationAccess === "bike" ? bikeMax * 3 : Number(args.walk_max) || null;
+      const stationRadiusKm = Math.min(5, Math.max(0.3, Number(args.station_radius_km) || (walkMaxEff ? Math.max(0.5, walkMaxEff * 80 / 1e3 / 1.3) : 1.5)));
       const directOnly = asBool(args.direct_only);
       const foreignerStrict = asBool(args.foreigner_strict);
       const twoPeople = asBool(args.two_people);
@@ -20245,7 +20435,7 @@ var SEARCH_TOOLS = [
         size_min: args.size_min,
         kind,
         zero: zeroInitial,
-        walk_max: args.walk_max,
+        walk_max: walkMaxEff || void 0,
         campaign: args.campaign,
         limit: want
       };
@@ -20286,9 +20476,10 @@ var SEARCH_TOOLS = [
         const d1 = searchOrigin && p.lat != null ? kmBetween(searchOrigin.lat, searchOrigin.lon, +p.lat, +p.lon) : p._d ?? null;
         const d2 = origin2 && p.lat != null ? kmBetween(origin2.lat, origin2.lon, +p.lat, +p.lon) : null;
         const dMid = midLat != null && p.lat != null ? kmBetween(midLat, midLon, +p.lat, +p.lon) : null;
-        const commute = transitLookup ? transitLookup.lookup(p, destCommute?.finalWalkMin ?? 4) : null;
-        const c1 = commute && destCommute === origin ? commute : transit1 ? transit1.lookup(p, origin?.finalWalkMin ?? 4) : null;
-        const c2 = transit2 ? transit2.lookup(p, origin2?.finalWalkMin ?? 4) : null;
+        const acc = { access: stationAccess };
+        const commute = transitLookup ? transitLookup.lookup(p, destCommute?.finalWalkMin ?? 4, acc) : null;
+        const c1 = commute && destCommute === origin ? commute : transit1 ? transit1.lookup(p, origin?.finalWalkMin ?? 4, acc) : null;
+        const c2 = transit2 ? transit2.lookup(p, origin2?.finalWalkMin ?? 4, acc) : null;
         const primaryCommute = commute || c1;
         const t1 = primaryCommute ? { mode: "rail", min: primaryCommute.total_min, detail: primaryCommute } : d1 != null ? travelMin(d1, p) : null;
         const t2 = c2 ? { mode: "rail", min: c2.total_min, detail: c2 } : d2 != null ? travelMin(d2, p) : null;
@@ -20324,6 +20515,7 @@ var SEARCH_TOOLS = [
           _maxMin: t1 && t2 ? Math.max(t1.min, t2.min) : commute?.total_min ?? t1?.min ?? null
         };
       });
+      const twoPeopleMode = twoPeople || strictTwoPeople || ppl >= 2;
       const strictCorridorKm = origin && origin2 && explicitKm && !maxMinutes && effectiveMaxMin2 == null && !args.max_total_min ? requestedKm : null;
       const filterOpts = {
         origin: searchOrigin,
@@ -20336,8 +20528,10 @@ var SEARCH_TOOLS = [
         size_max: args.size_max,
         zero_initial: zeroInitial,
         walk_max: args.walk_max,
+        station_access: stationAccess,
+        bike_max: bikeMax,
         foreigner_strict: foreignerStrict,
-        two_people: twoPeople || ppl >= 2,
+        two_people: twoPeopleMode,
         strict_two_people: strictTwoPeople,
         children: childrenFlag,
         pet: asBool(args.pet) || args.pet_type && args.pet_type !== "any",
@@ -20421,7 +20615,8 @@ var SEARCH_TOOLS = [
         addDedup(passedAll, keyToIndex, { p, meta });
       }
       const sortBy = args.sort_by || (origin2 || transitLookup ? "commute" : "best");
-      const cmpItems = (a, b) => {
+      const cmpItems = (a, b) => (twoPeopleMode ? twoPeopleRank(a.p, a.meta) - twoPeopleRank(b.p, b.meta) : 0) || cmpBySort(a, b);
+      const cmpBySort = (a, b) => {
         if (sortBy === "initial_low") {
           return (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9) || (a.p._totalMin ?? 999) - (b.p._totalMin ?? 999) || (+b.p.ad_months || 0) - (+a.p.ad_months || 0);
         }
@@ -20519,7 +20714,9 @@ var SEARCH_TOOLS = [
           adMin > 0 && { change: "Cho xem c\u1EA3 c\u0103n ch\u01B0a r\xF5 AD (ad_min=0)", delta: countMatching({ ad_min: 0 }) - baseCount },
           foreignerStrict && { change: "G\u1ED9p c\u1EA3 c\u0103n ch\u01B0a ghi r\xF5 ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (g\u1ECDi h\u1ECFi \u7BA1\u7406\u4F1A\u793E)", delta: countMatching({ foreigner_strict: false }) - baseCount },
           directOnly && { change: "Cho ph\xE9p t\u1ED1i \u0111a 1 l\u1EA7n chuy\u1EC3n t\xE0u (direct_only=false, max_transfers=1)", delta: countMatching({ direct_only: false, max_transfers: 1 }) - baseCount },
-          zeroInitial && { change: "B\u1ECF l\u1ECDc b\u1EAFt bu\u1ED9c 0 c\u1ECDc 0 l\u1EC5", delta: countMatching({ zero_initial: false }) - baseCount }
+          zeroInitial && { change: "B\u1ECF l\u1ECDc b\u1EAFt bu\u1ED9c 0 c\u1ECDc 0 l\u1EC5", delta: countMatching({ zero_initial: false }) - baseCount },
+          args.walk_max && stationAccess === "walk" && { change: "Kh\xE1ch \u0111\u1EA1p xe ra ga \u0111\u01B0\u1EE3c (station_access='bike', \u2264 8 ph\xFAt xe)", delta: countMatching({ station_access: "bike", bike_max: 8 }) - baseCount },
+          strictTwoPeople && { change: "G\u1ED9p c\u1EA3 c\u0103n 'c\u1EA7n h\u1ECFi' 2 ng\u01B0\u1EDDi (strict_two_people=false)", delta: countMatching({ strict_two_people: false }) - baseCount }
         ].filter((x) => x && x.delta > 0).sort((a, b) => b.delta - a.delta);
         const maxNearBudget = lay ? Math.max(budget * 1.35, budget + 3e4) : Math.max(budget * 1.2, budget + 15e3);
         const minNearSize = args.size_min ? Number(args.size_min) * 0.8 : 0;
@@ -20630,6 +20827,9 @@ var SEARCH_TOOLS = [
           commute_detail: !dual ? effCommute?.summary : void 0,
           foreigner: meta.foreigner,
           two_people: meta.two_people,
+          two_people_label: twoPeopleMode ? meta.two_people_label : void 0,
+          small_for_two: twoPeopleMode && meta.small_for_two ? `Ch\u1EC9 ${p.size_m2}\u33A1 \u2014 ch\u1EADt cho 2 ng\u01B0\u1EDDi, x\u1EBFp cu\u1ED1i` : void 0,
+          bike_min: stationAccess === "bike" ? stationAccessMin(p, "bike") ?? void 0 : void 0,
           children: meta.children !== "unknown" ? meta.children : void 0,
           pet_ok: meta.pet === "ok" ? true : void 0,
           pet_detail: meta.pet_detail,
@@ -20702,6 +20902,8 @@ var SEARCH_TOOLS = [
         radius_expanded: radiusExpanded || void 0,
         budget_man: budget / 1e4,
         sort_by: sortBy,
+        station_access: stationAccess === "bike" ? `bike (\u2264 ${bikeMax} ph\xFAt xe \u2248 \u0111i b\u1ED9 ${bikeMax * 3} ph\xFAt)` : void 0,
+        two_people_order: twoPeopleMode ? "OK (\u4E8C\u4EBA\u5165\u5C45\u53EF) \u2192 c\xF3 kh\u1EA3 n\u0103ng (2 ph\xF2ng+ / \u226525\u33A1) \u2192 c\u1EA7n h\u1ECFi; c\u0103n < 18\u33A1 x\u1EBFp cu\u1ED1i" : void 0,
         excluded_moshikomi: excludedMoshikomi || void 0,
         excluded_stale: excludedStale || void 0,
         excluded_already_sent: excludedSent || void 0,
@@ -21499,6 +21701,38 @@ var SEARCH_TOOLS = [
 ];
 
 // ../tools/api/_bds-tools-crm.mjs
+var railTarget = (s) => {
+  for (const v of [s, ...String(s || "").split(/[/／・,、]/)]) {
+    const t = String(v || "").replace(/駅$/, "").trim();
+    if (t && resolveRailStation(t)) return t;
+  }
+  return "";
+};
+async function clientTargetStation(key, clientId) {
+  const rows = await sel(key, "saved_searches", { select: "crit,created_at", filters: [{ col: "client_id", op: "eq", value: clientId }], order: { col: "created_at", asc: false }, limit: 5 }).catch(() => []);
+  for (const r of rows) {
+    const c = r.crit || {};
+    for (const s of [c.mcp?.commute_to, c.near?.label]) {
+      const v = railTarget(s);
+      if (v) return v;
+    }
+  }
+  return "";
+}
+function quickCommutes(props, target) {
+  const out = { to: "", commutes: {} };
+  const t = String(target || "").replace(/駅$/, "").trim();
+  if (!t || !resolveRailStation(t)) return out;
+  const lk = buildTransitLookup(t, { maxTransfers: 2 });
+  if (!lk) return out;
+  out.to = lk.destStation.name;
+  for (const p of props) {
+    const r = lk.lookup(p, 0);
+    if (!r || !(r.train_min > 0)) continue;
+    out.commutes[p.id] = { to: out.to, min: r.wait_min + r.train_min + r.transfer_min, transfers: r.transfers, from: r.nearest_station };
+  }
+  return out;
+}
 var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 function normalizeMoveInFields(fields = {}) {
   const out = {};
@@ -21895,7 +22129,6 @@ var CRM_TOOLS = [
       const [pz] = await ins(key, "proposals", pzPayload);
       if (mark_sent && client.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
       const link = `${WEB}/p/${pz.slug}`;
-      const yenStr = (n) => `\xA5${Math.round(+n || 0).toLocaleString("ja-JP")}`;
       const bundles = chosen.map(({ p, meta }) => {
         const photos = (p.photos || []).map(photoUrl);
         const plan = p.plan_photo ? photoUrl(p.plan_photo) : null;
@@ -21914,39 +22147,10 @@ var CRM_TOOLS = [
         });
       });
       const allPhotos = [...new Set(bundles.flatMap((b) => [...b.photo_urls || [], ...b.plan_url ? [b.plan_url] : []]))];
-      const summaryLines = chosen.map(({ p, meta }, i) => {
-        const m = yenStr(monthlyRent(p));
-        const ic = meta.ic ? yenStr(meta.ic.total_yen) : "\u2014";
-        const st = p.station ? `${p.station}${p.walk_min ? ` ${p.walk_min}\u5206` : ""}` : "";
-        if (L === "en") return `${i + 1}. ${p.title} (${p.layout || ""} \xB7 ${p.size_m2 || "?"}\u33A1 \xB7 ${st})
-   Monthly: ${m} \xB7 Est. Move-in: ~${ic}`;
-        if (L === "ja") return `${i + 1}. ${p.title}\uFF08${p.layout || ""}\u30FB${p.size_m2 || "?"}\u33A1\u30FB${st}\uFF09
-   \u6708\u984D: ${m} \uFF0F \u521D\u671F\u8CBB\u7528\u76EE\u5B89: \u7D04${ic}`;
-        return `${i + 1}. ${p.title} (${p.layout || ""} \xB7 ${p.size_m2 || "?"}\u33A1 \xB7 ${st})
-   H\xE0ng th\xE1ng: ${m} \xB7 \u0110\u1EA7u v\xE0o d\u1EF1 ki\u1EBFn: ~${ic}`;
-      });
-      const customerMessage = L === "en" ? `Hi${gn ? ` ${gn}` : ""}, I found ${chosen.length} option(s) matching your criteria:
-
-${summaryLines.join("\n")}
-
-Full photos, map & move-in breakdown:
-${link}
-
-Let me know which one you like so I can confirm availability and book a viewing!` : L === "ja" ? `${gn ? `${gn}\u69D8\u3001` : ""}\u6761\u4EF6\u306B\u5408\u3046\u7269\u4EF6\u3092${chosen.length}\u4EF6\u304A\u9001\u308A\u3057\u307E\u3059\u3002
-
-${summaryLines.join("\n")}
-
-\u5199\u771F\u30FB\u5730\u56F3\u30FB\u521D\u671F\u8CBB\u7528\u306E\u8A73\u7D30\u306F\u3053\u3061\u3089\uFF1A
-${link}
-
-\u6C17\u306B\u306A\u308B\u304A\u90E8\u5C4B\u304C\u3054\u3056\u3044\u307E\u3057\u305F\u3089\u3001\u6700\u65B0\u306E\u7A7A\u5BA4\u72B6\u6CC1\u3092\u78BA\u8A8D\u3044\u305F\u3057\u307E\u3059\u3002` : `Ch\xE0o ${gn || "b\u1EA1n"}, m\xECnh g\u1EEDi b\u1EA1n ${chosen.length} c\u0103n h\u1EE3p \u0111i\u1EC1u ki\u1EC7n nh\xE9:
-
-${summaryLines.join("\n")}
-
-Xem \u1EA3nh, b\u1EA3n \u0111\u1ED3 & chi ph\xED \u0111\u1EA7u v\xE0o t\u1EEBng kho\u1EA3n t\u1EA1i \u0111\xE2y:
-${link}
-
-B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECDi x\xE1c nh\u1EADn tr\u1ED1ng v\xE0 \u0111\u1EB7t l\u1ECBch xem nha!`;
+      const target = railTarget(origin_label) || await clientTargetStation(key, client_id);
+      const { to: toStation, commutes } = quickCommutes(chosen.map(({ p }) => p), target);
+      const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(chosen.map(({ p }) => p), l, { name: gn, link, commutes })]));
+      const customerMessage = texts[L] || texts.vi;
       return slim({
         created: true,
         proposal_link: link,
@@ -21958,6 +22162,8 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
         all_photos: allPhotos,
         items: bundles,
         customer_message: customerMessage,
+        customer_messages: texts,
+        to_station: toStation || void 0,
         warning: bundles.some((b) => b.need_check) ? "C\xF3 c\u0103n ch\u01B0a x\xE1c nh\u1EADn trong 7 ng\xE0y (need_check=true) \u2014 nh\u1EDB g\u1ECDi \u7BA1\u7406\u4F1A\u793E tr\u01B0\u1EDBc khi g\u1EEDi." : void 0,
         _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz }
       });
@@ -22584,22 +22790,51 @@ B\u1EA1n \u01B0ng c\u0103n n\xE0o nh\u1EAFn m\xECnh \u0111\u1EC3 m\xECnh g\u1ECD
   },
   {
     name: "property_message",
-    title: "So\u1EA1n tin nh\u1EAFn theo c\u0103n",
-    description: "Sinh tin nh\u1EAFn m\u1EABu cho 1 c\u0103n: zalo (g\u1EEDi kh\xE1ch), ja (h\u1ECFi \u7BA1\u7406\u4F1A\u793E ti\u1EBFng Nh\u1EADt), fb (b\xE0i \u0111\u0103ng Facebook).",
+    title: "Tin g\u1EEDi kh\xE1ch theo c\u0103n (m\u1EABu ng\u1EAFn EN \xB7 VI \xB7 JA + \u1EA3nh)",
+    description: "type quick (M\u1EB6C \u0110\u1ECANH \u2014 m\u1EABu Long ch\u1ED1t 26/12, gi\u1ED1ng h\u1EC7t n\xFAt \u26A1 G\u1EEDi nhanh trong app): m\u1ED7i c\u0103n v\xE0i d\xF2ng \u2014 t\xEAn to\xE0 (ch\u1EEF Nh\u1EADt), ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng/th\xE1ng, c\u1ECDc/l\u1EC5, \u0111\u1ECBa ch\u1EC9 t\u1EDBi t\xEAn khu, ga + ph\xFAt \u0111i b\u1ED9, gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch y\xEAu c\u1EA7u (l\u1EA5y t\u1EEB t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a client_id: commute_to / ga trung t\xE2m, ho\u1EB7c truy\u1EC1n to_station). Tr\u1EA3 text theo lang (vi/en/ja, m\u1EB7c \u0111\u1ECBnh theo kh\xE1ch) + texts \u0111\u1EE7 3 ng\xF4n ng\u1EEF + photos (link \u1EA3nh th\u1EADt, s\u01A1 \u0111\u1ED3 \u0111\u1EC3 cu\u1ED1i). property_ids \u0111\u1EC3 g\u1EEDi nhi\u1EC1u c\u0103n trong 1 tin. Ki\u1EC3u c\u0169: zalo (tin d\xE0i), ja (h\u1ECFi \u7BA1\u7406\u4F1A\u793E ti\u1EBFng Nh\u1EADt), fb (b\xE0i d\xE0i c\u0169 \u2014 b\xE0i Facebook d\xF9ng fb_post_package).",
     readOnly: true,
     parameters: {
       type: "object",
-      required: ["property_id", "type"],
       properties: {
         property_id: { type: "string" },
-        type: { type: "string", enum: ["zalo", "ja", "fb"] },
+        property_ids: { type: "array", items: { type: "string" }, description: "Nhi\u1EC1u c\u0103n trong 1 tin (t\u1ED1i \u0111a 8), ch\u1EC9 cho type quick" },
+        type: { type: "string", enum: ["quick", "zalo", "ja", "fb"], description: "M\u1EB7c \u0111\u1ECBnh quick" },
+        client_id: { type: "string", description: "Kh\xE1ch nh\u1EADn: l\u1EA5y t\xEAn ch\xE0o, ng\xF4n ng\u1EEF, ga kh\xE1ch y\xEAu c\u1EA7u" },
         client_name: { type: "string" },
-        lang: { type: "string", enum: ["vi", "ja", "en"] }
+        lang: { type: "string", enum: ["vi", "ja", "en"] },
+        to_station: { type: "string", description: "Ga kh\xE1ch y\xEAu c\u1EA7u (\u0111i l\xE0m / \u0111i h\u1ECDc), VD 'Kamata' ho\u1EB7c '\u84B2\u7530'. B\u1ECF tr\u1ED1ng = l\u1EA5y theo t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch" },
+        link: { type: "string", description: "Link trang \u1EA3nh (baryuu.com/p/\u2026) \u0111\u1EC3 g\u1EAFn d\xF2ng cu\u1ED1i" }
       }
     },
-    handler: async (key, { property_id, type, client_name, lang = "vi" }) => {
-      const p = await one(key, "properties", property_id);
-      return { property_id: p.id, title: p.title, text: contentFor(p, type, client_name || "b\u1EA1n", lang) };
+    handler: async (key, { property_id, property_ids, type = "quick", client_id, client_name, lang, to_station, link } = {}) => {
+      if (type !== "quick") {
+        if (!property_id) throw Object.assign(new Error("C\u1EA7n property_id."), { status: 400 });
+        const p = await one(key, "properties", property_id);
+        return { property_id: p.id, title: p.title, text: contentFor(p, type, client_name || "b\u1EA1n", lang || "vi") };
+      }
+      const ids = [...new Set([...property_ids || [], ...property_id ? [property_id] : []].filter(Boolean))].slice(0, 8);
+      if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
+      const rows = await sel(key, "properties", { filters: [{ col: "id", op: "in", value: ids }], limit: 8 });
+      const byId = new Map(rows.map((p) => [p.id, p]));
+      const props = ids.map((id) => byId.get(id)).filter(Boolean);
+      if (!props.length) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y c\u0103n."), { status: 404 });
+      const client = client_id ? await one(key, "clients", client_id).catch(() => null) : null;
+      const asked = railTarget(to_station);
+      const target = asked || (client ? await clientTargetStation(key, client.id) : "");
+      const { to, commutes } = quickCommutes(props, target);
+      const name = client ? greetName(client) : client_name && client_name !== "b\u1EA1n" ? client_name : "";
+      const L = ["vi", "en", "ja"].includes(lang) ? lang : client?.lang || "vi";
+      const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(props, l, { name, link, commutes })]));
+      return slim({
+        lang: L,
+        text: texts[L],
+        texts,
+        to_station: to || void 0,
+        to_station_note: to_station && !asked ? `Kh\xF4ng t\xECm th\u1EA5y ga "${to_station}" trong b\u1EA3ng t\xE0u Kanto${to ? ` \u2014 d\xF9ng ga trong t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch (${to})` : " \u2014 b\u1ECF d\xF2ng gi\u1EDD t\xE0u"}.` : void 0,
+        photos: props.flatMap((p) => [...(p.photos || []).map(photoUrl), ...p.plan_photo ? [photoUrl(p.plan_photo)] : []]),
+        items: props.map((p) => slim({ id: p.id, title: p.title, photos: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0, commute: commutes[p.id], block_reason: sendBlockReason(p) || void 0 })),
+        warning: props.some((p) => sendBlockReason(p)) ? "C\xF3 c\u0103n ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D g\u1EA7n \u0111\xE2y / \u0111\xE3 \u1EA9n (xem items[].block_reason) \u2014 ki\u1EC3m tra tr\u01B0\u1EDBc khi g\u1EEDi." : void 0
+      });
     }
   },
   {
@@ -24088,7 +24323,7 @@ var DAILY_TOOLS = [
   {
     name: "daily_post_plan",
     title: "L\u1ECBch \u0111\u0103ng m\u1ED7i ng\xE0y: ch\u1ECDn c\u0103n cho 09:00 / 12:00 / (14:00 video) / 18:00 / 21:00",
-    description: "Theo l\u1ECBch Long ch\u1ED1t 25/12. Facebook c\xE1 nh\xE2n 4 b\xE0i: 09:00 Leo t\u1ED1t nh\u1EA5t (g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh) \xB7 12:00 nh\xE0 th\u01B0\u1EDDng c\xF9ng ki\u1EC3u \xB7 18:00 nh\xE0 th\u01B0\u1EDDng r\u1ED9ng 2LDK/3LDK \xB7 21:00 c\u0103n VIP (trung t\xE2m, \u2265 15 man, m\u1EDBi, \u0111\u1EA7u v\xE0o th\u1EA5p, AD cao). 4 Page: c\xF9ng 4 khung (c\u0103n KH\xC1C b\xE0i c\xE1 nh\xE2n) + 14:00 video Tanuki. Ch\u1EC9 ch\u1ECDn c\u0103n c\xF2n tr\u1ED1ng v\u1EEBa ki\u1EC3m, \u2265 5 \u1EA3nh ph\xF2ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, ch\u01B0a \u0111\u0103ng 14 ng\xE0y. mode 'prepare' (ch\u1EA1y s\xE1ng s\u1EDBm ho\u1EB7c t\u1ED1i h\xF4m tr\u01B0\u1EDBc): nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC cho \u1EE9ng vi\xEAn; mode 'pick' (m\u1EB7c \u0111\u1ECBnh): ch\u1ED1t c\u0103n + b\xE0i 4\u20135 d\xF2ng \u0111\xE3 ki\u1EC3m lu\u1EADt + gi\u1EDD \u0111\u0103ng. \u0110\u0103ng xong m\u1ED7i b\xE0i g\u1ECDi log_post.",
+    description: "Theo l\u1ECBch Long ch\u1ED1t 25\u201326/12. M\u1ED6I KHUNG 2 B\xC0I \u2014 \u{1F464} Facebook c\xE1 nh\xE2n + \u{1F4C4} 4 Page (c\u0103n kh\xE1c nhau): 09:00 Leo t\u1ED1t nh\u1EA5t (g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh) \xB7 12:00 nh\xE0 th\u01B0\u1EDDng c\xF9ng ki\u1EC3u \xB7 18:00 nh\xE0 th\u01B0\u1EDDng r\u1ED9ng 2LDK/3LDK \xB7 21:00 c\u0103n VIP (trung t\xE2m, \u2265 15 man, m\u1EDBi, \u0111\u1EA7u v\xE0o th\u1EA5p, AD cao). 14:00 video Tanuki CH\u1EC8 4 Page (kh\xF4ng \u0111\u0103ng c\xE1 nh\xE2n). K\u1EBFt qu\u1EA3 c\xF3 by_time (t\xF3m t\u1EAFt t\u1EEBng khung, \u0111\u1ECDc c\xE1i n\xE0y khi b\xE1o Long). Ch\u1EC9 ch\u1ECDn c\u0103n c\xF2n tr\u1ED1ng v\u1EEBa ki\u1EC3m, \u2265 5 \u1EA3nh ph\xF2ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, ch\u01B0a \u0111\u0103ng 14 ng\xE0y. mode 'prepare' (ch\u1EA1y s\xE1ng s\u1EDBm ho\u1EB7c t\u1ED1i h\xF4m tr\u01B0\u1EDBc): nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC cho \u1EE9ng vi\xEAn; mode 'pick' (m\u1EB7c \u0111\u1ECBnh): ch\u1ED1t c\u0103n + b\xE0i 4\u20135 d\xF2ng \u0111\xE3 ki\u1EC3m lu\u1EADt + gi\u1EDD \u0111\u0103ng. \u0110\u0103ng xong m\u1ED7i b\xE0i g\u1ECDi log_post.",
     readOnly: false,
     parameters: {
       type: "object",
@@ -24150,7 +24385,13 @@ var DAILY_TOOLS = [
       })() : void 0;
       const missing = plan.filter((x) => !x.ready).length;
       if (missing) notes.push(`${missing} khung ch\u01B0a c\xF3 c\u0103n s\u1EB5n s\xE0ng \u2014 g\u1ECDi daily_post_plan({ mode: "prepare" }) \u0111\u1EC3 ti\u1EC7n \xEDch l\u1EA5y \u1EA3nh + ki\u1EC3m c\xF2n tr\u1ED1ng, r\u1ED3i g\u1ECDi l\u1EA1i.`);
-      return slim({ date: today(), schedule: plan, video_14h: pagesVideo, notes: notes.length ? notes : void 0, rules: "\u0110\u0103ng nguy\xEAn v\u0103n `text` + \u1EA3nh ph\xF2ng th\u1EADt (\u1EA3nh \u0111\u1EB9p nh\u1EA5t \u0111\u1EA7u ti\xEAn). \u0110\u0103ng xong: log_post({ platform: 'fb_personal' | 'fb_page', account_name, property_id, text })." });
+      const who = (x) => x ? x.ready ? x.property.title : `ch\u01B0a c\xF3 c\u0103n (${x.reason?.split(" (")[0] || "thi\u1EBFu \u1EA3nh / ch\u01B0a ki\u1EC3m"})` : "\u2014";
+      const byTime = SLOTS.flatMap((slot) => {
+        const one3 = (a) => plan.find((x) => x.slot === slot.id && x.audience === a);
+        const row = `${slot.time} \u2014 ${slot.label.split(" \u2014 ")[0]}: ${audiences.includes("personal") ? `\u{1F464} c\xE1 nh\xE2n: ${who(one3("personal"))}` : ""}${audiences.length > 1 ? " \xB7 " : ""}${audiences.includes("pages") ? `\u{1F4C4} 4 Page: ${who(one3("pages"))}` : ""}`;
+        return slot.time === "12:00" && pagesVideo ? [row, "14:00 \u2014 Video Tanuki: CH\u1EC8 \u{1F4C4} 4 Page (kh\xF4ng \u0111\u0103ng c\xE1 nh\xE2n)"] : [row];
+      });
+      return slim({ date: today(), by_time: byTime, schedule: plan, video_14h: pagesVideo, notes: notes.length ? notes : void 0, rules: "\u0110\u0103ng nguy\xEAn v\u0103n `text` + \u1EA3nh ph\xF2ng th\u1EADt (\u1EA3nh \u0111\u1EB9p nh\u1EA5t \u0111\u1EA7u ti\xEAn). \u0110\u0103ng xong: log_post({ platform: 'fb_personal' | 'fb_page', account_name, property_id, text })." });
     }
   }
 ];
@@ -24515,11 +24756,20 @@ function registerCrmContentTools(ctx2) {
     return ok2({ warning: warn || void 0, page_url: PAGE_URL, own_group_url: GROUP_URL, platforms: list, groups });
   });
   server2.registerTool("property_message", {
-    title: "Tin nh\u1EAFn v\u1EC1 m\u1ED9t c\u0103n",
-    description: "type: zalo (g\u1EEDi kh\xE1ch, c\xF3 t\xEAn kh\xE1ch), ja (h\u1ECFi \u7BA1\u7406\u4F1A\u793E c\xF2n tr\u1ED1ng + nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i), fb (b\xE0i Facebook).",
-    inputSchema: { property_id: z.string(), type: z.enum(["zalo", "ja", "fb"]), client_name: z.string().optional() },
+    title: "Tin g\u1EEDi kh\xE1ch theo c\u0103n (m\u1EABu ng\u1EAFn EN \xB7 VI \xB7 JA + \u1EA3nh)",
+    description: "type quick (m\u1EB7c \u0111\u1ECBnh, gi\u1ED1ng \u26A1 G\u1EEDi nhanh trong app): t\xEAn to\xE0 (ch\u1EEF Nh\u1EADt) \xB7 ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng/th\xE1ng \xB7 c\u1ECDc/l\u1EC5 \xB7 \u0111\u1ECBa ch\u1EC9 t\u1EDBi t\xEAn khu \xB7 ga + ph\xFAt \u0111i b\u1ED9 \xB7 gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch y\xEAu c\u1EA7u (theo t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a client_id, ho\u1EB7c to_station). Tr\u1EA3 text theo lang + texts \u0111\u1EE7 3 ng\xF4n ng\u1EEF + photos. property_ids = nhi\u1EC1u c\u0103n 1 tin. Ki\u1EC3u c\u0169: zalo (tin d\xE0i), ja (h\u1ECFi \u7BA1\u7406\u4F1A\u793E), fb (b\xE0i d\xE0i c\u0169 \u2014 b\xE0i Facebook d\xF9ng fb_post_package).",
+    inputSchema: {
+      property_id: z.string().optional(),
+      property_ids: z.array(z.string()).max(8).optional(),
+      type: z.enum(["quick", "zalo", "ja", "fb"]).optional(),
+      client_id: z.string().optional(),
+      client_name: z.string().optional(),
+      lang: z.enum(["vi", "en", "ja"]).optional(),
+      to_station: z.string().optional().describe("Ga kh\xE1ch y\xEAu c\u1EA7u, VD 'Kamata' / '\u84B2\u7530'"),
+      link: z.string().optional().describe("Link trang \u1EA3nh baryuu.com/p/\u2026 g\u1EAFn d\xF2ng cu\u1ED1i")
+    },
     annotations: { readOnlyHint: true }
-  }, async ({ property_id, type, client_name }) => ok2(contentFor(await one3("properties", property_id), type, client_name || "b\u1EA1n")));
+  }, async (args) => ok2(await runShared("property_message", args)));
   server2.registerTool(
     "list_card_templates",
     { title: "M\u1EABu \u1EA3nh th\u1EBB", description: "C\xE1c m\u1EABu \u1EA3nh th\u1EBB c\xF3 logo Japan Home Support.", inputSchema: {}, annotations: { readOnlyHint: true } },
@@ -25264,9 +25514,10 @@ Quy t\u1EAFc ngh\u1EC1 (b\u1EAFt bu\u1ED9c):
 - Kh\xF4ng \u0111\u0103ng c\u0103n \u0111\xE3 c\xF3 ng\u01B0\u1EDDi thu\xEA hay qu\xE1 7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn (\u304A\u3068\u308A\u5E83\u544A). Ki\u1EC3m tra "stale" tr\u01B0\u1EDBc khi t\u1EA1o b\xE0i; n\u1EBFu stale, nh\u1EAFc Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E r\u1ED3i d\xF9ng set_property_status.
 - Kh\xF4ng d\xF9ng ch\u1EEF "gi\xE1 r\u1EBB", "\u683C\u5B89", "\u6700\u9AD8", "ch\u1EAFc ch\u1EAFn qua th\u1EA9m \u0111\u1ECBnh".
 - Kh\xF4ng \u0111\u0103ng qu\xE1 ${DAILY_GROUP_LIMIT} nh\xF3m Facebook/ng\xE0y (m\u1ED7i Page \u2264 4 nh\xF3m/ng\xE0y). Nh\xF3m FB ph\u1EA3i \u0111\u0103ng tay: d\xF9ng fb_post_package (ho\u1EB7c post_texts) \u0111\u1EC3 l\u1EA5y b\xE0i \u0111\xFAng m\u1EABu + nh\xF3m c\xF2n \u0111\u01B0\u1EE3c \u0111\u0103ng, r\u1ED3i mark_posted k\xE8m text sau khi Long \u0111\u0103ng.
-- L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12, t\u1EF1 l\xE0m kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i): Facebook c\xE1 nh\xE2n 09:00 Leo t\u1ED1t nh\u1EA5t \xB7 12:00 nh\xE0 th\u01B0\u1EDDng \xB7 18:00 nh\xE0 r\u1ED9ng 2LDK/3LDK \xB7 21:00 VIP; 4 Page c\xF9ng 4 khung (c\u0103n kh\xE1c) + 14:00 video Tanuki. 07:30 daily_post_plan prepare \u2192 08:30 pick \u2192 \u0111\u0103ng nguy\xEAn v\u0103n + \u1EA3nh th\u1EADt \u2192 mark_posted. Chi ti\u1EBFt: content_rules.
+- L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12\u201326/12, t\u1EF1 l\xE0m kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i) \u2014 m\u1ED7i khung \u0111\u0103ng C\u1EA2 Facebook c\xE1 nh\xE2n L\u1EAAN 4 Page (c\u0103n kh\xE1c nhau): 09:00 Leo t\u1ED1t nh\u1EA5t \xB7 12:00 nh\xE0 th\u01B0\u1EDDng g\u1EA7n ga \xB7 18:00 nh\xE0 r\u1ED9ng 2LDK/3LDK \xB7 21:00 VIP; ri\xEAng 14:00 video Tanuki CH\u1EC8 4 Page. 07:30 daily_post_plan prepare \u2192 08:30 pick \u2192 \u0111\u0103ng nguy\xEAn v\u0103n + \u1EA3nh th\u1EADt \u2192 mark_posted. Chi ti\u1EBFt: content_rules.
 - KH\xC1CH C\xC1 NH\xC2N / PAGE: kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client({ inbox: "personal" }); nh\u1EAFn qua Page (Meta Business Suite inbox) \u2192 inbox: "page". save_search t\u1EF1 x\u1EBFp d\xF2ng v\xE0o khung \u{1F464} / \u{1F4C4} theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long, \u0111\u1EEBng \u0111o\xE1n.
 - N\u1ED8I DUNG C\xD4NG KHAI: g\u1ECDi content_rules tr\u01B0\u1EDBc khi so\u1EA1n b\xE0i / caption / l\u1EDDi tho\u1EA1i; b\xE0i Facebook d\xF9ng nguy\xEAn v\u0103n fb_post_package; s\u1EEDa c\xE2u th\xEC check_content ph\u1EA3i ok. Ti\u1EBFng Anh, b\xE0i SI\xCAU NG\u1EAEN 4 d\xF2ng (\u{1F689} GA Station \xB7 \u{1F6B6} N-min walk \xB7 #Th\xE0nhPh\u1ED1 \xB7 \u{1F465} For 2 people \u2014 \xA5X/person/month \xB7 \u{1F4E9} Message me for details) + \u1EA3nh th\u1EADt, m\u1EDDi NH\u1EAEN TIN, kh\xF4ng link / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / AD, kh\xF4ng t\u1EF1 nh\u1EADn \u0111i\u1EC1u d\u1EEF li\u1EC7u c\u0103n kh\xF4ng c\xF3. \u5E83\u544A\u8EE2\u8F09\u53EF kh\xF4ng b\u1EAFt bu\u1ED9c v\u1EDBi b\xE0i m\u1EA1ng x\xE3 h\u1ED9i (Long 25/12).
+- G\u1EECI C\u0102N CHO KH\xC1CH (tin ri\xEAng): property_message({ property_ids, client_id }) ho\u1EB7c proposal_package \u2192 g\u1EEDi NGUY\xCAN V\u0102N text ng\u1EAFn (t\xEAn to\xE0 \xB7 ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng \xB7 c\u1ECDc/l\u1EC5 \xB7 \u0111\u1ECBa ch\u1EC9 \xB7 ga + ph\xFAt \u0111i b\u1ED9 \xB7 gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch; \u0111\u1EE7 EN/VI/JA trong texts) + g\u1EEDi K\xC8M \u1EA2NH trong photos (\u1EA3nh ph\xF2ng tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i). Kh\xF4ng t\u1EF1 vi\u1EBFt d\xE0i, kh\xF4ng AD / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i.
 - Th\xF4ng tin c\xE1 nh\xE2n c\u1EE7a kh\xE1ch (t\xEAn, li\xEAn h\u1EC7, visa) ch\u1EC9 d\xF9ng trong tool, kh\xF4ng \u0111\u01B0a ra d\u1ECBch v\u1EE5 b\xEAn ngo\xE0i.
 - H\u1ECFi l\u1EA1i Long tr\u01B0\u1EDBc khi xo\xE1 d\u1EEF li\u1EC7u.
 - T\xECm kh\xE1ch Facebook: ch\u1EC9 \u0111\u1ECDc v\xE0 l\u01B0u v\xE0o fb_leads. KH\xD4NG t\u1EF1 nh\u1EAFn tin, KH\xD4NG k\u1EBFt b\u1EA1n, KH\xD4NG comment thay Long.`
@@ -25469,8 +25720,8 @@ server.registerTool("find_homes", {
     size_max: external_exports.number().optional().describe("Di\u1EC7n t\xEDch t\u1ED1i \u0111a (\u33A1)"),
     campaign: external_exports.enum(["double", "free1", "free2", "rei0"]).optional(),
     foreigner_strict: external_exports.boolean().optional(),
-    two_people: external_exports.boolean().optional(),
-    strict_two_people: external_exports.boolean().optional(),
+    two_people: external_exports.boolean().optional().describe("Kh\xE1ch 2 ng\u01B0\u1EDDi: lo\u1EA1i \u5358\u8EAB\u9650\u5B9A; x\u1EBFp OK (\u4E8C\u4EBA\u5165\u5C45\u53EF) \u2192 c\xF3 kh\u1EA3 n\u0103ng (2 ph\xF2ng+ / \u226525\u33A1) \u2192 c\u1EA7n h\u1ECFi; c\u0103n < 18\u33A1 xu\u1ED1ng cu\u1ED1i (xem two_people_label)"),
+    strict_two_people: external_exports.boolean().optional().describe("Ch\u1EC9 gi\u1EEF c\u0103n OK + c\xF3 kh\u1EA3 n\u0103ng, b\u1ECF nh\xF3m 'c\u1EA7n h\u1ECFi'"),
     children: external_exports.boolean().optional(),
     pet: external_exports.boolean().optional(),
     pet_type: external_exports.enum(["any", "cat", "dog"]).optional(),
@@ -25481,7 +25732,9 @@ server.registerTool("find_homes", {
     built_year_min: external_exports.number().int().optional(),
     floor_min: external_exports.number().int().optional(),
     one_floor: external_exports.boolean().optional(),
-    walk_max: external_exports.number().int().optional(),
+    walk_max: external_exports.number().int().optional().describe("\u0110i b\u1ED9 t\u1EDBi ga t\u1ED1i \u0111a (ph\xFAt); b\u1ECF qua khi station_access='bike'"),
+    station_access: external_exports.enum(["walk", "bike"]).optional().describe("walk (m\u1EB7c \u0111\u1ECBnh) | bike = kh\xE1ch \u0111\u1EA1p xe ra ga (ph\xFAt xe \u2248 \u0111i b\u1ED9 / 3) \u2014 c\u0103n \u0111i b\u1ED9 15\u201322 ph\xFAt v\u1EABn \u0111\u01B0\u1EE3c gi\u1EEF"),
+    bike_max: external_exports.number().int().optional().describe("\u0110\u1EA1p xe t\u1EDBi ga t\u1ED1i \u0111a (ph\xFAt, m\u1EB7c \u0111\u1ECBnh 8 \u2248 \u0111i b\u1ED9 24 ph\xFAt); truy\u1EC1n l\xE0 t\u1EF1 b\u1EADt bike"),
     max_initial_man: external_exports.number().optional(),
     max_guarantor_pct: external_exports.number().optional(),
     has_photos: external_exports.boolean().optional(),
@@ -25748,7 +26001,7 @@ server.registerTool("fb_post_package", {
 }, async (args) => ok(await runTool(API_KEY, "fb_post_package", args)));
 server.registerTool("daily_post_plan", {
   title: "L\u1ECBch \u0111\u0103ng m\u1ED7i ng\xE0y: ch\u1ECDn c\u0103n 09:00 / 12:00 / (14:00 video) / 18:00 / 21:00",
-  description: "Long ch\u1ED1t 25/12 \u2014 c\xE1 nh\xE2n: 09:00 Leo t\u1ED1t nh\u1EA5t \xB7 12:00 nh\xE0 th\u01B0\u1EDDng g\u1EA7n ga gi\xE1 h\u1EE3p l\xFD \xB7 18:00 nh\xE0 r\u1ED9ng 2LDK/3LDK \xB7 21:00 VIP trung t\xE2m \u2265 15 man; 4 Page: c\xF9ng 4 khung (c\u0103n kh\xE1c) + 14:00 video Tanuki. Ch\u1EC9 c\u0103n c\xF2n tr\u1ED1ng v\u1EEBa ki\u1EC3m + \u2265 5 \u1EA3nh ph\xF2ng. mode prepare = nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u1EA3nh + ki\u1EC3m \u7533\u8FBC; mode pick = ch\u1ED1t c\u0103n + b\xE0i \u0111\xE3 ki\u1EC3m lu\u1EADt.",
+  description: "Long ch\u1ED1t 25\u201326/12 \u2014 m\u1ED7i khung 2 b\xE0i (\u{1F464} Facebook c\xE1 nh\xE2n + \u{1F4C4} 4 Page, c\u0103n kh\xE1c nhau): 09:00 Leo t\u1ED1t nh\u1EA5t \xB7 12:00 nh\xE0 th\u01B0\u1EDDng g\u1EA7n ga gi\xE1 h\u1EE3p l\xFD \xB7 18:00 nh\xE0 r\u1ED9ng 2LDK/3LDK \xB7 21:00 VIP trung t\xE2m \u2265 15 man; 14:00 video Tanuki CH\u1EC8 4 Page. Xem by_time trong k\u1EBFt qu\u1EA3. Ch\u1EC9 c\u0103n c\xF2n tr\u1ED1ng v\u1EEBa ki\u1EC3m + \u2265 5 \u1EA3nh ph\xF2ng. mode prepare = nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u1EA3nh + ki\u1EC3m \u7533\u8FBC; mode pick = ch\u1ED1t c\u0103n + b\xE0i \u0111\xE3 ki\u1EC3m lu\u1EADt.",
   inputSchema: { mode: external_exports.enum(["pick", "prepare"]).optional(), audience: external_exports.enum(["both", "personal", "pages"]).optional(), min_photos: external_exports.number().int().optional(), dry_run: external_exports.boolean().optional() }
 }, async (args) => ok(await runTool(API_KEY, "daily_post_plan", args)));
 registerCrmContentTools(ctx);

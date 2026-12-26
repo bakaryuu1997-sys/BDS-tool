@@ -310,15 +310,16 @@ test("find_homes: 2 nơi đi làm (Ogikubo + Tameike-sanno) giữ đúng radius_
     assert.equal(dual.radius_expanded, undefined);
     assert.ok(dual.homes[0].total_commute_min > 0);
 
-    // 2. commute_to + max_minutes + direct_only: chỉ giữ Nakano (đi thẳng 东西線 tới Takadanobaba), loại Koenji (1 chuyển) & Tachikawa (>40p)
+    // 2. commute_to + max_minutes + direct_only: giữ Nakano (đi thẳng 東西線 tới Takadanobaba) + Koenji
+    //    (26/12: 総武線各停 chạy thẳng liên thông vào 東西線 ở 中野 = 直通, không phải đổi tàu), loại Tachikawa (>40p)
     const direct = await runTool(FAKE_KEY, "find_homes", {
       commute_to: "Takadanobaba", max_minutes: 40, direct_only: true, budget_man: 7, ad_min: 1,
     });
-    assert.equal(direct.count, 1);
-    assert.equal(direct.homes[0].nearest_station, "中野");
-    assert.equal(direct.homes[0].transfers, 0);
-    assert.ok(direct.homes[0].commute_min <= 40);
-    assert.match(direct.homes[0].commute_detail, /đi thẳng/);
+    assert.equal(direct.count, 2);
+    assert.deepEqual(direct.homes.map((h) => h.nearest_station).sort(), ["中野", "高円寺"]);
+    assert.ok(direct.homes.every((h) => h.transfers === 0 && h.commute_min <= 40));
+    assert.match(direct.homes.find((h) => h.nearest_station === "中野").commute_detail, /đi thẳng/);
+    assert.match(direct.homes.find((h) => h.nearest_station === "高円寺").commute_detail, /liên thông qua 中野/);
 
     // 3. line + station_from + station_to: Chuo từ Koenji tới Tachikawa -> loại Nakano (ngoài đoạn Koenji..Tachikawa)
     const lineRes = await runTool(FAKE_KEY, "find_homes", {

@@ -103,6 +103,50 @@ const NON_KANTO_LINES = [
   },
 ];
 
+// 26/12: Tàu chạy thẳng liên thông (直通運転) — ngồi nguyên tàu qua ga nối, KHÔNG phải đổi tàu
+// → không cộng phút đổi tàu, không tính là 1 lần chuyển (VD 成増 → 和光市 → 副都心線 → 渋谷).
+// [tuyến A, tuyến B, ga nối] — tên đúng như trong kanto-rail.mjs (test kiểm ga nối có trên cả 2 tuyến).
+export const THROUGH_SERVICES = [
+  ["東武東上本線", "東京メトロ副都心線", "和光市"],
+  ["東武東上本線", "東京メトロ有楽町線", "和光市"],
+  ["西武有楽町線", "東京メトロ副都心線", "小竹向原"],
+  ["西武有楽町線", "東京メトロ有楽町線", "小竹向原"],
+  ["西武池袋線", "西武有楽町線", "練馬"],
+  ["東京メトロ副都心線", "東急東横線", "渋谷"],
+  ["東急東横線", "横浜みなとみらい線", "横浜"],
+  ["東急田園都市線", "東京メトロ半蔵門線", "渋谷"],
+  ["東京メトロ半蔵門線", "東武伊勢崎線", "押上"],
+  ["東京メトロ千代田線", "小田急小田原線", "代々木上原"],
+  ["東京メトロ千代田線", "JR常磐線各駅停車", "綾瀬"],
+  ["東京メトロ東西線", "JR総武線", "中野"],
+  ["東京メトロ東西線", "JR総武線", "西船橋"],
+  ["東京メトロ東西線", "東葉高速鉄道", "西船橋"],
+  ["東京メトロ南北線", "埼玉高速鉄道", "赤羽岩淵"],
+  ["東京メトロ南北線", "東急目黒線", "目黒"],
+  ["都営三田線", "東急目黒線", "目黒"],
+  ["東京メトロ日比谷線", "東武伊勢崎線", "北千住"],
+  ["都営浅草線", "京成押上線", "押上"],
+  ["都営浅草線", "京浜急行本線", "泉岳寺"],
+  ["京成押上線", "京成本線", "青砥"],
+  ["京成押上線", "北総鉄道", "京成高砂"],
+  ["京王新線", "京王線", "笹塚"],
+  ["京王線", "京王相模原線", "調布"],
+  ["JR埼京線", "東京りんかい線", "大崎"],
+];
+const throughSet = new Set();
+for (const [a, b, st] of THROUGH_SERVICES) {
+  throughSet.add(`${st}|${a}|${b}`);
+  throughSet.add(`${st}|${b}|${a}`);
+}
+export const isThroughService = (station, lineA, lineB) => throughSet.has(`${station}|${lineA}|${lineB}`);
+
+// 26/12: Tuyến có tàu 急行/快速 chạy dày — khách đi xa thường đi tàu nhanh, không dừng mọi ga
+const EXPRESS_LINES = new Set([
+  "東武東上本線", "東京メトロ副都心線", "東急東横線", "東急田園都市線", "西武池袋線", "西武新宿線",
+  "小田急小田原線", "京王線", "京王相模原線", "京浜急行本線", "京成本線", "東武伊勢崎線",
+  "つくばエクスプレス線", "相模鉄道本線",
+]);
+
 // Xây đồ thị ga & tuyến 1 lần khi nạp module (< 2 ms)
 const stationMap = new Map(); // stationName -> { name, lat, lon, lines: string[] }
 const adj = new Map(); // `${station}|${line}` -> [{ to, line, min }]
@@ -125,7 +169,8 @@ for (const [lineName, sts] of Object.entries(RAIL_DATA)) {
       const prevNode = `${prevName}|${lineName}`;
       const d = kmBetween(lat, lon, pLat, pLon);
       // Thời gian chạy tàu giữa 2 ga kế tiếp (~40 km/h + 0.65 phút dừng ga, tối thiểu 1.5 phút)
-      const segMin = Math.max(1.5, d / 0.68 + 0.65);
+      // Tuyến có 急行/快速: ~51 km/h + 0.35 phút/ga (成増 → 渋谷 qua 副都心線 ≈ 30 phút như thực tế)
+      const segMin = EXPRESS_LINES.has(lineName) ? Math.max(1.3, d / 0.85 + 0.35) : Math.max(1.5, d / 0.68 + 0.65);
       adj.get(node).push({ to: prevNode, min: segMin });
       if (!adj.has(prevNode)) adj.set(prevNode, []);
       adj.get(prevNode).push({ to: node, min: segMin });
@@ -262,6 +307,13 @@ export function nearestRailStation(lat, lon, stationHint) {
   return best ? { ...best, dist_km: bestD } : null;
 }
 
+// 26/12: phút đạp xe ra ga ≈ phút đi bộ / 3 (làm tròn lên, tối thiểu 1)
+export function bikeMinFromWalk(walkMin) {
+  const w = Number(walkMin);
+  if (!Number.isFinite(w) || w <= 0) return null;
+  return Math.max(1, Math.ceil(w / 3));
+}
+
 // Chạy 1 lần Dijkstra ngược từ ga đích (mỗi cặp ga+tuyến) để có ngay thời gian tàu & số lần chuyển từ MỌI ga Kanto (< 4 ms)
 export function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = false } = {}) {
   const dest = resolveRailStation(destStationName);
@@ -304,7 +356,7 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
   for (const node of (byStationEdges.get(dest.name) || [])) {
     const line = node.split("|")[1];
     const k = `${node}#0`;
-    const init = { node, station: dest.name, line, cost: 0, rideMin: 0, transfers: 0, destLine: line };
+    const init = { node, station: dest.name, line, cost: 0, rideMin: 0, transfers: 0, destLine: line, through: [] };
     dist.set(k, init);
     push(init);
   }
@@ -328,33 +380,35 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
           rideMin: cur.rideMin + edge.min,
           transfers: cur.transfers,
           destLine: cur.destLine,
+          through: cur.through,
         };
         dist.set(k, next);
         push(next);
       }
     }
 
-    // 2. Đổi tuyến tại cùng ga
-    if (cur.transfers < transferLimit) {
-      for (const altNode of (byStationEdges.get(cur.station) || [])) {
-        if (altNode === cur.node) continue;
-        const altLine = altNode.split("|")[1];
-        const nt = cur.transfers + 1;
-        const k = `${altNode}#${nt}`;
-        const nextCost = cur.cost + TRANSFER_PENALTY;
-        if (!dist.has(k) || nextCost < dist.get(k).cost) {
-          const next = {
-            node: altNode,
-            station: cur.station,
-            line: altLine,
-            cost: nextCost,
-            rideMin: cur.rideMin,
-            transfers: nt,
-            destLine: cur.destLine,
-          };
-          dist.set(k, next);
-          push(next);
-        }
+    // 2. Đổi tuyến tại cùng ga — tàu liên thông 直通 = ngồi nguyên tàu: 0 phút, không tính lần chuyển
+    for (const altNode of (byStationEdges.get(cur.station) || [])) {
+      if (altNode === cur.node) continue;
+      const altLine = altNode.split("|")[1];
+      const through = isThroughService(cur.station, cur.line, altLine);
+      if (!through && cur.transfers >= transferLimit) continue;
+      const nt = through ? cur.transfers : cur.transfers + 1;
+      const k = `${altNode}#${nt}`;
+      const nextCost = cur.cost + (through ? 0 : TRANSFER_PENALTY);
+      if (!dist.has(k) || nextCost < dist.get(k).cost) {
+        const next = {
+          node: altNode,
+          station: cur.station,
+          line: altLine,
+          cost: nextCost,
+          rideMin: cur.rideMin,
+          transfers: nt,
+          destLine: cur.destLine,
+          through: through ? [...cur.through, cur.station] : cur.through,
+        };
+        dist.set(k, next);
+        push(next);
       }
     }
   }
@@ -369,6 +423,7 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
         rideMin: Math.round(val.rideMin),
         transfers: val.transfers,
         transferMin: val.transfers * TRANSFER_PENALTY,
+        through: val.through?.length ? [...val.through].reverse() : undefined,
         cost: val.cost,
       });
     }
@@ -376,7 +431,7 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
 
   return {
     destStation: dest,
-    lookup(prop, finalWalkMin = 4) {
+    lookup(prop, finalWalkMin = 4, { access = "walk" } = {}) {
       const st = nearestRailStation(prop.lat, prop.lon, prop.station);
       if (!st) return null;
       const route = bestByStation.get(st.name);
@@ -391,21 +446,27 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
           : (prop.walk_min != null && +prop.walk_min > 0 ? Math.min(35, Math.round(+prop.walk_min)) : 10);
       const waitMin = route.rideMin > 0 ? 3 : 0;
       const finalWalk = Math.max(0, Math.round(Number(finalWalkMin) || 0));
-      const total = walkToSt + waitMin + route.rideMin + route.transferMin + finalWalk;
+      // 26/12: khách đạp xe ra ga → phút xe đạp ≈ phút đi bộ / 3
+      const bikeMin = access === "bike" ? bikeMinFromWalk(walkToSt) : null;
+      const accessMin = bikeMin ?? walkToSt;
+      const accessLabel = bikeMin != null ? `xe đạp ${bikeMin}p (đi bộ ${walkToSt}p)` : `đi bộ ${walkToSt}p`;
+      const total = accessMin + waitMin + route.rideMin + route.transferMin + finalWalk;
       return {
         nearest_station: st.name,
         line: route.line,
         dest_line: route.destLine !== route.line ? route.destLine : undefined,
         transfers: route.transfers,
         walk_to_station_min: walkToSt,
+        bike_to_station_min: bikeMin ?? undefined,
         wait_min: waitMin,
         train_min: route.rideMin,
         transfer_min: route.transferMin,
+        through_service: route.through ? route.through.map((s) => `${s} (直通)`).join(", ") : undefined,
         final_walk_min: finalWalk,
         total_min: total,
         summary: route.rideMin > 0
-          ? `đi bộ ${walkToSt}p + chờ ${waitMin}p + tàu ${route.rideMin}p (${route.transfers === 0 ? "đi thẳng" : `${route.transfers} lần chuyển`}${route.transferMin ? ` +${route.transferMin}p` : ""}) + đi bộ cuối ${finalWalk}p = ${total} phút`
-          : `đi bộ ${walkToSt}p + đi bộ cuối ${finalWalk}p = ${total} phút`,
+          ? `${accessLabel} + chờ ${waitMin}p + tàu ${route.rideMin}p (${route.transfers === 0 ? "đi thẳng" : `${route.transfers} lần chuyển`}${route.through ? `, chạy thẳng liên thông qua ${route.through.join("/")}` : ""}${route.transferMin ? ` +${route.transferMin}p` : ""}) + đi bộ cuối ${finalWalk}p = ${total} phút`
+          : `${accessLabel} + đi bộ cuối ${finalWalk}p = ${total} phút`,
       };
     },
   };

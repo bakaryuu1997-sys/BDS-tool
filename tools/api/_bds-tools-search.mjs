@@ -20,6 +20,7 @@ import {
   getClientSentAndSkipped, liveCheckPublicListing, toUiLayoutBucket,
   savedSearchWarnings, buildSavedSearchCrit, matchPropWithSavedCrit,
   asBool, addDaysStr, FAIL_LABEL, propSummary,
+  twoPeopleRank, stationAccessMin,
 } from "./_bds-meta.mjs";
 
 export const SEARCH_TOOLS = [
@@ -139,8 +140,8 @@ export const SEARCH_TOOLS = [
         size_max: { type: "number", description: "Diện tích tối đa (m²) — VD khách muốn phòng nhỏ 13–20㎡ thì size_min 13 + size_max 20; căn chưa rõ ㎡ bị loại" },
         campaign: { type: "string", enum: ["double", "free1", "free2", "rei0"], description: "Ưu đãi: double, free1, free2, rei0" },
         foreigner_strict: { type: "boolean", description: "true = CHỈ lấy căn ghi rõ 外国人可 / 相談 (bỏ căn chưa ghi rõ)" },
-        two_people: { type: "boolean", description: "true = loại căn chỉ cho 1 người (単身限定)" },
-        strict_two_people: { type: "boolean", description: "true = CHỈ lấy căn ghi rõ 二人入居可 hoặc ≥2K/rộng" },
+        two_people: { type: "boolean", description: "true = khách 2 người: loại căn 単身限定, xếp OK (二人入居可) → có khả năng (2 phòng+ / ≥25㎡) → cần hỏi; căn < 18㎡ luôn xuống cuối. Mỗi căn có two_people_label." },
+        strict_two_people: { type: "boolean", description: "true = chỉ giữ căn OK (二人入居可) + có khả năng (2 phòng+ / ≥25㎡), bỏ nhóm 'cần hỏi'" },
         children: { type: "boolean", description: "true = cần nhận trẻ em (loại 子供不可)" },
         pet: { type: "boolean", description: "true = chỉ căn nhận thú cưng" },
         pet_type: { type: "string", enum: ["any", "cat", "dog"], description: "cat = cần nhận mèo (loại 猫不可/犬のみ)" },
@@ -151,7 +152,9 @@ export const SEARCH_TOOLS = [
         built_year_min: { type: "integer", description: "Năm xây tối thiểu (VD 2005)" },
         floor_min: { type: "integer", description: "Tầng tối thiểu (VD 2 = từ tầng 2 trở lên)" },
         one_floor: { type: "boolean", description: "true = bỏ căn có gác/2 tầng" },
-        walk_max: { type: "integer", description: "Đi bộ tới ga tối đa (phút)" },
+        walk_max: { type: "integer", description: "Đi bộ tới ga tối đa (phút) — bị bỏ qua khi station_access='bike'" },
+        station_access: { type: "string", enum: ["walk", "bike"], description: "Cách khách ra ga: walk (mặc định) hoặc bike = đạp xe (phút xe ≈ phút đi bộ / 3; căn đi bộ 15–22 phút như 成増/和光市/三郷 vẫn được giữ)" },
+        bike_max: { type: "integer", description: "Đạp xe tới ga tối đa (phút, mặc định 8 khi station_access='bike' ≈ đi bộ 24 phút). Truyền bike_max = tự bật station_access='bike'" },
         max_initial_man: { type: "number", description: "Tổng đầu vào tối đa gồm tháng đầu (đơn vị man)" },
         max_guarantor_pct: { type: "number", description: "Phí bảo lãnh đầu tối đa (%)" },
         has_photos: { type: "boolean", description: "true = chỉ lấy căn đã có ảnh trong kho" },
@@ -199,7 +202,11 @@ export const SEARCH_TOOLS = [
         if (!targetStations.length) throw Object.assign(new Error("Không tìm ra ga nào trong danh sách stations[]."), { status: 400 });
       }
       const targetStationNames = new Set(targetStations.map((s) => s.name));
-      const stationRadiusKm = Math.min(5, Math.max(0.3, Number(args.station_radius_km) || (args.walk_max ? Math.max(0.5, (Number(args.walk_max) * 80) / 1000 / 1.3) : 1.5)));
+      // 26/12: khách đạp xe ra ga → so phút xe (≈ đi bộ / 3) với bike_max, walk_max đổi ra phút đi bộ tương đương
+      const stationAccess = args.station_access === "bike" || (args.bike_max != null && args.bike_max !== "") ? "bike" : "walk";
+      const bikeMax = stationAccess === "bike" ? Math.min(30, Math.max(1, Number(args.bike_max) || 8)) : null;
+      const walkMaxEff = stationAccess === "bike" ? bikeMax * 3 : (Number(args.walk_max) || null);
+      const stationRadiusKm = Math.min(5, Math.max(0.3, Number(args.station_radius_km) || (walkMaxEff ? Math.max(0.5, (walkMaxEff * 80) / 1000 / 1.3) : 1.5)));
 
       // Bộ định tuyến tàu thật nếu có commute_to hoặc place+place2
       const directOnly = asBool(args.direct_only);
@@ -289,7 +296,7 @@ export const SEARCH_TOOLS = [
 
       const rpcBase = {
         budget, ad_min: adMin, layout: toRpcLayout(lay), size_min: args.size_min,
-        kind, zero: zeroInitial, walk_max: args.walk_max, campaign: args.campaign, limit: want,
+        kind, zero: zeroInitial, walk_max: walkMaxEff || undefined, campaign: args.campaign, limit: want,
       };
 
       const stationFilterValues = targetStations.length
@@ -339,11 +346,12 @@ export const SEARCH_TOOLS = [
         const d1 = searchOrigin && p.lat != null ? kmBetween(searchOrigin.lat, searchOrigin.lon, +p.lat, +p.lon) : p._d ?? null;
         const d2 = origin2 && p.lat != null ? kmBetween(origin2.lat, origin2.lon, +p.lat, +p.lon) : null;
         const dMid = midLat != null && p.lat != null ? kmBetween(midLat, midLon, +p.lat, +p.lon) : null;
-        const commute = transitLookup ? transitLookup.lookup(p, destCommute?.finalWalkMin ?? 4) : null;
+        const acc = { access: stationAccess };
+        const commute = transitLookup ? transitLookup.lookup(p, destCommute?.finalWalkMin ?? 4, acc) : null;
         const c1 = (commute && destCommute === origin)
           ? commute
-          : (transit1 ? transit1.lookup(p, origin?.finalWalkMin ?? 4) : null);
-        const c2 = transit2 ? transit2.lookup(p, origin2?.finalWalkMin ?? 4) : null;
+          : (transit1 ? transit1.lookup(p, origin?.finalWalkMin ?? 4, acc) : null);
+        const c2 = transit2 ? transit2.lookup(p, origin2?.finalWalkMin ?? 4, acc) : null;
         const primaryCommute = commute || c1;
         const t1 = primaryCommute ? { mode: "rail", min: primaryCommute.total_min, detail: primaryCommute } : (d1 != null ? travelMin(d1, p) : null);
         const t2 = c2 ? { mode: "rail", min: c2.total_min, detail: c2 } : (d2 != null ? travelMin(d2, p) : null);
@@ -379,12 +387,14 @@ export const SEARCH_TOOLS = [
         };
       });
 
+      const twoPeopleMode = twoPeople || strictTwoPeople || ppl >= 2;
       const strictCorridorKm = origin && origin2 && explicitKm && !maxMinutes && effectiveMaxMin2 == null && !args.max_total_min ? requestedKm : null;
 
       const filterOpts = {
         origin: searchOrigin, origin2, budget, layout: lay, ad_min: adMin, kind,
         size_min: args.size_min, size_max: args.size_max, zero_initial: zeroInitial, walk_max: args.walk_max,
-        foreigner_strict: foreignerStrict, two_people: twoPeople || (ppl >= 2),
+        station_access: stationAccess, bike_max: bikeMax,
+        foreigner_strict: foreignerStrict, two_people: twoPeopleMode,
         strict_two_people: strictTwoPeople, children: childrenFlag,
         pet: asBool(args.pet) || (args.pet_type && args.pet_type !== "any"), pet_type: args.pet_type,
         move_in: args.move_in, parking: parkingFlag, washlet: washletFlag,
@@ -466,7 +476,9 @@ export const SEARCH_TOOLS = [
 
       // Sắp xếp trước khi gom theo toà nhà để luôn giữ căn tốt nhất của mỗi toà
       const sortBy = args.sort_by || (origin2 || transitLookup ? "commute" : "best");
-      const cmpItems = (a, b) => {
+      // 26/12: khách 2 người → OK → có khả năng → cần hỏi; căn < 18㎡ (1R 9–14㎡) không bao giờ lên đầu
+      const cmpItems = (a, b) => (twoPeopleMode ? twoPeopleRank(a.p, a.meta) - twoPeopleRank(b.p, b.meta) : 0) || cmpBySort(a, b);
+      const cmpBySort = (a, b) => {
         if (sortBy === "initial_low") {
           return (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9)
             || (a.p._totalMin ?? 999) - (b.p._totalMin ?? 999)
@@ -586,6 +598,8 @@ export const SEARCH_TOOLS = [
           foreignerStrict && { change: "Gộp cả căn chưa ghi rõ người nước ngoài (gọi hỏi 管理会社)", delta: countMatching({ foreigner_strict: false }) - baseCount },
           directOnly && { change: "Cho phép tối đa 1 lần chuyển tàu (direct_only=false, max_transfers=1)", delta: countMatching({ direct_only: false, max_transfers: 1 }) - baseCount },
           zeroInitial && { change: "Bỏ lọc bắt buộc 0 cọc 0 lễ", delta: countMatching({ zero_initial: false }) - baseCount },
+          args.walk_max && stationAccess === "walk" && { change: "Khách đạp xe ra ga được (station_access='bike', ≤ 8 phút xe)", delta: countMatching({ station_access: "bike", bike_max: 8 }) - baseCount },
+          strictTwoPeople && { change: "Gộp cả căn 'cần hỏi' 2 người (strict_two_people=false)", delta: countMatching({ strict_two_people: false }) - baseCount },
         ].filter((x) => x && x.delta > 0).sort((a, b) => b.delta - a.delta);
 
         // Gợi ý căn gần nhất: ưu tiên ĐÚNG layout trước rồi mới tới số lỗi ít, giá, AD
@@ -718,6 +732,9 @@ export const SEARCH_TOOLS = [
         commute_detail: !dual ? effCommute?.summary : undefined,
         foreigner: meta.foreigner,
         two_people: meta.two_people,
+        two_people_label: twoPeopleMode ? meta.two_people_label : undefined,
+        small_for_two: twoPeopleMode && meta.small_for_two ? `Chỉ ${p.size_m2}㎡ — chật cho 2 người, xếp cuối` : undefined,
+        bike_min: stationAccess === "bike" ? stationAccessMin(p, "bike") ?? undefined : undefined,
         children: meta.children !== "unknown" ? meta.children : undefined,
         pet_ok: meta.pet === "ok" ? true : undefined,
         pet_detail: meta.pet_detail,
@@ -790,6 +807,8 @@ export const SEARCH_TOOLS = [
         radius_expanded: radiusExpanded || undefined,
         budget_man: budget / 10000,
         sort_by: sortBy,
+        station_access: stationAccess === "bike" ? `bike (≤ ${bikeMax} phút xe ≈ đi bộ ${bikeMax * 3} phút)` : undefined,
+        two_people_order: twoPeopleMode ? "OK (二人入居可) → có khả năng (2 phòng+ / ≥25㎡) → cần hỏi; căn < 18㎡ xếp cuối" : undefined,
         excluded_moshikomi: excludedMoshikomi || undefined,
         excluded_stale: excludedStale || undefined,
         excluded_already_sent: excludedSent || undefined,

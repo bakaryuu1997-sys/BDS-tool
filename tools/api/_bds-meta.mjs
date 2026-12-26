@@ -252,6 +252,42 @@ export function extractMgmtCompany(src) {
   return slim({ name, phone });
 }
 
+// 26/12: Khách 2 người — 3 nhãn + căn quá chật (< 18㎡, VD 1R 9–14㎡) không bao giờ lên đầu
+export const TWO_PEOPLE_LIKELY_M2 = 25;
+export const TWO_PEOPLE_SMALL_M2 = 18;
+export const TWO_PEOPLE_LABEL = {
+  ok: "OK (ghi rõ 二人入居可)",
+  likely: "có khả năng (2 phòng trở lên / ≥ 25㎡ — vẫn nên hỏi 管理会社)",
+  unknown: "cần hỏi 管理会社 (chưa ghi 二人入居可)",
+  ng: "không nhận 2 người (単身限定)",
+};
+export const isSmallForTwo = (p) => (+p.size_m2 || 0) > 0 && +p.size_m2 < TWO_PEOPLE_SMALL_M2;
+// Thứ hạng khi tìm cho 2 người (nhỏ hơn = lên trước): OK → có khả năng → cần hỏi; căn < 18㎡ luôn xuống cuối
+export function twoPeopleRank(p, meta) {
+  const base = { ok: 0, likely: 1, unknown: 2 }[meta?.two_people] ?? 3;
+  return (isSmallForTwo(p) ? 10 : 0) + base;
+}
+
+// 26/12: Long không làm share house / ở ghép / KTX — loại khỏi mọi kết quả tìm nhà.
+// "ルームシェア可" (căn thường cho 2 người bạn ở chung) KHÔNG phải share house → giữ lại.
+const SHARE_TITLE_RE = /シェア(?!ー)|share|ゲストハウス|guest\s*house|ドミトリー|dormitory|学生寮|社員寮|ソーシャルアパートメント|social\s*apartment/i;
+const SHARE_TEXT_RE = /シェアハウス|シェア型|シェアレジデンス|ゲストハウス|ドミトリー|個室シェア|学生寮|社員寮|ソーシャルアパートメント|共用(?:リビング|キッチン|ラウンジ)|share\s*house|guest\s*house/i;
+export function isShareHouse(p) {
+  const title = `${p.title || ""} ${p.source_title || ""}`.normalize("NFKC")
+    // "ルームシェア可 / シェアOK / シェア相談" = căn thường cho ở chung; "クラシェア" = tên dòng căn 1K thường
+    .replace(/(?:ルーム)?シェア\s*(?:OK|ok|可|相談|応相談)|ルームシェア|クラシェア/g, "");
+  if (SHARE_TITLE_RE.test(title)) return true;
+  const txt = `${p.notes || ""} ${p.highlights || ""} ${p.source_text || ""}`.normalize("NFKC");
+  return SHARE_TEXT_RE.test(txt);
+}
+
+// 26/12: khách đi bộ hay đạp xe ra ga — trả về số phút ra ga theo cách khách đi (xe đạp ≈ đi bộ / 3)
+export function stationAccessMin(p, access = "walk") {
+  const w = +p.walk_min || 0;
+  if (!w) return null;
+  return access === "bike" ? Math.max(1, Math.ceil(w / 3)) : w;
+}
+
 export function extractPropMeta(p, activeDealPropIds) {
   const src = String(p.source_text || "").normalize("NFKC").replace(/　/g, " ");
   const txt = `${p.title || ""} ${p.notes || ""} ${p.highlights || ""} ${src}`;
@@ -265,7 +301,8 @@ export function extractPropMeta(p, activeDealPropIds) {
   let two_people = "unknown";
   if (p.two_person_ok === false || /単身者?限定|一人(?:入居|暮らし)?限定|二人入居不可|2人入居不可|2人不可/.test(txt)) two_people = "ng";
   else if (p.two_person_ok === true || p.room_share_ok === true || /二人入居可|2人入居可|二人可|ルームシェア可|ファミリー可/.test(txt)) two_people = "ok";
-  else if ((parseInt(String(p.layout || ""), 10) || 1) >= 2 || (isLeoHome(p) && (+p.size_m2 || 0) >= 30)) two_people = "likely";
+  // 26/12: "có khả năng" = từ 2 phòng (2K/2DK/2LDK…) hoặc rộng ≥ 25㎡ (căn nhỏ hơn mà chưa ghi gì → "cần hỏi")
+  else if ((parseInt(String(p.layout || ""), 10) || 1) >= 2 || (+p.size_m2 || 0) >= TWO_PEOPLE_LIKELY_M2) two_people = "likely";
 
   let room_share = "unknown";
   if (p.room_share_ok === false || /ルームシェア\s*[:：]?\s*(?:不可|お断り|NG|ご遠慮)/.test(txt)) room_share = "ng";
@@ -298,6 +335,9 @@ export function extractPropMeta(p, activeDealPropIds) {
     moshikomi_reason: mosh.reason || undefined,
     foreigner,
     two_people,
+    two_people_label: TWO_PEOPLE_LABEL[two_people],
+    small_for_two: isSmallForTwo(p) || undefined,
+    share_house: isShareHouse(p) || undefined,
     room_share,
     children,
     pet,
@@ -367,7 +407,12 @@ export function evaluatePropertyFilters(p, meta, opts) {
   if (opts.size_max && !((+p.size_m2 || 0) > 0 && +p.size_m2 <= Number(opts.size_max))) fails.push("size_max");
   if (opts.ad_min > 0 && (+p.ad_months || 0) < Number(opts.ad_min)) fails.push("ad_min");
   if (opts.zero_initial && !p.zero_initial && !p.landlord_zero_plan) fails.push("zero_initial");
-  if (opts.walk_max && (!p.walk_min || +p.walk_min > Number(opts.walk_max))) fails.push("walk_max");
+  if (meta.share_house ?? isShareHouse(p)) fails.push("share_house");
+  if (opts.station_access === "bike") {
+    // Đạp xe: so phút xe đạp (≈ đi bộ / 3) với bike_max — căn đi bộ 15–22 phút (成増, 和光, 三郷…) vẫn được giữ
+    const bm = stationAccessMin(p, "bike");
+    if (opts.bike_max && (bm == null || bm > Number(opts.bike_max))) fails.push("bike_max");
+  } else if (opts.walk_max && (!p.walk_min || +p.walk_min > Number(opts.walk_max))) fails.push("walk_max");
   if (meta.foreigner === "ng") fails.push("foreigner_ng");
   else if (opts.foreigner_strict && meta.foreigner !== "ok" && meta.foreigner !== "negotiable") fails.push("foreigner_unconfirmed");
   if (opts.two_people || opts.strict_two_people) {
@@ -423,6 +468,8 @@ export const FAIL_LABEL = {
   ad_min: "AD thấp hơn mức tối thiểu",
   zero_initial: "Không phải 0 cọc 0 lễ",
   walk_max: "Đi bộ ra ga xa hơn giới hạn",
+  bike_max: "Đạp xe ra ga xa hơn giới hạn (xe đạp ≈ phút đi bộ / 3)",
+  share_house: "Share house / ở ghép / KTX (Long không làm)",
   foreigner_unconfirmed: "Chưa ghi rõ nhận người nước ngoài (cần hỏi 管理会社)",
   foreigner_ng: "Bị cấm rõ ràng: cấm người nước ngoài (外国人不可)",
   two_people_ng: "Bị cấm rõ ràng: chỉ cho 1 người (単身限定)",
