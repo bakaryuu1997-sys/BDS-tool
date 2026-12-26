@@ -900,6 +900,42 @@ async function deleteSavedSearch(id) {
   if (activeSavedSearchId === id) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); }
   renderSavedSearches();
 }
+/* 26/12 (Long): "giá tốt so với mặt bằng" — giá tháng (gồm phí) / ㎡ so với trung vị các căn CÙNG GA, cùng loại (Leo / nhà thường) trong CẢ KHO.
+   Chế độ nhẹ: tải riêng 4 cột của mọi căn còn trống (~25k dòng, nhóm song song) 1 lần, nhớ 12 giờ trong máy; tải toàn kho thì tính thẳng. */
+const AREA_KEY = "bds-area-ppm", AREA_TTL = 12 * 3600e3;
+let areaPpm = null; // Map "L|ga" / "R|ga" → { med, n }
+const areaKey = (p) => `${isLeo(p) ? "L" : "R"}|${String(p.station || "").replace(/駅$/, "").trim()}`;
+const ppmOf = (p) => (p.kind !== "buy" && +p.rent > 0 && +p.size_m2 >= 8 ? monthlyRent(p) / +p.size_m2 : 0);
+function buildAreaPpm(rows) {
+  const g = new Map();
+  for (const p of rows) { const v = ppmOf(p); if (!v || !p.station) continue; const k = areaKey(p); (g.get(k) || g.set(k, []).get(k)).push(v); }
+  const out = new Map();
+  for (const [k, a] of g) { if (a.length < 6) continue; a.sort((x, y) => x - y); out.set(k, { med: a[a.length >> 1], n: a.length }); }
+  return out;
+}
+// < 1 = rẻ hơn khu (0.8 = rẻ hơn ~20%); null = chưa đủ căn cùng ga để so
+export function areaRatio(p) { const v = ppmOf(p), m = v && areaPpm?.get(areaKey(p)); return m ? v / m.med : null; }
+async function loadAreaPrices() {
+  if (areaPpm) return;
+  try { const c = JSON.parse(localStorage.getItem(AREA_KEY) || "null"); if (c && Date.now() - c.at < AREA_TTL) { areaPpm = new Map(c.rows); renderProps(); return; } } catch {}
+  const B = ["00000000-0000-0000-0000-000000000000", "40000000-0000-0000-0000-000000000000", "80000000-0000-0000-0000-000000000000", "c0000000-0000-0000-0000-000000000000", null];
+  const part = async (lo, hi) => {
+    const out = []; let last = lo, first = true;
+    for (let i = 0; i < 20; i++) {
+      let q = sb.from("properties").select("id,station,rent,kanri,monthly_extra,size_m2,kind,source_url,title").eq("available", true)[first ? "gte" : "gt"]("id", last);
+      if (hi) q = q.lt("id", hi);
+      const r = await q.order("id").limit(1000); if (r.error) throw r.error;
+      out.push(...r.data); first = false; if (r.data.length < 1000) break; last = r.data[r.data.length - 1].id;
+    }
+    return out;
+  };
+  try {
+    const rows = (await Promise.all(B.slice(0, -1).map((lo, i) => part(lo, B[i + 1])))).flat();
+    areaPpm = buildAreaPpm(rows);
+    try { localStorage.setItem(AREA_KEY, JSON.stringify({ at: Date.now(), rows: [...areaPpm] })); } catch {}
+    renderProps();
+  } catch { /* không có thì không hiện nhãn 💹 */ }
+}
 export async function loadProps() {
   // 22/12: Chống lag & ngốn RAM khi kho > 32.000 căn:
   //   - Mặc định (!loadAll): chỉ tải tối đa 800 căn còn trống mới cập nhật + 400 căn đang chạy (đã xác nhận / đăng web) → tải < 0.6s, nhẹ RAM trên cả máy tính lẫn điện thoại.
@@ -911,14 +947,30 @@ export async function loadProps() {
 
   if (!loadAll) {
     try {
-      const [recentRes, runningRes] = await Promise.all([
-        sb.from("properties").select(LEAN).eq("available", true).order("updated_at", { ascending: false }).limit(800),
-        sb.from("properties").select(LEAN).or("confirmed_at.not.is.null,web_published.eq.true").order("updated_at", { ascending: false }).limit(400),
+      // 26/12: trước lấy 800 căn "updated_at mới nhất" → lượt quét Leo cập nhật 1.500 căn Leo trong 1 giờ là đẩy hết nhà thường ra
+      // (kho 25.500 căn mà tab Nhà chỉ còn 208). Giờ chế độ nhẹ = BỘ CĂN NỔI BẬT, nhà thường và Leo lấy riêng theo từng tiêu chí
+      // (Long: "xem các căn Leo và nhà thường nổi bật như AD cao, giá cả hay vị trí tốt, hot"); xếp theo NGÀY ĐĂNG, kiểm lại không làm "mới".
+      const av = () => sb.from("properties").select(LEAN).eq("available", true);
+      const rent = () => av().neq("kind", "leo"), leo = () => av().eq("kind", "leo");
+      const newest = { ascending: false };
+      const res = await Promise.all([
+        rent().order("created_at", newest).limit(500),                                                                       // nhà thường mới đăng
+        rent().gte("ad_months", 2).order("ad_months", newest).order("created_at", newest).limit(400),                       // AD cao
+        rent().eq("zero_initial", true).lte("walk_min", 7).order("created_at", newest).limit(200),                          // 0 cọc 0 lễ + gần ga
+        rent().gte("ad_months", 1).lte("walk_min", 10).lte("rent", 70000).order("rent", { ascending: true }).limit(200),     // giá tốt + gần ga
+        leo().order("created_at", newest).limit(200),                                                                        // Leo mới
+        leo().gte("ad_months", 2).order("created_at", newest).limit(250),                                                   // Leo ◎ (AD 2 tháng)
+        leo().lte("walk_min", 7).lte("rent", 70000).order("rent", { ascending: true }).limit(150),                           // Leo gần ga giá tốt
+        sb.from("properties").select(LEAN).or("confirmed_at.not.is.null,web_published.eq.true").order("updated_at", { ascending: false }).limit(400), // đang chạy
+        sb.from("properties").select("id", { count: "exact", head: true }).eq("available", true),
       ]);
       if (my !== heavySeq) return;
-      if (recentRes.error) throw recentRes.error;
+      if (res[0].error) throw res[0].error;
+      const countRes = res.pop();
+      state.availTotal = countRes?.count || 0;
       const fastMap = new Map();
-      for (const p of [...(runningRes.data || []), ...(recentRes.data || [])]) if (!fastMap.has(p.id)) fastMap.set(p.id, p);
+      for (const p of [res[7], ...res.slice(0, 7)].flatMap((r) => r.data || [])) if (!fastMap.has(p.id)) fastMap.set(p.id, p);
+      loadAreaPrices();
       const fastList = [...fastMap.values()].sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
       state.properties = fastList;
       state.heavyLoaded = true;
@@ -951,6 +1003,8 @@ export async function loadProps() {
   catch (e) { if (!state.properties.length) toast("Không tải được danh sách nhà: " + (e.message || e)); return; }
   if (my !== heavySeq) return;
   data.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+  areaPpm = buildAreaPpm(data.filter((p) => p.available));
+  try { localStorage.setItem(AREA_KEY, JSON.stringify({ at: Date.now(), rows: [...areaPpm] })); } catch {}
   state.properties = data; renderProps(); state.onPropsChanged?.();
   loadPriceDrops();
   Promise.all(BOUNDS.slice(0, -1).map((lo, i) => bucket(lo, BOUNDS[i + 1], HEAVY))).then((parts) => {
@@ -1058,7 +1112,8 @@ const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực t
   cfree2: ["🎁 Miễn ≥ 2 tháng nhà", (p) => leoCampaign(p).freeMonths >= 2], crei0: ["礼金 0", (p) => leoCampaign(p).rei0], ad2: ["AD ≥ 2 tháng", (p) => +p.ad_months >= 2], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
 const SORTS = { best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", dealCmp], added: ["🆕 Mới thêm vào app", (a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")) || monthlyOf(a) - monthlyOf(b) || dealCmp(a, b)], new: ["Mới cập nhật", (a, b) => String(b.updated_at).localeCompare(String(a.updated_at)) || monthlyOf(a) - monthlyOf(b)], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
   dear: ["Giá cao → thấp", (a, b) => monthlyOf(b) - monthlyOf(a)], near: ["Gần ga nhất", (a, b) => (a.walk_min || 99) - (b.walk_min || 99) || monthlyOf(a) - monthlyOf(b)],
-  ad: ["AD cao nhất", (a, b) => (+b.ad_months || 0) - (+a.ad_months || 0) || monthlyOf(a) - monthlyOf(b)], big: ["Rộng nhất", (a, b) => (+b.size_m2 || 0) - (+a.size_m2 || 0) || monthlyOf(a) - monthlyOf(b)],
+  ad: ["AD cao nhất", (a, b) => (+b.ad_months || 0) - (+a.ad_months || 0) || monthlyOf(a) - monthlyOf(b)],
+  value: ["💹 Giá tốt so với khu (giá/㎡ so với căn cùng ga)", (a, b) => (areaRatio(a) ?? 9) - (areaRatio(b) ?? 9) || dealCmp(a, b)], big: ["Rộng nhất", (a, b) => (+b.size_m2 || 0) - (+a.size_m2 || 0) || monthlyOf(a) - monthlyOf(b)],
   fit: ["🎯 Hợp nhất với khách (gần + AD + đầu vào)", (a, b) => fitScore(b) - fitScore(a) || monthlyOf(a) - monthlyOf(b)], dist: ["📍 Gần địa điểm khách nhất", (a, b) => distKm(a) - distKm(b) || monthlyOf(a) - monthlyOf(b)], time: ["🚃 Đi tới điểm khách nhanh nhất (ước tính)", (a, b) => (travelOf(a)?.min ?? 999) - (travelOf(b)?.min ?? 999) || monthlyOf(a) - monthlyOf(b)] };
 function leoBuildingKey(p) {
   if (!isLeo(p)) return "";
@@ -1153,7 +1208,7 @@ function renderFilters2(n, sc = {}) {
     </details>
     ${sc.fresh && !PF2.feats.has("fresh") ? `<p class="muted pf-note">🆕 <b>${sc.fresh} căn mới</b> tiện ích tự đưa lên trong 24 giờ (có AD, Kanto) — gọi 管理会社 xác nhận rồi đăng. <button type="button" class="link-btn" data-pft="fresh">Xem các căn này</button></p>` : ""}
     ${nearOn() ? `<p class="muted pf-note">📍 Đang lọc căn trong <b>${NEAR.km} km</b> quanh <b>${esc(NEAR.label)}</b>${sc.noGeo ? ` · ${sc.noGeo} căn chưa có toạ độ nên chưa tính được khoảng cách` : ""}. <button type="button" class="link-btn" data-near-itandi>🔎 Tìm thêm trên ITANDI quanh đây</button> · <button type="button" class="link-btn" data-near-leo>🏠 Lấy nhà Leo quanh đây (◎/○)</button> <span id="near-auto">${autoMsg}</span></p>` : ""}
-    <p class="muted pf-count"><b>${n}</b> căn${!loadAll ? ` · <span>⚡ Chế độ nhẹ (${state.properties.length} căn mới/đang chạy)</span> · <button type="button" class="link-btn" data-loadall>Tải toàn kho</button>` : ""}${active ? ` · <button type="button" class="link-btn" data-pfreset>Xoá bộ lọc</button>` : ""}</p>`;
+    <p class="muted pf-count"><b>${n}</b> căn${!loadAll ? ` · <span title="Nhà thường và Leo lấy riêng: mới đăng · AD cao · 0 cọc 0 lễ gần ga · giá tốt gần ga · đang chạy">⚡ Chế độ nhẹ: ${state.properties.length.toLocaleString("vi-VN")} căn nổi bật (mới · AD cao · 0 cọc gần ga · giá tốt)${state.availTotal ? ` trong ${state.availTotal.toLocaleString("vi-VN")} căn còn trống` : ""}</span> · <button type="button" class="link-btn" data-loadall>Tải toàn kho${state.availTotal ? ` (${state.availTotal.toLocaleString("vi-VN")})` : ""}</button>` : ""}${active ? ` · <button type="button" class="link-btn" data-pfreset>Xoá bộ lọc</button>` : ""}</p>`;
 }
 
 /* 18/12 — Lọc nhanh ngay trên bản đồ "📍 quanh địa điểm khách" (dùng chung bộ lọc của tab Nhà: bấm là danh sách + ghim đổi ngay) */
@@ -1341,11 +1396,13 @@ function renderProps() {
     const ic = p.kind !== "buy" && +p.rent ? initialCost(p).total : 0;
     const tier = dealScore(p).tier;
     const tierBadge = tier === "hot" ? '<span class="badge deal-hot" title="AD ≥ 3 tháng + đầu vào thấp / 0円">🔥 Cực tốt</span>' : tier === "good" ? '<span class="badge deal-good" title="AD ≥ 2 tháng hoặc 0円 đầu vào">⭐ Tốt</span>' : "";
+    const ar = p.available ? areaRatio(p) : null;
+    const valBadge = ar != null && ar <= 0.85 ? `<span class="badge deal-val" title="Giá tháng (gồm phí) / ㎡ thấp hơn trung vị các căn cùng ga trong kho (${areaPpm.get(areaKey(p)).n} căn)">💹 Rẻ hơn khu ~${Math.round((1 - ar) * 100)}%</span>` : "";
     const noAd = p.kind !== "buy" && !p.ad_allowed ? '<span class="badge no-ad" title="Chưa có 広告転載可: chỉ hiện trong tool, giới thiệu riêng cho khách. Không đăng nhóm / Page / web baryuu.com">⛔ Cấm đăng</span>' : "";
     return `<li class="card pcard${selected.has(p.id) ? " sel" : ""}">${selMode ? `<label class="pcard-check" title="Chọn căn này"><input type="checkbox" data-sel="${p.id}"${selected.has(p.id) ? " checked" : ""} aria-label="Chọn ${esc(p.title)}"></label>` : ""}<button type="button" data-id="${p.id}">
       ${p.photos?.length ? `<img src="${esc(photoUrl(p.thumbs?.[p.photos[0]] || p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
       <span class="pcard-body">
-        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${leoApOf(p) ? `<span class="badge ap-b" title="Số AP trên trang Leo">AP ${esc(leoApOf(p))}</span>` : ""}${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${adBadge}${p.kind === "buy" ? "" : fgBadge(p)}${p.kind === "buy" ? "" : intelBadge(p)}${p.kind === "buy" ? "" : petBadge(p)}${leaseBadge(p)}${anomBadge(p)}${priceDrop.has(p.id) ? `<span class="badge drop-b" title="Vừa giảm giá: ${esc(priceDrop.get(p.id).txt)}">📉 Giảm ${esc(priceDrop.get(p.id).diff)}</span>` : ""}${p.multi_floor ? `<span class="badge mz-b" title="${p.multi_floor === "メゾネット" ? "Căn 2 tầng (メゾネット) — khách muốn 1 tầng thì bỏ" : "Có gác xép (ロフト)"}">🪜 ${esc(p.multi_floor)}</span>` : ""}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
+        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${leoApOf(p) ? `<span class="badge ap-b" title="Số AP trên trang Leo">AP ${esc(leoApOf(p))}</span>` : ""}${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${valBadge}${adBadge}${p.kind === "buy" ? "" : fgBadge(p)}${p.kind === "buy" ? "" : intelBadge(p)}${p.kind === "buy" ? "" : petBadge(p)}${leaseBadge(p)}${anomBadge(p)}${priceDrop.has(p.id) ? `<span class="badge drop-b" title="Vừa giảm giá: ${esc(priceDrop.get(p.id).txt)}">📉 Giảm ${esc(priceDrop.get(p.id).diff)}</span>` : ""}${p.multi_floor ? `<span class="badge mz-b" title="${p.multi_floor === "メゾネット" ? "Căn 2 tầng (メゾネット) — khách muốn 1 tầng thì bỏ" : "Có gác xép (ロフト)"}">🪜 ${esc(p.multi_floor)}</span>` : ""}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
         <span class="card-name">${esc(p.title)}</span>
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
         ${p.available && /^⚠/.test(p.check_note || "") ? `<span class="card-next stale">${esc(p.check_note)}</span>` : ""}

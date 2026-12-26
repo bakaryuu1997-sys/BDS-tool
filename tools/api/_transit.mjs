@@ -169,6 +169,12 @@ export function resolveRailLine(lineQuery, fromQuery, toQuery) {
   if (!candidates.length) {
     candidates = allLineNames.filter((l) => l === q || l.includes(q));
   }
+  // 26/12: tên thường dùng ≠ tên trong bảng: "東武東上線" ↔ "東武東上本線", "東京メトロ" có/không, "線" có/không
+  if (!candidates.length && /[぀-ヿ一-鿿]/.test(q)) {
+    const core = (s) => String(s).replace(/^(?:JR|東京メトロ|メトロ|都営)/, "").replace(/(?:本線|線)$/, "");
+    const qc = core(q);
+    if (qc.length >= 2) candidates = allLineNames.filter((l) => core(l) === qc).concat(allLineNames.filter((l) => core(l) !== qc && core(l).includes(qc)));
+  }
   if (!candidates.length) {
     const extLine = NON_KANTO_LINES.find((l) => l.re.test(String(lineQuery || "")));
     if (extLine) {

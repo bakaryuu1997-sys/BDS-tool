@@ -793,6 +793,7 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 /* Tab Nhà: căn tốt nhất (10/12) */
 .badge.deal-hot { background: var(--c-gold); color: var(--c-gold-ink); font-weight: 700; }
 .badge.deal-good { background: color-mix(in oklch, var(--c-gold) 30%, transparent); color: inherit; }
+.badge.deal-val { background: var(--c-ok-soft, rgba(47,122,82,.12)); color: var(--c-ok); font-weight: 600; }
 .badge.no-ad { background: transparent; color: var(--c-ink-3); border: 1px solid currentColor; }
 .prop-picks { margin: 8px 0 12px; }
 .prop-picks h3 { margin: 0 0 6px; font-size: 1rem; }
