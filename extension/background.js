@@ -670,6 +670,7 @@ async function runWatches(force = false) {
         const j = await itandiApi(body);
         const items = itandiItems(j, { foreigner: (body.filter["option_id:all_in"] || []).map(Number).includes(22045), pet: (body.filter["option_id:all_in"] || []).map(Number).includes(22010) });
         const pr = await pushNewProps(items, "itandibb", w.name);
+        await crossHideOffered().catch(() => {}); // 27/12: ẩn chéo bản ATBB trùng phòng ITANDI đã 申込
         total += pr.added;
         notes.push(`"${w.name}": ${items.length} căn, +${pr.added} mới có AD`);
       } catch (e) {

@@ -25042,8 +25042,10 @@ function registerCrmContentTools(ctx2) {
     stage: z.enum(Object.keys(STAGES3)).optional().describe(Object.entries(STAGES3).map(([k, v]) => `${k}=${v}`).join(", ")),
     area: z.string().optional(),
     budget: z.string().optional().describe("VD '7 man'"),
-    move_in: z.string().optional().describe("YYYY-MM-DD"),
+    move_in: z.string().optional().describe('YYYY-MM-DD ("" = xo\xE1)'),
     people: z.number().int().optional(),
+    move_in_text: z.string().optional().describe("Ng\xE0y v\xE0o d\u1EA1ng ch\u1EEF khi ch\u01B0a ch\u1ED1t (VD 'Th\xE1ng 2/2027', 'Sau T\u1EBFt', 'Ch\u1EDD visa') \u2014 gi\u1ED1ng \xF4 Ng\xE0y v\xE0o nh\xE0 tr\xEAn b\u1EA3ng Kh\xE1ch"),
+    move_in_status: z.enum(["exact", "range", "unknown", "waiting_visa"]).optional(),
     visa: z.string().optional(),
     visa_expiry: z.string().optional(),
     source: z.string().optional(),
@@ -25119,6 +25121,14 @@ function registerCrmContentTools(ctx2) {
     inputSchema: { id: z.string().optional(), ...CLIENT_FIELDS }
   }, async ({ id, ...f }) => {
     const v = clean3(f);
+    for (const k of ["move_in", "move_in_text", "visa_expiry", "next_action_at", "contract_end"]) if (v[k] === "") v[k] = null;
+    if (v.move_in) {
+      v.move_in_status = v.move_in_status || "exact";
+      if (v.move_in_text === void 0) v.move_in_text = null;
+    } else if (v.move_in_text && !v.move_in_status) {
+      v.move_in_status = /visa|coe|ビザ/i.test(v.move_in_text) ? "waiting_visa" : "range";
+      if (v.move_in === void 0) v.move_in = null;
+    }
     const hasPr = v.priority !== void 0;
     const flag = hasPr ? v.priority === "normal" ? null : v.priority : void 0;
     const at = flag ? (/* @__PURE__ */ new Date()).toISOString() : null;

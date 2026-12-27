@@ -320,6 +320,49 @@ function parkingStatus(text) {
   if (/空き\s*(?:あり|有)|空有|有り|あり|有|\d[\d,]*\s*円|\d+\s*台|敷地内|近隣/.test(t)) return "ok";
   return null;
 }
+// 27/12: phòng ITANDI đã 申込あり / 募集停止 trước đây bị bỏ qua hẳn → bản ATBB trùng (cổng chậm cập nhật) vẫn "còn trống"
+// (VD コーポマスヤ 102: ITANDI 申込, ATBB vẫn treo). Giờ gom các phòng này lại rồi ẩn chéo bản trùng của cổng khác trong kho.
+const itandiOfferedQueue = [];
+const xNorm = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "");
+// "埼玉県越谷市東越谷3丁目7-3" → "越谷市東越谷3" (phường + 丁目; bỏ tỉnh và số nhà vì ATBB hay ghi thiếu)
+function xTownKey(addr) {
+  const a = xNorm(addr).replace(/^(?:東京都|北海道|(?:京都|大阪)府|.{2,3}県)/, "");
+  const m = a.match(/^(.+?[市区町村].*?)(\d+)丁目/) || a.match(/^(.+?[市区町村][^\d-]*)/);
+  return m ? `${m[1]}${m[2] || ""}` : "";
+}
+// "2DK · 越谷駅 徒歩16分 · コーポマスヤ １０２" → "102"
+function xRoomOf(s) {
+  const m = xNorm(s).replace(/号室?$/, "").match(/([A-Za-z]?\d{1,4}[A-Za-z]?)$/);
+  return m ? m[1].toUpperCase().replace(/^([A-Z]?)0+(\d)/, "$1$2") : "";
+}
+// Cùng phòng = cùng phường + 丁目, cùng số phòng, cùng sơ đồ, diện tích lệch ≤ 1.5㎡
+function xSameRoom(a, b) {
+  if (!a.town || a.town !== b.town || !a.room || a.room !== b.room) return false;
+  if (a.layout && b.layout && xNorm(a.layout).toUpperCase() !== xNorm(b.layout).toUpperCase()) return false;
+  if (a.size && b.size && Math.abs(a.size - b.size) > 1.5) return false;
+  return true;
+}
+async function crossHideOffered() {
+  const list = itandiOfferedQueue.splice(0, itandiOfferedQueue.length);
+  if (!list.length) return { hidden: 0 };
+  const byTown = new Map();
+  for (const o of list) if (o.town && o.room) (byTown.get(o.town) || byTown.set(o.town, []).get(o.town)).push(o);
+  let hidden = 0; const LABEL = { offered: "申込あり", stopped: "募集停止", sales_suspended: "募集停止" };
+  for (const [town, offs] of byTown) {
+    const like = town.replace(/\d+$/, "");
+    const r = await aiCall({ op: "select", table: "properties", select: "id,title,address,layout,size_m2,source_url,available", filters: [{ col: "available", op: "eq", value: true }, { col: "address", op: "like", value: `%${like}%` }], limit: 300 }).catch(() => null);
+    for (const p of r?.rows || []) {
+      if (/itandibb\.com/.test(p.source_url || "")) continue; // bản ITANDI do bộ kiểm tra chi tiết xử lý
+      const me = { town: xTownKey(p.address), room: xRoomOf(p.title), layout: p.layout, size: +p.size_m2 || 0 };
+      const hit = offs.find((o) => xSameRoom(o, me));
+      if (!hit) continue;
+      await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: p.id }], values: { available: false, web_published: false, checked_at: new Date().toISOString(), check_note: `Tự đánh dấu ${ddmm()}: ITANDI ${LABEL[hit.status] || hit.status} (phòng ${hit.room} · ${hit.name}) → ẩn bản trùng cổng khác` } }).then(() => { hidden++; }).catch(() => {});
+    }
+    await sleep(300);
+  }
+  if (hidden) propCacheAt = 0;
+  return { hidden };
+}
 // Kết quả API → danh sách căn (đúng cột bảng properties) + thông tin hiển thị
 function itandiItems(json, opt = {}) {
   const out = [];
@@ -327,7 +370,10 @@ function itandiItems(json, opt = {}) {
     const st = String(b.nearby_train_station_texts?.[0] || "");
     const stInfo = itandiStation(st);
     for (const r of b.rooms || []) {
-      if (r.status_type && r.status_type !== "available") continue; // offered=申込あり, stopped=募集停止 → bỏ
+      if (r.status_type && r.status_type !== "available") { // offered=申込あり, stopped=募集停止 → bỏ, nhưng nhớ để ẩn chéo bản ATBB trùng
+        if (/offered|stopped|suspended/.test(r.status_type)) itandiOfferedQueue.push({ status: r.status_type, town: xTownKey(b.address_text), room: xRoomOf(r.room_number || r.full_name), layout: r.layout_text || "", size: parseFloat(zen(r.floor_area_text)) || 0, name: b.name || "" });
+        continue;
+      }
       if (/倉庫|店舗|事務所|駐車|トランクルーム|ガレージ|テナント/.test(`${b.name || ""} ${r.full_name || ""} ${r.room_number || ""}`)) continue; // không phải nhà ở
       const rent = yenOf(r.rent_text), kanri = yenOf(r.kanrihi_kyoekihi_text || r.kanrihi_text);
       const shiki = monthsOf(r.shikikin_text, rent), rei = monthsOf(r.reikin_text, rent), ad = monthsOf(r.kokokuhi_text, rent);
@@ -401,6 +447,7 @@ async function itandiSearch(q) {
   const items = itandiItems(j, { foreigner: q.foreigner !== false, pet: !!q.pet }).filter((it) => (it.prop.rent || 0) + (it.prop.kanri || 0) <= MAX_MONTHLY);
   const known = new Set((await existingProps().catch(() => [])).map((p) => itandiIdOf(p.source_url)).filter(Boolean));
   items.forEach((it) => { it.meta.in_app = known.has(String(it.meta.room_id)); });
+  await crossHideOffered().catch(() => {}); // 27/12
   return { ok: true, total_rooms: j.room_total_count || 0, total_buildings: j.total_count || 0, items };
 }
 
@@ -520,7 +567,9 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type === "fresh-run-now") return run(runFreshSweep(true));
   if (m?.type === "itandi-json-push") return run((async () => {
     let j; try { j = JSON.parse(m.text); } catch { throw new Error("Không đọc được kết quả ITANDI"); }
-    return pushNewProps(itandiItems(j, { foreigner: !!m.foreigner, pet: !!m.pet }), "itandibb", "trang đang mở");
+    const pr = await pushNewProps(itandiItems(j, { foreigner: !!m.foreigner, pet: !!m.pet }), "itandibb", "trang đang mở");
+    await crossHideOffered().catch(() => {}); // 27/12
+    return pr;
   })());
   if (m?.type === "save-items") return run(pushNewProps(m.items || [], m.site || "itandibb", m.from || "lưu từ app"));
 });

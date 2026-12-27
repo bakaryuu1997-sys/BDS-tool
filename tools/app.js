@@ -1,6 +1,6 @@
 // BDS Tools — CRM, nhắc việc, tính chi phí, mẫu tin nhắn.
 // Dữ liệu lưu trên Supabase (dự án bds-tools, Tokyo). Mỗi dòng có khoá theo tài khoản (RLS).
-import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, isLeopalace, toast, copyText, state, downloadCsv, confirmDialog } from "./core.js";
+import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, isLeopalace, toast, copyText, state, downloadCsv, confirmDialog, promptDialog } from "./core.js";
 import { initProps, loadProps, renderCare, renderClientProposals, staleProps, openProp, sourceStalls, stuckExtJobs, findForClient } from "./props.js";
 import { initPosts, loadPosts, renderPosts, setDemoChannels, srcLabel } from "./posts.js";
 import { initAi } from "./ai.js";
@@ -12,7 +12,7 @@ import { initPalette } from "./palette.js";
 import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDemoLeads, newMatchesHtml } from "./leads.js";
 import { initBatch, renderClientBatch } from "./batch.js";
 import { openerFor } from "./fbleads.js";
-import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox } from "./clients-table.js";
+import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml } from "./clients-table.js";
 
 const STAGES = [
   ["new", "Mới"], ["proposed", "Đã gửi nhà"], ["viewing", "Đi xem (内見)"], ["applied", "Nộp hồ sơ (申込)"],
@@ -275,7 +275,15 @@ function renderClients() {
   $$("#client-view [data-cv]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cv === clientView)));
   $("#client-table").hidden = !asTable; $("#client-list").hidden = asTable;
   if (asTable) {
-    $("#client-table").innerHTML = list.length ? clientsTableHtml(list, STAGE) : "";
+    // 27/12 (2): giữ chỗ đang xem + chữ đang gõ trong ô 🔍 khi vẽ lại (trước đây xoá khách xong nhảy lên đầu)
+    const host = $("#client-table"), snap = ktCaptureScroll(host);
+    const qEl = host.querySelector("#kt-q"), hadFocus = qEl && document.activeElement === qEl, caret = qEl?.selectionStart;
+    host.innerHTML = list.length ? clientsTableHtml(list, STAGE) : "";
+    applyKtFilter(host);
+    renderHomesPanels(host);
+    ktRestoreScroll(host, snap);
+    document.body.classList.toggle("kt-full-open", !!ktUi.full);
+    if (hadFocus) { const q2 = host.querySelector("#kt-q"); q2?.focus({ preventScroll: true }); try { q2?.setSelectionRange(caret, caret); } catch { /* search input */ } }
     $("#client-list").innerHTML = "";
     return;
   }
@@ -302,8 +310,116 @@ $("#client-view").addEventListener("click", (e) => {
   renderClients();
 });
 // Bảng khách: bấm dòng → mở hồ sơ; ⭐ / 🔕 / 👤📄 → đổi ngay, không mở hồ sơ
+// 27/12 (3): dòng chi tiết căn của khách (mở bằng 🏠) — vẽ lại sau mỗi lần vẽ bảng
+async function renderHomesPanels(host) {
+  for (const id of ktUi.openHomes) {
+    const row = host.querySelector(`tr.kt-row[data-kt-open="${id}"]`); const c = clients.find((x) => x.id === id);
+    if (!row || !c) continue;
+    const cols = row.children.length;
+    row.insertAdjacentHTML("afterend", `<tr class="kt-detail" data-kt-detail="${id}"><td colspan="${cols}"><p class="muted">Đang tải căn của ${esc(c.name)}…</p></td></tr>`);
+    try {
+      const h = await loadClientHomes(c);
+      const tr = host.querySelector(`tr.kt-detail[data-kt-detail="${id}"]`);
+      if (tr) tr.outerHTML = homesPanelHtml(c, h, cols);
+    } catch (err) { toast("Không tải được căn của khách: " + (err.message || err)); }
+  }
+}
+async function resolvePropertyRef(q) {
+  const s = String(q || "").trim(); if (!s) return null;
+  if (/^[0-9a-f-]{36}$/i.test(s)) { const { data } = await sb.from("properties").select("id,title").eq("id", s).maybeSingle(); return data; }
+  const key = (s.match(/rent_rooms\/(\d+)/) || s.match(/bukken\/(\d+\/\d+)/) || s.match(/properties\/chintai\/([^?#]+)/) || [])[1] || s.replace(/^https?:\/\//, "").replace(/[?#].*$/, "");
+  const { data } = await sb.from("properties").select("id,title,source_url").ilike("source_url", `%${key}%`).limit(2);
+  if (data?.length) return data[0];
+  const { data: byTitle } = await sb.from("properties").select("id,title").ilike("title", `%${s}%`).limit(2);
+  return byTitle?.length === 1 ? byTitle[0] : null;
+}
+$("#client-table").addEventListener("submit", async (e) => {
+  const add = e.target.closest(".kt-hadd");
+  if (add) {
+    e.preventDefault();
+    const c = clients.find((x) => x.id === add.dataset.ktHadd); if (!c) return;
+    const p = await resolvePropertyRef(add.elements.q.value);
+    if (!p) { toast("Không tìm thấy căn trong kho — dán đúng link ITANDI / ATBB / Leo, mã căn hoặc tên toà + số phòng."); return; }
+    if (await state.setClientHomeStatus?.(c.id, [p.id], add.elements.s.value)) { toast(`🏠 ${c.name}: thêm “${p.title}”.`); renderClients(); }
+    return;
+  }
+  const f = e.target.closest(".kt-edit"); if (!f) return;
+  e.preventDefault();
+  const c = clients.find((x) => x.id === f.dataset.ktId); if (!c) return;
+  [...f.querySelectorAll("button,input")].forEach((x) => { x.disabled = true; });
+  const PATCHERS = {
+    name: (el) => ({ name: el.name.value.trim() || c.name, channel: el.channel.value || null, lang: el.lang.value || null }),
+    want: (el) => ({ need: el.need.value || "rent", area: el.area.value.trim() || null, budget: el.budget.value.trim() || null, visa: el.visa.value.trim() || null, notes: el.notes.value.trim() || null }),
+    fb: (el) => ({ fb_url: el.fb_url.value.trim() || null, contact: el.contact.value.trim() || null }),
+    stage: (el) => ({ stage: el.stage.value }),
+    next: (el) => ({ next_action: el.next_action.value.trim() || null, next_action_at: el.next_action_at.value || null }),
+  };
+  if (PATCHERS[f.dataset.ktForm]) {
+    const patch = PATCHERS[f.dataset.ktForm](f.elements);
+    const { error } = await sb.from("clients").update(patch).eq("id", c.id);
+    if (error) toast("Không lưu được: " + error.message);
+    else { Object.assign(c, patch); toast(`✓ Đã lưu ${c.name}.`); if (patch.stage) renderToday(); }
+    renderClients(); return;
+  }
+  if (f.dataset.ktForm === "ppl") {
+    const n = Math.max(0, Math.min(12, parseInt(f.elements.n.value, 10) || 0)) || null;
+    const { error } = await sb.from("clients").update({ people: n }).eq("id", c.id);
+    if (error) toast("Không lưu được số người: " + error.message); else { c.people = n; toast(`${c.name}: ${n ? n + " người" : "chưa rõ số người"}.`); }
+  } else {
+    const raw = f.elements.d.value || f.elements.t.value.trim();
+    const val = state.setClientMoveIn ? await state.setClientMoveIn(c.id, raw) : null;
+    if (val !== false) toast(val ? `📅 ${c.name}: vào nhà ${/^\d{4}-/.test(val) ? fmtDate(val) : val} (đồng bộ cả Tìm kiếm đã lưu).` : `Đã xoá ngày vào của ${c.name}.`);
+  }
+  renderClients();
+});
+$("#client-table").addEventListener("input", (e) => {
+  if (e.target.id !== "kt-q") return;
+  ktUi.q = e.target.value; applyKtFilter($("#client-table"));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && e.target.closest?.(".kt-edit")) { renderClients(); return; } // huỷ sửa trên ô
+  if (e.key === "Escape" && ktUi.full && !document.querySelector("dialog[open]")) { ktUi.full = null; renderClients(); }
+});
 $("#client-table").addEventListener("click", async (e) => {
   if (e.target.closest("a")) return; // link Facebook mở tab mới
+  if (e.target.closest(".kt-edit")) { // đang sửa trên ô: không mở hồ sơ
+    if (e.target.closest("[data-kt-cancel]")) { renderClients(); return; }
+    const clr = e.target.closest("[data-kt-clear]");
+    if (clr) { const f = clr.closest(".kt-edit"); f.elements.d.value = ""; f.elements.t.value = ""; f.requestSubmit(); }
+    return;
+  }
+  const hb = e.target.closest("[data-kt-homes]");
+  if (hb) { const id = hb.dataset.ktHomes; ktUi.openHomes.has(id) ? ktUi.openHomes.delete(id) : ktUi.openHomes.add(id); renderClients(); return; }
+  const hs = e.target.closest("[data-kt-hset]");
+  if (hs) {
+    const st = hs.dataset.ktHset, cid = hs.dataset.ktCid, pid = hs.dataset.ktHid;
+    let note;
+    if (st === "note" || st === "rejected") {
+      note = await promptDialog(st === "rejected" ? "Lý do loại (VD: xa ga, khách chê giá, đã có người 申込) — có thể để trống:" : "Ghi chú cho căn này (để trống để xoá ghi chú):", "");
+      if (note === null) return;
+    }
+    hs.disabled = true;
+    if (await state.setClientHomeStatus?.(cid, [pid], st, (note || "").trim())) renderClients();
+    else hs.disabled = false;
+    return;
+  }
+  if (e.target.closest(".kt-detail")) return; // bấm trong dòng chi tiết căn: không mở hồ sơ
+  const ed = e.target.closest("[data-kt-edit]");
+  if (ed) {
+    const c = clients.find((x) => x.id === ed.dataset.ktId); if (!c) return;
+    const cell = ed.tagName === "TD" ? ed : ed.closest("td");
+    cell.innerHTML = ktEditorHtml(ed.dataset.ktEdit, c, STAGES);
+    cell.classList.add("is-editing");
+    const first = cell.querySelector("input,select,textarea"); first?.focus(); if (ed.dataset.ktEdit === "date") { try { first?.showPicker?.(); } catch { /* trình duyệt không hỗ trợ */ } }
+    return;
+  }
+  const ex = e.target.closest("[data-kt-expand]");
+  if (ex) { ktUi.full = ktUi.full === ex.dataset.ktExpand ? null : ex.dataset.ktExpand; renderClients(); return; }
+  if (e.target.closest("[data-kt-compact]")) {
+    ktUi.compact = !ktUi.compact;
+    try { localStorage.setItem("bds-kt-compact", ktUi.compact ? "1" : "0"); } catch { /* chế độ riêng tư */ }
+    renderClients(); return;
+  }
   const fl = e.target.closest("[data-kt-flag]");
   if (fl) {
     const c = clients.find((x) => x.id === fl.dataset.ktId); if (!c) return;

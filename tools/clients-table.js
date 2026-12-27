@@ -2,7 +2,7 @@
 // xếp ⭐ tiềm năng → 🔥 gấp → bình thường → 🕓 vào muộn → 🔕 không phản hồi (chữ đỏ, cuối khung).
 // Mức ưu tiên: clients.priority (hot / cold); chưa có thì lấy cờ ⭐ / 🔕 trên Tìm kiếm đã lưu của khách.
 import { sb, esc, fmtDate, toast, state } from "./core.js";
-import { CLIENT_RANK, clientRank, cmpClientRank } from "./content.js";
+import { CLIENT_RANK, clientRank, cmpClientRank, WEB, APP_URL, monthlyRent } from "./content.js";
 
 const NEED = { rent: "Thuê nhà", leo: "Nhà Leo", buy: "Mua nhà", stay: "Homestay" };
 const CH = { facebook: "Facebook", messenger: "Messenger", zalo: "Zalo", line: "LINE", phone: "Điện thoại", email: "Email", web: "Web", other: "Khác" };
@@ -10,6 +10,115 @@ const BOXES = [
   { key: "page", icon: "📄", label: "Page", hint: "Khách nhắn qua Page (Meta Business Suite)" },
   { key: "personal", icon: "👤", label: "Facebook cá nhân", hint: "Khách nhắn qua Facebook / Messenger cá nhân — dòng có “?” là chưa rõ, bấm 👤 để chuyển sang 📄 Page" },
 ];
+
+// 27/12 (2): trạng thái giao diện bảng — ô 🔍 tìm nhanh, 🗜 gọn (ẩn cột phụ), ⛶ mở rộng 1 khung toàn màn hình
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+export const ktUi = { q: "", compact: lsGet("bds-kt-compact") === "1", full: null, openHomes: new Set() };
+export const ktNorm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").normalize("NFKC").toLowerCase();
+// Lọc nhanh tại chỗ (không vẽ lại): ẩn dòng không khớp, đếm lại mỗi khung, hiện "không có khách khớp"
+export function applyKtFilter(root) {
+  const q = ktNorm(ktUi.q).trim();
+  let shown = 0;
+  for (const box of root.querySelectorAll(".kt-box")) {
+    let n = 0;
+    for (const tr of box.querySelectorAll("tr.kt-row")) {
+      const ok = !q || (tr.dataset.ktQ || "").includes(q);
+      tr.hidden = !ok; if (ok) n++;
+    }
+    shown += n;
+    const miss = box.querySelector(".kt-nomatch");
+    if (miss) miss.hidden = !q || n > 0;
+    const cnt = box.querySelector(".kt-box-n");
+    if (cnt) cnt.textContent = q ? `${n}/${cnt.dataset.total}` : cnt.dataset.total;
+  }
+  const info = root.querySelector(".kt-q-info");
+  if (info) info.textContent = q ? `${shown} khách khớp “${ktUi.q.trim()}”` : "";
+}
+// Giữ nguyên chỗ đang xem khi vẽ lại bảng (xoá khách, ⭐ / 🔕, đổi khung…) — trước đây nhảy lên đầu
+// 27/12 (2): sửa ngay trên ô — Ngày vào nhà (chọn ngày hoặc ghi chữ "Tháng 2/2027", "Sau Tết", "Chờ visa") · Số người
+const acts = (extra = "") => `<span class="kt-edit-acts"><button type="submit" class="btn btn-primary sm">Lưu</button><button type="button" class="btn btn-ghost sm" data-kt-cancel>✕</button>${extra}</span>`;
+const opt = (v, cur, label) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
+export function ktEditorHtml(kind, c, STAGES = []) {
+  const f = (inner) => `<form class="kt-edit" data-kt-form="${kind}" data-kt-id="${c.id}">${inner}</form>`;
+  if (kind === "name") return f(`<input type="text" name="name" value="${esc(c.name || "")}" aria-label="Tên khách" required>
+      <select name="channel" aria-label="Kênh">${["messenger", "facebook", "zalo", "line", "phone", "email", "web", "other"].map((v) => opt(v, c.channel || "", CH[v])).join("")}</select>
+      <select name="lang" aria-label="Ngôn ngữ">${opt("", c.lang || "", "Ngôn ngữ ?")}${opt("en", c.lang || "", "English")}${opt("vi", c.lang || "", "Tiếng Việt")}${opt("ja", c.lang || "", "日本語")}</select>${acts()}`);
+  if (kind === "want") return f(`<select name="need" aria-label="Nhu cầu">${Object.entries(NEED).map(([v, l]) => opt(v, c.need || "rent", l)).join("")}</select>
+      <input type="text" name="area" value="${esc(c.area || "")}" placeholder="Khu vực / ga (VD 池袋 ±30 phút)" aria-label="Khu vực">
+      <input type="text" name="budget" value="${esc(c.budget || "")}" placeholder="Ngân sách gồm phí (VD ≤ 8 man)" aria-label="Ngân sách">
+      <input type="text" name="visa" value="${esc(c.visa || "")}" placeholder="Visa / thời gian ở Nhật / tiếng Nhật" aria-label="Visa">
+      <textarea name="notes" rows="3" placeholder="Ghi chú (diễn biến, yêu cầu khác)" aria-label="Ghi chú">${esc(c.notes || "")}</textarea>${acts()}`);
+  if (kind === "fb") return f(`<input type="url" name="fb_url" value="${esc(c.fb_url || "")}" placeholder="https://www.facebook.com/…" aria-label="Link Facebook">
+      <input type="text" name="contact" value="${esc(c.contact || "")}" placeholder="Liên hệ khác (LINE, mail…)" aria-label="Liên hệ">${acts()}`);
+  if (kind === "stage") return f(`<select name="stage" aria-label="Bước">${STAGES.map(([v, l]) => opt(v, c.stage || "new", l)).join("")}</select>${acts()}`);
+  if (kind === "next") return f(`<input type="text" name="next_action" value="${esc(c.next_action || "")}" placeholder="Việc tiếp theo (VD gửi 3 căn 2DK)" aria-label="Việc tiếp theo">
+      <input type="date" name="next_action_at" value="${esc(String(c.next_action_at || "").slice(0, 10))}" aria-label="Ngày làm">${acts()}`);
+  if (kind === "ppl") {
+    return `<form class="kt-edit" data-kt-form="ppl" data-kt-id="${c.id}"><input type="number" name="n" min="1" max="12" value="${c.people || ""}" aria-label="Số người" class="kt-edit-num" autofocus>
+      <span class="kt-edit-acts"><button type="submit" class="btn btn-primary sm">Lưu</button><button type="button" class="btn btn-ghost sm" data-kt-cancel>✕</button></span></form>`;
+  }
+  const d = String(c.move_in || "").slice(0, 10);
+  const t = c.move_in ? "" : (c.move_in_text || "");
+  return `<form class="kt-edit" data-kt-form="date" data-kt-id="${c.id}">
+      <input type="date" name="d" value="${esc(d)}" aria-label="Ngày vào nhà">
+      <input type="text" name="t" value="${esc(t)}" placeholder="hoặc ghi: Tháng 2/2027, Sau Tết, Chờ visa" aria-label="Ngày vào dạng chữ">
+      <span class="kt-edit-acts"><button type="submit" class="btn btn-primary sm">Lưu</button><button type="button" class="btn btn-ghost sm" data-kt-cancel>✕</button>${d || t ? `<button type="button" class="btn btn-ghost sm" data-kt-clear title="Xoá ngày vào">Xoá</button>` : ""}</span></form>`;
+}
+// 27/12 (3): dòng chi tiết căn của khách (đã gửi / đang xem xét / đã loại) — bấm 🏠 trên dòng khách
+export async function loadClientHomes(c) {
+  const ss = clientSearches(c);
+  const { data: pz } = await sb.from("proposals").select("slug,title,items,created_at").eq("client_id", c.id).then((r) => r, () => ({ data: [] }));
+  const sent = new Map(), cons = new Set(), rej = new Set(), notes = {};
+  for (const s of ss) {
+    for (const id of s.crit?.sent_ids || []) if (id && !sent.has(id)) sent.set(id, { via: s.name });
+    for (const id of s.crit?.considering_ids || []) cons.add(id);
+    for (const id of s.crit?.excluded_ids || []) rej.add(id);
+    Object.assign(notes, s.crit?.home_notes || {});
+  }
+  for (const p of pz || []) for (const it of p.items || []) if (it?.property_id) sent.set(it.property_id, { via: p.title || p.slug, link: `${WEB}/p/${p.slug}`, at: String(p.created_at || "").slice(0, 10) });
+  const ids = [...new Set([...sent.keys(), ...cons, ...rej])];
+  const known = new Map((state.properties || []).filter((p) => ids.includes(p.id)).map((p) => [p.id, p]));
+  const missing = ids.filter((id) => !known.has(id));
+  if (missing.length) {
+    const { data } = await sb.from("properties").select("id,title,station,walk_min,rent,kanri,monthly_extra,layout,size_m2,available,confirmed_at,source_url,kind").in("id", missing.slice(0, 300)).then((r) => r, () => ({ data: [] }));
+    for (const p of data || []) known.set(p.id, p);
+  }
+  return { sent, cons, rej, notes, props: known };
+}
+export function homesPanelHtml(c, h, colspan) {
+  const item = (id, extra = {}) => {
+    const p = h.props.get(id);
+    const st = !p ? `<span class="kt-hstat is-gone">không còn trong kho</span>` : p.available ? `<span class="kt-hstat is-ok">còn trống</span>` : `<span class="kt-hstat is-gone">đã hết / đã ẩn</span>`;
+    const price = p ? `${(monthlyRent(p) / 10000).toFixed(1)} man` : "";
+    const note = h.notes[id] ? `<span class="kt-hnote">📝 ${esc(h.notes[id])}</span>` : "";
+    const btn = (s, label, title) => `<button type="button" class="btn btn-ghost sm" data-kt-hset="${s}" data-kt-hid="${id}" data-kt-cid="${c.id}" title="${title}">${label}</button>`;
+    return `<li class="kt-hitem">
+      <div class="kt-hmain"><b>${esc(p?.title || "Căn đã xoá khỏi kho")}</b> ${st}
+        <span class="kt-sub">${[p?.layout, p?.size_m2 && `${p.size_m2}㎡`, price, p?.station && `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`, extra.at && `gửi ${extra.at}`].filter(Boolean).map(esc).join(" · ")}</span>${note}</div>
+      <div class="kt-hlinks">${p?.source_url ? `<a href="${esc(p.source_url)}" target="_blank" rel="noopener" title="Mở tin gốc (ITANDI / ATBB / Leo)">🔗 Gốc</a>` : ""}<a href="${APP_URL}/?go=prop&id=${id}" target="_blank" rel="noopener" title="Mở căn trong app">🏠 App</a>${extra.link ? `<a href="${esc(extra.link)}" target="_blank" rel="noopener" title="Trang đề xuất đã gửi khách">📄 /p/</a>` : ""}</div>
+      <div class="kt-hacts">${btn("sent", "✓ Đã gửi", "Đánh dấu đã gửi khách")}${btn("considering", "🤔 Xem xét", "Khách đang cân nhắc / muốn đi xem")}${btn("rejected", "🚫 Loại", "Khách chê / căn hết / không hợp")}${btn("note", "📝 Ghi chú", "Thêm / sửa lý do, ghi chú")}${btn("clear", "✕ Bỏ", "Bỏ mọi trạng thái của căn này")}</div>
+    </li>`;
+  };
+  const group = (title, cls, ids, extraOf = () => ({})) => `<div class="kt-hgroup ${cls}"><h4>${title} <span class="kt-box-n">${ids.length}</span></h4>${ids.length ? `<ul>${ids.map((id) => item(id, extraOf(id))).join("")}</ul>` : `<p class="muted kt-empty">Chưa có.</p>`}</div>`;
+  const sentIds = [...h.sent.keys()].filter((id) => !h.rej.has(id) && !h.cons.has(id));
+  return `<tr class="kt-detail" data-kt-detail="${c.id}"><td colspan="${colspan}"><div class="kt-homes">
+    <div class="kt-homes-head"><b>🏠 Căn của ${esc(c.name)}</b>
+      <form class="kt-hadd" data-kt-hadd="${c.id}"><input type="text" name="q" placeholder="＋ Thêm căn: dán link ITANDI / ATBB / Leo hoặc mã căn" aria-label="Thêm căn cho khách">
+        <select name="s" aria-label="Trạng thái">${opt("sent", "sent", "✓ Đã gửi")}${opt("considering", "", "🤔 Xem xét")}${opt("rejected", "", "🚫 Loại")}</select><button type="submit" class="btn btn-primary sm">Thêm</button></form>
+      <button type="button" class="btn btn-ghost sm" data-kt-homes="${c.id}">✕ Đóng</button></div>
+    <div class="kt-hgroups">${group("🤔 Đang xem xét", "is-cons", [...h.cons], (id) => h.sent.get(id) || {})}${group("✓ Đã gửi", "is-sent", sentIds, (id) => h.sent.get(id) || {})}${group("🚫 Đã loại", "is-rej", [...h.rej], (id) => h.sent.get(id) || {})}</div>
+  </div></td></tr>`;
+}
+export function ktCaptureScroll(root) {
+  const boxes = {};
+  for (const sc of root.querySelectorAll(".kt-box[data-kt-box] .kt-scroll")) boxes[sc.closest(".kt-box").dataset.ktBox] = [sc.scrollTop, sc.scrollLeft];
+  return { y: window.scrollY, boxes };
+}
+export function ktRestoreScroll(root, snap) {
+  if (!snap) return;
+  for (const [k, [t, l]] of Object.entries(snap.boxes)) { const sc = root.querySelector(`.kt-box[data-kt-box="${k}"] .kt-scroll`); if (sc) { sc.scrollTop = t; sc.scrollLeft = l; } }
+  window.scrollTo({ top: snap.y, behavior: "instant" });
+}
 
 // Cờ ⭐ / 🔕 mới nhất trên các Tìm kiếm đã lưu của khách (khi clients.priority chưa có)
 function savedFlag(c) {
@@ -54,14 +163,15 @@ function fbCell(c) {
 export const clientSearches = (c) => (state.savedSearches || []).filter((s) => s.client_id === c.id);
 function ssCell(c) {
   const ss = clientSearches(c);
-  if (!ss.length) return `<button type="button" class="kt-ss-btn is-new" data-kt-find="${c.id}" title="Chưa có Tìm kiếm đã lưu — mở bản đồ tìm nhà theo khu vực / ngân sách của khách">＋ Tìm nhà</button>`;
+  const homesBtn = `<button type="button" class="kt-ss-btn kt-homes-btn${ktUi.openHomes.has(c.id) ? " is-on" : ""}" data-kt-homes="${c.id}" aria-expanded="${ktUi.openHomes.has(c.id)}" title="Xem căn đã gửi · đang xem xét · đã loại (kèm link), đổi trạng thái, thêm căn">🏠 Căn đã gửi / xem xét / loại</button>`;
+  if (!ss.length) return `<button type="button" class="kt-ss-btn is-new" data-kt-find="${c.id}" title="Chưa có Tìm kiếm đã lưu — mở bản đồ tìm nhà theo khu vực / ngân sách của khách">＋ Tìm nhà</button>${homesBtn}`;
   // 27/12: đếm căn đã gửi / khách đang xem xét / đã loại (cùng dữ liệu MCP client_homes · mark_client_homes)
   const uniq = (k) => new Set(ss.flatMap((s) => (Array.isArray(s.crit?.[k]) ? s.crit[k] : []))).size;
   const nSent = uniq("sent_ids"), nCons = uniq("considering_ids"), nRej = uniq("excluded_ids");
   const counts = [nSent && `✓ gửi ${nSent}`, nCons && `🤔 xem xét ${nCons}`, nRej && `🚫 loại ${nRej}`].filter(Boolean).join(" · ");
   return ss.slice(0, 2).map((s) => `<button type="button" class="kt-ss-btn" data-kt-ss="${s.id}" title="Mở “${esc(s.name)}” bên tab Nhà (Tìm kiếm đã lưu)">🔍 ${esc(String(s.name || "Tìm kiếm").slice(0, 26))}</button>`).join("")
     + (ss.length > 2 ? `<span class="kt-sub">+${ss.length - 2} tìm kiếm nữa</span>` : "")
-    + (counts ? `<span class="kt-sub" title="Căn đã gửi khách · khách đang xem xét · đã loại (mở Tìm kiếm đã lưu để xem từng căn)">${counts}</span>` : "");
+    + (counts ? `<span class="kt-sub" title="Căn đã gửi khách · khách đang xem xét · đã loại">${counts}</span>` : "") + homesBtn;
 }
 function rowHtml(c, r, n, STAGE) {
   const pr = r.flag;
@@ -71,19 +181,20 @@ function rowHtml(c, r, n, STAGE) {
   const firstNote = String(c.notes || "").split("\n").map((s) => s.trim()).find(Boolean) || "";
   const due = c.next_action_at && c.next_action_at <= new Date().toISOString().slice(0, 10);
   const unknownInbox = !c.inbox;
-  return `<tr class="kt-row is-${r.key}" data-kt-open="${c.id}" tabindex="0" aria-label="Mở hồ sơ ${esc(c.name)}">
+  const qText = ktNorm([c.name, c.area, c.budget, c.contact, c.fb_url, c.visa, firstNote].filter(Boolean).join(" "));
+  return `<tr class="kt-row is-${r.key}" data-kt-open="${c.id}" data-kt-q="${esc(qText)}" tabindex="0" aria-label="Mở hồ sơ ${esc(c.name)}">
     <td class="kt-n">${n}</td>
-    <td class="kt-name"><div class="kt-name-in">
+    <td class="kt-name"><button type="button" class="kt-mini-edit" data-kt-edit="name" data-kt-id="${c.id}" title="Sửa tên / kênh / ngôn ngữ">✏</button><div class="kt-name-in">
       <span class="kt-main">${CLIENT_RANK[r.rank].icon ? `<span class="kt-rank" title="${esc(CLIENT_RANK[r.rank].label)}">${CLIENT_RANK[r.rank].icon}</span> ` : ""}${esc(c.name)}</span>
       <span class="kt-sub">${esc(CH[c.channel] || "")}${c.lang ? ` · ${esc(String(c.lang).toUpperCase())}` : ""}${cold ? ` · <b>không phản hồi${coldDays ? ` ${coldDays} ngày` : ""}</b>` : ""}</span>
     </div></td>
-    <td class="kt-want">${want.length ? want.map((w) => `<span class="kt-line" title="${esc(w)}">${esc(w)}</span>`).join("") : `<span class="kt-dim">chưa ghi</span>`}${firstNote ? `<span class="kt-sub kt-clamp" title="${esc(firstNote)}">${esc(firstNote)}</span>` : ""}</td>
-    <td class="kt-ppl">${c.people ? `<span class="kt-main">${c.people}</span><span class="kt-sub">người</span>` : `<span class="kt-dim">?</span>`}</td>
-    <td class="kt-date">${moveInCell(c, r)}</td>
-    <td class="kt-fbc">${fbCell(c)}</td>
+    <td class="kt-want kt-editable" data-kt-edit="want" data-kt-id="${c.id}" title="Bấm để sửa khu vực, ngân sách, nhu cầu, visa, ghi chú">${want.length ? want.map((w) => `<span class="kt-line" title="${esc(w)}">${esc(w)}</span>`).join("") : `<span class="kt-dim">chưa ghi</span>`}${firstNote ? `<span class="kt-sub kt-clamp" title="${esc(firstNote)}">${esc(firstNote)}</span>` : ""}</td>
+    <td class="kt-ppl kt-editable" data-kt-edit="ppl" data-kt-id="${c.id}" title="Bấm để sửa số người">${c.people ? `<span class="kt-main">${c.people}</span><span class="kt-sub">người</span>` : `<span class="kt-dim">?</span>`}<span class="kt-pen" aria-hidden="true">✏</span></td>
+    <td class="kt-date kt-editable" data-kt-edit="date" data-kt-id="${c.id}" title="Bấm để nhập / sửa ngày vào nhà">${moveInCell(c, r)}<span class="kt-pen" aria-hidden="true">✏</span></td>
+    <td class="kt-fbc">${fbCell(c)}<button type="button" class="kt-mini-edit" data-kt-edit="fb" data-kt-id="${c.id}" title="Sửa link Facebook / liên hệ">✏</button></td>
     <td class="kt-ss">${ssCell(c)}</td>
-    <td class="kt-stage"><span class="badge s-${c.stage}">${esc(STAGE[c.stage] || c.stage || "")}</span></td>
-    <td class="kt-next">${c.next_action ? `<span class="kt-clamp" title="${esc(c.next_action)}">${esc(c.next_action)}</span>` : ""}${c.next_action_at ? `<span class="kt-sub${due ? " is-due" : ""}">${due ? "⚠ " : ""}${esc(fmtDate(c.next_action_at))}</span>` : (c.next_action ? "" : `<span class="kt-dim">—</span>`)}</td>
+    <td class="kt-stage kt-editable" data-kt-edit="stage" data-kt-id="${c.id}" title="Bấm để đổi bước"><span class="badge s-${c.stage}">${esc(STAGE[c.stage] || c.stage || "")}</span></td>
+    <td class="kt-next kt-editable" data-kt-edit="next" data-kt-id="${c.id}" title="Bấm để sửa việc tiếp theo + ngày">${c.next_action ? `<span class="kt-clamp" title="${esc(c.next_action)}">${esc(c.next_action)}</span>` : ""}${c.next_action_at ? `<span class="kt-sub${due ? " is-due" : ""}">${due ? "⚠ " : ""}${esc(fmtDate(c.next_action_at))}</span>` : (c.next_action ? "" : `<span class="kt-dim">—</span>`)}</td>
     <td class="kt-act">
       <button type="button" class="kt-flag${pr === "hot" ? " is-on" : ""}" data-kt-flag="hot" data-kt-id="${c.id}" aria-pressed="${pr === "hot"}" title="${pr === "hot" ? "⭐ Đang là khách tiềm năng — bấm để bỏ" : "⭐ Đánh dấu khách tiềm năng (lên đầu bảng)"}">⭐</button>
       <button type="button" class="kt-flag kt-flag-cold${pr === "cold" ? " is-on" : ""}" data-kt-flag="cold" data-kt-id="${c.id}" aria-pressed="${pr === "cold"}" title="${pr === "cold" ? "🔕 Khách không phản hồi — bấm khi khách trả lời lại" : "🔕 Khách không phản hồi (chữ đỏ, xuống cuối)"}">🔕</button>
@@ -100,14 +211,21 @@ const HEAD = `<thead><tr>
 
 export function clientsTableHtml(list, STAGE) {
   const rows = list.map((c) => { const p = clientPriority(c); const r = clientRank(c, p?.flag); return { c, r: { ...r, flag: p?.flag || null, flagAt: p?.at || null } }; });
-  const legend = `<p class="kt-legend">Thứ tự trong mỗi khung: ${CLIENT_RANK.map((x) => `<span class="kt-leg is-${x.key}">${x.icon ? x.icon + " " : ""}${esc(x.label)}</span>`).join(" → ")} · bấm 1 dòng để mở hồ sơ khách.</p>`;
+  const legend = `<div class="kt-toolbar">
+      <input type="search" id="kt-q" class="kt-q" placeholder="🔍 Tìm tên khách, khu vực, Facebook…" value="${esc(ktUi.q)}" aria-label="Tìm nhanh tên khách trong bảng" autocomplete="off">
+      <span class="kt-q-info muted" aria-live="polite"></span>
+      <button type="button" class="btn btn-ghost sm kt-compact-btn" data-kt-compact aria-pressed="${ktUi.compact}" title="${ktUi.compact ? "Hiện đủ cột (Bước, Việc tiếp theo, ghi chú)" : "Ẩn cột phụ (Bước, Việc tiếp theo, ghi chú) cho bảng hẹp lại, đỡ kéo ngang"}">${ktUi.compact ? "↔ Đủ cột" : "🗜 Gọn"}</button>
+    </div>
+    <p class="kt-legend">Thứ tự trong mỗi khung: ${CLIENT_RANK.map((x) => `<span class="kt-leg is-${x.key}">${x.icon ? x.icon + " " : ""}${esc(x.label)}</span>`).join(" → ")} · bấm 1 dòng để mở hồ sơ · ⛶ để mở rộng khung.</p>`;
   return legend + BOXES.map((bx) => {
     const inBox = rows.filter(({ c }) => inboxOf(c) === bx.key).sort(cmpClientRank);
     const counts = CLIENT_RANK.map((x, i) => [x, inBox.filter(({ r }) => r.rank === i).length]).filter(([x, n]) => n && x.icon);
-    return `<section class="kt-box kt-box-${bx.key}" aria-label="${esc(bx.label)}">
-      <div class="kt-box-head"><span class="kt-box-title" title="${esc(bx.hint)}">${bx.icon} <b>${esc(bx.label)}</b> <span class="kt-box-n">${inBox.length}</span></span>
-        <span class="kt-box-counts">${counts.map(([x, n]) => `<span class="kt-leg is-${x.key}">${x.icon} ${n}</span>`).join("")}</span></div>
-      ${inBox.length ? `<div class="kt-scroll"><table class="ktable">${HEAD}<tbody>${inBox.map(({ c, r }, i) => rowHtml(c, r, i + 1, STAGE)).join("")}</tbody></table></div>`
+    const full = ktUi.full === bx.key;
+    return `<section class="kt-box kt-box-${bx.key}${full ? " is-full" : ""}" data-kt-box="${bx.key}" aria-label="${esc(bx.label)}">
+      <div class="kt-box-head"><span class="kt-box-title" title="${esc(bx.hint)}">${bx.icon} <b>${esc(bx.label)}</b> <span class="kt-box-n" data-total="${inBox.length}">${inBox.length}</span></span>
+        <span class="kt-box-counts">${counts.map(([x, n]) => `<span class="kt-leg is-${x.key}">${x.icon} ${n}</span>`).join("")}
+          <button type="button" class="btn btn-ghost sm kt-expand-btn" data-kt-expand="${bx.key}" aria-pressed="${full}" title="${full ? "Thu nhỏ về bảng thường (Esc)" : "Mở rộng khung này ra toàn màn hình — thấy nhiều dòng & cột hơn, đỡ kéo"}">${full ? "✕ Thu nhỏ" : "⛶ Mở rộng"}</button></span></div>
+      ${inBox.length ? `<div class="kt-scroll"><table class="ktable${ktUi.compact ? " is-compact" : ""}">${HEAD}<tbody>${inBox.map(({ c, r }, i) => rowHtml(c, r, i + 1, STAGE)).join("")}</tbody></table></div><p class="muted kt-empty kt-nomatch" hidden>Không có khách nào khớp ô tìm ở khung này.</p>`
         : `<p class="muted kt-empty">Chưa có khách nào ở khung này.</p>`}
     </section>`;
   }).join("");

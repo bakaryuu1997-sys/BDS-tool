@@ -703,6 +703,78 @@ async function renameSavedSearch(id) {
   renderSavedSearches();
   toast(`✏ Đã đổi tên thành “${s.name}”.`);
 }
+// 27/12 (2): "15/01" → "2027-01-15" (năm tới nếu ngày đã qua > 30 ngày); chữ tự do giữ nguyên
+function normMoveInInput(raw) {
+  let val = String(raw || "").trim();
+  const dm = val.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{4}))?$/);
+  if (dm) {
+    const d = dm[1].padStart(2, "0"), m = dm[2].padStart(2, "0");
+    let y = dm[3] ? +dm[3] : new Date().getFullYear();
+    if (!dm[3] && Date.parse(`${y}-${m}-${d}T00:00:00+09:00`) < Date.now() - 30 * 864e5) y += 1;
+    val = `${y}-${m}-${d}`;
+  }
+  return val;
+}
+function applyMoveInToSaved(s, val) {
+  s.crit = s.crit || {}; s.crit.mcp = s.crit.mcp || {};
+  if (!val) {
+    delete s.crit.move_in;
+    delete s.crit.mcp.move_in; delete s.crit.mcp.move_in_from; delete s.crit.mcp.move_in_to; delete s.crit.mcp.move_in_text;
+    s.crit.mcp.move_in_status = "unknown";
+    return { move_in: null, move_in_from: null, move_in_to: null, move_in_text: null, move_in_status: "unknown", move_in_flexible: false };
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+    s.crit.move_in = val; s.crit.mcp.move_in = val; s.crit.mcp.move_in_status = "exact"; delete s.crit.mcp.move_in_text;
+    return { move_in: val, move_in_from: null, move_in_to: null, move_in_status: "exact", move_in_text: null, move_in_flexible: false };
+  }
+  const st = /visa|coe|ビザ/i.test(val) ? "waiting_visa" : "range";
+  delete s.crit.move_in; delete s.crit.mcp.move_in;
+  s.crit.mcp.move_in_text = val; s.crit.mcp.move_in_status = st; s.crit.mcp.move_in_flexible = true;
+  return { move_in: null, move_in_text: val, move_in_status: st, move_in_flexible: true };
+}
+// 27/12 (3): bảng Khách đổi trạng thái căn của khách (đã gửi / đang xem xét / đã loại / bỏ) — cùng dữ liệu MCP mark_client_homes:
+// ghi vào crit.sent_ids · considering_ids · excluded_ids · home_notes của mọi Tìm kiếm đã lưu của khách (chưa có thì tạo 1 dòng tên khách)
+state.setClientHomeStatus = async (clientId, pids, status, note) => {
+  const ids = [...new Set((pids || []).filter(Boolean))]; if (!ids.length) return false;
+  let list = savedSearches.filter((x) => x.client_id === clientId);
+  if (!list.length && status !== "clear") {
+    const cl = state.clients.find((c) => c.id === clientId);
+    const { data, error } = await sb.from("saved_searches").insert({ name: cl?.name || "Khách", client_id: clientId, crit: { f: {}, mcp: {}, ...(cl?.inbox ? { inbox: cl.inbox } : {}) } }).select().single();
+    if (error) { toast("Không tạo được Tìm kiếm đã lưu cho khách: " + error.message); return false; }
+    savedSearches.unshift(data); state.savedSearches = savedSearches; list = [data];
+  }
+  const at = new Date().toISOString().slice(0, 10);
+  for (const s of list) {
+    s.crit = s.crit || {};
+    const sent = new Set(s.crit.sent_ids || []), cons = new Set(s.crit.considering_ids || []), rej = new Set(s.crit.excluded_ids || []);
+    const notes = { ...(s.crit.home_notes || {}) };
+    for (const id of ids) {
+      if (status === "clear") { sent.delete(id); cons.delete(id); rej.delete(id); delete notes[id]; continue; }
+      if (status === "sent") sent.add(id);
+      if (status === "considering") { cons.add(id); rej.delete(id); }
+      if (status === "rejected") { rej.add(id); cons.delete(id); }
+      if (status === "note") { if (note) notes[id] = `${at}: ${note}`; else delete notes[id]; continue; }
+      if (note) notes[id] = `${at}: ${note}`;
+    }
+    s.crit.sent_ids = [...sent]; s.crit.considering_ids = [...cons]; s.crit.excluded_ids = [...rej]; s.crit.home_notes = notes;
+    await persistSavedCrit(s);
+  }
+  renderSavedSearches();
+  return true;
+};
+// Bảng Khách sửa ngày vào ngay trên ô → ghi hồ sơ khách + mọi Tìm kiếm đã lưu của khách (chip 📅 khớp)
+state.setClientMoveIn = async (clientId, raw) => {
+  const val = normMoveInInput(raw);
+  const list = savedSearches.filter((x) => x.client_id === clientId);
+  let clientPatch = applyMoveInToSaved({ crit: {} }, val);
+  for (const s of list) { clientPatch = applyMoveInToSaved(s, val); await persistSavedCrit(s); }
+  const cl = state.clients.find((c) => c.id === clientId);
+  const { error } = await sb.from("clients").update(clientPatch).eq("id", clientId);
+  if (error) { toast("Không lưu được ngày vào: " + error.message); return false; }
+  if (cl) Object.assign(cl, clientPatch);
+  if (list.length) renderSavedSearches();
+  return val;
+};
 async function editSavedMoveIn(id) {
   const s = savedSearches.find((x) => x.id === id); if (!s) return;
   const info = moveInInfoOfSaved(s);

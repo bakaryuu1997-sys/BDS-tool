@@ -118,3 +118,21 @@ test("ITANDI bãi xe: 空きあり…円 → ok · なし / 空きなし → ng 
   assert.equal(f(""), null);
   assert.equal(f(null), null);
 });
+
+// 27/12: phòng ITANDI đã 申込 → ẩn chéo bản ATBB trùng (コーポマスヤ 102)
+test("Ẩn chéo: cùng phường+丁目, cùng số phòng, cùng sơ đồ, ㎡ lệch ≤ 1.5 → trùng; khác phòng / khác 丁目 → không", () => {
+  const c = vm.createContext({});
+  vm.runInContext([zenLine, "const xNorm = (s) => String(s || \"\").normalize(\"NFKC\").replace(/\s+/g, \"\");", fnSrc(itandi, "xTownKey"), fnSrc(itandi, "xRoomOf"), fnSrc(itandi, "xSameRoom"), "this.X = { xTownKey, xRoomOf, xSameRoom };"].join("\n"), c);
+  const { xTownKey, xRoomOf, xSameRoom } = c.X;
+  assert.equal(xTownKey("埼玉県越谷市東越谷３丁目7-3"), "越谷市東越谷3");
+  assert.equal(xTownKey("埼玉県越谷市東越谷3丁目"), "越谷市東越谷3");
+  assert.equal(xRoomOf("2DK · 越谷駅 徒歩16分 · コーポマスヤ １０２"), "102");
+  assert.equal(xRoomOf("102号室"), "102");
+  const offered = { town: xTownKey("埼玉県越谷市東越谷3丁目7-3"), room: xRoomOf("102"), layout: "2DK", size: 46.37 };
+  const atbb = { town: xTownKey("埼玉県越谷市東越谷３丁目7-3"), room: xRoomOf("2DK · 越谷駅 徒歩16分 · コーポマスヤ １０２"), layout: "2DK", size: 46.4 };
+  assert.equal(xSameRoom(offered, atbb), true);
+  assert.equal(xSameRoom(offered, { ...atbb, room: "202" }), false);
+  assert.equal(xSameRoom(offered, { ...atbb, town: "越谷市東越谷4" }), false);
+  assert.equal(xSameRoom(offered, { ...atbb, size: 30 }), false);
+  assert.equal(xSameRoom(offered, { ...atbb, layout: "1K" }), false);
+});

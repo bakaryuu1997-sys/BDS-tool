@@ -18,7 +18,9 @@ const CLIENT_FIELDS = {
   name: z.string().optional(), channel: z.string().optional().describe("facebook/zalo/line/phone/email/other"), contact: z.string().optional(), fb_url: z.string().optional().describe("Link Facebook / Messenger của khách (https://www.facebook.com/…, https://www.messenger.com/…, https://m.me/…) — hiện nút 💬 trên chip Tìm kiếm đã lưu"),
   inbox: z.enum(["personal", "page"]).optional().describe("Khách nhắn qua đâu: personal = Facebook / Messenger cá nhân của Long, page = Page (Meta Business Suite). App chia Tìm kiếm đã lưu thành 2 khung 👤 / 📄 theo trường này"),
   need: z.enum(["rent", "leo", "buy", "stay"]).optional(), stage: z.enum(Object.keys(STAGES)).optional().describe(Object.entries(STAGES).map(([k, v]) => `${k}=${v}`).join(", ")),
-  area: z.string().optional(), budget: z.string().optional().describe("VD '7 man'"), move_in: z.string().optional().describe("YYYY-MM-DD"), people: z.number().int().optional(),
+  area: z.string().optional(), budget: z.string().optional().describe("VD '7 man'"), move_in: z.string().optional().describe("YYYY-MM-DD (\"\" = xoá)"), people: z.number().int().optional(),
+  move_in_text: z.string().optional().describe("Ngày vào dạng chữ khi chưa chốt (VD 'Tháng 2/2027', 'Sau Tết', 'Chờ visa') — giống ô Ngày vào nhà trên bảng Khách"),
+  move_in_status: z.enum(["exact", "range", "unknown", "waiting_visa"]).optional(),
   visa: z.string().optional(), visa_expiry: z.string().optional(), source: z.string().optional(), contract_end: z.string().optional(),
   next_action: z.string().optional(), next_action_at: z.string().optional().describe("YYYY-MM-DD"), notes: z.string().optional(), lang: z.enum(["vi", "en", "ja"]).optional(),
   priority: z.enum(["hot", "normal", "cold"]).optional().describe("Bảng Khách: hot = ⭐ tiềm năng (lên đầu), cold = 🔕 không phản hồi (chữ đỏ, xuống cuối), normal = bỏ dấu. Tự đồng bộ cờ ⭐/🔕 trên Tìm kiếm đã lưu của khách"),
@@ -65,6 +67,10 @@ server.registerTool("save_client", {
   inputSchema: { id: z.string().optional(), ...CLIENT_FIELDS },
 }, async ({ id, ...f }) => {
   const v = clean(f);
+  // 27/12 (3): ngày vào giống ô trên bảng Khách — ngày rõ → exact; chỉ có chữ → range / waiting_visa; "" = xoá
+  for (const k of ["move_in", "move_in_text", "visa_expiry", "next_action_at", "contract_end"]) if (v[k] === "") v[k] = null;
+  if (v.move_in) { v.move_in_status = v.move_in_status || "exact"; if (v.move_in_text === undefined) v.move_in_text = null; }
+  else if (v.move_in_text && !v.move_in_status) { v.move_in_status = /visa|coe|ビザ/i.test(v.move_in_text) ? "waiting_visa" : "range"; if (v.move_in === undefined) v.move_in = null; }
   // 27/12: priority normal → bỏ dấu; ghi cả priority_at + đồng bộ cờ ⭐/🔕 trên Tìm kiếm đã lưu
   const hasPr = v.priority !== undefined;
   const flag = hasPr ? (v.priority === "normal" ? null : v.priority) : undefined;
