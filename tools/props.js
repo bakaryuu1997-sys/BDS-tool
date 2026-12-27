@@ -8,6 +8,7 @@ import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
 import { NEAR, corridorPoly, routePoly, routeHasStation, routeStationNames, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi, getUiLang, setUiLang } from "./near.js";
 import { travelMin } from "./geo.js";
+import { fetchMachineHealthInputs, assessMachineHealth, planStuckJobs, applyStuckPlan, fmtAgo } from "./worker-health.js";
 import { matchMcpLayout, savedSearchWarnings, zeroResultHint } from "./saved-search-utils.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 import {
@@ -2230,16 +2231,54 @@ export async function stuckExtJobs() {
 }
 const stallText = (n, x) => `${n} không có căn mới / lượt kiểm nào ${x.hours >= 48 ? Math.round(x.hours / 24) + " ngày" : Math.round(x.hours) + " giờ"} nay`;
 
+// 27/12: tình trạng máy Long đọc TỪ XA (ext_jobs) — worker video Tanuki + tiện ích ở máy nhà (xem được cả trên điện thoại).
+// Cùng luật với MCP overview / check_connection (worker-health.js). Nhớ 2 phút như sourceStalls.
+const sbSel = async (table, { select = "*", filters = [], order, limit = 50 } = {}) => {
+  let q = sb.from(table).select(select);
+  for (const f of filters) q = f.op === "in" ? q.in(f.col, f.value) : f.op === "contains" ? q.contains(f.col, f.value) : q[f.op](f.col, f.value);
+  if (order?.col) q = q.order(order.col, { ascending: !!order.asc });
+  const { data, error } = await q.limit(limit);
+  if (error) throw new Error(error.message);
+  return data || [];
+};
+let machineCache = { at: 0, p: null };
+export function machineHealthApp(force = false) {
+  if (!force && machineCache.p && Date.now() - machineCache.at < 2 * 60e3) return machineCache.p;
+  machineCache = { at: Date.now(), p: fetchMachineHealthInputs(sbSel).then(assessMachineHealth).catch((e) => { machineCache.at = 0; throw e; }) };
+  return machineCache.p;
+}
+const tanukiLine = (m) => {
+  if (!m?.tanuki_worker) return null;
+  const w = m.tanuki_worker, pend = w.queued + w.running, stuck = (m.stuck_jobs || []).length;
+  const bad = (w.status !== "ok" && pend > 0) || stuck > 0;
+  const st = w.status === "ok" ? "ok" : bad ? "bad" : "idle";
+  const head = w.status === "ok" ? `worker chạy (nhịp tim ${fmtAgo(w.last_seen_min)} trước)` : w.status === "down" ? `worker TẮT ${fmtAgo(w.last_seen_min)}` : "chưa thấy nhịp tim worker";
+  const lines = [head, pend && `${w.queued} video chờ${w.running ? ` · ${w.running} đang dựng` : ""}${w.oldest_queued_min != null ? ` (cũ nhất chờ ${fmtAgo(w.oldest_queued_min)})` : ""}`,
+    ...(m.stuck_jobs || []).map((s) => `kẹt ${String(s.id).slice(0, 8)}: ${s.reason}`),
+    w.status !== "ok" && "Bật lại trên máy: python marketing/tanuki_worker.py --supervise"];
+  return { st, bad, stuck, lines: lines.filter(Boolean) };
+};
+
 async function renderExtHealth() {
   const box = $("#ext-health"); if (!box) return;
   const stallP = sourceStalls().catch(() => ({ _err: true }));
   const jobsP = stuckExtJobs().catch(() => null);
+  const machP = machineHealthApp().catch(() => null);
   let d; try { d = await ext({ type: "ext-diag" }, 6000); } catch { d = null; }
-  const stall = await stallP, jobs = await jobsP;
+  const stall = await stallP, jobs = await jobsP, mach = await machP;
+  const tk = tanukiLine(mach);
+  const icon = { ok: "🟢", idle: "⚪", bad: "🔴" };
+  const tkHtml = tk ? `<li><b>🎬 Video Tanuki</b> ${icon[tk.st]}: ${tk.lines.map((l) => esc(l)).join(" · ")}${tk.stuck ? ` <button type="button" class="btn btn-ghost sm" data-eh-recover>↻ Chạy lại việc kẹt</button>` : ""}</li>` : "";
   if (!d || typeof d !== "object" || d.ok === false) {
+    // máy này không có tiện ích (điện thoại / máy khác) → nói rõ tiện ích ở máy nhà còn chạy không (từ nhịp tim ext-diag)
+    const e = mach?.extension;
+    const remote = e && e.status === "ok" ? `🟢 Tiện ích ở máy nhà vẫn chạy (ghi tình trạng ${fmtAgo(e.last_seen_min)} trước${e.version ? ` · ${e.version}` : ""}).`
+      : e && e.status === "down" ? `🔴 Tiện ích ở máy nhà im lặng ${fmtAgo(e.last_seen_min)} — kiểm 申込, lấy ảnh, căn mới đang DỪNG.` : "";
     box.hidden = false; box.className = "ext-health warn";
     box.innerHTML = "⚠ Không thấy tiện ích BDS trên trình duyệt này — căn mới sẽ không tự lên app. Mở Cốc Cốc có cài tiện ích (bấm F5 nếu vừa cập nhật tiện ích)."
-      + (jobs ? `<br>⏳ ${esc(jobs.text)}` : ""); return;
+      + (remote ? `<br>${esc(remote)}` : "")
+      + (jobs ? `<br>⏳ ${esc(jobs.text)}` : "")
+      + (tkHtml ? `<ul class="eh-list">${tkHtml}</ul>` : ""); return;
   }
   // 20/12: gọn — 1 dòng trạng thái 3 nguồn; chỉ báo đỏ khi lỗi trong 3 giờ gần đây hoặc hết phiên đăng nhập
   const fresh = (t) => t && Date.now() - t < 3 * 3600e3;
@@ -2254,15 +2293,16 @@ async function renderExtHealth() {
     ["ATBB", (atbbBad || st("atbb")) ? "bad" : (fresh(d.lastAtbbArea) ? "ok" : "idle"), [st("atbb") && "⚠ " + stallText("ATBB", stall.atbb), d.atbbStatus, d.atbbDetailStatus, d.atbbKeepAlive && "Giữ phiên: " + d.atbbKeepAlive]],
     ["Leo", (/đăng nhập|dừng|sót \d+ tỉnh/i.test(d.leoStatus || "") || st("leo")) ? "bad" : "ok", [st("leo") && "⚠ " + stallText("Leo", stall.leo), d.leoStatus]],
   ];
-  const icon = { ok: "🟢", idle: "⚪", bad: "🔴" }, word = { ok: "đang chạy", idle: "chờ lượt", bad: "cần xem" };
-  const anyBad = src.some((x) => x[1] === "bad") || !!jobs;
+  const word = { ok: "đang chạy", idle: "chờ lượt", bad: "cần xem" };
+  const anyBad = src.some((x) => x[1] === "bad") || !!jobs || !!tk?.bad;
   box.hidden = false; box.className = "ext-health " + (anyBad ? "warn" : "ok");
   // 25/12: nút ↗ mở nhanh trang nguồn (chuyển tới tab ghim đang mở, chưa có mới mở tab mới) — nguồn 🔴 có nút ngay trên dòng tóm tắt
   const SITE_KEY = { ITANDI: "itandi", ATBB: "atbb", Leo: "leo" };
   box.dataset.extV = d.version || "";
   const openBtn = (n, cls = "") => `<button type="button" class="eh-open${cls}" data-eh-open="${SITE_KEY[n]}" title="Mở ${n} (chuyển tới tab đang mở; chưa có thì mở tab mới) — đăng nhập lại nếu cần">↗ Mở ${n}</button>`;
-  box.innerHTML = `<details${anyBad ? " open" : ""}><summary>🧩 Tiện ích ${esc(d.version || "")} · ${src.map(([n, st]) => `${icon[st]} ${n} <span class="muted">${word[st]}</span>${st === "bad" ? " " + openBtn(n, " is-bad") : ""}`).join(" · ")}</summary>
+  box.innerHTML = `<details${anyBad ? " open" : ""}><summary>🧩 Tiện ích ${esc(d.version || "")} · ${src.map(([n, st]) => `${icon[st]} ${n} <span class="muted">${word[st]}</span>${st === "bad" ? " " + openBtn(n, " is-bad") : ""}`).join(" · ")}${tk ? ` · ${icon[tk.st]} Video <span class="muted">${tk.st === "ok" ? "worker chạy" : tk.bad ? "cần xem" : "worker tắt"}</span>` : ""}</summary>
     <ul class="eh-list">${src.map(([n, st, lines]) => `<li><b>${n}</b> ${openBtn(n)}: ${lines.filter(Boolean).map((l) => esc(l)).join(" · ") || "—"}</li>`).join("")}
+    ${tkHtml}
     ${jobs ? `<li><b>⏳ Hàng đợi</b>: ${esc(jobs.text)}</li>` : ""}
     ${stall._err ? `<li class="muted">⚠ Chưa kiểm tra được nguồn có đứng không (máy chủ chậm) — tự thử lại sau 5 phút.</li>` : ""}
     ${d.autoEnrichStatus ? `<li><b>Ảnh căn hợp khách</b>: ${esc(d.autoEnrichStatus)}</li>` : ""}
@@ -2435,7 +2475,26 @@ export function initProps() {
     $$("#saved-search-box .ss-row.is-dragging, #saved-search-box .ss-row.drag-over").forEach((r) => r.classList.remove("is-dragging", "drag-over"));
   });
   $("#ext-health")?.addEventListener("click", async (e) => {
-    if (e.target.closest("[data-eh-refresh]")) { renderExtHealth(); return; }
+    if (e.target.closest("[data-eh-refresh]")) { machineCache.at = 0; renderExtHealth(); return; }
+    // 27/12: việc kẹt (video Tanuki / việc tiện ích "running" mất nhịp tim) → xếp lại hàng ngay (cùng luật worker + MCP recover_stuck_jobs)
+    const rec = e.target.closest("[data-eh-recover]");
+    if (rec) {
+      rec.disabled = true;
+      try {
+        const inp = await fetchMachineHealthInputs(sbSel);
+        const res = await applyStuckPlan(planStuckJobs(inp.jobs, inp.now), async (id, values, extra) => {
+          let q = sb.from("ext_jobs").update(values).eq("id", id);
+          for (const f of extra) q = q.eq(f.col, f.value);
+          const { data, error } = await q.select("id");
+          if (error) throw new Error(error.message);
+          return data || [];
+        });
+        const rq = res.filter((r) => r.action === "requeue").length, fl = res.filter((r) => r.action === "fail").length;
+        toast(rq || fl ? `↻ Đã xếp lại ${rq} việc${fl ? ` · ${fl} việc dừng hẳn (quá số lần thử)` : ""} — worker / tiện ích sẽ chạy lại khi máy bật.` : "Không còn việc nào kẹt.");
+      } catch (err) { toast("⚠ Không xếp lại được: " + (err?.message || err)); }
+      machineCache.at = 0; renderExtHealth();
+      return;
+    }
     const op = e.target.closest("[data-eh-open]");
     if (op) {
       e.preventDefault(); e.stopPropagation(); // nút nằm trong <summary>: không đóng / mở ô

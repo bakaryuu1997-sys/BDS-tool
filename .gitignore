@@ -35,3 +35,4 @@ marketing/tiktok/*.mp4
 .venv-qwen-tts/
 marketing/tanuki/out/
 marketing/tanuki/demo-*/
+marketing/tanuki/specs/job-*/

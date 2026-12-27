@@ -6,6 +6,7 @@ import {
   sendBlockReason, liveCheckHours,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween, gmapsPlace } from "../geo.js";
+import { fetchMachineHealthInputs, assessMachineHealth, planStuckJobs, applyStuckPlan } from "../worker-health.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
 import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, LEAD_VIA, commentFor, messengerUrl } from "../fbleads.js";
 import {
@@ -73,22 +74,40 @@ export const DRIVE_ROAD_FACTOR = 1.35, DRIVE_KMH = 24, DRIVE_PARK_MIN = 4;
 export const estDriveMin = (km) => Math.round(((Number(km) || 0) * DRIVE_ROAD_FACTOR / DRIVE_KMH) * 60 + DRIVE_PARK_MIN);
 export const driveKmFor = (min) => Math.max(0.5, ((Number(min) - DRIVE_PARK_MIN) / 60) * DRIVE_KMH / DRIVE_ROAD_FACTOR);
 
+// 27/12: tình trạng máy Long (tiện ích Cốc Cốc + worker video Tanuki) — dùng chung cho check_connection / overview / worker_health.
+// Không bao giờ ném lỗi: thiếu dữ liệu thì trả "unknown" để công cụ chính vẫn chạy.
+export async function machineHealth(key, now = Date.now()) {
+  try {
+    return assessMachineHealth(await fetchMachineHealthInputs((table, q) => sel(key, table, q), now));
+  } catch (e) {
+    return { error: String(e?.message || e).slice(0, 200), warnings: ["⚠ Chưa đọc được tình trạng tiện ích / worker video (máy chủ chậm?)."] };
+  }
+}
+// warnings để riêng (công cụ đưa lên đầu báo cáo), không lặp trong machine
+export const machineBrief = (h) => slim({
+  extension: h.extension && `${h.extension.status}${h.extension.last_seen_min != null ? ` · lần cuối ${h.extension.last_seen_min} phút trước` : ""}${h.extension.version ? ` · v${h.extension.version}` : ""}`,
+  tanuki_worker: h.tanuki_worker && `${h.tanuki_worker.status}${h.tanuki_worker.last_seen_min != null ? ` · lần cuối ${h.tanuki_worker.last_seen_min} phút trước` : ""} · ${h.tanuki_worker.queued} chờ / ${h.tanuki_worker.running} đang dựng`,
+  stuck_jobs: h.stuck_jobs?.length || undefined,
+});
+
 export const SEARCH_TOOLS = [
   {
     name: "check_connection",
     title: "Kiểm tra kết nối BDS Tools",
-    description: "Kiểm tra khoá AI (bds_...) và kết nối tới dữ liệu BDS Tools trên Supabase.",
+    description: "Kiểm tra khoá AI (bds_...), kết nối tới dữ liệu BDS Tools trên Supabase, và máy Long: tiện ích Cốc Cốc (kiểm 申込 / ảnh) + worker video Tanuki có đang chạy không (warnings khi tắt quá lâu / có việc kẹt).",
     readOnly: true,
     parameters: { type: "object", properties: {} },
     handler: async (key) => {
       const w = await apiCall(key, { op: "whoami" });
-      return { connected: true, key_name: w.key_name, api: API_URL, app: APP_URL };
+      // 27/12: kèm tình trạng máy Long — tiện ích hay worker video tắt quá lâu thì báo ngay ở đây
+      const h = await machineHealth(key);
+      return slim({ connected: true, key_name: w.key_name, api: API_URL, app: APP_URL, machine: machineBrief(h), warnings: h.warnings });
     },
   },
   {
     name: "overview",
     title: "Tổng quan hôm nay",
-    description: "Tóm tắt việc hôm nay: số khách theo từng giai đoạn, khách cần liên hệ hôm nay, khách mới, visa sắp hết hạn, hợp đồng sắp gia hạn, tổng căn đang trống, nhóm Facebook đã đăng hôm nay.",
+    description: "Tóm tắt việc hôm nay: machine_warnings (tiện ích Cốc Cốc / worker video Tanuki tắt quá lâu, việc kẹt — báo Long trước), số khách theo từng giai đoạn, khách cần liên hệ hôm nay, khách mới, visa sắp hết hạn, hợp đồng sắp gia hạn, tổng căn đang trống, nhóm Facebook đã đăng hôm nay.",
     readOnly: true,
     parameters: { type: "object", properties: {} },
     handler: async (key) => {
@@ -96,6 +115,7 @@ export const SEARCH_TOOLS = [
       const soon = addDaysStr(3);
       const dailyLimit = getDailyGroupLimit();
       const countAvail = apiCall(key, { op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1 }).then((r) => r.count);
+      const machineHealthP = machineHealth(key);
       const [clients, confirmedProps, channels, logs, savedSearches, availCount] = await Promise.all([
         sel(key, "clients", { limit: 1000 }),
         sel(key, "properties", {
@@ -109,6 +129,7 @@ export const SEARCH_TOOLS = [
         sel(key, "saved_searches", { select: "id,client_id", limit: 200 }).catch(() => []),
         countAvail,
       ]);
+      const machine = await machineHealthP;
       const active = clients.filter((c) => ACTIVE.includes(c.stage));
       const pausedClients = clients.filter((c) => c.stage === "paused");
       const ssClientIds = new Set(savedSearches.map((s) => s.client_id).filter(Boolean));
@@ -135,6 +156,9 @@ export const SEARCH_TOOLS = [
       const eligibleChannels = rankChannels(channels).filter((c) => !postedIds.has(c.id) && c.url && !c.spam_restricted && !c.share_blocked && (c.members == null || +c.members >= 50));
       return slim({
         date: t,
+        // 27/12: máy Long (tiện ích + worker video Tanuki) — có cảnh báo thì báo Long TRƯỚC mọi việc khác
+        machine_warnings: machine.warnings?.length ? machine.warnings : undefined,
+        machine: machineBrief(machine),
         pipeline: Object.fromEntries(Object.keys(STAGES).map((k) => [STAGES[k], clients.filter((c) => c.stage === k).length])),
         paused_clients_count: pausedClients.length,
         overdue_actions: active.filter((c) => c.next_action_at && c.next_action_at < t).map(brief),
@@ -1758,27 +1782,19 @@ export const SEARCH_TOOLS = [
   {
     name: "worker_health",
     title: "Kiểm tra sức khoẻ Tiện ích Cốc Cốc (ITANDI/ATBB/Leo) & GPU worker Tanuki",
-    description: "Kiểm tra nhanh máy tính Long có đang chạy Tiện ích Cốc Cốc và GPU worker Tanuki hay không, phát hiện job tồn/treo >5 phút, kiểm tra độ mới dữ liệu 3 nguồn (ITANDI/ATBB Kanto ≤25 man & Leopalace toàn Nhật ≤25 man).",
+    description: "Máy Long có đang chạy Tiện ích Cốc Cốc (nhịp tim ext-diag 30 phút/lần) và worker video Tanuki (nhịp tim 5 phút/lần) không; tắt quá 75 / 20 phút → warnings. Liệt kê việc kẹt (running mất nhịp tim / quá lâu — worker tự xếp lại tối đa 3 lần, hoặc gọi recover_stuck_jobs) và độ mới 3 nguồn ITANDI / ATBB / Leo.",
     readOnly: true,
     parameters: { type: "object", properties: {} },
     handler: async (key) => {
       const now = Date.now();
-      const [jobs, latestItandi, latestAtbb, latestLeo] = await Promise.all([
-        sel(key, "ext_jobs", { select: "id,kind,status,created_at,done_at,result", order: { col: "created_at", asc: false }, limit: 40 }).catch(() => []),
+      const [h, latestItandi, latestAtbb, latestLeo] = await Promise.all([
+        machineHealth(key, now),
         sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "source_url", op: "ilike", value: "%itandibb.com%" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => []),
         sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "source_url", op: "ilike", value: "%athome.jp%" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => []),
         sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "kind", op: "eq", value: "leo" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => []),
       ]);
       const minsAgo = (iso) => (iso ? Math.round((now - Date.parse(iso)) / 60000) : null);
-      const extJobs = jobs.filter((j) => j.kind !== "tanuki-render");
-      const tanukiJobs = jobs.filter((j) => j.kind === "tanuki-render");
-      const stuckExt = extJobs.filter((j) => j.status === "queued" && now - Date.parse(j.created_at) > 5 * 60000);
-      const stuckTanuki = tanukiJobs.filter((j) => j.status === "queued" && now - Date.parse(j.created_at) > 10 * 60000);
-      const lastExtDone = extJobs.find((j) => j.status === "done");
-      const lastTanukiDone = tanukiJobs.find((j) => j.status === "done");
-      const warnings = [];
-      if (stuckExt.length) warnings.push(`🔴 Có ${stuckExt.length} lệnh Tiện ích Cốc Cốc chờ >5 phút — kiểm tra máy Long đã mở Cốc Cốc + đăng nhập ITANDI/ATBB/Leo chưa.`);
-      if (stuckTanuki.length) warnings.push(`🔴 Có ${stuckTanuki.length} lệnh dựng video Tanuki chờ >10 phút — kiểm tra worker python marketing/tanuki_worker.py.`);
+      const warnings = [...(h.warnings || [])];
       const itMin = minsAgo(latestItandi[0]?.updated_at);
       const atMin = minsAgo(latestAtbb[0]?.updated_at);
       const leoMin = minsAgo(latestLeo[0]?.updated_at);
@@ -1794,22 +1810,36 @@ export const SEARCH_TOOLS = [
           atbb_last_updated_min_ago: atMin,
           leo_last_updated_min_ago: leoMin,
         },
-        coccoc_extension: {
-          status: stuckExt.length ? "attention" : "healthy",
-          queued_count: extJobs.filter((j) => j.status === "queued").length,
-          running_count: extJobs.filter((j) => j.status === "running").length,
-          stuck_over_5m: stuckExt.length,
-          last_done_at: lastExtDone?.done_at || lastExtDone?.created_at,
-          last_done_kind: lastExtDone?.kind,
-        },
-        tanuki_gpu_worker: {
-          status: stuckTanuki.length ? "attention" : "healthy",
-          queued_count: tanukiJobs.filter((j) => j.status === "queued").length,
-          stuck_over_10m: stuckTanuki.length,
-          last_done_at: lastTanukiDone?.done_at || lastTanukiDone?.created_at,
-        },
+        coccoc_extension: h.extension,
+        tanuki_gpu_worker: h.tanuki_worker,
+        stuck_jobs: h.stuck_jobs,
+        next_step: h.stuck_jobs?.length ? "Worker tự xếp lại việc kẹt khi chạy; muốn làm ngay: recover_stuck_jobs()." : undefined,
         warnings: warnings.length ? warnings : undefined,
       });
+    },
+  },
+  {
+    name: "recover_stuck_jobs",
+    title: "Xếp lại hàng các việc kẹt (video Tanuki / việc tiện ích)",
+    description: "Việc ext_jobs nằm 'running' nhưng đã mất nhịp tim / chạy quá lâu → đưa về 'queued' để worker / tiện ích chạy lại (giữ số lần thử, tối đa 3 lần với video, 2 lần với việc tiện ích); hết lượt thì đánh dấu error kèm lý do. Chỉ đổi việc vẫn còn 'running'. dry_run = chỉ xem.",
+    readOnly: false,
+    parameters: { type: "object", properties: {} },
+    handler: async (key, { dry_run = false } = {}) => {
+      const { jobs, now } = await fetchMachineHealthInputs((table, q) => sel(key, table, q));
+      const plan = planStuckJobs(jobs, now);
+      const brief = plan.map(({ patch, ...s }) => s);
+      if (dry_run || !plan.length) return slim({ dry_run: dry_run || undefined, stuck: brief.length, jobs: brief, note: plan.length ? undefined : "Không có việc nào kẹt." });
+      const applied = await applyStuckPlan(plan, async (id, values, extra) =>
+        (await apiCall(key, { op: "update", table: "ext_jobs", values, filters: [{ col: "id", op: "eq", value: id }, ...extra] })).rows || []);
+      return {
+        ...slim({
+          requeued: applied.filter((a) => a.action === "requeue").length,
+          failed: applied.filter((a) => a.action === "fail").length,
+          jobs: applied,
+          note: applied.some((a) => a.action === "requeue") ? "Đã xếp lại hàng — worker / tiện ích sẽ chạy lại khi máy Long bật (worker_health để xem máy có đang chạy không)." : undefined,
+        }),
+        _audit: { table: "ext_jobs", id: applied[0]?.id, before: null, after: applied },
+      };
     },
   },
 ];

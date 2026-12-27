@@ -1394,7 +1394,7 @@ test("Hồi quy P2 23/12: queue_inbox_lead chống trùng + approve_inbox_lead t
 test("Hồi quy kiểm toán 23/12: 100% write tools hỗ trợ dry_run, list_clients tìm được khách paused theo tên, delete_saved_search dry_run không xoá", async () => {
   const { TOOLS } = await import("./api/_bds.mjs");
   const writes = TOOLS.filter((t) => !t.readOnly);
-  assert.equal(writes.length, 24); // 25/12: + daily_post_plan (mode prepare ghi ext_jobs) · 27/12: + mark_client_homes
+  assert.equal(writes.length, 25); // 25/12: + daily_post_plan (mode prepare ghi ext_jobs) · 27/12: + mark_client_homes · 27/12: + recover_stuck_jobs
   for (const t of writes) {
     assert.match(t.handler.toString(), /dry_run/, `Write tool ${t.name} thiếu xử lý dry_run!`);
   }
@@ -1437,7 +1437,8 @@ test("Hồi quy kiểm toán 23/12: 100% write tools hỗ trợ dry_run, list_cl
 
 test("Hồi quy 23/12 phần 2: save_property tự đồng bộ building_intel & worker_health phát hiện job treo >5 phút + chính sách vùng phủ", async () => {
   const intelRows = [];
-  const stuckIso = new Date(Date.now() - 8 * 60000).toISOString();
+  const stuckIso = new Date(Date.now() - 12 * 60000).toISOString(); // 27/12: ngưỡng chờ 10 phút (giống app)
+  const diagIso = new Date(Date.now() - 5 * 60000).toISOString();
   await withMockFetch(async () => {
     const saved = await runTool(FAKE_KEY, "save_property", {
       title: "1LDK · 荻窪駅 徒歩5分 · グラン荻窪 301",
@@ -1456,8 +1457,11 @@ test("Hồi quy 23/12 phần 2: save_property tự đồng bộ building_intel &
     assert.match(health.coverage_policy.itandi_atbb, /Kanto.*25 man/i);
     assert.match(health.coverage_policy.leopalace, /Toàn Nhật Bản.*25 man/i);
     assert.equal(health.coccoc_extension.status, "attention");
-    assert.equal(health.coccoc_extension.stuck_over_5m, 1);
+    assert.equal(health.coccoc_extension.queued_over_10m, 1);
     assert.ok(health.warnings?.some((w) => w.includes("Tiện ích Cốc Cốc")));
+    // 27/12: worker video Tanuki chưa có nhịp tim → cảnh báo, không làm hỏng báo cáo
+    assert.equal(health.tanuki_gpu_worker.status, "unknown");
+    assert.ok(health.warnings?.some((w) => /worker video Tanuki/.test(w)));
   }, async (_url, init) => {
     const body = JSON.parse(init.body);
     if (body.op === "whoami") return new Response(JSON.stringify({ ok: true, key_name: "ai", scopes: ["read", "crm_write", "property_write", "publish", "ext_trigger"] }), { status: 200 });
@@ -1472,6 +1476,8 @@ test("Hồi quy 23/12 phần 2: save_property tự đồng bộ building_intel &
       if (body.op === "insert") { intelRows.push({ id: "bi-auto-1", ...body.values }); return new Response(JSON.stringify({ ok: true, rows: [intelRows[intelRows.length - 1]] }), { status: 200 }); }
     }
     if (body.table === "ext_jobs" && body.op === "select") {
+      if (body.filters?.some((f) => f.op === "contains")) return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+      if (body.filters?.some((f) => f.op === "in" && f.value.includes("ext-diag"))) return new Response(JSON.stringify({ ok: true, rows: [{ id: "d1", kind: "ext-diag", args: {}, result: { v: "1.9.59" }, created_at: diagIso }] }), { status: 200 });
       return new Response(JSON.stringify({ ok: true, rows: [{ id: "j-stuck", kind: "fetch-photos", status: "queued", created_at: stuckIso }] }), { status: 200 });
     }
     return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });

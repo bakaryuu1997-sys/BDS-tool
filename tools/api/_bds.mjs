@@ -37,6 +37,7 @@ const TOOL_SCOPE = {
   refresh_shortlist: "ext_trigger",
   trigger_ext_scan: "ext_trigger",
   tanuki_video_spec: "ext_trigger",
+  recover_stuck_jobs: "ext_trigger",
   daily_post_plan: "ext_trigger",
   rollback_audit: "property_write",
 };
