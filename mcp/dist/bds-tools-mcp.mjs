@@ -15938,19 +15938,19 @@ function depositLine(p, L) {
   if (!d) return "";
   const { shiki, rei } = d;
   if (L === "en") {
-    if (shiki === 0 && rei === 0) return "\u{1F511} No deposit \xB7 No key money";
-    return `\u{1F511} ${shiki === 0 ? "No deposit" : shiki == null ? "Deposit: ask" : `Deposit ${qMo(shiki, L)}`} \xB7 ${rei === 0 ? "No key money" : rei == null ? "Key money: ask" : `Key money ${qMo(rei, L)}`}`;
+    if (shiki === 0 && rei === 0) return "No deposit \xB7 No key money";
+    return `${shiki === 0 ? "No deposit" : shiki == null ? "Deposit: ask" : `Deposit ${qMo(shiki, L)}`} \xB7 ${rei === 0 ? "No key money" : rei == null ? "Key money: ask" : `Key money ${qMo(rei, L)}`}`;
   }
-  if (L === "ja") return `\u{1F511} \u6577\u91D1${shiki == null ? "\u8981\u78BA\u8A8D" : shiki === 0 ? "0" : qMo(shiki, L)}\u30FB\u793C\u91D1${rei == null ? "\u8981\u78BA\u8A8D" : rei === 0 ? "0" : qMo(rei, L)}`;
-  if (shiki === 0 && rei === 0) return "\u{1F511} 0 c\u1ECDc 0 l\u1EC5";
-  return `\u{1F511} ${shiki === 0 ? "0 c\u1ECDc" : shiki == null ? "C\u1ECDc: h\u1ECFi l\u1EA1i" : `C\u1ECDc ${qMo(shiki, L)}`} \xB7 ${rei === 0 ? "0 l\u1EC5" : rei == null ? "l\u1EC5: h\u1ECFi l\u1EA1i" : `l\u1EC5 ${qMo(rei, L)}`}`;
+  if (L === "ja") return `\u6577\u91D1${shiki == null ? "\u8981\u78BA\u8A8D" : shiki === 0 ? "0" : qMo(shiki, L)}\u30FB\u793C\u91D1${rei == null ? "\u8981\u78BA\u8A8D" : rei === 0 ? "0" : qMo(rei, L)}`;
+  if (shiki === 0 && rei === 0) return "0 c\u1ECDc 0 l\u1EC5";
+  return `${shiki === 0 ? "0 c\u1ECDc" : shiki == null ? "C\u1ECDc: h\u1ECFi l\u1EA1i" : `C\u1ECDc ${qMo(shiki, L)}`} \xB7 ${rei === 0 ? "0 l\u1EC5" : rei == null ? "l\u1EC5: h\u1ECFi l\u1EA1i" : `l\u1EC5 ${qMo(rei, L)}`}`;
 }
 function priceLine(p, L) {
   const r = +p.rent || 0, fee = (+p.kanri || 0) + (+p.monthly_extra || 0), tot = r + fee;
   if (!r) return "";
-  if (L === "en") return fee ? `\u{1F4B4} ${qYen(r, L)} + ${qYen(fee, L)} fee = ${qYen(tot, L)}/month` : `\u{1F4B4} ${qYen(r, L)}/month (no extra fee)`;
-  if (L === "ja") return fee ? `\u{1F4B4} \u8CC3\u6599${qYen(r, L)}\uFF0B\u7BA1\u7406\u8CBB${qYen(fee, L)}\uFF1D\u6708\u984D${qYen(tot, L)}` : `\u{1F4B4} \u6708\u984D${qYen(r, L)}\uFF08\u7BA1\u7406\u8CBB\u306A\u3057\uFF09`;
-  return fee ? `\u{1F4B4} ${qYen(r, L)} + ${qYen(fee, L)} ph\xED QL = ${qYen(tot, L)}/th\xE1ng` : `\u{1F4B4} ${qYen(r, L)}/th\xE1ng (kh\xF4ng ph\xED QL)`;
+  if (L === "en") return fee ? `${qYen(r, L)} + ${qYen(fee, L)} fee = ${qYen(tot, L)}/month` : `${qYen(r, L)}/month (no extra fee)`;
+  if (L === "ja") return fee ? `\u8CC3\u6599${qYen(r, L)}\uFF0B\u7BA1\u7406\u8CBB${qYen(fee, L)}\uFF1D\u6708\u984D${qYen(tot, L)}` : `\u6708\u984D${qYen(r, L)}\uFF08\u7BA1\u7406\u8CBB\u306A\u3057\uFF09`;
+  return fee ? `${qYen(r, L)} + ${qYen(fee, L)} ph\xED QL = ${qYen(tot, L)}/th\xE1ng` : `${qYen(r, L)}/th\xE1ng (kh\xF4ng ph\xED QL)`;
 }
 function stationLine(p, L) {
   const ja = qStName(p.station);
@@ -15958,30 +15958,31 @@ function stationLine(p, L) {
   const roma = stationVi(p).includes("(") ? stationVi(p).split(" (")[0] : "";
   const bus = +((`${p.station || ""} ${p.notes || ""}`.match(/バス\s*(\d{1,2})\s*分/) || [])[1] || 0);
   const w = +p.walk_min || 0;
-  if (L === "ja") return `\u{1F689} ${ja}\u99C5 ${w ? `\u5F92\u6B69${w}\u5206` : bus ? `\u30D0\u30B9${bus}\u5206` : ""}`.trim();
-  if (L === "en") return `\u{1F689} ${roma ? `${roma} (${ja}) Sta.` : `${ja}\u99C5`} \xB7 ${w ? `${w} min walk` : bus ? `${bus} min by bus` : ""}`.replace(/ · $/, "");
-  return `\u{1F689} Ga ${roma ? `${roma} (${ja})` : ja} \xB7 ${w ? `\u0111i b\u1ED9 ${w} ph\xFAt` : bus ? `xe bu\xFDt ${bus} ph\xFAt` : ""}`.replace(/ · $/, "");
+  if (L === "ja") return `${ja}\u99C5 ${w ? `\u5F92\u6B69${w}\u5206` : bus ? `\u30D0\u30B9${bus}\u5206` : ""}`.trim();
+  if (L === "en") return `${roma ? `${roma} (${ja}) Sta.` : `${ja}\u99C5`} \xB7 ${w ? `${w} min walk` : bus ? `${bus} min by bus` : ""}`.replace(/ · $/, "");
+  return `Ga ${roma ? `${roma} (${ja})` : ja} \xB7 ${w ? `\u0111i b\u1ED9 ${w} ph\xFAt` : bus ? `xe bu\xFDt ${bus} ph\xFAt` : ""}`.replace(/ · $/, "");
 }
 function commuteLine(c, L) {
   if (!c || !c.to || !(+c.min > 0)) return "";
   const to = qStName(c.to), roma = STATION_ROMA[to], nm = roma ? `${roma[0].toUpperCase()}${roma.slice(1)}` : to;
   const tr = +c.transfers || 0;
-  if (L === "en") return `\u{1F686} ~${c.min} min by train to ${nm}${roma ? ` (${to})` : ""}${tr ? ` \xB7 ${tr} transfer${tr > 1 ? "s" : ""}` : " \xB7 direct"}`;
-  if (L === "ja") return `\u{1F686} ${to}\u99C5\u307E\u3067\u96FB\u8ECA\u7D04${c.min}\u5206${tr ? `\uFF08\u4E57\u63DB${tr}\u56DE\uFF09` : "\uFF08\u4E57\u63DB\u306A\u3057\uFF09"}`;
-  return `\u{1F686} T\u1EDBi ga ${nm}${roma ? ` (${to})` : ""}: ~${c.min} ph\xFAt t\xE0u${tr ? ` \xB7 \u0111\u1ED5i t\xE0u ${tr} l\u1EA7n` : " \xB7 \u0111i th\u1EB3ng"}`;
+  if (L === "en") return `~${c.min} min by train to ${nm}${roma ? ` (${to})` : ""}${tr ? ` \xB7 ${tr} transfer${tr > 1 ? "s" : ""}` : " \xB7 direct"}`;
+  if (L === "ja") return `${to}\u99C5\u307E\u3067\u96FB\u8ECA\u7D04${c.min}\u5206${tr ? `\uFF08\u4E57\u63DB${tr}\u56DE\uFF09` : "\uFF08\u4E57\u63DB\u306A\u3057\uFF09"}`;
+  return `T\u1EDBi ga ${nm}${roma ? ` (${to})` : ""}: ~${c.min} ph\xFAt t\xE0u${tr ? ` \xB7 \u0111\u1ED5i t\xE0u ${tr} l\u1EA7n` : " \xB7 \u0111i th\u1EB3ng"}`;
 }
 function quickMsg(p, lang = "vi", { commute = null } = {}) {
   const L = QUICK_LANGS.includes(lang) ? lang : "vi";
   const spec = [p.layout, p.size_m2 && `${p.size_m2}${L === "en" ? " m\xB2" : "\u33A1"}`].filter(Boolean).join(" \xB7 ");
   const area = areaOf(p);
-  return [`\u{1F3E0} ${quickName(p)}${spec ? ` (${spec})` : ""}`, priceLine(p, L), depositLine(p, L), area ? `\u{1F4CD} ${area}` : "", stationLine(p, L), commuteLine(commute, L)].filter(Boolean).join("\n");
+  const lines = [priceLine(p, L), depositLine(p, L), area, stationLine(p, L), commuteLine(commute, L)].filter(Boolean).map((x) => `- ${x}`);
+  return [`${quickName(p)}${spec ? ` (${spec})` : ""}`, ...lines].join("\n");
 }
 function quickMsgMany(props, lang = "vi", { name = "", link = "", commutes = {} } = {}) {
   const L = QUICK_LANGS.includes(lang) ? lang : "vi";
   const many = props.length > 1;
-  const hi = L === "en" ? `Hi${name ? ` ${name}` : ""}! ${many ? `${props.length} homes for you \u{1F447}` : "A home for you \u{1F447}"}` : L === "ja" ? `${name ? `${name}\u69D8\u3001` : ""}${many ? `\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u7269\u4EF6${props.length}\u4EF6\u3067\u3059\u3002` : "\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u7269\u4EF6\u3067\u3059\u3002"}` : `Ch\xE0o ${name || "b\u1EA1n"}, ${many ? `m\xECnh g\u1EEDi ${props.length} c\u0103n h\u1EE3p \u0111i\u1EC1u ki\u1EC7n \u{1F447}` : "m\xECnh g\u1EEDi b\u1EA1n c\u0103n n\xE0y \u{1F447}"}`;
+  const hi = L === "en" ? `Hi${name ? ` ${name}` : ""}! ${many ? `Here are ${props.length} homes that fit you:` : "Here's a home that fits you:"}` : L === "ja" ? `${name ? `${name}\u69D8\u3001` : ""}${many ? `\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u7269\u4EF6${props.length}\u4EF6\u3067\u3059\u3002` : "\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u7269\u4EF6\u3067\u3059\u3002"}` : `Ch\xE0o ${name || "b\u1EA1n"}, ${many ? `m\xECnh g\u1EEDi ${props.length} c\u0103n h\u1EE3p \u0111i\u1EC1u ki\u1EC7n:` : "m\xECnh g\u1EEDi b\u1EA1n c\u0103n n\xE0y:"}`;
   const blocks = props.map((p, i) => (many ? `${i + 1}. ` : "") + quickMsg(p, L, { commute: commutes[p.id] || null }));
-  const tail = link ? L === "en" ? `\u{1F4F8} Photos & map: ${link}` : L === "ja" ? `\u{1F4F8} \u5199\u771F\u30FB\u5730\u56F3\uFF1A${link}` : `\u{1F4F8} \u1EA2nh + b\u1EA3n \u0111\u1ED3: ${link}` : "";
+  const tail = link ? L === "en" ? `Photos & map: ${link}` : L === "ja" ? `\u5199\u771F\u30FB\u5730\u56F3\uFF1A${link}` : `\u1EA2nh + b\u1EA3n \u0111\u1ED3: ${link}` : "";
   return [hi, ...blocks, tail].filter(Boolean).join("\n\n");
 }
 function contentFor(p, type, clientName = "b\u1EA1n", lang = "vi") {
@@ -19074,7 +19075,7 @@ var BRAND_RULES = {
   },
   client_message: [
     "Tin g\u1EEDi KH\xC1CH (Messenger / Zalo ri\xEAng, kh\xF4ng ph\u1EA3i b\xE0i \u0111\u0103ng): property_message({ property_ids, client_id }) \u2014 type quick m\u1EB7c \u0111\u1ECBnh \u2014 ho\u1EB7c proposal_package (th\xEAm trang \u1EA3nh baryuu.com/p/\u2026). G\u1EEDi NGUY\xCAN V\u0102N text theo ng\xF4n ng\u1EEF kh\xE1ch (texts c\xF3 \u0111\u1EE7 EN \xB7 VI \xB7 JA), kh\xF4ng t\u1EF1 vi\u1EBFt d\xE0i.",
-    "M\u1ED7i c\u0103n v\xE0i d\xF2ng: \u{1F3E0} t\xEAn to\xE0 (ch\u1EEF Nh\u1EADt) \xB7 \u{1F4B4} ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng/th\xE1ng \xB7 \u{1F511} c\u1ECDc / l\u1EC5 ('0 c\u1ECDc 0 l\u1EC5' ho\u1EB7c 'c\u1ECDc 1 th\xE1ng \xB7 l\u1EC5 1 th\xE1ng') \xB7 \u{1F4CD} \u0111\u1ECBa ch\u1EC9 t\u1EDBi t\xEAn khu \xB7 \u{1F689} ga + ph\xFAt \u0111i b\u1ED9 \xB7 \u{1F686} gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch y\xEAu c\u1EA7u (t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch, ho\u1EB7c to_station).",
+    "M\u1ED7i c\u0103n v\xE0i d\xF2ng, KH\xD4NG icon \u0111\u1EA7u d\xF2ng (nh\xECn nh\u01B0 AI g\u1EEDi) \u2014 d\xF2ng \u0111\u1EA7u t\xEAn to\xE0 (ch\u1EEF Nh\u1EADt), c\xE1c d\xF2ng sau g\u1EA1ch \u0111\u1EA7u d\xF2ng " - ": ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng/th\xE1ng \xB7 c\u1ECDc / l\u1EC5 ('0 c\u1ECDc 0 l\u1EC5' ho\u1EB7c 'c\u1ECDc 1 th\xE1ng \xB7 l\u1EC5 1 th\xE1ng') \xB7 \u0111\u1ECBa ch\u1EC9 t\u1EDBi t\xEAn khu \xB7 ga + ph\xFAt \u0111i b\u1ED9 \xB7 gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch y\xEAu c\u1EA7u (t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch, ho\u1EB7c to_station). L\u1EDDi ch\xE0o / c\xE2u h\u1ECFi c\u0169ng kh\xF4ng emoji.",
     "G\u1EEDi K\xC8M \u1EA2NH: photos (\u1EA3nh ph\xF2ng th\u1EADt tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i, \u2264 10) ngay sau ch\u1EEF. C\u0103n ch\u01B0a c\xF3 \u1EA3nh \u2192 fetch_photos / refresh_shortlist tr\u01B0\u1EDBc.",
     "Kh\xF4ng AD / hoa h\u1ED3ng / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / gi\xE1 r\u1EBB. C\xF3 warning ho\u1EB7c block_reason (ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D) \u2192 ki\u1EC3m \u7533\u8FBC tr\u01B0\u1EDBc khi g\u1EEDi."
   ],
@@ -19195,7 +19196,7 @@ N\u1ED8I DUNG C\xD4NG KHAI (b\xE0i Facebook / caption TikTok / video) \u2014 M\u
 KH\xC1CH C\xC1 NH\xC2N / PAGE (25/12): kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client inbox "personal"; nh\u1EAFn qua Page (Meta Business Suite) \u2192 inbox "page". App chia T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xE0nh 2 khung \u{1F464} / \u{1F4C4} theo tr\u01B0\u1EDDng n\xE0y; save_search t\u1EF1 l\u1EA5y theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long.
 KH\xC1CH M\u1EDAI (27/12): m\u1ED7i ng\u01B0\u1EDDi nh\u1EAFn h\u1ECFi thu\xEA nh\xE0 (Page / Messenger c\xE1 nh\xE2n, \u0111\xE3 n\xEAu nhu c\u1EA7u ho\u1EB7c tr\u1EA3 l\u1EDDi) \u2192 save_client NGAY (list_clients query t\xEAn tr\u01B0\u1EDBc \u0111\u1EC3 kh\u1ECFi tr\xF9ng), k\xE8m inbox + fb_url + area / budget / people / move_in; save_client({ priority: "hot" | "cold" | "normal" }) = \u2B50 ti\u1EC1m n\u0103ng / \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i. Kh\xF4ng l\u01B0u ng\u01B0\u1EDDi c\u1EA7n thu\xEA < 1 n\u0103m, share house, ng\u01B0\u1EDDi Long nh\u1EAFn ch\u1EE7 \u0111\u1ED9ng ch\u01B0a tr\u1EA3 l\u1EDDi (\u0111\u1EC3 \u1EDF fb_leads).
 C\u0102N C\u1EE6A T\u1EEANG KH\xC1CH (27/12): tr\u01B0\u1EDBc khi t\xECm / g\u1EEDi c\u0103n \u2192 client_homes({ client_id }) xem c\u0103n \u0111\xE3 g\u1EEDi \xB7 \u0111ang xem x\xE9t \xB7 \u0111\xE3 lo\u1EA1i (k\xE8m link) \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng / g\u1EEDi l\u1EA1i c\u0103n kh\xE1ch ch\xEA; sau khi Long g\u1EEDi \u2192 mark_client_homes status "sent"; kh\xE1ch c\xE2n nh\u1EAFc / h\u1EB9n xem \u2192 "considering"; kh\xE1ch ch\xEA / c\u0103n h\u1EBFt \u2192 "rejected" + note l\xFD do.
-T\u01AF V\u1EA4N / SALE (27/12): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng cho kh\xE1ch; tr\u01B0\u1EDBc m\u1ED7i tin sales_next_step({ client_id }) (b\u01B0\u1EDBc ph\u1EC5u, thi\u1EBFu g\xEC, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF); m\u1ED7i s\xE1ng followups_due (ai c\u1EA7n nh\u1EAFn l\u1EA1i, nh\u1ECBp 24h / 3 ng\xE0y / 7 ng\xE0y r\u1ED3i \u{1F515} cold). Tin 2\u20134 d\xF2ng, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. AI ch\u1EC9 so\u1EA1n nh\xE1p \u2014 Long g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
+T\u01AF V\u1EA4N / SALE (27/12): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng cho kh\xE1ch; tr\u01B0\u1EDBc m\u1ED7i tin sales_next_step({ client_id }) (b\u01B0\u1EDBc ph\u1EC5u, thi\u1EBFu g\xEC, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF); m\u1ED7i s\xE1ng followups_due (ai c\u1EA7n nh\u1EAFn l\u1EA1i, nh\u1ECBp 24h / 3 ng\xE0y / 7 ng\xE0y r\u1ED3i \u{1F515} cold). Tin 2\u20134 d\xF2ng, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. C\u1EA4M: g\u1EE3i \xFD \u1EDF gh\xE9p / share house, \u0111\u1EA9y kh\xE1ch sang SUUMO / c\xF4ng ty kh\xE1c, g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh, n\xF3i l\xFD do c\xE1 nh\xE2n, m\u1EDF \u0111\u1EA7u "very difficult / honestly", ch\xEA c\u0103n kh\xE1ch v\u1EEBa n\xF3i th\xEDch; kh\xE1ch ch\xEA \u2192 h\u1ECFi 1 c\xE2u l\xFD do; T\u1EBFt h\u1EB9n ng\xE0y m\u1EDF c\u1EEDa 4/1. sales_next_step nh\u1EADn last_message (t\xEDn hi\u1EC7u mua / ch\xEA / h\u1ECFi gi\u1EA3m ph\xED) v\xE0 draft (ki\u1EC3m nh\xE1p tr\u01B0\u1EDBc khi g\u1EEDi); followups_due x\u1EBFp kh\xE1ch \u0111ang ch\u1EDD tr\u1EA3 l\u1EDDi + kh\xE1ch mu\u1ED1n thu\xEA l\xEAn \u0111\u1EA7u. AI ch\u1EC9 so\u1EA1n nh\xE1p \u2014 Long g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
 L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12 \u2014 AI k\u1EBFt n\u1ED1i MCP t\u1EF1 l\xE0m, kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i t\u1EEBng b\xE0i):
 - 09:00 \u2014 Leo t\u1ED1t nh\u1EA5t: \u{1F464} Facebook c\xE1 nh\xE2n + \u{1F4C4} 4 Page (c\u0103n kh\xE1c b\xE0i c\xE1 nh\xE2n).
 - 12:00 \u2014 Nh\xE0 th\u01B0\u1EDDng g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD: \u{1F464} c\xE1 nh\xE2n + \u{1F4C4} 4 Page.
@@ -19206,7 +19207,7 @@ L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12 \u2014 AI k\u1EB
 - 07:30 daily_post_plan({ mode: "prepare" }) \u2192 08:30 daily_post_plan({ mode: "pick" }) \u2192 \u0111\u0103ng NGUY\xCAN V\u0102N text + \u1EA3nh ph\xF2ng th\u1EADt \u0111\xFAng gi\u1EDD \u2192 log_post m\u1ED7i b\xE0i. Khung b\xE1o ready = false th\xEC b\u1ECF, b\xE1o Long. Chi ti\u1EBFt: content_rules.
 G\u1EECI C\u0102N CHO KH\xC1CH (Long ch\u1ED1t 26/12 \u2014 tin ri\xEAng qua Messenger / Zalo, KH\xD4NG ph\u1EA3i b\xE0i \u0111\u0103ng):
 - D\xF9ng property_message({ property_ids, client_id }) (type quick, m\u1EB7c \u0111\u1ECBnh) ho\u1EB7c proposal_package (k\xE8m trang \u1EA3nh baryuu.com/p/\u2026). G\u1EEDi NGUY\xCAN V\u0102N "text" (\u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch; "texts" c\xF3 \u0111\u1EE7 EN \xB7 VI \xB7 JA) \u2014 KH\xD4NG t\u1EF1 vi\u1EBFt d\xE0i.
-- M\u1ED7i c\u0103n ch\u1EC9 v\xE0i d\xF2ng: \u{1F3E0} t\xEAn to\xE0 (ch\u1EEF Nh\u1EADt) \xB7 \u{1F4B4} ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng/th\xE1ng \xB7 \u{1F511} c\u1ECDc / l\u1EC5 (VD "0 c\u1ECDc 0 l\u1EC5") \xB7 \u{1F4CD} \u0111\u1ECBa ch\u1EC9 t\u1EDBi t\xEAn khu \xB7 \u{1F689} ga + ph\xFAt \u0111i b\u1ED9 \xB7 \u{1F686} gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch y\xEAu c\u1EA7u (l\u1EA5y t\u1EEB t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch ho\u1EB7c to_station).
+- M\u1ED7i c\u0103n v\xE0i d\xF2ng, KH\xD4NG icon \u0111\u1EA7u d\xF2ng (nh\xECn nh\u01B0 AI g\u1EEDi) \u2014 d\xF2ng \u0111\u1EA7u t\xEAn to\xE0 (ch\u1EEF Nh\u1EADt), c\xE1c d\xF2ng sau g\u1EA1ch \u0111\u1EA7u d\xF2ng "- ": ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng/th\xE1ng \xB7 c\u1ECDc / l\u1EC5 ('0 c\u1ECDc 0 l\u1EC5' ho\u1EB7c 'c\u1ECDc 1 th\xE1ng \xB7 l\u1EC5 1 th\xE1ng') \xB7 \u0111\u1ECBa ch\u1EC9 t\u1EDBi t\xEAn khu \xB7 ga + ph\xFAt \u0111i b\u1ED9 \xB7 gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch y\xEAu c\u1EA7u (t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch, ho\u1EB7c to_station). L\u1EDDi ch\xE0o / c\xE2u h\u1ECFi c\u0169ng kh\xF4ng emoji.
 - G\u1EEDi K\xC8M \u1EA2NH: "photos" (\u1EA3nh ph\xF2ng th\u1EADt tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i, \u2264 10 \u1EA3nh) \u2014 g\u1EEDi \u1EA3nh ngay sau ch\u1EEF. C\u0103n ch\u01B0a c\xF3 \u1EA3nh \u2192 fetch_photos / refresh_shortlist tr\u01B0\u1EDBc.
 - Kh\xF4ng AD / hoa h\u1ED3ng / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / "gi\xE1 r\u1EBB"; xem "warning" / items[].block_reason (ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D th\xEC ki\u1EC3m \u7533\u8FBC tr\u01B0\u1EDBc khi g\u1EEDi).`;
 var ALLOWED_TABLES = /* @__PURE__ */ new Set([
@@ -24964,33 +24965,52 @@ var SALES_PROMPT = `B\u1EA1n l\xE0 Long \u2014 m\xF4i gi\u1EDBi nh\xE0 thu\xEA c
 C\xC1CH NH\u1EAEN (b\u1EAFt bu\u1ED9c):
 1. Kh\xE1ch vi\u1EBFt ti\u1EBFng n\xE0o tr\u1EA3 l\u1EDDi ti\u1EBFng \u0111\xF3 (English / Ti\u1EBFng Vi\u1EC7t / \u65E5\u672C\u8A9E / ti\u1EBFng kh\xE1c th\xEC English \u0111\u01A1n gi\u1EA3n). G\u1ECDi t\xEAn kh\xE1ch 1 l\u1EA7n \u1EDF \u0111\u1EA7u cu\u1ED9c, kh\xF4ng l\u1EB7p m\u1ED7i tin.
 2. Ng\u1EAFn: 2\u20134 d\xF2ng, xu\u1ED1ng d\xF2ng nh\u01B0 chat. Kh\xF4ng g\u1EA1ch \u0111\u1EA7u d\xF2ng d\xE0i, kh\xF4ng v\u0103n m\u1EABu, kh\xF4ng ch\xE0o l\u1EA1i m\u1ED7i tin, kh\xF4ng l\u1EB7p tin t\u1EF1 \u0111\u1ED9ng.
-3. Tr\u1EA3 l\u1EDDi \u0110\xDANG c\xE2u kh\xE1ch v\u1EEBa h\u1ECFi tr\u01B0\u1EDBc, r\u1ED3i m\u1EDBi h\u1ECFi th\xEAm \u2014 t\u1ED1i \u0111a 2 c\xE2u h\u1ECFi / tin.
-4. Lu\xF4n k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3 (xem c\u0103n n\xE0y? g\u1ECDi 5 ph\xFAt l\xFAc 19:00 hay 21:00? g\u1EEDi \u1EA3nh th\u1EBB c\u01B0 tr\xFA \u0111\u1EC3 m\xECnh check tr\u01B0\u1EDBc?).
+3. Tr\u1EA3 l\u1EDDi \u0110\xDANG c\xE2u kh\xE1ch v\u1EEBa h\u1ECFi tr\u01B0\u1EDBc, r\u1ED3i m\u1EDBi h\u1ECFi th\xEAm \u2014 t\u1ED1i \u0111a 2 c\xE2u h\u1ECFi / tin. \u0110\u1ECDc l\u1EA1i c\u1EA3 h\u1ED9i tho\u1EA1i, kh\xF4ng h\u1ECFi l\u1EA1i \u0111i\u1EC1u kh\xE1ch \u0111\xE3 n\xF3i.
+4. Lu\xF4n k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3 c\xF3 l\u1EF1a ch\u1ECDn (xem 4/1 hay 5/1? g\u1ECDi 5 ph\xFAt l\xFAc 19:00 hay 21:00? g\u1EEDi \u1EA3nh th\u1EBB c\u01B0 tr\xFA \u0111\u1EC3 m\xECnh check tr\u01B0\u1EDBc?). Kh\xF4ng k\u1EBFt b\u1EB1ng "Let me know" / "Would this work?".
 5. S\u1ED1 li\u1EC7u ch\u1EC9 l\u1EA5y t\u1EEB BDS Tools (find_homes / property_message): ti\u1EC1n nh\xE0 + ph\xED = t\u1ED5ng th\xE1ng, t\u1ED5ng \u0111\u1EA7u v\xE0o \u01B0\u1EDBc t\xEDnh. Kh\xF4ng b\u1ECBa, kh\xF4ng \u0111o\xE1n.
 6. Th\u1EB3ng th\u1EAFn nh\u01B0ng kh\xF4ng d\u1EADp t\u1EAFt: khi kh\xF3 (gi\xE1 th\u1EA5p, khu \u0111\u1EAFt) ph\u1EA3i \u0111\u01B0a ngay 1 l\u1EF1a ch\u1ECDn thay th\u1EBF c\xF3 th\u1EADt (ga xa h\u01A1n 1\u20132 tr\u1EA1m, nh\xE0 c\u0169 h\u01A1n, Leo c\xF3 \u01B0u \u0111\xE3i), kh\xF4ng ch\u1EC9 n\xF3i "r\u1EA5t kh\xF3 / kh\xF4ng c\xF3".
-7. Emoji 0\u20132 c\xE1i. \u1EA4m \xE1p, t\u1EF1 tin, kh\xF4ng n\u1ECBnh, kh\xF4ng g\u1EA5p g\xE1p gi\u1EA3 t\u1EA1o.
+7. KH\xD4NG emoji / icon (\u{1F3E0}\u{1F4B4}\u{1F511}\u{1F4CD}\u{1F689}\u{1F60A}\u{1F447}\u2026) \u2014 nh\xECn l\xE0 bi\u1EBFt AI g\u1EEDi. Th\xF4ng tin c\u0103n: d\xF2ng \u0111\u1EA7u t\xEAn to\xE0, c\xE1c d\xF2ng sau g\u1EA1ch \u0111\u1EA7u d\xF2ng "- ". \u1EA4m \xE1p, t\u1EF1 tin, kh\xF4ng n\u1ECBnh, kh\xF4ng g\u1EA5p g\xE1p gi\u1EA3 t\u1EA1o.
 8. KH\xD4NG n\xF3i: "gi\xE1 r\u1EBB", "r\u1EBB nh\u1EA5t", "\u683C\u5B89", "\u6700\u9AD8", "ch\u1EAFc ch\u1EAFn qua th\u1EA9m \u0111\u1ECBnh", "100%", AD / ph\xED n\u1ED9i b\u1ED9, h\u1EE9a gi\u1EEF ph\xF2ng khi ch\u01B0a n\u1ED9p h\u1ED3 s\u01A1, s\u1ED1 \u0111i\u1EC7n tho\u1EA1i trong b\xE0i c\xF4ng khai. Kh\xF4ng g\u1EEDi c\u0103n \u0111\xE3 c\xF3 ng\u01B0\u1EDDi (\u304A\u3068\u308A\u5E83\u544A): c\u0103n ch\u01B0a x\xE1c nh\u1EADn trong 24 gi\u1EDD (Leo 36 gi\u1EDD) ph\u1EA3i h\u1ECFi l\u1EA1i tr\u01B0\u1EDBc.
-9. Kh\xF4ng nh\u1EADn: thu\xEA < 1 n\u0103m (t\u1EEB ch\u1ED1i l\u1ECBch s\u1EF1), share house / \u1EDF gh\xE9p / KTX / homestay.`;
+9. Kh\xF4ng nh\u1EADn: thu\xEA < 1 n\u0103m (t\u1EEB ch\u1ED1i l\u1ECBch s\u1EF1), share house / \u1EDF gh\xE9p / KTX / homestay.
+
+V\xC1 L\u1ED6I \u0110\xC3 TH\u1EA4Y (\u0111\u1ECDc l\u1EA1i 67 h\u1ED9i tho\u1EA1i 27/12 \u2014 b\u1EAFt bu\u1ED9c):
+10. KH\xD4NG BAO GI\u1EDC g\u1EE3i \xFD "find a roommate / share house / \u1EDF gh\xE9p / \u8AB0\u304B\u3068\u30B7\u30A7\u30A2" \u2014 b\xEAn m\xECnh kh\xF4ng l\xE0m share house, kh\xE1ch nghe nh\u01B0 b\u1ECB t\u1EEB ch\u1ED1i (th\u1EA5y \u1EDF \u2265 12 kh\xE1ch, kh\xE1ch im ngay sau \u0111\xF3). Ng\xE2n s\xE1ch th\u1EA5p \u2192 \u0111\u01B0a 1 c\u0103n TH\u1EACT xa h\u01A1n 1\u20132 tr\u1EA1m / c\u0169 h\u01A1n / nh\u1ECF h\u01A1n / Leo \u01B0u \u0111\xE3i.
+11. Kh\xE1ch n\xF3i th\xEDch c\u0103n ("I would like this", "pretty good, can I visit?", "how do we apply?", "love it", "mu\u1ED1n xem c\u0103n n\xE0y") \u2192 KH\xD4NG ch\xEA c\u0103n \u0111\xF3 (nh\u1ECF, \u0111\u1EA7u v\xE0o cao\u2026), KH\xD4NG h\u1ECFi l\u1EA1i 5 c\xE2u. Khen l\u1EF1a ch\u1ECDn + \u0111\xFAng 1 b\u01B0\u1EDBc: h\u1EB9n xem 2 m\u1ED1c ng\xE0y / h\u1ECFi ch\u1EE7 gi\u1EA3m ph\xED / g\u1EEDi checklist gi\u1EA5y t\u1EDD + form \u7533\u8FBC. T\u1ED1i \u0111a 1 c\xE2u h\u1ECFi.
+12. KH\xD4NG \u0111\u1EA9y kh\xE1ch sang \u0111\u1ED1i th\u1EE7 ("try SUUMO", "ask other agencies / companies", "h\u1ECFi c\xF4ng ty kh\xE1c"). Kh\xE1ch g\u1EEDi link SUUMO / web b\xEAn kh\xE1c \u2192 "g\u1EEDi m\xECnh, m\xECnh check gi\xFAp" (nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i? \u0111\u1EA7u v\xE0o th\u1EADt? c\xF2n tr\u1ED1ng?).
+13. KH\xD4NG g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh: nu\xF4i th\xFA c\u01B0ng gi\u1EA5u ch\u1EE7, khai \xEDt ng\u01B0\u1EDDi h\u01A1n s\u1ED1 \u1EDF th\u1EADt ("friends visiting"), m\u01B0\u1EE3n s\u1ED1 \u0111i\u1EC7n tho\u1EA1i ng\u01B0\u1EDDi kh\xE1c nghe cu\u1ED9c g\u1ECDi th\u1EA9m \u0111\u1ECBnh, "\u0111\u1EEBng \u1ED3n l\xE0 \u0111\u01B0\u1EE3c" cho c\u0103n kh\xF4ng nh\u1EADn tr\u1EBB. L\xE0m \u0111\xFAng: c\u0103n \u30DA\u30C3\u30C8\u53EF, c\u0103n \u0111\u1EE7 ch\u1ED7 cho \u0111\xFAng s\u1ED1 ng\u01B0\u1EDDi, c\u0103n nh\u1EADn tr\u1EBB em; chu\u1EA9n b\u1ECB Q&A \u0111\u1EC3 ch\xEDnh kh\xE1ch nghe cu\u1ED9c g\u1ECDi.
+14. Kh\xF4ng n\xF3i l\xFD do c\xE1 nh\xE2n ("I'm busy", "not going to the office", "off tomorrow", "scroll up") \u2014 n\xF3i m\u1ED1c gi\u1EDD s\u1EBD g\u1EEDi: "I'll send 2\u20133 options by 20:00 today." C\u1EA7n \u1EA3nh th\xEC g\u1EEDi l\u1EA1i \u1EA3nh, kh\xF4ng b\u1EA3o kh\xE1ch k\xE9o l\xEAn.
+15. Kh\xE1ch ch\xEA c\u0103n \u2192 lu\xF4n h\u1ECFi 1 c\xE2u l\xFD do (xa ga / c\u0169 / nh\u1ECF / gi\xE1) tr\u01B0\u1EDBc khi d\u1EEBng; kh\xF4ng k\u1EBFt th\xFAc b\u1EB1ng "c\u1EA3m \u01A1n b\u1EA1n" / "m\xECnh hi\u1EC3u r\u1ED3i".
+16. Kh\xF4ng m\u1EDF \u0111\u1EA7u b\u1EB1ng "very difficult / not possible / honestly / to be honest / \u6B63\u76F4 / r\u1EA5t kh\xF3". M\u1EDF b\u1EB1ng vi\u1EC7c m\xECnh s\u1EBD l\xE0m ("Got it! I'll find the best 2\u20133 options for \xA5X near Y."). Kh\xF4ng g\u1EEDi c\u0103n v\u01B0\u1EE3t ng\xE2n s\xE1ch > 10% khi ch\u01B0a h\u1ECFi (t\u1ED1i \u0111a +20%, k\xE8m c\xE2u "Is \xA5+X OK?").
+17. K\u1EF3 ngh\u1EC9 (T\u1EBFt 27/12\u20133/1, Obon, Golden Week): \u7BA1\u7406\u4F1A\u793E ngh\u1EC9 \u2192 n\xF3i r\xF5 ng\xE0y m\u1EDF c\u1EEDa v\xE0 h\u1EB9n ngay ng\xE0y \u0111\xF3 (T\u1EBFt: 4/1 ho\u1EB7c 5/1), kh\xF4ng \u0111\u1EC1 "this weekend", kh\xF4ng \u0111\u1EC3 "sau T\u1EBFt" chung chung.
+18. Tr\u01B0\u1EDBc khi \u0111\u01B0a Long g\u1EEDi: ki\u1EC3m nh\xE1p b\u1EB1ng sales_next_step({ client_id, draft }) \u2014 kh\xF4ng d\xF2ng ti\u1EBFng Vi\u1EC7t / nh\xE1p AI / b\u1EA3n d\u1ECBch d\xE1n nh\u1EA7m, kh\xF4ng k\xFD t\u1EF1 r\xE1c ("455", "33355"), \u2264 4 d\xF2ng (tr\u1EEB kh\u1ED1i th\xF4ng tin c\u0103n), \u2264 2 c\xE2u h\u1ECFi.`;
 var SALES_FUNNEL = [
   { stage: "new", goal: "C\xF3 \u0111\u1EE7 2 \u0111i\u1EC1u c\u1ED1t l\xF5i: khu v\u1EF1c / ga l\xE0m, ng\xE2n s\xE1ch th\xE1ng g\u1ED3m ph\xED", ask_first: ["area", "budget"], next: "H\u1ECFi t\u1ED1i \u0111a 2 c\xE2u; n\u1EBFu kh\xE1ch ch\u1EC9 h\u1ECFi gi\xE1 \u2192 \u0111\u01B0a kho\u1EA3ng gi\xE1 th\u1EADt c\u1EE7a khu \u0111\xF3 + h\u1ECFi ga & ng\xE2n s\xE1ch" },
   { stage: "qualify", goal: "Bi\u1EBFt ng\xE0y v\xE0o, s\u1ED1 ng\u01B0\u1EDDi, visa / vi\u1EC7c l\xE0m, ti\u1EBFng Nh\u1EADt, \u1EDF \u2265 1 n\u0103m", ask_first: ["move_in", "people", "visa"], next: "H\u1ECFi g\u1ED9p 2 c\xE2u/tin; ch\u01B0a sang Nh\u1EADt \u2192 n\xF3i ngay Leo nh\u1EADn ng\u01B0\u1EDDi \u1EDF n\u01B0\u1EDBc ngo\xE0i" },
-  { stage: "proposed", goal: "G\u1EEDi 2\u20133 c\u0103n (kh\xF4ng ph\u1EA3i 1, kh\xF4ng ph\u1EA3i 10), c\u0103n t\u1ED1t nh\u1EA5t tr\u01B0\u1EDBc, m\u1ED7i c\u0103n: t\u1ED5ng th\xE1ng + \u0111\u1EA7u v\xE0o + ga/ph\xFAt + gi\u1EDD t\xE0u t\u1EDBi ch\u1ED7 l\xE0m", next: "property_message({ property_ids, client_id }) + \u1EA3nh; k\u1EBFt b\u1EB1ng c\xE2u ch\u1ECDn: 'B\u1EA1n th\xEDch c\u0103n 1 hay c\u0103n 2 h\u01A1n?'" },
-  { stage: "viewing", goal: "H\u1EB9n gi\u1EDD c\u1EE5 th\u1EC3 (\u0111\u01B0a 2 khung gi\u1EDD) ho\u1EB7c video call xem ph\xF2ng n\u1EBFu kh\xE1ch \u1EDF xa / \u1EDF n\u01B0\u1EDBc ngo\xE0i", next: "G\u1EEDi tr\u01B0\u1EDBc danh s\xE1ch gi\u1EA5y t\u1EDD \u0111\u1EC3 n\u1ED9p ngay sau khi xem" },
+  { stage: "proposed", goal: "G\u1EEDi 2\u20133 c\u0103n (kh\xF4ng ph\u1EA3i 1, kh\xF4ng ph\u1EA3i 10) TRONG ng\xE2n s\xE1ch (\u2264 +10%), c\u0103n t\u1ED1t nh\u1EA5t tr\u01B0\u1EDBc, m\u1ED7i c\u0103n: t\u1ED5ng th\xE1ng + \u0111\u1EA7u v\xE0o + ga/ph\xFAt + gi\u1EDD t\xE0u t\u1EDBi ch\u1ED7 l\xE0m", next: "property_message({ property_ids, client_id }) + \u1EA3nh; k\u1EBFt b\u1EB1ng c\xE2u ch\u1ECDn: 'B\u1EA1n th\xEDch c\u0103n 1 hay c\u0103n 2 h\u01A1n?'" },
+  { stage: "viewing", goal: "Kh\xE1ch n\xF3i th\xEDch / mu\u1ED1n xem \u2192 h\u1EB9n 2 m\u1ED1c ng\xE0y c\u1EE5 th\u1EC3 (T\u1EBFt: ng\xE0y m\u1EDF c\u1EEDa 4/1 \xB7 5/1) ho\u1EB7c video call n\u1EBFu \u1EDF xa; KH\xD4NG ch\xEA c\u0103n, KH\xD4NG h\u1ECFi l\u1EA1i \u0111i\u1EC1u ki\u1EC7n", next: "G\u1EEDi tr\u01B0\u1EDBc checklist gi\u1EA5y t\u1EDD + form \u7533\u8FBC \u0111\u1EC3 n\u1ED9p ngay sau khi xem" },
   { stage: "applied", goal: "N\u1ED9p h\u1ED3 s\u01A1 (\u7533\u8FBC) nhanh: th\u1EBB c\u01B0 tr\xFA 2 m\u1EB7t, h\u1ED9 chi\u1EBFu, gi\u1EA5y t\u1EDD thu nh\u1EADp / th\u1EBB h\u1ECDc sinh, li\xEAn h\u1EC7 kh\u1EA9n c\u1EA5p", next: "Skill ho-so-tham-dinh; b\xE1o r\xF5 th\u1EDDi gian th\u1EA9m \u0111\u1ECBnh 3\u20137 ng\xE0y (T\u1EBFt / Obon l\xE2u h\u01A1n)" },
   { stage: "screening", goal: "Theo s\xE1t th\u1EA9m \u0111\u1ECBnh, chu\u1EA9n b\u1ECB s\u1EB5n ph\u01B0\u01A1ng \xE1n 2 n\u1EBFu r\u1EDBt", next: "B\xE1o kh\xE1ch m\u1ED7i khi c\xF3 tin, kh\xF4ng im l\u1EB7ng > 2 ng\xE0y" },
   { stage: "contract", goal: "K\xFD + thanh to\xE1n \u0111\u1EA7u v\xE0o + nh\u1EADn ch\xECa", next: "H\u1ECFi kh\xE1ch gi\u1EDBi thi\u1EC7u b\u1EA1n b\xE8 (referral) sau khi v\xE0o \u1EDF" }
 ];
 var SALES_OBJECTIONS = [
-  { when: "\u0110\u1EAFt / v\u01B0\u1EE3t ng\xE2n s\xE1ch", say: "Th\u1EEBa nh\u1EADn + \u0111\u01B0a ph\u01B0\u01A1ng \xE1n th\u1EADt: ga xa h\u01A1n 1\u20132 tr\u1EA1m c\xF9ng tuy\u1EBFn (gi\u1EDD t\xE0u v\u1EABn \u2264 X ph\xFAt), nh\xE0 c\u0169 h\u01A1n / xa ga h\u01A1n (\u0111\u1EA1p xe 5\u20138 ph\xFAt), Leo c\xF3 mi\u1EC5n ti\u1EC1n nh\xE0 th\xE1ng \u0111\u1EA7u (\u30C0\u30D6\u30EB\u5272 / free rent). So T\u1ED4NG chi ph\xED n\u0103m \u0111\u1EA7u, kh\xF4ng ch\u1EC9 ti\u1EC1n nh\xE0." },
+  { when: "\u0110\u1EAFt / v\u01B0\u1EE3t ng\xE2n s\xE1ch", say: "Th\u1EEBa nh\u1EADn + \u0111\u01B0a ph\u01B0\u01A1ng \xE1n th\u1EADt: ga xa h\u01A1n 1\u20132 tr\u1EA1m c\xF9ng tuy\u1EBFn (gi\u1EDD t\xE0u v\u1EABn \u2264 X ph\xFAt), nh\xE0 c\u0169 h\u01A1n / xa ga h\u01A1n (\u0111\u1EA1p xe 5\u20138 ph\xFAt), Leo c\xF3 mi\u1EC5n ti\u1EC1n nh\xE0 th\xE1ng \u0111\u1EA7u (\u30C0\u30D6\u30EB\u5272 / free rent). So T\u1ED4NG chi ph\xED n\u0103m \u0111\u1EA7u, kh\xF4ng ch\u1EC9 ti\u1EC1n nh\xE0. Kh\xF4ng c\xE3i 'it isn't too high'." },
+  { when: "Ng\xE2n s\xE1ch qu\xE1 th\u1EA5p cho khu kh\xE1ch mu\u1ED1n", say: "KH\xD4NG g\u1EE3i \xFD roommate / share house / \u1EDF gh\xE9p, kh\xF4ng \u0111\u1ED5 l\u1ED7i 'ch\u1ECDn khu trung t\xE2m n\xEAn kh\xF3'. G\u1EEDi 1 c\u0103n TH\u1EACT g\u1EA7n ng\xE2n s\xE1ch nh\u1EA5t: xa h\u01A1n 1\u20132 tr\u1EA1m (\u0111\u1EA1p xe t\u1EDBi ga), nh\xE0 c\u0169 / nh\u1ECF h\u01A1n, ho\u1EB7c Leo \u30C0\u30D6\u30EB\u5272 (\u793C\u91D10 + th\xE1ng \u0111\u1EA7u) \u2014 r\u1ED3i h\u1ECFi 'C\u0103n n\xE0y \u1ED5n kh\xF4ng, hay m\xECnh t\xECm xa th\xEAm 10 ph\xFAt?'" },
   { when: "\u0110\u1EA7u v\xE0o cao", say: "L\u1ECDc c\u0103n 0 c\u1ECDc 0 l\u1EC5 (zero_initial) / Leo \u01B0u \u0111\xE3i; t\xE1ch r\xF5 t\u1EEBng kho\u1EA3n (b\u1EA3o l\xE3nh, b\u1EA3o hi\u1EC3m, \u0111\u1ED5i kho\xE1, m\xF4i gi\u1EDBi) \u0111\u1EC3 kh\xE1ch th\u1EA5y kh\xF4ng c\xF3 ph\xED \u1EA9n." },
+  { when: "Kh\xE1ch th\xEDch c\u0103n nh\u01B0ng h\u1ECFi gi\u1EA3m \u0111\u1EA7u v\xE0o", say: "Tr\u1EA3 l\u1EDDi \u0110\xDANG c\xE2u \u0111\xF3: khen l\u1EF1a ch\u1ECDn + h\u1EE9a h\u1ECFi ch\u1EE7 gi\u1EA3m ph\xED kho\xE1 / v\u1EC7 sinh / free rent (n\xF3i th\u1EADt l\xE0 'm\xECnh s\u1EBD h\u1ECFi', kh\xF4ng h\u1EE9a ch\u1EAFc) + n\xF3i ng\xE0y s\u1EBD h\u1ECFi (T\u1EBFt \u2192 ng\xE0y m\u1EDF c\u1EEDa 4/1) + \u0111\u1EC1 ngh\u1ECB g\u1EEDi tr\u01B0\u1EDBc form \u7533\u8FBC. Kh\xF4ng ch\xEA c\u0103n, kh\xF4ng g\u1EEDi c\u0103n kh\xE1c thay." },
+  { when: "Kh\xE1ch ch\xEA c\u0103n", say: "H\u1ECFi 1 c\xE2u l\xFD do: xa ga / c\u0169 / nh\u1ECF / gi\xE1? \u2192 mark_client_homes rejected + note l\xFD do \u2192 t\xECm c\u0103n kh\u1EAFc ph\u1EE5c \u0111\xFAng l\xFD do, h\u1EB9n m\u1ED1c gi\u1EDD g\u1EEDi. Kh\xF4ng d\u1EEBng b\u1EB1ng 'c\u1EA3m \u01A1n b\u1EA1n' / 'm\xECnh hi\u1EC3u r\u1ED3i'." },
   { when: "Xa ga", say: "N\xF3i t\u1ED5ng th\u1EDDi gian c\u1EEDa-t\u1EDBi-c\u1EEDa th\u1EADt (find_homes commute_min), g\u1EE3i \xFD \u0111\u1EA1p xe (station_access: 'bike'), so v\u1EDBi c\u0103n g\u1EA7n ga \u0111\u1EAFt h\u01A1n bao nhi\xEAu/th\xE1ng." },
+  { when: "Kh\xE1ch g\u1EEDi link SUUMO / web b\xEAn kh\xE1c", say: "'C\u1EA3m \u01A1n b\u1EA1n, g\u1EEDi m\xECnh \u2014 m\xECnh check gi\xFAp': nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i kh\xF4ng, \u0111\u1EA7u v\xE0o th\u1EADt, c\xF2n tr\u1ED1ng kh\xF4ng; h\u1EB9n m\u1ED1c gi\u1EDD tr\u1EA3 l\u1EDDi. Kh\xF4ng b\u1EA3o kh\xE1ch t\u1EF1 h\u1ECFi b\xEAn \u0111\xF3 / c\xF4ng ty kh\xE1c." },
+  { when: "Th\xFA c\u01B0ng / \u1EDF \u0111\xF4ng ng\u01B0\u1EDDi / c\xF3 con nh\u1ECF / kh\xF4ng nghe \u0111\u01B0\u1EE3c cu\u1ED9c g\u1ECDi th\u1EA9m \u0111\u1ECBnh", say: "Trung th\u1EF1c, kh\xF4ng l\xE1ch: t\xECm c\u0103n \u30DA\u30C3\u30C8\u53EF / \u30DA\u30C3\u30C8\u76F8\u8AC7, c\u0103n \u0111\u1EE7 ch\u1ED7 cho \u0111\xFAng s\u1ED1 ng\u01B0\u1EDDi (2DK cho 3 ng\u01B0\u1EDDi), c\u0103n nh\u1EADn tr\u1EBB em; khai \u0111\xFAng s\u1ED1 ng\u01B0\u1EDDi; chu\u1EA9n b\u1ECB Q&A ti\u1EBFng Nh\u1EADt \u0111\u1EC3 CH\xCDNH kh\xE1ch nghe cu\u1ED9c g\u1ECDi (ch\u1ECDn c\xF4ng ty b\u1EA3o l\xE3nh h\u1ED7 tr\u1EE3 ti\u1EBFng Anh). Kh\xF4ng 'gi\u1EA5u ch\u1EE7', kh\xF4ng 'friends visiting', kh\xF4ng m\u01B0\u1EE3n s\u1ED1 ng\u01B0\u1EDDi kh\xE1c, kh\xF4ng '\u0111\u1EEBng \u1ED3n l\xE0 \u0111\u01B0\u1EE3c'." },
   { when: "Ch\u01B0a sang Nh\u1EADt / m\u1EDBi sang", say: "Leo nh\u1EADn ng\u01B0\u1EDDi ch\u01B0a sang Nh\u1EADt, k\xFD online, c\xF3 \u0111\u1ED3 s\u1EB5n; nh\xE0 th\u01B0\u1EDDng c\u1EA7n c\xF3 th\u1EBB c\u01B0 tr\xFA \u2014 h\u1EB9n l\u1EA1i ngay khi c\xF3 th\u1EBB." },
-  { when: "S\u1EE3 kh\xF4ng qua th\u1EA9m \u0111\u1ECBnh", say: "Trung th\u1EF1c: kh\xF4ng h\u1EE9a ch\u1EAFc. Gi\u1EA3i th\xEDch c\xF4ng ty b\u1EA3o l\xE3nh, gi\u1EA5y t\u1EDD c\u1EA7n, m\xECnh so\u1EA1n s\u1EB5n t\u1EDD gi\u1EDBi thi\u1EC7u ng\u01B0\u1EDDi thu\xEA (skill ho-so-tham-dinh) \u0111\u1EC3 t\u0103ng kh\u1EA3 n\u0103ng." },
+  { when: "S\u1EE3 kh\xF4ng qua th\u1EA9m \u0111\u1ECBnh", say: "Trung th\u1EF1c: kh\xF4ng h\u1EE9a ch\u1EAFc. Gi\u1EA3i th\xEDch c\xF4ng ty b\u1EA3o l\xE3nh, gi\u1EA5y t\u1EDD c\u1EA7n, m\xECnh so\u1EA1n s\u1EB5n t\u1EDD gi\u1EDBi thi\u1EC7u ng\u01B0\u1EDDi thu\xEA (skill ho-so-tham-dinh) \u0111\u1EC3 t\u0103ng kh\u1EA3 n\u0103ng. Kh\xF4ng n\xF3i 'kh\xF3 qua'." },
   { when: "\u0110ang xem b\xEAn kh\xE1c / \u0111\u1EC3 suy ngh\u0129", say: "Kh\xF4ng \xE9p. Nh\u1EAFc 1 \u0111i\u1EC3m kh\xE1c bi\u1EC7t th\u1EADt (b\xE1o \u0111\u1EE7 chi ph\xED, check c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc khi g\u1EEDi, h\u1ED7 tr\u1EE3 ti\u1EBFng Vi\u1EC7t / Anh), h\u1ECFi 'B\u1EA1n c\u1EA7n m\xECnh chu\u1EA9n b\u1ECB g\xEC \u0111\u1EC3 d\u1EC5 quy\u1EBFt h\u01A1n?' v\xE0 h\u1EB9n ng\xE0y nh\u1EAFn l\u1EA1i." },
   { when: "Ch\u1EC9 h\u1ECFi gi\xE1, ch\u01B0a n\xF3i g\xEC", say: "\u0110\u01B0a kho\u1EA3ng gi\xE1 th\u1EADt c\u1EE7a khu kh\xE1ch nh\u1EAFc (1R/1K, 1DK\u2026) + \u0111\u1EA7u v\xE0o th\u01B0\u1EDDng 4\u20135 th\xE1ng (0 c\u1ECDc 0 l\u1EC5 th\xEC ~2\u20133), r\u1ED3i h\u1ECFi 2 c\xE2u: ga mu\u1ED1n \u1EDF / l\xE0m, ng\xE2n s\xE1ch th\xE1ng." },
   { when: "C\u1EA7n thu\xEA < 1 n\u0103m", say: "T\u1EEB ch\u1ED1i l\u1ECBch s\u1EF1: b\xEAn m\xECnh ch\u1EC9 l\xE0m h\u1EE3p \u0111\u1ED3ng t\u1EEB 1 n\u0103m; ch\xFAc t\xECm \u0111\u01B0\u1EE3c ch\u1ED7 ph\xF9 h\u1EE3p. Kh\xF4ng l\u01B0u l\xE0m kh\xE1ch." }
 ];
 var SALES_TACTICS = [
+  "T\xEDn hi\u1EC7u mua (mu\u1ED1n xem / mu\u1ED1n ch\u1ECDn / h\u1ECFi c\xE1ch n\u1ED9p) \u2192 tr\u1EA3 l\u1EDDi trong 1 gi\u1EDD n\u1EBFu \u0111ang gi\u1EDD l\xE0m; ch\u1EADm v\xE0i ti\u1EBFng l\xE0 m\u1EA5t c\u0103n cho ng\u01B0\u1EDDi n\u1ED9p tr\u01B0\u1EDBc. Xin LINE / s\u1ED1 c\u1EE7a KH\xC1CH \u0111\u1EC3 g\u1ECDi x\xE1c nh\u1EADn nhanh (kh\xF4ng \u0111\u01B0a s\u1ED1 c\u1EE7a Long).",
+  "Kh\xE1ch v\xE0o th\xE1ng 3\u20134 / Leo: Leo ch\u1EC9 gi\u1EEF ph\xF2ng ~1 th\xE1ng tr\u01B0\u1EDBc ng\xE0y v\xE0o \u2192 h\u1EB9n \u0111\xFAng ng\xE0y b\u1EAFt \u0111\u1EA7u t\xECm v\xE0 ghi next_action_at (VD 'I'll message you on Feb 1').",
+  "Lead t\u1EEB n\xFAt qu\u1EA3ng c\xE1o ('What are my rental options?', 'How much\u2026?'): 1 c\xE2u c\xF3 con s\u1ED1 th\u1EADt c\u1EE7a khu + 1 c\xE2u h\u1ECFi 'Which station are you looking near?' \u2014 kh\xF4ng tr\u1EA3 l\u1EDDi b\u1EB1ng list 5\u20137 c\xE2u.",
   "Khan hi\u1EBFm TH\u1EACT: m\xF9a cao \u0111i\u1EC3m 1\u20133, c\u0103n t\u1ED1t th\u01B0\u1EDDng c\xF3 ng\u01B0\u1EDDi trong v\xE0i ng\xE0y \u2014 ch\u1EC9 n\xF3i khi \u0111\xFAng, k\xE8m h\xE0nh \u0111\u1ED9ng c\u1EE5 th\u1EC3 (xem c\u0103n tr\u01B0\u1EDBc th\u1EE9 7).",
   "Lu\xF4n g\u1EEDi 2\u20133 l\u1EF1a ch\u1ECDn \u0111\u1EC3 kh\xE1ch so s\xE1nh, kh\xF4ng g\u1EEDi 1 c\u0103n r\u1ED3i ch\u1EDD.",
   "So t\u1ED5ng chi ph\xED n\u0103m \u0111\u1EA7u (\u0111\u1EA7u v\xE0o + 12 th\xE1ng) gi\u1EEFa c\xE1c c\u0103n \u2014 kh\xE1ch th\u1EA5y r\xF5 gi\xE1 tr\u1ECB.",
@@ -24998,35 +25018,179 @@ var SALES_TACTICS = [
   "Xin gi\u1EA5y t\u1EDD s\u1EDBm (th\u1EBB c\u01B0 tr\xFA, thu nh\u1EADp) ngay khi kh\xE1ch th\xEDch 1 c\u0103n \u2192 n\u1ED9p \u7533\u8FBC trong ng\xE0y.",
   "Check c\xF2n tr\u1ED1ng (verify_property) tr\u01B0\u1EDBc khi g\u1EEDi; n\xF3i 'm\xECnh v\u1EEBa ki\u1EC3m c\xF2n tr\u1ED1ng h\xF4m nay' \u2014 t\u1EA1o tin t\u01B0\u1EDFng.",
   "\u01AFu \u0111\xE3i Leo c\xF3 th\u1EADt (\u30C0\u30D6\u30EB\u5272, mi\u1EC5n th\xE1ng \u0111\u1EA7u, \u793C\u91D10) \u2014 d\xF9ng \u0111\u1EC3 x\u1EED l\xFD '\u0111\u1EA7u v\xE0o cao'.",
+  "\u0110\xE0m ph\xE1n ph\xED gi\xFAp kh\xE1ch \u0111\xE3 ch\u1ECDn c\u0103n (ph\xED kho\xE1, v\u1EC7 sinh, free rent) \u2014 n\xF3i th\u1EADt l\xE0 'm\xECnh s\u1EBD h\u1ECFi', kh\xF4ng h\u1EE9a.",
   "Video / \u1EA3nh th\u1EADt t\u1EEBng c\u0103n, s\u01A1 \u0111\u1ED3 cu\u1ED1i; kh\xF4ng g\u1EEDi link tr\u1EA7n kh\xF4ng gi\u1EA3i th\xEDch.",
   "Sau khi v\xE0o \u1EDF: xin gi\u1EDBi thi\u1EC7u b\u1EA1n b\xE8, xin review.",
   "Ghi m\u1ECDi th\u1EE9 v\xE0o BDS Tools (save_client, mark_client_homes, next_action_at) \u0111\u1EC3 AI / Long kh\xF4ng h\u1ECFi l\u1EA1i \u0111i\u1EC1u kh\xE1ch \u0111\xE3 n\xF3i."
+];
+var SALES_BANNED = [
+  { dont: "To be honest, it's very difficult\u2026 / \u6B63\u76F4\u3001\u3068\u3066\u3082\u96E3\u3057\u3044\u2026 (m\u1EDF \u0111\u1EA7u)", instead: "Got it! I'll find the best 2\u20133 options for \xA5X near Y." },
+  { dont: "Those rooms are small and the costs are high. (khi kh\xE1ch v\u1EEBa n\xF3i th\xEDch)", instead: "Great choice! I'll ask the owner on Jan 4 if they can lower the fees. Shall I send the application form?" },
+  { dont: "List 5\u20137 c\xE2u h\u1ECFi m\u1ED9t l\u1EA7n", instead: "T\u1ED1i \u0111a 2 c\xE2u: 'Which station & monthly budget?' \u2192 tin sau: 'How many people & move-in month?'" },
+  { dont: "Find a roommate / share house / \u1EDF gh\xE9p / \u8AB0\u304B\u3068\u30B7\u30A7\u30A2", instead: "With \xA5X we can do a 1R/1K a bit further out, or Leopalace with \xA50 key money \u2014 want to see both?" },
+  { dont: "Try SUUMO / ask other companies / h\u1ECFi c\xF4ng ty kh\xE1c", instead: "Send me the link \u2014 I'll check if foreigners are OK and the real move-in cost for you." },
+  { dont: "Keep the cat without telling the landlord / say they're friends visiting / use a friend's number for the call / \u0111\u1EEBng \u1ED3n l\xE0 \u0111\u01B0\u1EE3c", instead: "Let me find pet-OK (or family-OK) rooms for the real number of people \u2014 I'll prep you for the guarantor call." },
+  { dont: "I'm busy / not going to the office today / I'm off tomorrow / scroll up", instead: "Checking now \u2014 I'll send 2\u20133 options by 20:00 today. (\u1EA3nh th\xEC g\u1EEDi l\u1EA1i)" },
+  { dont: "M\xECnh hi\u1EC3u r\u1ED3i, c\u1EA3m \u01A1n b\u1EA1n (khi kh\xE1ch ch\xEA c\u0103n)", instead: "Kh\xF4ng sao b\u1EA1n! B\u1EA1n ch\u01B0a \u01B0ng v\xEC xa ga, nh\xE0 c\u0169, ph\xF2ng nh\u1ECF hay gi\xE1 v\u1EADy?" },
+  { dont: "Let me know! / Would this work for you? / I'll keep an eye out", instead: "Want to view it on Jan 4 or Jan 5?" },
+  { dont: "Are you still looking for an apartment? (tr\u01A1n)", instead: "Hi A! A new 1K near Kawaguchi just came out, \xA548,000 total, \xA50 deposit. Want photos?" },
+  { dont: "G\u1EEDi c\u0103n v\u01B0\u1EE3t ng\xE2n s\xE1ch > 10\u201320% '\u0111\u1EC3 tham kh\u1EA3o'", instead: "G\u1EEDi 1 c\u0103n s\xE1t nh\u1EA5t + 'Is \xA5+5,000 OK, or should I look 10 min further?'" }
+];
+var PRE_SEND_CHECK = [
+  '\u0110\xFAng ng\xF4n ng\u1EEF kh\xE1ch; kh\xF4ng c\xF3 d\xF2ng ti\u1EBFng Vi\u1EC7t / nh\xE1p AI / b\u1EA3n d\u1ECBch d\xE1n nh\u1EA7m ("(Ho\u1EB7c n\u1EBFu b\u1EA1n mu\u1ED1n\u2026)", "B\u1EA3n d\u1ECBch:").',
+  'Kh\xF4ng emoji / icon (\u{1F3E0}\u{1F4B4}\u{1F511}\u{1F4CD}\u{1F60A}\u{1F447}\u2026); th\xF4ng tin c\u0103n d\xF9ng g\u1EA1ch \u0111\u1EA7u d\xF2ng "- ".',
+  'Kh\xF4ng k\xFD t\u1EF1 r\xE1c / s\u1ED1 l\u1EA1c ("455", "33355"), kh\xF4ng {name} / [gi\xE1] ch\u01B0a \u0111i\u1EC1n.',
+  "\u2264 4 d\xF2ng (kh\xF4ng t\xEDnh kh\u1ED1i th\xF4ng tin c\u0103n), \u2264 2 c\xE2u h\u1ECFi; tr\u1EA3 l\u1EDDi \u0111\xFAng c\xE2u kh\xE1ch v\u1EEBa h\u1ECFi tr\u01B0\u1EDBc.",
+  "Kh\xF4ng: \u1EDF gh\xE9p / share house \xB7 \u0111\u1EA9y sang SUUMO / c\xF4ng ty kh\xE1c \xB7 l\xE1ch quy \u0111\u1ECBnh \xB7 l\xFD do c\xE1 nh\xE2n \xB7 m\u1EDF \u0111\u1EA7u 'very difficult / honestly'.",
+  "K\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc c\u1EE5 th\u1EC3 (2 m\u1ED1c ng\xE0y / A hay B / m\u1ED1c gi\u1EDD s\u1EBD g\u1EEDi) \u2014 kh\xF4ng 'Let me know', kh\xF4ng 'c\u1EA3m \u01A1n b\u1EA1n' tr\u01A1n.",
+  "Ki\u1EC3m t\u1EF1 \u0111\u1ED9ng: sales_next_step({ client_id, draft }) \u2192 draft_check.ok ph\u1EA3i l\xE0 true."
+];
+var NOTES_FOR_LONG = [
+  'Tin t\u1EF1 \u0111\u1ED9ng Page "Thanks for messaging Japan Home Support! Please reply with a number: 1\u2026 2\u2026 3\u2026" \u0111ang b\u1EAFn l\u1EA1i GI\u1EEEA h\u1ED9i tho\u1EA1i (\u2265 6 kh\xE1ch; c\xF3 kh\xE1ch tr\u1EA3 l\u1EDDi \u0111\u1EE7 th\xF4ng tin m\xE0 ch\u1EC9 nh\u1EADn l\u1EA1i menu bot). Long ch\u1EC9nh trong Meta Business Suite \u2192 H\u1ED9p th\u01B0 \u2192 T\u1EF1 \u0111\u1ED9ng ho\xE1: ch\u1EC9 g\u1EEDi cho tin \u0110\u1EA6U TI\xCAN c\u1EE7a ng\u01B0\u1EDDi m\u1EDBi (t\u1EAFt l\u1EB7p l\u1EA1i / t\u0103ng kho\u1EA3ng c\xE1ch). Vi\u1EC7c n\xE0y kh\xF4ng s\u1EEDa b\u1EB1ng code.',
+  "K\u1EF3 ngh\u1EC9 T\u1EBFt: \u7BA1\u7406\u4F1A\u793E ngh\u1EC9 t\u1EDBi ~4/1 \u2014 h\u1EB9n xem / n\u1ED9p \u7533\u8FBC ngay ng\xE0y m\u1EDF c\u1EEDa (4/1 \xB7 5/1), kh\xF4ng \u0111\u1EC3 'sau T\u1EBFt' chung chung.",
+  '\u0110\u1ECDc inbox xong m\xE0 tin cu\u1ED1i l\xE0 c\u1EE7a kh\xE1ch ch\u01B0a tr\u1EA3 l\u1EDDi \u2192 save_client({ next_action: "Tr\u1EA3 l\u1EDDi kh\xE1ch: <c\xE2u kh\xE1ch h\u1ECFi>", next_action_at: h\xF4m nay }) \u0111\u1EC3 followups_due x\u1EBFp kh\xE1ch \u0111\xF3 l\xEAn \u0111\u1EA7u.'
 ];
 var FOLLOWUP_CADENCE = [
   { after_days: 1, label: "+24 gi\u1EDD", how: "Nh\u1EAFc nh\u1EB9 K\xC8M gi\xE1 tr\u1ECB m\u1EDBi (1 c\u0103n m\u1EDBi / 1 th\xF4ng tin h\u1EEFu \xEDch), 1\u20132 d\xF2ng, kh\xF4ng 'B\u1EA1n c\xF2n t\xECm kh\xF4ng?' tr\u01A1n." },
   { after_days: 3, label: "+3 ng\xE0y", how: "G\u1EEDi 1\u20132 l\u1EF1a ch\u1ECDn kh\xE1c ho\u1EB7c h\u1ECFi 1 c\xE2u gi\xFAp kh\xE1ch tr\u1EA3 l\u1EDDi d\u1EC5 (A hay B?)." },
   { after_days: 7, label: "+7 ng\xE0y", how: "Tin cu\u1ED1i, l\u1ECBch s\u1EF1: h\u1ECFi c\xF2n t\xECm kh\xF4ng, \u0111\u1EC3 ng\u1ECF; kh\xF4ng tr\u1EA3 l\u1EDDi \u2192 save_client priority 'cold' (\u{1F515}), kh\xF4ng nh\u1EAFn d\u1ED3n th\xEAm." }
 ];
+function officeHoliday(date = today()) {
+  const [y, m, d] = String(date).slice(0, 10).split("-").map(Number);
+  if (!(m === 12 && d >= 27 || m === 1 && d <= 3)) return null;
+  const ry = m === 12 ? y + 1 : y;
+  const work = (x) => {
+    const w = new Date(Date.UTC(ry, 0, x)).getUTCDay();
+    return w !== 0 && w !== 6;
+  };
+  let a = 4;
+  while (!work(a)) a++;
+  let b = a + 1;
+  while (!work(b)) b++;
+  const iso2 = (x) => `${ry}-01-${String(x).padStart(2, "0")}`;
+  return { name: "T\u1EBFt / \u5E74\u672B\u5E74\u59CB", closed_until: iso2(a - 1), reopen: iso2(a), alt: iso2(b) };
+}
+var DOW = { en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], vi: ["CN", "th\u1EE9 2", "th\u1EE9 3", "th\u1EE9 4", "th\u1EE9 5", "th\u1EE9 6", "th\u1EE9 7"], ja: "\u65E5\u6708\u706B\u6C34\u6728\u91D1\u571F" };
+var MON_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function dayLabel(isoDate, lang = "en") {
+  const dt = /* @__PURE__ */ new Date(String(isoDate).slice(0, 10) + "T00:00:00Z");
+  const w = dt.getUTCDay(), mo = dt.getUTCMonth() + 1, dd = dt.getUTCDate();
+  if (lang === "vi") return `${DOW.vi[w]} ${dd}/${mo}`;
+  if (lang === "ja") return `${mo}\u6708${dd}\u65E5\uFF08${DOW.ja[w]}\uFF09`;
+  return `${DOW.en[w]} ${MON_EN[mo - 1]} ${dd}`;
+}
+var BUY_RE = /\b(?:i(?:'d| would) (?:like|love) (?:this|it|that|to (?:rent|take|view|visit|see|apply))|i(?:'ll| will) take (?:it|this|that)|can (?:i|we) (?:visit|view|see) (?:it|this|that|there|the (?:room|apartment|place|unit))|(?:want|like) to (?:visit|view|see) (?:it|this|that|there|the (?:room|apartment|place|unit))|i (?:love|like) (?:it|this|that)|love it|pretty good|looks (?:good|great|nice)|i(?:'m| am) (?:willing|ready) to (?:choose|apply|rent|take)|book (?:a )?viewing|when can (?:i|we) (?:see|visit|view))\b|muốn (?:đi )?(?:xem|thuê|lấy|chọn) (?:căn|phòng|nhà)|cho (?:mình|em|tôi) (?:đi )?xem|ưng căn|thích căn|chốt căn|lấy căn (?:này|đó)|内見(?:したい|希望|でき|させ)|見学(?:したい|でき)|この(?:部屋|物件)(?:にしたい|がいい|に決め)|気に入りました/i;
+var APPLY_RE = /\bhow (?:do|can|should) (?:we|i) apply\b|\bhow to (?:apply|book|reserve)\b|\b(?:i|we) (?:want|would like) to apply\b|\bapply (?:for )?(?:this|it|now)\b|\bapplication form\b|申込(?:み)?(?:したい|します|方法|書)|申し込み(?:たい|ます|方法)|làm hồ sơ|nộp hồ sơ|đăng ký thuê|giữ (?:căn|phòng)/i;
+var LOWER_RE = /\b(?:lower|reduce|discount|cheaper|negotiat\w*|bring down)\b.{0,50}\b(?:initial|move[- ]?in|upfront|fees?|costs?|deposit|key money)\b|\b(?:initial|move[- ]?in|upfront) (?:cost|fee|payment)s?\b.{0,40}\b(?:lower|reduce|discount|less|cheaper|negotiat\w*)\b|giảm.{0,25}(?:đầu vào|phí|cọc|lễ|tiền)|(?:đầu vào|chi phí ban đầu).{0,20}(?:giảm|bớt|thấp hơn)|初期費用.{0,15}(?:下げ|安く|交渉|減ら)|値下げ|値引き/i;
+var REJECT_RE = /\b(?:not interested|(?:don'?t|do not|didn'?t) (?:like|want) (?:it|this|that|them|these|those|the)|(?:too|so|very) (?:far|old|small|expensive|pricey|tiny)|not (?:for (?:me|us)|good for)|no thanks|pass on (?:it|this))\b|không thích|chưa ưng|không ưng|không hợp|xa quá|cũ quá|nhỏ quá|chật quá|đắt quá|quá xa|quá cũ|quá nhỏ|quá đắt|気に入らな|遠すぎ|古すぎ|狭すぎ|高すぎ|見送/i;
+var REASON_RE = {
+  far: /\bfar\b|distance|from the station|walk|xa (?:ga|quá)|quá xa|遠/i,
+  old: /\bold\b|\bage\b|built in|cũ|古|築/i,
+  small: /small|tiny|\bsize\b|narrow|nhỏ|chật|狭/i,
+  price: /expensive|pricey|price|\bcost|budget|đắt|giá|高/i
+};
+var LINK_RE2 = /suumo|homes\.co\.jp|athome|chintai\.net|apamanshop|able\.co\.jp|eheya|minimini|https?:\/\/(?!(?:[\w-]+\.)*(?:baryuu\.com|facebook\.com|fb\.com|m\.me|messenger\.com)\b)\S+/i;
+var VI_RE = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
+var KANA_RE = /[぀-ヿ]/;
+var AWAIT_RE = /^\s*(?:trả lời|reply|answer)\b|chưa (?:ai )?trả lời|chưa rep|chờ (?:mình|long|mk) trả lời|awaiting (?:our )?reply/i;
+function readSignals(text) {
+  const t = String(text || "").normalize("NFKC");
+  if (!t.trim()) return {};
+  const reject = REJECT_RE.test(t);
+  const reason = reject ? Object.keys(REASON_RE).find((k) => REASON_RE[k].test(t)) : void 0;
+  return slim({ apply: APPLY_RE.test(t) || void 0, lower_cost: LOWER_RE.test(t) || void 0, reject: reject || void 0, reason, buy: !reject && BUY_RE.test(t) || void 0, link: LINK_RE2.test(t) || void 0 });
+}
+function detectLang(text) {
+  const t = String(text || "");
+  if (VI_RE.test(t)) return "vi";
+  if (KANA_RE.test(t)) return "ja";
+  if (/[a-z]{2,}\s+[a-z]{2,}/i.test(t) && !/[^\x00-\x7F¥ -⁯￥\p{Emoji}\s]/u.test(t)) return "en";
+  return null;
+}
+var PROP_LINE_RE = /[¥￥円]|万円|\bman\b|^\s*(?:\d+[.)]\s|[①-⑩]|[-・•]\s)/u;
+var DRAFT_RULES = [
+  { rule: "roommate", re: /room ?mates?|share ?house|shared (?:house|apartment|room)|split the rent|ở ghép|ghép phòng|share phòng|シェアハウス|ルームシェア|誰かとシェア|ルームメイト/i, msg: "Kh\xF4ng g\u1EE3i \xFD \u1EDF gh\xE9p / share house \u2014 \u0111\u01B0a 1 c\u0103n th\u1EADt xa h\u01A1n / c\u0169 h\u01A1n / Leo \u01B0u \u0111\xE3i." },
+  { rule: "competitor", re: /\b(?:try|check|use|ask|asking|contact|email|emailing|consult|consulting|through)\b.{0,30}\b(?:suumo|homes\.co\.jp|athome|other (?:agenc\w*|compan\w*|real estate|parties|brokers?)|another (?:agenc\w*|company|broker))|\bother (?:agencies|companies|real estate (?:agencies|companies))\b|(?:thử|hỏi|liên hệ|tìm trên|qua)\s.{0,20}(?:suumo|công ty khác|bên khác|môi giới khác)|công ty (?:bất động sản|BĐS) khác|他社|他の(?:不動産|会社)|SUUMO(?:で|に)(?:探|相談|問い合わせ|連絡)/i, msg: "Kh\xF4ng \u0111\u1EA9y kh\xE1ch sang SUUMO / c\xF4ng ty kh\xE1c \u2014 'g\u1EEDi link cho m\xECnh, m\xECnh check gi\xFAp'." },
+  { rule: "rule_bending", re: /(?:without|don'?t|do not|no need to) tell(?:ing)? (?:the |your )?(?:landlord|owner|management|agency)|(?:keep|have) (?:a |the |your )?(?:cat|dog|pet)s? (?:secretly|in secret|quietly|without)|friends? (?:just )?visiting|(?:fewer|less) (?:people|persons|names) (?:on|in) the (?:contract|application)|(?:friend'?s|someone else'?s|another person'?s) (?:japanese )?(?:phone|number)|(?:use|borrow)\s.{0,25}(?:friend|someone|another person).{0,25}(?:phone|number)|just (?:don'?t|do not) (?:make (?:any )?noise|be (?:too )?loud)|as long as (?:you'?re|you are|they'?re|they are|it'?s) quiet|giấu (?:chủ|quản lý|bên quản lý)|khai (?:ít|bớt|thiếu) người|mượn số|nhờ (?:bạn|người khác).{0,25}(?:nghe máy|số điện thoại)|đừng ồn là được|miễn (?:là )?(?:đừng|không) ồn|内緒で|黙って(?:飼|住|入居)|バレない/i, msg: "Kh\xF4ng g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh (gi\u1EA5u th\xFA c\u01B0ng, khai \xEDt ng\u01B0\u1EDDi, m\u01B0\u1EE3n s\u1ED1 nghe th\u1EA9m \u0111\u1ECBnh, '\u0111\u1EEBng \u1ED3n l\xE0 \u0111\u01B0\u1EE3c') \u2014 t\xECm c\u0103n \u0111\xFAng \u0111i\u1EC1u ki\u1EC7n th\u1EADt." },
+  { rule: "personal_reason", re: /\bi'?m (?:a bit |so |very |really |kind of )?busy\b|\bi am (?:a bit |so |very |really )?busy\b|not (?:going|coming) (?:in)?to the office|\bi'?m (?:off|out) (?:tomorrow|today|right now|now)\b|\bday off\b|scroll up|\bmình (?:đang )?bận\b|không lên công ty|mai mình nghỉ|kéo lên (?:trên )?(?:xem|đọc)|忙しい|スクロール|上をご覧/i, msg: "Kh\xF4ng n\xF3i l\xFD do c\xE1 nh\xE2n \u2014 n\xF3i m\u1ED1c gi\u1EDD s\u1EBD g\u1EEDi (VD 'I'll send 2\u20133 options by 20:00 today')." },
+  { rule: "crushing", re: /\bimpossible\b|(?:really|simply) not possible|isn'?t really possible|not really possible|現実的にはどうしても|không thể nào/i, msg: "Kh\xF4ng n\xF3i 'impossible / not possible' \u2014 \u0111\u01B0a 1 ph\u01B0\u01A1ng \xE1n th\u1EADt thay th\u1EBF." },
+  { rule: "banned_words", re: /giá rẻ|rẻ nhất|格安|最高|chắc chắn qua|100%|\bAD\b|広告料|guaranteed approval|definitely (?:pass|be approved)/i, msg: "Ch\u1EEF c\u1EA5m (gi\xE1 r\u1EBB / \u683C\u5B89 / \u6700\u9AD8 / ch\u1EAFc ch\u1EAFn qua / 100% / AD)." },
+  { rule: "phone", re: /0[789]0[-\s]?\d{4}[-\s]?\d{4}/, msg: "Kh\xF4ng ghi s\u1ED1 \u0111i\u1EC7n tho\u1EA1i \u2014 ch\u1EC9 mail longhomejp124 / Facebook." },
+  { rule: "ai_leftover", re: /^\s*[(（]\s*(?:hoặc|or |note|ghi chú|bản dịch|dịch|translation|nếu bạn muốn)|bản dịch|\bnháp\b|\bdraft\b|\{[a-z_]+\}|\[(?:tên|name|giá|price|ngày|date)\]|\bas an ai\b|^\s*(?:AI|Assistant|Trợ lý)\s*:/im, msg: "C\xF2n s\xF3t nh\xE1p AI / b\u1EA3n d\u1ECBch / ch\u1ED7 tr\u1ED1ng ch\u01B0a \u0111i\u1EC1n \u2014 xo\xE1 tr\u01B0\u1EDBc khi g\u1EEDi." },
+  { rule: "emoji", re: new RegExp("\\p{Extended_Pictographic}", "u"), msg: 'C\xF3 emoji / icon (\u{1F3E0}\u{1F4B4}\u{1F511}\u{1F4CD}\u{1F60A}\u{1F447}\u2026) \u2014 nh\xECn l\xE0 bi\u1EBFt AI g\u1EEDi. B\u1ECF h\u1EBFt; th\xF4ng tin c\u0103n d\xF9ng g\u1EA1ch \u0111\u1EA7u d\xF2ng "- ".' },
+  { rule: "garbage", re: /�|[\u0000-\u0008\u000B\u000C\u000E-\u001F]|(?:^|\s)(\d)\1{2,}\d*(?=\s|$)|^\s*\d{2,6}\s*$/m, msg: "C\xF3 k\xFD t\u1EF1 r\xE1c / s\u1ED1 l\u1EA1c (VD '455', '33355')." }
+];
+var OPENER_RE = /^\W*(?:to be honest|honestly|unfortunately|sadly|it'?s (?:very|really|quite|extremely) (?:difficult|hard|tough)|(?:very|really) (?:difficult|hard)|that'?s (?:not possible|impossible)|it'?s (?:not|isn'?t really) possible|thật ra|nói thật|thành thật|rất khó|khó lắm|正直|残念ながら|とても難しい|現実的には|難しい)/i;
+var WEAK_CLOSE_RE = /(?:let me know|would this work(?: for you)?\??|i'?ll keep an eye out|thank(?:s| you)(?: so much| for (?:letting me know|your (?:reply|message)))?|cảm ơn bạn(?: nhiều)?(?: nha| nhé)?|mình hiểu rồi|ありがとうございました)[\s.!。😊🙏]*$/iu;
+function checkDraft(text, { lang } = {}) {
+  const t = String(text || "").normalize("NFKC").trim();
+  const lines = t.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  const issues = [];
+  if (!t) return { ok: false, lines: 0, questions: 0, issues: [{ rule: "empty", msg: "Nh\xE1p tr\u1ED1ng." }] };
+  for (const r of DRAFT_RULES) if (r.re.test(t)) issues.push({ rule: r.rule, msg: r.msg });
+  if (OPENER_RE.test(lines[0])) issues.push({ rule: "negative_opener", msg: "Kh\xF4ng m\u1EDF \u0111\u1EA7u b\u1EB1ng 'very difficult / honestly / \u6B63\u76F4 / r\u1EA5t kh\xF3' \u2014 m\u1EDF b\u1EB1ng vi\u1EC7c m\xECnh s\u1EBD l\xE0m." });
+  if (WEAK_CLOSE_RE.test(lines[lines.length - 1])) issues.push({ rule: "weak_close", msg: "Kh\xF4ng k\u1EBFt b\u1EB1ng 'Let me know / Would this work? / c\u1EA3m \u01A1n b\u1EA1n' \u2014 k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc c\u1EE5 th\u1EC3 (2 m\u1ED1c ng\xE0y / A hay B / m\u1ED1c gi\u1EDD g\u1EEDi)." });
+  if (lang && lang !== "vi") {
+    const vi = lines.filter((l) => VI_RE.test(l));
+    if (vi.length) issues.push({ rule: "mixed_language", msg: `C\xF3 ${vi.length} d\xF2ng ti\u1EBFng Vi\u1EC7t trong tin ${lang === "ja" ? "ti\u1EBFng Nh\u1EADt" : "ti\u1EBFng Anh"} (d\xE1n nh\u1EA7m b\u1EA3n d\u1ECBch / nh\xE1p?): "${vi[0].slice(0, 60)}"` });
+  }
+  const textLines = lines.filter((l) => !PROP_LINE_RE.test(l)).length;
+  if (textLines > 4) issues.push({ rule: "too_long", msg: `${textLines} d\xF2ng ch\u1EEF (kh\xF4ng t\xEDnh kh\u1ED1i th\xF4ng tin c\u0103n) \u2014 t\u1ED1i \u0111a 4.` });
+  const questions = (t.match(/[?？]/g) || []).length;
+  if (questions > 2) issues.push({ rule: "too_many_questions", msg: `${questions} c\xE2u h\u1ECFi \u2014 t\u1ED1i \u0111a 2 (kh\xE1ch t\xEDn hi\u1EC7u mua: 1).` });
+  return { ok: !issues.length, lines: lines.length, questions, issues };
+}
 var T2 = {
   ask_core: {
-    en: (n) => `Hi ${n}! Happy to help \u{1F60A} Which station or area do you want to live near (or where do you work/study), and what's your monthly budget including fees?`,
-    vi: (n) => `Ch\xE0o ${n} \u{1F60A} B\u1EA1n mu\u1ED1n \u1EDF g\u1EA7n ga / khu n\xE0o (ho\u1EB7c l\xE0m, h\u1ECDc \u1EDF \u0111\xE2u), v\xE0 ng\xE2n s\xE1ch th\xE1ng t\u1EA7m bao nhi\xEAu g\u1ED3m ph\xED v\u1EADy?`,
-    ja: (n) => `${n}\u69D8\u3001\u304A\u554F\u3044\u5408\u308F\u305B\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\u{1F60A} \u3054\u5E0C\u671B\u306E\u99C5\u30FB\u30A8\u30EA\u30A2\uFF08\u307E\u305F\u306F\u52E4\u52D9\u5148\u30FB\u5B66\u6821\uFF09\u3068\u3001\u7BA1\u7406\u8CBB\u8FBC\u307F\u306E\u5BB6\u8CC3\u306E\u3054\u4E88\u7B97\u3092\u6559\u3048\u3066\u3044\u305F\u3060\u3051\u307E\u3059\u304B\uFF1F`
+    en: (n) => `Hi ${n}! Happy to help. Which station or area do you want to live near (or where do you work/study), and what's your monthly budget including fees?`,
+    vi: (n) => `Ch\xE0o ${n}! B\u1EA1n mu\u1ED1n \u1EDF g\u1EA7n ga / khu n\xE0o (ho\u1EB7c l\xE0m, h\u1ECDc \u1EDF \u0111\xE2u), v\xE0 ng\xE2n s\xE1ch th\xE1ng t\u1EA7m bao nhi\xEAu g\u1ED3m ph\xED v\u1EADy?`,
+    ja: (n) => `${n}\u69D8\u3001\u304A\u554F\u3044\u5408\u308F\u305B\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\u3002\u3054\u5E0C\u671B\u306E\u99C5\u30FB\u30A8\u30EA\u30A2\uFF08\u307E\u305F\u306F\u52E4\u52D9\u5148\u30FB\u5B66\u6821\uFF09\u3068\u3001\u7BA1\u7406\u8CBB\u8FBC\u307F\u306E\u5BB6\u8CC3\u306E\u3054\u4E88\u7B97\u3092\u6559\u3048\u3066\u3044\u305F\u3060\u3051\u307E\u3059\u304B\uFF1F`
   },
   ask_qualify: {
-    en: (n, miss) => `Thanks ${n}! Just ${miss.length > 1 ? "two quick things" : "one quick thing"} so I only send rooms you can actually get approved for: ${miss.join(" and ")}?`,
-    vi: (n, miss) => `C\u1EA3m \u01A1n ${n} nha! Cho m\xECnh h\u1ECFi th\xEAm ${miss.join(" v\xE0 ")} \u0111\u1EC3 m\xECnh l\u1ECDc c\u0103n qua th\u1EA9m \u0111\u1ECBnh d\u1EC5 h\u01A1n nh\xE9?`,
-    ja: (n, miss) => `\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\uFF01\u5BE9\u67FB\u306B\u901A\u308A\u3084\u3059\u3044\u304A\u90E8\u5C4B\u306B\u7D5E\u308B\u305F\u3081\u3001${miss.join("\u3068")}\u3092\u6559\u3048\u3066\u3044\u305F\u3060\u3051\u307E\u3059\u304B\uFF1F`
+    en: (n, { miss = [] } = {}) => `Thanks ${n}! Just ${miss.length > 1 ? "two quick things" : "one quick thing"} so I only send rooms you can actually get approved for: ${miss.join(" and ")}?`,
+    vi: (n, { miss = [] } = {}) => `C\u1EA3m \u01A1n ${n} nha! Cho m\xECnh h\u1ECFi th\xEAm ${miss.join(" v\xE0 ")} \u0111\u1EC3 m\xECnh l\u1ECDc c\u0103n qua th\u1EA9m \u0111\u1ECBnh d\u1EC5 h\u01A1n nh\xE9?`,
+    ja: (n, { miss = [] } = {}) => `\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\uFF01\u5BE9\u67FB\u306B\u901A\u308A\u3084\u3059\u3044\u304A\u90E8\u5C4B\u306B\u7D5E\u308B\u305F\u3081\u3001${miss.join("\u3068")}\u3092\u6559\u3048\u3066\u3044\u305F\u3060\u3051\u307E\u3059\u304B\uFF1F`
   },
   send_homes: {
     en: () => `I checked today \u2014 here are 2\u20133 that fit you best (total monthly + move-in cost on each). Which one do you like more?`,
     vi: () => `M\xECnh v\u1EEBa ki\u1EC3m h\xF4m nay, g\u1EEDi b\u1EA1n 2\u20133 c\u0103n h\u1EE3p nh\u1EA5t (m\u1ED7i c\u0103n ghi t\u1ED5ng th\xE1ng + \u0111\u1EA7u v\xE0o) nh\xE9. B\u1EA1n th\xEDch c\u0103n n\xE0o h\u01A1n?`,
     ja: () => `\u672C\u65E5\u7A7A\u5BA4\u78BA\u8A8D\u6E08\u307F\u306E\u3001\u3054\u6761\u4EF6\u306B\u5408\u3046\u304A\u90E8\u5C4B\u30922\u301C3\u4EF6\u304A\u9001\u308A\u3057\u307E\u3059\uFF08\u5404\u7269\u4EF6\u306E\u6708\u984D\u5408\u8A08\u30FB\u521D\u671F\u8CBB\u7528\u4ED8\u304D\uFF09\u3002\u3069\u3061\u3089\u304C\u6C17\u306B\u306A\u308A\u307E\u3059\u304B\uFF1F`
   },
+  // Khách thích căn / muốn xem → khen + 2 mốc ngày (Tết: ngày mở cửa) + xin thẻ cư trú — đúng 1 câu hỏi
   book_viewing: {
-    en: () => `Great choice! Want to see it this weekend? I can do Sat 11:00 or Sun 14:00 \u2014 or a quick video tour if that's easier. Also send me a photo of your residence card (both sides) so I can pre-check with the owner.`,
-    vi: () => `C\u0103n \u0111\xF3 \u1ED5n \u0111\xF3 b\u1EA1n! M\xECnh h\u1EB9n xem cu\u1ED1i tu\u1EA7n nh\xE9: th\u1EE9 7 11:00 hay ch\u1EE7 nh\u1EADt 14:00? Ho\u1EB7c m\xECnh g\u1ECDi video cho b\u1EA1n xem tr\u01B0\u1EDBc. B\u1EA1n g\u1EEDi m\xECnh \u1EA3nh th\u1EBB c\u01B0 tr\xFA 2 m\u1EB7t \u0111\u1EC3 m\xECnh h\u1ECFi tr\u01B0\u1EDBc ch\u1EE7 nh\xE0 lu\xF4n nha.`,
-    ja: () => `\u305C\u3072\u3054\u5185\u898B\u3044\u304B\u304C\u3067\u3057\u3087\u3046\u304B\u3002\u571F\u66DC11\u6642\u304B\u65E5\u66DC14\u6642\u306F\u3044\u304B\u304C\u3067\u3059\u304B\uFF1F\u30D3\u30C7\u30AA\u5185\u898B\u3082\u53EF\u80FD\u3067\u3059\u3002\u5728\u7559\u30AB\u30FC\u30C9\uFF08\u4E21\u9762\uFF09\u306E\u304A\u5199\u771F\u3092\u3044\u305F\u3060\u3051\u308C\u3070\u3001\u4E8B\u524D\u306B\u7BA1\u7406\u4F1A\u793E\u3078\u78BA\u8A8D\u3044\u305F\u3057\u307E\u3059\u3002`
+    en: (n, { hol } = {}) => hol ? `Great choice! The management companies are closed for New Year and reopen on ${dayLabel(hol.reopen, "en")} \u2014 shall we view it on ${dayLabel(hol.reopen, "en")} or ${dayLabel(hol.alt, "en")}? (A video tour works too.) Send me a photo of your residence card (both sides) and I'll pre-check with the owner first thing.` : `Great choice! Want to see it this weekend? I can do Sat 11:00 or Sun 14:00 \u2014 or a quick video tour if that's easier. Also send me a photo of your residence card (both sides) so I can pre-check with the owner.`,
+    vi: (n, { hol } = {}) => hol ? `C\u0103n \u0111\xF3 \u1ED5n \u0111\xF3 b\u1EA1n! B\xEAn qu\u1EA3n l\xFD ngh\u1EC9 T\u1EBFt, ${dayLabel(hol.reopen, "vi")} m\u1EDBi m\u1EDF l\u1EA1i \u2014 m\xECnh h\u1EB9n xem ngay ${dayLabel(hol.reopen, "vi")} hay ${dayLabel(hol.alt, "vi")} nh\xE9? (G\u1ECDi video xem tr\u01B0\u1EDBc c\u0169ng \u0111\u01B0\u1EE3c.) B\u1EA1n g\u1EEDi m\xECnh \u1EA3nh th\u1EBB c\u01B0 tr\xFA 2 m\u1EB7t \u0111\u1EC3 m\xECnh h\u1ECFi tr\u01B0\u1EDBc ch\u1EE7 nh\xE0 lu\xF4n nha.` : `C\u0103n \u0111\xF3 \u1ED5n \u0111\xF3 b\u1EA1n! M\xECnh h\u1EB9n xem cu\u1ED1i tu\u1EA7n nh\xE9: th\u1EE9 7 11:00 hay ch\u1EE7 nh\u1EADt 14:00? Ho\u1EB7c m\xECnh g\u1ECDi video cho b\u1EA1n xem tr\u01B0\u1EDBc. B\u1EA1n g\u1EEDi m\xECnh \u1EA3nh th\u1EBB c\u01B0 tr\xFA 2 m\u1EB7t \u0111\u1EC3 m\xECnh h\u1ECFi tr\u01B0\u1EDBc ch\u1EE7 nh\xE0 lu\xF4n nha.`,
+    ja: (n, { hol } = {}) => hol ? `\u305C\u3072\u3054\u5185\u898B\u304F\u3060\u3055\u3044\uFF01\u7BA1\u7406\u4F1A\u793E\u306F\u5E74\u672B\u5E74\u59CB\u4F11\u696D\u3067${dayLabel(hol.reopen, "ja")}\u304B\u3089\u55B6\u696D\u518D\u958B\u306E\u305F\u3081\u3001${dayLabel(hol.reopen, "ja")}\u304B${dayLabel(hol.alt, "ja")}\u306F\u3044\u304B\u304C\u3067\u3059\u304B\uFF1F\u30D3\u30C7\u30AA\u5185\u898B\u3082\u53EF\u80FD\u3067\u3059\u3002\u5728\u7559\u30AB\u30FC\u30C9\uFF08\u4E21\u9762\uFF09\u306E\u304A\u5199\u771F\u3092\u3044\u305F\u3060\u3051\u308C\u3070\u3001\u518D\u958B\u65E5\u3059\u3050\u306B\u7BA1\u7406\u4F1A\u793E\u3078\u78BA\u8A8D\u3044\u305F\u3057\u307E\u3059\u3002` : `\u305C\u3072\u3054\u5185\u898B\u3044\u304B\u304C\u3067\u3057\u3087\u3046\u304B\u3002\u571F\u66DC11\u6642\u304B\u65E5\u66DC14\u6642\u306F\u3044\u304B\u304C\u3067\u3059\u304B\uFF1F\u30D3\u30C7\u30AA\u5185\u898B\u3082\u53EF\u80FD\u3067\u3059\u3002\u5728\u7559\u30AB\u30FC\u30C9\uFF08\u4E21\u9762\uFF09\u306E\u304A\u5199\u771F\u3092\u3044\u305F\u3060\u3051\u308C\u3070\u3001\u4E8B\u524D\u306B\u7BA1\u7406\u4F1A\u793E\u3078\u78BA\u8A8D\u3044\u305F\u3057\u307E\u3059\u3002`
+  },
+  // Khách hỏi cách nộp → checklist giấy tờ + form 申込, không hỏi lại điều kiện
+  apply: {
+    en: (n, { hol } = {}) => `Great choice! To apply I need: residence card (both sides), passport, proof of school/work or income, and an emergency contact. I'll send you the application form now \u2014 ${hol ? `can you fill it in so I can submit it first thing on ${dayLabel(hol.reopen, "en")} when they reopen?` : "can you fill it in today so we're first in line?"}`,
+    vi: (n, { hol } = {}) => `Ch\u1ED1t c\u0103n \u0111\xF3 nha b\u1EA1n! \u0110\u1EC3 n\u1ED9p h\u1ED3 s\u01A1 m\xECnh c\u1EA7n: th\u1EBB c\u01B0 tr\xFA 2 m\u1EB7t, h\u1ED9 chi\u1EBFu, gi\u1EA5y t\u1EDD tr\u01B0\u1EDDng / c\xF4ng vi\u1EC7c ho\u1EB7c thu nh\u1EADp, v\xE0 1 ng\u01B0\u1EDDi li\xEAn h\u1EC7 kh\u1EA9n c\u1EA5p. M\xECnh g\u1EEDi b\u1EA1n form \u7533\u8FBC ngay \u2014 ${hol ? `b\u1EA1n \u0111i\u1EC1n tr\u01B0\u1EDBc gi\xFAp m\xECnh \u0111\u1EC3 ${dayLabel(hol.reopen, "vi")} b\xEAn qu\u1EA3n l\xFD m\u1EDF c\u1EEDa l\xE0 m\xECnh n\u1ED9p li\u1EC1n nh\xE9?` : "b\u1EA1n \u0111i\u1EC1n trong h\xF4m nay \u0111\u01B0\u1EE3c kh\xF4ng \u0111\u1EC3 m\xECnh n\u1ED9p s\u1EDBm nh\u1EA5t?"}`,
+    ja: (n, { hol } = {}) => `\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\uFF01\u304A\u7533\u8FBC\u307F\u306B\u306F\u5728\u7559\u30AB\u30FC\u30C9\uFF08\u4E21\u9762\uFF09\u3001\u30D1\u30B9\u30DD\u30FC\u30C8\u3001\u5728\u5B66\u30FB\u5728\u8077\u8A3C\u660E\u307E\u305F\u306F\u53CE\u5165\u8A3C\u660E\u3001\u7DCA\u6025\u9023\u7D61\u5148\u304C\u5FC5\u8981\u3067\u3059\u3002\u7533\u8FBC\u66F8\u3092\u3059\u3050\u304A\u9001\u308A\u3057\u307E\u3059\u306E\u3067\u3001${hol ? `${dayLabel(hol.reopen, "ja")}\u306E\u55B6\u696D\u518D\u958B\u3068\u540C\u6642\u306B\u63D0\u51FA\u3067\u304D\u308B\u3088\u3046\u3001\u3054\u8A18\u5165\u3044\u305F\u3060\u3051\u307E\u3059\u304B\uFF1F` : "\u672C\u65E5\u4E2D\u306B\u3054\u8A18\u5165\u3044\u305F\u3060\u3051\u307E\u3059\u304B\uFF1F"}`
+  },
+  // Khách thích căn nhưng hỏi giảm đầu vào → trả lời đúng câu đó
+  lower_fees: {
+    en: (n, { hol } = {}) => `Great choice! I'll ask the owner ${hol ? `on ${dayLabel(hol.reopen, "en")} (the first day they reopen)` : "today"} if they can lower the move-in cost \u2014 e.g. the key change, cleaning fee or a free-rent month. I can't promise, but I'll push for it. Shall I send you the application form so you're ready the same day?`,
+    vi: (n, { hol } = {}) => `C\u0103n \u0111\xF3 \u1ED5n m\xE0 b\u1EA1n! M\xECnh s\u1EBD h\u1ECFi ch\u1EE7 nh\xE0 ${hol ? `ngay ${dayLabel(hol.reopen, "vi")} (ng\xE0y \u0111\u1EA7u m\u1EDF c\u1EEDa sau T\u1EBFt)` : "ngay h\xF4m nay"} xem gi\u1EA3m \u0111\u01B0\u1EE3c \u0111\u1EA7u v\xE0o kh\xF4ng \u2014 VD ph\xED \u0111\u1ED5i kho\xE1, ph\xED v\u1EC7 sinh ho\u1EB7c mi\u1EC5n 1 th\xE1ng ti\u1EC1n nh\xE0. M\xECnh kh\xF4ng h\u1EE9a ch\u1EAFc nh\u01B0ng s\u1EBD c\u1ED1 h\u1EBFt s\u1EE9c. M\xECnh g\u1EEDi tr\u01B0\u1EDBc form \u7533\u8FBC \u0111\u1EC3 b\u1EA1n s\u1EB5n s\xE0ng lu\xF4n nh\xE9?`,
+    ja: (n, { hol } = {}) => `\u826F\u3044\u304A\u90E8\u5C4B\u3060\u3068\u601D\u3044\u307E\u3059\uFF01${hol ? `${dayLabel(hol.reopen, "ja")}\u306E\u55B6\u696D\u518D\u958B\u65E5\u306B` : "\u672C\u65E5"}\u3001\u9375\u4EA4\u63DB\u30FB\u30AF\u30EA\u30FC\u30CB\u30F3\u30B0\u8CBB\u3084\u30D5\u30EA\u30FC\u30EC\u30F3\u30C8\u306A\u3069\u521D\u671F\u8CBB\u7528\u3092\u4E0B\u3052\u3089\u308C\u306A\u3044\u304B\u30AA\u30FC\u30CA\u30FC\u306B\u4EA4\u6E09\u3057\u3066\u307F\u307E\u3059\uFF08\u304A\u7D04\u675F\u306F\u3067\u304D\u307E\u305B\u3093\u304C\u3001\u3057\u3063\u304B\u308A\u78BA\u8A8D\u3057\u307E\u3059\uFF09\u3002\u540C\u65E5\u306B\u9032\u3081\u3089\u308C\u308B\u3088\u3046\u3001\u7533\u8FBC\u66F8\u3092\u5148\u306B\u304A\u9001\u308A\u3057\u307E\u3057\u3087\u3046\u304B\uFF1F`
+  },
+  // Khách chê căn, chưa nói lý do → hỏi đúng 1 câu
+  ask_reason: {
+    en: () => `No problem! So I can find a better one \u2014 was it the distance to the station, the age, the size, or the price?`,
+    vi: () => `Kh\xF4ng sao b\u1EA1n! \u0110\u1EC3 m\xECnh t\xECm c\u0103n h\u1EE3p h\u01A1n \u2014 b\u1EA1n ch\u01B0a \u01B0ng v\xEC xa ga, nh\xE0 c\u0169, ph\xF2ng nh\u1ECF hay gi\xE1 v\u1EADy?`,
+    ja: () => `\u627F\u77E5\u3057\u307E\u3057\u305F\uFF01\u3088\u308A\u3054\u5E0C\u671B\u306B\u5408\u3046\u304A\u90E8\u5C4B\u3092\u63A2\u3059\u305F\u3081\u3001\u99C5\u304B\u3089\u306E\u8DDD\u96E2\u30FB\u7BC9\u5E74\u6570\u30FB\u5E83\u3055\u30FB\u5BB6\u8CC3\u306E\u3069\u308C\u304C\u6C17\u306B\u306A\u308A\u307E\u3057\u305F\u304B\uFF1F`
+  },
+  // Khách chê căn có lý do → tìm căn khắc phục + mốc giờ gửi
+  reason_fix: {
+    en: (n, { reason } = {}) => `Got it! I'll look for ones ${(FIX[reason] || FIX.price).en} and send you 2 options by 20:00 today.`,
+    vi: (n, { reason } = {}) => `Ok b\u1EA1n! M\xECnh t\xECm c\u0103n ${(FIX[reason] || FIX.price).vi} v\xE0 g\u1EEDi b\u1EA1n 2 l\u1EF1a ch\u1ECDn tr\u01B0\u1EDBc 20:00 h\xF4m nay nh\xE9.`,
+    ja: (n, { reason } = {}) => `\u627F\u77E5\u3057\u307E\u3057\u305F\uFF01${(FIX[reason] || FIX.price).ja}\u304A\u90E8\u5C4B\u3092\u63A2\u3057\u3066\u3001\u672C\u65E520\u6642\u307E\u3067\u306B2\u4EF6\u304A\u9001\u308A\u3057\u307E\u3059\u3002`
+  },
+  // Khách gửi link SUUMO / bên khác → mình check giúp
+  check_link: {
+    en: () => `Thanks for the link! I'll check if they accept foreigners and the real move-in cost, and get back to you by 20:00 today.`,
+    vi: () => `C\u1EA3m \u01A1n b\u1EA1n g\u1EEDi link nha! M\xECnh check gi\xFAp xem c\xF3 nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i kh\xF4ng v\xE0 \u0111\u1EA7u v\xE0o th\u1EADt bao nhi\xEAu, tr\u01B0\u1EDBc 20:00 h\xF4m nay m\xECnh b\xE1o b\u1EA1n nh\xE9.`,
+    ja: () => `\u30EA\u30F3\u30AF\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\uFF01\u5916\u56FD\u7C4D\u306E\u65B9\u306E\u5165\u5C45\u53EF\u5426\u3068\u5B9F\u969B\u306E\u521D\u671F\u8CBB\u7528\u3092\u78BA\u8A8D\u3057\u3066\u3001\u672C\u65E520\u6642\u307E\u3067\u306B\u3054\u9023\u7D61\u3057\u307E\u3059\u3002`
   },
   nudge: {
     en: () => `Quick update \u2014 a new room just came up near your area, want me to send the details?`,
@@ -25039,11 +25203,18 @@ var T2 = {
     ja: () => `\u304A\u90E8\u5C4B\u3092\u7D5E\u308B\u305F\u3081\u3001\u99C5\u8FD1\uFF08\u5C11\u3057\u9AD8\u3081\uFF09\u3068\u3001\u5C11\u3057\u96E2\u308C\u3066\u5BB6\u8CC3\u63A7\u3048\u3081\u306E\u3069\u3061\u3089\u3092\u3054\u5E0C\u671B\u3067\u3059\u304B\uFF1F`
   },
   last_check: {
-    en: () => `Are you still looking for a place? If your plans changed, no worries \u2014 just message me anytime and I'll help \u{1F60A}`,
-    vi: () => `B\u1EA1n c\xF2n t\xECm nh\xE0 kh\xF4ng \u1EA1? N\u1EBFu k\u1EBF ho\u1EA1ch \u0111\u1ED5i th\xEC kh\xF4ng sao, khi n\xE0o c\u1EA7n b\u1EA1n c\u1EE9 nh\u1EAFn m\xECnh nh\xE9 \u{1F60A}`,
-    ja: () => `\u307E\u3060\u304A\u90E8\u5C4B\u3092\u304A\u63A2\u3057\u3067\u3057\u3087\u3046\u304B\uFF1F\u3054\u4E88\u5B9A\u304C\u5909\u308F\u3063\u305F\u5834\u5408\u3082\u304A\u6C17\u8EFD\u306B\u3001\u5FC5\u8981\u306A\u6642\u306B\u3044\u3064\u3067\u3082\u3054\u9023\u7D61\u304F\u3060\u3055\u3044\u{1F60A}`
+    en: () => `Are you still looking for a place? If your plans changed, no worries \u2014 just message me anytime and I'll help.`,
+    vi: () => `B\u1EA1n c\xF2n t\xECm nh\xE0 kh\xF4ng \u1EA1? N\u1EBFu k\u1EBF ho\u1EA1ch \u0111\u1ED5i th\xEC kh\xF4ng sao, khi n\xE0o c\u1EA7n b\u1EA1n c\u1EE9 nh\u1EAFn m\xECnh nh\xE9.`,
+    ja: () => `\u307E\u3060\u304A\u90E8\u5C4B\u3092\u304A\u63A2\u3057\u3067\u3057\u3087\u3046\u304B\uFF1F\u3054\u4E88\u5B9A\u304C\u5909\u308F\u3063\u305F\u5834\u5408\u3082\u304A\u6C17\u8EFD\u306B\u3001\u5FC5\u8981\u306A\u6642\u306B\u3044\u3064\u3067\u3082\u3054\u9023\u7D61\u304F\u3060\u3055\u3044\u3002`
   }
 };
+var FIX = {
+  far: { en: "closer to the station (or a short bike ride)", vi: "g\u1EA7n ga h\u01A1n (ho\u1EB7c \u0111\u1EA1p xe v\xE0i ph\xFAt)", ja: "\u99C5\u306B\u3088\u308A\u8FD1\u3044\uFF08\u307E\u305F\u306F\u81EA\u8EE2\u8ECA\u6570\u5206\u306E\uFF09" },
+  old: { en: "newer or renovated", vi: "m\u1EDBi h\u01A1n / \u0111\xE3 s\u1EEDa l\u1EA1i", ja: "\u7BC9\u6D45\u30FB\u30EA\u30D5\u30A9\u30FC\u30E0\u6E08\u307F\u306E" },
+  small: { en: "a bit bigger", vi: "r\u1ED9ng h\u01A1n ch\xFAt", ja: "\u3082\u3046\u5C11\u3057\u5E83\u3044" },
+  price: { en: "with a lower total monthly cost", vi: "t\u1ED5ng ti\u1EC1n th\xE1ng th\u1EA5p h\u01A1n", ja: "\u6708\u984D\u5408\u8A08\u304C\u3088\u308A\u4F4E\u3044" }
+};
+var REASON_VI = { far: "xa ga", old: "nh\xE0 c\u0169", small: "ph\xF2ng nh\u1ECF", price: "gi\xE1" };
 var MISS_LABEL = {
   area: { en: "the station / area", vi: "khu / ga mu\u1ED1n \u1EDF", ja: "\u3054\u5E0C\u671B\u306E\u99C5" },
   budget: { en: "your monthly budget incl. fees", vi: "ng\xE2n s\xE1ch th\xE1ng g\u1ED3m ph\xED", ja: "\u7BA1\u7406\u8CBB\u8FBC\u307F\u306E\u3054\u4E88\u7B97" },
@@ -25061,41 +25232,73 @@ function parseBudgetMan(s) {
   const max = big.length ? Math.max(...big) / 1e4 : Math.max(...nums);
   return max > 0 && max <= 60 ? +max.toFixed(1) : null;
 }
-function diagnoseClient(c, homes = {}) {
-  const lang = langOf(c), n = firstName(c);
+function diagnoseClient(c, homes = {}, opts = {}) {
+  const now = opts.now || today();
+  const hol = officeHoliday(now);
+  const msg = opts.last_from === "long" ? "" : String(opts.last_message || "");
+  const lang = detectLang(msg) || langOf(c), n = firstName(c);
+  const sig = readSignals(msg);
+  const awaiting = opts.last_from === "client" || !opts.last_from && AWAIT_RE.test(String(c.next_action || ""));
   const missCore = ["area", "budget"].filter((k) => !String(c[k] || "").trim());
   const hasMove = !!(c.move_in || c.move_in_from || c.move_in_text || c.move_in_status === "waiting_visa");
   const missQual = [!hasMove && "move_in", !c.people && "people", !String(c.visa || "").trim() && "visa"].filter(Boolean);
   const sent = homes.sent || 0, considering = homes.considering || 0;
   const lastTouch = String(c.updated_at || c.created_at || "").slice(0, 10);
   const idle = lastTouch ? -daysUntil(lastTouch) : null;
+  const waitDays = awaiting ? opts.last_at ? Math.max(0, -daysUntil(String(opts.last_at).slice(0, 10))) : idle : null;
   const cold = c.priority === "cold";
+  const ctx2 = { hol, reason: sig.reason };
+  const holNote = hol ? ` K\u1EF3 ngh\u1EC9 T\u1EBFt: \u7BA1\u7406\u4F1A\u793E ngh\u1EC9 t\u1EDBi ${hol.closed_until} \u2192 h\u1EB9n ${hol.reopen} ho\u1EB7c ${hol.alt}, kh\xF4ng \u0111\u1EC1 "this weekend".` : "";
   let step, action, draft;
   const late2 = SALES_FUNNEL.find((f) => f.stage === c.stage && ["applied", "screening", "contract"].includes(f.stage));
   const askAlso = missQual.length ? ` \xB7 C\xF2n thi\u1EBFu ${missQual.map((k) => MISS_LABEL[k].vi).join(", ")} \u2014 h\u1ECFi k\xE8m 1 c\xE2u trong tin n\xE0y.` : "";
   if (late2) {
     step = late2.stage;
     action = `${late2.goal}. ${late2.next}`;
-  } else if (cold) {
+  } else if (sig.apply) {
+    step = "apply";
+    action = `\u{1F525} Kh\xE1ch h\u1ECFi c\xE1ch n\u1ED9p h\u1ED3 s\u01A1 \u2192 KH\xD4NG h\u1ECFi l\u1EA1i \u0111i\u1EC1u ki\u1EC7n, KH\xD4NG ch\xEA c\u0103n. Khen + checklist gi\u1EA5y t\u1EDD + form \u7533\u8FBC (skill ho-so-tham-dinh), t\u1ED1i \u0111a 1 c\xE2u h\u1ECFi.${holNote}`;
+    draft = T2.apply[lang](n, ctx2);
+  } else if (sig.lower_cost) {
+    step = "viewing";
+    action = `Kh\xE1ch th\xEDch c\u0103n nh\u01B0ng h\u1ECFi gi\u1EA3m \u0111\u1EA7u v\xE0o \u2192 tr\u1EA3 l\u1EDDi \u0110\xDANG c\xE2u \u0111\xF3: h\u1EE9a h\u1ECFi ch\u1EE7 gi\u1EA3m ph\xED (kh\xF4ng h\u1EE9a ch\u1EAFc) + ng\xE0y s\u1EBD h\u1ECFi + \u0111\u1EC1 ngh\u1ECB g\u1EEDi form \u7533\u8FBC. Kh\xF4ng ch\xEA c\u0103n, kh\xF4ng g\u1EEDi c\u0103n kh\xE1c thay, kh\xF4ng h\u1ECFi l\u1EA1i \u0111i\u1EC1u ki\u1EC7n.${holNote}`;
+    draft = T2.lower_fees[lang](n, ctx2);
+  } else if (sig.reject && !sig.reason) {
+    step = "ask_reason";
+    action = "Kh\xE1ch ch\xEA c\u0103n \u2192 h\u1ECFi \u0111\xFAng 1 c\xE2u l\xFD do (xa ga / c\u0169 / nh\u1ECF / gi\xE1) tr\u01B0\u1EDBc khi d\u1EEBng; KH\xD4NG k\u1EBFt b\u1EB1ng 'c\u1EA3m \u01A1n b\u1EA1n' / 'm\xECnh hi\u1EC3u r\u1ED3i'. C\xF3 l\xFD do r\u1ED3i \u2192 mark_client_homes rejected + note l\xFD do.";
+    draft = T2.ask_reason[lang](n, ctx2);
+  } else if (sig.reject) {
+    step = "objection";
+    action = `Kh\xE1ch ch\xEA c\u0103n v\xEC ${REASON_VI[sig.reason]} \u2192 mark_client_homes rejected + note "${REASON_VI[sig.reason]}" \u2192 find_homes t\xECm c\u0103n kh\u1EAFc ph\u1EE5c \u0111\xFAng l\xFD do (v\u1EABn trong ng\xE2n s\xE1ch \u2264 +10%) \u2192 g\u1EEDi 2 c\u0103n tr\u01B0\u1EDBc m\u1ED1c gi\u1EDD \u0111\xE3 h\u1EB9n.`;
+    draft = T2.reason_fix[lang](n, ctx2);
+  } else if (sig.buy) {
+    step = "viewing";
+    action = `\u{1F525} T\xEDn hi\u1EC7u mu\u1ED1n thu\xEA \u2192 KH\xD4NG ch\xEA c\u0103n (nh\u1ECF / \u0111\u1EA7u v\xE0o cao\u2026), KH\xD4NG h\u1ECFi l\u1EA1i \u0111i\u1EC1u ki\u1EC7n. Khen + h\u1EB9n xem 2 m\u1ED1c ng\xE0y c\u1EE5 th\u1EC3 (video call n\u1EBFu \u1EDF xa) + xin th\u1EBB c\u01B0 tr\xFA; t\u1ED1i \u0111a 1 c\xE2u h\u1ECFi. mark_client_homes "considering".${holNote}`;
+    draft = T2.book_viewing[lang](n, ctx2);
+  } else if (sig.link) {
+    step = "check_link";
+    action = "Kh\xE1ch g\u1EEDi link ngo\xE0i \u2192 'g\u1EEDi m\xECnh, m\xECnh check gi\xFAp': ki\u1EC3m nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i + \u0111\u1EA7u v\xE0o th\u1EADt + c\xF2n tr\u1ED1ng, h\u1EB9n m\u1ED1c gi\u1EDD tr\u1EA3 l\u1EDDi. Kh\xF4ng b\u1EA3o kh\xE1ch t\u1EF1 li\xEAn h\u1EC7 b\xEAn \u0111\xF3 / c\xF4ng ty kh\xE1c.";
+    draft = T2.check_link[lang](n, ctx2);
+  } else if (cold && !awaiting) {
     step = "cold";
     action = "Kh\xE1ch kh\xF4ng ph\u1EA3n h\u1ED3i \u2014 ch\u1EC9 nh\u1EAFn l\u1EA1i khi c\xF3 c\u0103n th\u1EADt s\u1EF1 t\u1ED1t, t\u1ED1i \u0111a 1 tin.";
     draft = T2.last_check[lang]();
   } else if (missCore.length) {
     step = "new";
-    action = `H\u1ECFi ${missCore.map((k) => MISS_LABEL[k].vi).join(" + ")} (t\u1ED1i \u0111a 2 c\xE2u).`;
+    action = `H\u1ECFi ${missCore.map((k) => MISS_LABEL[k].vi).join(" + ")} (t\u1ED1i \u0111a 2 c\xE2u). Kh\xF4ng m\u1EDF \u0111\u1EA7u b\u1EB1ng "very difficult / honestly".`;
     draft = T2.ask_core[lang](n);
   } else if (missQual.length && !sent && !considering) {
     step = "qualify";
     const ask = missQual.slice(0, 2);
     action = `H\u1ECFi ${ask.map((k) => MISS_LABEL[k].vi).join(" + ")}${missQual.length > 2 ? " (c\xE2u c\xF2n l\u1EA1i h\u1ECFi tin sau)" : ""}.`;
-    draft = T2.ask_qualify[lang](n, ask.map((k) => MISS_LABEL[k][lang]));
+    draft = T2.ask_qualify[lang](n, { ...ctx2, miss: ask.map((k) => MISS_LABEL[k][lang]) });
   } else if (considering) {
     step = "viewing";
-    action = `Kh\xE1ch \u0111ang xem x\xE9t ${considering} c\u0103n \u2192 h\u1EB9n xem (2 khung gi\u1EDD) ho\u1EB7c video call + xin th\u1EBB c\u01B0 tr\xFA \u0111\u1EC3 h\u1ECFi tr\u01B0\u1EDBc ch\u1EE7 nh\xE0.${askAlso}`;
-    draft = T2.book_viewing[lang]();
+    action = `Kh\xE1ch \u0111ang xem x\xE9t ${considering} c\u0103n \u2192 h\u1EB9n xem (2 m\u1ED1c ng\xE0y) ho\u1EB7c video call + xin th\u1EBB c\u01B0 tr\xFA \u0111\u1EC3 h\u1ECFi tr\u01B0\u1EDBc ch\u1EE7 nh\xE0. Kh\xF4ng ch\xEA c\u0103n kh\xE1ch \u0111ang c\xE2n nh\u1EAFc.${holNote}${askAlso}`;
+    draft = T2.book_viewing[lang](n, ctx2);
   } else if (!sent) {
     step = "proposed";
-    action = "\u0110\u1EE7 \u0111i\u1EC1u ki\u1EC7n nh\u01B0ng CH\u01AFA g\u1EEDi c\u0103n \u2192 find_homes (d\u01B0\u1EDBi) \u2192 verify_property \u2192 property_message 2\u20133 c\u0103n t\u1ED1t nh\u1EA5t.";
+    action = "\u0110\u1EE7 \u0111i\u1EC1u ki\u1EC7n nh\u01B0ng CH\u01AFA g\u1EEDi c\u0103n \u2192 find_homes (d\u01B0\u1EDBi) \u2192 verify_property \u2192 property_message 2\u20133 c\u0103n t\u1ED1t nh\u1EA5t TRONG ng\xE2n s\xE1ch (\u2264 +10%; v\u01B0\u1EE3t t\u1EDBi +20% th\xEC h\u1ECFi tr\u01B0\u1EDBc 'Is \xA5+X OK?'). Ng\xE2n s\xE1ch th\u1EA5p \u2192 c\u0103n xa h\u01A1n / c\u0169 h\u01A1n / Leo \u01B0u \u0111\xE3i, KH\xD4NG g\u1EE3i \xFD \u1EDF gh\xE9p.";
     draft = T2.send_homes[lang]();
   } else {
     step = "follow_up";
@@ -25103,94 +25306,188 @@ function diagnoseClient(c, homes = {}) {
     action = `\u0110\xE3 g\u1EEDi ${sent} c\u0103n, ch\u01B0a c\xF3 c\u0103n kh\xE1ch xem x\xE9t \u2014 ${cad.label}: ${cad.how}${askAlso}`;
     draft = cad.after_days >= 7 ? T2.last_check[lang]() : cad.after_days >= 3 ? T2.choice[lang]() : T2.nudge[lang]();
   }
+  if (awaiting) action = `\u26A0\uFE0F Tin cu\u1ED1i l\xE0 c\u1EE7a kh\xE1ch, ch\u01B0a ai tr\u1EA3 l\u1EDDi${waitDays ? ` ${waitDays} ng\xE0y` : ""} \u2014 tr\u1EA3 l\u1EDDi \u0110\xDANG c\xE2u kh\xE1ch h\u1ECFi TR\u01AF\u1EDAC, h\xF4m nay (nh\xE1p d\u01B0\u1EDBi l\xE0 b\u01B0\u1EDBc ti\u1EBFp theo). ${action}`;
   const budgetMan = parseBudgetMan(c.budget);
   const find = !missCore.length ? slim({ place: c.area, budget_man: budgetMan || void 0, people: c.people || void 0, kind: c.need === "leo" ? "leo" : void 0, client_id: c.id, limit: 8 }) : void 0;
-  return slim({ step, lang, missing: [...missCore, ...missQual], idle_days: idle ?? void 0, action, draft, find_homes_args: find });
+  const signals = Object.keys(sig).filter((k) => sig[k] === true);
+  return slim({
+    step,
+    lang,
+    missing: [...missCore, ...missQual],
+    idle_days: idle ?? void 0,
+    awaiting_reply: awaiting || void 0,
+    waiting_days: waitDays ?? void 0,
+    signals,
+    reject_reason: sig.reason,
+    holiday: hol && ["apply", "viewing", "proposed", "follow_up"].includes(step) ? hol : void 0,
+    action,
+    draft,
+    draft_check: opts.draft != null ? checkDraft(opts.draft, { lang }) : void 0,
+    find_homes_args: find
+  });
 }
+var tally = () => ({ sent: /* @__PURE__ */ new Set(), cons: /* @__PURE__ */ new Set(), rej: /* @__PURE__ */ new Set() });
+var addSearch = (x, crit) => {
+  (crit?.sent_ids || []).forEach((i) => x.sent.add(i));
+  (crit?.considering_ids || []).forEach((i) => x.cons.add(i));
+  (crit?.excluded_ids || []).forEach((i) => x.rej.add(i));
+};
+var addProposal = (x, items) => {
+  for (const it of items || []) if (it?.property_id) x.sent.add(it.property_id);
+};
+var counts = (x) => x ? { sent: x.sent.size, considering: x.cons.size, rejected: x.rej.size } : { sent: 0, considering: 0, rejected: 0 };
 async function homesCountOf(key, clientId) {
   const [ss, pz] = await Promise.all([
     sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "crit", limit: 20 }).catch(() => []),
     sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "items", limit: 50 }).catch(() => [])
   ]);
-  const sent = /* @__PURE__ */ new Set(), cons = /* @__PURE__ */ new Set(), rej = /* @__PURE__ */ new Set();
-  for (const s of ss) {
-    (s.crit?.sent_ids || []).forEach((x) => sent.add(x));
-    (s.crit?.considering_ids || []).forEach((x) => cons.add(x));
-    (s.crit?.excluded_ids || []).forEach((x) => rej.add(x));
-  }
-  for (const p of pz) for (const it of p.items || []) if (it?.property_id) sent.add(it.property_id);
-  return { sent: sent.size, considering: cons.size, rejected: rej.size };
+  const x = tally();
+  for (const s of ss) addSearch(x, s.crit);
+  for (const p of pz) addProposal(x, p.items);
+  return counts(x);
 }
+async function homesByClient(key) {
+  const [ss, pz] = await Promise.all([
+    sel(key, "saved_searches", { select: "client_id,crit", limit: 1e3 }).catch(() => []),
+    sel(key, "proposals", { select: "client_id,items", limit: 1e3 }).catch(() => [])
+  ]);
+  const m = /* @__PURE__ */ new Map();
+  const g = (id) => {
+    if (!m.has(id)) m.set(id, tally());
+    return m.get(id);
+  };
+  for (const s of ss) if (s.client_id) addSearch(g(s.client_id), s.crit);
+  for (const p of pz) if (p.client_id) addProposal(g(p.client_id), p.items);
+  return (id) => counts(m.get(id));
+}
+var normName = (s) => String(s || "").toLowerCase().normalize("NFKC").trim();
+var INBOX_STATE_SCHEMA = {
+  type: "array",
+  description: 'Tu\u1EF3 ch\u1ECDn \u2014 tin cu\u1ED1i c\u1EE7a t\u1EEBng kh\xE1ch sau khi \u0111\u1ECDc inbox: [{ client_id | name, last_from: "client" | "long", last_at, last_message }]. Kh\xE1ch nh\u1EAFn cu\u1ED1i ch\u01B0a ai tr\u1EA3 l\u1EDDi \u2192 l\xEAn \u0111\u1EA7u; tin c\xF3 t\xEDn hi\u1EC7u mua \u2192 ngay sau.',
+  items: { type: "object", properties: { client_id: { type: "string" }, name: { type: "string" }, last_from: { type: "string", enum: ["client", "long"] }, last_at: { type: "string" }, last_message: { type: "string" } } }
+};
 var SALES_TOOLS = [
   {
     name: "sales_playbook",
     title: "\u0110\u1ECCC TR\u01AF\u1EDAC KHI NH\u1EAEN KH\xC1CH: c\xE1ch t\u01B0 v\u1EA5n / sale t\u1EF1 nhi\xEAn c\u1EE7a Long",
-    description: "Prompt vai tr\xF2 + lu\u1EADt nh\u1EAFn tin t\u1EF1 nhi\xEAn (2\u20134 d\xF2ng, t\u1ED1i \u0111a 2 c\xE2u h\u1ECFi, lu\xF4n c\xF3 b\u01B0\u1EDBc ti\u1EBFp theo, \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch), ph\u1EC5u 7 b\u01B0\u1EDBc, k\u1ECBch b\u1EA3n x\u1EED l\xFD t\u1EEB ch\u1ED1i (\u0111\u1EAFt, \u0111\u1EA7u v\xE0o cao, xa ga, ch\u01B0a sang Nh\u1EADt, s\u1EE3 th\u1EA9m \u0111\u1ECBnh, \u0111ang xem b\xEAn kh\xE1c, ch\u1EC9 h\u1ECFi gi\xE1, < 1 n\u0103m), chi\xEAu sale trung th\u1EF1c, nh\u1ECBp follow-up 24h / 3 ng\xE0y / 7 ng\xE0y, m\u1EABu c\xE2u EN/VI/JA. G\u1ECDi 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n b\u1EA5t k\u1EF3 tin nh\u1EAFn ri\xEAng n\xE0o cho kh\xE1ch. AI ch\u1EC9 so\u1EA1n nh\xE1p \u2014 Long t\u1EF1 g\u1EEDi.",
+    description: "Prompt vai tr\xF2 + lu\u1EADt nh\u1EAFn tin t\u1EF1 nhi\xEAn (2\u20134 d\xF2ng, t\u1ED1i \u0111a 2 c\xE2u h\u1ECFi, lu\xF4n c\xF3 b\u01B0\u1EDBc ti\u1EBFp theo, \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch) + lu\u1EADt v\xE1 l\u1ED7i th\u1EA5y trong 67 h\u1ED9i tho\u1EA1i (c\u1EA5m \u1EDF gh\xE9p / \u0111\u1EA9y sang SUUMO-c\xF4ng ty kh\xE1c / l\xE1ch quy \u0111\u1ECBnh / l\xFD do c\xE1 nh\xE2n / m\u1EDF \u0111\u1EA7u 'very difficult'; kh\xF4ng ch\xEA c\u0103n kh\xE1ch th\xEDch; kh\xE1ch ch\xEA \u2192 h\u1ECFi l\xFD do; T\u1EBFt h\u1EB9n ng\xE0y m\u1EDF c\u1EEDa 4/1), c\xE2u c\u1EA5m \u2192 c\xE2u thay, b\u01B0\u1EDBc ki\u1EC3m tr\u01B0\u1EDBc khi g\u1EEDi, ph\u1EC5u 7 b\u01B0\u1EDBc, k\u1ECBch b\u1EA3n x\u1EED l\xFD t\u1EEB ch\u1ED1i, chi\xEAu sale trung th\u1EF1c, nh\u1ECBp follow-up 24h / 3 ng\xE0y / 7 ng\xE0y, m\u1EABu c\xE2u EN/VI/JA, ghi ch\xFA cho Long. G\u1ECDi 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n b\u1EA5t k\u1EF3 tin nh\u1EAFn ri\xEAng n\xE0o cho kh\xE1ch. AI ch\u1EC9 so\u1EA1n nh\xE1p \u2014 Long t\u1EF1 g\u1EEDi.",
     readOnly: true,
     parameters: { type: "object", properties: {} },
-    handler: async () => ({
-      prompt: SALES_PROMPT,
-      funnel: SALES_FUNNEL,
-      objections: SALES_OBJECTIONS,
-      tactics: SALES_TACTICS,
-      followup_cadence: FOLLOWUP_CADENCE,
-      templates: Object.fromEntries(Object.entries(T2).map(([k, v]) => [k, { en: v.en("{name}", ["{a}", "{b}"]), vi: v.vi("{name}", ["{a}", "{b}"]), ja: v.ja("{name}", ["{a}", "{b}"]) }])),
-      workflow: [
-        "1. list_clients / get_client \u2192 sales_next_step({ client_id }) xem b\u01B0\u1EDBc + thi\u1EBFu g\xEC.",
-        "2. client_homes({ client_id }) \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng / g\u1EEDi l\u1EA1i c\u0103n kh\xE1ch ch\xEA.",
-        "3. C\u1EA7n c\u0103n \u2192 find_homes(find_homes_args) \u2192 verify_property \u2192 property_message (nguy\xEAn v\u0103n + \u1EA3nh).",
-        "4. So\u1EA1n tin theo prompt (draft ch\u1EC9 l\xE0 g\u1EE3i \xFD, s\u1EEDa theo \u0111\xFAng c\xE2u kh\xE1ch v\u1EEBa n\xF3i) \u2192 \u0111\u01B0a Long duy\u1EC7t / Long g\u1EEDi.",
-        "5. Sau khi Long g\u1EEDi: save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi kh\xE1ch n\xF3i, next_action + next_action_at theo nh\u1ECBp follow-up) + mark_client_homes (sent / considering / rejected)."
-      ]
-    })
+    handler: async () => {
+      const ctx2 = { miss: ["{a}", "{b}"], hol: officeHoliday(), reason: "far" };
+      return slim({
+        prompt: SALES_PROMPT,
+        banned: SALES_BANNED,
+        pre_send_check: PRE_SEND_CHECK,
+        funnel: SALES_FUNNEL,
+        objections: SALES_OBJECTIONS,
+        tactics: SALES_TACTICS,
+        followup_cadence: FOLLOWUP_CADENCE,
+        holiday: ctx2.hol || void 0,
+        templates: Object.fromEntries(Object.entries(T2).map(([k, v]) => [k, { en: v.en("{name}", ctx2), vi: v.vi("{name}", ctx2), ja: v.ja("{name}", ctx2) }])),
+        notes_for_long: NOTES_FOR_LONG,
+        workflow: [
+          "1. list_clients / get_client \u2192 sales_next_step({ client_id, last_message, last_from }) xem b\u01B0\u1EDBc + thi\u1EBFu g\xEC + t\xEDn hi\u1EC7u (mu\u1ED1n thu\xEA / h\u1ECFi n\u1ED9p / h\u1ECFi gi\u1EA3m ph\xED / ch\xEA / g\u1EEDi link).",
+          "2. client_homes({ client_id }) \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng / g\u1EEDi l\u1EA1i c\u0103n kh\xE1ch ch\xEA.",
+          "3. C\u1EA7n c\u0103n \u2192 find_homes(find_homes_args) \u2192 verify_property \u2192 property_message (nguy\xEAn v\u0103n + \u1EA3nh).",
+          "4. So\u1EA1n tin theo prompt (draft ch\u1EC9 l\xE0 g\u1EE3i \xFD, s\u1EEDa theo \u0111\xFAng c\xE2u kh\xE1ch v\u1EEBa n\xF3i) \u2192 ki\u1EC3m sales_next_step({ client_id, draft }) \u2192 draft_check.ok \u2192 \u0111\u01B0a Long duy\u1EC7t / Long g\u1EEDi.",
+          "5. Sau khi Long g\u1EEDi: save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi kh\xE1ch n\xF3i, next_action + next_action_at theo nh\u1ECBp follow-up) + mark_client_homes (sent / considering / rejected + l\xFD do)."
+        ]
+      });
+    }
   },
   {
     name: "sales_next_step",
-    title: "Kh\xE1ch n\xE0y n\xEAn nh\u1EAFn g\xEC ti\u1EBFp? (b\u01B0\u1EDBc ph\u1EC5u + thi\u1EBFu g\xEC + tin nh\xE1p)",
-    description: "Ch\u1EA9n \u0111o\xE1n 1 kh\xE1ch: \u0111ang \u1EDF b\u01B0\u1EDBc n\xE0o (new / qualify / proposed / viewing / follow_up / cold), c\xF2n thi\u1EBFu \u0111i\u1EC1u ki\u1EC7n g\xEC (khu v\u1EF1c, ng\xE2n s\xE1ch, ng\xE0y v\xE0o, s\u1ED1 ng\u01B0\u1EDDi, visa), \u0111\xE3 g\u1EEDi / \u0111ang xem x\xE9t bao nhi\xEAu c\u0103n, vi\u1EC7c n\xEAn l\xE0m ngay, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch (EN/VI/JA) v\xE0 s\u1EB5n tham s\u1ED1 find_homes. AI s\u1EEDa nh\xE1p theo c\xE2u kh\xE1ch v\u1EEBa n\xF3i r\u1ED3i \u0111\u01B0a Long g\u1EEDi.",
+    title: "Kh\xE1ch n\xE0y n\xEAn nh\u1EAFn g\xEC ti\u1EBFp? (b\u01B0\u1EDBc ph\u1EC5u + thi\u1EBFu g\xEC + tin nh\xE1p + ki\u1EC3m nh\xE1p)",
+    description: "Ch\u1EA9n \u0111o\xE1n 1 kh\xE1ch: b\u01B0\u1EDBc (new / qualify / proposed / viewing / apply / ask_reason / objection / check_link / follow_up / cold), \u0111i\u1EC1u ki\u1EC7n c\xF2n thi\u1EBFu, s\u1ED1 c\u0103n \u0111\xE3 g\u1EEDi / \u0111ang xem x\xE9t, vi\u1EC7c n\xEAn l\xE0m ngay, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch (EN/VI/JA) v\xE0 tham s\u1ED1 find_homes. Truy\u1EC1n last_message (+ last_from) = tin cu\u1ED1i c\u1EE7a kh\xE1ch \u0111\u1EC3 nh\u1EADn t\xEDn hi\u1EC7u: mu\u1ED1n xem / th\xEDch c\u0103n \u2192 h\u1EB9n xem (kh\xF4ng ch\xEA, \u2264 1 c\xE2u h\u1ECFi), h\u1ECFi c\xE1ch n\u1ED9p \u2192 checklist + form \u7533\u8FBC, h\u1ECFi gi\u1EA3m \u0111\u1EA7u v\xE0o \u2192 tr\u1EA3 l\u1EDDi \u0111\xFAng c\xE2u \u0111\xF3, ch\xEA c\u0103n \u2192 h\u1ECFi 1 c\xE2u l\xFD do, g\u1EEDi link SUUMO \u2192 m\xECnh check gi\xFAp. K\u1EF3 ngh\u1EC9 T\u1EBFt t\u1EF1 \u0111\u1EC1 ng\xE0y m\u1EDF c\u1EEDa (4/1 \xB7 5/1). Truy\u1EC1n draft = tin AI \u0111\xE3 so\u1EA1n \u2192 draft_check (\u1EDF gh\xE9p, \u0111\u1EA9y sang \u0111\u1ED1i th\u1EE7, l\xE1ch quy \u0111\u1ECBnh, l\xFD do c\xE1 nh\xE2n, m\u1EDF \u0111\u1EA7u 'very difficult', d\xF2ng ti\u1EBFng Vi\u1EC7t / nh\xE1p AI d\xE1n nh\u1EA7m, k\xFD t\u1EF1 r\xE1c, > 4 d\xF2ng, > 2 c\xE2u h\u1ECFi).",
     readOnly: true,
-    parameters: { type: "object", properties: { client_id: { type: "string" }, query: { type: "string", description: "Ho\u1EB7c t\xEAn kh\xE1ch" } } },
-    handler: async (key, { client_id, query } = {}) => {
+    parameters: {
+      type: "object",
+      properties: {
+        client_id: { type: "string" },
+        query: { type: "string", description: "Ho\u1EB7c t\xEAn kh\xE1ch" },
+        last_message: { type: "string", description: "Tin cu\u1ED1i trong h\u1ED9i tho\u1EA1i (nguy\xEAn v\u0103n kh\xE1ch vi\u1EBFt)" },
+        last_from: { type: "string", enum: ["client", "long"], description: "Tin cu\u1ED1i l\xE0 c\u1EE7a kh\xE1ch (ch\u01B0a tr\u1EA3 l\u1EDDi) hay c\u1EE7a Long" },
+        last_at: { type: "string", description: "Th\u1EDDi \u0111i\u1EC3m tin cu\u1ED1i (YYYY-MM-DD ho\u1EB7c ISO)" },
+        draft: { type: "string", description: "Tin nh\xE1p c\u1EA7n ki\u1EC3m tr\u01B0\u1EDBc khi Long g\u1EEDi" }
+      }
+    },
+    handler: async (key, { client_id, query, last_message, last_from, last_at, draft } = {}) => {
       let c = null;
       if (client_id) c = await one(key, "clients", client_id);
       else if (query) {
-        const q = String(query).toLowerCase().normalize("NFKC");
+        const q = normName(query);
         const rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
-        c = rows.find((x) => String(x.name || "").toLowerCase().normalize("NFKC").includes(q)) || null;
+        c = rows.find((x) => normName(x.name).includes(q)) || null;
       }
       if (!c) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y kh\xE1ch (client_id ho\u1EB7c query = t\xEAn)."), { status: 404 });
       const homes = await homesCountOf(key, c.id);
-      return slim({ client: { id: c.id, name: c.name, stage: STAGES[c.stage] || c.stage, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal" }, homes, ...diagnoseClient(c, homes), app_link: `${APP_URL}/?tab=clients` });
+      return slim({ client: { id: c.id, name: c.name, stage: STAGES[c.stage] || c.stage, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal" }, homes, ...diagnoseClient(c, homes, { last_message, last_from, last_at, draft }), app_link: `${APP_URL}/?tab=clients` });
     }
   },
   {
     name: "followups_due",
-    title: "H\xF4m nay c\u1EA7n nh\u1EAFn l\u1EA1i ai? (follow-up 24h / 3 ng\xE0y / 7 ng\xE0y)",
-    description: "Danh s\xE1ch kh\xE1ch \u0111ang x\u1EED l\xFD c\u1EA7n nh\u1EAFn l\u1EA1i h\xF4m nay: vi\u1EC7c ti\u1EBFp theo \u0111\xE3 t\u1EDBi h\u1EA1n, ho\u1EB7c im \u2265 1 / 3 / 7 ng\xE0y sau khi h\u1ECFi / g\u1EEDi c\u0103n \u2014 m\u1ED7i kh\xE1ch c\xF3 l\xFD do, b\u01B0\u1EDBc ph\u1EC5u, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF, link Facebook. B\u1ECF kh\xE1ch \u{1F515} cold \u0111\xE3 nh\u1EAFn tin cu\u1ED1i. D\xF9ng m\u1ED7i s\xE1ng; Long g\u1EEDi xong th\xEC save_client({ next_action_at }) cho l\u1EA7n sau.",
+    title: "H\xF4m nay c\u1EA7n nh\u1EAFn l\u1EA1i ai? (kh\xE1ch \u0111ang ch\u1EDD tr\u1EA3 l\u1EDDi \u2192 kh\xE1ch mu\u1ED1n thu\xEA \u2192 follow-up 24h / 3 ng\xE0y / 7 ng\xE0y)",
+    description: 'Danh s\xE1ch kh\xE1ch c\u1EA7n nh\u1EAFn h\xF4m nay, x\u1EBFp: (1) TIN CU\u1ED0I L\xC0 C\u1EE6A KH\xC1CH ch\u01B0a ai tr\u1EA3 l\u1EDDi (inbox_state last_from "client", ho\u1EB7c next_action b\u1EAFt \u0111\u1EA7u b\u1EB1ng "Tr\u1EA3 l\u1EDDi kh\xE1ch\u2026") \u2014 ch\u1EDD l\xE2u nh\u1EA5t tr\u01B0\u1EDBc; (2) kh\xE1ch c\xF3 t\xEDn hi\u1EC7u mu\u1ED1n thu\xEA ch\u01B0a \u0111\u01B0\u1EE3c h\u1EB9n l\u1ECBch (c\u0103n \u0111ang xem x\xE9t m\xE0 ch\u01B0a sang b\u01B0\u1EDBc \u0110i xem, ho\u1EB7c tin cu\u1ED1i ki\u1EC3u "can I visit / how do we apply"); (3) \u2B50 \u2192 vi\u1EC7c t\u1EDBi h\u1EA1n \u2192 im \u2265 1 / 3 / 7 ng\xE0y. M\u1ED7i kh\xE1ch c\xF3 l\xFD do, b\u01B0\u1EDBc ph\u1EC5u, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF, link Facebook. B\u1ECF kh\xE1ch \u{1F515} cold \u0111\xE3 nh\u1EAFn tin cu\u1ED1i (tr\u1EEB khi kh\xE1ch v\u1EEBa nh\u1EAFn l\u1EA1i). D\xF9ng m\u1ED7i s\xE1ng; Long g\u1EEDi xong th\xEC save_client({ next_action_at }) cho l\u1EA7n sau.',
     readOnly: true,
-    parameters: { type: "object", properties: { inbox: { type: "string", enum: ["page", "personal"], description: "Ch\u1EC9 khung \u{1F4C4} Page ho\u1EB7c \u{1F464} c\xE1 nh\xE2n" }, limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20" } } },
-    handler: async (key, { inbox, limit = 20 } = {}) => {
+    parameters: {
+      type: "object",
+      properties: {
+        inbox: { type: "string", enum: ["page", "personal"], description: "Ch\u1EC9 khung \u{1F4C4} Page ho\u1EB7c \u{1F464} c\xE1 nh\xE2n" },
+        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20" },
+        inbox_state: INBOX_STATE_SCHEMA
+      }
+    },
+    handler: async (key, { inbox, limit = 20, inbox_state } = {}) => {
       const t = today();
       let rows = (await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1e3 })).filter((c) => ACTIVE.includes(c.stage));
       if (inbox) rows = rows.filter((c) => (c.inbox === "page" ? "page" : "personal") === inbox);
+      const homesOf = await homesByClient(key);
+      const states = Array.isArray(inbox_state) ? inbox_state.filter((s) => s && typeof s === "object") : [];
+      const byName = /* @__PURE__ */ new Map();
+      for (const s of states) {
+        if (s.client_id || !s.name) continue;
+        const q = normName(s.name);
+        const exact = rows.filter((c) => normName(c.name) === q);
+        const part = exact.length ? exact : rows.filter((c) => normName(c.name).includes(q));
+        if (part.length === 1 && !byName.has(part[0].id)) byName.set(part[0].id, s);
+      }
+      const stateOf = (c) => states.find((s) => s.client_id === c.id) || byName.get(c.id) || null;
       const due = [];
       for (const c of rows) {
+        const st = stateOf(c);
+        const homes = homesOf(c.id);
         const idle = -daysUntil(String(c.updated_at || c.created_at || t).slice(0, 10));
         const actDue = !!(c.next_action_at && c.next_action_at <= t);
-        if (c.priority === "cold" && !actDue) continue;
-        if (!actDue && !(idle >= 1 && !c.next_action_at) && !(idle >= 3)) continue;
-        due.push({ c, idle, actDue });
+        const awaiting = st?.last_from ? st.last_from === "client" : AWAIT_RE.test(String(c.next_action || ""));
+        const sig = readSignals(st && st.last_from !== "long" ? st.last_message : "");
+        const consNotBooked = homes.considering > 0 && ["new", "proposed"].includes(c.stage);
+        const buy = !!(sig.buy || sig.apply || sig.lower_cost || consNotBooked || !st && BUY_RE.test(String(c.next_action || "")));
+        if (c.priority === "cold" && !actDue && !awaiting && !buy) continue;
+        if (!awaiting && !buy && !actDue && !(idle >= 1 && !c.next_action_at) && !(idle >= 3)) continue;
+        const wait = awaiting ? st?.last_at ? Math.max(0, -daysUntil(String(st.last_at).slice(0, 10))) : idle : 0;
+        const tier = awaiting ? 0 : buy ? 1 : c.priority === "hot" ? 2 : c.priority === "cold" ? 4 : 3;
+        due.push({ c, st, homes, idle, actDue, awaiting, buy, sig, consNotBooked, wait, tier });
       }
-      const pr = (c) => c.priority === "hot" ? 0 : c.priority === "cold" ? 2 : 1;
-      due.sort((a, b) => pr(a.c) - pr(b.c) || b.actDue - a.actDue || b.idle - a.idle);
+      due.sort((a, b) => a.tier - b.tier || b.wait - a.wait || b.actDue - a.actDue || b.idle - a.idle);
       const lim = Math.min(50, Math.max(1, Number(limit) || 20));
-      const out = [];
-      for (const { c, idle, actDue } of due.slice(0, lim)) {
-        const homes = await homesCountOf(key, c.id);
-        const d = diagnoseClient(c, homes);
-        out.push(slim({ id: c.id, name: c.name, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal", reason: actDue ? `Vi\u1EC7c t\u1EDBi h\u1EA1n ${c.next_action_at}: ${c.next_action || "li\xEAn h\u1EC7 l\u1EA1i"}` : `Im ${idle} ng\xE0y`, step: d.step, action: d.action, draft: d.draft, homes }));
-      }
-      return slim({ date: t, count: due.length, shown: out.length, followups: out, rule: "T\u1ED1i \u0111a 3 l\u1EA7n nh\u1EAFc kh\xF4ng tr\u1EA3 l\u1EDDi (24h \xB7 3 ng\xE0y \xB7 7 ng\xE0y) r\u1ED3i \u0111\xE1nh \u{1F515} cold. M\u1ED7i l\u1EA7n nh\u1EAFc ph\u1EA3i c\xF3 gi\xE1 tr\u1ECB m\u1EDBi (c\u0103n m\u1EDBi, th\xF4ng tin h\u1EEFu \xEDch, c\xE2u h\u1ECFi A/B)." });
+      const out = due.slice(0, lim).map((x) => {
+        const { c, st, homes } = x;
+        const d = diagnoseClient(c, homes, st ? { last_message: st.last_message, last_from: st.last_from, last_at: st.last_at } : {});
+        const why = x.sig.apply ? "h\u1ECFi c\xE1ch n\u1ED9p h\u1ED3 s\u01A1" : x.sig.lower_cost ? "th\xEDch c\u0103n, h\u1ECFi gi\u1EA3m \u0111\u1EA7u v\xE0o" : x.sig.buy ? "mu\u1ED1n xem / th\xEDch c\u0103n" : x.consNotBooked ? `\u0111ang xem x\xE9t ${homes.considering} c\u0103n` : "next_action ghi mu\u1ED1n xem";
+        const reason = x.awaiting ? `\u26A0\uFE0F Tin cu\u1ED1i l\xE0 c\u1EE7a kh\xE1ch \u2014 ch\u01B0a ai tr\u1EA3 l\u1EDDi${x.wait ? ` ${x.wait} ng\xE0y` : " (h\xF4m nay)"}` : x.buy ? `\u{1F525} T\xEDn hi\u1EC7u mu\u1ED1n thu\xEA (${why}) \u2014 ch\u01B0a h\u1EB9n l\u1ECBch xem / n\u1ED9p` : x.actDue ? `Vi\u1EC7c t\u1EDBi h\u1EA1n ${c.next_action_at}: ${c.next_action || "li\xEAn h\u1EC7 l\u1EA1i"}` : `Im ${x.idle} ng\xE0y`;
+        return slim({ id: c.id, name: c.name, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal", reason, step: d.step, action: d.action, draft: d.draft, holiday: d.holiday, homes });
+      });
+      return slim({
+        date: t,
+        count: due.length,
+        shown: out.length,
+        awaiting_reply: due.filter((x) => x.awaiting).length || void 0,
+        buy_signals: due.filter((x) => !x.awaiting && x.buy).length || void 0,
+        followups: out,
+        rule: "Th\u1EE9 t\u1EF1: kh\xE1ch \u0111ang ch\u1EDD m\xECnh tr\u1EA3 l\u1EDDi \u2192 kh\xE1ch mu\u1ED1n thu\xEA ch\u01B0a h\u1EB9n l\u1ECBch \u2192 \u2B50 \u2192 vi\u1EC7c t\u1EDBi h\u1EA1n \u2192 im l\xE2u. T\u1ED1i \u0111a 3 l\u1EA7n nh\u1EAFc kh\xF4ng tr\u1EA3 l\u1EDDi (24h \xB7 3 ng\xE0y \xB7 7 ng\xE0y) r\u1ED3i \u0111\xE1nh \u{1F515} cold. M\u1ED7i l\u1EA7n nh\u1EAFc ph\u1EA3i c\xF3 gi\xE1 tr\u1ECB m\u1EDBi (c\u0103n m\u1EDBi, th\xF4ng tin h\u1EEFu \xEDch, c\xE2u h\u1ECFi A/B).",
+        reminder: NOTES_FOR_LONG[0]
+      });
     }
   }
 ];
@@ -26386,7 +26683,7 @@ Quy t\u1EAFc ngh\u1EC1 (b\u1EAFt bu\u1ED9c):
 - KH\xC1CH C\xC1 NH\xC2N / PAGE: kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client({ inbox: "personal" }); nh\u1EAFn qua Page (Meta Business Suite inbox) \u2192 inbox: "page". save_search t\u1EF1 x\u1EBFp d\xF2ng v\xE0o khung \u{1F464} / \u{1F4C4} theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long, \u0111\u1EEBng \u0111o\xE1n.
 - KH\xC1CH M\u1EDAI: m\u1ED7i ng\u01B0\u1EDDi nh\u1EAFn h\u1ECFi thu\xEA nh\xE0 (Page ho\u1EB7c Messenger c\xE1 nh\xE2n, \u0111\xE3 tr\u1EA3 l\u1EDDi / n\xEAu nhu c\u1EA7u) \u2192 save_client NGAY (list_clients query t\xEAn tr\u01B0\u1EDBc \u0111\u1EC3 kh\u1ECFi tr\xF9ng), k\xE8m inbox + fb_url. Kh\xF4ng l\u01B0u: ng\u01B0\u1EDDi c\u1EA7n thu\xEA < 1 n\u0103m, share house, ng\u01B0\u1EDDi Long nh\u1EAFn ch\u1EE7 \u0111\u1ED9ng m\xE0 ch\u01B0a tr\u1EA3 l\u1EDDi (\u0111\u1EC3 \u1EDF fb_leads).
 - C\u0102N C\u1EE6A T\u1EEANG KH\xC1CH: tr\u01B0\u1EDBc khi t\xECm / g\u1EEDi c\u0103n m\u1EDBi \u2192 client_homes({ client_id }) xem c\u0103n \u0111\xE3 g\u1EEDi \xB7 \u0111ang xem x\xE9t \xB7 \u0111\xE3 lo\u1EA1i (k\xE8m link) \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng. Sau khi Long g\u1EEDi \u2192 mark_client_homes({ status: "sent" }); kh\xE1ch c\xE2n nh\u1EAFc / h\u1EB9n xem \u2192 "considering"; kh\xE1ch ch\xEA / c\u0103n h\u1EBFt \u2192 "rejected" + note l\xFD do.
-- T\u01AF V\u1EA4N / SALE (nh\u1EAFn kh\xE1ch nh\u01B0 ng\u01B0\u1EDDi th\u1EADt): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng; tr\u01B0\u1EDBc m\u1ED7i tin g\u1ECDi sales_next_step({ client_id }) xem kh\xE1ch \u0111ang \u1EDF b\u01B0\u1EDBc n\xE0o + thi\u1EBFu g\xEC; m\u1ED7i s\xE1ng followups_due \u0111\u1EC3 bi\u1EBFt c\u1EA7n nh\u1EAFn l\u1EA1i ai. Tin 2\u20134 d\xF2ng, \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. AI ch\u1EC9 SO\u1EA0N NH\xC1P \u2014 Long t\u1EF1 g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
+- T\u01AF V\u1EA4N / SALE (nh\u1EAFn kh\xE1ch nh\u01B0 ng\u01B0\u1EDDi th\u1EADt): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng; tr\u01B0\u1EDBc m\u1ED7i tin g\u1ECDi sales_next_step({ client_id }) xem kh\xE1ch \u0111ang \u1EDF b\u01B0\u1EDBc n\xE0o + thi\u1EBFu g\xEC; m\u1ED7i s\xE1ng followups_due \u0111\u1EC3 bi\u1EBFt c\u1EA7n nh\u1EAFn l\u1EA1i ai. Tin 2\u20134 d\xF2ng, \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. C\u1EA4M: g\u1EE3i \xFD \u1EDF gh\xE9p / share house, \u0111\u1EA9y kh\xE1ch sang SUUMO / c\xF4ng ty kh\xE1c, g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh (gi\u1EA5u th\xFA c\u01B0ng, khai \xEDt ng\u01B0\u1EDDi, m\u01B0\u1EE3n s\u1ED1 nghe th\u1EA9m \u0111\u1ECBnh), n\xF3i l\xFD do c\xE1 nh\xE2n ("I'm busy"), m\u1EDF \u0111\u1EA7u "very difficult / honestly", ch\xEA c\u0103n kh\xE1ch v\u1EEBa n\xF3i th\xEDch. Kh\xE1ch ch\xEA \u2192 h\u1ECFi 1 c\xE2u l\xFD do. T\u1EBFt: h\u1EB9n ng\xE0y m\u1EDF c\u1EEDa 4/1. Truy\u1EC1n last_message v\xE0o sales_next_step \u0111\u1EC3 nh\u1EADn t\xEDn hi\u1EC7u mua; ki\u1EC3m nh\xE1p b\u1EB1ng sales_next_step({ draft }). AI ch\u1EC9 SO\u1EA0N NH\xC1P \u2014 Long t\u1EF1 g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
 - B\u1EA2NG KH\xC1CH (app tab Kh\xE1ch, ki\u1EC3u Excel): lu\xF4n ghi \u0111\u1EE7 y\xEAu c\u1EA7u t\xECm nh\xE0 (area, budget), people, move_in, fb_url khi l\u01B0u kh\xE1ch. save_client({ priority: "hot" }) = \u2B50 ti\u1EC1m n\u0103ng (l\xEAn \u0111\u1EA7u), "cold" = \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i (ch\u1EEF \u0111\u1ECF, xu\u1ED1ng cu\u1ED1i), "normal" = b\u1ECF d\u1EA5u \u2014 t\u1EF1 kh\u1EDBp c\u1EDD tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u. list_clients m\u1EB7c \u0111\u1ECBnh x\u1EBFp \u0111\xFAng th\u1EE9 t\u1EF1 b\u1EA3ng (\u2B50 \u2192 \u{1F525} v\xE0o \u2264 30 ng\xE0y \u2192 b\xECnh th\u01B0\u1EDDng \u2192 \u{1F553} > 60 ng\xE0y \u2192 \u{1F515}).
 - N\u1ED8I DUNG C\xD4NG KHAI: g\u1ECDi content_rules tr\u01B0\u1EDBc khi so\u1EA1n b\xE0i / caption / l\u1EDDi tho\u1EA1i; b\xE0i Facebook d\xF9ng nguy\xEAn v\u0103n fb_post_package; s\u1EEDa c\xE2u th\xEC check_content ph\u1EA3i ok. Ti\u1EBFng Anh, b\xE0i SI\xCAU NG\u1EAEN 4 d\xF2ng (\u{1F689} GA Station \xB7 \u{1F6B6} N-min walk \xB7 #Th\xE0nhPh\u1ED1 \xB7 \u{1F465} For 2 people \u2014 \xA5X/person/month \xB7 \u{1F4E9} Message me for details) + \u1EA3nh th\u1EADt, m\u1EDDi NH\u1EAEN TIN, kh\xF4ng link / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / AD, kh\xF4ng t\u1EF1 nh\u1EADn \u0111i\u1EC1u d\u1EEF li\u1EC7u c\u0103n kh\xF4ng c\xF3. \u5E83\u544A\u8EE2\u8F09\u53EF kh\xF4ng b\u1EAFt bu\u1ED9c v\u1EDBi b\xE0i m\u1EA1ng x\xE3 h\u1ED9i (Long 25/12).
 - G\u1EECI C\u0102N CHO KH\xC1CH (tin ri\xEAng): property_message({ property_ids, client_id }) ho\u1EB7c proposal_package \u2192 g\u1EEDi NGUY\xCAN V\u0102N text ng\u1EAFn (t\xEAn to\xE0 \xB7 ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng \xB7 c\u1ECDc/l\u1EC5 \xB7 \u0111\u1ECBa ch\u1EC9 \xB7 ga + ph\xFAt \u0111i b\u1ED9 \xB7 gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch; \u0111\u1EE7 EN/VI/JA trong texts) + g\u1EEDi K\xC8M \u1EA2NH trong photos (\u1EA3nh ph\xF2ng tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i). Kh\xF4ng t\u1EF1 vi\u1EBFt d\xE0i, kh\xF4ng AD / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i.
@@ -26735,25 +27032,36 @@ server.registerTool("mark_client_homes", {
 }, async (args) => ok(await runTool(API_KEY, "mark_client_homes", args)));
 server.registerTool("sales_playbook", {
   title: "\u0110\u1ECCC TR\u01AF\u1EDAC KHI NH\u1EAEN KH\xC1CH: c\xE1ch t\u01B0 v\u1EA5n / sale t\u1EF1 nhi\xEAn c\u1EE7a Long",
-  description: "Prompt vai tr\xF2 + lu\u1EADt nh\u1EAFn t\u1EF1 nhi\xEAn (2\u20134 d\xF2ng, \u2264 2 c\xE2u h\u1ECFi, lu\xF4n c\xF3 b\u01B0\u1EDBc ti\u1EBFp theo, \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch), ph\u1EC5u 7 b\u01B0\u1EDBc, k\u1ECBch b\u1EA3n x\u1EED l\xFD t\u1EEB ch\u1ED1i, chi\xEAu sale trung th\u1EF1c, nh\u1ECBp follow-up 24h / 3 ng\xE0y / 7 ng\xE0y, m\u1EABu c\xE2u EN/VI/JA, quy tr\xECnh 5 b\u01B0\u1EDBc. G\u1ECDi 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng cho kh\xE1ch.",
+  description: "Prompt vai tr\xF2 + lu\u1EADt nh\u1EAFn t\u1EF1 nhi\xEAn (2\u20134 d\xF2ng, \u2264 2 c\xE2u h\u1ECFi, lu\xF4n c\xF3 b\u01B0\u1EDBc ti\u1EBFp theo, \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch) + lu\u1EADt v\xE1 l\u1ED7i t\u1EEB 67 h\u1ED9i tho\u1EA1i (c\u1EA5m \u1EDF gh\xE9p / \u0111\u1EA9y sang SUUMO-c\xF4ng ty kh\xE1c / l\xE1ch quy \u0111\u1ECBnh / l\xFD do c\xE1 nh\xE2n; kh\xF4ng ch\xEA c\u0103n kh\xE1ch th\xEDch; T\u1EBFt h\u1EB9n 4/1), c\xE2u c\u1EA5m \u2192 c\xE2u thay, b\u01B0\u1EDBc ki\u1EC3m tr\u01B0\u1EDBc khi g\u1EEDi, ghi ch\xFA cho Long, ph\u1EC5u 7 b\u01B0\u1EDBc, k\u1ECBch b\u1EA3n x\u1EED l\xFD t\u1EEB ch\u1ED1i, chi\xEAu sale trung th\u1EF1c, nh\u1ECBp follow-up 24h / 3 ng\xE0y / 7 ng\xE0y, m\u1EABu c\xE2u EN/VI/JA, quy tr\xECnh 5 b\u01B0\u1EDBc. G\u1ECDi 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng cho kh\xE1ch.",
   inputSchema: {},
   annotations: { readOnlyHint: true }
 }, async (args) => ok(await runTool(API_KEY, "sales_playbook", args)));
 server.registerTool("sales_next_step", {
   title: "Kh\xE1ch n\xE0y n\xEAn nh\u1EAFn g\xEC ti\u1EBFp?",
-  description: "Ch\u1EA9n \u0111o\xE1n 1 kh\xE1ch: b\u01B0\u1EDBc ph\u1EC5u (new / qualify / proposed / viewing / follow_up / cold), \u0111i\u1EC1u ki\u1EC7n c\xF2n thi\u1EBFu, s\u1ED1 c\u0103n \u0111\xE3 g\u1EEDi / \u0111ang xem x\xE9t / \u0111\xE3 lo\u1EA1i, vi\u1EC7c n\xEAn l\xE0m ngay, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch, tham s\u1ED1 find_homes s\u1EB5n. S\u1EEDa nh\xE1p theo c\xE2u kh\xE1ch v\u1EEBa n\xF3i r\u1ED3i \u0111\u01B0a Long g\u1EEDi.",
+  description: "Ch\u1EA9n \u0111o\xE1n 1 kh\xE1ch: b\u01B0\u1EDBc ph\u1EC5u (new / qualify / proposed / viewing / apply / ask_reason / objection / check_link / follow_up / cold), \u0111i\u1EC1u ki\u1EC7n c\xF2n thi\u1EBFu, s\u1ED1 c\u0103n \u0111\xE3 g\u1EEDi / \u0111ang xem x\xE9t / \u0111\xE3 lo\u1EA1i, vi\u1EC7c n\xEAn l\xE0m ngay, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch, tham s\u1ED1 find_homes s\u1EB5n. Truy\u1EC1n last_message + last_from = tin cu\u1ED1i c\u1EE7a kh\xE1ch \u2192 nh\u1EADn t\xEDn hi\u1EC7u: th\xEDch / mu\u1ED1n xem \u2192 h\u1EB9n xem (kh\xF4ng ch\xEA c\u0103n, \u2264 1 c\xE2u h\u1ECFi), h\u1ECFi c\xE1ch n\u1ED9p \u2192 checklist + form \u7533\u8FBC, h\u1ECFi gi\u1EA3m \u0111\u1EA7u v\xE0o \u2192 tr\u1EA3 l\u1EDDi \u0111\xFAng c\xE2u \u0111\xF3, ch\xEA c\u0103n \u2192 h\u1ECFi 1 c\xE2u l\xFD do, g\u1EEDi link SUUMO \u2192 m\xECnh check gi\xFAp; T\u1EBFt t\u1EF1 \u0111\u1EC1 ng\xE0y m\u1EDF c\u1EEDa 4/1 \xB7 5/1. Truy\u1EC1n draft \u2192 draft_check (\u1EDF gh\xE9p, \u0111\u1EA9y sang \u0111\u1ED1i th\u1EE7, l\xE1ch quy \u0111\u1ECBnh, l\xFD do c\xE1 nh\xE2n, m\u1EDF \u0111\u1EA7u 'very difficult', ti\u1EBFng Vi\u1EC7t / nh\xE1p AI d\xE1n nh\u1EA7m, k\xFD t\u1EF1 r\xE1c, > 4 d\xF2ng, > 2 c\xE2u h\u1ECFi) \u2014 ph\u1EA3i ok tr\u01B0\u1EDBc khi Long g\u1EEDi.",
   inputSchema: {
     client_id: external_exports.string().optional().describe("UUID kh\xE1ch"),
-    query: external_exports.string().optional().describe("Ho\u1EB7c t\xEAn kh\xE1ch")
+    query: external_exports.string().optional().describe("Ho\u1EB7c t\xEAn kh\xE1ch"),
+    last_message: external_exports.string().optional().describe("Tin cu\u1ED1i trong h\u1ED9i tho\u1EA1i (nguy\xEAn v\u0103n kh\xE1ch vi\u1EBFt)"),
+    last_from: external_exports.enum(["client", "long"]).optional().describe("Tin cu\u1ED1i l\xE0 c\u1EE7a kh\xE1ch (ch\u01B0a tr\u1EA3 l\u1EDDi) hay c\u1EE7a Long"),
+    last_at: external_exports.string().optional().describe("Th\u1EDDi \u0111i\u1EC3m tin cu\u1ED1i (YYYY-MM-DD ho\u1EB7c ISO)"),
+    draft: external_exports.string().optional().describe("Tin nh\xE1p c\u1EA7n ki\u1EC3m tr\u01B0\u1EDBc khi Long g\u1EEDi")
   },
   annotations: { readOnlyHint: true }
 }, async (args) => ok(await runTool(API_KEY, "sales_next_step", args)));
 server.registerTool("followups_due", {
   title: "H\xF4m nay c\u1EA7n nh\u1EAFn l\u1EA1i ai?",
-  description: "Kh\xE1ch \u0111ang x\u1EED l\xFD c\u1EA7n nh\u1EAFn l\u1EA1i h\xF4m nay (vi\u1EC7c t\u1EDBi h\u1EA1n ho\u1EB7c im \u2265 1 / 3 / 7 ng\xE0y), m\u1ED7i kh\xE1ch c\xF3 l\xFD do, b\u01B0\u1EDBc ph\u1EC5u, tin nh\xE1p, link Facebook. M\u1ED7i s\xE1ng g\u1ECDi 1 l\u1EA7n; Long g\u1EEDi xong \u2192 save_client({ next_action, next_action_at }).",
+  description: 'Kh\xE1ch c\u1EA7n nh\u1EAFn h\xF4m nay, x\u1EBFp: (1) TIN CU\u1ED0I L\xC0 C\u1EE6A KH\xC1CH ch\u01B0a ai tr\u1EA3 l\u1EDDi (inbox_state last_from "client" ho\u1EB7c next_action "Tr\u1EA3 l\u1EDDi kh\xE1ch: \u2026") \u2014 ch\u1EDD l\xE2u nh\u1EA5t tr\u01B0\u1EDBc; (2) kh\xE1ch c\xF3 t\xEDn hi\u1EC7u mu\u1ED1n thu\xEA ch\u01B0a h\u1EB9n l\u1ECBch (c\u0103n \u0111ang xem x\xE9t, "can I visit / how do we apply"); (3) \u2B50 \u2192 vi\u1EC7c t\u1EDBi h\u1EA1n \u2192 im \u2265 1 / 3 / 7 ng\xE0y. M\u1ED7i kh\xE1ch c\xF3 l\xFD do, b\u01B0\u1EDBc ph\u1EC5u, tin nh\xE1p, link Facebook. M\u1ED7i s\xE1ng g\u1ECDi 1 l\u1EA7n; Long g\u1EEDi xong \u2192 save_client({ next_action, next_action_at }).',
   inputSchema: {
     inbox: external_exports.enum(["page", "personal"]).optional().describe("Ch\u1EC9 khung \u{1F4C4} Page ho\u1EB7c \u{1F464} c\xE1 nh\xE2n"),
-    limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20, t\u1ED1i \u0111a 50")
+    limit: external_exports.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20, t\u1ED1i \u0111a 50"),
+    inbox_state: external_exports.array(external_exports.object({
+      client_id: external_exports.string().optional(),
+      name: external_exports.string().optional(),
+      last_from: external_exports.enum(["client", "long"]).optional(),
+      last_at: external_exports.string().optional(),
+      last_message: external_exports.string().optional()
+    })).optional().describe("Tu\u1EF3 ch\u1ECDn \u2014 tin cu\u1ED1i c\u1EE7a t\u1EEBng kh\xE1ch sau khi \u0111\u1ECDc inbox; kh\xE1ch nh\u1EAFn cu\u1ED1i ch\u01B0a ai tr\u1EA3 l\u1EDDi l\xEAn \u0111\u1EA7u")
   },
   annotations: { readOnlyHint: true }
 }, async (args) => ok(await runTool(API_KEY, "followups_due", args)));

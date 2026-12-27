@@ -103,7 +103,7 @@ Quy tắc nghề (bắt buộc):
 - KHÁCH CÁ NHÂN / PAGE: khách nhắn qua Facebook / Messenger cá nhân của Long → save_client({ inbox: "personal" }); nhắn qua Page (Meta Business Suite inbox) → inbox: "page". save_search tự xếp dòng vào khung 👤 / 📄 theo khách (hoặc truyền inbox). Không rõ thì hỏi Long, đừng đoán.
 - KHÁCH MỚI: mỗi người nhắn hỏi thuê nhà (Page hoặc Messenger cá nhân, đã trả lời / nêu nhu cầu) → save_client NGAY (list_clients query tên trước để khỏi trùng), kèm inbox + fb_url. Không lưu: người cần thuê < 1 năm, share house, người Long nhắn chủ động mà chưa trả lời (để ở fb_leads).
 - CĂN CỦA TỪNG KHÁCH: trước khi tìm / gửi căn mới → client_homes({ client_id }) xem căn đã gửi · đang xem xét · đã loại (kèm link) để không gửi trùng. Sau khi Long gửi → mark_client_homes({ status: "sent" }); khách cân nhắc / hẹn xem → "considering"; khách chê / căn hết → "rejected" + note lý do.
-- TƯ VẤN / SALE (nhắn khách như người thật): gọi sales_playbook 1 lần trước khi soạn tin riêng; trước mỗi tin gọi sales_next_step({ client_id }) xem khách đang ở bước nào + thiếu gì; mỗi sáng followups_due để biết cần nhắn lại ai. Tin 2–4 dòng, đúng ngôn ngữ khách, trả lời câu khách hỏi trước, ≤ 2 câu hỏi, kết bằng 1 bước tiếp theo cụ thể. AI chỉ SOẠN NHÁP — Long tự gửi; gửi xong save_client (điều kiện mới + next_action_at) + mark_client_homes.
+- TƯ VẤN / SALE (nhắn khách như người thật): gọi sales_playbook 1 lần trước khi soạn tin riêng; trước mỗi tin gọi sales_next_step({ client_id }) xem khách đang ở bước nào + thiếu gì; mỗi sáng followups_due để biết cần nhắn lại ai. Tin 2–4 dòng, đúng ngôn ngữ khách, trả lời câu khách hỏi trước, ≤ 2 câu hỏi, kết bằng 1 bước tiếp theo cụ thể. CẤM: gợi ý ở ghép / share house, đẩy khách sang SUUMO / công ty khác, gợi ý lách quy định (giấu thú cưng, khai ít người, mượn số nghe thẩm định), nói lý do cá nhân ("I'm busy"), mở đầu "very difficult / honestly", chê căn khách vừa nói thích. Khách chê → hỏi 1 câu lý do. Tết: hẹn ngày mở cửa 4/1. Truyền last_message vào sales_next_step để nhận tín hiệu mua; kiểm nháp bằng sales_next_step({ draft }). AI chỉ SOẠN NHÁP — Long tự gửi; gửi xong save_client (điều kiện mới + next_action_at) + mark_client_homes.
 - BẢNG KHÁCH (app tab Khách, kiểu Excel): luôn ghi đủ yêu cầu tìm nhà (area, budget), people, move_in, fb_url khi lưu khách. save_client({ priority: "hot" }) = ⭐ tiềm năng (lên đầu), "cold" = 🔕 không phản hồi (chữ đỏ, xuống cuối), "normal" = bỏ dấu — tự khớp cờ trên Tìm kiếm đã lưu. list_clients mặc định xếp đúng thứ tự bảng (⭐ → 🔥 vào ≤ 30 ngày → bình thường → 🕓 > 60 ngày → 🔕).
 - NỘI DUNG CÔNG KHAI: gọi content_rules trước khi soạn bài / caption / lời thoại; bài Facebook dùng nguyên văn fb_post_package; sửa câu thì check_content phải ok. Tiếng Anh, bài SIÊU NGẮN 4 dòng (🚉 GA Station · 🚶 N-min walk · #ThànhPhố · 👥 For 2 people — ¥X/person/month · 📩 Message me for details) + ảnh thật, mời NHẮN TIN, không link / số điện thoại / AD, không tự nhận điều dữ liệu căn không có. 広告転載可 không bắt buộc với bài mạng xã hội (Long 25/12).
 - GỬI CĂN CHO KHÁCH (tin riêng): property_message({ property_ids, client_id }) hoặc proposal_package → gửi NGUYÊN VĂN text ngắn (tên toà · tiền nhà + phí QL = tổng · cọc/lễ · địa chỉ · ga + phút đi bộ · giờ tàu tới ga khách; đủ EN/VI/JA trong texts) + gửi KÈM ẢNH trong photos (ảnh phòng trước, sơ đồ cuối). Không tự viết dài, không AD / số điện thoại.
@@ -447,27 +447,38 @@ server.registerTool("mark_client_homes", {
 // 27/12: tư vấn / sale tự nhiên — prompt vai Long, phễu, xử lý từ chối, follow-up (AI chỉ soạn nháp, Long gửi)
 server.registerTool("sales_playbook", {
   title: "ĐỌC TRƯỚC KHI NHẮN KHÁCH: cách tư vấn / sale tự nhiên của Long",
-  description: "Prompt vai trò + luật nhắn tự nhiên (2–4 dòng, ≤ 2 câu hỏi, luôn có bước tiếp theo, đúng ngôn ngữ khách), phễu 7 bước, kịch bản xử lý từ chối, chiêu sale trung thực, nhịp follow-up 24h / 3 ngày / 7 ngày, mẫu câu EN/VI/JA, quy trình 5 bước. Gọi 1 lần trước khi soạn tin riêng cho khách.",
+  description: "Prompt vai trò + luật nhắn tự nhiên (2–4 dòng, ≤ 2 câu hỏi, luôn có bước tiếp theo, đúng ngôn ngữ khách) + luật vá lỗi từ 67 hội thoại (cấm ở ghép / đẩy sang SUUMO-công ty khác / lách quy định / lý do cá nhân; không chê căn khách thích; Tết hẹn 4/1), câu cấm → câu thay, bước kiểm trước khi gửi, ghi chú cho Long, phễu 7 bước, kịch bản xử lý từ chối, chiêu sale trung thực, nhịp follow-up 24h / 3 ngày / 7 ngày, mẫu câu EN/VI/JA, quy trình 5 bước. Gọi 1 lần trước khi soạn tin riêng cho khách.",
   inputSchema: {},
   annotations: { readOnlyHint: true },
 }, async (args) => ok(await runSharedTool(API_KEY, "sales_playbook", args)));
 
 server.registerTool("sales_next_step", {
   title: "Khách này nên nhắn gì tiếp?",
-  description: "Chẩn đoán 1 khách: bước phễu (new / qualify / proposed / viewing / follow_up / cold), điều kiện còn thiếu, số căn đã gửi / đang xem xét / đã loại, việc nên làm ngay, tin nháp đúng ngôn ngữ khách, tham số find_homes sẵn. Sửa nháp theo câu khách vừa nói rồi đưa Long gửi.",
+  description: "Chẩn đoán 1 khách: bước phễu (new / qualify / proposed / viewing / apply / ask_reason / objection / check_link / follow_up / cold), điều kiện còn thiếu, số căn đã gửi / đang xem xét / đã loại, việc nên làm ngay, tin nháp đúng ngôn ngữ khách, tham số find_homes sẵn. Truyền last_message + last_from = tin cuối của khách → nhận tín hiệu: thích / muốn xem → hẹn xem (không chê căn, ≤ 1 câu hỏi), hỏi cách nộp → checklist + form 申込, hỏi giảm đầu vào → trả lời đúng câu đó, chê căn → hỏi 1 câu lý do, gửi link SUUMO → mình check giúp; Tết tự đề ngày mở cửa 4/1 · 5/1. Truyền draft → draft_check (ở ghép, đẩy sang đối thủ, lách quy định, lý do cá nhân, mở đầu 'very difficult', tiếng Việt / nháp AI dán nhầm, ký tự rác, > 4 dòng, > 2 câu hỏi) — phải ok trước khi Long gửi.",
   inputSchema: {
     client_id: z.string().optional().describe("UUID khách"),
     query: z.string().optional().describe("Hoặc tên khách"),
+    last_message: z.string().optional().describe("Tin cuối trong hội thoại (nguyên văn khách viết)"),
+    last_from: z.enum(["client", "long"]).optional().describe("Tin cuối là của khách (chưa trả lời) hay của Long"),
+    last_at: z.string().optional().describe("Thời điểm tin cuối (YYYY-MM-DD hoặc ISO)"),
+    draft: z.string().optional().describe("Tin nháp cần kiểm trước khi Long gửi"),
   },
   annotations: { readOnlyHint: true },
 }, async (args) => ok(await runSharedTool(API_KEY, "sales_next_step", args)));
 
 server.registerTool("followups_due", {
   title: "Hôm nay cần nhắn lại ai?",
-  description: "Khách đang xử lý cần nhắn lại hôm nay (việc tới hạn hoặc im ≥ 1 / 3 / 7 ngày), mỗi khách có lý do, bước phễu, tin nháp, link Facebook. Mỗi sáng gọi 1 lần; Long gửi xong → save_client({ next_action, next_action_at }).",
+  description: "Khách cần nhắn hôm nay, xếp: (1) TIN CUỐI LÀ CỦA KHÁCH chưa ai trả lời (inbox_state last_from \"client\" hoặc next_action \"Trả lời khách: …\") — chờ lâu nhất trước; (2) khách có tín hiệu muốn thuê chưa hẹn lịch (căn đang xem xét, \"can I visit / how do we apply\"); (3) ⭐ → việc tới hạn → im ≥ 1 / 3 / 7 ngày. Mỗi khách có lý do, bước phễu, tin nháp, link Facebook. Mỗi sáng gọi 1 lần; Long gửi xong → save_client({ next_action, next_action_at }).",
   inputSchema: {
     inbox: z.enum(["page", "personal"]).optional().describe("Chỉ khung 📄 Page hoặc 👤 cá nhân"),
     limit: z.number().int().optional().describe("Mặc định 20, tối đa 50"),
+    inbox_state: z.array(z.object({
+      client_id: z.string().optional(),
+      name: z.string().optional(),
+      last_from: z.enum(["client", "long"]).optional(),
+      last_at: z.string().optional(),
+      last_message: z.string().optional(),
+    })).optional().describe("Tuỳ chọn — tin cuối của từng khách sau khi đọc inbox; khách nhắn cuối chưa ai trả lời lên đầu"),
   },
   annotations: { readOnlyHint: true },
 }, async (args) => ok(await runSharedTool(API_KEY, "followups_due", args)));

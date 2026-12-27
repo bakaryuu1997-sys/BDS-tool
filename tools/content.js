@@ -549,19 +549,19 @@ function depositLine(p, L) {
   const d = depositKey(p); if (!d) return "";
   const { shiki, rei } = d;
   if (L === "en") {
-    if (shiki === 0 && rei === 0) return "🔑 No deposit · No key money";
-    return `🔑 ${shiki === 0 ? "No deposit" : shiki == null ? "Deposit: ask" : `Deposit ${qMo(shiki, L)}`} · ${rei === 0 ? "No key money" : rei == null ? "Key money: ask" : `Key money ${qMo(rei, L)}`}`;
+    if (shiki === 0 && rei === 0) return "No deposit · No key money";
+    return `${shiki === 0 ? "No deposit" : shiki == null ? "Deposit: ask" : `Deposit ${qMo(shiki, L)}`} · ${rei === 0 ? "No key money" : rei == null ? "Key money: ask" : `Key money ${qMo(rei, L)}`}`;
   }
-  if (L === "ja") return `🔑 敷金${shiki == null ? "要確認" : shiki === 0 ? "0" : qMo(shiki, L)}・礼金${rei == null ? "要確認" : rei === 0 ? "0" : qMo(rei, L)}`;
-  if (shiki === 0 && rei === 0) return "🔑 0 cọc 0 lễ";
-  return `🔑 ${shiki === 0 ? "0 cọc" : shiki == null ? "Cọc: hỏi lại" : `Cọc ${qMo(shiki, L)}`} · ${rei === 0 ? "0 lễ" : rei == null ? "lễ: hỏi lại" : `lễ ${qMo(rei, L)}`}`;
+  if (L === "ja") return `敷金${shiki == null ? "要確認" : shiki === 0 ? "0" : qMo(shiki, L)}・礼金${rei == null ? "要確認" : rei === 0 ? "0" : qMo(rei, L)}`;
+  if (shiki === 0 && rei === 0) return "0 cọc 0 lễ";
+  return `${shiki === 0 ? "0 cọc" : shiki == null ? "Cọc: hỏi lại" : `Cọc ${qMo(shiki, L)}`} · ${rei === 0 ? "0 lễ" : rei == null ? "lễ: hỏi lại" : `lễ ${qMo(rei, L)}`}`;
 }
 function priceLine(p, L) {
   const r = +p.rent || 0, fee = (+p.kanri || 0) + (+p.monthly_extra || 0), tot = r + fee;
   if (!r) return "";
-  if (L === "en") return fee ? `💴 ${qYen(r, L)} + ${qYen(fee, L)} fee = ${qYen(tot, L)}/month` : `💴 ${qYen(r, L)}/month (no extra fee)`;
-  if (L === "ja") return fee ? `💴 賃料${qYen(r, L)}＋管理費${qYen(fee, L)}＝月額${qYen(tot, L)}` : `💴 月額${qYen(r, L)}（管理費なし）`;
-  return fee ? `💴 ${qYen(r, L)} + ${qYen(fee, L)} phí QL = ${qYen(tot, L)}/tháng` : `💴 ${qYen(r, L)}/tháng (không phí QL)`;
+  if (L === "en") return fee ? `${qYen(r, L)} + ${qYen(fee, L)} fee = ${qYen(tot, L)}/month` : `${qYen(r, L)}/month (no extra fee)`;
+  if (L === "ja") return fee ? `賃料${qYen(r, L)}＋管理費${qYen(fee, L)}＝月額${qYen(tot, L)}` : `月額${qYen(r, L)}（管理費なし）`;
+  return fee ? `${qYen(r, L)} + ${qYen(fee, L)} phí QL = ${qYen(tot, L)}/tháng` : `${qYen(r, L)}/tháng (không phí QL)`;
 }
 // Ga: Latinh (chữ Nhật) cho EN/VI; bus thì ghi số phút xe buýt (Leo hay ghi 交通: …/盛岡駅 バス23分)
 function stationLine(p, L) {
@@ -569,33 +569,35 @@ function stationLine(p, L) {
   const roma = stationVi(p).includes("(") ? stationVi(p).split(" (")[0] : "";
   const bus = +((`${p.station || ""} ${p.notes || ""}`.match(/バス\s*(\d{1,2})\s*分/) || [])[1] || 0);
   const w = +p.walk_min || 0;
-  if (L === "ja") return `🚉 ${ja}駅 ${w ? `徒歩${w}分` : bus ? `バス${bus}分` : ""}`.trim();
-  if (L === "en") return `🚉 ${roma ? `${roma} (${ja}) Sta.` : `${ja}駅`} · ${w ? `${w} min walk` : bus ? `${bus} min by bus` : ""}`.replace(/ · $/, "");
-  return `🚉 Ga ${roma ? `${roma} (${ja})` : ja} · ${w ? `đi bộ ${w} phút` : bus ? `xe buýt ${bus} phút` : ""}`.replace(/ · $/, "");
+  if (L === "ja") return `${ja}駅 ${w ? `徒歩${w}分` : bus ? `バス${bus}分` : ""}`.trim();
+  if (L === "en") return `${roma ? `${roma} (${ja}) Sta.` : `${ja}駅`} · ${w ? `${w} min walk` : bus ? `${bus} min by bus` : ""}`.replace(/ · $/, "");
+  return `Ga ${roma ? `${roma} (${ja})` : ja} · ${w ? `đi bộ ${w} phút` : bus ? `xe buýt ${bus} phút` : ""}`.replace(/ · $/, "");
 }
 function commuteLine(c, L) {
   if (!c || !c.to || !(+c.min > 0)) return "";
   const to = qStName(c.to), roma = STATION_ROMA[to], nm = roma ? `${roma[0].toUpperCase()}${roma.slice(1)}` : to;
   const tr = +c.transfers || 0;
-  if (L === "en") return `🚆 ~${c.min} min by train to ${nm}${roma ? ` (${to})` : ""}${tr ? ` · ${tr} transfer${tr > 1 ? "s" : ""}` : " · direct"}`;
-  if (L === "ja") return `🚆 ${to}駅まで電車約${c.min}分${tr ? `（乗換${tr}回）` : "（乗換なし）"}`;
-  return `🚆 Tới ga ${nm}${roma ? ` (${to})` : ""}: ~${c.min} phút tàu${tr ? ` · đổi tàu ${tr} lần` : " · đi thẳng"}`;
+  if (L === "en") return `~${c.min} min by train to ${nm}${roma ? ` (${to})` : ""}${tr ? ` · ${tr} transfer${tr > 1 ? "s" : ""}` : " · direct"}`;
+  if (L === "ja") return `${to}駅まで電車約${c.min}分${tr ? `（乗換${tr}回）` : "（乗換なし）"}`;
+  return `Tới ga ${nm}${roma ? ` (${to})` : ""}: ~${c.min} phút tàu${tr ? ` · đổi tàu ${tr} lần` : " · đi thẳng"}`;
 }
 export function quickMsg(p, lang = "vi", { commute = null } = {}) {
   const L = QUICK_LANGS.includes(lang) ? lang : "vi";
   const spec = [p.layout, p.size_m2 && `${p.size_m2}${L === "en" ? " m²" : "㎡"}`].filter(Boolean).join(" · ");
   const area = areaOf(p);
-  return [`🏠 ${quickName(p)}${spec ? ` (${spec})` : ""}`, priceLine(p, L), depositLine(p, L), area ? `📍 ${area}` : "", stationLine(p, L), commuteLine(commute, L)].filter(Boolean).join("\n");
+  // 27/12: không icon đầu dòng (nhìn như AI gửi) — dòng đầu tên toà, các dòng sau gạch đầu dòng "- "
+  const lines = [priceLine(p, L), depositLine(p, L), area, stationLine(p, L), commuteLine(commute, L)].filter(Boolean).map((x) => `- ${x}`);
+  return [`${quickName(p)}${spec ? ` (${spec})` : ""}`, ...lines].join("\n");
 }
 // Nhiều căn: chào 1 dòng (nếu có tên) + từng khối cách 1 dòng trống + 1 dòng link ảnh/bản đồ (nếu có)
 export function quickMsgMany(props, lang = "vi", { name = "", link = "", commutes = {} } = {}) {
   const L = QUICK_LANGS.includes(lang) ? lang : "vi";
   const many = props.length > 1;
-  const hi = L === "en" ? `Hi${name ? ` ${name}` : ""}! ${many ? `${props.length} homes for you 👇` : "A home for you 👇"}`
+  const hi = L === "en" ? `Hi${name ? ` ${name}` : ""}! ${many ? `Here are ${props.length} homes that fit you:` : "Here's a home that fits you:"}`
     : L === "ja" ? `${name ? `${name}様、` : ""}${many ? `ご希望に近い物件${props.length}件です。` : "ご希望に近い物件です。"}`
-    : `Chào ${name || "bạn"}, ${many ? `mình gửi ${props.length} căn hợp điều kiện 👇` : "mình gửi bạn căn này 👇"}`;
+    : `Chào ${name || "bạn"}, ${many ? `mình gửi ${props.length} căn hợp điều kiện:` : "mình gửi bạn căn này:"}`;
   const blocks = props.map((p, i) => (many ? `${i + 1}. ` : "") + quickMsg(p, L, { commute: commutes[p.id] || null }));
-  const tail = link ? (L === "en" ? `📸 Photos & map: ${link}` : L === "ja" ? `📸 写真・地図：${link}` : `📸 Ảnh + bản đồ: ${link}`) : "";
+  const tail = link ? (L === "en" ? `Photos & map: ${link}` : L === "ja" ? `写真・地図：${link}` : `Ảnh + bản đồ: ${link}`) : "";
   return [hi, ...blocks, tail].filter(Boolean).join("\n\n");
 }
 
