@@ -129,14 +129,18 @@ server.registerTool("save_channel", {
 server.registerTool("delete_channel", { title: "Xoá nhóm", description: "Bỏ nhóm khỏi danh sách.", inputSchema: { id: z.string() }, annotations: { destructiveHint: true } },
   async ({ id }) => { await del("channels", id); return ok("Đã xoá nhóm."); });
 server.registerTool("mark_posted", {
-  title: "Đánh dấu đã đăng", description: `Ghi nhật ký sau khi Long đã đăng. platform: ${PLATFORMS.map((p) => p.key).join(", ")}, hoặc fb_group/zalo_group kèm channel_id.`,
+  title: "Đánh dấu đã đăng / đã hẹn giờ", description: "Ghi nhật ký sau khi Long đã đăng hoặc đã hẹn giờ bài. platform: fb_personal, fb_page, fb_group / own_group (kèm channel_id), tiktok, instagram, threads, youtube, zalo_group, x, reddit, other. Bài hẹn giờ: status 'scheduled' + scheduled_for (giờ Nhật) → daily_post_plan không gợi ý trùng khung đó.",
   inputSchema: { platform: z.string(), channel_id: z.string().optional(), property_id: z.string().optional(), post_url: z.string().optional().describe("Link bài vừa đăng"), lang: z.enum(["vi", "en", "ja"]).optional().describe("Ngôn ngữ bài đăng"),
-    account_name: z.string().optional().describe("Danh tính đăng: page · page_ja · page_mm · page_id · me"), text: z.string().optional().describe("Nội dung đã đăng — BẮT BUỘC với nhóm / Page / cá nhân / TikTok, được kiểm theo luật Long") },
-}, async ({ platform, channel_id, property_id, post_url, lang, account_name, text }) => {
+    account_name: z.string().optional().describe("Danh tính đăng: page · page_ja · page_mm · page_id · me"), text: z.string().optional().describe("Nội dung đã đăng — BẮT BUỘC với nhóm / Page / cá nhân / TikTok / Instagram / Threads / YouTube, được kiểm theo luật Long"),
+    status: z.enum(["published", "scheduled", "pending_admin", "approved", "rejected"]).optional().describe("Mặc định published; scheduled = đã hẹn giờ"),
+    scheduled_for: z.string().optional().describe("Giờ bài sẽ lên (giờ Nhật): 'HH:MM', 'YYYY-MM-DD HH:MM' hoặc ISO — bắt buộc khi status scheduled") },
+}, async ({ platform, channel_id, property_id, post_url, lang, account_name, text, status, scheduled_for }) => {
   // 25/12: bài công khai đi qua log_post dùng chung (kiểm nội dung + nhóm bị cấm + ≤ 4 nhóm / Page / ngày, tổng ≤ 15) — giống MCP từ xa
-  const MAP = { fb_group: "fb_group", fb_page: "fb_page", own_group: "fb_group", fb_personal: "fb_personal", tiktok: "tiktok" };
-  if (MAP[platform] && runShared) return ok(await runShared("log_post", clean({ platform: MAP[platform], channel_id, property_id, post_url, lang, account_name, text })), "Đã kiểm + ghi nhật ký đăng.");
-  return ok((await ins("post_log", clean({ platform, channel_id, property_id, post_url, lang })))[0], "Đã ghi nhật ký đăng.");
+  // 27/12: + Instagram / Threads / YouTube (trước đây rơi xuống "other" → lịch đăng không biết đã đăng gì)
+  const MAP = { fb_group: "fb_group", fb_page: "fb_page", own_group: "fb_group", fb_personal: "fb_personal", tiktok: "tiktok", instagram: "instagram", ig: "instagram", threads: "threads", youtube: "youtube", yt: "youtube", youtube_shorts: "youtube" };
+  const pl = MAP[String(platform || "").toLowerCase()];
+  if (pl && runShared) return ok(await runShared("log_post", clean({ platform: pl, channel_id, property_id, post_url, lang, account_name, text, status, scheduled_for })), "Đã kiểm + ghi nhật ký đăng.");
+  return ok((await ins("post_log", clean({ platform: pl || platform, channel_id, property_id, post_url, lang, status })))[0], "Đã ghi nhật ký đăng.");
 });
 
 /* ═════════ Nội dung đăng ═════════ */

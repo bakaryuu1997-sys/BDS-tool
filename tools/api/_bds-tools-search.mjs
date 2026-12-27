@@ -1,6 +1,6 @@
 // Search, verification, photo queue & property listing tools (split from _bds.mjs).
 import {
-  SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
+  SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, today, jstDayStart, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, getDailyGroupLimit, moveInDeadlineWarnings, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
   sendBlockReason, liveCheckHours,
@@ -72,7 +72,7 @@ export const SEARCH_TOOLS = [
           limit: 500,
         }),
         sel(key, "channels", { limit: 500 }),
-        sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: `${t}T00:00:00+09:00` }], limit: 200 }),
+        sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: jstDayStart() }], limit: 200 }),
         sel(key, "saved_searches", { select: "id,client_id", limit: 200 }).catch(() => []),
         countAvail,
       ]);

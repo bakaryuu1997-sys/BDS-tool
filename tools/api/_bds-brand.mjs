@@ -13,6 +13,14 @@ export const PAGES = {
 };
 export const GROUP_LIMIT_PER_PAGE_DAY = 4; // Long 17/12: mỗi Page tối đa 4 nhóm / ngày, cách 2–3 phút
 export const GROUP_LIMIT_TOTAL_DAY = 15; // CLAUDE.md: tối đa 15 nhóm / ngày (mọi danh tính cộng lại)
+// 27/12: nền tảng ghi được vào post_log (trước đây Instagram / Threads / YouTube phải ghi "other" → lịch đăng không biết đã đăng gì).
+// Cột post_log.platform là text, không có check constraint → thêm nền tảng không cần migration.
+export const POST_PLATFORMS = ["fb_group", "fb_page", "fb_personal", "tiktok", "instagram", "threads", "youtube", "zalo", "other"];
+// Bài công khai: bắt buộc `text` + kiểm luật (Facebook = fb_post; TikTok / Instagram / Threads / YouTube = caption)
+export const PUBLIC_POST_PLATFORMS = ["fb_group", "fb_page", "fb_personal", "tiktok", "instagram", "threads", "youtube"];
+export const lintKindFor = (platform) => (/^fb_/.test(platform) ? "fb_post" : "caption");
+// status: scheduled = đã hẹn giờ (Meta Business Suite / TikTok / YouTube Studio), cần migration 20261227_post_log_scheduled.sql
+export const POST_STATUSES = ["published", "scheduled", "pending_admin", "approved", "rejected"];
 export const COMPANY_LINE_EN = "🏢 ST Housing Co., Ltd.";
 export const COMPANY_LINE_VI = "🏢 株式会社STハウジング";
 
@@ -71,7 +79,7 @@ export const BRAND_RULES = {
       "08:30 — daily_post_plan({ mode: 'pick' }): nhận căn + bài 4–5 dòng đã kiểm luật cho từng khung, từng đối tượng (personal / pages).",
       "Đăng NGUYÊN VĂN `text` + ảnh phòng thật của căn (ảnh đẹp nhất trước, không ảnh sơ đồ đầu tiên). Không thêm câu, link, hashtag dài.",
       "14:00 (Page): tanuki_video_spec({ property_id: căn Page của khung 09:00 / 12:00, format: 'auto' }) → dựng → đăng Reels lên 4 Page.",
-      "Mỗi bài đăng xong: log_post({ platform: 'fb_personal' | 'fb_page', account_name: 'me' | 'page' | 'page_ja' | 'page_mm' | 'page_id', property_id, text }).",
+      "Mỗi bài đăng xong: log_post({ platform: 'fb_personal' | 'fb_page' | 'instagram' | 'threads' | 'tiktok' | 'youtube', account_name: 'me' | 'page' | 'page_ja' | 'page_mm' | 'page_id', property_id, text }). Bài hẹn giờ (Meta Business Suite / TikTok / YouTube Studio): thêm status 'scheduled' + scheduled_for 'HH:MM' (giờ Nhật) → daily_post_plan đánh dấu khung đó xong, không gợi ý trùng.",
       "Khung nào daily_post_plan báo ready = false → BỎ khung đó (không đăng căn thiếu ảnh / chưa kiểm còn trống), báo Long.",
       "Thấy 'bị hạn chế' / checkpoint / CAPTCHA trên Facebook → DỪNG NGAY mọi lượt đăng, báo Long.",
     ],

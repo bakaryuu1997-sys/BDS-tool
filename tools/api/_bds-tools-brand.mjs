@@ -1,6 +1,6 @@
 // 25/12: công cụ luật đăng bài dùng chung cho MỌI AI (MCP từ xa): content_rules · check_content · fb_post_package.
 // Luật + bộ kiểm ở _bds-brand.mjs (một nguồn duy nhất). log_post (_bds-tools-extras.mjs) cũng kiểm bằng bộ này trước khi ghi.
-import { canPost, isStale, ageDays, chScore, today } from "../content.js";
+import { canPost, isStale, ageDays, chScore, jstDayStart } from "../content.js";
 import { groupPost } from "../templates-post.js";
 import { sel, one, slim } from "./_bds-http.mjs";
 import {
@@ -12,7 +12,7 @@ const isLeo = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url
 
 // Hôm nay đã đăng bao nhiêu nhóm, theo từng Page (post_log fb_group, giờ Nhật)
 export async function groupQuotaToday(key) {
-  const logs = await sel(key, "post_log", { select: "channel_id,account_name,status,platform,created_at", filters: [{ col: "created_at", op: "gte", value: `${today()}T00:00:00+09:00` }], limit: 500 }).catch(() => []);
+  const logs = await sel(key, "post_log", { select: "channel_id,account_name,status,platform,created_at", filters: [{ col: "created_at", op: "gte", value: jstDayStart() }], limit: 500 }).catch(() => []);
   const done = logs.filter((l) => l.platform === "fb_group" && l.channel_id && (!l.status || l.status === "published" || l.status === "approved"));
   const byPage = {};
   for (const l of done) { const k = pageKeyOf(l.account_name) || "?"; byPage[k] = (byPage[k] || new Set()).add(l.channel_id); }

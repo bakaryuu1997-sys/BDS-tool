@@ -1,6 +1,6 @@
 // Tanuki video spec, building intelligence flywheel & raw query tools (split from _bds.mjs).
 import {
-  SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
+  SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, today, todayJst, jstDate, jstHm, parseJstTime, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, getDailyGroupLimit, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
 } from "../content.js";
@@ -21,7 +21,7 @@ import {
   asBool, addDaysStr, FAIL_LABEL, propSummary,
 } from "./_bds-meta.mjs";
 import { buildTanukiStory, gatherTanukiInputs, TANUKI_FORMATS, TANUKI_FORMAT_LABELS, LEGACY_STYLE_MAP } from "./_tanuki-story.mjs";
-import { lintContent, groupBlockedReason, pageKeyOf, GROUP_LIMIT_PER_PAGE_DAY, GROUP_LIMIT_TOTAL_DAY } from "./_bds-brand.mjs";
+import { lintContent, lintKindFor, groupBlockedReason, pageKeyOf, GROUP_LIMIT_PER_PAGE_DAY, GROUP_LIMIT_TOTAL_DAY, POST_PLATFORMS, PUBLIC_POST_PLATFORMS, POST_STATUSES } from "./_bds-brand.mjs";
 import { groupQuotaToday } from "./_bds-tools-brand.mjs";
 
 export const EXTRA_TOOLS = [
@@ -406,7 +406,7 @@ export const EXTRA_TOOLS = [
       },
     },
     handler: async (key, { lang, only_unposted_today = false, include_restricted = false, limit = 30 } = {}) => {
-      const t = today();
+      const t = todayJst(); // 27/12: ngày giờ Nhật (server UTC)
       const dailyLimit = getDailyGroupLimit();
       const [channels, logs, recentLogs] = await Promise.all([
         sel(key, "channels", { limit: 500 }),
@@ -505,35 +505,44 @@ export const EXTRA_TOOLS = [
   },
   {
     name: "log_post",
-    title: "Ghi nhật ký đã đăng bài (post_log) theo giới hạn nhóm/ngày",
-    description: "Ghi nhận bài đã đăng / chờ duyệt admin lên nhóm Facebook, Fanpage, TikTok hoặc Zalo vào post_log kèm tài khoản đăng, trạng thái (published/pending_admin/approved/rejected) và số DM đủ điều kiện.",
+    title: "Ghi nhật ký đã đăng / đã hẹn giờ bài (post_log) theo giới hạn nhóm/ngày",
+    description: "Ghi nhận bài đã đăng / đã hẹn giờ / chờ duyệt admin lên nhóm Facebook, Fanpage, Facebook cá nhân, TikTok, Instagram, Threads, YouTube hoặc Zalo vào post_log kèm tài khoản đăng, trạng thái (published/scheduled/pending_admin/approved/rejected) và số DM đủ điều kiện. Bài hẹn giờ: status 'scheduled' + scheduled_for (giờ Nhật) → daily_post_plan biết khung đó đã có bài, không gợi ý trùng.",
     readOnly: false,
     parameters: {
       type: "object",
       required: ["platform"],
       properties: {
-        platform: { type: "string", enum: ["fb_group", "fb_page", "fb_personal", "tiktok", "zalo", "other"] },
+        platform: { type: "string", enum: POST_PLATFORMS, description: "fb_group · fb_page · fb_personal · tiktok · instagram · threads · youtube · zalo · other" },
         channel_id: { type: "string", description: "UUID nhóm Facebook từ list_channels (nếu đăng nhóm)" },
         property_id: { type: "string", description: "UUID căn nhà đã đăng (tuỳ chọn)" },
         post_url: { type: "string", description: "Link bài đăng công khai (tuỳ chọn)" },
         lang: { type: "string", enum: ["vi", "en", "ja", "my"] },
         account_name: { type: "string", description: "Danh tính đăng: page (Page EN) · page_ja · page_mm · page_id · me (cá nhân Long). Dùng để tính giới hạn 4 nhóm / Page / ngày." },
-        text: { type: "string", description: "BẮT BUỘC với fb_group / fb_page / fb_personal / tiktok: nội dung đã đăng — được kiểm theo luật Long (check_content), lỗi thì từ chối ghi" },
-        status: { type: "string", enum: ["published", "pending_admin", "approved", "rejected"], description: "Mặc định published; pending_admin = bài đang chờ admin duyệt" },
+        text: { type: "string", description: `BẮT BUỘC với ${PUBLIC_POST_PLATFORMS.join(" / ")}: nội dung / caption đã đăng (YouTube: tiêu đề + mô tả) — được kiểm theo luật Long (check_content), lỗi thì từ chối ghi` },
+        status: { type: "string", enum: POST_STATUSES, description: "Mặc định published; scheduled = đã hẹn giờ (kèm scheduled_for); pending_admin = bài đang chờ admin duyệt" },
+        scheduled_for: { type: "string", description: "Giờ bài sẽ lên (giờ Nhật): 'HH:MM' (hôm nay), 'YYYY-MM-DD HH:MM' hoặc ISO. Bắt buộc khi status = scheduled." },
         qualified_dms: { type: "integer", description: "Số DM khách đủ điều kiện phát sinh từ bài này" },
       },
     },
-    handler: async (key, { platform, channel_id, property_id, post_url, lang, account_name, text, status = "published", qualified_dms, dry_run = false } = {}) => {
-      const t = today();
+    handler: async (key, { platform, channel_id, property_id, post_url, lang, account_name, text, status = "published", scheduled_for, qualified_dms, dry_run = false } = {}) => {
+      const t = todayJst(); // 27/12: ngày giờ Nhật — server chạy UTC, trước 09:00 JST today() là hôm qua
       const dailyLimit = Math.min(getDailyGroupLimit(), GROUP_LIMIT_TOTAL_DAY);
-      // 25/12: KIỂM TRƯỚC KHI GHI (trước đây chỉ cảnh báo sau khi đã ghi) — nội dung theo luật Long, nhóm bị cấm, giới hạn theo Page / ngày
-      const isPublic = ["fb_group", "fb_page", "fb_personal", "tiktok"].includes(platform) && status !== "rejected";
-      const pk = pageKeyOf(account_name) || (platform === "fb_personal" ? "me" : platform === "fb_page" || platform === "fb_group" ? "page" : "");
       const refuse = (msg, extra = {}) => { throw Object.assign(new Error(`⛔ log_post từ chối: ${msg}`), { status: 400, details: extra }); };
+      if (!POST_PLATFORMS.includes(platform)) refuse(`platform "${platform}" không hợp lệ — dùng: ${POST_PLATFORMS.join(", ")}.`);
+      if (!POST_STATUSES.includes(status)) refuse(`status "${status}" không hợp lệ — dùng: ${POST_STATUSES.join(", ")}.`);
+      let scheduledIso;
+      if (scheduled_for != null && String(scheduled_for).trim()) {
+        scheduledIso = parseJstTime(scheduled_for, t);
+        if (!scheduledIso) refuse(`scheduled_for "${scheduled_for}" không đọc được — dùng 'HH:MM', 'YYYY-MM-DD HH:MM' (giờ Nhật) hoặc ISO.`);
+      }
+      if (status === "scheduled" && !scheduledIso) refuse("status scheduled cần scheduled_for (giờ bài sẽ lên, giờ Nhật).");
+      // 25/12: KIỂM TRƯỚC KHI GHI (trước đây chỉ cảnh báo sau khi đã ghi) — nội dung theo luật Long, nhóm bị cấm, giới hạn theo Page / ngày
+      const isPublic = PUBLIC_POST_PLATFORMS.includes(platform) && status !== "rejected";
+      const pk = pageKeyOf(account_name) || (platform === "fb_personal" ? "me" : platform === "fb_page" || platform === "fb_group" ? "page" : "");
       if (isPublic) {
         if (!String(text || "").trim()) refuse("thiếu `text` (nội dung đã đăng) — bắt buộc để kiểm theo luật Long. Lấy bài chuẩn bằng fb_post_package.");
         const prop = property_id ? await one(key, "properties", property_id).catch(() => null) : null;
-        const chk = lintContent(text, { kind: platform === "tiktok" ? "caption" : "fb_post", property: prop, lang: lang || "en" });
+        const chk = lintContent(text, { kind: lintKindFor(platform), property: prop, lang: lang || "en" });
         if (!chk.ok) refuse(`bài chưa đạt luật: ${chk.errors.map((e) => e.msg).join(" · ")}. Sửa rồi gọi lại (dùng check_content để thử).`, { errors: chk.errors });
       }
       if (platform === "fb_group" && (status === "published" || status === "approved")) {
@@ -546,9 +555,12 @@ export const EXTRA_TOOLS = [
         if (quota.total >= dailyLimit) refuse(`đã đủ ${dailyLimit} nhóm hôm nay (mọi danh tính) — DỪNG để bảo vệ tài khoản / Page.`);
         if ((quota.byPage[pk] || 0) >= GROUP_LIMIT_PER_PAGE_DAY) refuse(`danh tính "${pk}" đã đăng ${GROUP_LIMIT_PER_PAGE_DAY} nhóm hôm nay (tối đa ${GROUP_LIMIT_PER_PAGE_DAY} / Page / ngày).`);
       }
-      const row = clean({ platform, channel_id, property_id, post_url, lang, account_name: pk || account_name, status, qualified_dms: qualified_dms != null ? Math.max(0, Math.round(Number(qualified_dms))) : undefined });
+      const row = clean({ platform, channel_id, property_id, post_url, lang, account_name: pk || account_name, status, scheduled_for: scheduledIso, qualified_dms: qualified_dms != null ? Math.max(0, Math.round(Number(qualified_dms))) : undefined });
       if (dry_run) return slim({ dry_run: true, target_table: "post_log", diff: { before: null, after: row }, daily_group_limit: dailyLimit });
-      const [created] = await ins(key, "post_log", row);
+      const [created] = await ins(key, "post_log", row).catch((e) => {
+        if (row.scheduled_for || status === "scheduled") throw Object.assign(new Error(`⛔ log_post: DB chưa nhận bài hẹn giờ (status scheduled / cột scheduled_for) — Long cần áp migration tools/supabase/migrations/20261227_post_log_scheduled.sql. Lỗi gốc: ${e.message}`), { status: e.status || 500 });
+        throw e;
+      });
       if (channel_id && (status === "published" || status === "approved")) {
         await upd(key, "channels", channel_id, { last_posted_at: new Date().toISOString() }).catch(() => {});
       }
@@ -559,7 +571,9 @@ export const EXTRA_TOOLS = [
         ...slim({
           logged: true,
           id: created?.id,
+          platform,
           status,
+          scheduled_for_jst: scheduledIso ? `${jstDate(scheduledIso)} ${jstHm(scheduledIso)}` : undefined,
           groups_posted_today: groupCount,
           pending_admin_today: pendingCount || undefined,
           daily_group_limit: dailyLimit,
