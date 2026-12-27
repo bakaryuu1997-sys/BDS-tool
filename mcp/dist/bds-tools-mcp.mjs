@@ -19420,8 +19420,8 @@ function cleanStationName(p) {
   return near ? `${near}\u99C5` : "";
 }
 function extractBusInfo(p) {
-  const raw = `${p?.station || ""} ${p?.title || ""}`.normalize("NFKC");
-  const m = raw.match(/バス\s*(\d+)\s*分(?:\s*(?:停歩|徒歩|歩)\s*(\d+)\s*分)?/);
+  const raw = `${p?.title || ""} ${p?.station || ""}`.normalize("NFKC");
+  const m = raw.match(/バス\s*(\d+)\s*分駅?(?:\s*[・･]?\s*(?:停歩|徒歩|歩)\s*(\d+)\s*分)?/);
   if (!m) return void 0;
   return m[2] ? `\u30D0\u30B9${m[1]}\u5206\u30FB\u505C\u6B69${m[2]}\u5206` : `\u30D0\u30B9${m[1]}\u5206`;
 }
@@ -19443,7 +19443,9 @@ function cleanTitle(p) {
     return raw.replace(re, cleanStationLabel(p));
   }
   if (!/(?:バス|徒歩|停歩|車)\d*分駅|\b\d+\s*分駅/.test(raw)) return raw;
-  const rep = cleanStationLabel(p) || cleanStationName(p) || "";
+  const bus = extractBusInfo(p);
+  const stBad = !String(p?.station || "").trim() || BAD_STATION_RE.test(String(p.station).trim());
+  const rep = bus ? stBad ? `${bus}${cleanStationName(p) ? `\uFF08\u6700\u5BC4\u99C5 ${cleanStationName(p).replace(/駅$/, "")}\uFF09` : ""}` : `${cleanStationName(p)} ${bus}` : cleanStationLabel(p) || cleanStationName(p) || "";
   return raw.replace(/(?:バス|徒歩|停歩|車)\s*\d+\s*分駅(?:\s*(?:徒歩|歩)\s*\d+\s*分)?/g, rep).replace(/(?:^|\s)\d+\s*分駅(?:\s*(?:徒歩|歩)\s*\d+\s*分)?/g, rep ? ` ${rep}` : "").replace(/\s*·\s*·\s*/g, " \xB7 ").replace(/^\s*·\s*|\s*·\s*$/g, "").trim();
 }
 function normAddressBase(addr) {
@@ -19467,6 +19469,7 @@ function normBuildingTitle(p) {
   if (parts.length > 1 && /^\d/.test(parts[0])) t = parts[parts.length - 1];
   return t.replace(/\s*[（(][^）)]*[）)]\s*$/g, "").replace(/[\s\-_]*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])(?:号室?|階)?$/i, "").replace(/パ[ー－-]ト|part|棟|号館/gi, "").replace(/Ⅰ/g, "1").replace(/Ⅱ/g, "2").replace(/Ⅲ/g, "3").replace(/Ⅳ/g, "4").replace(/Ⅴ/g, "5").replace(/(?:iii|ii|iv)(?=$|[\s\-_0-9])/gi, (m) => ({ ii: "2", iii: "3", iv: "4" })[m.toLowerCase()]).replace(/[\s\-_・.]/g, "").toLowerCase();
 }
+var dedupBuildingName = (p) => normBuildingTitle(p).replace(/[ー―‐‑‒–—−ｰ~〜～]/g, "");
 function buildingKeyOf(p) {
   const b = normBuildingTitle(p);
   const addrBase = normAddressBase(p?.address);
@@ -19477,9 +19480,10 @@ function buildingKeyOf(p) {
 function roomDedupKeys(p) {
   const rent = monthlyRent(p);
   const roomNo = extractRoomNum(p);
-  const b = normBuildingTitle(p);
+  const b = dedupBuildingName(p);
   const keys = [`title:${b || String(p?.title || "").normalize("NFKC").replace(/\s+/g, "")}|${roomNo}|${rent}`];
   const addr = normAddressBase(p?.address);
+  if (addr.length >= 6 && /\d/.test(addr) && roomNo && b) keys.push(`room:${addr}|${b}|${roomNo}`);
   if (addr.length >= 6 && /\d/.test(addr) && roomNo && rent > 0) {
     keys.push(`addr:${addr}|${roomNo}|${Math.round((+p.size_m2 || 0) * 2)}|${rent}`);
     keys.push(`addrfuzzy:${addr}|${roomNo}|${Math.round(+p.size_m2 || 0)}|${Math.round(rent / 1e3)}`);
@@ -19627,7 +19631,12 @@ function isShareHouse(p) {
   return SHARE_TEXT_RE.test(txt);
 }
 function stationAccessMin(p, access = "walk") {
-  const w = +p.walk_min || 0;
+  let w = +p.walk_min || 0;
+  if (extractBusInfo(p)) {
+    if (access !== "bike" || p.lat == null || p.lon == null) return null;
+    const st = nearestRailStation(+p.lat, +p.lon);
+    w = st ? Math.max(1, Math.round(st.dist_km * 1.3 * 1e3 / 80)) : 0;
+  }
   if (!w) return null;
   return access === "bike" ? Math.max(1, Math.ceil(w / 3)) : w;
 }
@@ -19743,7 +19752,7 @@ function evaluatePropertyFilters(p, meta, opts) {
   if (opts.station_access === "bike") {
     const bm = stationAccessMin(p, "bike");
     if (opts.bike_max && (bm == null || bm > Number(opts.bike_max))) fails.push("bike_max");
-  } else if (opts.walk_max && (!p.walk_min || +p.walk_min > Number(opts.walk_max))) fails.push("walk_max");
+  } else if (opts.walk_max && (!p.walk_min || +p.walk_min > Number(opts.walk_max) || extractBusInfo(p))) fails.push("walk_max");
   if (meta.foreigner === "ng") fails.push("foreigner_ng");
   else if (opts.foreigner_strict && meta.foreigner !== "ok" && meta.foreigner !== "negotiable") fails.push("foreigner_unconfirmed");
   if (opts.two_people || opts.strict_two_people) {
@@ -20214,6 +20223,43 @@ function matchPropWithSavedCrit(p, meta, crit = {}, transitCache = null) {
 }
 
 // ../tools/api/_bds-tools-search.mjs
+var LAYOUT_VALUES = [
+  "1R",
+  "\u30EF\u30F3\u30EB\u30FC\u30E0",
+  "1K",
+  "1SK",
+  "1DK",
+  "1SDK",
+  "1LDK",
+  "1SLDK",
+  "1LDK+S",
+  "1DK+S",
+  "2K",
+  "2SK",
+  "2DK",
+  "2SDK",
+  "2LDK",
+  "2SLDK",
+  "2LDK+S",
+  "2DK+S",
+  "3K",
+  "3SK",
+  "3DK",
+  "3SDK",
+  "3LDK",
+  "3SLDK",
+  "3LDK+S",
+  "4K",
+  "4DK",
+  "4SDK",
+  "4LDK",
+  "4SLDK",
+  "5K",
+  "5DK",
+  "5LDK",
+  "5SLDK",
+  "6LDK"
+];
 var SEARCH_TOOLS = [
   {
     name: "check_connection",
@@ -20454,6 +20500,7 @@ var SEARCH_TOOLS = [
         cand.sort((x, y) => x.sum - y.sum);
         dualStationValues = [...new Set(cand.slice(0, 60).flatMap((c) => [c.name, `${c.name}\u99C5`]))];
       }
+      const layoutValues = lay ? LAYOUT_VALUES.filter((x) => layoutMatches({ layout: x }, lay)) : [];
       const needFullText = washletFlag || btSeparateFlag || parkingFlag || !!args.move_in || childrenFlag || strictTwoPeople || args.max_initial_man != null || args.max_guarantor_pct != null || args.pet_type && args.pet_type !== "any" || oneFloorFlag || zeroInitial;
       const HOME_COLS = needFullText ? SAFE_HOME_COLS : HOME_COLS_LITE;
       const want = 160;
@@ -20530,6 +20577,29 @@ var SEARCH_TOOLS = [
               (c) => c.lat == null || c.lon == null || p.lat != null && p.lon != null && kmBetween(c.lat, c.lon, +p.lat, +p.lon) <= c.km
             ))).catch(() => [])
           );
+        }
+        if (layoutValues.length) {
+          const useAd = overrideRpc.ad_min ?? adMin;
+          for (const c of circles) {
+            if (c.lat == null || c.lon == null) continue;
+            const dLat = c.km / 111, dLon = c.km / (111 * Math.cos(c.lat * Math.PI / 180));
+            tasks.push(
+              sel(key, "properties", {
+                select: HOME_COLS,
+                filters: [
+                  { col: "available", op: "eq", value: true },
+                  { col: "layout", op: "in", value: layoutValues },
+                  { col: "lat", op: "gte", value: +(c.lat - dLat).toFixed(5) },
+                  { col: "lat", op: "lte", value: +(c.lat + dLat).toFixed(5) },
+                  { col: "lon", op: "gte", value: +(c.lon - dLon).toFixed(5) },
+                  { col: "lon", op: "lte", value: +(c.lon + dLon).toFixed(5) },
+                  ...useBudget < 25e4 ? [{ col: "rent", op: "lte", value: useBudget }] : [],
+                  ...useAd > 0 ? [{ col: "ad_months", op: "gte", value: useAd }] : []
+                ],
+                limit: 1e3
+              }).then((rows) => rows.filter((p) => p.kind !== "buy" && p.lat != null && kmBetween(c.lat, c.lon, +p.lat, +p.lon) <= c.km)).catch(() => [])
+            );
+          }
         }
         if (dualStationValues.length) {
           tasks.push(
@@ -20799,13 +20869,21 @@ var SEARCH_TOOLS = [
         const maxNearBudget = lay ? Math.max(budget * 1.35, budget + 3e4) : Math.max(budget * 1.2, budget + 15e3);
         const minNearSize = args.size_min ? Number(args.size_min) * 0.8 : 0;
         const hasLayoutInPool = !!lay && inRadius.some(({ p }) => layoutMatches(p, lay));
-        const nearMisses = inRadius.filter(({ p }) => {
+        const roomsOf = (x) => /^(?:1R|ワンルーム)$/i.test(String(x || "").normalize("NFKC").trim()) ? 0.5 : parseInt(String(x || "").normalize("NFKC"), 10) || 0;
+        const wantRooms = lay ? Math.min(...LAYOUT_VALUES.filter((x) => layoutMatches({ layout: x }, lay)).map(roomsOf).filter(Boolean)) : 0;
+        const similarLayout = (p) => !lay || layoutMatches(p, lay) || !(wantRooms >= 2) || roomsOf(p.layout) >= wantRooms || /LDK/i.test(p.layout || "") && (+p.size_m2 || 0) >= 30;
+        const nearMisses = inRadius.filter(({ p }) => similarLayout(p) && !(twoPeopleMode && isSmallForTwo(p))).filter(({ p }) => {
           const layoutOk = lay ? layoutMatches(p, lay) : false;
           const cap2 = layoutOk ? maxNearBudget : Math.max(budget * 1.2, budget + 15e3);
           return monthlyRent(p) <= cap2 && (!minNearSize || (+p.size_m2 || 0) >= minNearSize);
         }).map(({ p, meta }) => ({ p, meta, fails: evaluatePropertyFilters(p, meta, filterOpts), layoutOk: lay ? layoutMatches(p, lay) : true })).filter((x) => x.fails.length > 0 && x.fails.length <= (x.layoutOk ? 3 : 2)).sort(
           (a, b) => (hasLayoutInPool ? b.layoutOk - a.layoutOk : 0) || a.fails.length - b.fails.length || monthlyRent(a.p) - monthlyRent(b.p) || (b.p.ad_months || 0) - (a.p.ad_months || 0)
-        ).slice(0, 4).map(({ p, meta, fails }) => {
+        ).filter(/* @__PURE__ */ ((seen) => ({ p }) => {
+          const ks = roomDedupKeys(p);
+          if (ks.some((k) => seen.has(k))) return false;
+          ks.forEach((k) => seen.add(k));
+          return true;
+        })(/* @__PURE__ */ new Set())).slice(0, 4).map(({ p, meta, fails }) => {
           const dual = !!(origin && origin2);
           const t1Text = p._t1 && searchOrigin ? p._t1.detail ? p._t1.detail.summary : `${p._t1.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${p._t1.min} ph\xFAt` : void 0;
           const t2Text = p._t2 && origin2 ? p._t2.detail ? p._t2.detail.summary : `${p._t2.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${p._t2.min} ph\xFAt` : void 0;
@@ -20850,6 +20928,10 @@ var SEARCH_TOOLS = [
           relaxation_suggestions: relaxTests.slice(0, 5).map((r) => `${r.change} (+${r.delta} c\u0103n)`),
           near_misses: nearMisses
         });
+      }
+      {
+        const passedKeys = new Set(passed.flatMap(({ p }) => roomDedupKeys(p)));
+        stalePassed = stalePassed.filter(({ p }) => !roomDedupKeys(p).some((k) => passedKeys.has(k)));
       }
       let finalPassed = passed.slice(0, limit + 4);
       const recheckLimit = !includeStale ? Math.min(limit, 10) : 0;

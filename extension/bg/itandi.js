@@ -287,12 +287,26 @@ function monthsOf(t, rent) { // 敷金/礼金/広告費: "なし" · "1ヶ月" �
   m = s.match(/([\d.]+)\s*(?:ヶ月|か月|ヵ月|カ月|ケ月)/); if (m) return parseFloat(m[1]);
   const y = yenOf(s); return y && rent ? Math.round((y / rent) * 100) / 100 : 0;
 }
+// 26/12: đọc ga từ "東武東上線 成増駅 徒歩8分" hoặc tin đi xe buýt "成増 バス5分 停歩4分".
+// Trước đây tin xe buýt bị đọc thành ga "バス5分駅" + đi bộ 4 phút (thật ra là đi bộ từ TRẠM XE BUÝT) → tiêu đề sai, lọt lọc walk_max.
+function itandiStation(st) {
+  const s = String(st || "").replace(/〈.*?〉/g, "");
+  const bus = s.match(/([^\s]+?)(?:駅)?\s*バス\s*(\d+)\s*分(?:\s*(?:停歩|徒歩|歩)\s*(\d+)\s*分)?/);
+  if (bus && !/^バス/.test(bus[1])) {
+    const label = `バス${bus[2]}分${bus[3] ? `・停歩${bus[3]}分` : ""}`;
+    return { station: `${bus[1].replace(/駅$/, "")}駅`, walk: null, bus: label, label: `${bus[1].replace(/駅$/, "")}駅 ${label}` };
+  }
+  const m = s.match(/([^\s]+?)駅\s*(?:徒歩|歩)\s*(\d+)\s*分/) || s.match(/\s([^\s]+)\s+徒歩\s*(\d+)\s*分/);
+  if (!m || /^バス|分$/.test(m[1])) return { station: null, walk: null, bus: bus ? `バス${bus[2]}分` : null, label: null };
+  const station = `${m[1].replace(/駅$/, "")}駅`, walk = +m[2];
+  return { station, walk, bus: null, label: `${station} 徒歩${walk}分` };
+}
 // Kết quả API → danh sách căn (đúng cột bảng properties) + thông tin hiển thị
 function itandiItems(json, opt = {}) {
   const out = [];
   for (const b of json?.buildings || []) {
     const st = String(b.nearby_train_station_texts?.[0] || "");
-    const stM = st.match(/([^\s]+?)駅\s*(?:徒歩|歩)\s*(\d+)\s*分/) || st.match(/\s([^\s]+)\s+徒歩\s*(\d+)\s*分/);
+    const stInfo = itandiStation(st);
     for (const r of b.rooms || []) {
       if (r.status_type && r.status_type !== "available") continue; // offered=申込あり, stopped=募集停止 → bỏ
       if (/倉庫|店舗|事務所|駐車|トランクルーム|ガレージ|テナント/.test(`${b.name || ""} ${r.full_name || ""} ${r.room_number || ""}`)) continue; // không phải nhà ở
@@ -300,7 +314,7 @@ function itandiItems(json, opt = {}) {
       const shiki = monthsOf(r.shikikin_text, rent), rei = monthsOf(r.reikin_text, rent), ad = monthsOf(r.kokokuhi_text, rent);
       const size = parseFloat(zen(r.floor_area_text)) || null;
       const built = +(String(b.construction_date_text || "").match(/(\d{4})年/) || [])[1] || null;
-      const station = stM ? stM[1].replace(/〈.*?〉/g, "") + "駅" : null, walk = stM ? +stM[2] : null;
+      const station = stInfo.station, walk = stInfo.walk;
       const adAllowed = r.advertisement_reprint_available_type === "可" || r.advertisable_type === "available";
       const rOpt = [...(r.all_options || []).map((o) => o?.text || o || ""), r.room_layout_detail_text || "", r.remarks || "", r.pet_type_text || "", r.move_in_conditions || "", r.special_notes || "", r.other_conditions || ""].join(" ");
       const fg = parseForeigner(rOpt, !!opt.foreigner);
@@ -313,11 +327,11 @@ function itandiItems(json, opt = {}) {
       out.push({
         prop: {
           kind: "rent", available: true, source_url: url, source_title: `${name} | ITANDI BB`,
-          title: [r.layout_text, station && `${station}${walk ? ` 徒歩${walk}分` : ""}`, name].filter(Boolean).join(" · "),
+          title: [r.layout_text, stInfo.label, name].filter(Boolean).join(" · "),
           rent, kanri, shiki, rei, zero_initial: shiki === 0 && rei === 0, layout: r.layout_text || null, size_m2: size,
           station, walk_min: walk, address: b.address_text || null, built_year: built, ad_months: ad || null, ad_allowed: adAllowed,
           foreigner_ok: fg.ok, foreigner_note: fg.note, two_person_ok: occ.twoOk, room_share_ok: occ.shareOk, pet_ok: opt.pet ? true : pt.ok, multi_floor: multiFloor, furnished: false, monthly_extra: 0,
-          notes: [`ITANDI · ${b.management_company_name || ""}`, `AD ${r.kokokuhi_text || "?"}`, `広告転載: ${r.advertisement_reprint_available_type || "chưa rõ"}`,
+          notes: [`ITANDI · ${b.management_company_name || ""}`, stInfo.bus && `🚌 ${stInfo.bus}`, `AD ${r.kokokuhi_text || "?"}`, `広告転載: ${r.advertisement_reprint_available_type || "chưa rõ"}`,
             pt.ok === true && pt.note && `🐾 ${pt.note}`,
             /定期借家/.test(rOpt) && `🏷 定期借家`,
             r.property_transfer_period_text && `入居: ${r.property_transfer_period_text}`, r.status_changed_to_available_at?.value && `募集開始 ${r.status_changed_to_available_at.value}`, r.deal_type].filter(Boolean).join(" · "),

@@ -63,8 +63,9 @@ export function cleanStationName(p) {
 }
 
 export function extractBusInfo(p) {
-  const raw = `${p?.station || ""} ${p?.title || ""}`.normalize("NFKC");
-  const m = raw.match(/バス\s*(\d+)\s*分(?:\s*(?:停歩|徒歩|歩)\s*(\d+)\s*分)?/);
+  const raw = `${p?.title || ""} ${p?.station || ""}`.normalize("NFKC"); // tiêu đề trước: có cả 停歩
+  // 26/12: đọc cả tiêu đề cũ "バス5分駅 徒歩4分" (徒歩 = đi bộ từ trạm xe buýt) và mới "バス5分・停歩4分"
+  const m = raw.match(/バス\s*(\d+)\s*分駅?(?:\s*[・･]?\s*(?:停歩|徒歩|歩)\s*(\d+)\s*分)?/);
   if (!m) return undefined;
   return m[2] ? `バス${m[1]}分・停歩${m[2]}分` : `バス${m[1]}分`;
 }
@@ -89,7 +90,12 @@ export function cleanTitle(p) {
     return raw.replace(re, cleanStationLabel(p));
   }
   if (!/(?:バス|徒歩|停歩|車)\d*分駅|\b\d+\s*分駅/.test(raw)) return raw;
-  const rep = cleanStationLabel(p) || cleanStationName(p) || "";
+  const bus = extractBusInfo(p); // 26/12: giữ thông tin xe buýt (地下鉄成増駅 バス5分・停歩4分) thay vì bỏ mất
+  // Ga trong tin cũng hỏng ("バス6分駅") → không bịa "ga X バス6分", chỉ ghi ga gần toạ độ nhất để tham khảo
+  const stBad = !String(p?.station || "").trim() || BAD_STATION_RE.test(String(p.station).trim());
+  const rep = bus
+    ? (stBad ? `${bus}${cleanStationName(p) ? `（最寄駅 ${cleanStationName(p).replace(/駅$/, "")}）` : ""}` : `${cleanStationName(p)} ${bus}`)
+    : (cleanStationLabel(p) || cleanStationName(p) || "");
   return raw
     .replace(/(?:バス|徒歩|停歩|車)\s*\d+\s*分駅(?:\s*(?:徒歩|歩)\s*\d+\s*分)?/g, rep)
     .replace(/(?:^|\s)\d+\s*分駅(?:\s*(?:徒歩|歩)\s*\d+\s*分)?/g, rep ? ` ${rep}` : "")
@@ -128,6 +134,9 @@ export function normBuildingTitle(p) {
     .replace(/[\s\-_・.]/g, "")
     .toLowerCase();
 }
+// 26/12: chỉ dùng để GỘP PHÒNG TRÙNG: "シャトレ―富士" (― gạch ngang) = "シャトレー富士" (ー trường âm).
+// Không đổi normBuildingTitle vì nó là khoá building_intel đã lưu trong DB.
+const dedupBuildingName = (p) => normBuildingTitle(p).replace(/[ー―‐‑‒–—−ｰ~〜～]/g, "");
 
 export function buildingKeyOf(p) {
   const b = normBuildingTitle(p);
@@ -140,9 +149,11 @@ export function buildingKeyOf(p) {
 export function roomDedupKeys(p) {
   const rent = monthlyRent(p);
   const roomNo = extractRoomNum(p);
-  const b = normBuildingTitle(p);
+  const b = dedupBuildingName(p);
   const keys = [`title:${b || String(p?.title || "").normalize("NFKC").replace(/\s+/g, "")}|${roomNo}|${rent}`];
   const addr = normAddressBase(p?.address);
+  // 26/12: cùng địa chỉ + cùng toà + cùng số phòng = 1 phòng, dù 2 tin lệch giá / AD / ㎡ (シャトレー富士 203: 125k vs 130k)
+  if (addr.length >= 6 && /\d/.test(addr) && roomNo && b) keys.push(`room:${addr}|${b}|${roomNo}`);
   if (addr.length >= 6 && /\d/.test(addr) && roomNo && rent > 0) {
     keys.push(`addr:${addr}|${roomNo}|${Math.round((+p.size_m2 || 0) * 2)}|${rent}`);
     keys.push(`addrfuzzy:${addr}|${roomNo}|${Math.round(+p.size_m2 || 0)}|${Math.round(rent / 1000)}`);
@@ -317,7 +328,13 @@ export function isShareHouse(p) {
 
 // 26/12: khách đi bộ hay đạp xe ra ga — trả về số phút ra ga theo cách khách đi (xe đạp ≈ đi bộ / 3)
 export function stationAccessMin(p, access = "walk") {
-  const w = +p.walk_min || 0;
+  let w = +p.walk_min || 0;
+  // Tin đi xe buýt: walk_min là phút đi bộ từ TRẠM XE BUÝT → đạp xe tính theo khoảng cách thật tới ga gần nhất
+  if (extractBusInfo(p)) {
+    if (access !== "bike" || p.lat == null || p.lon == null) return null;
+    const st = nearestRailStation(+p.lat, +p.lon);
+    w = st ? Math.max(1, Math.round((st.dist_km * 1.3 * 1000) / 80)) : 0;
+  }
   if (!w) return null;
   return access === "bike" ? Math.max(1, Math.ceil(w / 3)) : w;
 }
@@ -449,7 +466,7 @@ export function evaluatePropertyFilters(p, meta, opts) {
     // Đạp xe: so phút xe đạp (≈ đi bộ / 3) với bike_max — căn đi bộ 15–22 phút (成増, 和光, 三郷…) vẫn được giữ
     const bm = stationAccessMin(p, "bike");
     if (opts.bike_max && (bm == null || bm > Number(opts.bike_max))) fails.push("bike_max");
-  } else if (opts.walk_max && (!p.walk_min || +p.walk_min > Number(opts.walk_max))) fails.push("walk_max");
+  } else if (opts.walk_max && (!p.walk_min || +p.walk_min > Number(opts.walk_max) || extractBusInfo(p))) fails.push("walk_max"); // tin xe buýt ≠ đi bộ ra ga
   if (meta.foreigner === "ng") fails.push("foreigner_ng");
   else if (opts.foreigner_strict && meta.foreigner !== "ok" && meta.foreigner !== "negotiable") fails.push("foreigner_unconfirmed");
   if (opts.two_people || opts.strict_two_people) {

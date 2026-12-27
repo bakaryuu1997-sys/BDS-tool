@@ -487,7 +487,7 @@ test("find_homes precision: tách rõ 1ldk vs 1dk, gộp trùng tên toà khác 
     assert.equal(chuoClean.homes[0].station.includes("バス10分駅"), false);
     assert.equal(chuoClean.homes[0].title.includes("バス10分駅"), false);
     assert.equal(chuoClean.homes[0].station, "高円寺駅");
-    assert.equal(chuoClean.homes[0].bus_info, "バス10分");
+    assert.equal(chuoClean.homes[0].bus_info, "バス10分・停歩2分"); // 26/12: 徒歩 sau バスN分駅 = đi bộ từ trạm xe buýt
 
     // 3. Haneda + Takadanobaba max 25p (0 căn đạt) -> near_misses phải rõ commute_min_1, commute_min_2, total_commute_min
     const htMiss = await runTool(FAKE_KEY, "find_homes", {
@@ -853,7 +853,7 @@ test("Muse 22/12 acceptance tests: 1ldk_2ldk/layouts[], channel=messenger, ウ�
     assert.ok(busRoom);
     assert.equal(busRoom.is_stale, true);
     assert.equal(busRoom.updated_at, NOW_ISO);
-    assert.equal(busRoom.bus_info, "バス10分");
+    assert.equal(busRoom.bus_info, "バス10分・停歩2分");
     assert.equal(/バス\d+分駅/.test(busRoom.station || ""), false);
     assert.equal(/バス\d+分駅/.test(busRoom.title || ""), false);
 

@@ -88,3 +88,18 @@ test("ATBB danh sách → căn: giá, ga, AD, link, 外国籍不可", () => {
   assert.equal(b.prop.station, null); // đi bus → không bịa ga
   assert.equal(b.status, 3);
 });
+
+// 26/12: tin đi xe buýt "成増 バス5分 停歩4分" từng bị đọc thành ga "バス5分駅" + đi bộ 4 phút
+test("ITANDI ga: đi bộ / xe buýt đọc đúng, không còn ga 'バス5分駅'", () => {
+  const c = vm.createContext({});
+  vm.runInContext(`${fnSrc(itandi, "itandiStation")}; this.f = itandiStation;`, c);
+  const f = c.f;
+  assert.deepEqual({ ...f("東武東上線 成増駅 徒歩8分") }, { station: "成増駅", walk: 8, bus: null, label: "成増駅 徒歩8分" });
+  const b = f("東京メトロ有楽町線 地下鉄成増 バス5分 停歩4分");
+  assert.equal(b.station, "地下鉄成増駅");
+  assert.equal(b.walk, null);
+  assert.equal(b.label, "地下鉄成増駅 バス5分・停歩4分");
+  assert.equal(f("JR京浜東北線 蕨駅 バス6分 徒歩2分").label, "蕨駅 バス6分・停歩2分");
+  assert.doesNotMatch(String(f("バス5分 徒歩4分").label), /バス5分駅/);
+  assert.equal(f("西武池袋線 〈西武〉練馬駅 徒歩3分").station, "練馬駅");
+});

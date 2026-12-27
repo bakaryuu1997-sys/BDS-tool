@@ -192,3 +192,84 @@ test("2 nơi đi làm 池袋 + 渋谷: ga phía Bắc 副都心線 (平和台, �
     assert.ok(a.get(st).ride_min <= 20 && b.get(st).ride_min <= 32, `${st}: ${a.get(st).ride_min} + ${b.get(st).ride_min}`);
   }
 });
+
+// ── 26/12 đợt 3 ──────────────────────────────────────────────────
+test("P0: tìm 2DK — RPC chỉ trả 200 căn 1R gần nhất vẫn ra 2DK nhờ lượt SQL lọc thẳng layout IN (...)", async () => {
+  const { runTool } = await import("./api/_bds.mjs");
+  const NOW = new Date().toISOString();
+  const near1R = Array.from({ length: 200 }, (_, i) => home({
+    id: `00000000-0000-0000-0001-${String(i).padStart(12, "0")}`, title: `1R · 高田馬場駅 徒歩3分 · ワンルーム${i} 10${i % 9}`,
+    station: "高田馬場駅", walk_min: 3, layout: "1R", size_m2: 12, rent: 60000, lat: 35.7128 + i * 1e-5, lon: 139.7038, created_at: NOW,
+  }));
+  const twoDK = home({
+    id: "00000000-0000-0000-0002-000000000001", title: "2DK · 中井駅 徒歩5分 · コート春陽 303", station: "中井駅", walk_min: 5,
+    layout: "2DK", size_m2: 40, rent: 110000, kanri: 5000, lat: 35.7146, lon: 139.6863, foreigner_ok: true, created_at: NOW,
+  });
+  let layoutQuery = null;
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows: near1R }), { status: 200 });
+    const lf = body.op === "select" && (body.filters || []).find((f) => f.col === "layout" && f.op === "in");
+    if (lf) { layoutQuery ??= body.filters; return new Response(JSON.stringify({ ok: true, rows: [twoDK] }), { status: 200 }); }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  };
+  try {
+    const r = await runTool("bds_test_key_123456789012345678901234567890", "find_homes", { commute_to: "高田馬場", max_minutes: 30, layouts: ["2DK"], budget_man: 13, ad_min: 0 });
+    assert.ok(layoutQuery, "phải có lượt SQL lọc layout");
+    assert.ok(layoutQuery.find((f) => f.col === "layout").value.includes("2DK"));
+    assert.ok(!layoutQuery.find((f) => f.col === "layout").value.includes("1R"));
+    assert.ok(layoutQuery.some((f) => f.col === "rent" && f.op === "lte"));
+    assert.ok(layoutQuery.some((f) => f.col === "lat" && f.op === "gte") && layoutQuery.some((f) => f.col === "lon" && f.op === "lte"));
+    assert.equal(r.count, 1);
+    assert.equal(r.homes[0].layout, "2DK");
+  } finally { globalThis.fetch = orig; }
+});
+
+test("P1: near_misses cho khách 2DK không gợi ý 1R 9–12㎡", async () => {
+  const { runTool } = await import("./api/_bds.mjs");
+  const NOW = new Date().toISOString();
+  const rows = [
+    home({ id: "00000000-0000-0000-0003-000000000001", title: "1R · 新大久保駅 徒歩3分 · TCRE新大久保 106A", layout: "1R", size_m2: 9.85, rent: 50000, station: "新大久保駅", lat: 35.7012, lon: 139.7003, created_at: NOW }),
+    home({ id: "00000000-0000-0000-0003-000000000002", title: "1R · 高田馬場駅 徒歩5分 · 鈴木荘 201", layout: "1R", size_m2: 12, rent: 45000, station: "高田馬場駅", lat: 35.7128, lon: 139.7038, created_at: NOW }),
+    home({ id: "00000000-0000-0000-0003-000000000003", title: "2LDK · 中井駅 徒歩5分 · ヒルトップ 306", layout: "2LDK", size_m2: 45, rent: 150000, station: "中井駅", lat: 35.7146, lon: 139.6863, created_at: NOW }),
+  ];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  };
+  try {
+    const r = await runTool("bds_test_key_123456789012345678901234567890", "find_homes", { commute_to: "高田馬場", max_minutes: 30, layouts: ["2DK"], budget_man: 13, ad_min: 0, people: 2 });
+    assert.equal(r.count, 0);
+    const nm = r.diagnostics?.near_misses || [];
+    assert.ok(nm.every((x) => x.layout !== "1R"), JSON.stringify(nm.map((x) => x.layout)));
+  } finally { globalThis.fetch = orig; }
+});
+
+test("P1: cùng địa chỉ + toà + số phòng, 2 tin lệch giá (シャトレー富士 203) → 1 phòng", async () => {
+  const { roomDedupKeys } = await import("./api/_bds-meta.mjs");
+  const a = home({ title: "2DK · 代田橋駅 徒歩4分 · シャトレー富士 203", address: "東京都世田谷区大原２丁目11-7", rent: 125000, size_m2: 35.64 });
+  const b = home({ title: "2DK · 代田橋駅 徒歩2分 · シャトレー富士 203", address: "東京都世田谷区大原２丁目11-7", rent: 130000, size_m2: 35 });
+  const c = home({ title: "2DK · 代田橋駅 徒歩2分 · シャトレー富士 204", address: "東京都世田谷区大原２丁目11-7", rent: 130000, size_m2: 35 });
+  assert.ok(roomDedupKeys(a).some((k) => roomDedupKeys(b).includes(k)));
+  assert.ok(!roomDedupKeys(a).some((k) => roomDedupKeys(c).includes(k)));
+});
+
+test("P2: tiêu đề cũ 'バス5分駅 徒歩4分' → ga thật + バス5分・停歩4分; tin xe buýt không lọt walk_max", async () => {
+  const { cleanTitle, extractBusInfo } = await import("./api/_bds-meta.mjs");
+  const p = home({ title: "2DK · バス5分駅 徒歩4分 · ビュー光ヶ丘 203", station: "地下鉄成増駅", walk_min: 4, lat: 35.768169, lon: 139.623087 });
+  assert.equal(cleanTitle(p), "2DK · 地下鉄成増駅 バス5分・停歩4分 · ビュー光ヶ丘 203");
+  assert.equal(extractBusInfo(p), "バス5分・停歩4分");
+  assert.ok(fails(p, { walk_max: 10 }).includes("walk_max"));
+  const bad = home({ title: "1LDK · バス6分駅 徒歩2分 · メゾン・ド・シュウ 102", station: "バス6分駅", walk_min: 2, lat: 35.817768, lon: 139.654839 });
+  assert.doesNotMatch(cleanTitle(bad), /バス6分駅/);
+});
+
+test("Tên toà khác dấu gạch: シャトレ―富士 (―) = シャトレー富士 (ー)", async () => {
+  const { roomDedupKeys } = await import("./api/_bds-meta.mjs");
+  const x = roomDedupKeys(home({ title: "2DK · 代田橋駅 徒歩4分 · シャトレ―富士 203", address: "東京都世田谷区大原２丁目11-7", rent: 130000 }));
+  const y = roomDedupKeys(home({ title: "2DK · 代田橋駅 徒歩4分 · シャトレー富士 203", address: "東京都世田谷区大原２丁目11-7", rent: 125000 }));
+  assert.ok(x.some((k) => y.includes(k)));
+});

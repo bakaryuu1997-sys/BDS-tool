@@ -20,8 +20,16 @@ import {
   getClientSentAndSkipped, liveCheckPublicListing, toUiLayoutBucket,
   savedSearchWarnings, buildSavedSearchCrit, matchPropWithSavedCrit,
   asBool, addDaysStr, FAIL_LABEL, propSummary,
-  twoPeopleRank, stationAccessMin, stationMismatch,
+  twoPeopleRank, stationAccessMin, stationMismatch, isSmallForTwo,
 } from "./_bds-meta.mjs";
+
+// Sơ đồ phòng chuẩn đang có trong kho (properties.layout) — dùng cho lọc SQL layout IN (...)
+const LAYOUT_VALUES = [
+  "1R", "ワンルーム", "1K", "1SK", "1DK", "1SDK", "1LDK", "1SLDK", "1LDK+S", "1DK+S",
+  "2K", "2SK", "2DK", "2SDK", "2LDK", "2SLDK", "2LDK+S", "2DK+S",
+  "3K", "3SK", "3DK", "3SDK", "3LDK", "3SLDK", "3LDK+S",
+  "4K", "4DK", "4SDK", "4LDK", "4SLDK", "5K", "5DK", "5LDK", "5SLDK", "6LDK",
+];
 
 export const SEARCH_TOOLS = [
   {
@@ -271,6 +279,9 @@ export const SEARCH_TOOLS = [
         dualStationValues = [...new Set(cand.slice(0, 60).flatMap((c) => [c.name, `${c.name}駅`]))];
       }
 
+      // Các giá trị layout thật trong kho khớp yêu cầu (để lọc SQL layout IN (...) — xem fetchByCircles)
+      const layoutValues = lay ? LAYOUT_VALUES.filter((x) => layoutMatches({ layout: x }, lay)) : [];
+
       const needFullText = washletFlag || btSeparateFlag || parkingFlag || !!args.move_in
         || childrenFlag || strictTwoPeople || args.max_initial_man != null
         || args.max_guarantor_pct != null || (args.pet_type && args.pet_type !== "any")
@@ -357,6 +368,31 @@ export const SEARCH_TOOLS = [
               )))
               .catch(() => []),
           );
+        }
+        // 26/12 P0: RPC chỉ trả 200 căn GẦN NHẤT rồi mới lọc sơ đồ bằng JS → tìm 2DK / 2LDK ra 0 căn giả
+        // (pool 200 toàn 1R/1K). Lấy thêm 1 lượt SQL lọc thẳng layout IN (...) + giá + AD trong khung toạ độ TRƯỚC khi LIMIT.
+        if (layoutValues.length) {
+          const useAd = overrideRpc.ad_min ?? adMin;
+          for (const c of circles) {
+            if (c.lat == null || c.lon == null) continue;
+            const dLat = c.km / 111, dLon = c.km / (111 * Math.cos((c.lat * Math.PI) / 180));
+            tasks.push(
+              sel(key, "properties", {
+                select: HOME_COLS,
+                filters: [
+                  { col: "available", op: "eq", value: true },
+                  { col: "layout", op: "in", value: layoutValues },
+                  { col: "lat", op: "gte", value: +(c.lat - dLat).toFixed(5) },
+                  { col: "lat", op: "lte", value: +(c.lat + dLat).toFixed(5) },
+                  { col: "lon", op: "gte", value: +(c.lon - dLon).toFixed(5) },
+                  { col: "lon", op: "lte", value: +(c.lon + dLon).toFixed(5) },
+                  ...(useBudget < 250000 ? [{ col: "rent", op: "lte", value: useBudget }] : []),
+                  ...(useAd > 0 ? [{ col: "ad_months", op: "gte", value: useAd }] : []),
+                ],
+                limit: 1000,
+              }).then((rows) => rows.filter((p) => p.kind !== "buy" && p.lat != null && kmBetween(c.lat, c.lon, +p.lat, +p.lon) <= c.km)).catch(() => []),
+            );
+          }
         }
         if (dualStationValues.length) {
           tasks.push(
@@ -641,7 +677,13 @@ export const SEARCH_TOOLS = [
         const maxNearBudget = lay ? Math.max(budget * 1.35, budget + 30000) : Math.max(budget * 1.2, budget + 15000);
         const minNearSize = args.size_min ? Number(args.size_min) * 0.8 : 0;
         const hasLayoutInPool = !!lay && inRadius.some(({ p }) => layoutMatches(p, lay));
+        // 26/12 P1: khách cần 2DK mà gợi ý 1R 9㎡ là vô dụng → chỉ gợi ý căn cùng nhóm số phòng (2K/2DK/2LDK…, 1LDK ≥ 30㎡)
+        const roomsOf = (x) => (/^(?:1R|ワンルーム)$/i.test(String(x || "").normalize("NFKC").trim()) ? 0.5 : parseInt(String(x || "").normalize("NFKC"), 10) || 0);
+        const wantRooms = lay ? Math.min(...LAYOUT_VALUES.filter((x) => layoutMatches({ layout: x }, lay)).map(roomsOf).filter(Boolean)) : 0;
+        const similarLayout = (p) => !lay || layoutMatches(p, lay) || !(wantRooms >= 2)
+          || roomsOf(p.layout) >= wantRooms || (/LDK/i.test(p.layout || "") && (+p.size_m2 || 0) >= 30);
         const nearMisses = inRadius
+          .filter(({ p }) => similarLayout(p) && !(twoPeopleMode && isSmallForTwo(p)))
           .filter(({ p }) => {
             const layoutOk = lay ? layoutMatches(p, lay) : false;
             const cap = layoutOk ? maxNearBudget : Math.max(budget * 1.2, budget + 15000);
@@ -655,6 +697,7 @@ export const SEARCH_TOOLS = [
             || (monthlyRent(a.p) - monthlyRent(b.p))
             || (b.p.ad_months || 0) - (a.p.ad_months || 0)
           )
+          .filter(((seen) => ({ p }) => { const ks = roomDedupKeys(p); if (ks.some((k) => seen.has(k))) return false; ks.forEach((k) => seen.add(k)); return true; })(new Set())) // 1 phòng 1 gợi ý
           .slice(0, 4)
           .map(({ p, meta, fails }) => {
             const dual = !!(origin && origin2);
@@ -710,6 +753,11 @@ export const SEARCH_TOOLS = [
       }
 
       // Chỉ lấy source_text cho tối đa limit+4 căn đứng đầu (và top căn needs_recheck) khi lúc lọc không cần full text
+      // 26/12: phòng đã có trong nhóm "đã xác nhận" thì không hiện lại ở nhóm "cần gọi lại" (2 tin của cùng 1 phòng)
+      {
+        const passedKeys = new Set(passed.flatMap(({ p }) => roomDedupKeys(p)));
+        stalePassed = stalePassed.filter(({ p }) => !roomDedupKeys(p).some((k) => passedKeys.has(k)));
+      }
       let finalPassed = passed.slice(0, limit + 4);
       const recheckLimit = !includeStale ? Math.min(limit, 10) : 0;
       let finalStale = recheckLimit ? stalePassed.slice(0, recheckLimit + 3) : [];
