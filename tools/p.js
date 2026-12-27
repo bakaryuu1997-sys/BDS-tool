@@ -94,7 +94,9 @@ function nearLine(p, og, lang) {
   if (!og || p.lat == null || p.lon == null) return "";
   const N = NEAR_T[lang] || NEAR_T.vi, d = kmBetween(og.lat, og.lon, +p.lat, +p.lon);
   const walk = d <= 1.2, min = walk ? Math.max(1, Math.round((d * 1400) / 80)) : Math.round((+p.walk_min || 10) + 6 + (d * 1.25) / 0.6);
-  const dir = `https://www.google.com/maps/dir/?api=1&origin=${og.lat},${og.lon}&destination=${+p.lat},${+p.lon}&travelmode=${walk ? "walking" : "transit"}`;
+  // 26/12: điểm khách là ga → gửi tên ga (Google không "hút" toạ độ vào quán trong ga)
+  const ogQ = (String(og.label || "").trim().match(/^([^\s(（/,]+?駅)(?=$|[\s(（])/) || [])[1];
+  const dir = `https://www.google.com/maps/dir/?api=1&origin=${ogQ ? encodeURIComponent(ogQ) : `${og.lat},${og.lon}`}&destination=${+p.lat},${+p.lon}&travelmode=${walk ? "walking" : "transit"}`;
   return `<p class="near">📍 ${N.from ? N.from + " " : ""}<b>${esc(og.label)}</b> ${kmTxt(d)} · ${walk ? N.walk : N.train} ${min} ${N.min} · <a href="${dir}" target="_blank" rel="noopener">${N.route} ${esc(og.label)} ↗</a></p>`;
 }
 async function drawProposalMap(items, og, lang) {

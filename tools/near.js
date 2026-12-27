@@ -5,7 +5,7 @@
 // chỉ gửi chữ địa điểm (ga / địa chỉ) cho dịch vụ tìm toạ độ công khai (HeartRails, GSI, OpenStreetMap).
 import { $, esc, man, initialCost, promptDialog, copyText, toast } from "./core.js";
 import { leoApOf } from "./content.js";
-import { kmBetween, travelMin, parseNear, geocodeText } from "./geo.js";
+import { kmBetween, travelMin, parseNear, geocodeText, gmapsPlace } from "./geo.js";
 export { kmBetween, travelMin, parseNear, geocodeText };
 
 export const NEAR = { lat: null, lon: null, label: "", km: 3, maxMin: 0, budgetMan: null, people: null, query: "", points: [], mode: "single", route: null };
@@ -168,7 +168,7 @@ export function nearBadge(p) {
   return `<span class="badge near-b" title="Đường thẳng từ ${esc(NEAR.label)}. Thời gian là ƯỚC TÍNH (không phải giờ tàu thật) — bấm 🗺 để xem đường đi Google Maps.">📍 ${kmTxt(d)} · ${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ ${t.min} phút</span>`;
 }
 // Google Maps chỉ đường bằng tàu từ điểm khách tới căn (Long tự bấm xem giờ thật)
-export const mapsDir = (p, pt = null) => { const o = pt || (NEAR.points?.length > 1 ? NEAR.points[0] : { lat: NEAR.lat, lon: NEAR.lon }); return `https://www.google.com/maps/dir/?api=1&origin=${+p.lat},${+p.lon}&destination=${o.lat},${o.lon}&travelmode=transit`; };
+export const mapsDir = (p, pt = null) => { const o = pt || (NEAR.points?.length > 1 ? NEAR.points[0] : { lat: NEAR.lat, lon: NEAR.lon }); return `https://www.google.com/maps/dir/?api=1&origin=${+p.lat},${+p.lon}&destination=${gmapsPlace(o)}&travelmode=transit`; };
 // 24/12: chế độ 2 nơi → mỗi nơi 1 nút Google (trước đây đi từ ĐIỂM GIỮA 2 ga, VD 1 chỗ ở Ōmiya → vô nghĩa)
 const mapsBtns = (p) => (NEAR.points?.length > 1 ? NEAR.points : [null]).map((pt) => `<a class="btn btn-ghost sm" href="${mapsDir(p, pt)}" target="_blank" rel="noopener">🚃 Google${pt ? ` → ${esc(String(pt.label || "").replace(/\s*\(.*$/, ""))}` : " Maps"}</a>`).join("");
 

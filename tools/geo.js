@@ -5,6 +5,9 @@ import { extract } from "./leadrules.js";
 
 /* ─── Khoảng cách + thời gian ước tính ─── */
 const R = 6371;
+// 26/12: Google Maps tự "hút" toạ độ ga vào quán / cửa hàng gần nhất (VD 池袋 → quán Kaisensenbe trong ga JR, đi bộ thêm 4 phút)
+// → điểm là GA (nhãn bắt đầu bằng "…駅") thì gửi TÊN ga cho Google; địa chỉ / trường / toà nhà vẫn gửi toạ độ.
+export const gmapsPlace = (pt) => { const m = String(pt?.label || "").trim().match(/^([^\s(（/,]+?駅)(?=$|[\s(（])/); return m ? encodeURIComponent(m[1]) : `${+pt.lat},${+pt.lon}`; };
 export function kmBetween(aLat, aLon, bLat, bLon) {
   const t = Math.PI / 180, dLat = (bLat - aLat) * t, dLon = (bLon - aLon) * t;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * t) * Math.cos(bLat * t) * Math.sin(dLon / 2) ** 2;

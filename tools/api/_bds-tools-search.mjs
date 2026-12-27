@@ -5,7 +5,7 @@ import {
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
   sendBlockReason, liveCheckHours,
 } from "../content.js";
-import { geocodeText, travelMin, kmBetween } from "../geo.js";
+import { geocodeText, travelMin, kmBetween, gmapsPlace } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
 import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, LEAD_VIA, commentFor, messengerUrl } from "../fbleads.js";
 import {
@@ -773,14 +773,14 @@ export const SEARCH_TOOLS = [
           km: p._d1 != null ? +p._d1.toFixed(2) : undefined,
           ...(dual ? { commute_min_1: p._t1.min, travel_1: t1Text } : {}),
           travel: origin ? t1Text : undefined,
-          route: `https://www.google.com/maps/dir/?api=1&origin=${searchOrigin.lat},${searchOrigin.lon}&destination=${p.lat},${p.lon}&travelmode=transit`,
+          route: `https://www.google.com/maps/dir/?api=1&origin=${gmapsPlace(searchOrigin)}&destination=${p.lat},${p.lon}&travelmode=transit`,
         } : {}),
         ...(p._t2 && origin2 ? {
           km_2: +p._d2.toFixed(2),
           commute_min_2: p._t2.min,
           travel_2: t2Text,
           total_commute_min: p._t1 && p._t2 ? p._t1.min + p._t2.min : p._totalMin,
-          route_2: `https://www.google.com/maps/dir/?api=1&origin=${origin2.lat},${origin2.lon}&destination=${p.lat},${p.lon}&travelmode=transit`,
+          route_2: `https://www.google.com/maps/dir/?api=1&origin=${gmapsPlace(origin2)}&destination=${p.lat},${p.lon}&travelmode=transit`,
         } : {}),
       }); };
       const items = finalPassed.slice(0, limit).map((x) => formatHomeItem(x, false));
