@@ -13,6 +13,7 @@ import { CRM_TOOLS } from "./_bds-tools-crm.mjs";
 import { EXTRA_TOOLS } from "./_bds-tools-extras.mjs";
 import { BRAND_TOOLS } from "./_bds-tools-brand.mjs";
 import { DAILY_TOOLS } from "./_bds-tools-daily.mjs";
+import { SALES_TOOLS } from "./_bds-tools-sales.mjs";
 
 const TOOL_SCOPE = {
   save_client: "crm_write",
@@ -142,7 +143,7 @@ function attachWriteMeta(tool) {
   };
 }
 
-export const TOOLS = [...BRAND_TOOLS, ...DAILY_TOOLS, ...SEARCH_TOOLS, ...CRM_TOOLS, ...EXTRA_TOOLS, ROLLBACK_TOOL].map(attachWriteMeta);
+export const TOOLS = [...BRAND_TOOLS, ...DAILY_TOOLS, ...SEARCH_TOOLS, ...CRM_TOOLS, ...SALES_TOOLS, ...EXTRA_TOOLS, ROLLBACK_TOOL].map(attachWriteMeta);
 export const TOOL_MAP = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 
 export async function runTool(apiKey, name, args = {}) {
