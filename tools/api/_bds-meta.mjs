@@ -791,9 +791,16 @@ export async function buildSavedSearchCrit(args = {}) {
   const layoutsArr = Array.isArray(args.layouts) && args.layouts.length
     ? args.layouts.map((x) => String(x).normalize("NFKC").trim().toUpperCase()).filter(Boolean)
     : undefined;
+  // 26/12: nhiều sơ đồ khác nhóm (2DK + 2K + 1LDK) không gộp được vào 1 nút lay → ghi thêm f.lays đúng khoá nút
+  // "🚪 Sơ đồ" của web (1r / 1k_only / 1dk_only / 1ldk / 2k / 2dk / 2ldk / 3dk / 3ldk / 4+), như khi Long tự bấm lưu
+  const UI_LAY = { "1R": "1r", "ワンルーム": "1r", "1K": "1k_only", "1DK": "1dk_only", "1LDK": "1ldk", "2K": "2k", "2DK": "2dk", "2LDK": "2ldk", "3DK": "3dk", "3LDK": "3ldk" };
+  const uiLays = layoutsArr
+    ? [...new Set(layoutsArr.map((x) => { const k = x.replace(/S(?=L?D?K)/, "").replace(/\+S$/, ""); return UI_LAY[k] || ((parseInt(k, 10) || 0) >= 4 ? "4+" : null); }).filter(Boolean))]
+    : [];
   const f = {
     price: args.budget_man != null && args.budget_man !== "" ? String(args.budget_man) : "",
     lay: toUiLayoutBucket(layoutsArr || args.layout),
+    ...(uiLays.length ? { lays: uiLays } : {}),
     size: args.size_min != null && args.size_min !== "" ? String(args.size_min) : "",
     sizeMax: args.size_max != null && args.size_max !== "" ? String(args.size_max) : "",
     walk: args.walk_max != null && args.walk_max !== "" ? String(args.walk_max) : "",

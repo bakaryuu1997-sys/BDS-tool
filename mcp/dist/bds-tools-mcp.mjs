@@ -20091,9 +20091,15 @@ async function buildSavedSearchCrit(args = {}) {
   }
   const kind = args.kind === "leo" ? "leo" : args.kind === "rent" ? "rent" : "";
   const layoutsArr = Array.isArray(args.layouts) && args.layouts.length ? args.layouts.map((x) => String(x).normalize("NFKC").trim().toUpperCase()).filter(Boolean) : void 0;
+  const UI_LAY = { "1R": "1r", "\u30EF\u30F3\u30EB\u30FC\u30E0": "1r", "1K": "1k_only", "1DK": "1dk_only", "1LDK": "1ldk", "2K": "2k", "2DK": "2dk", "2LDK": "2ldk", "3DK": "3dk", "3LDK": "3ldk" };
+  const uiLays = layoutsArr ? [...new Set(layoutsArr.map((x) => {
+    const k = x.replace(/S(?=L?D?K)/, "").replace(/\+S$/, "");
+    return UI_LAY[k] || ((parseInt(k, 10) || 0) >= 4 ? "4+" : null);
+  }).filter(Boolean))] : [];
   const f = {
     price: args.budget_man != null && args.budget_man !== "" ? String(args.budget_man) : "",
     lay: toUiLayoutBucket(layoutsArr || args.layout),
+    ...uiLays.length ? { lays: uiLays } : {},
     size: args.size_min != null && args.size_min !== "" ? String(args.size_min) : "",
     sizeMax: args.size_max != null && args.size_max !== "" ? String(args.size_max) : "",
     walk: args.walk_max != null && args.walk_max !== "" ? String(args.walk_max) : "",
@@ -20260,6 +20266,7 @@ var LAYOUT_VALUES = [
   "5SLDK",
   "6LDK"
 ];
+var HARD_FAILS = /* @__PURE__ */ new Set(["two_people_ng", "foreigner_ng", "children", "pet_ng", "pet_cat", "room_share_ng", "share_house", "already_sent", "moshikomi"]);
 var SEARCH_TOOLS = [
   {
     name: "check_connection",
@@ -20889,7 +20896,7 @@ var SEARCH_TOOLS = [
           const layoutOk = lay ? layoutMatches(p, lay) : false;
           const cap2 = layoutOk ? maxNearBudget : Math.max(budget * 1.2, budget + 15e3);
           return monthlyRent(p) <= cap2 && (!minNearSize || (+p.size_m2 || 0) >= minNearSize);
-        }).map(({ p, meta }) => ({ p, meta, fails: evaluatePropertyFilters(p, meta, filterOpts), layoutOk: lay ? layoutMatches(p, lay) : true })).filter((x) => x.fails.length > 0 && x.fails.length <= (x.layoutOk ? 3 : 2)).sort(
+        }).map(({ p, meta }) => ({ p, meta, fails: evaluatePropertyFilters(p, meta, filterOpts), layoutOk: lay ? layoutMatches(p, lay) : true })).filter((x) => x.fails.length > 0 && x.fails.length <= (x.layoutOk ? 3 : 2)).filter((x) => !x.fails.some((f) => HARD_FAILS.has(f))).sort(
           (a, b) => (hasLayoutInPool ? b.layoutOk - a.layoutOk : 0) || a.fails.length - b.fails.length || monthlyRent(a.p) - monthlyRent(b.p) || (b.p.ad_months || 0) - (a.p.ad_months || 0)
         ).filter(/* @__PURE__ */ ((seen) => ({ p }) => {
           const ks = roomDedupKeys(p);

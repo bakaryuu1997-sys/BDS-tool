@@ -302,3 +302,36 @@ test("stations[]: < 5 căn trong 1.5 km → tự nới 2.5 km quanh ga, báo sta
     assert.equal(locked.count, 0);
   } finally { globalThis.fetch = orig; }
 });
+
+test("save_search nhiều sơ đồ khác nhóm (2DK + 2K + 1LDK) → crit.f.lays giữ đủ nút sơ đồ trên web", async () => {
+  const { buildSavedSearchCrit } = await import("./api/_bds-meta.mjs");
+  const c = await buildSavedSearchCrit({ stations: ["新川崎"], layouts: ["2DK", "2K", "1LDK"], budget_man: 8.5 });
+  assert.deepEqual(c.f.lays, ["2dk", "2k", "1ldk"]);
+  assert.deepEqual(c.mcp.layouts, ["2DK", "2K", "1LDK"]);
+  const one = await buildSavedSearchCrit({ stations: ["高田馬場"], layouts: ["2DK"] });
+  assert.equal(one.f.lay, "2");
+  assert.deepEqual(one.f.lays, ["2dk"]);
+  const s = await buildSavedSearchCrit({ stations: ["高田馬場"], layouts: ["2SLDK", "4LDK"] });
+  assert.deepEqual(s.f.lays, ["2ldk", "4+"]);
+});
+
+test("near_misses không gợi ý căn bị cấm cứng (単身限定) cho khách 2 người", async () => {
+  const { runTool } = await import("./api/_bds.mjs");
+  const NOW = new Date().toISOString();
+  const rows = [
+    home({ id: "00000000-0000-0000-0005-000000000001", title: "1DK · 船堀駅 徒歩8分 · 田久保ハウス 203", layout: "1DK", size_m2: 27, rent: 95000, station: "船堀駅", lat: 35.6837, lon: 139.8644, source_text: "単身者限定", created_at: NOW }),
+    home({ id: "00000000-0000-0000-0005-000000000002", title: "1DK · 船堀駅 徒歩6分 · クワハラビル 305", layout: "1DK", size_m2: 27, rent: 92000, station: "船堀駅", lat: 35.6840, lon: 139.8640, created_at: NOW }),
+  ];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  };
+  try {
+    const r = await runTool("bds_test_key_123456789012345678901234567890", "find_homes", { stations: ["船堀"], layouts: ["1DK"], budget_man: 8.5, ad_min: 0, two_people: true });
+    const nm = r.diagnostics?.near_misses || [];
+    assert.ok(nm.some((x) => /クワハラビル/.test(x.title)), "căn chỉ vượt giá vẫn được gợi ý");
+    assert.ok(!nm.some((x) => /田久保ハウス/.test(x.title)), "căn 単身限定 không được gợi ý");
+  } finally { globalThis.fetch = orig; }
+});

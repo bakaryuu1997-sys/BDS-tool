@@ -31,6 +31,9 @@ const LAYOUT_VALUES = [
   "4K", "4DK", "4SDK", "4LDK", "4SLDK", "5K", "5DK", "5LDK", "5SLDK", "6LDK",
 ];
 
+// Lý do loại không nới được (khách không thể "chấp nhận thêm") → không bao giờ đưa vào near_misses
+const HARD_FAILS = new Set(["two_people_ng", "foreigner_ng", "children", "pet_ng", "pet_cat", "room_share_ng", "share_house", "already_sent", "moshikomi"]);
+
 export const SEARCH_TOOLS = [
   {
     name: "check_connection",
@@ -707,6 +710,8 @@ export const SEARCH_TOOLS = [
           })
           .map(({ p, meta }) => ({ p, meta, fails: evaluatePropertyFilters(p, meta, filterOpts), layoutOk: lay ? layoutMatches(p, lay) : true }))
           .filter((x) => x.fails.length > 0 && x.fails.length <= (x.layoutOk ? 3 : 2))
+          // 26/12: căn bị CẤM CỨNG (単身限定 / 外国人不可 / 子供不可 / ペット不可 / chỉ vợ chồng / share house / đã gửi) không nới được → không gợi ý
+          .filter((x) => !x.fails.some((f) => HARD_FAILS.has(f)))
           .sort((a, b) =>
             (hasLayoutInPool ? (b.layoutOk - a.layoutOk) : 0)
             || a.fails.length - b.fails.length
