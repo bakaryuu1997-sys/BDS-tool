@@ -215,7 +215,8 @@ export const SEARCH_TOOLS = [
       const stationAccess = args.station_access === "bike" || (args.bike_max != null && args.bike_max !== "") ? "bike" : "walk";
       const bikeMax = stationAccess === "bike" ? Math.min(30, Math.max(1, Number(args.bike_max) || 8)) : null;
       const walkMaxEff = stationAccess === "bike" ? bikeMax * 3 : (Number(args.walk_max) || null);
-      const stationRadiusKm = Math.min(5, Math.max(0.3, Number(args.station_radius_km) || (walkMaxEff ? Math.max(0.5, (walkMaxEff * 80) / 1000 / 1.3) : 1.5)));
+      let stationRadiusExpanded = false;
+      let stationRadiusKm = Math.min(5, Math.max(0.3, Number(args.station_radius_km) || (walkMaxEff ? Math.max(0.5, (walkMaxEff * 80) / 1000 / 1.3) : 1.5)));
 
       // Bộ định tuyến tàu thật nếu có commute_to hoặc place+place2
       const directOnly = asBool(args.direct_only);
@@ -436,7 +437,8 @@ export const SEARCH_TOOLS = [
           for (const st of targetStations) {
             const d = p.lat != null ? kmBetween(+p.lat, +p.lon, st.lat, st.lon) : Infinity;
             const exactName = pSt && pSt === st.name && (!Number.isFinite(d) || d <= Math.max(stationRadiusKm, 3.5));
-            const closeEnough = d <= stationRadiusKm && (!pStKnown || targetStationNames.has(pSt) || d <= 0.6 || d < distToOwnSt);
+            // Khi đã tự nới bán kính: căn nằm gần như giữa ga khách chọn và ga ghi trong tin (lệch < 300 m) cũng tính
+            const closeEnough = d <= stationRadiusKm && (!pStKnown || targetStationNames.has(pSt) || d <= 0.6 || d < distToOwnSt + (stationRadiusExpanded ? 0.3 : 0));
             if (exactName || closeEnough) {
               if (d < bestD) { bestD = d; bestSt = st; }
             }
@@ -495,6 +497,20 @@ export const SEARCH_TOOLS = [
         radiusExpanded = radius > requestedKm;
         fetchCircles[0].km = radius;
         hits = attachGeo(await fetchByCircles(fetchCircles));
+      }
+      // 26/12: tìm theo ga (stations[] / line) mà < 5 căn hợp (kể cả căn chờ gọi lại) và không khoá bán kính / phút đi bộ
+      // → tự nới bán kính quanh mỗi ga 1.5 → 2.5 km (căn 2DK rẻ hay nằm xa ga hơn 1R) và báo rõ station_radius_expanded
+      if (targetStations.length && (args.station_radius_km == null || args.station_radius_km === "") && !walkMaxEff && stationRadiusKm < 2.5) {
+        const okCount = hits.filter((p) => {
+          const f = evaluatePropertyFilters(p, extractPropMeta(p, activeDealPropIds), filterOpts);
+          return !f.length || (f.length === 1 && f[0] === "stale");
+        }).length;
+        if (okCount < 5) {
+          stationRadiusKm = 2.5;
+          stationRadiusExpanded = true;
+          fetchCircles = fetchCircles.map((c) => ({ ...c, km: Math.min(25, c.km + 1) }));
+          hits = attachGeo(await fetchByCircles(fetchCircles));
+        }
       }
 
       let excludedMoshikomi = 0;
@@ -890,6 +906,8 @@ export const SEARCH_TOOLS = [
         radius_center: origin && origin2 ? "điểm giữa 2 nơi làm" : undefined,
         corridor_km: pairKm != null ? +pairKm.toFixed(1) : undefined,
         radius_expanded: radiusExpanded || undefined,
+        station_radius_km: targetStations.length ? stationRadiusKm : undefined,
+        station_radius_expanded: stationRadiusExpanded ? "Ít căn trong 1.5 km quanh các ga → đã tự nới lên 2.5 km (căn xa ga hơn: xem walk / bus_info từng căn)" : undefined,
         budget_man: budget / 10000,
         sort_by: sortBy,
         station_access: stationAccess === "bike" ? `bike (≤ ${bikeMax} phút xe ≈ đi bộ ${bikeMax * 3} phút)` : undefined,
@@ -904,6 +922,9 @@ export const SEARCH_TOOLS = [
         verified_count: items.length,
         needs_recheck_count: !includeStale ? recheckItems.length : undefined,
         total_matching: items.length + recheckItems.length,
+        total_note: recheckItems.length && items.length < items.length + recheckItems.length
+          ? `${items.length} căn đã xác nhận (homes) + ${recheckItems.length} căn khớp điều kiện nhưng quá 7 ngày chưa xác nhận lại (needs_recheck — gọi 管理会社 hoặc refresh_shortlist trước khi gửi khách)`
+          : undefined,
         homes: items,
         needs_recheck: recheckItems.length ? recheckItems : undefined,
         diagnostics,

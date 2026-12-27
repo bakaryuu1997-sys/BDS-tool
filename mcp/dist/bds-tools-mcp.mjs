@@ -20447,7 +20447,8 @@ var SEARCH_TOOLS = [
       const stationAccess = args.station_access === "bike" || args.bike_max != null && args.bike_max !== "" ? "bike" : "walk";
       const bikeMax = stationAccess === "bike" ? Math.min(30, Math.max(1, Number(args.bike_max) || 8)) : null;
       const walkMaxEff = stationAccess === "bike" ? bikeMax * 3 : Number(args.walk_max) || null;
-      const stationRadiusKm = Math.min(5, Math.max(0.3, Number(args.station_radius_km) || (walkMaxEff ? Math.max(0.5, walkMaxEff * 80 / 1e3 / 1.3) : 1.5)));
+      let stationRadiusExpanded = false;
+      let stationRadiusKm = Math.min(5, Math.max(0.3, Number(args.station_radius_km) || (walkMaxEff ? Math.max(0.5, walkMaxEff * 80 / 1e3 / 1.3) : 1.5)));
       const directOnly = asBool(args.direct_only);
       const foreignerStrict = asBool(args.foreigner_strict);
       const twoPeople = asBool(args.two_people);
@@ -20639,7 +20640,7 @@ var SEARCH_TOOLS = [
           for (const st of targetStations) {
             const d = p.lat != null ? kmBetween(+p.lat, +p.lon, st.lat, st.lon) : Infinity;
             const exactName = pSt && pSt === st.name && (!Number.isFinite(d) || d <= Math.max(stationRadiusKm, 3.5));
-            const closeEnough = d <= stationRadiusKm && (!pStKnown || targetStationNames.has(pSt) || d <= 0.6 || d < distToOwnSt);
+            const closeEnough = d <= stationRadiusKm && (!pStKnown || targetStationNames.has(pSt) || d <= 0.6 || d < distToOwnSt + (stationRadiusExpanded ? 0.3 : 0));
             if (exactName || closeEnough) {
               if (d < bestD) {
                 bestD = d;
@@ -20716,6 +20717,18 @@ var SEARCH_TOOLS = [
         radiusExpanded = radius > requestedKm;
         fetchCircles[0].km = radius;
         hits = attachGeo(await fetchByCircles(fetchCircles));
+      }
+      if (targetStations.length && (args.station_radius_km == null || args.station_radius_km === "") && !walkMaxEff && stationRadiusKm < 2.5) {
+        const okCount = hits.filter((p) => {
+          const f = evaluatePropertyFilters(p, extractPropMeta(p, activeDealPropIds), filterOpts);
+          return !f.length || f.length === 1 && f[0] === "stale";
+        }).length;
+        if (okCount < 5) {
+          stationRadiusKm = 2.5;
+          stationRadiusExpanded = true;
+          fetchCircles = fetchCircles.map((c) => ({ ...c, km: Math.min(25, c.km + 1) }));
+          hits = attachGeo(await fetchByCircles(fetchCircles));
+        }
       }
       let excludedMoshikomi = 0;
       let excludedStale = 0;
@@ -21065,6 +21078,8 @@ var SEARCH_TOOLS = [
         radius_center: origin && origin2 ? "\u0111i\u1EC3m gi\u1EEFa 2 n\u01A1i l\xE0m" : void 0,
         corridor_km: pairKm != null ? +pairKm.toFixed(1) : void 0,
         radius_expanded: radiusExpanded || void 0,
+        station_radius_km: targetStations.length ? stationRadiusKm : void 0,
+        station_radius_expanded: stationRadiusExpanded ? "\xCDt c\u0103n trong 1.5 km quanh c\xE1c ga \u2192 \u0111\xE3 t\u1EF1 n\u1EDBi l\xEAn 2.5 km (c\u0103n xa ga h\u01A1n: xem walk / bus_info t\u1EEBng c\u0103n)" : void 0,
         budget_man: budget / 1e4,
         sort_by: sortBy,
         station_access: stationAccess === "bike" ? `bike (\u2264 ${bikeMax} ph\xFAt xe \u2248 \u0111i b\u1ED9 ${bikeMax * 3} ph\xFAt)` : void 0,
@@ -21079,6 +21094,7 @@ var SEARCH_TOOLS = [
         verified_count: items.length,
         needs_recheck_count: !includeStale ? recheckItems.length : void 0,
         total_matching: items.length + recheckItems.length,
+        total_note: recheckItems.length && items.length < items.length + recheckItems.length ? `${items.length} c\u0103n \u0111\xE3 x\xE1c nh\u1EADn (homes) + ${recheckItems.length} c\u0103n kh\u1EDBp \u0111i\u1EC1u ki\u1EC7n nh\u01B0ng qu\xE1 7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn l\u1EA1i (needs_recheck \u2014 g\u1ECDi \u7BA1\u7406\u4F1A\u793E ho\u1EB7c refresh_shortlist tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch)` : void 0,
         homes: items,
         needs_recheck: recheckItems.length ? recheckItems : void 0,
         diagnostics

@@ -273,3 +273,32 @@ test("Tên toà khác dấu gạch: シャトレ―富士 (―) = シャトレ�
   const y = roomDedupKeys(home({ title: "2DK · 代田橋駅 徒歩4分 · シャトレー富士 203", address: "東京都世田谷区大原２丁目11-7", rent: 125000 }));
   assert.ok(x.some((k) => y.includes(k)));
 });
+
+test("stations[]: < 5 căn trong 1.5 km → tự nới 2.5 km quanh ga, báo station_radius_expanded; total_note khi có căn chờ gọi lại", async () => {
+  const { runTool } = await import("./api/_bds.mjs");
+  const st = (await import("./api/_transit.mjs")).resolveRailStation("新川崎");
+  const NOW = new Date().toISOString();
+  const far2DK = home({ id: "00000000-0000-0000-0004-000000000001", title: "2DK · テスト荘 201", station: null, walk_min: null,
+    layout: "2DK", size_m2: 40, rent: 70000, lat: st.lat + 0.018, lon: st.lon, created_at: NOW });
+  const staleNear = home({ id: "00000000-0000-0000-0004-000000000002", title: "2DK · 新川崎駅 徒歩5分 · 古い荘 101", station: "新川崎駅", walk_min: 5,
+    layout: "2DK", size_m2: 38, rent: 72000, lat: st.lat + 0.003, lon: st.lon, confirmed_at: "2026-11-01", created_at: NOW });
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows: [far2DK, staleNear] }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  };
+  try {
+    const r = await runTool("bds_test_key_123456789012345678901234567890", "find_homes", { stations: ["新川崎"], layouts: ["2DK"], budget_man: 8.5, ad_min: 0 });
+    assert.equal(r.station_radius_km, 2.5);
+    assert.ok(r.station_radius_expanded);
+    assert.equal(r.count, 1);
+    assert.equal(r.homes[0].title.includes("テスト荘"), true);
+    assert.equal(r.needs_recheck_count, 1);
+    assert.match(r.total_note, /1 căn đã xác nhận .* \+ 1 căn/);
+    // Khoá bán kính bằng station_radius_km → không tự nới
+    const locked = await runTool("bds_test_key_123456789012345678901234567890", "find_homes", { stations: ["新川崎"], layouts: ["2DK"], budget_man: 8.5, ad_min: 0, station_radius_km: 1.5 });
+    assert.equal(locked.station_radius_expanded, undefined);
+    assert.equal(locked.count, 0);
+  } finally { globalThis.fetch = orig; }
+});
