@@ -55,8 +55,13 @@ export const clientSearches = (c) => (state.savedSearches || []).filter((s) => s
 function ssCell(c) {
   const ss = clientSearches(c);
   if (!ss.length) return `<button type="button" class="kt-ss-btn is-new" data-kt-find="${c.id}" title="Chưa có Tìm kiếm đã lưu — mở bản đồ tìm nhà theo khu vực / ngân sách của khách">＋ Tìm nhà</button>`;
+  // 27/12: đếm căn đã gửi / khách đang xem xét / đã loại (cùng dữ liệu MCP client_homes · mark_client_homes)
+  const uniq = (k) => new Set(ss.flatMap((s) => (Array.isArray(s.crit?.[k]) ? s.crit[k] : []))).size;
+  const nSent = uniq("sent_ids"), nCons = uniq("considering_ids"), nRej = uniq("excluded_ids");
+  const counts = [nSent && `✓ gửi ${nSent}`, nCons && `🤔 xem xét ${nCons}`, nRej && `🚫 loại ${nRej}`].filter(Boolean).join(" · ");
   return ss.slice(0, 2).map((s) => `<button type="button" class="kt-ss-btn" data-kt-ss="${s.id}" title="Mở “${esc(s.name)}” bên tab Nhà (Tìm kiếm đã lưu)">🔍 ${esc(String(s.name || "Tìm kiếm").slice(0, 26))}</button>`).join("")
-    + (ss.length > 2 ? `<span class="kt-sub">+${ss.length - 2} tìm kiếm nữa</span>` : "");
+    + (ss.length > 2 ? `<span class="kt-sub">+${ss.length - 2} tìm kiếm nữa</span>` : "")
+    + (counts ? `<span class="kt-sub" title="Căn đã gửi khách · khách đang xem xét · đã loại (mở Tìm kiếm đã lưu để xem từng căn)">${counts}</span>` : "");
 }
 function rowHtml(c, r, n, STAGE) {
   const pr = r.flag;

@@ -103,3 +103,18 @@ test("ITANDI ga: đi bộ / xe buýt đọc đúng, không còn ga 'バス5分�
   assert.doesNotMatch(String(f("バス5分 徒歩4分").label), /バス5分駅/);
   assert.equal(f("西武池袋線 〈西武〉練馬駅 徒歩3分").station, "練馬駅");
 });
+
+// 27/12: bãi đỗ ô tô từ API chi tiết ITANDI (car_parking.text)
+test("ITANDI bãi xe: 空きあり…円 → ok · なし / 空きなし → ng · 不明 / trống → chưa rõ", () => {
+  const c = vm.createContext({});
+  vm.runInContext(`${fnSrc(itandi, "parkingStatus")}; this.f = parkingStatus;`, c);
+  const f = c.f;
+  assert.equal(f("空きあり 1台 敷地内 16,500円(内税)"), "ok");
+  assert.equal(f("空きあり 1台 敷地内"), "ok");
+  assert.equal(f("近隣 月極 8,000円"), "ok");
+  assert.equal(f("なし"), "ng");
+  assert.equal(f("空きなし"), "ng");
+  assert.equal(f("不明"), null);
+  assert.equal(f(""), null);
+  assert.equal(f(null), null);
+});

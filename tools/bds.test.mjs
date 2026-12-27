@@ -1394,7 +1394,7 @@ test("Hồi quy P2 23/12: queue_inbox_lead chống trùng + approve_inbox_lead t
 test("Hồi quy kiểm toán 23/12: 100% write tools hỗ trợ dry_run, list_clients tìm được khách paused theo tên, delete_saved_search dry_run không xoá", async () => {
   const { TOOLS } = await import("./api/_bds.mjs");
   const writes = TOOLS.filter((t) => !t.readOnly);
-  assert.equal(writes.length, 23); // 25/12: + daily_post_plan (mode prepare ghi ext_jobs)
+  assert.equal(writes.length, 24); // 25/12: + daily_post_plan (mode prepare ghi ext_jobs) · 27/12: + mark_client_homes
   for (const t of writes) {
     assert.match(t.handler.toString(), /dry_run/, `Write tool ${t.name} thiếu xử lý dry_run!`);
   }

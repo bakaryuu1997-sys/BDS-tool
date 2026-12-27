@@ -371,11 +371,16 @@ export function extractPropMeta(p, activeDealPropIds) {
   const cat_ok = pet === "ok" && !/猫不可|犬のみ|小型犬のみ/.test(`${p.pet_detail || ""} ${txt}`);
 
   let parking = "unknown";
-  const pk = src.match(/駐車場[\s:：]*([^\n]{1,35})/);
-  if (pk) {
-    if (/なし|無|空きなし/.test(pk[1])) parking = "ng";
-    else if (/あり|有|空有|円/.test(pk[1])) parking = "ok";
+  // 27/12: ưu tiên cột parking (tiện ích đọc car_parking của ITANDI); Leo: dòng 設備 có "駐車場" = toà có bãi đỗ (hỏi còn chỗ)
+  if (p.parking === "ok" || p.parking === "ng") parking = p.parking;
+  else {
+    const pk = src.match(/駐車場[\s:：]*([^\n]{1,35})/);
+    if (pk) {
+      if (/なし|無|空きなし/.test(pk[1])) parking = "ng";
+      else if (/あり|有|空有|円/.test(pk[1])) parking = "ok";
+    } else if (isLeoHome(p) && /駐車場/.test(String(p.notes || ""))) parking = "ok";
   }
+  const parking_note = p.parking_note || (parking === "ok" && isLeoHome(p) && !p.parking ? "Leo: toà có bãi đỗ (hỏi Leo còn chỗ + phí)" : undefined);
 
   const washlet = /温水洗浄便座|ウォシュレット|シャワートイレ/.test(txt);
   const bt_separate = /バス・?トイレ別|バストイレ別/.test(txt) ? true : /バス・?トイレ同室|ユニットバス|3点ユニット/.test(txt) ? false : null;
@@ -398,6 +403,7 @@ export function extractPropMeta(p, activeDealPropIds) {
     pet_detail: p.pet_detail || undefined,
     cat_ok,
     parking,
+    parking_note,
     washlet,
     bt_separate,
     floor_num,
@@ -481,6 +487,7 @@ export function evaluatePropertyFilters(p, meta, opts) {
   }
   if (opts.pet_type === "cat" && !meta.cat_ok) fails.push("pet_cat");
   if (opts.parking && meta.parking !== "ok") fails.push("parking");
+  if (opts.drive_max_min && (p._drive == null || p._drive > Number(opts.drive_max_min))) fails.push("drive_max");
   if (opts.washlet && !meta.washlet) fails.push("washlet");
   if (opts.bath_toilet_separate && meta.bt_separate !== true) fails.push("bt_separate");
   if (opts.built_year_min && (!p.built_year || +p.built_year < Number(opts.built_year_min))) fails.push("built_year");
@@ -535,6 +542,7 @@ export const FAIL_LABEL = {
   pet_unconfirmed: "Chưa ghi nhận thú cưng",
   pet_cat: "Không nhận mèo",
   parking: "Không rõ / không có bãi đỗ xe",
+  drive_max: "Lái xe xa hơn số phút cho phép (ước tính)",
   washlet: "Không ghi có washlet (温水洗浄便座)",
   bt_separate: "Không ghi tắm/toilet riêng",
   built_year: "Năm xây cũ hơn yêu cầu",

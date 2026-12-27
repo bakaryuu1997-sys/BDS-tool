@@ -890,6 +890,9 @@ async function updateActiveSavedSearch() {
     ...(prev.move_in ? { move_in: prev.move_in } : {}),
     ...(Array.isArray(prev.sent_ids) && prev.sent_ids.length ? { sent_ids: prev.sent_ids } : {}),
     ...(Array.isArray(prev.excluded_ids) && prev.excluded_ids.length ? { excluded_ids: prev.excluded_ids } : {}),
+    // 27/12: căn khách đang xem xét + ghi chú từng căn (MCP mark_client_homes) — giữ khi cập nhật bộ lọc
+    ...(Array.isArray(prev.considering_ids) && prev.considering_ids.length ? { considering_ids: prev.considering_ids } : {}),
+    ...(prev.home_notes && Object.keys(prev.home_notes).length ? { home_notes: prev.home_notes } : {}),
     ...(prev.flag ? { flag: prev.flag, flag_at: prev.flag_at } : {}),
     ...(prev.inbox ? { inbox: prev.inbox } : {}),
   };

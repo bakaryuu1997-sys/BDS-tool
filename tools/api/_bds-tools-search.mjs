@@ -34,6 +34,12 @@ const LAYOUT_VALUES = [
 // Lý do loại không nới được (khách không thể "chấp nhận thêm") → không bao giờ đưa vào near_misses
 const HARD_FAILS = new Set(["two_people_ng", "foreigner_ng", "children", "pet_ng", "pet_cat", "room_share_ng", "share_house", "already_sent", "moshikomi"]);
 
+// 27/12: ước tính phút lái xe từ khoảng cách đường thẳng: đường vòng × 1.35, 24 km/h (ngoại ô / giờ cao điểm) + 4 phút gửi xe
+// VD 12.3 km thẳng → 16.6 km đường → ~46 phút (khớp Google Maps Atsugi/Machida); 30 phút ≈ 7 km thẳng.
+export const DRIVE_ROAD_FACTOR = 1.35, DRIVE_KMH = 24, DRIVE_PARK_MIN = 4;
+export const estDriveMin = (km) => Math.round(((Number(km) || 0) * DRIVE_ROAD_FACTOR / DRIVE_KMH) * 60 + DRIVE_PARK_MIN);
+export const driveKmFor = (min) => Math.max(0.5, ((Number(min) - DRIVE_PARK_MIN) / 60) * DRIVE_KMH / DRIVE_ROAD_FACTOR);
+
 export const SEARCH_TOOLS = [
   {
     name: "check_connection",
@@ -158,7 +164,8 @@ export const SEARCH_TOOLS = [
         pet: { type: "boolean", description: "true = chỉ căn nhận thú cưng" },
         pet_type: { type: "string", enum: ["any", "cat", "dog"], description: "cat = cần nhận mèo (loại 猫不可/犬のみ)" },
         move_in: { type: "string", description: "Ngày muốn vào ở YYYY-MM-DD (loại căn có ngày trống muộn hơn)" },
-        parking: { type: "boolean", description: "true = cần có bãi đỗ xe" },
+        drive_max_min: { type: "integer", description: "Khách đi làm bằng Ô TÔ: số phút lái xe tối đa từ place (ước tính đường thẳng × 1.35, 24 km/h + 4 phút gửi xe — 30 phút ≈ 7 km thẳng). Mỗi căn có drive_min_est; nên kèm parking: true" },
+        parking: { type: "boolean", description: "true = cần bãi đỗ ô tô: chỉ lấy căn ghi rõ còn chỗ (ITANDI car_parking, tiện ích đọc khi kiểm tra phòng) hoặc toà Leo có 駐車場; mỗi căn có parking_note (VD 空きあり 1台 16,500円)" },
         washlet: { type: "boolean", description: "true = cần có bồn cầu xịt rửa (温水洗浄便座)" },
         bath_toilet_separate: { type: "boolean", description: "true = cần phòng tắm & toilet riêng (バス・トイレ別)" },
         built_year_min: { type: "integer", description: "Năm xây tối thiểu (VD 2005)" },
@@ -230,6 +237,7 @@ export const SEARCH_TOOLS = [
       const childrenFlag = asBool(args.children);
       const zeroInitial = asBool(args.zero_initial);
       const parkingFlag = asBool(args.parking);
+      const driveMax = Math.min(120, Math.max(0, Number(args.drive_max_min) || 0)) || null; // 27/12: khách lái ô tô
       const washletFlag = asBool(args.washlet);
       const btSeparateFlag = asBool(args.bath_toilet_separate);
       const oneFloorFlag = asBool(args.one_floor);
@@ -328,6 +336,7 @@ export const SEARCH_TOOLS = [
       } else {
         let initialR = requestedKm;
         if (maxMinutes && searchOrigin && !explicitKm) initialR = Math.min(25, Math.max(2, ((maxMinutes - 8) * 0.6) / 1.25));
+        if (driveMax && searchOrigin && !explicitKm) initialR = Math.min(25, driveKmFor(driveMax) + 0.3); // 27/12: bán kính theo phút lái xe
         fetchCircles.push({ lat: searchOrigin?.lat ?? null, lon: searchOrigin?.lon ?? null, km: initialR });
       }
 
@@ -398,6 +407,29 @@ export const SEARCH_TOOLS = [
             );
           }
         }
+        // 27/12: khách cần bãi đỗ ô tô → lấy thẳng căn có parking = 'ok' (tiện ích đọc từ ITANDI) trong khung toạ độ
+        if (parkingFlag) {
+          for (const c of circles) {
+            if (c.lat == null || c.lon == null) continue;
+            const dLat = c.km / 111, dLon = c.km / (111 * Math.cos((c.lat * Math.PI) / 180));
+            tasks.push(
+              sel(key, "properties", {
+                select: HOME_COLS,
+                filters: [
+                  { col: "available", op: "eq", value: true },
+                  { col: "parking", op: "eq", value: "ok" },
+                  { col: "lat", op: "gte", value: +(c.lat - dLat).toFixed(5) },
+                  { col: "lat", op: "lte", value: +(c.lat + dLat).toFixed(5) },
+                  { col: "lon", op: "gte", value: +(c.lon - dLon).toFixed(5) },
+                  { col: "lon", op: "lte", value: +(c.lon + dLon).toFixed(5) },
+                  ...(useBudget < 250000 ? [{ col: "rent", op: "lte", value: useBudget }] : []),
+                  ...(layoutValues.length ? [{ col: "layout", op: "in", value: layoutValues }] : []),
+                ],
+                limit: 1000,
+              }).then((rows) => rows.filter((p) => p.kind !== "buy" && p.lat != null && kmBetween(c.lat, c.lon, +p.lat, +p.lon) <= c.km)).catch(() => []),
+            );
+          }
+        }
         if (dualStationValues.length) {
           tasks.push(
             sel(key, "properties", {
@@ -419,6 +451,7 @@ export const SEARCH_TOOLS = [
 
       const attachGeo = (list) => list.map((p) => {
         const d1 = searchOrigin && p.lat != null ? kmBetween(searchOrigin.lat, searchOrigin.lon, +p.lat, +p.lon) : p._d ?? null;
+        const drive = driveMax && d1 != null ? estDriveMin(d1) : null;
         const d2 = origin2 && p.lat != null ? kmBetween(origin2.lat, origin2.lon, +p.lat, +p.lon) : null;
         const dMid = midLat != null && p.lat != null ? kmBetween(midLat, midLon, +p.lat, +p.lon) : null;
         const acc = { access: stationAccess };
@@ -455,11 +488,13 @@ export const SEARCH_TOOLS = [
           _d2: d2,
           _dMid: dMid,
           _t1: t1,
+          _drive: drive,
           _t2: t2,
           _commute: commute,
           _matchedStation: matchedStation,
           _totalMin: t1 && t2 ? t1.min + t2.min : commute?.total_min ?? t1?.min ?? null,
           _maxMin: t1 && t2 ? Math.max(t1.min, t2.min) : commute?.total_min ?? t1?.min ?? null,
+          ...(drive != null && !commute && !t2 ? { _totalMin: drive, _maxMin: drive } : {}),
         };
       });
 
@@ -473,7 +508,7 @@ export const SEARCH_TOOLS = [
         foreigner_strict: foreignerStrict, two_people: twoPeopleMode,
         strict_two_people: strictTwoPeople, room_share: roomShare, children: childrenFlag,
         pet: asBool(args.pet) || (args.pet_type && args.pet_type !== "any"), pet_type: args.pet_type,
-        move_in: args.move_in, parking: parkingFlag, washlet: washletFlag,
+        move_in: args.move_in, parking: parkingFlag, washlet: washletFlag, drive_max_min: driveMax,
         bath_toilet_separate: btSeparateFlag, built_year_min: args.built_year_min,
         floor_min: args.floor_min, one_floor: oneFloorFlag,
         max_initial_man: args.max_initial_man, max_guarantor_pct: args.max_guarantor_pct,
@@ -494,7 +529,7 @@ export const SEARCH_TOOLS = [
       let radiusExpanded = false;
       const [firstRaw, activeDealPropIds] = await Promise.all([fetchByCircles(fetchCircles), dealsPromise]);
       let hits = attachGeo(firstRaw);
-      const canAutoExpand = !explicitKm && !origin2 && !maxMinutes && !targetStations.length && !transitLookup && args.auto_expand_km !== false;
+      const canAutoExpand = !explicitKm && !origin2 && !maxMinutes && !driveMax && !targetStations.length && !transitLookup && args.auto_expand_km !== false;
       while (searchOrigin && canAutoExpand && hits.length < 5 && radius < 6) {
         radius = Math.min(6, radius + 1.5);
         radiusExpanded = radius > requestedKm;
@@ -565,7 +600,7 @@ export const SEARCH_TOOLS = [
       }
 
       // Sắp xếp trước khi gom theo toà nhà để luôn giữ căn tốt nhất của mỗi toà
-      const sortBy = args.sort_by || (origin2 || transitLookup ? "commute" : "best");
+      const sortBy = args.sort_by || (origin2 || transitLookup || driveMax ? "commute" : "best");
       // 26/12: khách 2 người → OK → có khả năng → cần hỏi; căn < 18㎡ (1R 9–14㎡) không bao giờ lên đầu
       const cmpItems = (a, b) => (twoPeopleMode ? twoPeopleRank(a.p, a.meta, { roomShare }) - twoPeopleRank(b.p, b.meta, { roomShare }) : 0) || cmpBySort(a, b);
       const cmpBySort = (a, b) => {
@@ -845,6 +880,8 @@ export const SEARCH_TOOLS = [
         pet_ok: meta.pet === "ok" ? true : undefined,
         pet_detail: meta.pet_detail,
         parking: meta.parking !== "unknown" ? meta.parking : undefined,
+        parking_note: meta.parking_note || undefined,
+        drive_min_est: p._drive ?? undefined,
         washlet: meta.washlet || undefined,
         bt_separate: meta.bt_separate,
         multi_floor: p.multi_floor || undefined,
@@ -879,7 +916,7 @@ export const SEARCH_TOOLS = [
           km: p._d1 != null ? +p._d1.toFixed(2) : undefined,
           ...(dual ? { commute_min_1: p._t1.min, travel_1: t1Text } : {}),
           travel: origin ? t1Text : undefined,
-          route: `https://www.google.com/maps/dir/?api=1&origin=${gmapsPlace(searchOrigin)}&destination=${p.lat},${p.lon}&travelmode=transit`,
+          route: `https://www.google.com/maps/dir/?api=1&origin=${gmapsPlace(searchOrigin)}&destination=${p.lat},${p.lon}&travelmode=${driveMax ? "driving" : "transit"}`,
         } : {}),
         ...(p._t2 && origin2 ? {
           km_2: +p._d2.toFixed(2),

@@ -343,3 +343,46 @@ test("save_search nhiều ga: near.label ghi đủ ga (tới 6), nhiều hơn th
   const many = await buildSavedSearchCrit({ stations: ["池袋", "高田馬場", "葛西", "大手町", "飯田橋", "中野", "荻窪"] });
   assert.equal(many.near.label, "池袋/高田馬場/葛西/大手町/飯田橋 +2 ga");
 });
+
+// ── 27/12: bãi đỗ ô tô + lái xe ──────────────────────────────────
+test("Bãi xe: cột parking (ITANDI car_parking) thắng; Leo có 駐車場 trong 設備 = có bãi; parking:true lọc đúng", () => {
+  assert.equal(extractPropMeta(home({ parking: "ok", parking_note: "空きあり 1台 敷地内 16,500円" })).parking, "ok");
+  assert.equal(extractPropMeta(home({ parking: "ok", parking_note: "空きあり 1台 敷地内 16,500円" })).parking_note, "空きあり 1台 敷地内 16,500円");
+  assert.equal(extractPropMeta(home({ parking: "ng" })).parking, "ng");
+  assert.equal(extractPropMeta(home({ kind: "leo", title: "1K · レオパレスA 101号室", source_url: "https://www.leopalace21.com/properties/chintai/x/101", notes: "設備: エアコン・駐車場・BS" })).parking, "ok");
+  assert.equal(extractPropMeta(home({})).parking, "unknown");
+  assert.ok(fails(home({}), { parking: true }).includes("parking"));
+  assert.deepEqual(fails(home({ parking: "ok" }), { parking: true }), []);
+});
+
+test("Lái xe: ước tính phút (12.3 km thẳng ≈ 46 phút) + drive_max_min lọc + bán kính", async () => {
+  const { estDriveMin, driveKmFor } = await import("./api/_bds-tools-search.mjs");
+  assert.equal(estDriveMin(12.3), 46);
+  assert.ok(Math.abs(driveKmFor(30) - 7.7) < 0.1);
+  assert.ok(fails(home({ _drive: 46 }), { drive_max_min: 30 }).includes("drive_max"));
+  assert.deepEqual(fails(home({ _drive: 25 }), { drive_max_min: 30 }), []);
+});
+
+test("find_homes drive_max_min: căn 25 phút lái giữ, căn ~46 phút bị loại; parking:true lấy thêm SQL parking = 'ok'", async () => {
+  const { runTool } = await import("./api/_bds.mjs");
+  const NOW = new Date().toISOString();
+  const near = home({ id: "00000000-0000-0000-0006-000000000001", title: "2DK · 本厚木駅 徒歩8分 · 近い荘 101", layout: "2DK", size_m2: 40, rent: 70000, station: "本厚木駅", lat: 35.4390, lon: 139.3640, parking: "ok", parking_note: "空きあり 1台 8,000円", created_at: NOW });
+  const far = home({ id: "00000000-0000-0000-0006-000000000002", title: "2DK · 町田駅 徒歩5分 · 遠い荘 202", layout: "2DK", size_m2: 40, rent: 70000, station: "町田駅", lat: 35.5420, lon: 139.4455, parking: "ok", created_at: NOW });
+  let parkingQuery = null;
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.op === "find_homes") return new Response(JSON.stringify({ ok: true, rows: [near, far] }), { status: 200 });
+    if (body.op === "select" && (body.filters || []).some((f) => f.col === "parking")) { parkingQuery ??= body.filters; return new Response(JSON.stringify({ ok: true, rows: [near] }), { status: 200 }); }
+    return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
+  };
+  try {
+    const r = await runTool("bds_test_key_123456789012345678901234567890", "find_homes", { place: "本厚木駅", drive_max_min: 30, parking: true, ad_min: 0, budget_man: 9 });
+    assert.ok(parkingQuery, "phải có lượt SQL parking = 'ok'");
+    assert.equal(r.count, 1);
+    assert.match(r.homes[0].title, /近い荘/);
+    assert.ok(r.homes[0].drive_min_est <= 30);
+    assert.match(r.homes[0].parking_note, /空きあり/);
+    assert.match(r.homes[0].route || "", /travelmode=driving/);
+  } finally { globalThis.fetch = orig; }
+});

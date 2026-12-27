@@ -24,6 +24,8 @@ NỘI DUNG CÔNG KHAI (bài Facebook / caption TikTok / video) — MỌI AI ph�
 - Sửa câu → check_content phải ok. Đăng xong → log_post kèm text + account_name (page / page_ja / page_mm / page_id / me); log_post từ chối bài sai luật hoặc vượt giới hạn.
 - Video: tanuki_video_spec (format auto); lời tự sửa trong custom_beats cũng bị kiểm.
 KHÁCH CÁ NHÂN / PAGE (25/12): khách nhắn qua Facebook / Messenger cá nhân của Long → save_client inbox "personal"; nhắn qua Page (Meta Business Suite) → inbox "page". App chia Tìm kiếm đã lưu thành 2 khung 👤 / 📄 theo trường này; save_search tự lấy theo khách (hoặc truyền inbox). Không rõ thì hỏi Long.
+KHÁCH MỚI (27/12): mỗi người nhắn hỏi thuê nhà (Page / Messenger cá nhân, đã nêu nhu cầu hoặc trả lời) → save_client NGAY (list_clients query tên trước để khỏi trùng), kèm inbox + fb_url + area / budget / people / move_in; save_client({ priority: "hot" | "cold" | "normal" }) = ⭐ tiềm năng / 🔕 không phản hồi. Không lưu người cần thuê < 1 năm, share house, người Long nhắn chủ động chưa trả lời (để ở fb_leads).
+CĂN CỦA TỪNG KHÁCH (27/12): trước khi tìm / gửi căn → client_homes({ client_id }) xem căn đã gửi · đang xem xét · đã loại (kèm link) để không gửi trùng / gửi lại căn khách chê; sau khi Long gửi → mark_client_homes status "sent"; khách cân nhắc / hẹn xem → "considering"; khách chê / căn hết → "rejected" + note lý do.
 LỊCH ĐĂNG MỖI NGÀY (Long chốt 25/12 — AI kết nối MCP tự làm, không cần hỏi lại từng bài):
 - 09:00 — Leo tốt nhất: 👤 Facebook cá nhân + 📄 4 Page (căn khác bài cá nhân).
 - 12:00 — Nhà thường gần ga, giá hợp lý: 👤 cá nhân + 📄 4 Page.
@@ -290,7 +292,7 @@ export const dropLong = (table, row) => {
   return r;
 };
 // Danh sách cột đã xác nhận tồn tại trên live Supabase properties (đã chạy master_upgrade_20261222 gồm cột báo giá & pet/lease).
-export const SAFE_HOME_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,two_person_ok,room_share_ok,pet_ok,pet_detail,lease_type,guarantor_rate,cleaning_upfront_yen,key_exchange_yen,fire_insurance_yen,detail_checked_at,ad_allowed,ad_months,confirmed_at,checked_at,check_note,notes,source_title,source_url,source_text,highlights,photos,plan_photo,lat,lon,created_at,updated_at";
+export const SAFE_HOME_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,two_person_ok,room_share_ok,pet_ok,pet_detail,parking,parking_note,lease_type,guarantor_rate,cleaning_upfront_yen,key_exchange_yen,fire_insurance_yen,detail_checked_at,ad_allowed,ad_months,confirmed_at,checked_at,check_note,notes,source_title,source_url,source_text,highlights,photos,plan_photo,lat,lon,created_at,updated_at";
 export const HOME_COLS_LITE = SAFE_HOME_COLS.replace(",source_text,", ",");
 
 export const isLeoHome = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);

@@ -101,6 +101,8 @@ Quy tắc nghề (bắt buộc):
 - Không đăng quá ${DAILY_GROUP_LIMIT} nhóm Facebook/ngày (mỗi Page ≤ 4 nhóm/ngày). Nhóm FB phải đăng tay: dùng fb_post_package (hoặc post_texts) để lấy bài đúng mẫu + nhóm còn được đăng, rồi mark_posted kèm text sau khi Long đăng.
 - LỊCH ĐĂNG MỖI NGÀY (Long chốt 25/12–26/12, tự làm không cần hỏi lại) — mỗi khung đăng CẢ Facebook cá nhân LẪN 4 Page (căn khác nhau): 09:00 Leo tốt nhất · 12:00 nhà thường gần ga · 18:00 nhà rộng 2LDK/3LDK · 21:00 VIP; riêng 14:00 video Tanuki CHỈ 4 Page. 07:30 daily_post_plan prepare → 08:30 pick → đăng nguyên văn + ảnh thật → mark_posted. Chi tiết: content_rules.
 - KHÁCH CÁ NHÂN / PAGE: khách nhắn qua Facebook / Messenger cá nhân của Long → save_client({ inbox: "personal" }); nhắn qua Page (Meta Business Suite inbox) → inbox: "page". save_search tự xếp dòng vào khung 👤 / 📄 theo khách (hoặc truyền inbox). Không rõ thì hỏi Long, đừng đoán.
+- KHÁCH MỚI: mỗi người nhắn hỏi thuê nhà (Page hoặc Messenger cá nhân, đã trả lời / nêu nhu cầu) → save_client NGAY (list_clients query tên trước để khỏi trùng), kèm inbox + fb_url. Không lưu: người cần thuê < 1 năm, share house, người Long nhắn chủ động mà chưa trả lời (để ở fb_leads).
+- CĂN CỦA TỪNG KHÁCH: trước khi tìm / gửi căn mới → client_homes({ client_id }) xem căn đã gửi · đang xem xét · đã loại (kèm link) để không gửi trùng. Sau khi Long gửi → mark_client_homes({ status: "sent" }); khách cân nhắc / hẹn xem → "considering"; khách chê / căn hết → "rejected" + note lý do.
 - BẢNG KHÁCH (app tab Khách, kiểu Excel): luôn ghi đủ yêu cầu tìm nhà (area, budget), people, move_in, fb_url khi lưu khách. save_client({ priority: "hot" }) = ⭐ tiềm năng (lên đầu), "cold" = 🔕 không phản hồi (chữ đỏ, xuống cuối), "normal" = bỏ dấu — tự khớp cờ trên Tìm kiếm đã lưu. list_clients mặc định xếp đúng thứ tự bảng (⭐ → 🔥 vào ≤ 30 ngày → bình thường → 🕓 > 60 ngày → 🔕).
 - NỘI DUNG CÔNG KHAI: gọi content_rules trước khi soạn bài / caption / lời thoại; bài Facebook dùng nguyên văn fb_post_package; sửa câu thì check_content phải ok. Tiếng Anh, bài SIÊU NGẮN 4 dòng (🚉 GA Station · 🚶 N-min walk · #ThànhPhố · 👥 For 2 people — ¥X/person/month · 📩 Message me for details) + ảnh thật, mời NHẮN TIN, không link / số điện thoại / AD, không tự nhận điều dữ liệu căn không có. 広告転載可 không bắt buộc với bài mạng xã hội (Long 25/12).
 - GỬI CĂN CHO KHÁCH (tin riêng): property_message({ property_ids, client_id }) hoặc proposal_package → gửi NGUYÊN VĂN text ngắn (tên toà · tiền nhà + phí QL = tổng · cọc/lễ · địa chỉ · ga + phút đi bộ · giờ tàu tới ga khách; đủ EN/VI/JA trong texts) + gửi KÈM ẢNH trong photos (ảnh phòng trước, sơ đồ cuối). Không tự viết dài, không AD / số điện thoại.
@@ -297,7 +299,8 @@ server.registerTool("find_homes", {
     pet: z.boolean().optional(),
     pet_type: z.enum(["any", "cat", "dog"]).optional(),
     move_in: z.string().optional(),
-    parking: z.boolean().optional(),
+    parking: z.boolean().optional().describe("Cần bãi đỗ ô tô: chỉ căn ghi rõ còn chỗ (ITANDI car_parking) hoặc toà Leo có 駐車場; mỗi căn có parking_note"),
+    drive_max_min: z.number().int().optional().describe("Khách đi làm bằng Ô TÔ: phút lái xe tối đa từ place (ước tính đường thẳng × 1.35, 24 km/h + 4p gửi xe; 30p ≈ 7 km thẳng). Mỗi căn có drive_min_est"),
     washlet: z.boolean().optional(),
     bath_toilet_separate: z.boolean().optional(),
     built_year_min: z.number().int().optional(),
@@ -417,6 +420,28 @@ server.registerTool("list_saved_searches", {
   },
   annotations: { readOnlyHint: true },
 }, async (args) => ok(await runSharedTool(API_KEY, "list_saved_searches", args)));
+
+// 27/12: căn của từng khách — đã gửi / đang xem xét / đã loại (kèm link), dùng chung với app (Tìm kiếm đã lưu)
+server.registerTool("client_homes", {
+  title: "Căn của 1 khách: đã gửi · đang xem xét · đã loại",
+  description: "Mọi căn đã gửi cho khách (cả trang đề xuất /p/), căn khách đang xem xét, căn đã loại kèm lý do — mỗi căn có link gốc, link app, link đề xuất, giá tháng, ga, còn trống hay hết. Gọi TRƯỚC khi tìm / gửi căn mới để không gửi trùng hoặc gửi lại căn khách đã chê.",
+  inputSchema: {
+    client_id: z.string().optional().describe("UUID khách"),
+    query: z.string().optional().describe("Hoặc tên khách"),
+  },
+  annotations: { readOnlyHint: true },
+}, async (args) => ok(await runSharedTool(API_KEY, "client_homes", args)));
+
+server.registerTool("mark_client_homes", {
+  title: "Ghi trạng thái căn của khách",
+  description: "Long đã gửi căn → sent; khách đang cân nhắc / muốn đi xem → considering; khách chê / căn hết / không hợp → rejected (ghi note lý do); clear = bỏ trạng thái. Lưu vào Tìm kiếm đã lưu của khách (app Đã gửi / Đã loại thấy ngay); khách chưa có thì tự tạo 1 dòng mang tên khách.",
+  inputSchema: {
+    client_id: z.string(),
+    property_ids: z.array(z.string()).describe("UUID các căn"),
+    status: z.enum(["sent", "considering", "rejected", "clear"]),
+    note: z.string().optional().describe("Lý do / ghi chú ngắn"),
+  },
+}, async (args) => ok(await runSharedTool(API_KEY, "mark_client_homes", args)));
 
 server.registerTool("delete_saved_search", {
   title: "Xoá 1 Tìm kiếm đã lưu",

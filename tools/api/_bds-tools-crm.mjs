@@ -584,7 +584,8 @@ export const CRM_TOOLS = [
             if (Array.isArray(old.mcp?.stations) && old.mcp.stations.length && !crit.mcp?.stations) crit.mcp = { ...(crit.mcp || {}), stations: old.mcp.stations };
           }
           // 24/12: luôn giữ căn đã gửi / đã loại + cờ ⭐ Đáng chú ý / 🔕 Không phản hồi (trước đây đổi khu vực là mất hết)
-          for (const k of ["excluded_ids", "sent_ids"]) if (Array.isArray(old[k]) && !crit[k]) crit[k] = old[k];
+          for (const k of ["excluded_ids", "sent_ids", "considering_ids"]) if (Array.isArray(old[k]) && !crit[k]) crit[k] = old[k];
+          if (old.home_notes && !crit.home_notes) crit.home_notes = old.home_notes;
           for (const k of ["flag", "flag_at", "inbox"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
           // 25/12: đổi điều kiện khác mà không nêu ngày vào → giữ ngày / khoảng ngày vào ở cũ (trước đây mất "T2–T3/2027")
           if (!given.some((k) => MOVE_KEYS.includes(k)) && old.mcp) {
@@ -793,6 +794,134 @@ export const CRM_TOOLS = [
         }),
         _audit: { table: "saved_searches", id: row.id, before: row, after: updated },
       };
+    },
+  },
+  {
+    // 27/12: AI biết căn nào đã gửi / khách đang xem xét / đã loại của TỪNG khách (kèm link) — 1 nơi lưu là Tìm kiếm đã lưu
+    // của khách (crit.sent_ids · crit.considering_ids · crit.excluded_ids · crit.home_notes) + trang đề xuất /p/ đã tạo.
+    name: "client_homes",
+    title: "Căn của 1 khách: đã gửi · đang xem xét · đã loại",
+    description: "Xem mọi căn đã gửi cho khách (kể cả qua trang đề xuất /p/), căn khách đang xem xét và căn đã loại (kèm lý do), mỗi căn có link gốc, link app, link đề xuất, giá tháng, ga, còn trống hay đã hết. Gọi TRƯỚC khi tìm / gửi căn mới cho khách để không gửi trùng và không gửi lại căn khách đã chê.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        client_id: { type: "string", description: "UUID khách (lấy từ list_clients)" },
+        query: { type: "string", description: "Hoặc tên khách (tìm gần đúng) nếu chưa có client_id" },
+      },
+    },
+    handler: async (key, { client_id, query } = {}) => {
+      let client = null;
+      if (client_id) client = await one(key, "clients", client_id);
+      else if (query) {
+        const q = String(query).toLowerCase().normalize("NFKC");
+        const rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1000 });
+        client = rows.find((c) => String(c.name || "").toLowerCase().normalize("NFKC") === q) || rows.find((c) => String(c.name || "").toLowerCase().normalize("NFKC").includes(q)) || null;
+      }
+      if (!client) throw Object.assign(new Error("Không tìm thấy khách (truyền client_id hoặc query = tên khách)."), { status: 404 });
+      const [searches, proposals] = await Promise.all([
+        sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: client.id }], limit: 20 }).catch(() => []),
+        sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: client.id }], limit: 100 }).catch(() => []),
+      ]);
+      const sent = new Map(), considering = new Map(), rejected = new Map(), notes = {};
+      for (const s of searches) {
+        const c = s.crit || {};
+        for (const id of c.sent_ids || []) if (id && !sent.has(id)) sent.set(id, { via: `Tìm kiếm đã lưu “${s.name}”` });
+        for (const id of c.considering_ids || []) if (id) considering.set(id, {});
+        for (const id of c.excluded_ids || []) if (id) rejected.set(id, {});
+        Object.assign(notes, c.home_notes || {});
+      }
+      for (const pz of proposals) {
+        for (const it of pz.items || []) {
+          if (!it?.property_id) continue;
+          const prev = sent.get(it.property_id) || {};
+          sent.set(it.property_id, { ...prev, via: `Trang đề xuất “${pz.title || pz.slug}”`, proposal_link: `${WEB}/p/${pz.slug}`, sent_at: String(pz.created_at || "").slice(0, 10) || undefined });
+        }
+      }
+      const ids = [...new Set([...sent.keys(), ...considering.keys(), ...rejected.keys()])];
+      const props = ids.length ? await sel(key, "properties", { select: "id,title,station,walk_min,rent,kanri,monthly_extra,layout,size_m2,available,confirmed_at,source_url,kind", filters: [{ col: "id", op: "in", value: ids.slice(0, 300) }], limit: 300 }).catch(() => []) : [];
+      const byId = new Map(props.map((p) => [p.id, p]));
+      const row = (id, extra) => {
+        const p = byId.get(id);
+        return slim({
+          id,
+          title: p?.title || "(căn đã xoá khỏi kho)",
+          layout: p?.layout, m2: p?.size_m2,
+          monthly_man: p ? +(monthlyRent(p) / 10000).toFixed(1) : undefined,
+          station: p?.station ? `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : undefined,
+          available: p ? (p.available ? (isStale(p) ? "còn (cần gọi xác nhận lại)" : "còn trống") : "đã hết / đã ẩn") : "không còn trong kho",
+          link: p?.source_url || undefined,
+          app_link: `${APP_URL}/?go=prop&id=${id}`,
+          note: notes[id] || undefined,
+          ...extra,
+        });
+      };
+      return slim({
+        client: { id: client.id, name: client.name, inbox: client.inbox || "unknown", area: client.area, budget: client.budget },
+        saved_searches: searches.map((s) => ({ id: s.id, name: s.name })),
+        counts: { sent: sent.size, considering: considering.size, rejected: rejected.size },
+        considering: [...considering.keys()].map((id) => row(id, { sent: sent.has(id) || undefined })),
+        sent: [...sent].filter(([id]) => !rejected.has(id)).map(([id, x]) => row(id, x)),
+        rejected: [...rejected.keys()].map((id) => row(id, { sent: sent.has(id) || undefined })),
+        hint: !searches.length ? "Khách chưa có Tìm kiếm đã lưu — mark_client_homes sẽ tự tạo 1 dòng cho khách để lưu trạng thái căn." : undefined,
+      });
+    },
+  },
+  {
+    name: "mark_client_homes",
+    title: "Ghi trạng thái căn của khách (đã gửi / đang xem xét / đã loại)",
+    description: "Sau khi Long gửi căn cho khách → status sent; khách nói đang cân nhắc / muốn xem → considering; khách chê / căn hết / không hợp → rejected (ghi note lý do, VD 'xa ga', 'đã có người'); clear = bỏ mọi trạng thái. Ghi vào Tìm kiếm đã lưu của khách nên app (Đã gửi / Đã loại) và mọi AI cùng thấy; khách chưa có Tìm kiếm đã lưu thì tự tạo 1 dòng mang tên khách.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["client_id", "property_ids", "status"],
+      properties: {
+        client_id: { type: "string" },
+        property_ids: { type: "array", items: { type: "string" }, description: "UUID các căn" },
+        status: { type: "string", enum: ["sent", "considering", "rejected", "clear"] },
+        note: { type: "string", description: "Lý do / ghi chú ngắn (VD 'khách chê xa ga', 'đã có người 申込', 'muốn đi xem thứ 7')" },
+      },
+    },
+    handler: async (key, { client_id, property_ids = [], status, note, dry_run = false } = {}) => {
+      const ids = [...new Set((property_ids || []).filter(Boolean))];
+      if (!ids.length) throw Object.assign(new Error("Cần property_ids."), { status: 400 });
+      if (!["sent", "considering", "rejected", "clear"].includes(status)) throw Object.assign(new Error("status phải là sent / considering / rejected / clear."), { status: 400 });
+      const client = await one(key, "clients", client_id);
+      let searches = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: client.id }], limit: 20 }).catch(() => []);
+      let created = false;
+      if (!searches.length && status !== "clear") {
+        const crit = { f: {}, mcp: {}, ...(client.inbox ? { inbox: client.inbox } : {}) };
+        if (dry_run) return slim({ dry_run: true, would_create_saved_search: client.name, status, property_ids: ids });
+        const [row] = await ins(key, "saved_searches", { name: client.name, client_id: client.id, crit });
+        searches = row ? [row] : [];
+        created = !!row;
+      }
+      if (dry_run) return slim({ dry_run: true, saved_searches: searches.map((s) => s.name), status, property_ids: ids });
+      const at = new Date().toISOString().slice(0, 10);
+      for (const s of searches) {
+        const crit = JSON.parse(JSON.stringify(s.crit || {}));
+        const sets = { sent: new Set(crit.sent_ids || []), considering: new Set(crit.considering_ids || []), rejected: new Set(crit.excluded_ids || []) };
+        crit.home_notes = { ...(crit.home_notes || {}) };
+        for (const id of ids) {
+          if (status === "clear") { sets.sent.delete(id); sets.considering.delete(id); sets.rejected.delete(id); delete crit.home_notes[id]; continue; }
+          if (status === "sent") sets.sent.add(id);
+          if (status === "considering") { sets.considering.add(id); sets.rejected.delete(id); }
+          if (status === "rejected") { sets.rejected.add(id); sets.considering.delete(id); }
+          if (note) crit.home_notes[id] = `${at}: ${String(note).slice(0, 160)}`;
+        }
+        crit.sent_ids = [...sets.sent]; crit.considering_ids = [...sets.considering]; crit.excluded_ids = [...sets.rejected];
+        await upd(key, "saved_searches", s.id, { crit });
+        s.crit = crit;
+      }
+      const c0 = searches[0]?.crit || {};
+      return slim({
+        ok: true,
+        client: client.name,
+        status,
+        updated_saved_searches: searches.map((s) => s.name),
+        created_saved_search: created ? client.name : undefined,
+        counts: { sent: (c0.sent_ids || []).length, considering: (c0.considering_ids || []).length, rejected: (c0.excluded_ids || []).length },
+      });
     },
   },
   {

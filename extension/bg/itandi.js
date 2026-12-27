@@ -100,14 +100,14 @@ async function runItandiWatch(force = false) {
         target: { tabId }, world: "MAIN", args: [batch.map(String)],
         func: async (ids) => {
           if (/itandi-accounts\.com/.test(location.hostname) || /\/login/.test(location.pathname)) return { login: true };
-          const out = {}, geo = {}, fg = {}, mz = {}, pt = {}, occ = {};
+          const out = {}, geo = {}, fg = {}, mz = {}, pt = {}, occ = {}, pk = {};
           // 23/12: 不可 = ghi rõ cấm người nước ngoài / chỉ người Nhật / bắt 永住権 · 可 = "外国籍可" · 相談 = "外国籍…相談"
           const NG = /外国(?:籍|人)(?:の方)?(?:は|:|：|\s)*(?:不可|お断り|NG|ご遠慮|受入不可|入居不可|対象外)|日本(?:人|国籍)(?:の方)?(?:のみ|限定|必須)|国内籍(?:の方)?(?:のみ|限定)|日本語ネイティブ(?:のみ|限定)|永住権(?:必須|限定)|永住者(?:のみ|限定)/i;
           for (const id of ids) {
             try {
               const res = await fetch("https://api.itandibb.com/api/internal/v4/rent_rooms/" + id, { credentials: "include", headers: { accept: "application/json" } });
               if (res.status === 401 || res.status === 403) return { login: true };
-              if (res.status === 429) return { rateLimit: true, out, geo, fg, mz, pt, occ };
+              if (res.status === 429) return { rateLimit: true, out, geo, fg, mz, pt, occ, pk };
               if (res.ok) {
                 const j = await res.json(); out[id] = j.status_type || "unknown"; if (+j.address?.latitude) geo[id] = [+j.address.latitude, +j.address.longitude];
                 const ot = (j.all_options || []).map((o) => o?.text || "").join(" ") + " " + (j.room_layout_detail_text || "");
@@ -116,16 +116,17 @@ async function runItandiWatch(force = false) {
                 pt[id] = `${ot} ${j.remarks || ""}`;
                 fg[id] = NG.test(condText) ? "不可" : ((j.all_options || []).some((o) => /外国(?:籍|人)可/.test(o?.text || "")) || /外国(?:籍|人)(?:の方)?\s*[:：]?\s*(?:可|OK|歓迎|入居可)|外籍歓迎|国籍不問/i.test(condText)) ? "可" : /外国(?:籍|人)[^。\n"]{0,18}(?:応?相談|要相談)/i.test(condText) ? "相談" : "";
                 occ[id] = condText;
+                pk[id] = [j.car_parking?.text, j.car_parking?.remarks].filter(Boolean).join(" ").trim(); // 27/12: bãi đỗ ô tô
               }
               else out[id] = res.status === 404 ? "gone" : "error";
             } catch { out[id] = "error"; }
           }
-          return { out, geo, fg, mz, pt, occ };
+          return { out, geo, fg, mz, pt, occ, pk };
         },
       });
       if (r?.result?.login) { sessionAlert("itandi"); throw new Error("ITANDI BB chưa đăng nhập trên trình duyệt này."); }
       const st = r?.result?.out || {};
-      const hide = {}, seen = [], fgUpd = {}, mzUpd = {}, ptUpd = {}, twoUpd = {}, shUpd = {};
+      const hide = {}, seen = [], fgUpd = {}, mzUpd = {}, ptUpd = {}, twoUpd = {}, shUpd = {}, pkUpd = {};
       let lastDone = 0;
       for (const id of batch) {
         const v = st[id];
@@ -148,6 +149,11 @@ async function runItandiWatch(force = false) {
           const ov = parseOccupancy(r?.result?.occ?.[id] || "");
           if (ov.twoOk !== null && ov.twoOk !== p.two_person_ok) { (twoUpd[ov.twoOk ? "y" : "n"] ||= []).push(p.id); p.two_person_ok = ov.twoOk; }
           if (ov.shareOk !== null && ov.shareOk !== p.room_share_ok) { (shUpd[ov.shareOk ? "y" : "n"] ||= []).push(p.id); p.room_share_ok = ov.shareOk; }
+          const pkRaw = r?.result?.pk?.[id];
+          if (pkRaw !== undefined) {
+            const ps = parkingStatus(pkRaw), pn = pkRaw ? pkRaw.slice(0, 120) : null;
+            if (ps !== (p.parking ?? null) || pn !== (p.parking_note ?? null)) { (pkUpd[JSON.stringify([ps, pn])] ||= []).push(p.id); p.parking = ps; p.parking_note = pn; }
+          }
         } else if (LABEL[v]) { (hide[v] ||= []).push(p.id); hidden++; }
       }
       for (const [v, pids] of Object.entries(hide))
@@ -162,6 +168,10 @@ async function runItandiWatch(force = false) {
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { two_person_ok: tv === "y" } }).catch(() => {});
       for (const [sv, pids] of Object.entries(shUpd))
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { room_share_ok: sv === "y" } }).catch(() => {});
+      for (const [k, pids] of Object.entries(pkUpd)) { // 27/12: bãi đỗ ô tô (gom theo cùng giá trị)
+        const [ps, pn] = JSON.parse(k);
+        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { parking: ps, parking_note: pn } }).catch(() => {});
+      }
       for (const [fv, pids] of Object.entries(fgUpd)) {
         const note = fv === "none" ? null : fv;
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { foreigner_note: note, foreigner_ok: note === "可" ? true : note === "不可" ? false : null, detail_checked_at: nowIso,
@@ -300,6 +310,15 @@ function itandiStation(st) {
   if (!m || /^バス|分$/.test(m[1])) return { station: null, walk: null, bus: bus ? `バス${bus[2]}分` : null, label: null };
   const station = `${m[1].replace(/駅$/, "")}駅`, walk = +m[2];
   return { station, walk, bus: null, label: `${station} 徒歩${walk}分` };
+}
+// 27/12: bãi đỗ ô tô từ API chi tiết phòng ITANDI (car_parking.text): "空きあり 1台 敷地内 16,500円(内税)" / "なし" / "不明" / null
+// → ok = còn chỗ đỗ · ng = không có / hết chỗ · null = chưa rõ. Danh sách tìm kiếm của ITANDI không có trường này.
+function parkingStatus(text) {
+  const t = String(text || "").normalize("NFKC").trim();
+  if (!t || /不明|要確認|お問い?合わせ/.test(t)) return null;
+  if (/空き\s*(?:なし|無|0)|満車|キャンセル待ち|^(?:なし|無し?|無)$|駐車場\s*(?:なし|無)/.test(t)) return "ng";
+  if (/空き\s*(?:あり|有)|空有|有り|あり|有|\d[\d,]*\s*円|\d+\s*台|敷地内|近隣/.test(t)) return "ok";
+  return null;
 }
 // Kết quả API → danh sách căn (đúng cột bảng properties) + thông tin hiển thị
 function itandiItems(json, opt = {}) {
@@ -530,7 +549,7 @@ async function itandiCheckIds(rows) {
             const ot = (j.all_options || []).map((o) => o?.text || "").join(" ") + " " + (j.room_layout_detail_text || "");
             const condText = [ot, j.remarks, j.move_in_conditions, j.special_notes, j.other_conditions, j.management_remarks].filter(Boolean).join(" ").normalize("NFKC");
             const fgNote = NG.test(condText) ? "不可" : ((j.all_options || []).some((o) => /外国(?:籍|人)可/.test(o?.text || "")) || /外国(?:籍|人)(?:の方)?\s*[:：]?\s*(?:可|OK|歓迎|入居可)|外籍歓迎|国籍不問/i.test(condText)) ? "可" : /外国(?:籍|人)[^。\n"]{0,18}(?:応?相談|要相談)/i.test(condText) ? "相談" : null;
-            meta[id] = { fgNote, condText };
+            meta[id] = { fgNote, condText, pk: [j.car_parking?.text, j.car_parking?.remarks].filter(Boolean).join(" ").trim() };
           }
         } catch {}
         await new Promise((ok) => setTimeout(ok, 200));
@@ -553,6 +572,7 @@ async function itandiCheckIds(rows) {
         else if (m.fgNote === "相談") { patch.foreigner_note = "相談"; }
         if (occ.twoOk !== null) patch.two_person_ok = occ.twoOk;
         if (occ.shareOk !== null) patch.room_share_ok = occ.shareOk;
+        if (m.pk !== undefined) { patch.parking = parkingStatus(m.pk); patch.parking_note = m.pk ? m.pk.slice(0, 120) : null; }
         if (Object.keys(patch).length) enrich.push({ id: x.id, patch });
       } else if (LABEL[v]) (hide[v] ||= []).push(x.id);
     }

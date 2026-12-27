@@ -99,3 +99,67 @@ test("list_clients mặc định xếp như bảng Khách, lọc inbox, lấy c�
     assert.deepEqual(personal.rows.map((x) => x.name), ["Khách C", "Khách F", "Khách E"]); // Nam chưa rõ khung → cá nhân
   } finally { m.restore(); }
 });
+
+test("mark_client_homes: sent / considering / rejected (+ note) ghi vào Tìm kiếm đã lưu; considering ⇄ rejected loại trừ nhau", async () => {
+  const ss = { id: "s9", name: "Khách G · Ikebukuro", client_id: "c9", crit: { mcp: { place: "池袋" }, sent_ids: ["p0"] } };
+  const m = mock((b) => {
+    if (b.op === "select" && b.table === "clients") return { ok: true, rows: [{ id: "c9", name: "Khách G" }] };
+    if (b.op === "select" && b.table === "saved_searches") return { ok: true, rows: [JSON.parse(JSON.stringify(ss))] };
+    if (b.op === "update" && b.table === "saved_searches") { ss.crit = b.values.crit; return { ok: true, rows: [ss] }; }
+    return { ok: true, rows: [] };
+  });
+  try {
+    await runTool(KEY, "mark_client_homes", { client_id: "c9", property_ids: ["p1", "p2"], status: "considering" });
+    assert.deepEqual(ss.crit.considering_ids.sort(), ["p1", "p2"]);
+    await runTool(KEY, "mark_client_homes", { client_id: "c9", property_ids: ["p2"], status: "rejected", note: "khách chê xa ga" });
+    assert.deepEqual(ss.crit.considering_ids, ["p1"]);
+    assert.deepEqual(ss.crit.excluded_ids, ["p2"]);
+    assert.match(ss.crit.home_notes.p2, /xa ga/);
+    const r = await runTool(KEY, "mark_client_homes", { client_id: "c9", property_ids: ["p1"], status: "sent" });
+    assert.equal(r.counts.sent, 2);
+    assert.equal(ss.crit.mcp.place, "池袋"); // giữ bộ lọc
+  } finally { m.restore(); }
+});
+
+test("mark_client_homes: khách chưa có Tìm kiếm đã lưu → tự tạo 1 dòng mang tên khách", async () => {
+  let inserted = null;
+  const m = mock((b) => {
+    if (b.op === "select" && b.table === "clients") return { ok: true, rows: [{ id: "c8", name: "Khách H", inbox: "page" }] };
+    if (b.op === "select" && b.table === "saved_searches") return { ok: true, rows: [] };
+    if (b.op === "insert" && b.table === "saved_searches") { inserted = b.values; return { ok: true, rows: [{ id: "s8", ...b.values }] }; }
+    if (b.op === "update" && b.table === "saved_searches") return { ok: true, rows: [{ id: "s8" }] };
+    return { ok: true, rows: [] };
+  });
+  try {
+    const r = await runTool(KEY, "mark_client_homes", { client_id: "c8", property_ids: ["p5"], status: "sent" });
+    assert.equal(inserted.name, "Khách H");
+    assert.equal(inserted.client_id, "c8");
+    assert.equal(inserted.crit.inbox, "page");
+    assert.equal(r.created_saved_search, "Khách H");
+  } finally { m.restore(); }
+});
+
+test("client_homes: gom căn đã gửi (Tìm kiếm đã lưu + trang đề xuất /p/), đang xem xét, đã loại — kèm link", async () => {
+  const m = mock((b) => {
+    if (b.op === "select" && b.table === "clients") return { ok: true, rows: [{ id: "c7", name: "Khách I", inbox: "personal" }] };
+    if (b.op === "select" && b.table === "saved_searches") return { ok: true, rows: [{ id: "s7", name: "Khách I · Toda", crit: { sent_ids: ["pa"], considering_ids: ["pb"], excluded_ids: ["pc"], home_notes: { pc: "2026-12-27: đã có người" } } }] };
+    if (b.op === "select" && b.table === "proposals") return { ok: true, rows: [{ slug: "abc123", title: "Đề xuất Toda", created_at: "2026-12-20T00:00:00Z", items: [{ property_id: "pd" }] }] };
+    if (b.op === "select" && b.table === "properties") return { ok: true, rows: [
+      { id: "pa", title: "1K · 戸田駅 徒歩5分 · A 101", rent: 60000, kanri: 3000, available: true, confirmed_at: new Date().toISOString().slice(0, 10), source_url: "https://itandibb.com/rent_rooms/1" },
+      { id: "pb", title: "1K · B 202", rent: 55000, available: true, source_url: "https://itandibb.com/rent_rooms/2" },
+      { id: "pc", title: "1K · C 303", rent: 50000, available: false },
+      { id: "pd", title: "1DK · D 404", rent: 70000, available: true, source_url: "https://itandibb.com/rent_rooms/4" },
+    ] };
+    return { ok: true, rows: [] };
+  });
+  try {
+    const r = await runTool(KEY, "client_homes", { query: "khách i" });
+    assert.deepEqual(r.counts, { sent: 2, considering: 1, rejected: 1 });
+    assert.equal(r.considering[0].id, "pb");
+    assert.equal(r.rejected[0].note, "2026-12-27: đã có người");
+    assert.equal(r.rejected[0].available, "đã hết / đã ẩn");
+    const viaP = r.sent.find((x) => x.id === "pd");
+    assert.match(viaP.proposal_link, /\/p\/abc123$/);
+    assert.equal(r.sent.find((x) => x.id === "pa").link, "https://itandibb.com/rent_rooms/1");
+  } finally { m.restore(); }
+});
