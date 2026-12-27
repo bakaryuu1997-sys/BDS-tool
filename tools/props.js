@@ -6,6 +6,7 @@ import { liveCheckHours, sendBlockReason, greetName } from "./content.js";
 import { quickText, showSendPanel, photosOf } from "./chat-send.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
+import { mapBox } from "./near.js";
 import { NEAR, corridorPoly, routePoly, routeHasStation, routeStationNames, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi, getUiLang, setUiLang } from "./near.js";
 import { travelMin } from "./geo.js";
 import { fetchMachineHealthInputs, assessMachineHealth, planStuckJobs, applyStuckPlan, fmtAgo } from "./worker-health.js";
@@ -84,6 +85,40 @@ async function ensureNearLoaded() {
     if (add) { state.properties = [...byId.values()]; renderProps(); state.onPropsChanged?.(); }
     return add > 0;
   } finally { nearLoading = false; }
+}
+// 27/12 (Long: "bản đồ phải hiện HẾT căn phù hợp, không chỉ 2.000 căn nổi bật"): mỗi lần bản đồ dừng (mọi chế độ) → tải mọi căn
+// còn trống trong khung đang xem (+25% mỗi bên) từ kho, chỉ mục properties_avail_latlon. Khung đã nằm trong vùng đã tải → bỏ qua.
+// Khung quá rộng (> ~45 km chéo, VD cả Kanto) → không tải, nhắc phóng to. Tối đa 4.000 căn / lượt.
+const boxLoaded = []; let boxLoading = false, boxNote = "";
+const inBox = (a, b) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
+async function ensureBoxLoaded(b) {
+  if (loadAll || !b || boxLoading) return false;
+  const [s, w, n, e] = b;
+  const diagKm = Math.hypot((n - s) * 111, (e - w) * 111 * Math.cos(((s + n) / 2) * Math.PI / 180));
+  if (diagKm > 45) { boxNote = "zoom"; renderBoxNote(); return false; }
+  if (boxLoaded.some((x) => inBox(b, x))) { boxNote = ""; renderBoxNote(); return false; }
+  const pl = (n - s) * 0.25, pw = (e - w) * 0.25;
+  const big = [s - pl, w - pw, n + pl, e + pw].map((v) => +v.toFixed(5));
+  boxLoading = true; boxNote = "loading"; renderBoxNote();
+  try {
+    const { data, error } = await sb.from("properties").select(LEAN_PROP_COLS).eq("available", true)
+      .gte("lat", big[0]).lte("lat", big[2]).gte("lon", big[1]).lte("lon", big[3]).limit(4000);
+    if (error) { boxNote = ""; return false; }
+    boxLoaded.push(big); if (boxLoaded.length > 30) boxLoaded.shift();
+    const byId = new Map(state.properties.map((p) => [p.id, p]));
+    let add = 0;
+    for (const p of data || []) if (!byId.has(p.id)) { byId.set(p.id, p); add++; }
+    boxNote = (data || []).length >= 4000 ? "cap" : "";
+    if (add) { state.properties = [...byId.values()]; renderProps(); state.onPropsChanged?.(); }
+    return add > 0;
+  } finally { boxLoading = false; renderBoxNote(); }
+}
+// dòng nhắc nhỏ trên thanh bản đồ: đang tải / phóng to để thấy đủ căn
+function renderBoxNote() {
+  const el = $("#near-fbar-n"); if (!el || !mapOn()) return;
+  let tip = el.parentElement?.querySelector(".near-box-note");
+  if (!tip) { tip = Object.assign(document.createElement("span"), { className: "near-box-note muted" }); el.after(tip); }
+  tip.textContent = boxNote === "loading" ? " · ⏳ đang tải đủ căn trong khung…" : boxNote === "zoom" ? " · 🔍 phóng to hơn để tải đủ mọi căn trong khung" : boxNote === "cap" ? " · khung có > 4.000 căn — phóng to để xem hết" : "";
 }
 async function autoFillNear(n) {
   const key = `${(+NEAR.lat).toFixed(3)},${(+NEAR.lon).toFixed(3)}`;
@@ -307,15 +342,16 @@ async function fetchPoolForSavedSearch(s) {
   if (loadAll || !s?.id) return 0;
   try {
     // 1. Lấy ĐÚNG toàn bộ property_id khớp 100% logic saved_search_stats (không bị cắt bởi limit vùng rộng như Setagaya)
-    const { data: idRows, error: rpcErr } = await sb.rpc("saved_search_matching_ids", { p_search_id: s.id, p_limit: 500 });
+    // 27/12: 500 → 3.000 (hàm DB nâng trần, migration 20261227_saved_search_ids_3000) — bản đồ hiện đủ căn khớp để gửi khách
+    const { data: idRows, error: rpcErr } = await sb.rpc("saved_search_matching_ids", { p_search_id: s.id, p_limit: 3000 });
     const byId = new Map(state.properties.map((p) => [p.id, p]));
     let added = 0;
     if (!rpcErr && Array.isArray(idRows)) {
       const missing = idRows.map((r) => r.property_id).filter((pid) => pid && !byId.has(pid));
-      for (let i = 0; i < missing.length; i += 100) {
-        const chunk = missing.slice(i, i + 100);
-        const { data } = await sb.from("properties").select(LEAN_PROP_COLS).in("id", chunk);
-        for (const p of (data || [])) {
+      const chunks = []; for (let i = 0; i < missing.length; i += 100) chunks.push(missing.slice(i, i + 100));
+      for (let i = 0; i < chunks.length; i += 4) { // 4 lượt song song (trước: lần lượt từng 100 căn)
+        const res = await Promise.all(chunks.slice(i, i + 4).map((chunk) => sb.from("properties").select(LEAN_PROP_COLS).in("id", chunk)));
+        for (const { data } of res) for (const p of (data || [])) {
           if (!byId.has(p.id)) { byId.set(p.id, p); added++; }
         }
       }
@@ -1123,7 +1159,8 @@ export async function loadProps() {
       loadAreaPrices();
       const fastList = [...fastMap.values()].sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
       state.properties = fastList;
-      nearLoaded.clear(); // danh sách vừa thay → căn quanh điểm đang tìm phải tải lại (renderProps → ensureNearLoaded)
+      nearLoaded.clear(); boxLoaded.length = 0; // danh sách vừa thay → căn quanh điểm / trong khung bản đồ phải tải lại
+      setTimeout(() => { const b = mapOn() ? mapBox() : null; if (b) ensureBoxLoaded(b).catch(() => {}); }, 300);
       state.heavyLoaded = true;
       renderProps();
       state.onPropsChanged?.();
@@ -2622,6 +2659,8 @@ export function initProps() {
       if (r.budgetMan) PF2.price = (() => { const v = Math.max(5, Math.ceil(r.budgetMan)); return String([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 20, 25].find((x) => x >= v) || 25); })();
       if (r.people >= 3) PF2.lay = "2";
     },
+    // 27/12: kéo / phóng bản đồ xong → tải ĐỦ căn còn trống trong khung đang xem (không chỉ bộ căn nổi bật)
+    onViewport: (b) => { ensureBoxLoaded(b).catch(() => {}); },
     onChange: () => {
       propShow = 48;
       if (nearOn() && !NEAR_SORTS.includes(PF2.sort)) PF2.sort = "fit";

@@ -509,6 +509,13 @@ export function nearSetPoint(g, km) {
 }
 
 let lastOuter = [];
+// 27/12: khung bản đồ đang xem [Nam, Tây, Bắc, Đông] (null nếu chưa có bản đồ)
+let vpT = 0;
+export function mapBox() {
+  if (!map) return null;
+  const b = map.getBounds();
+  return [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+}
 export async function drawMap(list, onOpen, outerList = []) {
   const box = $("#near-map"); if (!box) return;
   openCb = onOpen; lastList = list; lastOuter = Array.isArray(outerList) ? outerList.slice(0, 120) : [];
@@ -523,7 +530,11 @@ export async function drawMap(list, onOpen, outerList = []) {
     map = L.map(box, { scrollWheelZoom: true });
     if (!nearOn()) map.setView([35.69, 139.70], 12);
     let mvT = 0; // lướt: kéo / phóng xong 0,4 giây → lọc lại theo khung mới
-    map.on("moveend", () => { if (!BROWSE.on || nearOn() || drawing) return; clearTimeout(mvT); mvT = setTimeout(() => { const b = map.getBounds(); BROWSE.b = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]; hooks.onChange?.(); }, 400); });
+    map.on("moveend", () => {
+      // 27/12: MỌI chế độ (điểm tìm, nhiều ga, tuyến, lướt) — dừng kéo / phóng 0,6 giây → báo props.js tải đủ căn trong khung đang xem
+      clearTimeout(vpT); vpT = setTimeout(() => { if (!drawing) hooks.onViewport?.(mapBox()); }, 600);
+      if (!BROWSE.on || nearOn() || drawing) return; clearTimeout(mvT); mvT = setTimeout(() => { const b = map.getBounds(); BROWSE.b = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]; hooks.onChange?.(); }, 400);
+    });
     map.on("click", (e) => { if (!drawing) return; drawPts.push([e.latlng.lat, e.latlng.lng]); redrawDraft(); renderDrawBar(); });
     syncMapTiles();
     wrap.addEventListener("click", (e) => {

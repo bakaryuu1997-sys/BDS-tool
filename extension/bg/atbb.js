@@ -396,7 +396,15 @@ async function atbbDetailCheck(limit = 80) {
     // 24/12: trước đây chỉ đọc căn CHƯA đọc lần nào → căn đã đọc không bao giờ được kiểm 申込 lại. Giờ đọc lại căn quá 20 giờ;
     // thứ tự: chưa đọc lần nào → (căn đã xác nhận / ≤ 10 man) → lần đọc cũ nhất trước
     const DAY = 20 * 3600e3, ageOf = (p) => (p.detail_checked_at ? Date.now() - Date.parse(p.detail_checked_at) : Infinity);
-    const rows = (await existingProps()).filter((p) => p.available && atbbIds(p.source_url).length === 2 && ageOf(p) > DAY)
+    // 27/12 (1.9.62): KHÔNG kéo cả kho (existingProps ~42k căn → "statement timeout" 17:22). 2 truy vấn đúng việc, song song:
+    // (a) căn ATBB chưa đọc chi tiết lần nào (mới nhất trước) · (b) căn ATBB đọc lần cuối > 20 giờ (cũ nhất trước) — mỗi loại ≤ 200.
+    const COLS = "id,source_url,rent,kanri,available,confirmed_at,detail_checked_at,created_at";
+    const base = [{ col: "available", op: "eq", value: true }, { col: "source_url", op: "like", value: "https://atbb-r.athome.jp/bukken/%" }];
+    const [never, old] = await Promise.all([
+      aiCall({ op: "select", table: "properties", select: COLS, filters: [...base, { col: "detail_checked_at", op: "is", value: null }], order: { col: "created_at", asc: false }, limit: 200 }).catch(() => ({ rows: [] })),
+      aiCall({ op: "select", table: "properties", select: COLS, filters: [...base, { col: "detail_checked_at", op: "lt", value: new Date(Date.now() - DAY).toISOString() }], order: { col: "detail_checked_at", asc: true }, limit: 200 }).catch(() => ({ rows: [] })),
+    ]);
+    const rows = [...(never.rows || []), ...(old.rows || [])].filter((p) => p.available && atbbIds(p.source_url).length === 2 && ageOf(p) > DAY)
       .sort((a, b) => (+!a.detail_checked_at - +!b.detail_checked_at) * -1 || (+!!b.confirmed_at - +!!a.confirmed_at) || (isLow(b) - isLow(a)) || (ageOf(b) - ageOf(a)) || String(b.created_at).localeCompare(String(a.created_at))).slice(0, limit);
     if (!rows.length) return { ok: true, checked: 0 };
     const now = new Date().toISOString(); let hidden = 0, checked = 0, failed = 0, lastSt = 0;
@@ -527,7 +535,9 @@ async function atbbKeepAlive() {
   try {
     if (tab.autoDiscardable !== false) chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => {});
     if (tab.discarded) { await chrome.tabs.reload(tab.id).catch(() => {}); return; }
-    const one = (await existingProps().catch(() => [])).find((p) => p.available && atbbIds(p.source_url).length === 2);
+    // 27/12 (1.9.62): chỉ cần 1 mã phòng ATBB để "ping" — trước kéo cả kho (~42k căn) mỗi 4 phút
+    const one = ((await aiCall({ op: "select", table: "properties", select: "id,source_url,available", filters: [{ col: "available", op: "eq", value: true }, { col: "source_url", op: "like", value: "https://atbb-r.athome.jp/bukken/%" }], limit: 1 }).catch(() => ({ rows: [] }))).rows || [])
+      .find((p) => atbbIds(p.source_url).length === 2);
     const id = one ? atbbIds(one.source_url)[1] : "";
     const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", args: [id], func: async (bid) => {
       const login = !!document.querySelector('input[type="password"]') || /login|\/error\/40[13]/i.test(location.href) || /再度ログイン/.test(document.body?.innerText || "");

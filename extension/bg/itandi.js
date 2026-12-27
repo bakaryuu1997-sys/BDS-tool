@@ -49,7 +49,8 @@ async function runItandiWatch(force = false) {
   const LABEL = { offered: "申込あり", stopped: "募集停止", sales_suspended: "募集停止", gone: "tin đã gỡ" };
   let usedItandi = false;
   try {
-    const rows = (await existingProps(true)).filter((p) => p.available && itandiIdOf(p.source_url));
+    // 27/12 (1.9.62): chỉ đọc căn ITANDI đang mở (trước: ép đọc cả kho ~42k căn mỗi 2 giờ)
+    const rows = (await existingPropsWhere([{ col: "available", op: "eq", value: true }, { col: "source_url", op: "like", value: "https://itandibb.com/rent_rooms/%" }])).filter((p) => p.available && itandiIdOf(p.source_url));
     // 21/12: ưu tiên kiểm tra căn đang nằm trong đề xuất khách / đăng web / đã xác nhận tay TRƯỚC kho quét hàng loạt
     const pzRows = await aiCall({ op: "select", table: "proposals", select: "items", filters: [{ col: "active", op: "eq", value: true }], limit: 200 }).catch(() => ({ rows: [] }));
     const priorityPids = new Set();
@@ -445,7 +446,8 @@ async function itandiSearchSplit(q) {
 async function itandiSearch(q) {
   const j = await itandiApi(itandiBody(q));
   const items = itandiItems(j, { foreigner: q.foreigner !== false, pet: !!q.pet }).filter((it) => (it.prop.rent || 0) + (it.prop.kanri || 0) <= MAX_MONTHLY);
-  const known = new Set((await existingProps().catch(() => [])).map((p) => itandiIdOf(p.source_url)).filter(Boolean));
+  // 27/12 (1.9.62): chỉ hỏi đúng các phòng trên trang kết quả (trước: cả kho ~42k căn)
+  const known = new Set((await existingForItems(items).catch(() => [])).map((p) => itandiIdOf(p.source_url)).filter(Boolean));
   items.forEach((it) => { it.meta.in_app = known.has(String(it.meta.room_id)); });
   await crossHideOffered().catch(() => {}); // 27/12
   return { ok: true, total_rooms: j.room_total_count || 0, total_buildings: j.total_count || 0, items };

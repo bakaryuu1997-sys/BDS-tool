@@ -343,7 +343,7 @@ async function saveB2bProperty(prop, uploads) {
 
 // 23/12: 1 chạm ngay trên trang chi tiết ITANDI/ATBB → lưu/cập nhật căn + nén ảnh tạm 7 ngày + tạo link /p/<slug> + trả tin nhắn gửi khách
 async function quickSendB2bProperty(prop, uploads = [], publicUrls = [], lang = "vi") {
-  const list = await existingProps().catch(() => []);
+  const list = await existingForItems([{ prop }]).catch(() => []); // 27/12 (1.9.62): chỉ căn có thể trùng, không cả kho
   const old = findExisting(list, prop);
   let savedId = old?.id || null;
   const cleanProp = { ...prop, confirmed_at: null, web_published: false, web_optout: true };
@@ -569,6 +569,19 @@ async function existingForItems(items) {
     if (propCache) return propCache; // bộ nhớ cả kho còn → dùng tạm (có thể cũ vài phút)
     throw e;
   }
+}
+// 27/12 (1.9.62): đọc theo bộ lọc (VD chỉ căn ITANDI đang mở) thay vì cả kho — chia trang theo id, 1.000 dòng / lượt, lỗi thì thử lại 1 lần
+async function existingPropsWhere(filters, cols = "id,source_url,source_title,title,ad_months,rent,kanri,kind,furnished,available,checked_at,check_note,confirmed_at,web_published,created_at,photos,lat,foreigner_ok,foreigner_note,two_person_ok,room_share_ok,multi_floor,pet_ok,detail_checked_at,parking,parking_note") {
+  const out = []; let last = null;
+  for (let i = 0; i < 60; i++) {
+    const q = { op: "select", table: "properties", select: cols, filters: [...filters, ...(last ? [{ col: "id", op: "gt", value: last }] : [])], order: { col: "id", asc: true }, limit: 1000 };
+    const j = await aiCall(q).catch(() => new Promise((ok) => setTimeout(ok, 1500)).then(() => aiCall(q)));
+    const part = j.rows || [];
+    out.push(...part);
+    if (part.length < 1000) break;
+    last = part[part.length - 1].id;
+  }
+  return out;
 }
 const itandiIdOf = (u) => (String(u || "").match(/itandibb\.com\/rent_rooms\/(\d+)/) || [])[1] || "";
 const squash = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
