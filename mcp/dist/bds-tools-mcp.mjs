@@ -231,7 +231,7 @@ var require_uri_all = __commonJS({
         }
         return floor(k + (baseMinusTMin + 1) * delta / (delta + skew));
       };
-      var decode = function decode2(input) {
+      var decode2 = function decode3(input) {
         var output = [];
         var inputLength = input.length;
         var i = 0;
@@ -405,7 +405,7 @@ var require_uri_all = __commonJS({
       };
       var toUnicode = function toUnicode2(input) {
         return mapDomain(input, function(string) {
-          return regexPunycode.test(string) ? decode(string.slice(4).toLowerCase()) : string;
+          return regexPunycode.test(string) ? decode2(string.slice(4).toLowerCase()) : string;
         });
       };
       var toASCII = function toASCII2(input) {
@@ -431,7 +431,7 @@ var require_uri_all = __commonJS({
           "decode": ucs2decode,
           "encode": ucs2encode
         },
-        "decode": decode,
+        "decode": decode2,
         "encode": encode,
         "toASCII": toASCII,
         "toUnicode": toUnicode
@@ -7729,14 +7729,14 @@ var require_qrcode = __commonJS({
             } else if (c.match(/^\s$/)) {
               continue;
             }
-            _buffer = _buffer << 6 | decode(c.charCodeAt(0));
+            _buffer = _buffer << 6 | decode2(c.charCodeAt(0));
             _buflen += 6;
           }
           var n = _buffer >>> _buflen - 8 & 255;
           _buflen -= 8;
           return n;
         };
-        var decode = function(c) {
+        var decode2 = function(c) {
           if (65 <= c && c <= 90) {
             return c - 65;
           } else if (97 <= c && c <= 122) {
@@ -20259,7 +20259,386 @@ function matchPropWithSavedCrit(p, meta, crit = {}, transitCache = null) {
   return true;
 }
 
+// ../tools/api/_photos.mjs
+import { createHash } from "node:crypto";
+var MIN_ROOM_PHOTOS = 4;
+var PHOTO_KINDS = ["room", "plan", "exterior", "common", "surroundings", "placeholder", "other"];
+var PLACEHOLDER_RE = /no[_-]?image|now[_-]?print|noimg|no[_-]?photo|nophoto|coming[_-]?soon|preparing|in[_-]?preparation|junbi|準備中|dummy|placeholder|sample[_-]?(?:img|image)|spacer|blank\.(?:gif|png|jpe?g)/i;
+var PLAN_URL_RE = /madori|間取|floor[_-]?plan|(?:^|[\/_.-])plan(?:[\/_.-]|$)|layout[_-]?img/i;
+var EXTERIOR_URL_RE = /gaikan|外観|exterior|\/uploads\/building\//i;
+var SUUMO_PLAN_RE = /img\d*\.suumo\.com\/.+_c[ow]?\.(?:jpe?g|png|gif)$/i;
+var SUUMO_AROUND_RE = /img\d*\.suumo\.com\/.+_s\d+[ow]?\.(?:jpe?g|png|gif)$/i;
+function kindFromLabel(label) {
+  const s = String(label || "").normalize("NFKC").trim();
+  if (!s) return "";
+  if (/準備中|イメージなし|画像なし|no\s*image|coming\s*soon/i.test(s)) return "placeholder";
+  if (/間取/.test(s)) return "plan";
+  if (/外観|建物|外壁/.test(s) && !/内装|室内/.test(s)) return "exterior";
+  if (/まで\s*\d+\s*m|コンビニ|スーパー|ドラッ?グ|ショッピング|ホームセンター|病院|学校|公園|銀行|郵便|駅|飲食|幼稚園|保育|図書館|役所|周辺/.test(s)) return "surroundings";
+  if (/エントランス|ロビー|共有|共用|セキュリティ|駐輪|駐車|宅配|ゴミ|郵便受|メールボックス|エレベ|オートロック|管理人/.test(s)) return "common";
+  if (/リビング|居間|居室|寝室|洋室|和室|室内|内装|キッチン|台所|バス|浴室|風呂|トイレ|洗面|脱衣|収納|クローゼット|玄関|バルコニー|ベランダ|眺望|景色|設備|照明|エアコン|冷暖房|窓|LDK|DK|ロフト|庭|部屋|スペース/i.test(s)) return "room";
+  if (/その他/.test(s)) return "other";
+  return "";
+}
+function photoKey(path) {
+  let s = String(path || "").trim();
+  if (!s) return "";
+  s = s.replace(/[?#].*$/, "");
+  s = s.replace(/^(https?:\/\/img\d*\.suumo\.com\/.+_[a-z0-9]+?)[ow]\.(jpe?g|png|gif)$/i, "$1.$2");
+  return s.toLowerCase();
+}
+var tagsOf = (p) => {
+  const t = p?.card_text && typeof p.card_text === "object" ? p.card_text._photo_kinds : null;
+  return t && typeof t === "object" ? t : {};
+};
+function classifyPhoto(path, p = {}, tags = tagsOf(p)) {
+  const tag = tags[path] || tags[photoKey(path)];
+  if (PHOTO_KINDS.includes(tag)) return tag;
+  const s = String(path || "");
+  if (PLACEHOLDER_RE.test(s)) return "placeholder";
+  if (p.plan_photo && photoKey(p.plan_photo) === photoKey(s)) return "plan";
+  if (SUUMO_PLAN_RE.test(s) || PLAN_URL_RE.test(s)) return "plan";
+  if (SUUMO_AROUND_RE.test(s)) return "surroundings";
+  if (EXTERIOR_URL_RE.test(s)) return "exterior";
+  return "room";
+}
+function photoReport(p = {}, { probe = null, min = MIN_ROOM_PHOTOS } = {}) {
+  const tags = tagsOf(p);
+  const raw = [...Array.isArray(p.photos) ? p.photos : [], ...p.plan_photo ? [p.plan_photo] : []].filter((x) => typeof x === "string" && x.trim());
+  const seen = /* @__PURE__ */ new Map();
+  const sigSeen = /* @__PURE__ */ new Map();
+  const list = [];
+  let dupes = 0;
+  for (const path of raw) {
+    const k = photoKey(path);
+    let kind = classifyPhoto(path, p, tags);
+    const pr = probe?.[path];
+    if (pr?.placeholder) kind = "placeholder";
+    const sig = pr?.sig || "";
+    const prevIdx = seen.has(k) ? seen.get(k) : sig && sigSeen.has(sig) ? sigSeen.get(sig) : -1;
+    if (prevIdx >= 0) {
+      dupes++;
+      if (kind === "plan" && list[prevIdx].kind !== "plan") list[prevIdx].kind = "plan";
+      continue;
+    }
+    seen.set(k, list.length);
+    if (sig) sigSeen.set(sig, list.length);
+    list.push({ path, kind });
+  }
+  const by = (kind) => list.filter((x) => x.kind === kind).map((x) => x.path);
+  const room = by("room");
+  return {
+    room,
+    plan: by("plan"),
+    exterior: by("exterior"),
+    common: by("common"),
+    other: by("other"),
+    surroundings: by("surroundings"),
+    placeholder: by("placeholder"),
+    dupes,
+    total: raw.length,
+    room_count: room.length,
+    min,
+    enough: room.length >= min
+  };
+}
+function orderedPhotos(p, { probe = null, max = 10, withPlan = true } = {}) {
+  const r = photoReport(p, { probe });
+  const plan = withPlan ? r.plan.slice(0, 1) : [];
+  const body = [...r.room, ...r.exterior, ...r.common, ...r.other].slice(0, Math.max(0, max - plan.length));
+  return [...body, ...plan];
+}
+function photoBrief(r) {
+  const bits = [`${r.room_count} \u1EA3nh ph\xF2ng`];
+  if (r.plan.length) bits.push("s\u01A1 \u0111\u1ED3");
+  if (r.exterior.length) bits.push(`${r.exterior.length} ngo\u1EA1i th\u1EA5t`);
+  if (r.common.length + r.other.length) bits.push(`${r.common.length + r.other.length} khu chung`);
+  if (r.placeholder.length) bits.push(`${r.placeholder.length} \u1EA3nh "\u0111ang chu\u1EA9n b\u1ECB" (b\u1ECF)`);
+  if (r.dupes) bits.push(`${r.dupes} \u1EA3nh tr\xF9ng (b\u1ECF)`);
+  return bits.join(" \xB7 ");
+}
+function imageSize(buf) {
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf || []);
+  if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    return { w: dv.getUint32(16), h: dv.getUint32(20), type: "png" };
+  }
+  if (b.length >= 10 && b[0] === 71 && b[1] === 73 && b[2] === 70) return { w: b[6] | b[7] << 8, h: b[8] | b[9] << 8, type: "gif" };
+  if (b.length >= 30 && b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 && b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80) {
+    const fourcc = String.fromCharCode(b[12], b[13], b[14], b[15]);
+    if (fourcc === "VP8X") return { w: 1 + (b[24] | b[25] << 8 | b[26] << 16), h: 1 + (b[27] | b[28] << 8 | b[29] << 16), type: "webp" };
+    if (fourcc === "VP8 ") return { w: (b[26] | b[27] << 8) & 16383, h: (b[28] | b[29] << 8) & 16383, type: "webp" };
+    if (fourcc === "VP8L") {
+      const v = b[21] | b[22] << 8 | b[23] << 16 | b[24] << 24;
+      return { w: (v & 16383) + 1, h: (v >> 14 & 16383) + 1, type: "webp" };
+    }
+  }
+  if (b.length >= 4 && b[0] === 255 && b[1] === 216) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 255) {
+        i++;
+        continue;
+      }
+      const m = b[i + 1];
+      if (m === 216 || m === 1 || m >= 208 && m <= 215) {
+        i += 2;
+        continue;
+      }
+      const len = b[i + 2] << 8 | b[i + 3];
+      if (m >= 192 && m <= 195 || m >= 197 && m <= 199 || m >= 201 && m <= 203 || m >= 205 && m <= 207) {
+        return { h: b[i + 5] << 8 | b[i + 6], w: b[i + 7] << 8 | b[i + 8], type: "jpeg" };
+      }
+      i += 2 + len;
+    }
+    return { w: 0, h: 0, type: "jpeg" };
+  }
+  return null;
+}
+var PLACEHOLDER_MAX_BYTES = 6e3;
+var PLACEHOLDER_MAX_SIDE = 240;
+async function probePhotos(urls, { fetchImpl = globalThis.fetch, timeoutMs = 4e3, concurrency = 6, toUrl = (x) => x } = {}) {
+  const out = {};
+  const list = [...new Set((urls || []).filter(Boolean))].slice(0, 40);
+  if (!list.length || typeof fetchImpl !== "function") return out;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  let next = 0;
+  const one3 = async (path) => {
+    const url = toUrl(path);
+    if (!/^https?:\/\//.test(url)) return;
+    try {
+      const r = await fetchImpl(url, { headers: { Range: "bytes=0-49151", Accept: "image/*" }, signal: ctl.signal });
+      const ct = String(r.headers?.get?.("content-type") || "");
+      if (!r.ok || !/^image\//i.test(ct)) return;
+      const buf = new Uint8Array(await r.arrayBuffer());
+      const total = +(String(r.headers.get("content-range") || "").split("/")[1] || 0) || +(r.headers.get("content-length") || 0) || buf.length;
+      const dim = imageSize(buf) || { w: 0, h: 0 };
+      const sig = `${total}:${createHash("sha1").update(buf.subarray(0, 49152)).digest("hex").slice(0, 16)}`;
+      const side = Math.max(dim.w || 0, dim.h || 0);
+      out[path] = { bytes: total, w: dim.w || 0, h: dim.h || 0, sig, placeholder: total < PLACEHOLDER_MAX_BYTES || side > 0 && side < PLACEHOLDER_MAX_SIDE };
+    } catch {
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, async () => {
+      while (next < list.length) await one3(list[next++]);
+    }));
+  } finally {
+    clearTimeout(timer);
+  }
+  return out;
+}
+
+// ../tools/api/_photo-sources.mjs
+var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36";
+var PREF_TA = { \u6771\u4EAC\u90FD: "13", \u795E\u5948\u5DDD\u770C: "14", \u57FC\u7389\u770C: "11", \u5343\u8449\u770C: "12", \u8328\u57CE\u770C: "08", \u6803\u6728\u770C: "09", \u7FA4\u99AC\u770C: "10" };
+var nfkc = (s) => String(s || "").normalize("NFKC");
+var decode = (s) => String(s || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ");
+var strip2 = (s) => decode(String(s || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+var normName = (s) => normBuildingTitle({ title: nfkc(decode(s)).replace(/\s*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])\s*号室\s*$/, "") }).replace(/[ー―‐‑‒–—−ｰ~〜～]/g, "");
+var normLayout = (s) => nfkc(s).toUpperCase().replace(/\s+/g, "").replace(/ワンルーム/, "1R").replace(/\+S$|S(?=LDK|DK|K)/, "");
+function addrParts(addr) {
+  const s = nfkc(addr).replace(/\s+/g, "");
+  const pref = (s.match(/^(東京都|北海道|(?:京都|大阪)府|.{2,3}県)/) || [])[1] || "";
+  const rest = s.slice(pref.length);
+  const city = (rest.match(/^(.+?郡.+?[町村]|.+?市.+?区|.+?[市区町村])/) || [])[1] || "";
+  return { pref, city };
+}
+function floorOf(p) {
+  if (+p?.floor > 0) return +p.floor;
+  const rn = extractRoomNum(p);
+  const m = rn.match(/^(\d{3,4})$/);
+  return m ? Math.floor(+m[1] / 100) : null;
+}
+function buildingNameOf(p) {
+  const raw = nfkc(p?.title || "");
+  const parts = raw.split(" \xB7 ");
+  const t = parts.length > 1 && /^\d/.test(parts[0]) ? parts[parts.length - 1] : raw;
+  return t.replace(/\s*[（(][^）)]*[）)]\s*$/g, "").replace(/[\s\-_]*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])(?:号室?|階)?$/i, "").trim();
+}
+function suumoSearchUrl(p) {
+  const name = buildingNameOf(p);
+  const { pref } = addrParts(p?.address);
+  const ta = PREF_TA[pref];
+  if (!name || name.length < 2 || !ta) return null;
+  return `https://suumo.jp/jj/chintai/ichiran/FR301FC005/?ar=030&bs=040&ta=${ta}&fw2=${encodeURIComponent(name)}&pc=50`;
+}
+var manToYen = (s) => {
+  const m = nfkc(s).match(/([\d.]+)\s*万/);
+  return m ? Math.round(parseFloat(m[1]) * 1e4) : null;
+};
+function parseSuumoList(html) {
+  const flat2 = String(html || "").replace(/\s+/g, " ");
+  return flat2.split(/<div class="property-header">/).slice(1).map((b) => {
+    const bc = (b.match(/\/chintai\/bc_(\d+)\//) || [])[1];
+    const name = strip2((b.match(/class="property_inner-title">\s*<a[^>]*>([\s\S]*?)<\/a>/) || [])[1]);
+    const rent = manToYen((b.match(/detailbox-property-point">([^<]*)/) || [])[1]);
+    const kanri = +nfkc((b.match(/管理費\s*([\d,]+)\s*円/) || [])[1] || "").replace(/,/g, "") || 0;
+    const col3 = strip2((b.match(/detailbox-property--col3">([\s\S]*?)<\/td>/) || [])[1]);
+    const layout = (col3.match(/^(\d?[A-Z]*(?:LDK|SLDK|DK|SDK|K|R)|ワンルーム)/i) || [])[1] || "";
+    const size = parseFloat((nfkc(col3).match(/([\d.]+)\s*m/) || [])[1]) || null;
+    const address = strip2((b.match(/<td class="detailbox-property-col">([^<]*)<\/td>/) || [])[1]);
+    const room = (nfkc(name).match(/([A-Za-z]?\d{1,4})\s*号室/) || [])[1] || "";
+    const photos = [...b.matchAll(/<img[^>]*alt="([^"]*)"[^>]*(?:rel|data-src|src)="(https:\/\/img\d*\.suumo\.com\/[^"]+)"/g)].map((m) => ({ url: m[2], label: decode(m[1]) }));
+    return bc ? { site: "suumo", id: bc, url: `https://suumo.jp/chintai/bc_${bc}/`, name, room, rent, kanri, layout, size_m2: size, address, photos } : null;
+  }).filter(Boolean);
+}
+function parseSuumoDetail(html) {
+  const flat2 = String(html || "").replace(/\s+/g, " ");
+  const text = strip2(flat2.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " "));
+  const fl = nfkc(text).match(/階建\s*(?:地下\d+階\/)?(\d+)階\s*\/\s*(?:地下\d+)?\D{0,3}(\d+)階建/) || nfkc(text).match(/所在階\s*(\d+)\s*階/);
+  const room = (nfkc(text).match(/([A-Za-z]?\d{1,4})\s*号室/) || [])[1] || "";
+  const seen = /* @__PURE__ */ new Set();
+  const photos = [];
+  for (const m of flat2.matchAll(/<img[^>]*>/g)) {
+    const tag = m[0];
+    const url = (tag.match(/(?:data-src|rel|src)="(https:\/\/img\d*\.suumo\.com\/front\/gazo\/fr\/bukken\/[^"]+)"/) || [])[1];
+    if (!url) continue;
+    const k = photoKey(url);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    photos.push({ url, label: decode((tag.match(/alt="([^"]*)"/) || [])[1] || "") });
+  }
+  return { floor: fl ? +fl[1] : null, room, photos };
+}
+function matchListing(p, c, detail = null) {
+  const why = [];
+  const a = normName(buildingNameOf(p)), b = normName(c.name);
+  if (!a || !b || a !== b) return { ok: false, why: "kh\xE1c t\xEAn to\xE0" };
+  why.push("c\xF9ng t\xEAn to\xE0");
+  const pa = addrParts(p.address), ca = addrParts(c.address || "");
+  if (pa.city && ca.city && !(ca.city.startsWith(pa.city) || pa.city.startsWith(ca.city))) return { ok: false, why: "kh\xE1c qu\u1EADn / th\xE0nh ph\u1ED1" };
+  if (pa.city && ca.city) why.push(ca.city);
+  if (p.layout && c.layout && normLayout(p.layout) !== normLayout(c.layout)) return { ok: false, why: "kh\xE1c ki\u1EC3u ph\xF2ng" };
+  const ps = +p.size_m2 || 0, cs = +c.size_m2 || 0;
+  if (!(ps && cs && Math.abs(ps - cs) <= 0.6)) return { ok: false, why: "kh\xE1c di\u1EC7n t\xEDch" };
+  why.push(`${cs}\u33A1`);
+  if (+p.rent && c.rent && Math.abs(+p.rent - c.rent) > 3e3) return { ok: false, why: "kh\xE1c ti\u1EC1n nh\xE0" };
+  const myRoom = extractRoomNum(p), theirRoom = (detail?.room || c.room || "").toUpperCase().replace(/^([A-Z]*)0+(\d)/, "$1$2");
+  if (myRoom && theirRoom) {
+    if (myRoom !== theirRoom) return { ok: false, why: "kh\xE1c s\u1ED1 ph\xF2ng" };
+    why.push(`ph\xF2ng ${theirRoom}`);
+  }
+  const myFloor = floorOf(p);
+  if (myFloor && detail?.floor) {
+    if (myFloor !== detail.floor) return { ok: false, why: "kh\xE1c t\u1EA7ng" };
+    why.push(`${detail.floor}\u968E`);
+  } else if (!(myRoom && theirRoom)) {
+    if (myFloor && !detail) return { ok: false, why: "ch\u01B0a xem \u0111\u01B0\u1EE3c t\u1EA7ng", need_detail: true };
+    return { ok: false, why: "kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c t\u1EA7ng / s\u1ED1 ph\xF2ng" };
+  }
+  return { ok: true, why: why.join(" \xB7 ") };
+}
+async function getHtml(url, fetchImpl, signal) {
+  const r = await fetchImpl(url, { headers: { "User-Agent": UA, Accept: "text/html", "Accept-Language": "ja,en;q=0.8" }, signal });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return await r.text();
+}
+async function findSameRoomPhotos(p, { fetchImpl = globalThis.fetch, timeoutMs = 12e3, maxDetail = 4 } = {}) {
+  const searchUrl = suumoSearchUrl(p);
+  if (!searchUrl) return { found: false, reason: "thi\u1EBFu t\xEAn to\xE0 / \u0111\u1ECBa ch\u1EC9 Kanto \u0111\u1EC3 t\xECm", tried: [] };
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  const tried = ["suumo"];
+  try {
+    const list = parseSuumoList(await getHtml(searchUrl, fetchImpl, ctl.signal));
+    if (!list.length) return { found: false, reason: "SUUMO kh\xF4ng c\xF3 tin to\xE0 n\xE0y", tried };
+    const pre = list.map((c) => ({ c, m: matchListing(p, c) })).filter(({ m }) => m.ok || m.need_detail || m.why === "kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c t\u1EA7ng / s\u1ED1 ph\xF2ng");
+    if (!pre.length) return { found: false, reason: `SUUMO c\xF3 ${list.length} tin c\xF9ng t\xEAn nh\u01B0ng kh\xF4ng tin n\xE0o kh\u1EDBp ph\xF2ng (${[...new Set(list.map((c) => matchListing(p, c).why))].slice(0, 3).join(", ")})`, tried };
+    const roomCount = (ph) => ph.filter((x) => kindFromLabel(x.label) === "room").length;
+    pre.sort((x, y) => roomCount(y.c.photos) - roomCount(x.c.photos));
+    let best = null;
+    for (const { c } of pre.slice(0, maxDetail)) {
+      let detail = null;
+      try {
+        detail = parseSuumoDetail(await getHtml(c.url, fetchImpl, ctl.signal));
+      } catch {
+        continue;
+      }
+      const m = matchListing(p, c, detail);
+      if (!m.ok) continue;
+      const photos = (detail.photos.length ? detail.photos : c.photos).map((x) => ({ url: x.url, label: x.label, kind: kindFromLabel(x.label) || "other" })).filter((x) => x.kind !== "surroundings" && x.kind !== "placeholder");
+      const n = photos.filter((x) => x.kind === "room").length;
+      if (!best || n > best.room_count) best = { found: true, site: "suumo", url: c.url, why: m.why, photos, room_count: n };
+      if (n >= 6) break;
+    }
+    if (!best) return { found: false, reason: "c\xF3 tin c\xF9ng to\xE0 / \u33A1 / gi\xE1 nh\u01B0ng kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c \u0111\xFAng t\u1EA7ng / s\u1ED1 ph\xF2ng", tried };
+    return best;
+  } catch (e2) {
+    return { found: false, reason: `SUUMO l\u1ED7i: ${e2?.name === "AbortError" ? "qu\xE1 gi\u1EDD" : e2?.message || e2}`, tried };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function mergeFoundPhotos(p, found, { max = 14 } = {}) {
+  if (!found?.found || !found.photos?.length) return null;
+  const have = new Set([...p.photos || [], ...p.plan_photo ? [p.plan_photo] : []].map(photoKey));
+  const add = found.photos.filter((x) => !have.has(photoKey(x.url)));
+  if (!add.some((x) => x.kind === "room")) return null;
+  const ordered = [...add.filter((x) => x.kind === "room"), ...add.filter((x) => x.kind !== "room" && x.kind !== "plan"), ...add.filter((x) => x.kind === "plan")];
+  const photos = [...p.photos || [], ...ordered.map((x) => x.url)].slice(0, max);
+  const kept = new Set(photos);
+  const ct = p.card_text && typeof p.card_text === "object" ? { ...p.card_text } : {};
+  const kinds = { ...ct._photo_kinds || {} };
+  for (const x of ordered) if (kept.has(x.url)) kinds[x.url] = x.kind;
+  ct._photo_kinds = kinds;
+  if (!ct._photo_src) ct._photo_src = {};
+  ct._photo_src = { ...ct._photo_src, [found.site]: found.url };
+  const patch = { photos, card_text: ct };
+  const plan = ordered.find((x) => x.kind === "plan" && kept.has(x.url));
+  if (!p.plan_photo && plan) patch.plan_photo = plan.url;
+  return patch;
+}
+
 // ../tools/api/_bds-tools-search.mjs
+var PHOTO_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,floor,source_url,source_title,photos,plan_photo,card_text";
+var isB2bSource = (u) => /itandibb\.com|itandi\.co\.jp|atbb-r\.athome\.jp|athome\.jp\/(?:bukken|atbb)/i.test(u || "");
+var isLeoSource = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
+var photoItem = (p, r, extra = {}) => slim({
+  id: p.id,
+  title: cleanTitle(p),
+  room_photos: r.room_count,
+  photos_count: r.total,
+  enough: r.enough,
+  photo_note: photoBrief(r),
+  photo_urls: orderedPhotos(p).slice(0, 12).map(photoUrl),
+  plan_url: r.plan[0] ? photoUrl(r.plan[0]) : void 0,
+  source_site: extra.site,
+  source_page: extra.page,
+  match: extra.why,
+  search_note: extra.note
+});
+async function topUpPhotos(key, p, { minRoom = MIN_ROOM_PHOTOS, crossSite = true, dryRun = false, live = null } = {}) {
+  let cur = p, from, site, page, why, note;
+  const save = async (patch) => {
+    cur = { ...cur, ...patch };
+    if (!dryRun) await upd(key, "properties", p.id, patch).catch(() => {
+    });
+  };
+  if (!isB2bSource(p.source_url) && p.source_url) {
+    const lv = live || await liveCheckPublicListing(p);
+    if (lv.checked && !lv.gone && lv.photos?.length) {
+      const merged = [.../* @__PURE__ */ new Set([...cur.photos || [], ...lv.photos])].slice(0, 14);
+      if (merged.length > (cur.photos || []).length) {
+        await save({ photos: merged });
+        from = "public";
+      }
+    }
+  }
+  if (crossSite && !dryRun && !photoReport(cur, { min: minRoom }).enough && !isLeoSource(cur)) {
+    const found = await findSameRoomPhotos(cur).catch((e2) => ({ found: false, reason: e2?.message || String(e2) }));
+    const patch = mergeFoundPhotos(cur, found);
+    if (patch) {
+      await save(patch);
+      from = from || found.site;
+      site = found.site;
+      page = found.url;
+      why = found.why;
+    } else note = found.found ? `${found.site}: t\xECm th\u1EA5y ph\xF2ng nh\u01B0ng kh\xF4ng c\xF3 th\xEAm \u1EA3nh ph\xF2ng` : found.reason;
+  }
+  return { p: cur, report: photoReport(cur, { min: minRoom }), from, site, page, why, note };
+}
 var LAYOUT_VALUES = [
   "1R",
   "\u30EF\u30F3\u30EB\u30FC\u30E0",
@@ -21265,43 +21644,47 @@ var SEARCH_TOOLS = [
   {
     name: "fetch_photos",
     title: "L\u1EA5y \u1EA3nh cho top 1\u201310 c\u0103n \u0111\xE3 ch\u1ED1t",
-    description: "T\u1EF1 l\u1EA5y \u1EA3nh trang c\xF4ng khai (Leopalace\u2026) ngay l\u1EADp t\u1EE9c v\xE0/ho\u1EB7c \u0111\u1EA9y job 'fetch-photos' xu\u1ED1ng ti\u1EC7n \xEDch Chrome/C\u1ED1c C\u1ED1c \u0111\u1EC3 l\u1EA5y \u1EA3nh th\u1EADt t\u1EEB ATBB/ITANDI cho t\u1ED1i \u0111a 10 c\u0103n \u0111\xE3 ch\u1ECDn.",
+    description: "\u0110\u1EE7 \u1EA3nh = \u2265 4 \u1EA3nh ph\xF2ng th\u1EADt (kh\xF4ng t\xEDnh s\u01A1 \u0111\u1ED3 / ngo\u1EA1i th\u1EA5t / \u1EA3nh '\u0111ang chu\u1EA9n b\u1ECB' / \u1EA3nh tr\xF9ng). C\u0103n thi\u1EBFu: l\u1EA5y th\xEAm \u1EA3nh trang c\xF4ng khai (Leopalace\u2026), t\xECm \u0111\xFAng ph\xF2ng \u0111\xF3 tr\xEAn SUUMO (t\xEAn to\xE0 + qu\u1EADn + ki\u1EC3u + \u33A1 + gi\xE1 + t\u1EA7ng), v\xE0 \u0111\u1EA9y job 'fetch-photos' xu\u1ED1ng ti\u1EC7n \xEDch Chrome/C\u1ED1c C\u1ED1c l\u1EA5y th\xEAm \u1EA3nh ATBB/ITANDI \u2014 t\u1ED1i \u0111a 10 c\u0103n.",
     readOnly: false,
     parameters: {
       type: "object",
       properties: {
         property_id: { type: "string", description: "UUID 1 c\u0103n" },
         property_ids: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch t\u1ED1i \u0111a 10 UUID c\u0103n \u0111\xE3 ch\u1ED1t" },
-        wait_sec: { type: "integer", description: "S\u1ED1 gi\xE2y ch\u1EDD ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c tr\u1EA3 \u1EA3nh ngay (0\u201320, m\u1EB7c \u0111\u1ECBnh 0)" }
+        wait_sec: { type: "integer", description: "S\u1ED1 gi\xE2y ch\u1EDD ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c tr\u1EA3 \u1EA3nh ngay (0\u201320, m\u1EB7c \u0111\u1ECBnh 0)" },
+        min_room_photos: { type: "integer", description: "S\u1ED1 \u1EA3nh ph\xF2ng th\u1EADt t\u1ED1i thi\u1EC3u (m\u1EB7c \u0111\u1ECBnh 4; kh\xF4ng t\xEDnh s\u01A1 \u0111\u1ED3 / ngo\u1EA1i th\u1EA5t / \u1EA3nh '\u0111ang chu\u1EA9n b\u1ECB')" },
+        cross_site: { type: "boolean", description: "false = kh\xF4ng t\xECm \u1EA3nh c\xF9ng ph\xF2ng tr\xEAn SUUMO (m\u1EB7c \u0111\u1ECBnh true)" }
       }
     },
-    handler: async (key, { property_id, property_ids, wait_sec = 0, dry_run = false } = {}) => {
+    handler: async (key, { property_id, property_ids, wait_sec = 0, min_room_photos = MIN_ROOM_PHOTOS, cross_site = true, dry_run = false } = {}) => {
       const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
+      const minRoom = Math.max(1, Math.min(10, Number(min_room_photos) || MIN_ROOM_PHOTOS));
       const props = await sel(key, "properties", {
-        select: "id,title,station,walk_min,source_url,source_title,photos,plan_photo",
+        select: PHOTO_COLS,
         filters: [{ col: "id", op: "in", value: ids }],
         limit: 10
       });
       const alreadyHave = [];
       const fetchedPublic = [];
+      const fetchedOther = [];
       const needExt = [];
+      const thin = [];
       await Promise.all(props.map(async (p) => {
-        if ((p.photos || []).length) {
-          alreadyHave.push(slim({ id: p.id, title: cleanTitle(p), photos_count: p.photos.length, photo_urls: p.photos.slice(0, 12).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0 }));
+        const before = photoReport(p, { min: minRoom });
+        if (before.enough) {
+          alreadyHave.push(photoItem(p, before));
           return;
         }
-        const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
-        if (live.checked && !live.gone && live.photos?.length) {
-          if (!dry_run) await upd(key, "properties", p.id, { photos: live.photos }).catch(() => {
-          });
-          fetchedPublic.push(slim({ id: p.id, title: cleanTitle(p), photos_count: live.photos.length, photo_urls: live.photos.map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0 }));
-          return;
-        }
-        needExt.push(p);
+        const r = await topUpPhotos(key, p, { minRoom, crossSite: cross_site, dryRun: dry_run });
+        if (r.from === "public") fetchedPublic.push(photoItem(r.p, r.report, r));
+        else if (r.from) fetchedOther.push(photoItem(r.p, r.report, r));
+        if (r.report.enough) return;
+        if (isB2bSource(p.source_url)) needExt.push(p);
+        else thin.push(photoItem(r.p, r.report, r));
       }));
       if (dry_run) {
-        return slim({ dry_run: true, target_table: "ext_jobs", requested: ids.length, already_have: alreadyHave, fetched_public: fetchedPublic, would_queue_for_extension: needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url })) });
+        return slim({ dry_run: true, target_table: "ext_jobs", requested: ids.length, min_room_photos: minRoom, already_have: alreadyHave, fetched_public: fetchedPublic, would_search_other_sites: cross_site ? props.filter((p) => !photoReport(p, { min: minRoom }).enough).map((p) => cleanTitle(p)) : void 0, would_queue_for_extension: needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url })) });
       }
       let job = null;
       let queueMode = void 0;
@@ -21312,7 +21695,7 @@ var SEARCH_TOOLS = [
           const rows = await ins(key, "ext_jobs", {
             kind: "fetch-photos",
             status: "queued",
-            args: { property_ids: propIds }
+            args: { property_ids: propIds, min_room_photos: minRoom }
           });
           job = rows[0] || null;
           if (job) queueMode = "fetch-photos";
@@ -21323,7 +21706,7 @@ var SEARCH_TOOLS = [
               const rows = await ins(key, "ext_jobs", {
                 kind: "leo-near",
                 status: "queued",
-                args: { task: "fetch-photos", property_ids: propIds }
+                args: { task: "fetch-photos", property_ids: propIds, min_room_photos: minRoom }
               });
               job = rows[0] || null;
               if (job) queueMode = "compat-queue";
@@ -21346,28 +21729,31 @@ var SEARCH_TOOLS = [
           const [jRow] = await sel(key, "ext_jobs", { select: "id,status,result", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 }).catch(() => []);
           if (jRow && jRow.status !== "queued" && jRow.status !== "running") {
             const refreshed = await sel(key, "properties", {
-              select: "id,title,station,walk_min,photos,plan_photo",
+              select: PHOTO_COLS,
               filters: [{ col: "id", op: "in", value: needExt.map((p) => p.id) }],
               limit: 10
             }).catch(() => []);
-            fetchedExt = refreshed.filter((p) => (p.photos || []).length).map((p) => slim({
-              id: p.id,
-              title: cleanTitle(p),
-              photos_count: p.photos.length,
-              photo_urls: p.photos.slice(0, 12).map(photoUrl),
-              plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0
-            }));
+            fetchedExt = refreshed.map((p) => ({ p, r: photoReport(p, { min: minRoom }) })).filter(({ r }) => r.total).map(({ p, r }) => photoItem(p, r));
             break;
           }
         }
       }
-      const status = !needExt.length || fetchedExt.length === needExt.length ? "done" : job ? "queued" : "queue_failed";
-      const needExtBrief = needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url }));
+      const extEnough = fetchedExt.filter((x) => x.enough).length;
+      const notEnough = [...fetchedPublic, ...fetchedOther].filter((x) => !x.enough).length + thin.length;
+      const status = needExt.length && extEnough < needExt.length ? job ? "queued" : "queue_failed" : notEnough ? "partial" : "done";
+      const needExtBrief = needExt.map((p) => {
+        const r = photoReport(p, { min: minRoom });
+        return { id: p.id, title: cleanTitle(p), source_url: p.source_url, room_photos: r.room_count };
+      });
+      const otherNote = fetchedOther.some((x) => x.source_site) ? " \u1EA2nh l\u1EA5y t\u1EEB trang kh\xE1c (SUUMO\u2026) c\xF3 th\u1EC3 in logo c\xF4ng ty kh\xE1c \u2014 xem tr\u01B0\u1EDBc khi \u0111\u0103ng c\xF4ng khai." : "";
       return slim({
         requested: ids.length,
+        min_room_photos: minRoom,
         already_have: alreadyHave,
         fetched_public: fetchedPublic,
+        fetched_other_sites: fetchedOther.length ? fetchedOther : void 0,
         fetched_extension: fetchedExt.length ? fetchedExt : void 0,
+        still_thin: thin.length ? thin : void 0,
         queued_for_extension: status === "queued" ? needExtBrief : void 0,
         failed_to_queue: status === "queue_failed" ? needExtBrief : void 0,
         job_id: job?.id,
@@ -21376,7 +21762,7 @@ var SEARCH_TOOLS = [
         queue_error: queueError,
         auto_delete_hours: 24,
         status,
-        message: status === "done" ? "\u0110\xE3 c\xF3 \u0111\u1EE7 \u1EA3nh cho t\u1EA5t c\u1EA3 c\xE1c c\u0103n." : status === "queued" ? `\u0110\xE3 x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh th\xE0nh c\xF4ng (job ${job.id}) cho ${needExt.length} c\u0103n B2B (ITANDI/ATBB). Ti\u1EC7n \xEDch tr\xEAn C\u1ED1c C\u1ED1c/Chrome s\u1EBD t\u1EF1 ch\u1EA1y trong \u22641 ph\xFAt khi \u0111ang m\u1EDF tab ITANDI/ATBB (\u1EA3nh t\u1EA1m t\u1EF1 xo\xE1 v\u0129nh vi\u1EC5n sau 24 gi\u1EDD \u0111\u1EC3 gi\u1EEF Supabase < 400 MB); sau \u0111\xF3 g\u1ECDi l\u1EA1i get_property ho\u1EB7c fetch_photos \u0111\u1EC3 nh\u1EADn photo_urls.` : `KH\xD4NG x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh \u0111\u01B0\u1EE3c cho ${needExt.length} c\u0103n B2B. L\xFD do: ${queueError}`
+        message: (status === "done" ? `\u0110\xE3 \u0111\u1EE7 \u1EA3nh (\u2265 ${minRoom} \u1EA3nh ph\xF2ng th\u1EADt / c\u0103n, kh\xF4ng t\xEDnh s\u01A1 \u0111\u1ED3 \xB7 ngo\u1EA1i th\u1EA5t \xB7 \u1EA3nh "\u0111ang chu\u1EA9n b\u1ECB").` : status === "partial" ? `${notEnough} c\u0103n v\u1EABn ch\u01B0a \u0111\u1EE7 ${minRoom} \u1EA3nh ph\xF2ng th\u1EADt (xem still_thin / fetched_*[].room_photos) \u2014 ch\u01B0a n\xEAn \u0111\u0103ng c\xF4ng khai; g\u1EEDi kh\xE1ch \u0111\u01B0\u1EE3c nh\u01B0ng n\xF3i r\xF5 \u1EA3nh \xEDt.` : status === "queued" ? `\u0110\xE3 x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh th\xE0nh c\xF4ng (job ${job.id}) cho ${needExt.length} c\u0103n B2B (ITANDI/ATBB) ch\u01B0a \u0111\u1EE7 ${minRoom} \u1EA3nh ph\xF2ng. Ti\u1EC7n \xEDch tr\xEAn C\u1ED1c C\u1ED1c/Chrome s\u1EBD t\u1EF1 ch\u1EA1y trong \u22641 ph\xFAt khi \u0111ang m\u1EDF tab ITANDI/ATBB (\u1EA3nh t\u1EA1m t\u1EF1 xo\xE1 sau 7 ng\xE0y); sau \u0111\xF3 g\u1ECDi l\u1EA1i get_property ho\u1EB7c fetch_photos \u0111\u1EC3 nh\u1EADn photo_urls.` : `KH\xD4NG x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh \u0111\u01B0\u1EE3c cho ${needExt.length} c\u0103n B2B. L\xFD do: ${queueError}`) + otherNote
       });
     }
   },
@@ -21396,13 +21782,14 @@ var SEARCH_TOOLS = [
       const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
       const props = await sel(key, "properties", {
-        select: "id,title,station,walk_min,source_url,source_title,photos,plan_photo,available,confirmed_at",
+        select: PHOTO_COLS + ",available,confirmed_at",
         filters: [{ col: "id", op: "in", value: ids }],
         limit: 10
       });
       const nowIso = (/* @__PURE__ */ new Date()).toISOString();
       const checkedPublic = [];
       const needExt = [];
+      const photoTopUp = [];
       await Promise.all(props.map(async (p) => {
         const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
         if (live.checked) {
@@ -21410,20 +21797,24 @@ var SEARCH_TOOLS = [
             checked_at: nowIso,
             detail_checked_at: nowIso,
             check_note: live.gone ? `T\u1EF1 ki\u1EC3m tra ${today()}: ${live.note}` : live.note,
-            ...live.gone ? { available: false, web_published: false } : { confirmed_at: today() },
-            ...!live.gone && live.photos?.length && !(p.photos || []).length ? { photos: live.photos } : {}
+            ...live.gone ? { available: false, web_published: false } : { confirmed_at: today() }
           };
           if (!dry_run) await upd(key, "properties", p.id, patch).catch(() => {
           });
+          const top = !live.gone && !photoReport(p).enough ? await topUpPhotos(key, p, { dryRun: dry_run, live }) : null;
+          const rep = top ? top.report : photoReport(p);
           checkedPublic.push(slim({
             id: p.id,
             title: cleanTitle(p),
             available: !live.gone,
             note: live.note,
-            photos_count: (patch.photos || p.photos || []).length,
-            photo_urls: (patch.photos || p.photos || []).slice(0, 8).map(photoUrl)
+            ...photoItem(top ? top.p : p, rep, top || {})
           }));
           return;
+        }
+        if (!dry_run && !photoReport(p).enough) {
+          const top = await topUpPhotos(key, p, { dryRun: dry_run });
+          if (top.from) photoTopUp.push(photoItem(top.p, top.report, top));
         }
         needExt.push(p);
       }));
@@ -21439,7 +21830,7 @@ var SEARCH_TOOLS = [
           const rows = await ins(key, "ext_jobs", {
             kind: "refresh-shortlist",
             status: "queued",
-            args: { property_ids: propIds }
+            args: { property_ids: propIds, min_room_photos: MIN_ROOM_PHOTOS }
           });
           job = rows[0] || null;
           if (job) queueMode = "refresh-shortlist";
@@ -21450,7 +21841,7 @@ var SEARCH_TOOLS = [
               const rows = await ins(key, "ext_jobs", {
                 kind: "leo-near",
                 status: "queued",
-                args: { task: "refresh-shortlist", property_ids: propIds }
+                args: { task: "refresh-shortlist", property_ids: propIds, min_room_photos: MIN_ROOM_PHOTOS }
               });
               job = rows[0] || null;
               if (job) queueMode = "compat-queue";
@@ -21469,6 +21860,7 @@ var SEARCH_TOOLS = [
       return slim({
         requested: ids.length,
         checked_public: checkedPublic,
+        photos_other_sites: photoTopUp.length ? photoTopUp : void 0,
         queued_for_extension: status === "queued" ? needExtBrief : void 0,
         failed_to_queue: status === "queue_failed" ? needExtBrief : void 0,
         job_id: job?.id,
@@ -21567,7 +21959,7 @@ var SEARCH_TOOLS = [
       if (useForeigner) filters.push({ col: "foreigner_ok", op: "eq", value: true });
       if (useAd) filters.push({ col: "ad_months", op: "gt", value: 0 });
       const rows = await sel(key, "properties", {
-        select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,check_note,created_at,updated_at,photos,plan_photo,ad_months,notes,source_url",
+        select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,check_note,created_at,updated_at,photos,plan_photo,ad_months,notes,source_url,card_text",
         filters,
         order: postable || sort === "best" ? { col: "confirmed_at", asc: false } : { col: "updated_at", asc: false },
         limit: query || status === "stale" || pickMode ? 500 : lim
@@ -21584,7 +21976,7 @@ var SEARCH_TOOLS = [
       if (useKanto) list = list.filter(isKanto2);
       if (useAd) list = list.filter((p) => +p.ad_months > 0);
       if (useForeigner) list = list.filter((p) => p.foreigner_ok === true);
-      if (minP > 0) list = list.filter((p) => (p.photos || []).length >= minP);
+      if (minP > 0) list = list.filter((p) => photoReport(p).room_count >= minP);
       if (sort === "best" || postable) list = [...list].sort(dealCmp);
       return slim({
         count: list.length,
@@ -22447,8 +22839,9 @@ var CRM_TOOLS = [
       if (mark_sent && client.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
       const link = `${WEB}/p/${pz.slug}`;
       const bundles = chosen.map(({ p, meta }) => {
-        const photos = (p.photos || []).map(photoUrl);
-        const plan = p.plan_photo ? photoUrl(p.plan_photo) : null;
+        const rep = photoReport(p);
+        const photos = orderedPhotos(p, { withPlan: false, max: 12 }).map(photoUrl);
+        const plan = rep.plan[0] ? photoUrl(rep.plan[0]) : null;
         return slim({
           id: p.id,
           title: p.title,
@@ -23286,14 +23679,21 @@ var CRM_TOOLS = [
       const name = client ? greetName(client) : client_name && client_name !== "b\u1EA1n" ? client_name : "";
       const L = ["vi", "en", "ja"].includes(lang) ? lang : client?.lang || "vi";
       const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(props, l, { name, link, commutes })]));
+      const probe = await probePhotos(props.flatMap((p) => orderedPhotos(p, { max: 14 })), { toUrl: photoUrl, timeoutMs: 2500 }).catch(() => ({}));
+      const reports = new Map(props.map((p) => [p.id, photoReport(p, { probe })]));
+      const perProp = new Map(props.map((p) => [p.id, orderedPhotos(p, { probe, max: 10 }).map(photoUrl)]));
+      const sendPhotos = [...new Set(props.flatMap((p) => perProp.get(p.id)))];
       return slim({
         lang: L,
         text: texts[L],
         texts,
         to_station: to || void 0,
         to_station_note: to_station && !asked ? `Kh\xF4ng t\xECm th\u1EA5y ga "${to_station}" trong b\u1EA3ng t\xE0u Kanto${to ? ` \u2014 d\xF9ng ga trong t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch (${to})` : " \u2014 b\u1ECF d\xF2ng gi\u1EDD t\xE0u"}.` : void 0,
-        photos: props.flatMap((p) => [...(p.photos || []).map(photoUrl), ...p.plan_photo ? [photoUrl(p.plan_photo)] : []]),
-        items: props.map((p) => slim({ id: p.id, title: p.title, photos: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0, commute: commutes[p.id], block_reason: sendBlockReason(p) || void 0 })),
+        photos: sendPhotos,
+        items: props.map((p) => {
+          const r = reports.get(p.id);
+          return slim({ id: p.id, title: p.title, photos: perProp.get(p.id), plan_url: r.plan[0] ? photoUrl(r.plan[0]) : void 0, room_photos: r.room_count, photo_note: r.enough ? void 0 : `\xEDt \u1EA3nh ph\xF2ng: ${photoBrief(r)} \u2014 fetch_photos \u0111\u1EC3 l\u1EA5y th\xEAm`, commute: commutes[p.id], block_reason: sendBlockReason(p) || void 0 });
+        }),
         warning: props.some((p) => sendBlockReason(p)) ? "C\xF3 c\u0103n ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D g\u1EA7n \u0111\xE2y / \u0111\xE3 \u1EA9n (xem items[].block_reason) \u2014 ki\u1EC3m tra tr\u01B0\u1EDBc khi g\u1EEDi." : void 0
       });
     }
@@ -24722,7 +25122,7 @@ function nearestHub(p) {
 }
 var isLeo3 = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
 var monthlyOf = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0) + (isLeo3(p) && !+p.monthly_extra ? 550 : 0);
-var roomPhotos = (p) => Array.isArray(p.photos) ? p.photos.filter((k) => k && k !== p.plan_photo) : [];
+var roomPhotoCount = (p, probe) => photoReport(p, { probe }).room_count;
 var liveHours = (p) => {
   const t = Math.max(Date.parse(p.checked_at || 0) || 0, Date.parse(p.detail_checked_at || 0) || 0, p.confirmed_at ? Date.parse(p.confirmed_at + "T12:00:00+09:00") : 0);
   return t ? (Date.now() - t) / 36e5 : 999;
@@ -24730,7 +25130,7 @@ var liveHours = (p) => {
 var layN = (p) => +(String(p.layout || "").match(/^(\d)/)?.[1] || 1);
 var CENTRAL = /東京都(港区|渋谷区|新宿区|千代田区|中央区|目黒区|品川区|文京区|豊島区|台東区|江東区|中野区|世田谷区)|横浜市(西区|中区)/;
 var age = (p) => +p.built_year ? (/* @__PURE__ */ new Date()).getFullYear() - +p.built_year : 30;
-var COLS = "id,title,kind,source_url,address,station,station_roma,walk_min,lat,lon,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,layout,size_m2,built_year,floor,foreigner_ok,two_person_ok,pet_ok,furnished,ad_months,ad_allowed,photos,plan_photo,available,checked_at,detail_checked_at,confirmed_at,check_note,updated_at,created_at,rented_at,source_text,notes,highlights";
+var COLS = "id,title,kind,source_url,address,station,station_roma,walk_min,lat,lon,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,layout,size_m2,built_year,floor,foreigner_ok,two_person_ok,pet_ok,furnished,ad_months,ad_allowed,photos,plan_photo,available,checked_at,detail_checked_at,confirmed_at,check_note,updated_at,created_at,rented_at,source_text,notes,highlights,card_text";
 var SLOTS = [
   {
     id: "leo_best",
@@ -24797,24 +25197,39 @@ var DAILY_TOOLS = [
     handler: async (key, { mode = "pick", audience = "both", min_photos = 5, dry_run = false } = {}) => {
       const posted = await postedRecently(key);
       const used = /* @__PURE__ */ new Set();
-      const plan = [], queue = /* @__PURE__ */ new Set(), notes = [];
+      const plan = [], queue = /* @__PURE__ */ new Set(), notes = [], crossSite = [];
       const audiences = audience === "both" ? ["personal", "pages"] : [audience];
       for (const slot of SLOTS) {
         const rows = await sel(key, "properties", { select: COLS, filters: [{ col: "available", op: "eq", value: true }, { col: "foreigner_ok", op: "eq", value: true }, ...slot.query], limit: 1500 }).catch(() => []);
         const cands = rows.filter((p) => isKanto2(p) && !isMoshikomiOrGone(p)?.gone && !p.rented_at && !posted.has(p.id)).map((p) => {
           const h = p.lat != null ? nearestHub(p) : null;
           return { p, h };
-        }).filter(({ p, h }) => slot.ok(p, h)).map((c) => ({ ...c, s: slot.score(c.p, c.h), photos: roomPhotos(c.p).length, live: liveHours(c.p) })).sort((a, b) => b.s - a.s);
+        }).filter(({ p, h }) => slot.ok(p, h)).map((c) => ({ ...c, s: slot.score(c.p, c.h), photos: roomPhotoCount(c.p), live: liveHours(c.p) })).sort((a, b) => b.s - a.s);
         const ready = (c) => c.photos >= min_photos && c.live <= (isLeo3(c.p) ? 30 : 24) && !isStale(c.p);
         if (mode === "prepare") {
           cands.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo3(c.p)).forEach((c) => queue.add(c.p.id));
+          cands.slice(0, 4 * audiences.length).filter((c) => c.photos < min_photos && !isLeo3(c.p)).forEach((c) => crossSite.push(c));
           plan.push({ slot: slot.id, time: slot.time, label: slot.label, candidates: cands.length, ready_now: cands.filter(ready).length, queued: cands.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo3(c.p)).length, leo_need_photos: isLeo3(cands[0]?.p) ? cands.slice(0, 8).filter((c) => c.photos < min_photos).map((c) => c.p.title).slice(0, 5) : void 0 });
           continue;
         }
         for (const aud of audiences) {
-          const pick = cands.find((c) => ready(c) && !used.has(c.p.id));
+          let pick = null, probed = 0;
+          for (const c of cands) {
+            if (!ready(c) || used.has(c.p.id)) continue;
+            if (probed >= 4) {
+              pick = c;
+              break;
+            }
+            probed++;
+            c.probe = await probePhotos(orderedPhotos(c.p, { max: 14 }), { toUrl: photoUrl, timeoutMs: 3e3 }).catch(() => ({}));
+            c.photos = roomPhotoCount(c.p, c.probe);
+            if (c.photos >= min_photos) {
+              pick = c;
+              break;
+            }
+          }
           if (!pick) {
-            plan.push({ audience: aud, slot: slot.id, time: slot.time, label: slot.label, ready: false, reason: `ch\u01B0a c\xF3 c\u0103n \u0111\u1EE7 ${min_photos} \u1EA3nh ph\xF2ng + v\u1EEBa ki\u1EC3m c\xF2n tr\u1ED1ng (\u1EE9ng vi\xEAn: ${cands.length}, c\xF3 \u0111\u1EE7 \u1EA3nh: ${cands.filter((c) => c.photos >= min_photos).length})`, next_best: cands.slice(0, 3).map((c) => slim({ id: c.p.id, title: c.p.title, photos: c.photos, live_check_hours: Math.round(c.live) })) });
+            plan.push({ audience: aud, slot: slot.id, time: slot.time, label: slot.label, ready: false, reason: `ch\u01B0a c\xF3 c\u0103n \u0111\u1EE7 ${min_photos} \u1EA3nh ph\xF2ng th\u1EADt (kh\xF4ng t\xEDnh s\u01A1 \u0111\u1ED3 / ngo\u1EA1i th\u1EA5t / \u1EA3nh "\u0111ang chu\u1EA9n b\u1ECB") + v\u1EEBa ki\u1EC3m c\xF2n tr\u1ED1ng (\u1EE9ng vi\xEAn: ${cands.length}, c\xF3 \u0111\u1EE7 \u1EA3nh ph\xF2ng: ${cands.filter((c) => c.photos >= min_photos).length})`, next_best: cands.slice(0, 3).map((c) => slim({ id: c.p.id, title: c.p.title, room_photos: c.photos, photo_note: photoBrief(photoReport(c.p, { probe: c.probe })), live_check_hours: Math.round(c.live) })) });
             continue;
           }
           used.add(pick.p.id);
@@ -24827,18 +25242,31 @@ var DAILY_TOOLS = [
             time: slot.time,
             label: slot.label,
             ready: true,
-            property: { id: p.id, title: p.title, monthly: monthlyOf(p), layout: p.layout, size_m2: p.size_m2, built_year: p.built_year, walk_min: p.walk_min, station: p.station, ad_months: p.ad_months, photos: pick.photos, live_check_hours: Math.round(pick.live), hub: pick.h ? `${pick.h.hub} ~${pick.h.min} ph\xFAt t\xE0u` : void 0, app_link: `https://app.baryuu.com/?go=prop&id=${p.id}`, source_url: p.source_url },
+            property: { id: p.id, title: p.title, monthly: monthlyOf(p), layout: p.layout, size_m2: p.size_m2, built_year: p.built_year, walk_min: p.walk_min, station: p.station, ad_months: p.ad_months, photos: pick.photos, room_photos: pick.photos, live_check_hours: Math.round(pick.live), hub: pick.h ? `${pick.h.hub} ~${pick.h.min} ph\xFAt t\xE0u` : void 0, app_link: `https://app.baryuu.com/?go=prop&id=${p.id}`, source_url: p.source_url },
             text,
             check: chk.ok ? "\u2705 \u0111\u1EA1t lu\u1EADt" : lintSummary(chk),
+            photo_urls: orderedPhotos(p, { probe: pick.probe, max: 10 }).map(photoUrl),
+            photo_note: photoBrief(photoReport(p, { probe: pick.probe })),
+            photo_source: p.card_text?._photo_src ? `c\xF3 \u1EA3nh l\u1EA5y t\u1EEB ${Object.keys(p.card_text._photo_src).join(", ")} \u2014 xem logo c\xF4ng ty kh\xE1c tr\u01B0\u1EDBc khi \u0111\u0103ng` : void 0,
             post_to: aud === "personal" ? "Facebook c\xE1 nh\xE2n (account_name: me)" : "4 Page: page \xB7 page_ja \xB7 page_mm \xB7 page_id"
           }));
         }
       }
       if (mode === "prepare") {
         const ids = [...queue];
-        if (dry_run) return slim({ dry_run: true, mode, would_queue: ids.length, plan });
-        for (let i = 0; i < ids.length; i += 10) await ins(key, "ext_jobs", { kind: "refresh-shortlist", status: "queued", args: { property_ids: ids.slice(i, i + 10), task: "refresh-shortlist", temp_hours: 168 } }).catch(() => null);
-        return slim({ mode, date: today(), queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), plan, note: ids.length ? "\u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC (m\xE1y nh\xE0 c\xF3 C\u1ED1c C\u1ED1c ph\u1EA3i \u0111ang b\u1EADt). Kho\u1EA3ng 10\u201330 ph\xFAt sau g\u1ECDi l\u1EA1i daily_post_plan (mode pick)." : "\u1EE8ng vi\xEAn \u0111\xE3 \u0111\u1EE7 \u1EA3nh + v\u1EEBa ki\u1EC3m \u2014 g\u1ECDi mode pick." });
+        if (dry_run) return slim({ dry_run: true, mode, would_queue: ids.length, would_search_other_sites: crossSite.length, plan });
+        const uniq = [...new Map(crossSite.map((c) => [c.p.id, c])).values()].slice(0, 8);
+        let crossFound = 0, k = 0;
+        await Promise.all(Array.from({ length: Math.min(4, uniq.length) }, async () => {
+          while (k < uniq.length) {
+            const c = uniq[k++];
+            const found = await findSameRoomPhotos(c.p, { timeoutMs: 1e4 }).catch(() => null);
+            const patch = mergeFoundPhotos(c.p, found);
+            if (patch && await upd(key, "properties", c.p.id, patch).then(() => true).catch(() => false)) crossFound++;
+          }
+        }));
+        for (let i = 0; i < ids.length; i += 10) await ins(key, "ext_jobs", { kind: "refresh-shortlist", status: "queued", args: { property_ids: ids.slice(i, i + 10), task: "refresh-shortlist", temp_hours: 168, min_room_photos: min_photos } }).catch(() => null);
+        return slim({ mode, date: today(), queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), other_sites_searched: uniq.length || void 0, other_sites_found: crossFound || void 0, plan, note: ids.length ? "\u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC (m\xE1y nh\xE0 c\xF3 C\u1ED1c C\u1ED1c ph\u1EA3i \u0111ang b\u1EADt). Kho\u1EA3ng 10\u201330 ph\xFAt sau g\u1ECDi l\u1EA1i daily_post_plan (mode pick)." : "\u1EE8ng vi\xEAn \u0111\xE3 \u0111\u1EE7 \u1EA3nh + v\u1EEBa ki\u1EC3m \u2014 g\u1ECDi mode pick." });
       }
       const pagesVideo = audiences.includes("pages") ? (() => {
         const pool = plan.filter((x) => x.ready && x.audience === "pages").map((x) => x.property.id);
@@ -26405,7 +26833,7 @@ server.registerTool("list_properties", {
   ad_only ??= pickMode;
   const useForeigner = foreigner_ok ?? !!postable;
   const minP = min_photos != null ? Math.max(0, Number(min_photos) || 0) : postable ? 4 : 0;
-  const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at";
+  const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at,card_text";
   const baseFilters = status === "available" || postable ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
   if (postable) {
     const minConfirmed = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
@@ -26449,8 +26877,8 @@ server.registerTool("list_properties", {
   }
   if (minP > 0) {
     const n = rows.length;
-    rows = rows.filter((p) => (p.photos || []).length >= minP);
-    if (n - rows.length) hidden += ` \xB7 \u1EA9n ${n - rows.length} c\u0103n < ${minP} \u1EA3nh`;
+    rows = rows.filter((p) => photoReport(p).room_count >= minP);
+    if (n - rows.length) hidden += ` \xB7 \u1EA9n ${n - rows.length} c\u0103n < ${minP} \u1EA3nh ph\xF2ng th\u1EADt`;
   }
   if (sort === "best" || postable) rows = [...rows].sort(dealCmp);
   const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...sort === "best" || postable ? ["ad_months", "deal", "deal_score"] : []];
@@ -26529,11 +26957,13 @@ server.registerTool("verify_property", {
 }, async (args) => ok(await runTool(API_KEY, "verify_property", args)));
 server.registerTool("fetch_photos", {
   title: "L\u1EA5y \u1EA3nh t\u1EA1m 24h cho top 1\u201310 c\u0103n \u0111\xE3 ch\u1ED1t",
-  description: "T\u1EF1 l\u1EA5y \u1EA3nh trang c\xF4ng khai ngay ho\u1EB7c x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh B2B (ITANDI/ATBB) qua ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c/Chrome; \u1EA3nh t\u1EA1m t\u1EF1 xo\xE1 v\u0129nh vi\u1EC5n sau 24h.",
+  description: "\u0110\u1EE7 \u1EA3nh = \u2265 4 \u1EA2NH PH\xD2NG TH\u1EACT (kh\xF4ng t\xEDnh s\u01A1 \u0111\u1ED3, ngo\u1EA1i th\u1EA5t, khu chung, \u1EA3nh '\u0111ang chu\u1EA9n b\u1ECB', \u1EA3nh tr\xF9ng). C\u0103n thi\u1EBFu: l\u1EA5y th\xEAm t\u1EEB trang ngu\u1ED3n c\xF4ng khai, t\xECm \u0110\xDANG ph\xF2ng \u0111\xF3 tr\xEAn SUUMO (kh\u1EDBp t\xEAn to\xE0 + qu\u1EADn + ki\u1EC3u + \u33A1 + gi\xE1 + t\u1EA7ng / s\u1ED1 ph\xF2ng) v\xE0 x\u1EBFp h\xE0ng ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c/Chrome l\u1EA5y th\xEAm \u1EA3nh ITANDI/ATBB. K\u1EBFt qu\u1EA3: room_photos + photo_note t\u1EEBng c\u0103n; still_thin = c\u0103n v\u1EABn thi\u1EBFu (ch\u01B0a n\xEAn \u0111\u0103ng c\xF4ng khai). \u1EA2nh SUUMO c\xF3 th\u1EC3 in logo c\xF4ng ty kh\xE1c \u2014 xem tr\u01B0\u1EDBc khi \u0111\u0103ng.",
   inputSchema: {
     property_id: external_exports.string().optional(),
     property_ids: external_exports.array(external_exports.string()).optional(),
-    wait_sec: external_exports.number().int().optional()
+    wait_sec: external_exports.number().int().optional(),
+    min_room_photos: external_exports.number().int().optional().describe("S\u1ED1 \u1EA3nh ph\xF2ng th\u1EADt t\u1ED1i thi\u1EC3u (m\u1EB7c \u0111\u1ECBnh 4)"),
+    cross_site: external_exports.boolean().optional().describe("false = kh\xF4ng t\xECm \u1EA3nh c\xF9ng ph\xF2ng tr\xEAn SUUMO (m\u1EB7c \u0111\u1ECBnh true)")
   }
 }, async (args) => ok(await runTool(API_KEY, "fetch_photos", args)));
 server.registerTool("refresh_shortlist", {

@@ -22,6 +22,39 @@ import {
   asBool, addDaysStr, FAIL_LABEL, propSummary,
   twoPeopleRank, stationAccessMin, stationMismatch, isSmallForTwo,
 } from "./_bds-meta.mjs";
+import { MIN_ROOM_PHOTOS, photoReport, photoBrief, orderedPhotos } from "./_photos.mjs";
+import { findSameRoomPhotos, mergeFoundPhotos } from "./_photo-sources.mjs";
+
+/* ─── 27/12: ảnh phòng thật ─── */
+const PHOTO_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,floor,source_url,source_title,photos,plan_photo,card_text";
+const isB2bSource = (u) => /itandibb\.com|itandi\.co\.jp|atbb-r\.athome\.jp|athome\.jp\/(?:bukken|atbb)/i.test(u || "");
+const isLeoSource = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
+export const photoItem = (p, r, extra = {}) => slim({
+  id: p.id, title: cleanTitle(p), room_photos: r.room_count, photos_count: r.total, enough: r.enough, photo_note: photoBrief(r),
+  photo_urls: orderedPhotos(p).slice(0, 12).map(photoUrl), plan_url: r.plan[0] ? photoUrl(r.plan[0]) : undefined,
+  source_site: extra.site, source_page: extra.page, match: extra.why, search_note: extra.note,
+});
+/* Bổ sung ảnh cho 1 căn chưa đủ ảnh phòng: (1) trang nguồn công khai (Leopalace…) → gộp ảnh mới;
+   (2) cùng phòng trên SUUMO (khớp tên toà + quận + kiểu + ㎡ + giá + tầng / số phòng) → gộp ảnh có nhãn.
+   Trả { p (đã gộp), report, from: "public" | "suumo" | undefined, site, page, why, note }. */
+export async function topUpPhotos(key, p, { minRoom = MIN_ROOM_PHOTOS, crossSite = true, dryRun = false, live = null } = {}) {
+  let cur = p, from, site, page, why, note;
+  const save = async (patch) => { cur = { ...cur, ...patch }; if (!dryRun) await upd(key, "properties", p.id, patch).catch(() => {}); };
+  if (!isB2bSource(p.source_url) && p.source_url) {
+    const lv = live || await liveCheckPublicListing(p);
+    if (lv.checked && !lv.gone && lv.photos?.length) {
+      const merged = [...new Set([...(cur.photos || []), ...lv.photos])].slice(0, 14);
+      if (merged.length > (cur.photos || []).length) { await save({ photos: merged }); from = "public"; }
+    }
+  }
+  if (crossSite && !dryRun && !photoReport(cur, { min: minRoom }).enough && !isLeoSource(cur)) {
+    const found = await findSameRoomPhotos(cur).catch((e) => ({ found: false, reason: e?.message || String(e) }));
+    const patch = mergeFoundPhotos(cur, found);
+    if (patch) { await save(patch); from = from || found.site; site = found.site; page = found.url; why = found.why; }
+    else note = found.found ? `${found.site}: tìm thấy phòng nhưng không có thêm ảnh phòng` : found.reason;
+  }
+  return { p: cur, report: photoReport(cur, { min: minRoom }), from, site, page, why, note };
+}
 
 // Sơ đồ phòng chuẩn đang có trong kho (properties.layout) — dùng cho lọc SQL layout IN (...)
 const LAYOUT_VALUES = [
@@ -1060,7 +1093,7 @@ export const SEARCH_TOOLS = [
   {
     name: "fetch_photos",
     title: "Lấy ảnh cho top 1–10 căn đã chốt",
-    description: "Tự lấy ảnh trang công khai (Leopalace…) ngay lập tức và/hoặc đẩy job 'fetch-photos' xuống tiện ích Chrome/Cốc Cốc để lấy ảnh thật từ ATBB/ITANDI cho tối đa 10 căn đã chọn.",
+    description: "Đủ ảnh = ≥ 4 ảnh phòng thật (không tính sơ đồ / ngoại thất / ảnh 'đang chuẩn bị' / ảnh trùng). Căn thiếu: lấy thêm ảnh trang công khai (Leopalace…), tìm đúng phòng đó trên SUUMO (tên toà + quận + kiểu + ㎡ + giá + tầng), và đẩy job 'fetch-photos' xuống tiện ích Chrome/Cốc Cốc lấy thêm ảnh ATBB/ITANDI — tối đa 10 căn.",
     readOnly: false,
     parameters: {
       type: "object",
@@ -1068,34 +1101,37 @@ export const SEARCH_TOOLS = [
         property_id: { type: "string", description: "UUID 1 căn" },
         property_ids: { type: "array", items: { type: "string" }, description: "Danh sách tối đa 10 UUID căn đã chốt" },
         wait_sec: { type: "integer", description: "Số giây chờ tiện ích Cốc Cốc trả ảnh ngay (0–20, mặc định 0)" },
+        min_room_photos: { type: "integer", description: "Số ảnh phòng thật tối thiểu (mặc định 4; không tính sơ đồ / ngoại thất / ảnh 'đang chuẩn bị')" },
+        cross_site: { type: "boolean", description: "false = không tìm ảnh cùng phòng trên SUUMO (mặc định true)" },
       },
     },
-    handler: async (key, { property_id, property_ids, wait_sec = 0, dry_run = false } = {}) => {
+    handler: async (key, { property_id, property_ids, wait_sec = 0, min_room_photos = MIN_ROOM_PHOTOS, cross_site = true, dry_run = false } = {}) => {
       const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
+      const minRoom = Math.max(1, Math.min(10, Number(min_room_photos) || MIN_ROOM_PHOTOS));
       const props = await sel(key, "properties", {
-        select: "id,title,station,walk_min,source_url,source_title,photos,plan_photo",
+        select: PHOTO_COLS,
         filters: [{ col: "id", op: "in", value: ids }],
         limit: 10,
       });
       const alreadyHave = [];
       const fetchedPublic = [];
+      const fetchedOther = [];
       const needExt = [];
+      const thin = [];
       await Promise.all(props.map(async (p) => {
-        if ((p.photos || []).length) {
-          alreadyHave.push(slim({ id: p.id, title: cleanTitle(p), photos_count: p.photos.length, photo_urls: p.photos.slice(0, 12).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined }));
-          return;
-        }
-        const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
-        if (live.checked && !live.gone && live.photos?.length) {
-          if (!dry_run) await upd(key, "properties", p.id, { photos: live.photos }).catch(() => {});
-          fetchedPublic.push(slim({ id: p.id, title: cleanTitle(p), photos_count: live.photos.length, photo_urls: live.photos.map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined }));
-          return;
-        }
-        needExt.push(p);
+        // 27/12: "đủ ảnh" = ≥ minRoom ẢNH PHÒNG THẬT (không đếm sơ đồ, ngoại thất, ảnh "đang chuẩn bị", ảnh trùng)
+        const before = photoReport(p, { min: minRoom });
+        if (before.enough) { alreadyHave.push(photoItem(p, before)); return; }
+        const r = await topUpPhotos(key, p, { minRoom, crossSite: cross_site, dryRun: dry_run });
+        if (r.from === "public") fetchedPublic.push(photoItem(r.p, r.report, r));
+        else if (r.from) fetchedOther.push(photoItem(r.p, r.report, r));
+        if (r.report.enough) return;
+        if (isB2bSource(p.source_url)) needExt.push(p);
+        else thin.push(photoItem(r.p, r.report, r));
       }));
       if (dry_run) {
-        return slim({ dry_run: true, target_table: "ext_jobs", requested: ids.length, already_have: alreadyHave, fetched_public: fetchedPublic, would_queue_for_extension: needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url })) });
+        return slim({ dry_run: true, target_table: "ext_jobs", requested: ids.length, min_room_photos: minRoom, already_have: alreadyHave, fetched_public: fetchedPublic, would_search_other_sites: cross_site ? props.filter((p) => !photoReport(p, { min: minRoom }).enough).map((p) => cleanTitle(p)) : undefined, would_queue_for_extension: needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url })) });
       }
       let job = null;
       let queueMode = undefined;
@@ -1106,7 +1142,7 @@ export const SEARCH_TOOLS = [
           const rows = await ins(key, "ext_jobs", {
             kind: "fetch-photos",
             status: "queued",
-            args: { property_ids: propIds },
+            args: { property_ids: propIds, min_room_photos: minRoom },
           });
           job = rows[0] || null;
           if (job) queueMode = "fetch-photos";
@@ -1118,7 +1154,7 @@ export const SEARCH_TOOLS = [
               const rows = await ins(key, "ext_jobs", {
                 kind: "leo-near",
                 status: "queued",
-                args: { task: "fetch-photos", property_ids: propIds },
+                args: { task: "fetch-photos", property_ids: propIds, min_room_photos: minRoom },
               });
               job = rows[0] || null;
               if (job) queueMode = "compat-queue";
@@ -1141,26 +1177,28 @@ export const SEARCH_TOOLS = [
           const [jRow] = await sel(key, "ext_jobs", { select: "id,status,result", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 }).catch(() => []);
           if (jRow && jRow.status !== "queued" && jRow.status !== "running") {
             const refreshed = await sel(key, "properties", {
-              select: "id,title,station,walk_min,photos,plan_photo",
+              select: PHOTO_COLS,
               filters: [{ col: "id", op: "in", value: needExt.map((p) => p.id) }],
               limit: 10,
             }).catch(() => []);
-            fetchedExt = refreshed.filter((p) => (p.photos || []).length).map((p) => slim({
-              id: p.id, title: cleanTitle(p), photos_count: p.photos.length,
-              photo_urls: p.photos.slice(0, 12).map(photoUrl),
-              plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined,
-            }));
+            fetchedExt = refreshed.map((p) => ({ p, r: photoReport(p, { min: minRoom }) })).filter(({ r }) => r.total).map(({ p, r }) => photoItem(p, r));
             break;
           }
         }
       }
-      const status = !needExt.length || fetchedExt.length === needExt.length ? "done" : (job ? "queued" : "queue_failed");
-      const needExtBrief = needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url }));
+      const extEnough = fetchedExt.filter((x) => x.enough).length;
+      const notEnough = [...fetchedPublic, ...fetchedOther].filter((x) => !x.enough).length + thin.length;
+      const status = needExt.length && extEnough < needExt.length ? (job ? "queued" : "queue_failed") : notEnough ? "partial" : "done";
+      const needExtBrief = needExt.map((p) => { const r = photoReport(p, { min: minRoom }); return { id: p.id, title: cleanTitle(p), source_url: p.source_url, room_photos: r.room_count }; });
+      const otherNote = fetchedOther.some((x) => x.source_site) ? " Ảnh lấy từ trang khác (SUUMO…) có thể in logo công ty khác — xem trước khi đăng công khai." : "";
       return slim({
         requested: ids.length,
+        min_room_photos: minRoom,
         already_have: alreadyHave,
         fetched_public: fetchedPublic,
+        fetched_other_sites: fetchedOther.length ? fetchedOther : undefined,
         fetched_extension: fetchedExt.length ? fetchedExt : undefined,
+        still_thin: thin.length ? thin : undefined,
         queued_for_extension: status === "queued" ? needExtBrief : undefined,
         failed_to_queue: status === "queue_failed" ? needExtBrief : undefined,
         job_id: job?.id,
@@ -1169,11 +1207,13 @@ export const SEARCH_TOOLS = [
         queue_error: queueError,
         auto_delete_hours: 24,
         status,
-        message: status === "done"
-          ? "Đã có đủ ảnh cho tất cả các căn."
-          : status === "queued"
-            ? `Đã xếp hàng lấy ảnh thành công (job ${job.id}) cho ${needExt.length} căn B2B (ITANDI/ATBB). Tiện ích trên Cốc Cốc/Chrome sẽ tự chạy trong ≤1 phút khi đang mở tab ITANDI/ATBB (ảnh tạm tự xoá vĩnh viễn sau 24 giờ để giữ Supabase < 400 MB); sau đó gọi lại get_property hoặc fetch_photos để nhận photo_urls.`
-            : `KHÔNG xếp hàng lấy ảnh được cho ${needExt.length} căn B2B. Lý do: ${queueError}`,
+        message: (status === "done"
+          ? `Đã đủ ảnh (≥ ${minRoom} ảnh phòng thật / căn, không tính sơ đồ · ngoại thất · ảnh "đang chuẩn bị").`
+          : status === "partial"
+            ? `${notEnough} căn vẫn chưa đủ ${minRoom} ảnh phòng thật (xem still_thin / fetched_*[].room_photos) — chưa nên đăng công khai; gửi khách được nhưng nói rõ ảnh ít.`
+            : status === "queued"
+              ? `Đã xếp hàng lấy ảnh thành công (job ${job.id}) cho ${needExt.length} căn B2B (ITANDI/ATBB) chưa đủ ${minRoom} ảnh phòng. Tiện ích trên Cốc Cốc/Chrome sẽ tự chạy trong ≤1 phút khi đang mở tab ITANDI/ATBB (ảnh tạm tự xoá sau 7 ngày); sau đó gọi lại get_property hoặc fetch_photos để nhận photo_urls.`
+              : `KHÔNG xếp hàng lấy ảnh được cho ${needExt.length} căn B2B. Lý do: ${queueError}`) + otherNote,
       });
     },
   },
@@ -1193,13 +1233,14 @@ export const SEARCH_TOOLS = [
       const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("Cần property_id hoặc property_ids."), { status: 400 });
       const props = await sel(key, "properties", {
-        select: "id,title,station,walk_min,source_url,source_title,photos,plan_photo,available,confirmed_at",
+        select: PHOTO_COLS + ",available,confirmed_at",
         filters: [{ col: "id", op: "in", value: ids }],
         limit: 10,
       });
       const nowIso = new Date().toISOString();
       const checkedPublic = [];
       const needExt = [];
+      const photoTopUp = [];
       await Promise.all(props.map(async (p) => {
         const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
         if (live.checked) {
@@ -1208,18 +1249,24 @@ export const SEARCH_TOOLS = [
             detail_checked_at: nowIso,
             check_note: live.gone ? `Tự kiểm tra ${today()}: ${live.note}` : live.note,
             ...(live.gone ? { available: false, web_published: false } : { confirmed_at: today() }),
-            ...(!live.gone && live.photos?.length && !(p.photos || []).length ? { photos: live.photos } : {}),
           };
           if (!dry_run) await upd(key, "properties", p.id, patch).catch(() => {});
+          // 27/12: còn trống mà chưa đủ ảnh phòng thật → gộp ảnh trang nguồn (không chỉ khi 0 ảnh) + tìm cùng phòng trên SUUMO
+          const top = !live.gone && !photoReport(p).enough ? await topUpPhotos(key, p, { dryRun: dry_run, live }) : null;
+          const rep = top ? top.report : photoReport(p);
           checkedPublic.push(slim({
             id: p.id,
             title: cleanTitle(p),
             available: !live.gone,
             note: live.note,
-            photos_count: (patch.photos || p.photos || []).length,
-            photo_urls: (patch.photos || p.photos || []).slice(0, 8).map(photoUrl),
+            ...photoItem(top ? top.p : p, rep, top || {}),
           }));
           return;
+        }
+        // B2B: tiện ích kiểm 申込 + lấy ảnh; chưa đủ ảnh phòng → song song tìm cùng phòng trên SUUMO
+        if (!dry_run && !photoReport(p).enough) {
+          const top = await topUpPhotos(key, p, { dryRun: dry_run });
+          if (top.from) photoTopUp.push(photoItem(top.p, top.report, top));
         }
         needExt.push(p);
       }));
@@ -1235,7 +1282,7 @@ export const SEARCH_TOOLS = [
           const rows = await ins(key, "ext_jobs", {
             kind: "refresh-shortlist",
             status: "queued",
-            args: { property_ids: propIds },
+            args: { property_ids: propIds, min_room_photos: MIN_ROOM_PHOTOS },
           });
           job = rows[0] || null;
           if (job) queueMode = "refresh-shortlist";
@@ -1246,7 +1293,7 @@ export const SEARCH_TOOLS = [
               const rows = await ins(key, "ext_jobs", {
                 kind: "leo-near",
                 status: "queued",
-                args: { task: "refresh-shortlist", property_ids: propIds },
+                args: { task: "refresh-shortlist", property_ids: propIds, min_room_photos: MIN_ROOM_PHOTOS },
               });
               job = rows[0] || null;
               if (job) queueMode = "compat-queue";
@@ -1265,6 +1312,7 @@ export const SEARCH_TOOLS = [
       return slim({
         requested: ids.length,
         checked_public: checkedPublic,
+        photos_other_sites: photoTopUp.length ? photoTopUp : undefined,
         queued_for_extension: status === "queued" ? needExtBrief : undefined,
         failed_to_queue: status === "queue_failed" ? needExtBrief : undefined,
         job_id: job?.id,
@@ -1369,7 +1417,7 @@ export const SEARCH_TOOLS = [
       if (useAd) filters.push({ col: "ad_months", op: "gt", value: 0 });
 
       const rows = await sel(key, "properties", {
-        select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,check_note,created_at,updated_at,photos,plan_photo,ad_months,notes,source_url",
+        select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,check_note,created_at,updated_at,photos,plan_photo,ad_months,notes,source_url,card_text",
         filters,
         order: postable || sort === "best" ? { col: "confirmed_at", asc: false } : { col: "updated_at", asc: false },
         limit: query || status === "stale" || pickMode ? 500 : lim,
@@ -1387,7 +1435,7 @@ export const SEARCH_TOOLS = [
       if (useKanto) list = list.filter(isKanto);
       if (useAd) list = list.filter((p) => +p.ad_months > 0);
       if (useForeigner) list = list.filter((p) => p.foreigner_ok === true);
-      if (minP > 0) list = list.filter((p) => (p.photos || []).length >= minP);
+      if (minP > 0) list = list.filter((p) => photoReport(p).room_count >= minP); // 27/12: đếm ảnh phòng thật
       if (sort === "best" || postable) list = [...list].sort(dealCmp);
 
       return slim({

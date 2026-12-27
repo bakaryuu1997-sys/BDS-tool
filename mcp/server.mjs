@@ -23,6 +23,7 @@ import { kindOf, UNWANTED_KINDS } from "../tools/leadrules.js";
 import { renderCardPng, findBrowser, cropPlanBuffer } from "./render.mjs";
 import { listBatchFiles, loadBatch, scoreAndRankBatch, toBrief, buildReport } from "./b2b-match.mjs";
 import { runTool as runSharedTool } from "../tools/api/_bds.mjs";
+import { photoReport } from "../tools/api/_photos.mjs";
 import { registerCrmContentTools } from "./crm-content-tools.mjs";
 import { registerFbLeadsTools } from "./fb-leads-tools.mjs";
 import { registerB2bTools } from "./b2b-tools.mjs";
@@ -209,7 +210,7 @@ server.registerTool("list_properties", {
   kanto_only ??= pickMode; ad_only ??= pickMode;
   const useForeigner = foreigner_ok ?? !!postable;
   const minP = min_photos != null ? Math.max(0, Number(min_photos) || 0) : (postable ? 4 : 0);
-  const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at";
+  const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at,card_text";
   const baseFilters = status === "available" || postable ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
   if (postable) {
     const minConfirmed = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
@@ -238,7 +239,7 @@ server.registerTool("list_properties", {
   let hidden = "";
   if (kanto_only) { const n = rows.length; rows = rows.filter(isKanto); if (n - rows.length) hidden += ` · ẩn ${n - rows.length} căn ngoài Kanto/chưa rõ khu vực`; }
   if (ad_only) { const n = rows.length; rows = rows.filter((p) => +p.ad_months > 0); if (n - rows.length) hidden += ` · ẩn ${n - rows.length} căn chưa có AD`; }
-  if (minP > 0) { const n = rows.length; rows = rows.filter((p) => (p.photos || []).length >= minP); if (n - rows.length) hidden += ` · ẩn ${n - rows.length} căn < ${minP} ảnh`; }
+  if (minP > 0) { const n = rows.length; rows = rows.filter((p) => photoReport(p).room_count >= minP); if (n - rows.length) hidden += ` · ẩn ${n - rows.length} căn < ${minP} ảnh phòng thật`; }
   if (sort === "best" || postable) rows = [...rows].sort(dealCmp);
   const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...(sort === "best" || postable ? ["ad_months", "deal", "deal_score"] : [])];
   const more = rows.length > limit ? ` (hiện ${limit}, thêm limit/query để xem tiếp)` : "";
@@ -336,11 +337,13 @@ server.registerTool("verify_property", {
 
 server.registerTool("fetch_photos", {
   title: "Lấy ảnh tạm 24h cho top 1–10 căn đã chốt",
-  description: "Tự lấy ảnh trang công khai ngay hoặc xếp hàng lấy ảnh B2B (ITANDI/ATBB) qua tiện ích Cốc Cốc/Chrome; ảnh tạm tự xoá vĩnh viễn sau 24h.",
+  description: "Đủ ảnh = ≥ 4 ẢNH PHÒNG THẬT (không tính sơ đồ, ngoại thất, khu chung, ảnh 'đang chuẩn bị', ảnh trùng). Căn thiếu: lấy thêm từ trang nguồn công khai, tìm ĐÚNG phòng đó trên SUUMO (khớp tên toà + quận + kiểu + ㎡ + giá + tầng / số phòng) và xếp hàng tiện ích Cốc Cốc/Chrome lấy thêm ảnh ITANDI/ATBB. Kết quả: room_photos + photo_note từng căn; still_thin = căn vẫn thiếu (chưa nên đăng công khai). Ảnh SUUMO có thể in logo công ty khác — xem trước khi đăng.",
   inputSchema: {
     property_id: z.string().optional(),
     property_ids: z.array(z.string()).optional(),
     wait_sec: z.number().int().optional(),
+    min_room_photos: z.number().int().optional().describe("Số ảnh phòng thật tối thiểu (mặc định 4)"),
+    cross_site: z.boolean().optional().describe("false = không tìm ảnh cùng phòng trên SUUMO (mặc định true)"),
   },
 }, async (args) => ok(await runSharedTool(API_KEY, "fetch_photos", args)));
 

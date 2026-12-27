@@ -21,6 +21,7 @@ import {
   savedSearchWarnings, buildSavedSearchCrit, matchPropWithSavedCrit,
   asBool, addDaysStr, FAIL_LABEL, propSummary,
 } from "./_bds-meta.mjs";
+import { photoReport, orderedPhotos, probePhotos, photoBrief } from "./_photos.mjs";
 
 /* 26/12 — tin gửi khách ngắn (quickMsg trong content.js): ga khách yêu cầu + giờ tàu từ ga gần căn tới ga đó (bảng tàu Kanto ngoại tuyến) */
 // "蒲田駅" / "Kamata" / "大井町/青物横丁/鮫洲" (nhãn bản đồ) → tên ga có trong bảng tàu, không có → ""
@@ -464,8 +465,9 @@ export const CRM_TOOLS = [
 
       const link = `${WEB}/p/${pz.slug}`;
       const bundles = chosen.map(({ p, meta }) => {
-        const photos = (p.photos || []).map(photoUrl);
-        const plan = p.plan_photo ? photoUrl(p.plan_photo) : null;
+        const rep = photoReport(p);
+        const photos = orderedPhotos(p, { withPlan: false, max: 12 }).map(photoUrl);
+        const plan = rep.plan[0] ? photoUrl(rep.plan[0]) : null;
         return slim({
           id: p.id,
           title: p.title,
@@ -1306,14 +1308,20 @@ export const CRM_TOOLS = [
       const name = client ? greetName(client) : (client_name && client_name !== "bạn" ? client_name : "");
       const L = ["vi", "en", "ja"].includes(lang) ? lang : (client?.lang || "vi");
       const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(props, l, { name, link, commutes })]));
+      // 27/12: ảnh gửi kèm — mỗi căn: ảnh phòng → ngoại thất / khu chung → sơ đồ CUỐI (1 lần); bỏ ảnh trùng link
+      // và trùng nội dung (cùng ảnh tải lên 2 link), bỏ ảnh "đang chuẩn bị"; tối đa 10 ảnh / căn
+      const probe = await probePhotos(props.flatMap((p) => orderedPhotos(p, { max: 14 })), { toUrl: photoUrl, timeoutMs: 2500 }).catch(() => ({}));
+      const reports = new Map(props.map((p) => [p.id, photoReport(p, { probe })]));
+      const perProp = new Map(props.map((p) => [p.id, orderedPhotos(p, { probe, max: 10 }).map(photoUrl)]));
+      const sendPhotos = [...new Set(props.flatMap((p) => perProp.get(p.id)))];
       return slim({
         lang: L,
         text: texts[L],
         texts,
         to_station: to || undefined,
         to_station_note: to_station && !asked ? `Không tìm thấy ga "${to_station}" trong bảng tàu Kanto${to ? ` — dùng ga trong tìm kiếm đã lưu của khách (${to})` : " — bỏ dòng giờ tàu"}.` : undefined,
-        photos: props.flatMap((p) => [...(p.photos || []).map(photoUrl), ...(p.plan_photo ? [photoUrl(p.plan_photo)] : [])]),
-        items: props.map((p) => slim({ id: p.id, title: p.title, photos: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : undefined, commute: commutes[p.id], block_reason: sendBlockReason(p) || undefined })),
+        photos: sendPhotos,
+        items: props.map((p) => { const r = reports.get(p.id); return slim({ id: p.id, title: p.title, photos: perProp.get(p.id), plan_url: r.plan[0] ? photoUrl(r.plan[0]) : undefined, room_photos: r.room_count, photo_note: r.enough ? undefined : `ít ảnh phòng: ${photoBrief(r)} — fetch_photos để lấy thêm`, commute: commutes[p.id], block_reason: sendBlockReason(p) || undefined }); }),
         warning: props.some((p) => sendBlockReason(p)) ? "Có căn chưa xác nhận còn 募集中 gần đây / đã ẩn (xem items[].block_reason) — kiểm tra trước khi gửi." : undefined,
       });
     },

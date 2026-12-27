@@ -82,8 +82,14 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
   const ids = (Array.isArray(args.property_ids) ? args.property_ids : [args.property_id]).filter(Boolean).slice(0, 10);
   if (!ids.length) return { ok: true, updated: 0 };
   const r = await aiCall({ op: "select", table: "properties", select: "id,source_url,title,photos,plan_photo,available,guarantor_rate,key_exchange_yen,fire_insurance_yen,pet_ok,foreigner_ok,foreigner_note", filters: [{ col: "id", op: "in", value: ids }], limit: 10 });
-  const rows = checkStatus ? (r.rows || []) : (r.rows || []).filter((p) => !(p.photos || []).length);
-  if (!rows.length) return { ok: true, updated: 0, note: "Các căn đã có ảnh" };
+  // 27/12 (1.9.60): min_room_photos → căn chỉ có 2 ảnh (1 sơ đồ + 1 ảnh danh sách) cũng được lấy thêm ảnh, không chỉ căn 0 ảnh.
+  // Ảnh phòng = ảnh không phải sơ đồ (plan_photo / link madori) và không phải ảnh "đang chuẩn bị".
+  const minRoom = Math.max(0, Math.min(10, +args.min_room_photos || 0));
+  const NOT_ROOM_RE = /madori|plan|間取|no[_-]?image|now[_-]?print|noimg|no[_-]?photo|coming[_-]?soon|preparing|準備中|dummy|placeholder/i;
+  const roomCount = (p) => [...new Set(p.photos || [])].filter((x) => x && x !== p.plan_photo && !NOT_ROOM_RE.test(x)).length;
+  const needMore = (p) => !(p.photos || []).length || (minRoom > 0 && roomCount(p) < minRoom);
+  const rows = checkStatus ? (r.rows || []) : (r.rows || []).filter(needMore);
+  if (!rows.length) return { ok: true, updated: 0, note: "Các căn đã đủ ảnh" };
 
   let updated = 0, hidden = 0, confirmed = 0, failed = 0;
   const details = [];
@@ -134,6 +140,7 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
     const atbbHdr = hdrsJson ? window.__bdsAtbbHdr : null;
     for (const item of urlList) {
       try {
+        const cap = item.maxPhotos || 6;
         const res = await fetch(item.apiUrl, fetchMode === "atbb" ? { headers: atbbHdr || {} } : { credentials: "include", headers: { accept: "application/json" } });
         if (res.status === 401 || res.status === 403) { out[item.id] = { login: true }; continue; }
         if (res.status === 404) { out[item.id] = { gone: true, statusLabel: "gỡ tin (404)" }; continue; }
@@ -189,13 +196,15 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
         const found = [];
         collect(j, found, item.baseUrl);
         // Ưu tiên ảnh sơ đồ mặt bằng (間取り) lên đầu, giới hạn 6 ảnh/căn để nhẹ Storage
-        const uniq = [...new Set(found)].sort((a, b) => (/madori|plan|間取/i.test(b) ? 1 : 0) - (/madori|plan|間取/i.test(a) ? 1 : 0)).slice(0, 6);
+        const uniq = [...new Set(found)].sort((a, b) => (/madori|plan|間取/i.test(b) ? 1 : 0) - (/madori|plan|間取/i.test(a) ? 1 : 0)).slice(0, cap);
         const urls = [], blobs = [];
-        for (const u of uniq) {
+        for (const [idx, u] of uniq.entries()) {
+          // bổ sung cho căn đã có ảnh: ảnh tải lên (blob) đầu danh sách đã lưu lần trước → bỏ qua để khỏi trùng
+          if (idx < (item.skipFirst || 0) && /atbb-r\.athome\.jp|api\.itandibb\.com|itandibb\.com\/api/i.test(u)) continue;
           const isPlan = /madori|plan|間取/i.test(u);
           const sameOriginPrivate = /atbb-r\.athome\.jp|api\.itandibb\.com|itandibb\.com\/api/i.test(u);
           // Ảnh CDN công khai mở thẳng không cần cookie → lưu URL trực tiếp (0 KB Supabase Storage!)
-          if (!sameOriginPrivate && /^https:\/\/(?:img\d*\.athome\.jp|.*leopalace21\.com|.*cloudfront\.net|.*s3[.-])/i.test(u)) {
+          if (!sameOriginPrivate && /^https:\/\/(?:img\d*\.athome\.jp|property-images\.itandi\.co\.jp|.*leopalace21\.com|.*cloudfront\.net|.*s3[.-])/i.test(u)) {
             urls.push({ url: u, isPlan });
             continue;
           }
@@ -242,8 +251,9 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
     const uploadedPaths = [];
     const savedPaths = [...(media.urls || []).map((x) => x.url)];
     let plan = p.plan_photo || (media.urls || []).find((x) => x.isPlan)?.url || null;
-    if (!media.gone && !(p.photos || []).length) {
-      for (const b of (media.blobs || []).slice(0, 6)) {
+    const topUp = (p.photos || []).length > 0;
+    if (!media.gone && needMore(p)) {
+      for (const b of (media.blobs || []).slice(0, topUp ? 12 : 6)) {
         try {
           const up = await aiCall({ op: "upload", property_id: p.id, base64: b.base64, content_type: b.content_type, temp: true });
           if (up.path) {
@@ -253,8 +263,8 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
           }
         } catch {}
       }
-      const cleanPhotos = [...new Set(savedPaths)].slice(0, 6);
-      if (cleanPhotos.length) {
+      const cleanPhotos = topUp ? [...new Set([...(p.photos || []), ...savedPaths])].slice(0, 14) : [...new Set(savedPaths)].slice(0, 6);
+      if (cleanPhotos.length > (p.photos || []).length) {
         patch.photos = cleanPhotos;
         if (plan) patch.plan_photo = plan;
       }
@@ -276,7 +286,7 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
     try {
       const tabId = await itandiTab();
       try {
-        const reqs = itandiList.map((p) => ({ id: p.id, apiUrl: `https://api.itandibb.com/api/internal/v4/rent_rooms/${itandiIdOf(p.source_url)}`, baseUrl: "https://itandibb.com", needPhotos: !(p.photos || []).length }));
+        const reqs = itandiList.map((p) => ({ id: p.id, apiUrl: `https://api.itandibb.com/api/internal/v4/rent_rooms/${itandiIdOf(p.source_url)}`, baseUrl: "https://itandibb.com", needPhotos: needMore(p), maxPhotos: (p.photos || []).length ? 14 : 6, skipFirst: (p.photos || []).length }));
         const [res] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", args: [reqs, "itandi", false, checkStatus], func: grabRoomInPage });
         for (const p of itandiList) {
           const ok = await applyRoom(p, res?.result?.[p.id], "ITANDI");
@@ -291,7 +301,7 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
     try {
       const tab = await atbbTab();
       if (!tab) throw new Error("Chưa mở tab ATBB");
-      const reqs = atbbList.map((p) => ({ id: p.id, apiUrl: `https://api.atbb-r.athome.jp/api/bukken-readonly/${atbbIds(p.source_url)[1]}`, baseUrl: "https://atbb-r.athome.jp", needPhotos: !(p.photos || []).length }));
+      const reqs = atbbList.map((p) => ({ id: p.id, apiUrl: `https://api.atbb-r.athome.jp/api/bukken-readonly/${atbbIds(p.source_url)[1]}`, baseUrl: "https://atbb-r.athome.jp", needPhotos: needMore(p), maxPhotos: (p.photos || []).length ? 14 : 6, skipFirst: (p.photos || []).length }));
       const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", args: [reqs, "atbb", true, checkStatus], func: grabRoomInPage });
       for (const p of atbbList) {
         const ok = await applyRoom(p, res?.result?.[p.id], "ATBB");
