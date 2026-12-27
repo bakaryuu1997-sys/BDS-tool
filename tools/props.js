@@ -62,6 +62,29 @@ async function fillStations(list) {
 const autoTried = new Set();
 let autoMsg = "";
 let autoBusy = false;
+// 27/12: chế độ nhẹ (không "Tải toàn kho") chỉ có bộ căn nổi bật → tìm quanh 1 điểm không thấy căn kho đang có.
+// Có điểm tìm → tải mọi căn còn trống trong khung toạ độ quanh điểm (chỉ mục properties_avail_latlon), nhập thêm vào danh sách.
+const nearLoaded = new Set(); let nearLoading = false;
+async function ensureNearLoaded() {
+  if (loadAll || !NEAR.lat || !NEAR.lon || nearLoading) return false;
+  const lat = +NEAR.lat, lon = +NEAR.lon;
+  const km = Math.min(25, Math.max(2, (NEAR.maxMin ? kmForMin(NEAR.maxMin) : +NEAR.km || 2) + 1));
+  const key = `${lat.toFixed(3)},${lon.toFixed(3)},${Math.round(km)}`;
+  if (nearLoaded.has(key)) return false;
+  nearLoaded.add(key); nearLoading = true;
+  try {
+    const dLat = km / 111, dLon = km / (111 * Math.cos((lat * Math.PI) / 180));
+    const { data, error } = await sb.from("properties").select(LEAN_PROP_COLS).eq("available", true)
+      .gte("lat", +(lat - dLat).toFixed(5)).lte("lat", +(lat + dLat).toFixed(5)).gte("lon", +(lon - dLon).toFixed(5)).lte("lon", +(lon + dLon).toFixed(5))
+      .limit(2000);
+    if (error) { nearLoaded.delete(key); return false; }
+    const byId = new Map(state.properties.map((p) => [p.id, p]));
+    let add = 0;
+    for (const p of data || []) if (!byId.has(p.id)) { byId.set(p.id, p); add++; }
+    if (add) { state.properties = [...byId.values()]; renderProps(); state.onPropsChanged?.(); }
+    return add > 0;
+  } finally { nearLoading = false; }
+}
 async function autoFillNear(n) {
   const key = `${(+NEAR.lat).toFixed(3)},${(+NEAR.lon).toFixed(3)}`;
   if (autoBusy || autoTried.has(key) || !NEAR.lat) return;
@@ -219,9 +242,9 @@ function startSavedRealtime() {
     savedStatsTimer = setTimeout(() => { if (document.visibilityState === "visible") refreshSavedStats(); }, 3500);
   };
   try {
+    // 27/12: không nghe properties nữa (realtime bảng căn làm DB quá tải) — app.js pollProps() gọi state.refreshSavedStats khi kho đổi
+    state.refreshSavedStats = bump;
     sb.channel("bds-saved-live")
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "properties" }, bump)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "properties" }, bump)
       // 25/12: trước đây MỖI dòng đổi → tải lại cả danh sách + đếm lại (saved_search_stats ~1 s) ở MỌI tab; bấm 👤/📄 ghi 27 dòng
       // → hàng trăm lượt nặng → app lag, không tải được căn / bản đồ. Giờ gom lại 1 lượt và bỏ qua tiếng vọng của chính tab này.
       .on("postgres_changes", { event: "*", schema: "public", table: "saved_searches" }, () => {
@@ -1100,6 +1123,7 @@ export async function loadProps() {
       loadAreaPrices();
       const fastList = [...fastMap.values()].sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
       state.properties = fastList;
+      nearLoaded.clear(); // danh sách vừa thay → căn quanh điểm đang tìm phải tải lại (renderProps → ensureNearLoaded)
       state.heavyLoaded = true;
       renderProps();
       state.onPropsChanged?.();
@@ -1543,7 +1567,9 @@ function renderProps() {
   }).join("") + (list.length > shown.length ? `<li class="more-row"><button class="btn btn-ghost" type="button" id="prop-more">Xem thêm ${Math.min(48, list.length - shown.length)} căn (còn ${list.length - shown.length})</button></li>` : "");
   $("#prop-more")?.addEventListener("click", () => { propShow += 48; renderProps(); });
   fillStations(shown);
-  if (nearOn()) { const inArea = state.properties.filter((p) => p.available && nearOk(p)).length; if (inArea < 8) autoFillNear(inArea); }
+  // 27/12: trước hết lấy căn KHO ĐANG CÓ quanh điểm (chế độ nhẹ chỉ tải ~2.300 căn nổi bật → 北越谷 hiện 0 dù kho có 118 căn có AD);
+  // vẫn < 8 căn mới hỏi ITANDI / ATBB live.
+  if (nearOn()) ensureNearLoaded().then((added) => { if (added) return; const inArea = state.properties.filter((p) => p.available && nearOk(p)).length; if (inArea < 8) autoFillNear(inArea); }).catch(() => {});
   if (mapOn()) liveCheckShown(list);
   const curLang = getUiLang();
   {

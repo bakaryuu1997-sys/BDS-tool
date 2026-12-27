@@ -933,10 +933,23 @@ function renderSync(state2) {
   el.textContent = state2 === "off" ? `⚠ Mất kết nối realtime · cập nhật lúc ${t}` : `● Tự cập nhật · ${t}`;
   el.classList.toggle("off", state2 === "off");
 }
+let propsStamp = null;
+async function pollProps() {
+  if (document.hidden) { liveT.pDirty = true; return; } // tab ẩn → khi mở lại visibilitychange tự tải
+  const { data, error } = await sb.from("properties").select("updated_at").eq("available", true).order("updated_at", { ascending: false }).limit(1);
+  if (error || !data?.length) return;
+  const stamp = data[0].updated_at;
+  if (propsStamp && stamp !== propsStamp) { lastSync = Date.now(); loadProps(); state.refreshSavedStats?.(); renderSync(); }
+  propsStamp = stamp;
+}
 function startLive() {
   if (startLive.on) return; startLive.on = true; // đăng nhập lại không mở thêm kết nối
+  // 27/12: BỎ realtime bảng properties. Tiện ích ghi hàng nghìn dòng / giờ (ATBB · Leo · ITANDI) → Supabase Realtime phải giải mã
+  // từng thay đổi cho TỪNG tab đang mở (truy vấn nặng nhất DB: 560k lượt, 4.800 giây) → DB quá tải, app lag, tab Nhà timeout.
+  // Thay bằng: tab đang mở trước mặt, mỗi 2 phút hỏi 1 câu nhẹ "căn mới nhất cập nhật lúc nào" → có đổi mới tải lại.
+  pollProps();
+  setInterval(pollProps, 120e3);
   sb.channel("bds-live")
-    .on("postgres_changes", { event: "*", schema: "public", table: "properties" }, () => debounce("p", loadProps))
     .on("postgres_changes", { event: "*", schema: "public", table: "clients" }, () => debounce("c", loadClients))
     .on("postgres_changes", { event: "*", schema: "public", table: "fb_leads" }, () => debounce("l", loadLeads))
     .subscribe((st) => renderSync(st === "SUBSCRIBED" ? "on" : st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED" ? "off" : undefined));

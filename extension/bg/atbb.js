@@ -103,7 +103,7 @@ async function runAtbbReplay(force = false) {
             for (let page = 1; page <= 10; page++) {
               body.PaginationMetaData = { ...(body.PaginationMetaData || {}), HasData: false, Count: 0, TotalItems: 0, TotalPage: 0, IsSearched: false, GroupingItems: 0, SpecifyPage: page, DisplayPerPage: 100, CurrentPage: page, DisplayFrom: (page - 1) * 100 + 1 };
               const res = await fetch(window.__bdsAtbbUrl, { method: "POST", headers: { ...window.__bdsAtbbHdr, "Content-Type": "application/json" }, body: JSON.stringify(body) }); // ATBB xác thực bằng header token (không cookie) — gửi cookie sẽ lỗi CORS
-              if (res.status === 401 || res.status === 403) return { login: true, out };
+              if (res.status === 401 || res.status === 403) return { login: true, full: !!window.__bdsAtbbFull, out }; // full=false: chỉ thiếu mã tìm, phiên còn
               if (!res.ok) break;
               const text = await res.text(); out.push(text);
               let total = 0; try { total = JSON.parse(text)?.PaginationMetaData?.TotalItems || 0; } catch {}
@@ -123,7 +123,9 @@ async function runAtbbReplay(force = false) {
     for (const text of res.out || []) {
       try { const p = await atbbPush(text, []); added += p.added || 0; hidden += p.hidden || 0; seen += (p.dup || 0) + (p.added || 0); ran++; } catch {}
     }
-    if (res.login) { await chrome.storage.local.set({ atbbStatus: "ATBB: phiên đã hết — đăng nhập lại ATBB賃貸." }); sessionAlert("atbb"); }
+    // 1.9.62: tab chưa có mã TÌM (chưa bấm tìm từ khi mở) → POST bị từ chối dù phiên còn — không báo "hết phiên"
+    if (res.login && !res.full) { await chrome.storage.local.set({ atbbNeedSearch: Date.now(), atbbStatus: "ATBB: phiên còn, nhưng tab chưa có mã TÌM — bấm Tìm 1 lần trên tab ATBB để tiện ích chạy lại các tìm kiếm đã lưu." }); continue; }
+    if (res.login) { await atbbStale(tab, "tìm kiếm đã lưu"); continue; }
   }
   if (ran) await chrome.storage.local.set({ lastAtbbReplay: Date.now(), atbbStatus: `ATBB tự quét ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}: ${s.atbbSearches.length} tìm kiếm, ${ran} trang → +${added} căn mới, ẩn ${hidden} căn 申込` });
   return { ok: true, added, hidden, ran };
@@ -197,7 +199,7 @@ async function atbbRunBodies(bodies) {
             for (let page = 1; page <= 10; page++) {
               body.PaginationMetaData = { ...(body.PaginationMetaData || {}), HasData: false, Count: 0, TotalItems: 0, TotalPage: 0, IsSearched: false, GroupingItems: 0, SpecifyPage: page, DisplayPerPage: 100, CurrentPage: page, DisplayFrom: (page - 1) * 100 + 1 };
               const res = await fetch(window.__bdsAtbbUrl, { method: "POST", headers: { ...window.__bdsAtbbHdr, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-              if (res.status === 401 || res.status === 403) return { login: true, out };
+              if (res.status === 401 || res.status === 403) return { login: true, full: !!window.__bdsAtbbFull, out }; // full=false: chỉ thiếu mã tìm, phiên còn
               if (!res.ok) { out.push("ERR " + res.status); break; }
               const text = await res.text(); out.push(text);
               let total = 0; try { total = JSON.parse(text)?.PaginationMetaData?.TotalItems || 0; } catch {}
@@ -212,7 +214,8 @@ async function atbbRunBodies(bodies) {
     }).catch(() => [null]);
     const res = r?.result; if (!res) continue;
     if (res.needSearch) { need = true; continue; }
-    if (res.login) { login = true; sessionAlert("atbb"); }
+    if (res.login && !res.full) { need = true; continue; } // 1.9.62: chỉ thiếu mã tìm, phiên còn → như "chưa bấm tìm"
+    if (res.login) { login = true; await atbbStale(tab, "chạy lại tìm kiếm"); }
     for (const text of res.out || []) {
       if (text.startsWith("ERR")) continue;
       pages++; try { rows += (JSON.parse(text)?.Data || []).length; } catch {}
@@ -498,10 +501,8 @@ async function atbbStale(tab, where) {
   const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func: () => ({ hdr: !!window.__bdsAtbbHdr, login: !!document.querySelector('input[type="password"]') || /login|\/error\/40[13]/i.test(location.href) || /再度ログイン/.test(document.body?.innerText || "") }) }).catch(() => [null]);
   const st = r?.result || {};
   if (st.login || /login|\/error\/40[13]/i.test(t2?.url || "")) {
-    if (/\/error\/40[13]/i.test(t2?.url || "")) return atbbGoLogin(tab, where); // tải lại ra trang lỗi → về trang đăng nhập
-    sessionAlert("atbb");
-    await chrome.storage.local.set({ atbbStatus: "ATBB: phiên đã hết — đăng nhập lại ở atbb.athome.jp (加盟店専用サイト) rồi mở ATBB賃貸; tiện ích tự chạy ngay khi trang ATBB賃貸 mở xong." });
-    return { ok: false, error: "ATBB hết phiên" };
+    // tải lại ra trang lỗi / ô đăng nhập / chữ 再度ログイン → mọi kiểu hết phiên đều về trang đăng nhập + chữ ATBB đỏ (1.9.62)
+    return atbbGoLogin(tab, where);
   }
   await chrome.storage.local.set({ atbb401: 0, atbbStatus: st.hdr ? `ATBB (${where}): đã tải lại tab, có mã phiên mới — lượt sau chạy tiếp` : `ATBB (${where}): đã tải lại tab nhưng trang chưa gọi API — mở 物件検索 / bấm tìm 1 lần` });
   return { ok: false, error: "token cũ — đã tải lại tab ATBB", refreshed: !!st.hdr };
@@ -541,7 +542,8 @@ async function atbbKeepAlive() {
     } }).catch((e) => [{ result: { err: String(e?.message || e) } }]);
     const x = r?.result || {};
     const stamp = new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
-    if (x.login) { sessionAlert("atbb"); await chrome.storage.local.set({ atbbKeepAlive: `${stamp} trang ATBB đang hiện ô đăng nhập — cần Long đăng nhập lại` }); return; }
+    // 1.9.62: trang hiện ô đăng nhập / 再度ログイン / /error/401 → về trang đăng nhập ATBB + chữ ATBB đỏ (trước chỉ báo, không chuyển tab)
+    if (x.login) { await chrome.storage.local.set({ atbbKeepAlive: `${stamp} trang ATBB đang hiện ô đăng nhập — cần Long đăng nhập lại` }); await atbbGoLogin(tab, "giữ phiên"); return; }
     if (x.noHdr || x.status === 401 || x.status === 403) {
       // mã phiên cũ → tải lại tab (phiên đăng nhập vẫn còn thì trang tự lấy mã mới); 2 lần liền không được thì atbbStale báo Long
       const fail = (+s.atbbPingFail || 0) + 1;
