@@ -7,8 +7,21 @@ downloads HTTPS room photos / optional beat audio_url locally, runs marketing/ta
 the verified output paths & audio-check metrics back into `ext_jobs.result`.
 
 Usage:
-  python marketing/tanuki_worker.py          # continuous daemon (polls every 6s)
-  python marketing/tanuki_worker.py --once   # process 1 queued job and exit
+  python marketing/tanuki_worker.py              # continuous daemon (polls every 6s)
+  python marketing/tanuki_worker.py --once       # process 1 queued job and exit
+  python marketing/tanuki_worker.py --supervise  # watchdog: runs the daemon, restarts it after a crash / hang
+
+27/12 (stuck-job fix): a job could stay "running" forever (worker closed / machine slept mid-render, or
+subprocess.run hung on Windows because ffmpeg grandchildren kept the pipes open after the timeout kill),
+and nothing restarted the worker or told Long. Now:
+  * claim is atomic (queued -> running only while still queued) and stores result.attempts / started_at;
+  * while rendering, a heartbeat (result.heartbeat_at) is written every 30 s; the render log goes to a file
+    (no pipes) and on timeout the whole process tree is killed (taskkill /T);
+  * every 2 min (and at start-up) running jobs whose heartbeat is stale are requeued, up to 3 attempts,
+    then marked error (same thresholds as tools/worker-health.js STUCK_RULES['tanuki-render']);
+  * a worker heartbeat row (ext_jobs kind='ext-diag', args.source='tanuki-worker') is updated every 5 min,
+    so overview / check_connection / worker_health / the app warn when the worker is silent > 20 min;
+  * --supervise restarts the daemon when it exits or when its local alive file stops being touched.
 """
 import argparse
 import array
@@ -17,17 +30,70 @@ import json
 import math
 import os
 import re
+import signal
+import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+# 27/12: Long's Windows console is cp932 — printing a Vietnamese message (e.g. a requeue reason) raised
+# UnicodeEncodeError and killed the worker. Always write UTF-8 and never crash on a character.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 ROOT = Path(__file__).resolve().parent.parent
 SPECS_DIR = ROOT / "marketing" / "tanuki" / "specs"
 OUT_DIR = ROOT / "marketing" / "tanuki" / "out"
 DEFAULT_API_URL = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/ai-api"
+STATE_DIR = Path.home() / ".bds-tools"
+ALIVE_FILE = STATE_DIR / "tanuki-worker.alive"
+SUPERVISOR_LOG = STATE_DIR / "tanuki-worker.log"
+WORKER_SOURCE = "tanuki-worker"
+WORKER_VERSION = "2026-12-27"
+
+# Keep in sync with tools/worker-health.js STUCK_RULES["tanuki-render"] / DOWN_AFTER_MIN.tanuki
+RENDER_TIMEOUT_SEC = 900        # tanuki_video.py usually takes 3-4 min
+JOB_HEARTBEAT_SEC = 30          # result.heartbeat_at while rendering
+HEARTBEAT_STALE_MIN = 6         # running job with heartbeat older than this = worker died mid-render
+NO_HEARTBEAT_MAX_MIN = 30       # old-style running job (no heartbeat field) older than this = stuck
+HARD_MAX_MIN = 45               # running longer than this even with a heartbeat = stuck in a loop
+MAX_ATTEMPTS = 3
+WORKER_BEAT_SEC = 300           # worker heartbeat row (idle or busy)
+RECOVER_EVERY_SEC = 120
+ALIVE_STALE_SEC = 300           # supervisor: alive file older than this -> worker hung -> restart
+
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def parse_ts(v):
+    if not v:
+        return None
+    try:
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def fmt_ago(minutes):
+    m = round(minutes)
+    return f"{round(m / 1440)} ngày" if m >= 2880 else f"{round(m / 60)} giờ" if m >= 90 else f"{m} phút"
+
+
+def touch_alive():
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        ALIVE_FILE.write_text(now_iso(), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def load_config():
@@ -53,6 +119,165 @@ def ai_api(api_key: str, api_url: str, payload: dict):
     if not data.get("ok"):
         raise RuntimeError(data.get("error") or "ai-api error")
     return data
+
+
+def update_job(api_key, api_url, job_id, values, only_status=None):
+    """Update one ext_jobs row; with only_status the update applies only while the row still has that status.
+    Returns the updated rows ([] = someone else changed it first)."""
+    filters = [{"col": "id", "op": "eq", "value": job_id}]
+    if only_status:
+        filters.append({"col": "status", "op": "eq", "value": only_status})
+    res = ai_api(api_key, api_url, {"op": "update", "table": "ext_jobs", "filters": filters, "values": values})
+    return res.get("rows") or []
+
+
+def plan_stuck(job, now=None):
+    """Python mirror of planStuckJobs() in tools/worker-health.js for kind='tanuki-render'.
+    Returns None (healthy) or (action, values) with action 'requeue' | 'fail'."""
+    if not job or job.get("status") != "running":
+        return None
+    now = now or time.time()
+    r = job.get("result") if isinstance(job.get("result"), dict) else {}
+    hb = parse_ts(r.get("heartbeat_at"))
+    started = parse_ts(r.get("started_at")) or parse_ts(job.get("created_at"))
+    run_min = (now - started) / 60 if started else None
+    reason = None
+    if hb is not None:
+        idle = (now - hb) / 60
+        if idle > HEARTBEAT_STALE_MIN:
+            reason = f"mất nhịp tim {fmt_ago(idle)} (worker tắt / treo giữa chừng)"
+        elif run_min is not None and run_min > HARD_MAX_MIN:
+            reason = f"chạy {fmt_ago(run_min)} vẫn chưa xong (quá {HARD_MAX_MIN} phút)"
+    elif run_min is not None and run_min > NO_HEARTBEAT_MAX_MIN:
+        reason = f'"đang chạy" {fmt_ago(run_min)} mà không có tin gì (máy tắt / worker dừng giữa chừng)'
+    if not reason:
+        return None
+    attempts = max(1, int(r.get("attempts") or 1))
+    stamp = datetime.fromtimestamp(now, timezone.utc).isoformat()
+    if attempts >= MAX_ATTEMPTS:
+        return "fail", {
+            "status": "error", "done_at": stamp,
+            "result": {"attempts": attempts, "stuck": True,
+                       "error": f"Việc video Tanuki bị kẹt: {reason}. Đã thử {attempts} lần — dừng tự chạy lại; gọi lại nếu vẫn cần."},
+        }
+    return "requeue", {
+        "status": "queued",
+        "result": {"attempts": attempts, "requeued_at": stamp,
+                   "requeue_reason": f"{reason} — tự xếp lại hàng (lần {attempts + 1}/{MAX_ATTEMPTS})"},
+    }
+
+
+def recover_stuck_jobs(api_key, api_url):
+    res = ai_api(api_key, api_url, {
+        "op": "select", "table": "ext_jobs", "select": "id,kind,status,result,created_at",
+        "filters": [{"col": "kind", "op": "eq", "value": "tanuki-render"}, {"col": "status", "op": "eq", "value": "running"}],
+        "order": {"col": "created_at", "asc": True}, "limit": 20,
+    })
+    n = 0
+    for job in res.get("rows") or []:
+        plan = plan_stuck(job)
+        if not plan:
+            continue
+        action, values = plan
+        if update_job(api_key, api_url, job["id"], values, only_status="running"):
+            n += 1
+            why = values["result"].get("requeue_reason") or values["result"].get("error")
+            print(f"[tanuki-worker] Recovered stuck job {job['id']}: {action} ({why})", flush=True)
+    return n
+
+
+class WorkerBeat:
+    """Worker heartbeat row in ext_jobs (kind='ext-diag', args.source='tanuki-worker'); done_at = last beat.
+    Reuses one row and inserts a new one after the nightly purge deleted it. Never raises."""
+
+    def __init__(self, api_key, api_url):
+        self.api_key, self.api_url = api_key, api_url
+        self.row_id = None
+        self.last = 0.0
+
+    def beat(self, state="idle", job_id=None, force=False):
+        touch_alive()
+        if not force and time.time() - self.last < WORKER_BEAT_SEC:
+            return
+        self.last = time.time()
+        stamp = now_iso()
+        result = {"beat_at": stamp, "state": state, "job_id": job_id, "host": socket.gethostname(),
+                  "pid": os.getpid(), "version": WORKER_VERSION}
+        try:
+            if not self.row_id:
+                res = ai_api(self.api_key, self.api_url, {
+                    "op": "select", "table": "ext_jobs", "select": "id",
+                    "filters": [{"col": "kind", "op": "eq", "value": "ext-diag"},
+                                {"col": "args", "op": "contains", "value": {"source": WORKER_SOURCE}}],
+                    "order": {"col": "created_at", "asc": False}, "limit": 1,
+                })
+                rows = res.get("rows") or []
+                self.row_id = rows[0]["id"] if rows else None
+            if self.row_id and update_job(self.api_key, self.api_url, self.row_id, {"done_at": stamp, "result": result}):
+                return
+            res = ai_api(self.api_key, self.api_url, {
+                "op": "insert", "table": "ext_jobs",
+                "values": {"kind": "ext-diag", "status": "done", "args": {"source": WORKER_SOURCE}, "result": result, "done_at": stamp},
+            })
+            rows = res.get("rows") or []
+            self.row_id = rows[0]["id"] if rows else None
+        except Exception as e:  # a heartbeat problem must never stop the worker
+            self.row_id = None
+            print(f"[tanuki-worker] Heartbeat warning: {e}", flush=True)
+
+
+class RenderTimeout(RuntimeError):
+    pass
+
+
+def popen_group_kwargs():
+    if os.name == "nt":
+        return {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
+    return {"start_new_session": True}
+
+
+def kill_tree(proc):
+    """Kill a child process and its own children (ffmpeg, TTS) so nothing keeps running after a timeout."""
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=30)
+        else:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    except Exception:
+        pass
+    try:
+        proc.kill()
+        proc.wait(timeout=30)
+    except Exception:
+        pass
+
+
+def run_render(cmd, log_path: Path, on_tick=None, timeout=RENDER_TIMEOUT_SEC):
+    """Run tanuki_video.py with output in a log file (no pipes -> cannot hang on grandchildren),
+    call on_tick() every JOB_HEARTBEAT_SEC, kill the whole tree on timeout. Returns (returncode, log text)."""
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    start = time.time()
+    last_tick = time.time()
+    with open(log_path, "w", encoding="utf-8", errors="replace") as logf:
+        proc = subprocess.Popen(cmd, cwd=str(ROOT), stdout=logf, stderr=subprocess.STDOUT, **popen_group_kwargs())
+        try:
+            while proc.poll() is None:
+                if time.time() - start > timeout:
+                    kill_tree(proc)
+                    raise RenderTimeout(f"tanuki_video.py quá {int(timeout // 60)} phút — đã dừng cả cây tiến trình")
+                if on_tick and time.time() - last_tick >= JOB_HEARTBEAT_SEC:
+                    last_tick = time.time()
+                    try:
+                        on_tick()
+                    except Exception as e:
+                        print(f"[tanuki-worker] Job heartbeat warning: {e}", flush=True)
+                time.sleep(1)
+        except BaseException:
+            kill_tree(proc)
+            raise
+    return proc.returncode, log_path.read_text(encoding="utf-8", errors="replace")
 
 
 def download_if_http(url_or_path: str, dst_dir: Path, prefix: str) -> str:
@@ -234,32 +459,68 @@ def upload_tanuki_temp(api_key: str, api_url: str, local_path: str, content_type
     return public_url
 
 
-def process_job(api_key: str, api_url: str, job: dict):
+class JobHeartbeat:
+    """Background thread: every JOB_HEARTBEAT_SEC writes result.heartbeat_at on the running job and touches the
+    alive file — through downloads, render and uploads. It stops on its own after HARD_MAX_MIN - 5 minutes, so a
+    truly hung job goes stale (recovery requeues it) and the supervisor restarts the worker."""
+
+    def __init__(self, api_key, api_url, job_id, meta, beat=None):
+        self.api_key, self.api_url, self.job_id, self.meta, self.beat = api_key, api_url, job_id, meta, beat
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.started = time.time()
+
+    def _run(self):
+        while not self.stop.wait(JOB_HEARTBEAT_SEC):
+            if time.time() - self.started > (HARD_MAX_MIN - 5) * 60:
+                print(f"[tanuki-worker] Job {self.job_id} running > {HARD_MAX_MIN - 5} min — heartbeat stopped", flush=True)
+                return
+            touch_alive()
+            try:
+                update_job(self.api_key, self.api_url, self.job_id,
+                           {"result": {**self.meta, "heartbeat_at": now_iso()}}, only_status="running")
+                if self.beat:
+                    self.beat.beat("rendering", self.job_id)
+            except Exception as e:
+                print(f"[tanuki-worker] Job heartbeat warning: {e}", flush=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.stop.set()
+        self.thread.join(timeout=5)
+        touch_alive()
+        return False
+
+
+def process_job(api_key: str, api_url: str, job: dict, beat=None):
     job_id = job["id"]
     spec = (job.get("args") or {}).get("spec")
     if not isinstance(spec, dict):
-        ai_api(api_key, api_url, {
-            "op": "update", "table": "ext_jobs",
-            "filters": [{"col": "id", "op": "eq", "value": job_id}],
-            "values": {"status": "error", "result": {"error": "Missing args.spec in tanuki-render job"}, "done_at": datetime.now(timezone.utc).isoformat()},
-        })
+        update_job(api_key, api_url, job_id, {"status": "error", "result": {"error": "Missing args.spec in tanuki-render job"}, "done_at": now_iso()})
         return
 
-    print(f"[tanuki-worker] Claiming job {job_id} ({spec.get('id')})...", flush=True)
-    ai_api(api_key, api_url, {
-        "op": "update", "table": "ext_jobs",
-        "filters": [{"col": "id", "op": "eq", "value": job_id}],
-        "values": {"status": "running"},
-    })
+    prev = job.get("result") if isinstance(job.get("result"), dict) else {}
+    attempts = int(prev.get("attempts") or 0) + 1
+    started_at = now_iso()
+    meta = {"attempts": attempts, "started_at": started_at, "heartbeat_at": started_at,
+            "host": socket.gethostname(), "pid": os.getpid()}
+    print(f"[tanuki-worker] Claiming job {job_id} ({spec.get('id')}) attempt {attempts}/{MAX_ATTEMPTS}...", flush=True)
+    # atomic claim: only while still queued, so a second worker / a requeue race cannot run the same job twice
+    if not update_job(api_key, api_url, job_id, {"status": "running", "result": meta}, only_status="queued"):
+        print(f"[tanuki-worker] Job {job_id} was taken / changed by someone else — skip", flush=True)
+        return
 
+    hb = JobHeartbeat(api_key, api_url, job_id, meta, beat).__enter__()
     try:
         job_dir = SPECS_DIR / f"job-{job_id[:8]}"
         spec_file = localize_spec(spec, job_dir)
         py_cmd = [sys.executable, str(ROOT / "marketing" / "tanuki_video.py"), str(spec_file)]
-        proc = subprocess.run(py_cmd, cwd=str(ROOT), capture_output=True, text=True, timeout=900)
-        out_log = (proc.stdout or "") + "\n" + (proc.stderr or "")
-        if proc.returncode != 0:
-            raise RuntimeError(f"tanuki_video.py failed (exit {proc.returncode}): {out_log[-800:]}")
+        returncode, out_log = run_render(py_cmd, job_dir / "render.log")
+        if returncode != 0:
+            raise RuntimeError(f"tanuki_video.py failed (exit {returncode}): {out_log[-800:]}")
 
         m_audio = re.search(r"\[audio-check\]\s+PASS:\s*max=([-\d.]+)\s*dB,\s*mean=([-\d.]+)\s*dB", out_log)
         if not m_audio:
@@ -303,35 +564,93 @@ def process_job(api_key: str, api_url: str, job: dict):
             "voice_mode": "native_avocado_v2" if all_custom else f"draft_{v_backend}",
             "log_tail": out_log.strip()[-500:],
         }
-        ai_api(api_key, api_url, {
-            "op": "update", "table": "ext_jobs",
-            "filters": [{"col": "id", "op": "eq", "value": job_id}],
-            "values": {"status": "done", "result": result, "done_at": datetime.now(timezone.utc).isoformat()},
-        })
+        result["attempts"] = attempts
+        hb.__exit__()
+        update_job(api_key, api_url, job_id, {"status": "done", "result": result, "done_at": now_iso()})
         print(f"[tanuki-worker] DONE job {job_id}: {mp4_local} (PASS max={result['max_db']}dB)", flush=True)
+    except RenderTimeout as e:
+        hb.__exit__()
+        # a hang counts as an attempt: requeue until MAX_ATTEMPTS, then give up with a clear error
+        if attempts < MAX_ATTEMPTS:
+            print(f"[tanuki-worker] TIMEOUT job {job_id} (attempt {attempts}) — requeue: {e}", flush=True)
+            update_job(api_key, api_url, job_id, {"status": "queued", "result": {
+                "attempts": attempts, "requeued_at": now_iso(),
+                "requeue_reason": f"{e} — tự xếp lại hàng (lần {attempts + 1}/{MAX_ATTEMPTS})"}})
+        else:
+            print(f"[tanuki-worker] TIMEOUT job {job_id} — giving up after {attempts} attempts", flush=True)
+            update_job(api_key, api_url, job_id, {"status": "error", "done_at": now_iso(), "result": {
+                "attempts": attempts, "stuck": True, "error": f"{e}. Đã thử {attempts} lần — dừng tự chạy lại."}})
     except Exception as e:
+        hb.__exit__()
         print(f"[tanuki-worker] ERROR job {job_id}: {e}", flush=True)
-        ai_api(api_key, api_url, {
-            "op": "update", "table": "ext_jobs",
-            "filters": [{"col": "id", "op": "eq", "value": job_id}],
-            "values": {"status": "error", "result": {"error": str(e)[:1000]}, "done_at": datetime.now(timezone.utc).isoformat()},
-        })
+        update_job(api_key, api_url, job_id, {"status": "error", "result": {"attempts": attempts, "error": str(e)[:1000]}, "done_at": now_iso()})
+    finally:
+        hb.__exit__()
+
+
+def supervise(poll: float):
+    """Watchdog: run the worker daemon as a child; restart it when it exits (crash) or when the alive file has not
+    been touched for ALIVE_STALE_SEC (hang). Repeated fast crashes back off from 5 s up to 5 min."""
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    backoff = 5
+    print(f"[tanuki-supervisor] Watching tanuki_worker.py (log: {SUPERVISOR_LOG})", flush=True)
+    while True:
+        touch_alive()
+        started = time.time()
+        reason = None
+        with open(SUPERVISOR_LOG, "a", encoding="utf-8", errors="replace") as logf:
+            logf.write(f"\n=== {now_iso()} start worker ===\n")
+            logf.flush()
+            child = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--poll", str(poll)],
+                                     cwd=str(ROOT), stdout=logf, stderr=subprocess.STDOUT, **popen_group_kwargs())
+            try:
+                while child.poll() is None:
+                    time.sleep(10)
+                    try:
+                        age = time.time() - ALIVE_FILE.stat().st_mtime
+                    except OSError:
+                        age = 0
+                    if age > ALIVE_STALE_SEC:
+                        reason = f"hung (alive file {int(age)} s old)"
+                        kill_tree(child)
+                        break
+            except KeyboardInterrupt:
+                kill_tree(child)
+                return
+            reason = reason or f"exited with code {child.poll()}"
+            logf.write(f"=== {now_iso()} worker {reason} ===\n")
+        print(f"[tanuki-supervisor] Worker {reason} — restarting in {backoff} s", flush=True)
+        time.sleep(backoff)
+        # ran fine for a while -> restart fast next time; crashing right away -> back off
+        backoff = 5 if time.time() - started > 600 else min(300, backoff * 2)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true", help="Process at most 1 queued job then exit")
     ap.add_argument("--poll", type=float, default=6.0, help="Polling interval in seconds")
+    ap.add_argument("--supervise", action="store_true", help="Watchdog: run the worker and restart it after a crash / hang")
     args = ap.parse_args()
 
+    if args.supervise:
+        supervise(args.poll)
+        return
+
     api_key, api_url = load_config()
+    beat = WorkerBeat(api_key, api_url)
     print(f"[tanuki-worker] Listening for ext_jobs(kind='tanuki-render') every {args.poll}s...", flush=True)
+    beat.beat("starting", force=True)
+    last_recover = 0.0
     while True:
         try:
+            beat.beat("idle")
+            if time.time() - last_recover >= RECOVER_EVERY_SEC:
+                last_recover = time.time()
+                recover_stuck_jobs(api_key, api_url)
             res = ai_api(api_key, api_url, {
                 "op": "select",
                 "table": "ext_jobs",
-                "select": "id,kind,status,args,created_at",
+                "select": "id,kind,status,args,result,created_at",
                 "filters": [
                     {"col": "kind", "op": "eq", "value": "tanuki-render"},
                     {"col": "status", "op": "eq", "value": "queued"},
@@ -341,7 +660,9 @@ def main():
             })
             rows = res.get("rows") or []
             if rows:
-                process_job(api_key, api_url, rows[0])
+                beat.beat("rendering", rows[0]["id"], force=True)
+                process_job(api_key, api_url, rows[0], beat)
+                beat.beat("idle", force=True)
                 if args.once:
                     return
                 continue

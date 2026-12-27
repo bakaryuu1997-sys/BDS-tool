@@ -23,6 +23,7 @@ import { kindOf, UNWANTED_KINDS } from "../tools/leadrules.js";
 import { renderCardPng, findBrowser, cropPlanBuffer } from "./render.mjs";
 import { listBatchFiles, loadBatch, scoreAndRankBatch, toBrief, buildReport } from "./b2b-match.mjs";
 import { runTool as runSharedTool } from "../tools/api/_bds.mjs";
+import { machineHealth, machineBrief } from "../tools/api/_bds-tools-search.mjs";
 import { registerCrmContentTools } from "./crm-content-tools.mjs";
 import { registerFbLeadsTools } from "./fb-leads-tools.mjs";
 import { registerB2bTools } from "./b2b-tools.mjs";
@@ -109,13 +110,14 @@ Quy tắc nghề (bắt buộc):
 - GỬI CĂN CHO KHÁCH (tin riêng): property_message({ property_ids, client_id }) hoặc proposal_package → gửi NGUYÊN VĂN text ngắn (tên toà · tiền nhà + phí QL = tổng · cọc/lễ · địa chỉ · ga + phút đi bộ · giờ tàu tới ga khách; đủ EN/VI/JA trong texts) + gửi KÈM ẢNH trong photos (ảnh phòng trước, sơ đồ cuối). Không tự viết dài, không AD / số điện thoại.
 - Thông tin cá nhân của khách (tên, liên hệ, visa) chỉ dùng trong tool, không đưa ra dịch vụ bên ngoài.
 - Hỏi lại Long trước khi xoá dữ liệu.
+- MÁY LONG (27/12): tiện ích Cốc Cốc (kiểm 申込 / ảnh / căn mới) và worker video Tanuki chạy trên máy Long. overview / check_connection có machine_warnings / warnings (tắt > 75 / 20 phút, việc kẹt) → báo Long NGAY, trước mọi việc khác; chi tiết worker_health. Việc 'running' mất nhịp tim worker tự xếp lại (≤ 3 lần); muốn làm ngay: recover_stuck_jobs. Không tự bật / sửa dịch vụ trên máy Long.
 - Tìm khách Facebook: chỉ đọc và lưu vào fb_leads. KHÔNG tự nhắn tin, KHÔNG kết bạn, KHÔNG comment thay Long.`,
 });
 
 /* ═════════ Tổng quan ═════════ */
 server.registerTool("overview", {
   title: "Tổng quan hôm nay",
-  description: "Việc cần làm hôm nay: khách cần liên hệ, khách mới, visa sắp hết, hợp đồng sắp 更新, căn cần xác nhận lại, số nhóm đã đăng hôm nay và các nhóm nên đăng tiếp.",
+  description: "Việc cần làm hôm nay: machine_warnings (tiện ích Cốc Cốc / worker video Tanuki tắt, việc kẹt — báo Long trước), khách cần liên hệ, khách mới, visa sắp hết, hợp đồng sắp 更新, căn cần xác nhận lại, số nhóm đã đăng hôm nay và các nhóm nên đăng tiếp.",
   inputSchema: {}, annotations: { readOnlyHint: true },
 }, async () => {
   const t = today();
@@ -129,12 +131,15 @@ server.registerTool("overview", {
     }
     return out;
   };
-  const [clients, props, channels, logs, availCount] = await Promise.all([sel("clients"), fetchConfirmedAll(), sel("channels"), sel("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] }), countAvail]);
+  const [clients, props, channels, logs, availCount, machine] = await Promise.all([sel("clients"), fetchConfirmedAll(), sel("channels"), sel("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] }), countAvail, machineHealth(API_KEY)]);
   const active = clients.filter((c) => ACTIVE.includes(c.stage));
   const postedIds = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
   const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src ? (SRC_NAME[c.src] || c.src) : undefined });
   return ok({
     date: t,
+    // 27/12: tiện ích Cốc Cốc / worker video Tanuki tắt quá lâu hoặc có việc kẹt → báo Long trước mọi việc khác
+    machine_warnings: machine.warnings?.length ? machine.warnings : undefined,
+    machine: machineBrief(machine),
     pipeline: Object.fromEntries(Object.keys(STAGES).map((k) => [STAGES[k], clients.filter((c) => c.stage === k).length])),
     contact_today: active.filter((c) => c.next_action_at && c.next_action_at <= t).map(brief),
     new_clients: clients.filter((c) => c.stage === "new").map(brief),
@@ -651,8 +656,23 @@ server.registerTool("mutate_table", {
 }, async ({ op, table, values, filters }) => { const j = await api({ op, table, values, filters }); return ok(op === "delete" ? { deleted: j.deleted } : { count: (j.rows || []).length, rows: (j.rows || []).map((r) => dropLong(table, r)) }); });
 
 /* ═════════ Chạy ═════════ */
-server.registerTool("check_connection", { title: "Kiểm tra kết nối", description: "Kiểm tra khoá AI, kết nối tool và trình duyệt dùng để xuất ảnh thẻ.", inputSchema: {}, annotations: { readOnlyHint: true } },
-  async () => { const w = await api({ op: "whoami" }); return ok({ connected: true, key_name: w.key_name, api: API_URL, card_browser: findBrowser() || "không tìm thấy Chrome/Edge", card_out_dir: OUT_DIR }); });
+server.registerTool("check_connection", { title: "Kiểm tra kết nối", description: "Kiểm tra khoá AI, kết nối tool, trình duyệt xuất ảnh thẻ, và máy Long: tiện ích Cốc Cốc (kiểm 申込 / ảnh) + worker video Tanuki có đang chạy không (warnings khi tắt quá lâu / có việc kẹt).", inputSchema: {}, annotations: { readOnlyHint: true } },
+  async () => {
+    const w = await api({ op: "whoami" });
+    const h = await machineHealth(API_KEY);
+    return ok({ connected: true, key_name: w.key_name, api: API_URL, card_browser: findBrowser() || "không tìm thấy Chrome/Edge", card_out_dir: OUT_DIR, machine: machineBrief(h), warnings: h.warnings });
+  });
+// 27/12: máy Long (tiện ích + worker video Tanuki) — chi tiết + xếp lại việc kẹt
+server.registerTool("worker_health", {
+  title: "Sức khoẻ tiện ích Cốc Cốc & worker video Tanuki",
+  description: "Tiện ích Cốc Cốc (nhịp tim 30 phút) và worker video Tanuki (nhịp tim 5 phút) có đang chạy không; tắt quá 75 / 20 phút → warnings. Liệt kê việc kẹt (running mất nhịp tim / quá lâu) và độ mới ITANDI / ATBB / Leo.",
+  inputSchema: {}, annotations: { readOnlyHint: true },
+}, async () => ok(await runSharedTool(API_KEY, "worker_health", {})));
+server.registerTool("recover_stuck_jobs", {
+  title: "Xếp lại hàng việc kẹt (video Tanuki / tiện ích)",
+  description: "Việc 'running' mất nhịp tim / chạy quá lâu → 'queued' để chạy lại (tối đa 3 lần video, 2 lần việc tiện ích), hết lượt → error kèm lý do. Worker tự làm việc này khi đang chạy; dùng tool này khi muốn làm ngay. dry_run = chỉ xem.",
+  inputSchema: { dry_run: z.boolean().optional() },
+}, async (args) => ok(await runSharedTool(API_KEY, "recover_stuck_jobs", args)));
 
 await server.connect(new StdioServerTransport());
 if (!API_KEY) console.error("[bds-tools] Chưa có khoá AI: chạy `node install.mjs` để cài.");

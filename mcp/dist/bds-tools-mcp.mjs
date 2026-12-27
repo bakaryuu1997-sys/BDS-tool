@@ -19173,6 +19173,7 @@ KH\xC1CH C\xC1 NH\xC2N / PAGE (25/12): kh\xE1ch nh\u1EAFn qua Facebook / Messeng
 KH\xC1CH M\u1EDAI (27/12): m\u1ED7i ng\u01B0\u1EDDi nh\u1EAFn h\u1ECFi thu\xEA nh\xE0 (Page / Messenger c\xE1 nh\xE2n, \u0111\xE3 n\xEAu nhu c\u1EA7u ho\u1EB7c tr\u1EA3 l\u1EDDi) \u2192 save_client NGAY (list_clients query t\xEAn tr\u01B0\u1EDBc \u0111\u1EC3 kh\u1ECFi tr\xF9ng), k\xE8m inbox + fb_url + area / budget / people / move_in; save_client({ priority: "hot" | "cold" | "normal" }) = \u2B50 ti\u1EC1m n\u0103ng / \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i. Kh\xF4ng l\u01B0u ng\u01B0\u1EDDi c\u1EA7n thu\xEA < 1 n\u0103m, share house, ng\u01B0\u1EDDi Long nh\u1EAFn ch\u1EE7 \u0111\u1ED9ng ch\u01B0a tr\u1EA3 l\u1EDDi (\u0111\u1EC3 \u1EDF fb_leads).
 C\u0102N C\u1EE6A T\u1EEANG KH\xC1CH (27/12): tr\u01B0\u1EDBc khi t\xECm / g\u1EEDi c\u0103n \u2192 client_homes({ client_id }) xem c\u0103n \u0111\xE3 g\u1EEDi \xB7 \u0111ang xem x\xE9t \xB7 \u0111\xE3 lo\u1EA1i (k\xE8m link) \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng / g\u1EEDi l\u1EA1i c\u0103n kh\xE1ch ch\xEA; sau khi Long g\u1EEDi \u2192 mark_client_homes status "sent"; kh\xE1ch c\xE2n nh\u1EAFc / h\u1EB9n xem \u2192 "considering"; kh\xE1ch ch\xEA / c\u0103n h\u1EBFt \u2192 "rejected" + note l\xFD do.
 T\u01AF V\u1EA4N / SALE (27/12): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng cho kh\xE1ch; tr\u01B0\u1EDBc m\u1ED7i tin sales_next_step({ client_id }) (b\u01B0\u1EDBc ph\u1EC5u, thi\u1EBFu g\xEC, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF); m\u1ED7i s\xE1ng followups_due (ai c\u1EA7n nh\u1EAFn l\u1EA1i, nh\u1ECBp 24h / 3 ng\xE0y / 7 ng\xE0y r\u1ED3i \u{1F515} cold). Tin 2\u20134 d\xF2ng, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. AI ch\u1EC9 so\u1EA1n nh\xE1p \u2014 Long g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
+M\xC1Y LONG (27/12): ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ki\u1EC3m \u7533\u8FBC / \u1EA3nh / c\u0103n m\u1EDBi) v\xE0 worker video Tanuki ch\u1EA1y tr\xEAn m\xE1y Long. overview / check_connection c\xF3 machine_warnings / warnings (t\u1EAFt > 75 / 20 ph\xFAt, vi\u1EC7c k\u1EB9t) \u2192 b\xE1o Long NGAY, tr\u01B0\u1EDBc m\u1ECDi vi\u1EC7c kh\xE1c; chi ti\u1EBFt worker_health. Vi\u1EC7c 'running' m\u1EA5t nh\u1ECBp tim worker t\u1EF1 x\u1EBFp l\u1EA1i (\u2264 3 l\u1EA7n); mu\u1ED1n l\xE0m ngay: recover_stuck_jobs. Kh\xF4ng t\u1EF1 b\u1EADt / s\u1EEDa d\u1ECBch v\u1EE5 tr\xEAn m\xE1y Long.
 L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12 \u2014 AI k\u1EBFt n\u1ED1i MCP t\u1EF1 l\xE0m, kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i t\u1EEBng b\xE0i):
 - 09:00 \u2014 Leo t\u1ED1t nh\u1EA5t: \u{1F464} Facebook c\xE1 nh\xE2n + \u{1F4C4} 4 Page (c\u0103n kh\xE1c b\xE0i c\xE1 nh\xE2n).
 - 12:00 \u2014 Nh\xE0 th\u01B0\u1EDDng g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD: \u{1F464} c\xE1 nh\xE2n + \u{1F4C4} 4 Page.
@@ -20259,6 +20260,179 @@ function matchPropWithSavedCrit(p, meta, crit = {}, transitCache = null) {
   return true;
 }
 
+// ../tools/worker-health.js
+var TANUKI_KIND = "tanuki-render";
+var WORKER_SOURCE = "tanuki-worker";
+var EXT_JOB_KINDS = ["fetch-photos", "refresh-shortlist", "leo-near", "atbb-area"];
+var EXT_LOG_KINDS = ["ext-diag", "atbb-log", "atbb-detail-log", "atbb-cond"];
+var STUCK_RULES = {
+  [TANUKI_KIND]: { heartbeatStaleMin: 6, noHeartbeatMaxMin: 30, hardMaxMin: 45, maxAttempts: 3 },
+  // việc của tiện ích: không có nhịp tim, chỉ biết created_at → chờ lâu hẳn mới coi là kẹt; tiện ích tự huỷ việc chờ > 6 giờ
+  "fetch-photos": { noHeartbeatMaxMin: 90, maxAttempts: 2, maxAgeMin: 6 * 60 },
+  "refresh-shortlist": { noHeartbeatMaxMin: 90, maxAttempts: 2, maxAgeMin: 6 * 60 },
+  "leo-near": { noHeartbeatMaxMin: 90, maxAttempts: 2, maxAgeMin: 6 * 60 },
+  "atbb-area": { noHeartbeatMaxMin: 90, maxAttempts: 2, maxAgeMin: 6 * 60 }
+};
+var DOWN_AFTER_MIN = { tanuki: 20, extension: 75 };
+var TANUKI_QUEUE_WARN_MIN = 10;
+var EXT_QUEUE_WARN_MIN = 10;
+var ts = (v) => {
+  const t = Date.parse(v || "");
+  return Number.isFinite(t) ? t : null;
+};
+var minsSince = (t, now) => t == null ? null : Math.max(0, Math.round((now - t) / 6e4));
+var fmtAgo = (min) => min == null ? "ch\u01B0a r\xF5" : min >= 48 * 60 ? `${Math.round(min / 1440)} ng\xE0y` : min >= 90 ? `${Math.round(min / 60)} gi\u1EDD` : `${min} ph\xFAt`;
+var NAME = { [TANUKI_KIND]: "video Tanuki", "fetch-photos": "l\u1EA5y \u1EA3nh", "refresh-shortlist": "l\u1EA5y \u1EA3nh + ki\u1EC3m \u7533\u8FBC", "leo-near": "t\xECm Leo quanh \u0111i\u1EC3m", "atbb-area": "t\xECm ATBB quanh \u0111i\u1EC3m" };
+function planStuckJobs(jobs, now = Date.now()) {
+  const nowIso = new Date(now).toISOString();
+  const out = [];
+  for (const j of jobs || []) {
+    if (!j || j.status !== "running") continue;
+    const rule = STUCK_RULES[j.kind];
+    if (!rule) continue;
+    const r = j.result && typeof j.result === "object" ? j.result : {};
+    const hb = ts(r.heartbeat_at);
+    const started = ts(r.started_at) ?? ts(j.created_at);
+    const runMin = minsSince(started, now);
+    let reason = null, idle = null;
+    if (hb != null && rule.heartbeatStaleMin) {
+      idle = minsSince(hb, now);
+      if (idle > rule.heartbeatStaleMin) reason = `m\u1EA5t nh\u1ECBp tim ${fmtAgo(idle)} (worker t\u1EAFt / treo gi\u1EEFa ch\u1EEBng)`;
+      else if (rule.hardMaxMin && runMin != null && runMin > rule.hardMaxMin) reason = `ch\u1EA1y ${fmtAgo(runMin)} v\u1EABn ch\u01B0a xong (qu\xE1 ${rule.hardMaxMin} ph\xFAt)`;
+    } else if (runMin != null && runMin > rule.noHeartbeatMaxMin) {
+      idle = runMin;
+      reason = `"\u0111ang ch\u1EA1y" ${fmtAgo(runMin)} m\xE0 kh\xF4ng c\xF3 tin g\xEC (m\xE1y t\u1EAFt / ${j.kind === TANUKI_KIND ? "worker" : "ti\u1EC7n \xEDch"} d\u1EEBng gi\u1EEFa ch\u1EEBng)`;
+    }
+    if (!reason) continue;
+    const attempts = Math.max(1, Number(r.attempts) || 1);
+    const ageMin = minsSince(ts(j.created_at), now);
+    const tooOld = rule.maxAgeMin && ageMin != null && ageMin > rule.maxAgeMin;
+    const giveUp = attempts >= rule.maxAttempts || tooOld;
+    const name = NAME[j.kind] || j.kind;
+    const patch = giveUp ? {
+      status: "error",
+      done_at: nowIso,
+      result: { attempts, stuck: true, error: `Vi\u1EC7c ${name} b\u1ECB k\u1EB9t: ${reason}. \u0110\xE3 th\u1EED ${attempts} l\u1EA7n${tooOld ? " v\xE0 vi\u1EC7c \u0111\xE3 qu\xE1 c\u0169" : ""} \u2014 d\u1EEBng t\u1EF1 ch\u1EA1y l\u1EA1i; b\u1EA5m / g\u1ECDi l\u1EA1i n\u1EBFu v\u1EABn c\u1EA7n.` }
+    } : {
+      status: "queued",
+      result: { attempts, requeued_at: nowIso, requeue_reason: `${reason} \u2014 t\u1EF1 x\u1EBFp l\u1EA1i h\xE0ng (l\u1EA7n ${attempts + 1}/${rule.maxAttempts})` }
+    };
+    out.push({ id: j.id, kind: j.kind, action: giveUp ? "fail" : "requeue", reason, idle_min: idle, attempts, patch });
+  }
+  return out;
+}
+function assessMachineHealth({ jobs = [], logs = [], workerBeat = null, now = Date.now(), downAfter = DOWN_AFTER_MIN } = {}) {
+  jobs = jobs || [];
+  logs = (logs || []).filter((l) => l && EXT_LOG_KINDS.includes(l.kind));
+  const tanukiJobs = jobs.filter((j) => j.kind === TANUKI_KIND);
+  const extJobs = jobs.filter((j) => EXT_JOB_KINDS.includes(j.kind));
+  const isWorkerRow = (l) => l?.args?.source === WORKER_SOURCE;
+  const extTimes = [
+    ...logs.filter((l) => !isWorkerRow(l)).map((l) => ts(l.created_at)),
+    ...extJobs.filter((j) => j.status === "done" || j.status === "error").map((j) => ts(j.done_at))
+  ].filter((t) => t != null);
+  const extLast = extTimes.length ? Math.max(...extTimes) : null;
+  const extMin = minsSince(extLast, now);
+  const extLog = logs.find((l) => !isWorkerRow(l) && l.kind === "ext-diag");
+  const beatRow = workerBeat || logs.find(isWorkerRow) || null;
+  const wTimes = [
+    ts(beatRow?.result?.beat_at),
+    ts(beatRow?.done_at),
+    ts(beatRow?.created_at),
+    ...tanukiJobs.map((j) => ts(j.result?.heartbeat_at)),
+    ...tanukiJobs.filter((j) => j.status === "done" || j.status === "error").map((j) => ts(j.done_at))
+  ].filter((t) => t != null);
+  const wLast = wTimes.length ? Math.max(...wTimes) : null;
+  const wMin = minsSince(wLast, now);
+  const queued = tanukiJobs.filter((j) => j.status === "queued");
+  const running = tanukiJobs.filter((j) => j.status === "running");
+  const oldestQueuedMin = queued.length ? Math.max(...queued.map((j) => minsSince(ts(j.created_at), now) ?? 0)) : null;
+  const stuck = planStuckJobs(jobs, now);
+  const extWaiting = extJobs.filter((j) => j.status === "queued" && (minsSince(ts(j.created_at), now) ?? 0) > EXT_QUEUE_WARN_MIN);
+  const extBase = extLast == null ? "unknown" : extMin > downAfter.extension ? "down" : "ok";
+  const extStatus = extBase === "ok" && extWaiting.length ? "attention" : extBase;
+  const wStatus = wLast == null ? "unknown" : wMin > downAfter.tanuki ? "down" : "ok";
+  const waiting = queued.filter((j) => (minsSince(ts(j.created_at), now) ?? 0) > TANUKI_QUEUE_WARN_MIN);
+  const warnings = [];
+  if (extStatus === "down") warnings.push(`\u{1F534} Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c tr\xEAn m\xE1y Long im l\u1EB7ng ${fmtAgo(extMin)} (qu\xE1 ${downAfter.extension} ph\xFAt) \u2014 ki\u1EC3m \u7533\u8FBC, l\u1EA5y \u1EA3nh v\xE0 c\u0103n m\u1EDBi ITANDI/ATBB/Leo \u0111ang D\u1EEANG. M\u1EDF m\xE1y / C\u1ED1c C\u1ED1c c\xF3 ti\u1EC7n \xEDch BDS.`);
+  else if (extStatus === "unknown") warnings.push("\u26A0 Ch\u01B0a th\u1EA5y ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c ghi t\xECnh tr\u1EA1ng g\u1EA7n \u0111\xE2y \u2014 c\xF3 th\u1EC3 m\xE1y Long \u0111ang t\u1EAFt ho\u1EB7c ti\u1EC7n \xEDch c\u0169 (< 1.9.53).");
+  if (extWaiting.length) {
+    const oldest = Math.max(...extWaiting.map((j) => minsSince(ts(j.created_at), now) ?? 0));
+    const kinds = [...new Set(extWaiting.map((j) => NAME[j.kind] || j.kind))].join(", ");
+    warnings.push(`\u{1F534} ${extWaiting.length} l\u1EC7nh Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (${kinds}) ch\u1EDD > ${EXT_QUEUE_WARN_MIN} ph\xFAt, c\u0169 nh\u1EA5t ${fmtAgo(oldest)} \u2014 ki\u1EC3m tra m\xE1y Long \u0111\xE3 m\u1EDF C\u1ED1c C\u1ED1c + \u0111\u0103ng nh\u1EADp ITANDI/ATBB/Leo ch\u01B0a.`);
+  }
+  if (wStatus === "down" || wStatus === "unknown") {
+    const pend = queued.length + running.length;
+    const head2 = wStatus === "down" ? `worker video Tanuki t\u1EAFt ${fmtAgo(wMin)} (qu\xE1 ${downAfter.tanuki} ph\xFAt)` : "ch\u01B0a th\u1EA5y nh\u1ECBp tim worker video Tanuki";
+    if (pend) warnings.push(`\u{1F534} ${head2} \u2014 ${pend} video \u0111ang ch\u1EDD${oldestQueuedMin != null ? `, video c\u0169 nh\u1EA5t ch\u1EDD ${fmtAgo(oldestQueuedMin)}` : ""}. Ch\u1EA1y l\u1EA1i: python marketing/tanuki_worker.py --supervise.`);
+    else warnings.push(`\u26A0 ${head2} \u2014 video 14:00 s\u1EBD kh\xF4ng d\u1EF1ng \u0111\u01B0\u1EE3c n\u1EBFu worker ch\u01B0a b\u1EADt (python marketing/tanuki_worker.py --supervise).`);
+  } else if (waiting.length) {
+    warnings.push(`\u26A0 ${waiting.length} video Tanuki ch\u1EDD > ${TANUKI_QUEUE_WARN_MIN} ph\xFAt d\xF9 worker v\u1EABn c\xF3 nh\u1ECBp tim \u2014 c\xF3 th\u1EC3 \u0111ang d\u1EF1ng video kh\xE1c ho\u1EB7c worker k\u1EB9t.`);
+  }
+  for (const s of stuck) {
+    warnings.push(`${s.action === "fail" ? "\u{1F534}" : "\u{1F7E0}"} Vi\u1EC7c ${NAME[s.kind] || s.kind} ${String(s.id).slice(0, 8)} k\u1EB9t: ${s.reason} \u2192 ${s.action === "fail" ? `d\u1EEBng sau ${s.attempts} l\u1EA7n th\u1EED` : "t\u1EF1 x\u1EBFp l\u1EA1i h\xE0ng"}.`);
+  }
+  return {
+    extension: {
+      status: extStatus,
+      last_seen_at: extLast ? new Date(extLast).toISOString() : null,
+      last_seen_min: extMin,
+      version: extLog?.result?.v || void 0,
+      queued: extJobs.filter((j) => j.status === "queued").length,
+      running: extJobs.filter((j) => j.status === "running").length,
+      queued_over_10m: extWaiting.length
+    },
+    tanuki_worker: {
+      status: wStatus,
+      last_seen_at: wLast ? new Date(wLast).toISOString() : null,
+      last_seen_min: wMin,
+      state: beatRow?.result?.state || void 0,
+      host: beatRow?.result?.host || void 0,
+      queued: queued.length,
+      running: running.length,
+      oldest_queued_min: oldestQueuedMin
+    },
+    stuck_jobs: stuck.map(({ patch, ...s }) => s),
+    warnings
+  };
+}
+async function fetchMachineHealthInputs(selFn, now = Date.now()) {
+  const since = new Date(now - 48 * 36e5).toISOString();
+  const [jobs, logs, beats] = await Promise.all([
+    selFn("ext_jobs", {
+      select: "id,kind,status,result,created_at,done_at",
+      filters: [{ col: "kind", op: "in", value: [TANUKI_KIND, ...EXT_JOB_KINDS] }, { col: "created_at", op: "gte", value: since }],
+      order: { col: "created_at", asc: false },
+      limit: 80
+    }).catch(() => []),
+    selFn("ext_jobs", {
+      select: "id,kind,args,result,created_at,done_at",
+      filters: [{ col: "kind", op: "in", value: EXT_LOG_KINDS }, { col: "created_at", op: "gte", value: since }],
+      order: { col: "created_at", asc: false },
+      limit: 8
+    }).catch(() => []),
+    selFn("ext_jobs", {
+      select: "id,kind,args,result,created_at,done_at",
+      filters: [{ col: "kind", op: "eq", value: "ext-diag" }, { col: "args", op: "contains", value: { source: WORKER_SOURCE } }],
+      order: { col: "created_at", asc: false },
+      limit: 1
+    }).catch(() => [])
+  ]);
+  return { jobs: jobs || [], logs: logs || [], workerBeat: (beats || [])[0] || null, now };
+}
+async function applyStuckPlan(plan, updFn) {
+  const done = [];
+  for (const s of plan || []) {
+    try {
+      const rows = await updFn(s.id, s.patch, [{ col: "status", op: "eq", value: "running" }]);
+      if (!rows || Array.isArray(rows) && rows.length) done.push({ id: s.id, kind: s.kind, action: s.action, attempts: s.attempts, reason: s.reason });
+    } catch (e2) {
+      done.push({ id: s.id, kind: s.kind, action: "skip", error: String(e2?.message || e2).slice(0, 200) });
+    }
+  }
+  return done;
+}
+
 // ../tools/api/_bds-tools-search.mjs
 var LAYOUT_VALUES = [
   "1R",
@@ -20303,22 +20477,35 @@ var DRIVE_KMH = 24;
 var DRIVE_PARK_MIN = 4;
 var estDriveMin = (km) => Math.round((Number(km) || 0) * DRIVE_ROAD_FACTOR / DRIVE_KMH * 60 + DRIVE_PARK_MIN);
 var driveKmFor = (min) => Math.max(0.5, (Number(min) - DRIVE_PARK_MIN) / 60 * DRIVE_KMH / DRIVE_ROAD_FACTOR);
+async function machineHealth(key, now = Date.now()) {
+  try {
+    return assessMachineHealth(await fetchMachineHealthInputs((table, q) => sel(key, table, q), now));
+  } catch (e2) {
+    return { error: String(e2?.message || e2).slice(0, 200), warnings: ["\u26A0 Ch\u01B0a \u0111\u1ECDc \u0111\u01B0\u1EE3c t\xECnh tr\u1EA1ng ti\u1EC7n \xEDch / worker video (m\xE1y ch\u1EE7 ch\u1EADm?)."] };
+  }
+}
+var machineBrief = (h) => slim({
+  extension: h.extension && `${h.extension.status}${h.extension.last_seen_min != null ? ` \xB7 l\u1EA7n cu\u1ED1i ${h.extension.last_seen_min} ph\xFAt tr\u01B0\u1EDBc` : ""}${h.extension.version ? ` \xB7 v${h.extension.version}` : ""}`,
+  tanuki_worker: h.tanuki_worker && `${h.tanuki_worker.status}${h.tanuki_worker.last_seen_min != null ? ` \xB7 l\u1EA7n cu\u1ED1i ${h.tanuki_worker.last_seen_min} ph\xFAt tr\u01B0\u1EDBc` : ""} \xB7 ${h.tanuki_worker.queued} ch\u1EDD / ${h.tanuki_worker.running} \u0111ang d\u1EF1ng`,
+  stuck_jobs: h.stuck_jobs?.length || void 0
+});
 var SEARCH_TOOLS = [
   {
     name: "check_connection",
     title: "Ki\u1EC3m tra k\u1EBFt n\u1ED1i BDS Tools",
-    description: "Ki\u1EC3m tra kho\xE1 AI (bds_...) v\xE0 k\u1EBFt n\u1ED1i t\u1EDBi d\u1EEF li\u1EC7u BDS Tools tr\xEAn Supabase.",
+    description: "Ki\u1EC3m tra kho\xE1 AI (bds_...), k\u1EBFt n\u1ED1i t\u1EDBi d\u1EEF li\u1EC7u BDS Tools tr\xEAn Supabase, v\xE0 m\xE1y Long: ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ki\u1EC3m \u7533\u8FBC / \u1EA3nh) + worker video Tanuki c\xF3 \u0111ang ch\u1EA1y kh\xF4ng (warnings khi t\u1EAFt qu\xE1 l\xE2u / c\xF3 vi\u1EC7c k\u1EB9t).",
     readOnly: true,
     parameters: { type: "object", properties: {} },
     handler: async (key) => {
       const w = await apiCall(key, { op: "whoami" });
-      return { connected: true, key_name: w.key_name, api: API_URL, app: APP_URL };
+      const h = await machineHealth(key);
+      return slim({ connected: true, key_name: w.key_name, api: API_URL, app: APP_URL, machine: machineBrief(h), warnings: h.warnings });
     }
   },
   {
     name: "overview",
     title: "T\u1ED5ng quan h\xF4m nay",
-    description: "T\xF3m t\u1EAFt vi\u1EC7c h\xF4m nay: s\u1ED1 kh\xE1ch theo t\u1EEBng giai \u0111o\u1EA1n, kh\xE1ch c\u1EA7n li\xEAn h\u1EC7 h\xF4m nay, kh\xE1ch m\u1EDBi, visa s\u1EAFp h\u1EBFt h\u1EA1n, h\u1EE3p \u0111\u1ED3ng s\u1EAFp gia h\u1EA1n, t\u1ED5ng c\u0103n \u0111ang tr\u1ED1ng, nh\xF3m Facebook \u0111\xE3 \u0111\u0103ng h\xF4m nay.",
+    description: "T\xF3m t\u1EAFt vi\u1EC7c h\xF4m nay: machine_warnings (ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c / worker video Tanuki t\u1EAFt qu\xE1 l\xE2u, vi\u1EC7c k\u1EB9t \u2014 b\xE1o Long tr\u01B0\u1EDBc), s\u1ED1 kh\xE1ch theo t\u1EEBng giai \u0111o\u1EA1n, kh\xE1ch c\u1EA7n li\xEAn h\u1EC7 h\xF4m nay, kh\xE1ch m\u1EDBi, visa s\u1EAFp h\u1EBFt h\u1EA1n, h\u1EE3p \u0111\u1ED3ng s\u1EAFp gia h\u1EA1n, t\u1ED5ng c\u0103n \u0111ang tr\u1ED1ng, nh\xF3m Facebook \u0111\xE3 \u0111\u0103ng h\xF4m nay.",
     readOnly: true,
     parameters: { type: "object", properties: {} },
     handler: async (key) => {
@@ -20326,6 +20513,7 @@ var SEARCH_TOOLS = [
       const soon = addDaysStr(3);
       const dailyLimit = getDailyGroupLimit();
       const countAvail = apiCall(key, { op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1 }).then((r) => r.count);
+      const machineHealthP = machineHealth(key);
       const [clients, confirmedProps, channels, logs, savedSearches, availCount] = await Promise.all([
         sel(key, "clients", { limit: 1e3 }),
         sel(key, "properties", {
@@ -20339,6 +20527,7 @@ var SEARCH_TOOLS = [
         sel(key, "saved_searches", { select: "id,client_id", limit: 200 }).catch(() => []),
         countAvail
       ]);
+      const machine = await machineHealthP;
       const active = clients.filter((c) => ACTIVE.includes(c.stage));
       const pausedClients = clients.filter((c) => c.stage === "paused");
       const ssClientIds = new Set(savedSearches.map((s) => s.client_id).filter(Boolean));
@@ -20372,6 +20561,9 @@ var SEARCH_TOOLS = [
       const eligibleChannels = rankChannels2(channels).filter((c) => !postedIds.has(c.id) && c.url && !c.spam_restricted && !c.share_blocked && (c.members == null || +c.members >= 50));
       return slim({
         date: t,
+        // 27/12: máy Long (tiện ích + worker video Tanuki) — có cảnh báo thì báo Long TRƯỚC mọi việc khác
+        machine_warnings: machine.warnings?.length ? machine.warnings : void 0,
+        machine: machineBrief(machine),
         pipeline: Object.fromEntries(Object.keys(STAGES).map((k) => [STAGES[k], clients.filter((c) => c.stage === k).length])),
         paused_clients_count: pausedClients.length,
         overdue_actions: active.filter((c) => c.next_action_at && c.next_action_at < t).map(brief),
@@ -21900,27 +22092,19 @@ var SEARCH_TOOLS = [
   {
     name: "worker_health",
     title: "Ki\u1EC3m tra s\u1EE9c kho\u1EBB Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ITANDI/ATBB/Leo) & GPU worker Tanuki",
-    description: "Ki\u1EC3m tra nhanh m\xE1y t\xEDnh Long c\xF3 \u0111ang ch\u1EA1y Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c v\xE0 GPU worker Tanuki hay kh\xF4ng, ph\xE1t hi\u1EC7n job t\u1ED3n/treo >5 ph\xFAt, ki\u1EC3m tra \u0111\u1ED9 m\u1EDBi d\u1EEF li\u1EC7u 3 ngu\u1ED3n (ITANDI/ATBB Kanto \u226425 man & Leopalace to\xE0n Nh\u1EADt \u226425 man).",
+    description: "M\xE1y Long c\xF3 \u0111ang ch\u1EA1y Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (nh\u1ECBp tim ext-diag 30 ph\xFAt/l\u1EA7n) v\xE0 worker video Tanuki (nh\u1ECBp tim 5 ph\xFAt/l\u1EA7n) kh\xF4ng; t\u1EAFt qu\xE1 75 / 20 ph\xFAt \u2192 warnings. Li\u1EC7t k\xEA vi\u1EC7c k\u1EB9t (running m\u1EA5t nh\u1ECBp tim / qu\xE1 l\xE2u \u2014 worker t\u1EF1 x\u1EBFp l\u1EA1i t\u1ED1i \u0111a 3 l\u1EA7n, ho\u1EB7c g\u1ECDi recover_stuck_jobs) v\xE0 \u0111\u1ED9 m\u1EDBi 3 ngu\u1ED3n ITANDI / ATBB / Leo.",
     readOnly: true,
     parameters: { type: "object", properties: {} },
     handler: async (key) => {
       const now = Date.now();
-      const [jobs, latestItandi, latestAtbb, latestLeo] = await Promise.all([
-        sel(key, "ext_jobs", { select: "id,kind,status,created_at,done_at,result", order: { col: "created_at", asc: false }, limit: 40 }).catch(() => []),
+      const [h, latestItandi, latestAtbb, latestLeo] = await Promise.all([
+        machineHealth(key, now),
         sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "source_url", op: "ilike", value: "%itandibb.com%" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => []),
         sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "source_url", op: "ilike", value: "%athome.jp%" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => []),
         sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "kind", op: "eq", value: "leo" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => [])
       ]);
       const minsAgo = (iso2) => iso2 ? Math.round((now - Date.parse(iso2)) / 6e4) : null;
-      const extJobs = jobs.filter((j) => j.kind !== "tanuki-render");
-      const tanukiJobs = jobs.filter((j) => j.kind === "tanuki-render");
-      const stuckExt = extJobs.filter((j) => j.status === "queued" && now - Date.parse(j.created_at) > 5 * 6e4);
-      const stuckTanuki = tanukiJobs.filter((j) => j.status === "queued" && now - Date.parse(j.created_at) > 10 * 6e4);
-      const lastExtDone = extJobs.find((j) => j.status === "done");
-      const lastTanukiDone = tanukiJobs.find((j) => j.status === "done");
-      const warnings = [];
-      if (stuckExt.length) warnings.push(`\u{1F534} C\xF3 ${stuckExt.length} l\u1EC7nh Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c ch\u1EDD >5 ph\xFAt \u2014 ki\u1EC3m tra m\xE1y Long \u0111\xE3 m\u1EDF C\u1ED1c C\u1ED1c + \u0111\u0103ng nh\u1EADp ITANDI/ATBB/Leo ch\u01B0a.`);
-      if (stuckTanuki.length) warnings.push(`\u{1F534} C\xF3 ${stuckTanuki.length} l\u1EC7nh d\u1EF1ng video Tanuki ch\u1EDD >10 ph\xFAt \u2014 ki\u1EC3m tra worker python marketing/tanuki_worker.py.`);
+      const warnings = [...h.warnings || []];
       const itMin = minsAgo(latestItandi[0]?.updated_at);
       const atMin = minsAgo(latestAtbb[0]?.updated_at);
       const leoMin = minsAgo(latestLeo[0]?.updated_at);
@@ -21936,22 +22120,35 @@ var SEARCH_TOOLS = [
           atbb_last_updated_min_ago: atMin,
           leo_last_updated_min_ago: leoMin
         },
-        coccoc_extension: {
-          status: stuckExt.length ? "attention" : "healthy",
-          queued_count: extJobs.filter((j) => j.status === "queued").length,
-          running_count: extJobs.filter((j) => j.status === "running").length,
-          stuck_over_5m: stuckExt.length,
-          last_done_at: lastExtDone?.done_at || lastExtDone?.created_at,
-          last_done_kind: lastExtDone?.kind
-        },
-        tanuki_gpu_worker: {
-          status: stuckTanuki.length ? "attention" : "healthy",
-          queued_count: tanukiJobs.filter((j) => j.status === "queued").length,
-          stuck_over_10m: stuckTanuki.length,
-          last_done_at: lastTanukiDone?.done_at || lastTanukiDone?.created_at
-        },
+        coccoc_extension: h.extension,
+        tanuki_gpu_worker: h.tanuki_worker,
+        stuck_jobs: h.stuck_jobs,
+        next_step: h.stuck_jobs?.length ? "Worker t\u1EF1 x\u1EBFp l\u1EA1i vi\u1EC7c k\u1EB9t khi ch\u1EA1y; mu\u1ED1n l\xE0m ngay: recover_stuck_jobs()." : void 0,
         warnings: warnings.length ? warnings : void 0
       });
+    }
+  },
+  {
+    name: "recover_stuck_jobs",
+    title: "X\u1EBFp l\u1EA1i h\xE0ng c\xE1c vi\u1EC7c k\u1EB9t (video Tanuki / vi\u1EC7c ti\u1EC7n \xEDch)",
+    description: "Vi\u1EC7c ext_jobs n\u1EB1m 'running' nh\u01B0ng \u0111\xE3 m\u1EA5t nh\u1ECBp tim / ch\u1EA1y qu\xE1 l\xE2u \u2192 \u0111\u01B0a v\u1EC1 'queued' \u0111\u1EC3 worker / ti\u1EC7n \xEDch ch\u1EA1y l\u1EA1i (gi\u1EEF s\u1ED1 l\u1EA7n th\u1EED, t\u1ED1i \u0111a 3 l\u1EA7n v\u1EDBi video, 2 l\u1EA7n v\u1EDBi vi\u1EC7c ti\u1EC7n \xEDch); h\u1EBFt l\u01B0\u1EE3t th\xEC \u0111\xE1nh d\u1EA5u error k\xE8m l\xFD do. Ch\u1EC9 \u0111\u1ED5i vi\u1EC7c v\u1EABn c\xF2n 'running'. dry_run = ch\u1EC9 xem.",
+    readOnly: false,
+    parameters: { type: "object", properties: {} },
+    handler: async (key, { dry_run = false } = {}) => {
+      const { jobs, now } = await fetchMachineHealthInputs((table, q) => sel(key, table, q));
+      const plan = planStuckJobs(jobs, now);
+      const brief = plan.map(({ patch, ...s }) => s);
+      if (dry_run || !plan.length) return slim({ dry_run: dry_run || void 0, stuck: brief.length, jobs: brief, note: plan.length ? void 0 : "Kh\xF4ng c\xF3 vi\u1EC7c n\xE0o k\u1EB9t." });
+      const applied = await applyStuckPlan(plan, async (id, values, extra) => (await apiCall(key, { op: "update", table: "ext_jobs", values, filters: [{ col: "id", op: "eq", value: id }, ...extra] })).rows || []);
+      return {
+        ...slim({
+          requeued: applied.filter((a) => a.action === "requeue").length,
+          failed: applied.filter((a) => a.action === "fail").length,
+          jobs: applied,
+          note: applied.some((a) => a.action === "requeue") ? "\u0110\xE3 x\u1EBFp l\u1EA1i h\xE0ng \u2014 worker / ti\u1EC7n \xEDch s\u1EBD ch\u1EA1y l\u1EA1i khi m\xE1y Long b\u1EADt (worker_health \u0111\u1EC3 xem m\xE1y c\xF3 \u0111ang ch\u1EA1y kh\xF4ng)." : void 0
+        }),
+        _audit: { table: "ext_jobs", id: applied[0]?.id, before: null, after: applied }
+      };
     }
   }
 ];
@@ -25117,6 +25314,7 @@ var TOOL_SCOPE = {
   refresh_shortlist: "ext_trigger",
   trigger_ext_scan: "ext_trigger",
   tanuki_video_spec: "ext_trigger",
+  recover_stuck_jobs: "ext_trigger",
   daily_post_plan: "ext_trigger",
   rollback_audit: "property_write"
 };
@@ -26288,11 +26486,12 @@ Quy t\u1EAFc ngh\u1EC1 (b\u1EAFt bu\u1ED9c):
 - G\u1EECI C\u0102N CHO KH\xC1CH (tin ri\xEAng): property_message({ property_ids, client_id }) ho\u1EB7c proposal_package \u2192 g\u1EEDi NGUY\xCAN V\u0102N text ng\u1EAFn (t\xEAn to\xE0 \xB7 ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng \xB7 c\u1ECDc/l\u1EC5 \xB7 \u0111\u1ECBa ch\u1EC9 \xB7 ga + ph\xFAt \u0111i b\u1ED9 \xB7 gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch; \u0111\u1EE7 EN/VI/JA trong texts) + g\u1EEDi K\xC8M \u1EA2NH trong photos (\u1EA3nh ph\xF2ng tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i). Kh\xF4ng t\u1EF1 vi\u1EBFt d\xE0i, kh\xF4ng AD / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i.
 - Th\xF4ng tin c\xE1 nh\xE2n c\u1EE7a kh\xE1ch (t\xEAn, li\xEAn h\u1EC7, visa) ch\u1EC9 d\xF9ng trong tool, kh\xF4ng \u0111\u01B0a ra d\u1ECBch v\u1EE5 b\xEAn ngo\xE0i.
 - H\u1ECFi l\u1EA1i Long tr\u01B0\u1EDBc khi xo\xE1 d\u1EEF li\u1EC7u.
+- M\xC1Y LONG (27/12): ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ki\u1EC3m \u7533\u8FBC / \u1EA3nh / c\u0103n m\u1EDBi) v\xE0 worker video Tanuki ch\u1EA1y tr\xEAn m\xE1y Long. overview / check_connection c\xF3 machine_warnings / warnings (t\u1EAFt > 75 / 20 ph\xFAt, vi\u1EC7c k\u1EB9t) \u2192 b\xE1o Long NGAY, tr\u01B0\u1EDBc m\u1ECDi vi\u1EC7c kh\xE1c; chi ti\u1EBFt worker_health. Vi\u1EC7c 'running' m\u1EA5t nh\u1ECBp tim worker t\u1EF1 x\u1EBFp l\u1EA1i (\u2264 3 l\u1EA7n); mu\u1ED1n l\xE0m ngay: recover_stuck_jobs. Kh\xF4ng t\u1EF1 b\u1EADt / s\u1EEDa d\u1ECBch v\u1EE5 tr\xEAn m\xE1y Long.
 - T\xECm kh\xE1ch Facebook: ch\u1EC9 \u0111\u1ECDc v\xE0 l\u01B0u v\xE0o fb_leads. KH\xD4NG t\u1EF1 nh\u1EAFn tin, KH\xD4NG k\u1EBFt b\u1EA1n, KH\xD4NG comment thay Long.`
 });
 server.registerTool("overview", {
   title: "T\u1ED5ng quan h\xF4m nay",
-  description: "Vi\u1EC7c c\u1EA7n l\xE0m h\xF4m nay: kh\xE1ch c\u1EA7n li\xEAn h\u1EC7, kh\xE1ch m\u1EDBi, visa s\u1EAFp h\u1EBFt, h\u1EE3p \u0111\u1ED3ng s\u1EAFp \u66F4\u65B0, c\u0103n c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i, s\u1ED1 nh\xF3m \u0111\xE3 \u0111\u0103ng h\xF4m nay v\xE0 c\xE1c nh\xF3m n\xEAn \u0111\u0103ng ti\u1EBFp.",
+  description: "Vi\u1EC7c c\u1EA7n l\xE0m h\xF4m nay: machine_warnings (ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c / worker video Tanuki t\u1EAFt, vi\u1EC7c k\u1EB9t \u2014 b\xE1o Long tr\u01B0\u1EDBc), kh\xE1ch c\u1EA7n li\xEAn h\u1EC7, kh\xE1ch m\u1EDBi, visa s\u1EAFp h\u1EBFt, h\u1EE3p \u0111\u1ED3ng s\u1EAFp \u66F4\u65B0, c\u0103n c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i, s\u1ED1 nh\xF3m \u0111\xE3 \u0111\u0103ng h\xF4m nay v\xE0 c\xE1c nh\xF3m n\xEAn \u0111\u0103ng ti\u1EBFp.",
   inputSchema: {},
   annotations: { readOnlyHint: true }
 }, async () => {
@@ -26309,12 +26508,15 @@ server.registerTool("overview", {
     }
     return out;
   };
-  const [clients, props, channels, logs, availCount] = await Promise.all([sel2("clients"), fetchConfirmedAll(), sel2("channels"), sel2("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] }), countAvail]);
+  const [clients, props, channels, logs, availCount, machine] = await Promise.all([sel2("clients"), fetchConfirmedAll(), sel2("channels"), sel2("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] }), countAvail, machineHealth(API_KEY)]);
   const active = clients.filter((c) => ACTIVE2.includes(c.stage));
   const postedIds = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
   const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES2[c.stage], need: c.need, area: c.area, budget: c.budget, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src ? SRC_NAME[c.src] || c.src : void 0 });
   return ok({
     date: t,
+    // 27/12: tiện ích Cốc Cốc / worker video Tanuki tắt quá lâu hoặc có việc kẹt → báo Long trước mọi việc khác
+    machine_warnings: machine.warnings?.length ? machine.warnings : void 0,
+    machine: machineBrief(machine),
     pipeline: Object.fromEntries(Object.keys(STAGES2).map((k) => [STAGES2[k], clients.filter((c) => c.stage === k).length])),
     contact_today: active.filter((c) => c.next_action_at && c.next_action_at <= t).map(brief),
     new_clients: clients.filter((c) => c.stage === "new").map(brief),
@@ -26844,12 +27046,24 @@ server.registerTool("mutate_table", {
 });
 server.registerTool(
   "check_connection",
-  { title: "Ki\u1EC3m tra k\u1EBFt n\u1ED1i", description: "Ki\u1EC3m tra kho\xE1 AI, k\u1EBFt n\u1ED1i tool v\xE0 tr\xECnh duy\u1EC7t d\xF9ng \u0111\u1EC3 xu\u1EA5t \u1EA3nh th\u1EBB.", inputSchema: {}, annotations: { readOnlyHint: true } },
+  { title: "Ki\u1EC3m tra k\u1EBFt n\u1ED1i", description: "Ki\u1EC3m tra kho\xE1 AI, k\u1EBFt n\u1ED1i tool, tr\xECnh duy\u1EC7t xu\u1EA5t \u1EA3nh th\u1EBB, v\xE0 m\xE1y Long: ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ki\u1EC3m \u7533\u8FBC / \u1EA3nh) + worker video Tanuki c\xF3 \u0111ang ch\u1EA1y kh\xF4ng (warnings khi t\u1EAFt qu\xE1 l\xE2u / c\xF3 vi\u1EC7c k\u1EB9t).", inputSchema: {}, annotations: { readOnlyHint: true } },
   async () => {
     const w = await api({ op: "whoami" });
-    return ok({ connected: true, key_name: w.key_name, api: API_URL2, card_browser: findBrowser() || "kh\xF4ng t\xECm th\u1EA5y Chrome/Edge", card_out_dir: OUT_DIR });
+    const h = await machineHealth(API_KEY);
+    return ok({ connected: true, key_name: w.key_name, api: API_URL2, card_browser: findBrowser() || "kh\xF4ng t\xECm th\u1EA5y Chrome/Edge", card_out_dir: OUT_DIR, machine: machineBrief(h), warnings: h.warnings });
   }
 );
+server.registerTool("worker_health", {
+  title: "S\u1EE9c kho\u1EBB ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c & worker video Tanuki",
+  description: "Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (nh\u1ECBp tim 30 ph\xFAt) v\xE0 worker video Tanuki (nh\u1ECBp tim 5 ph\xFAt) c\xF3 \u0111ang ch\u1EA1y kh\xF4ng; t\u1EAFt qu\xE1 75 / 20 ph\xFAt \u2192 warnings. Li\u1EC7t k\xEA vi\u1EC7c k\u1EB9t (running m\u1EA5t nh\u1ECBp tim / qu\xE1 l\xE2u) v\xE0 \u0111\u1ED9 m\u1EDBi ITANDI / ATBB / Leo.",
+  inputSchema: {},
+  annotations: { readOnlyHint: true }
+}, async () => ok(await runTool(API_KEY, "worker_health", {})));
+server.registerTool("recover_stuck_jobs", {
+  title: "X\u1EBFp l\u1EA1i h\xE0ng vi\u1EC7c k\u1EB9t (video Tanuki / ti\u1EC7n \xEDch)",
+  description: "Vi\u1EC7c 'running' m\u1EA5t nh\u1ECBp tim / ch\u1EA1y qu\xE1 l\xE2u \u2192 'queued' \u0111\u1EC3 ch\u1EA1y l\u1EA1i (t\u1ED1i \u0111a 3 l\u1EA7n video, 2 l\u1EA7n vi\u1EC7c ti\u1EC7n \xEDch), h\u1EBFt l\u01B0\u1EE3t \u2192 error k\xE8m l\xFD do. Worker t\u1EF1 l\xE0m vi\u1EC7c n\xE0y khi \u0111ang ch\u1EA1y; d\xF9ng tool n\xE0y khi mu\u1ED1n l\xE0m ngay. dry_run = ch\u1EC9 xem.",
+  inputSchema: { dry_run: external_exports.boolean().optional() }
+}, async (args) => ok(await runTool(API_KEY, "recover_stuck_jobs", args)));
 await server.connect(new StdioServerTransport());
 if (!API_KEY) console.error("[bds-tools] Ch\u01B0a c\xF3 kho\xE1 AI: ch\u1EA1y `node install.mjs` \u0111\u1EC3 c\xE0i.");
 /*! Bundled license information:
