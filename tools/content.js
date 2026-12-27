@@ -29,6 +29,34 @@ export const today = () => iso(new Date());
 export const addDays = (n, from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() + n); return iso(d); };
 export const daysUntil = (s) => Math.round((new Date(s + "T00:00:00") - new Date(today() + "T00:00:00")) / 86400000);
 export const fmtDate = (s) => (s ? new Date(String(s).slice(0, 10) + "T00:00:00").toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }) : "");
+/* ─── 27/12: Thứ tự bảng Khách (dùng chung app + MCP list_clients) ───
+   ⭐ tiềm năng → 🔥 gấp (vào ≤ 30 ngày) → bình thường (31–60 ngày / chưa rõ ngày) → 🕓 vào muộn (> 60 ngày) → 🔕 không phản hồi
+   priority: "hot" | "cold" | null (lấy clients.priority, chưa có thì cờ ⭐/🔕 trên Tìm kiếm đã lưu của khách) */
+export const CLIENT_RANK = [
+  { key: "hot", icon: "⭐", label: "Tiềm năng" },
+  { key: "urgent", icon: "🔥", label: "Gấp (vào ≤ 30 ngày)" },
+  { key: "normal", icon: "", label: "Bình thường" },
+  { key: "late", icon: "🕓", label: "Vào muộn (> 60 ngày)" },
+  { key: "cold", icon: "🔕", label: "Không phản hồi" },
+];
+export const clientMoveInDate = (c) => (c?.move_in_status === "waiting_visa" ? "" : String(c?.move_in || c?.move_in_from || "").slice(0, 10));
+export function clientRank(c, priority = c?.priority) {
+  const date = clientMoveInDate(c);
+  const days = date ? daysUntil(date) : null;
+  // Không có ngày nhưng ghi "ASAP / すぐ / Immediate / càng sớm càng tốt / vào ngay" → coi như gấp
+  const asap = !date && /\b(?:asap|immediate(?:ly)?|right away|as soon as)\b|すぐ|即入居|至急|càng sớm|vào ngay|ở ngay|gấp/i.test(String(c?.move_in_text || ""));
+  let rank = 2;
+  if (priority === "cold") rank = 4;
+  else if (priority === "hot") rank = 0;
+  else if (asap || (days != null && days <= 30)) rank = 1;
+  else if (days != null && days > 60) rank = 3;
+  return { rank, key: CLIENT_RANK[rank].key, days, date };
+}
+// Cùng nhóm: ngày vào sớm trước (chưa rõ ngày sau cùng), rồi khách cập nhật gần đây trước
+export const cmpClientRank = (a, b) => a.r.rank - b.r.rank
+  || (a.r.date ? 0 : 1) - (b.r.date ? 0 : 1)
+  || String(a.r.date || "").localeCompare(String(b.r.date || ""))
+  || String(b.c.updated_at || "").localeCompare(String(a.c.updated_at || ""));
 export const yen = (n) => Math.round(n).toLocaleString("ja-JP") + " 円";
 export const man = (n) => (Math.round(n / 1000) / 10).toLocaleString("vi-VN") + " man";
 

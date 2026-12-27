@@ -15554,6 +15554,26 @@ var iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 var today = () => iso(/* @__PURE__ */ new Date());
 var daysUntil = (s) => Math.round((/* @__PURE__ */ new Date(s + "T00:00:00") - /* @__PURE__ */ new Date(today() + "T00:00:00")) / 864e5);
 var fmtDate = (s) => s ? (/* @__PURE__ */ new Date(String(s).slice(0, 10) + "T00:00:00")).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
+var CLIENT_RANK = [
+  { key: "hot", icon: "\u2B50", label: "Ti\u1EC1m n\u0103ng" },
+  { key: "urgent", icon: "\u{1F525}", label: "G\u1EA5p (v\xE0o \u2264 30 ng\xE0y)" },
+  { key: "normal", icon: "", label: "B\xECnh th\u01B0\u1EDDng" },
+  { key: "late", icon: "\u{1F553}", label: "V\xE0o mu\u1ED9n (> 60 ng\xE0y)" },
+  { key: "cold", icon: "\u{1F515}", label: "Kh\xF4ng ph\u1EA3n h\u1ED3i" }
+];
+var clientMoveInDate = (c) => c?.move_in_status === "waiting_visa" ? "" : String(c?.move_in || c?.move_in_from || "").slice(0, 10);
+function clientRank(c, priority = c?.priority) {
+  const date = clientMoveInDate(c);
+  const days = date ? daysUntil(date) : null;
+  const asap = !date && /\b(?:asap|immediate(?:ly)?|right away|as soon as)\b|すぐ|即入居|至急|càng sớm|vào ngay|ở ngay|gấp/i.test(String(c?.move_in_text || ""));
+  let rank = 2;
+  if (priority === "cold") rank = 4;
+  else if (priority === "hot") rank = 0;
+  else if (asap || days != null && days <= 30) rank = 1;
+  else if (days != null && days > 60) rank = 3;
+  return { rank, key: CLIENT_RANK[rank].key, days, date };
+}
+var cmpClientRank = (a, b) => a.r.rank - b.r.rank || (a.r.date ? 0 : 1) - (b.r.date ? 0 : 1) || String(a.r.date || "").localeCompare(String(b.r.date || "")) || String(b.c.updated_at || "").localeCompare(String(a.c.updated_at || ""));
 var man = (n) => (Math.round(n / 1e3) / 10).toLocaleString("vi-VN") + " man";
 var isLeopalace = (p) => /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
 var leoApOf = (p) => {
@@ -22015,6 +22035,33 @@ function normalizeInbox(v) {
   if (/^(personal|me|ca_?nhan|cá nhân|ca nhan|profile)$/.test(t)) return "personal";
   return "";
 }
+async function clientFlagMap(key) {
+  const ss = await sel(key, "saved_searches", { select: "client_id,crit", limit: 1e3 }).catch(() => []);
+  const m = /* @__PURE__ */ new Map();
+  for (const s of ss) {
+    const f = s.crit?.flag;
+    if (!s.client_id || f !== "hot" && f !== "cold") continue;
+    const cur = m.get(s.client_id);
+    if (!cur || String(s.crit.flag_at || "") > String(cur.at || "")) m.set(s.client_id, { flag: f, at: s.crit.flag_at || null });
+  }
+  return m;
+}
+async function syncClientFlagToSearches(key, clientId, flag, at) {
+  const ss = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "id,crit", limit: 50 }).catch(() => []);
+  for (const s of ss) {
+    const crit = { ...s.crit || {} };
+    if (flag) {
+      crit.flag = flag;
+      crit.flag_at = at;
+    } else {
+      delete crit.flag;
+      delete crit.flag_at;
+    }
+    await upd(key, "saved_searches", s.id, { crit }).catch(() => {
+    });
+  }
+  return ss.length;
+}
 var CRM_TOOLS = [
   {
     name: "list_clients",
@@ -22026,23 +22073,36 @@ var CRM_TOOLS = [
       properties: {
         stage: { type: "string", enum: ["active", "all", "new", "proposed", "viewing", "applied", "screening", "contract", "moved_in", "paused", "lost"], description: "active, all, ho\u1EB7c m\xE3 giai \u0111o\u1EA1n (g\u1ED3m c\u1EA3 paused)" },
         query: { type: "string", description: "T\xECm theo t\xEAn, khu v\u1EF1c, li\xEAn h\u1EC7, visa (t\u1EF1 t\xECm tr\xEAn m\u1ECDi giai \u0111o\u1EA1n g\u1ED3m c\u1EA3 paused n\u1EBFu kh\xF4ng ch\u1EC9 \u0111\u1ECBnh stage)" },
+        inbox: { type: "string", enum: ["page", "personal"], description: "Ch\u1EC9 khung \u{1F4C4} Page ho\u1EB7c \u{1F464} Facebook c\xE1 nh\xE2n (ch\u01B0a r\xF5 = c\xE1 nh\xE2n)" },
+        sort: { type: "string", enum: ["table", "updated"], description: "table (m\u1EB7c \u0111\u1ECBnh) = \u0111\xFAng th\u1EE9 t\u1EF1 b\u1EA3ng Kh\xE1ch tr\xEAn app: \u2B50 ti\u1EC1m n\u0103ng \u2192 \u{1F525} g\u1EA5p (v\xE0o \u2264 30 ng\xE0y) \u2192 b\xECnh th\u01B0\u1EDDng \u2192 \u{1F553} v\xE0o mu\u1ED9n (> 60 ng\xE0y) \u2192 \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i; updated = m\u1EDBi c\u1EADp nh\u1EADt tr\u01B0\u1EDBc" },
         limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20" }
       }
     },
-    handler: async (key, { stage, query, limit = 20 } = {}) => {
+    handler: async (key, { stage, query, inbox, sort = "table", limit = 20 } = {}) => {
       const effStage = stage || (query ? "all" : "active");
       let rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
+      if (inbox) rows = rows.filter((c) => (c.inbox === "page" ? "page" : "personal") === inbox);
+      const pmap = await clientFlagMap(key);
+      const prOf = (c) => c.priority === "hot" || c.priority === "cold" ? c.priority : pmap.get(c.id)?.flag || null;
       if (effStage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage));
       else if (effStage !== "all") rows = rows.filter((c) => c.stage === effStage);
       if (query) {
         const q = String(query).toLowerCase();
         rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
       }
+      if (sort === "table") rows = rows.map((c) => ({ c, r: clientRank(c, prOf(c)) })).sort(cmpClientRank).map((x) => x.c);
       const lim = Math.min(100, Math.max(1, Number(limit) || 20));
       return slim({
         stage_filter: effStage,
+        sort,
         count: rows.length,
         rows: rows.slice(0, lim).map((c) => ({
+          priority: prOf(c) || "normal",
+          group: (() => {
+            const r = clientRank(c, prOf(c));
+            return `${CLIENT_RANK[r.rank].icon ? CLIENT_RANK[r.rank].icon + " " : ""}${CLIENT_RANK[r.rank].label}`;
+          })(),
+          fb_url: c.fb_url || void 0,
           id: c.id,
           name: c.name,
           stage: STAGES[c.stage],
@@ -22116,6 +22176,7 @@ var CRM_TOOLS = [
         next_action_at: { type: "string", description: "YYYY-MM-DD" },
         notes: { type: "string" },
         lang: { type: "string", enum: ["vi", "en", "ja"] },
+        priority: { type: "string", enum: ["hot", "normal", "cold"], description: "B\u1EA3ng Kh\xE1ch: hot = \u2B50 ti\u1EC1m n\u0103ng (l\xEAn \u0111\u1EA7u), cold = \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i (ch\u1EEF \u0111\u1ECF, xu\u1ED1ng cu\u1ED1i), normal = b\u1ECF d\u1EA5u. T\u1EF1 \u0111\u1ED3ng b\u1ED9 c\u1EDD \u2B50/\u{1F515} tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch" },
         allow_duplicate: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/contact v\xE0 c\u1EADp nh\u1EADt thay v\xEC t\u1EA1o b\u1EA3n sao)" }
       }
     },
@@ -22127,6 +22188,24 @@ var CRM_TOOLS = [
         if (v[dk] === "") v[dk] = null;
       }
       if (v.inbox !== void 0) v.inbox = normalizeInbox(v.inbox);
+      const hasPr = v.priority !== void 0;
+      const prFlag = hasPr ? v.priority === "hot" || v.priority === "cold" ? v.priority : null : void 0;
+      const prAt = prFlag ? (/* @__PURE__ */ new Date()).toISOString() : null;
+      if (hasPr) {
+        v.priority = prFlag;
+        v.priority_at = prAt;
+      }
+      let prNote;
+      const safeWrite = async (fn) => {
+        try {
+          return await fn(v);
+        } catch (e2) {
+          if (!hasPr || !/priority/i.test(String(e2.message || e2))) throw e2;
+          const { priority, priority_at, ...rest } = v;
+          prNote = "DB ch\u01B0a c\xF3 c\u1ED9t clients.priority (c\u1EA7n ch\u1EA1y migration 20261227_clients_priority) \u2014 m\u1EDBi l\u01B0u c\u1EDD \u2B50/\u{1F515} tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u.";
+          return fn(rest);
+        }
+      };
       if (v.channel) {
         const ch = String(v.channel).toLowerCase().trim();
         v.channel = ch === "fb" ? "facebook" : ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other";
@@ -22155,10 +22234,11 @@ var CRM_TOOLS = [
       if (id) {
         const before = await one(key, "clients", id);
         if (dry_run) return slim({ dry_run: true, action: "update", target_table: "clients", diff: { before: brief(before), after: brief({ ...before, ...v }) } });
-        const updated = await upd(key, "clients", id, v);
+        const updated = await safeWrite((vals) => upd(key, "clients", id, vals));
         const synced = mi.hasAny ? await syncClientMoveInToSearches(key, id, mi.patch) : 0;
+        const flagged = hasPr ? await syncClientFlagToSearches(key, id, prFlag, prAt) : 0;
         return {
-          ...slim(brief(updated, synced ? { synced_saved_searches: synced } : {})),
+          ...slim(brief(updated, { ...synced ? { synced_saved_searches: synced } : {}, ...hasPr ? { priority: prFlag || "normal", flag_synced_searches: flagged || void 0 } : {}, ...prNote ? { warning: prNote } : {} })),
           _audit: { table: "clients", id, before, after: updated }
         };
       }
@@ -22171,8 +22251,9 @@ var CRM_TOOLS = [
         const dup = existingList.find((c) => wantName && normKey(c.name) === wantName || wantContact && wantContact.length >= 5 && normKey(c.contact) === wantContact);
         if (dup) {
           if (dry_run) return slim({ dry_run: true, action: "dedup_update", target_table: "clients", diff: { before: brief(dup), after: brief({ ...dup, ...v }) } });
-          const updated = await upd(key, "clients", dup.id, v);
+          const updated = await safeWrite((vals) => upd(key, "clients", dup.id, vals));
           const synced = mi.hasAny ? await syncClientMoveInToSearches(key, dup.id, mi.patch) : 0;
+          if (hasPr) await syncClientFlagToSearches(key, dup.id, prFlag, prAt);
           return {
             ...slim(brief(updated || dup, { deduped: true, ...synced ? { synced_saved_searches: synced } : {}, note: "\u0110\xE3 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/li\xEAn h\u1EC7 \u2192 t\u1EF1 c\u1EADp nh\u1EADt h\u1ED3 s\u01A1 c\xF3 s\u1EB5n thay v\xEC t\u1EA1o b\u1EA3n sao." })),
             _audit: { table: "clients", id: dup.id, before: dup, after: updated || dup }
@@ -22181,7 +22262,7 @@ var CRM_TOOLS = [
       }
       const insertRow = { need: "rent", stage: "new", next_action_at: today(), ...v };
       if (dry_run) return slim({ dry_run: true, action: "create", target_table: "clients", diff: { before: null, after: insertRow } });
-      const [created] = await ins(key, "clients", insertRow);
+      const [created] = await safeWrite((vals) => ins(key, "clients", { need: "rent", stage: "new", next_action_at: today(), ...vals }));
       return {
         ...slim(brief(created)),
         _audit: { table: "clients", id: created.id, before: { id: created.id, __created_only: true }, after: created }
@@ -24781,23 +24862,58 @@ function registerCrmContentTools(ctx2) {
     next_action: z.string().optional(),
     next_action_at: z.string().optional().describe("YYYY-MM-DD"),
     notes: z.string().optional(),
-    lang: z.enum(["vi", "en", "ja"]).optional()
+    lang: z.enum(["vi", "en", "ja"]).optional(),
+    priority: z.enum(["hot", "normal", "cold"]).optional().describe("B\u1EA3ng Kh\xE1ch: hot = \u2B50 ti\u1EC1m n\u0103ng (l\xEAn \u0111\u1EA7u), cold = \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i (ch\u1EEF \u0111\u1ECF, xu\u1ED1ng cu\u1ED1i), normal = b\u1ECF d\u1EA5u. T\u1EF1 \u0111\u1ED3ng b\u1ED9 c\u1EDD \u2B50/\u{1F515} tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch")
   };
   ctx2.CLIENT_FIELDS = CLIENT_FIELDS;
+  const priorityMap = async () => {
+    const ss = await sel3("saved_searches", { select: "client_id,crit", limit: 1e3 }).catch(() => []);
+    const m = /* @__PURE__ */ new Map();
+    for (const s of ss) {
+      const f = s.crit?.flag;
+      if (!s.client_id || f !== "hot" && f !== "cold") continue;
+      const cur = m.get(s.client_id);
+      if (!cur || String(s.crit.flag_at || "") > String(cur.at || "")) m.set(s.client_id, { flag: f, at: s.crit.flag_at || null });
+    }
+    return m;
+  };
+  const syncSearchFlags = async (clientId, flag, at) => {
+    const ss = await sel3("saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "id,crit", limit: 50 }).catch(() => []);
+    for (const s of ss) {
+      const crit = { ...s.crit || {} };
+      if (flag) {
+        crit.flag = flag;
+        crit.flag_at = at;
+      } else {
+        delete crit.flag;
+        delete crit.flag_at;
+      }
+      await upd3("saved_searches", s.id, { crit }).catch(() => {
+      });
+    }
+    return ss.length;
+  };
   server2.registerTool("list_clients", {
     title: "Danh s\xE1ch kh\xE1ch",
-    description: "stage: active (\u0111ang x\u1EED l\xFD, m\u1EB7c \u0111\u1ECBnh), all, ho\u1EB7c m\u1ED9t b\u01B0\u1EDBc c\u1EE5 th\u1EC3.",
-    inputSchema: { stage: z.string().optional(), query: z.string().optional(), limit: z.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20") },
+    description: "stage: active (\u0111ang x\u1EED l\xFD, m\u1EB7c \u0111\u1ECBnh), all, ho\u1EB7c m\u1ED9t b\u01B0\u1EDBc c\u1EE5 th\u1EC3. M\u1EB7c \u0111\u1ECBnh x\u1EBFp \u0110\xDANG nh\u01B0 b\u1EA3ng Kh\xE1ch tr\xEAn app: \u2B50 ti\u1EC1m n\u0103ng \u2192 \u{1F525} g\u1EA5p (v\xE0o \u2264 30 ng\xE0y) \u2192 b\xECnh th\u01B0\u1EDDng \u2192 \u{1F553} v\xE0o mu\u1ED9n (> 60 ng\xE0y) \u2192 \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i. inbox l\u1ECDc khung \u{1F4C4} Page / \u{1F464} Facebook c\xE1 nh\xE2n.",
+    inputSchema: { stage: z.string().optional(), query: z.string().optional(), inbox: z.enum(["page", "personal"]).optional().describe("Ch\u1EC9 khung \u{1F4C4} Page ho\u1EB7c \u{1F464} Facebook c\xE1 nh\xE2n (ch\u01B0a r\xF5 = c\xE1 nh\xE2n)"), sort: z.enum(["table", "updated"]).optional().describe("table (m\u1EB7c \u0111\u1ECBnh) = th\u1EE9 t\u1EF1 b\u1EA3ng Kh\xE1ch; updated = m\u1EDBi c\u1EADp nh\u1EADt tr\u01B0\u1EDBc"), limit: z.number().int().optional().describe("M\u1EB7c \u0111\u1ECBnh 20") },
     annotations: { readOnlyHint: true }
-  }, async ({ stage = "active", query, limit = 20 }) => {
+  }, async ({ stage = "active", query, inbox, sort = "table", limit = 20 }) => {
     let rows = await sel3("clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
+    if (inbox) rows = rows.filter((c) => (c.inbox === "page" ? "page" : "personal") === inbox);
+    const pmap = await priorityMap();
+    const prOf = (c) => c.priority === "hot" || c.priority === "cold" ? c.priority : pmap.get(c.id)?.flag || null;
+    if (sort === "table") rows = rows.map((c) => ({ c, r: clientRank(c, prOf(c)) })).sort(cmpClientRank).map((x) => x.c);
     if (stage === "active") rows = rows.filter((c) => ACTIVE3.includes(c.stage));
     else if (stage !== "all") rows = rows.filter((c) => c.stage === stage);
     if (query) {
       const q = query.toLowerCase();
       rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
     }
-    return ok2(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, stage: STAGES3[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang, inbox: c.inbox || "unknown" })), `${rows.length} kh\xE1ch`);
+    return ok2(rows.slice(0, limit).map((c) => {
+      const r = clientRank(c, prOf(c));
+      return { id: c.id, name: c.name, stage: STAGES3[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in || c.move_in_from, move_in_text: c.move_in_text, people: c.people, visa: c.visa, fb_url: c.fb_url, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang, inbox: c.inbox || "unknown", priority: prOf(c) || "normal", group: `${CLIENT_RANK[r.rank].icon ? CLIENT_RANK[r.rank].icon + " " : ""}${CLIENT_RANK[r.rank].label}`, days_to_move_in: r.days ?? void 0 };
+    }), `${rows.length} kh\xE1ch`);
   });
   server2.registerTool(
     "get_client",
@@ -24814,10 +24930,31 @@ function registerCrmContentTools(ctx2) {
     inputSchema: { id: z.string().optional(), ...CLIENT_FIELDS }
   }, async ({ id, ...f }) => {
     const v = clean3(f);
-    const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES3[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, inbox: c.inbox || "unknown", next_action: c.next_action, next_action_at: c.next_action_at });
-    if (id) return ok2(brief(await upd3("clients", id, v)), "\u0110\xE3 c\u1EADp nh\u1EADt kh\xE1ch.");
+    const hasPr = v.priority !== void 0;
+    const flag = hasPr ? v.priority === "normal" ? null : v.priority : void 0;
+    const at = flag ? (/* @__PURE__ */ new Date()).toISOString() : null;
+    if (hasPr) {
+      v.priority = flag;
+      v.priority_at = at;
+    }
+    const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES3[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, inbox: c.inbox || "unknown", priority: hasPr ? flag || "normal" : c.priority || void 0, next_action: c.next_action, next_action_at: c.next_action_at });
+    const write = async (fn) => {
+      try {
+        return { row: await fn(v) };
+      } catch (e2) {
+        if (!hasPr || !/priority/i.test(String(e2.message || e2))) throw e2;
+        const { priority, priority_at, ...rest } = v;
+        return { row: await fn(rest), note: "DB ch\u01B0a c\xF3 c\u1ED9t clients.priority (c\u1EA7n ch\u1EA1y migration 20261227_clients_priority) \u2014 m\u1EDBi l\u01B0u c\u1EDD \u2B50/\u{1F515} tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch." };
+      }
+    };
+    if (id) {
+      const { row: row2, note: note2 } = await write((vals) => upd3("clients", id, vals));
+      const synced = hasPr ? await syncSearchFlags(id, flag, at) : 0;
+      return ok2(slim3({ ...brief(row2), synced_saved_searches: synced || void 0, warning: note2 }), "\u0110\xE3 c\u1EADp nh\u1EADt kh\xE1ch.");
+    }
     if (!v.name) throw new Error("C\u1EA7n name.");
-    return ok2(brief((await ins3("clients", { need: "rent", stage: "new", next_action_at: today(), ...v }))[0]), "\u0110\xE3 th\xEAm kh\xE1ch.");
+    const { row, note } = await write(async (vals) => (await ins3("clients", { need: "rent", stage: "new", next_action_at: today(), ...vals }))[0]);
+    return ok2(slim3({ ...brief(row), warning: note }), "\u0110\xE3 th\xEAm kh\xE1ch.");
   });
   server2.registerTool(
     "delete_client",
@@ -25706,6 +25843,7 @@ Quy t\u1EAFc ngh\u1EC1 (b\u1EAFt bu\u1ED9c):
 - Kh\xF4ng \u0111\u0103ng qu\xE1 ${DAILY_GROUP_LIMIT} nh\xF3m Facebook/ng\xE0y (m\u1ED7i Page \u2264 4 nh\xF3m/ng\xE0y). Nh\xF3m FB ph\u1EA3i \u0111\u0103ng tay: d\xF9ng fb_post_package (ho\u1EB7c post_texts) \u0111\u1EC3 l\u1EA5y b\xE0i \u0111\xFAng m\u1EABu + nh\xF3m c\xF2n \u0111\u01B0\u1EE3c \u0111\u0103ng, r\u1ED3i mark_posted k\xE8m text sau khi Long \u0111\u0103ng.
 - L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12\u201326/12, t\u1EF1 l\xE0m kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i) \u2014 m\u1ED7i khung \u0111\u0103ng C\u1EA2 Facebook c\xE1 nh\xE2n L\u1EAAN 4 Page (c\u0103n kh\xE1c nhau): 09:00 Leo t\u1ED1t nh\u1EA5t \xB7 12:00 nh\xE0 th\u01B0\u1EDDng g\u1EA7n ga \xB7 18:00 nh\xE0 r\u1ED9ng 2LDK/3LDK \xB7 21:00 VIP; ri\xEAng 14:00 video Tanuki CH\u1EC8 4 Page. 07:30 daily_post_plan prepare \u2192 08:30 pick \u2192 \u0111\u0103ng nguy\xEAn v\u0103n + \u1EA3nh th\u1EADt \u2192 mark_posted. Chi ti\u1EBFt: content_rules.
 - KH\xC1CH C\xC1 NH\xC2N / PAGE: kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client({ inbox: "personal" }); nh\u1EAFn qua Page (Meta Business Suite inbox) \u2192 inbox: "page". save_search t\u1EF1 x\u1EBFp d\xF2ng v\xE0o khung \u{1F464} / \u{1F4C4} theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long, \u0111\u1EEBng \u0111o\xE1n.
+- B\u1EA2NG KH\xC1CH (app tab Kh\xE1ch, ki\u1EC3u Excel): lu\xF4n ghi \u0111\u1EE7 y\xEAu c\u1EA7u t\xECm nh\xE0 (area, budget), people, move_in, fb_url khi l\u01B0u kh\xE1ch. save_client({ priority: "hot" }) = \u2B50 ti\u1EC1m n\u0103ng (l\xEAn \u0111\u1EA7u), "cold" = \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i (ch\u1EEF \u0111\u1ECF, xu\u1ED1ng cu\u1ED1i), "normal" = b\u1ECF d\u1EA5u \u2014 t\u1EF1 kh\u1EDBp c\u1EDD tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u. list_clients m\u1EB7c \u0111\u1ECBnh x\u1EBFp \u0111\xFAng th\u1EE9 t\u1EF1 b\u1EA3ng (\u2B50 \u2192 \u{1F525} v\xE0o \u2264 30 ng\xE0y \u2192 b\xECnh th\u01B0\u1EDDng \u2192 \u{1F553} > 60 ng\xE0y \u2192 \u{1F515}).
 - N\u1ED8I DUNG C\xD4NG KHAI: g\u1ECDi content_rules tr\u01B0\u1EDBc khi so\u1EA1n b\xE0i / caption / l\u1EDDi tho\u1EA1i; b\xE0i Facebook d\xF9ng nguy\xEAn v\u0103n fb_post_package; s\u1EEDa c\xE2u th\xEC check_content ph\u1EA3i ok. Ti\u1EBFng Anh, b\xE0i SI\xCAU NG\u1EAEN 4 d\xF2ng (\u{1F689} GA Station \xB7 \u{1F6B6} N-min walk \xB7 #Th\xE0nhPh\u1ED1 \xB7 \u{1F465} For 2 people \u2014 \xA5X/person/month \xB7 \u{1F4E9} Message me for details) + \u1EA3nh th\u1EADt, m\u1EDDi NH\u1EAEN TIN, kh\xF4ng link / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / AD, kh\xF4ng t\u1EF1 nh\u1EADn \u0111i\u1EC1u d\u1EEF li\u1EC7u c\u0103n kh\xF4ng c\xF3. \u5E83\u544A\u8EE2\u8F09\u53EF kh\xF4ng b\u1EAFt bu\u1ED9c v\u1EDBi b\xE0i m\u1EA1ng x\xE3 h\u1ED9i (Long 25/12).
 - G\u1EECI C\u0102N CHO KH\xC1CH (tin ri\xEAng): property_message({ property_ids, client_id }) ho\u1EB7c proposal_package \u2192 g\u1EEDi NGUY\xCAN V\u0102N text ng\u1EAFn (t\xEAn to\xE0 \xB7 ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng \xB7 c\u1ECDc/l\u1EC5 \xB7 \u0111\u1ECBa ch\u1EC9 \xB7 ga + ph\xFAt \u0111i b\u1ED9 \xB7 gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch; \u0111\u1EE7 EN/VI/JA trong texts) + g\u1EEDi K\xC8M \u1EA2NH trong photos (\u1EA3nh ph\xF2ng tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i). Kh\xF4ng t\u1EF1 vi\u1EBFt d\xE0i, kh\xF4ng AD / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i.
 - Th\xF4ng tin c\xE1 nh\xE2n c\u1EE7a kh\xE1ch (t\xEAn, li\xEAn h\u1EC7, visa) ch\u1EC9 d\xF9ng trong tool, kh\xF4ng \u0111\u01B0a ra d\u1ECBch v\u1EE5 b\xEAn ngo\xE0i.

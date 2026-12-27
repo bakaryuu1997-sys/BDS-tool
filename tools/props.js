@@ -263,7 +263,9 @@ async function loadSavedSearches({ fromRealtime = false } = {}) {
   ]);
   savedSearches = data || [];
   state.savedSearches = savedSearches;
+  state.renderClients?.(); // bảng Khách lấy cờ ⭐ / 🔕 từ Tìm kiếm đã lưu khi khách chưa có clients.priority
   state.openSavedSearch = (id, opt) => { state.goTab?.("props"); openSavedSearch(id, opt); };
+  state.reloadSavedSearches = () => loadSavedSearches();
   setBuildingIntel(intelRows);
   proposalSentByClient = new Map();
   for (const pz of (pzs || [])) {
@@ -539,6 +541,7 @@ function renderSavedSearches() {
       </button>
       <button type="button" class="ss-inbox${inbox ? ` is-${inbox}` : " is-unknown"}" data-ss-inbox="${s.id}" aria-label="${inbox === "page" ? "Khách nhắn qua Page" : "Khách nhắn qua Facebook cá nhân"} — bấm để chuyển khung" title="${inbox === "page" ? "📄 Khách nhắn qua Page — bấm để chuyển sang 👤 Facebook cá nhân" : inbox ? "👤 Khách nhắn qua Facebook cá nhân — bấm để chuyển sang 📄 Page" : "Chưa rõ khách nhắn qua đâu (tạm để khung 👤 cá nhân) — bấm nếu khách nhắn qua 📄 Page"}">${inbox === "page" ? "📄" : "👤"}${inbox ? "" : "?"}</button>
       ${fbBtnHtml(s)}
+      ${ssClientOf(s) ? `<button type="button" class="ss-icon ss-to-client" data-ss-client="${ssClientOf(s).id}" aria-label="Mở khách ${esc(ssClientOf(s).name)} trong bảng Khách" title="👥 Mở khách “${esc(ssClientOf(s).name)}” trong bảng Khách (tab Khách)">👥</button>` : ""}
       ${moveInPillHtml(s)}
       <button type="button" class="ss-icon" data-ss-rename="${s.id}" aria-label="Đổi tên ${esc(s.name)}" title="Đổi tên tìm kiếm này">✏</button>
       <button type="button" class="ss-icon ss-del" data-ss-del="${s.id}" aria-label="Xoá ${esc(s.name)}" title="Xoá tìm kiếm đã lưu này">✕</button>
@@ -656,6 +659,22 @@ async function reorderSavedSearch(fromId, toId) {
   renderSavedSearches();
   await persistSavedOrder();
 }
+// 27/12: bảng Khách (clients-table.js) đặt ⭐ / 🔕 hoặc đổi khung → ghi cùng lúc vào mọi Tìm kiếm đã lưu của khách
+state.flagClientSearches = async (clientId, flag, at) => {
+  for (const s of savedSearches.filter((x) => x.client_id === clientId)) {
+    s.crit = s.crit || {};
+    if (flag) { s.crit.flag = flag; s.crit.flag_at = at || new Date().toISOString(); } else { delete s.crit.flag; delete s.crit.flag_at; }
+    await persistSavedCrit(s);
+  }
+  renderSavedSearches();
+};
+state.inboxClientSearches = async (clientId, inbox) => {
+  for (const s of savedSearches.filter((x) => x.client_id === clientId && x.crit?.inbox && x.crit.inbox !== inbox)) {
+    s.crit = { ...s.crit, inbox };
+    await persistSavedCrit(s);
+  }
+  renderSavedSearches();
+};
 async function toggleSavedFlag(id, flag) {
   const s = savedSearches.find((x) => x.id === id); if (!s) return;
   s.crit = s.crit || {};
@@ -663,6 +682,14 @@ async function toggleSavedFlag(id, flag) {
   if (off) { delete s.crit.flag; delete s.crit.flag_at; } else { s.crit.flag = flag; s.crit.flag_at = new Date().toISOString(); }
   renderSavedSearches();
   await persistSavedCrit(s);
+  // 27/12: đồng bộ sang hồ sơ khách (bảng Khách xếp theo clients.priority) — DB chưa có cột thì bỏ qua lặng lẽ
+  const cl = ssClientOf(s);
+  if (cl) {
+    cl.priority = off ? null : flag; cl.priority_at = off ? null : s.crit.flag_at;
+    const { error } = await sb.from("clients").update({ priority: cl.priority, priority_at: cl.priority_at }).eq("id", cl.id);
+    if (error && !/priority/i.test(error.message || "")) toast("Không lưu được ưu tiên của khách: " + error.message);
+    state.renderClients?.();
+  }
   toast(off ? `Đã bỏ dấu ${flag === "hot" ? "⭐ Đáng chú ý" : "🔕 Không phản hồi"} cho “${s.name}”.`
     : flag === "hot" ? `⭐ “${s.name}” đã lên đầu danh sách.` : `🔕 “${s.name}” — tô đỏ, đẩy xuống cuối. Bấm 🔕 lần nữa khi khách trả lời lại.`);
 }
@@ -2253,6 +2280,7 @@ export function initProps() {
     const ssNew = e.target.closest("[data-ss-new]");
     if (ssNew) { newSearchInbox = ssNew.dataset.ssNewInbox || (activeSaved() ? ssInbox(activeSaved()) : ""); startNewSearch(); return; }
     const sIn = e.target.closest("[data-ss-inbox]"); if (sIn) { toggleSavedInbox(sIn.dataset.ssInbox); return; }
+    const sCl = e.target.closest("[data-ss-client]"); if (sCl) { e.stopPropagation(); state.showClientRow?.(sCl.dataset.ssClient); return; } // 27/12: liên kết sang bảng Khách
     if (e.target.closest("[data-ss-update]")) updateActiveSavedSearch();
     const ssDrop = e.target.closest("[data-ss-open-drop]");
     if (ssDrop) { e.stopPropagation(); openSavedSearch(ssDrop.dataset.ssOpenDrop, { onlyDrops: true }); return; }

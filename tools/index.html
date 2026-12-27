@@ -164,8 +164,13 @@
       <div class="filters">
         <input type="search" id="q" placeholder="Tìm tên, khu vực, ghi chú…" aria-label="Tìm khách">
         <div class="chips" id="stage-chips" role="group" aria-label="Lọc theo bước"></div>
+        <div class="chips kt-view-chips" id="client-view" role="group" aria-label="Kiểu xem danh sách khách">
+          <button type="button" data-cv="table" aria-pressed="true">📊 Bảng</button>
+          <button type="button" data-cv="cards" aria-pressed="false">🗂 Thẻ</button>
+        </div>
       </div>
-      <ul class="cards" id="client-list"></ul>
+      <div id="client-table"></div>
+      <ul class="cards" id="client-list" hidden></ul>
       <p class="empty" id="client-empty" hidden>Chưa có khách nào. Bấm “＋ Thêm khách” hoặc dán tin nhắn khách gửi từ web.</p>
     </section>
 

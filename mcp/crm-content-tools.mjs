@@ -2,6 +2,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
+  CLIENT_RANK, clientRank, cmpClientRank,
   APP_URL, PAGE_URL, GROUP_URL, PLATFORMS, PL_SRC, SRC_NAME, propText, propTitle, freeText, withSrc, chSrc, chCat, chScore, perDay, easyPost,
   rankChannels, groupKey, CAT_NAME, today, isStale, ageDays, photoUrl, DAILY_GROUP_LIMIT,
   COUNTRIES, COUNTRY_NAME, isJoined,
@@ -20,16 +21,42 @@ const CLIENT_FIELDS = {
   area: z.string().optional(), budget: z.string().optional().describe("VD '7 man'"), move_in: z.string().optional().describe("YYYY-MM-DD"), people: z.number().int().optional(),
   visa: z.string().optional(), visa_expiry: z.string().optional(), source: z.string().optional(), contract_end: z.string().optional(),
   next_action: z.string().optional(), next_action_at: z.string().optional().describe("YYYY-MM-DD"), notes: z.string().optional(), lang: z.enum(["vi", "en", "ja"]).optional(),
+  priority: z.enum(["hot", "normal", "cold"]).optional().describe("Bảng Khách: hot = ⭐ tiềm năng (lên đầu), cold = 🔕 không phản hồi (chữ đỏ, xuống cuối), normal = bỏ dấu. Tự đồng bộ cờ ⭐/🔕 trên Tìm kiếm đã lưu của khách"),
 };
 ctx.CLIENT_FIELDS = CLIENT_FIELDS;
+// 27/12: mức ưu tiên = clients.priority, chưa có thì cờ ⭐/🔕 mới nhất trên Tìm kiếm đã lưu của khách (giống bảng Khách trên app)
+const priorityMap = async () => {
+  const ss = await sel("saved_searches", { select: "client_id,crit", limit: 1000 }).catch(() => []);
+  const m = new Map();
+  for (const s of ss) {
+    const f = s.crit?.flag; if (!s.client_id || (f !== "hot" && f !== "cold")) continue;
+    const cur = m.get(s.client_id);
+    if (!cur || String(s.crit.flag_at || "") > String(cur.at || "")) m.set(s.client_id, { flag: f, at: s.crit.flag_at || null });
+  }
+  return m;
+};
+// Ghi ⭐/🔕 vào mọi Tìm kiếm đã lưu của khách để 2 nơi trên app luôn khớp
+const syncSearchFlags = async (clientId, flag, at) => {
+  const ss = await sel("saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "id,crit", limit: 50 }).catch(() => []);
+  for (const s of ss) {
+    const crit = { ...(s.crit || {}) };
+    if (flag) { crit.flag = flag; crit.flag_at = at; } else { delete crit.flag; delete crit.flag_at; }
+    await upd("saved_searches", s.id, { crit }).catch(() => {});
+  }
+  return ss.length;
+};
 server.registerTool("list_clients", {
-  title: "Danh sách khách", description: "stage: active (đang xử lý, mặc định), all, hoặc một bước cụ thể.",
-  inputSchema: { stage: z.string().optional(), query: z.string().optional(), limit: z.number().int().optional().describe("Mặc định 20") }, annotations: { readOnlyHint: true },
-}, async ({ stage = "active", query, limit = 20 }) => {
+  title: "Danh sách khách", description: "stage: active (đang xử lý, mặc định), all, hoặc một bước cụ thể. Mặc định xếp ĐÚNG như bảng Khách trên app: ⭐ tiềm năng → 🔥 gấp (vào ≤ 30 ngày) → bình thường → 🕓 vào muộn (> 60 ngày) → 🔕 không phản hồi. inbox lọc khung 📄 Page / 👤 Facebook cá nhân.",
+  inputSchema: { stage: z.string().optional(), query: z.string().optional(), inbox: z.enum(["page", "personal"]).optional().describe("Chỉ khung 📄 Page hoặc 👤 Facebook cá nhân (chưa rõ = cá nhân)"), sort: z.enum(["table", "updated"]).optional().describe("table (mặc định) = thứ tự bảng Khách; updated = mới cập nhật trước"), limit: z.number().int().optional().describe("Mặc định 20") }, annotations: { readOnlyHint: true },
+}, async ({ stage = "active", query, inbox, sort = "table", limit = 20 }) => {
   let rows = await sel("clients", { order: { col: "updated_at", asc: false }, limit: 1000 });
+  if (inbox) rows = rows.filter((c) => (c.inbox === "page" ? "page" : "personal") === inbox);
+  const pmap = await priorityMap();
+  const prOf = (c) => (c.priority === "hot" || c.priority === "cold" ? c.priority : pmap.get(c.id)?.flag || null);
+  if (sort === "table") rows = rows.map((c) => ({ c, r: clientRank(c, prOf(c)) })).sort(cmpClientRank).map((x) => x.c);
   if (stage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage)); else if (stage !== "all") rows = rows.filter((c) => c.stage === stage);
   if (query) { const q = query.toLowerCase(); rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q)); }
-  return ok(rows.slice(0, limit).map((c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, visa: c.visa, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang, inbox: c.inbox || "unknown" })), `${rows.length} khách`);
+  return ok(rows.slice(0, limit).map((c) => { const r = clientRank(c, prOf(c)); return { id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in || c.move_in_from, move_in_text: c.move_in_text, people: c.people, visa: c.visa, fb_url: c.fb_url, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src, lang: c.lang, inbox: c.inbox || "unknown", priority: prOf(c) || "normal", group: `${CLIENT_RANK[r.rank].icon ? CLIENT_RANK[r.rank].icon + " " : ""}${CLIENT_RANK[r.rank].label}`, days_to_move_in: r.days ?? undefined }; }), `${rows.length} khách`);
 });
 server.registerTool("get_client", { title: "Chi tiết khách", description: "Thông tin khách + các trang đề xuất đã gửi.", inputSchema: { id: z.string() }, annotations: { readOnlyHint: true } },
   async ({ id }) => { const c = await one("clients", id); const props = await sel("proposals", { filters: [{ col: "client_id", op: "eq", value: id }] }); return ok({ ...c, stage_label: STAGES[c.stage], proposals: props.map((p) => ({ title: p.title, link: `${APP_URL}/p/${p.slug}`, created_at: p.created_at, items: p.items.length })) }); });
@@ -38,10 +65,28 @@ server.registerTool("save_client", {
   inputSchema: { id: z.string().optional(), ...CLIENT_FIELDS },
 }, async ({ id, ...f }) => {
   const v = clean(f);
-  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, inbox: c.inbox || "unknown", next_action: c.next_action, next_action_at: c.next_action_at });
-  if (id) return ok(brief(await upd("clients", id, v)), "Đã cập nhật khách.");
+  // 27/12: priority normal → bỏ dấu; ghi cả priority_at + đồng bộ cờ ⭐/🔕 trên Tìm kiếm đã lưu
+  const hasPr = v.priority !== undefined;
+  const flag = hasPr ? (v.priority === "normal" ? null : v.priority) : undefined;
+  const at = flag ? new Date().toISOString() : null;
+  if (hasPr) { v.priority = flag; v.priority_at = at; }
+  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, inbox: c.inbox || "unknown", priority: hasPr ? (flag || "normal") : (c.priority || undefined), next_action: c.next_action, next_action_at: c.next_action_at });
+  // DB chưa chạy migration 20261227_clients_priority → bỏ 2 cột đó, vẫn lưu cờ trên Tìm kiếm đã lưu
+  const write = async (fn) => {
+    try { return { row: await fn(v) }; } catch (e) {
+      if (!hasPr || !/priority/i.test(String(e.message || e))) throw e;
+      const { priority, priority_at, ...rest } = v;
+      return { row: await fn(rest), note: "DB chưa có cột clients.priority (cần chạy migration 20261227_clients_priority) — mới lưu cờ ⭐/🔕 trên Tìm kiếm đã lưu của khách." };
+    }
+  };
+  if (id) {
+    const { row, note } = await write((vals) => upd("clients", id, vals));
+    const synced = hasPr ? await syncSearchFlags(id, flag, at) : 0;
+    return ok(slim({ ...brief(row), synced_saved_searches: synced || undefined, warning: note }), "Đã cập nhật khách.");
+  }
   if (!v.name) throw new Error("Cần name.");
-  return ok(brief((await ins("clients", { need: "rent", stage: "new", next_action_at: today(), ...v }))[0]), "Đã thêm khách.");
+  const { row, note } = await write(async (vals) => (await ins("clients", { need: "rent", stage: "new", next_action_at: today(), ...vals }))[0]);
+  return ok(slim({ ...brief(row), warning: note }), "Đã thêm khách.");
 });
 server.registerTool("delete_client", { title: "Xoá khách", description: "Xoá hẳn khách. Không khôi phục được. Hỏi Long trước.", inputSchema: { id: z.string() }, annotations: { destructiveHint: true } },
   async ({ id }) => { const c = await one("clients", id); await del("clients", id); return ok(`Đã xoá khách "${c.name}".`); });

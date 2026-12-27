@@ -3,7 +3,7 @@ import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, WEB, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, getDailyGroupLimit, moveInDeadlineWarnings, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias, sendBlockReason, liveCheckHours, greetName,
-  QUICK_LANGS, quickMsgMany,
+  QUICK_LANGS, quickMsgMany, CLIENT_RANK, clientRank, cmpClientRank,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
@@ -143,6 +143,27 @@ export function normalizeInbox(v) {
   return "";
 }
 
+// 27/12: mức ưu tiên khách — clients.priority, chưa có thì cờ ⭐/🔕 mới nhất trên Tìm kiếm đã lưu (giống bảng Khách trên app)
+async function clientFlagMap(key) {
+  const ss = await sel(key, "saved_searches", { select: "client_id,crit", limit: 1000 }).catch(() => []);
+  const m = new Map();
+  for (const s of ss) {
+    const f = s.crit?.flag; if (!s.client_id || (f !== "hot" && f !== "cold")) continue;
+    const cur = m.get(s.client_id);
+    if (!cur || String(s.crit.flag_at || "") > String(cur.at || "")) m.set(s.client_id, { flag: f, at: s.crit.flag_at || null });
+  }
+  return m;
+}
+async function syncClientFlagToSearches(key, clientId, flag, at) {
+  const ss = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "id,crit", limit: 50 }).catch(() => []);
+  for (const s of ss) {
+    const crit = { ...(s.crit || {}) };
+    if (flag) { crit.flag = flag; crit.flag_at = at; } else { delete crit.flag; delete crit.flag_at; }
+    await upd(key, "saved_searches", s.id, { crit }).catch(() => {});
+  }
+  return ss.length;
+}
+
 export const CRM_TOOLS = [
   {
     name: "list_clients",
@@ -154,23 +175,33 @@ export const CRM_TOOLS = [
       properties: {
         stage: { type: "string", enum: ["active", "all", "new", "proposed", "viewing", "applied", "screening", "contract", "moved_in", "paused", "lost"], description: "active, all, hoặc mã giai đoạn (gồm cả paused)" },
         query: { type: "string", description: "Tìm theo tên, khu vực, liên hệ, visa (tự tìm trên mọi giai đoạn gồm cả paused nếu không chỉ định stage)" },
+        inbox: { type: "string", enum: ["page", "personal"], description: "Chỉ khung 📄 Page hoặc 👤 Facebook cá nhân (chưa rõ = cá nhân)" },
+        sort: { type: "string", enum: ["table", "updated"], description: "table (mặc định) = đúng thứ tự bảng Khách trên app: ⭐ tiềm năng → 🔥 gấp (vào ≤ 30 ngày) → bình thường → 🕓 vào muộn (> 60 ngày) → 🔕 không phản hồi; updated = mới cập nhật trước" },
         limit: { type: "integer", description: "Mặc định 20" },
       },
     },
-    handler: async (key, { stage, query, limit = 20 } = {}) => {
+    handler: async (key, { stage, query, inbox, sort = "table", limit = 20 } = {}) => {
       const effStage = stage || (query ? "all" : "active");
       let rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1000 });
+      if (inbox) rows = rows.filter((c) => (c.inbox === "page" ? "page" : "personal") === inbox);
+      const pmap = await clientFlagMap(key);
+      const prOf = (c) => (c.priority === "hot" || c.priority === "cold" ? c.priority : pmap.get(c.id)?.flag || null);
       if (effStage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage));
       else if (effStage !== "all") rows = rows.filter((c) => c.stage === effStage);
       if (query) {
         const q = String(query).toLowerCase();
         rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
       }
+      if (sort === "table") rows = rows.map((c) => ({ c, r: clientRank(c, prOf(c)) })).sort(cmpClientRank).map((x) => x.c);
       const lim = Math.min(100, Math.max(1, Number(limit) || 20));
       return slim({
         stage_filter: effStage,
+        sort,
         count: rows.length,
         rows: rows.slice(0, lim).map((c) => ({
+          priority: prOf(c) || "normal",
+          group: (() => { const r = clientRank(c, prOf(c)); return `${CLIENT_RANK[r.rank].icon ? CLIENT_RANK[r.rank].icon + " " : ""}${CLIENT_RANK[r.rank].label}`; })(),
+          fb_url: c.fb_url || undefined,
           id: c.id, name: c.name, stage: STAGES[c.stage], stage_code: c.stage, need: c.need, area: c.area, budget: c.budget,
           move_in: c.move_in, move_in_from: c.move_in_from, move_in_to: c.move_in_to, move_in_text: c.move_in_text,
           move_in_status: c.move_in_status, move_in_display: formatMoveInDisplay(c),
@@ -229,6 +260,7 @@ export const CRM_TOOLS = [
         next_action_at: { type: "string", description: "YYYY-MM-DD" },
         notes: { type: "string" },
         lang: { type: "string", enum: ["vi", "en", "ja"] },
+        priority: { type: "string", enum: ["hot", "normal", "cold"], description: "Bảng Khách: hot = ⭐ tiềm năng (lên đầu), cold = 🔕 không phản hồi (chữ đỏ, xuống cuối), normal = bỏ dấu. Tự đồng bộ cờ ⭐/🔕 trên Tìm kiếm đã lưu của khách" },
         allow_duplicate: { type: "boolean", description: "Mặc định false (tự phát hiện khách trùng tên/contact và cập nhật thay vì tạo bản sao)" },
       },
     },
@@ -240,6 +272,21 @@ export const CRM_TOOLS = [
         if (v[dk] === "") v[dk] = null;
       }
       if (v.inbox !== undefined) v.inbox = normalizeInbox(v.inbox);
+      // 27/12: ⭐ / 🔕 — normal = bỏ dấu; đồng bộ sang Tìm kiếm đã lưu sau khi ghi
+      const hasPr = v.priority !== undefined;
+      const prFlag = hasPr ? (v.priority === "hot" || v.priority === "cold" ? v.priority : null) : undefined;
+      const prAt = prFlag ? new Date().toISOString() : null;
+      if (hasPr) { v.priority = prFlag; v.priority_at = prAt; }
+      // DB chưa chạy migration 20261227_clients_priority → ghi lại không có 2 cột đó (cờ vẫn lưu trên Tìm kiếm đã lưu)
+      let prNote;
+      const safeWrite = async (fn) => {
+        try { return await fn(v); } catch (e) {
+          if (!hasPr || !/priority/i.test(String(e.message || e))) throw e;
+          const { priority, priority_at, ...rest } = v;
+          prNote = "DB chưa có cột clients.priority (cần chạy migration 20261227_clients_priority) — mới lưu cờ ⭐/🔕 trên Tìm kiếm đã lưu.";
+          return fn(rest);
+        }
+      };
       if (v.channel) {
         const ch = String(v.channel).toLowerCase().trim();
         v.channel = ch === "fb" ? "facebook" : (["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other");
@@ -255,10 +302,11 @@ export const CRM_TOOLS = [
       if (id) {
         const before = await one(key, "clients", id);
         if (dry_run) return slim({ dry_run: true, action: "update", target_table: "clients", diff: { before: brief(before), after: brief({ ...before, ...v }) } });
-        const updated = await upd(key, "clients", id, v);
+        const updated = await safeWrite((vals) => upd(key, "clients", id, vals));
         const synced = mi.hasAny ? await syncClientMoveInToSearches(key, id, mi.patch) : 0;
+        const flagged = hasPr ? await syncClientFlagToSearches(key, id, prFlag, prAt) : 0;
         return {
-          ...slim(brief(updated, synced ? { synced_saved_searches: synced } : {})),
+          ...slim(brief(updated, { ...(synced ? { synced_saved_searches: synced } : {}), ...(hasPr ? { priority: prFlag || "normal", flag_synced_searches: flagged || undefined } : {}), ...(prNote ? { warning: prNote } : {}) })),
           _audit: { table: "clients", id, before, after: updated },
         };
       }
@@ -271,8 +319,9 @@ export const CRM_TOOLS = [
         const dup = existingList.find((c) => (wantName && normKey(c.name) === wantName) || (wantContact && wantContact.length >= 5 && normKey(c.contact) === wantContact));
         if (dup) {
           if (dry_run) return slim({ dry_run: true, action: "dedup_update", target_table: "clients", diff: { before: brief(dup), after: brief({ ...dup, ...v }) } });
-          const updated = await upd(key, "clients", dup.id, v);
+          const updated = await safeWrite((vals) => upd(key, "clients", dup.id, vals));
           const synced = mi.hasAny ? await syncClientMoveInToSearches(key, dup.id, mi.patch) : 0;
+          if (hasPr) await syncClientFlagToSearches(key, dup.id, prFlag, prAt);
           return {
             ...slim(brief(updated || dup, { deduped: true, ...(synced ? { synced_saved_searches: synced } : {}), note: "Đã phát hiện khách trùng tên/liên hệ → tự cập nhật hồ sơ có sẵn thay vì tạo bản sao." })),
             _audit: { table: "clients", id: dup.id, before: dup, after: updated || dup },
@@ -281,7 +330,7 @@ export const CRM_TOOLS = [
       }
       const insertRow = { need: "rent", stage: "new", next_action_at: today(), ...v };
       if (dry_run) return slim({ dry_run: true, action: "create", target_table: "clients", diff: { before: null, after: insertRow } });
-      const [created] = await ins(key, "clients", insertRow);
+      const [created] = await safeWrite((vals) => ins(key, "clients", { need: "rent", stage: "new", next_action_at: today(), ...vals }));
       return {
         ...slim(brief(created)),
         _audit: { table: "clients", id: created.id, before: { id: created.id, __created_only: true }, after: created },

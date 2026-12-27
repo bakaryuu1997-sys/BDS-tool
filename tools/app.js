@@ -1,7 +1,7 @@
 // BDS Tools — CRM, nhắc việc, tính chi phí, mẫu tin nhắn.
 // Dữ liệu lưu trên Supabase (dự án bds-tools, Tokyo). Mỗi dòng có khoá theo tài khoản (RLS).
 import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, isLeopalace, toast, copyText, state, downloadCsv, confirmDialog } from "./core.js";
-import { initProps, loadProps, renderCare, renderClientProposals, staleProps, openProp, sourceStalls, stuckExtJobs } from "./props.js";
+import { initProps, loadProps, renderCare, renderClientProposals, staleProps, openProp, sourceStalls, stuckExtJobs, findForClient } from "./props.js";
 import { initPosts, loadPosts, renderPosts, setDemoChannels, srcLabel } from "./posts.js";
 import { initAi } from "./ai.js";
 import { initChatWidget, openDetachedChat } from "./chat-ui.js";
@@ -12,6 +12,7 @@ import { initPalette } from "./palette.js";
 import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDemoLeads, newMatchesHtml } from "./leads.js";
 import { initBatch, renderClientBatch } from "./batch.js";
 import { openerFor } from "./fbleads.js";
+import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox } from "./clients-table.js";
 
 const STAGES = [
   ["new", "Mới"], ["proposed", "Đã gửi nhà"], ["viewing", "Đi xem (内見)"], ["applied", "Nộp hồ sơ (申込)"],
@@ -256,6 +257,7 @@ function renderToday() {
 
 /* ─── Danh sách khách ─── */
 let stageFilter = "active";
+let clientView = (() => { try { return localStorage.getItem("bds-client-view") === "cards" ? "cards" : "table"; } catch { return "table"; } })();
 function renderChips() {
   const opts = [["active", "Đang xử lý"], ...STAGES, ["all", "Tất cả"]];
   $("#stage-chips").innerHTML = opts.map(([k, l]) => `<button type="button" data-k="${k}" aria-pressed="${k === stageFilter}">${l}</button>`).join("");
@@ -268,6 +270,16 @@ function renderClients() {
     (stageFilter === "all" || (stageFilter === "active" ? ACTIVE.includes(c.stage) : c.stage === stageFilter)) &&
     (!q || [c.name, c.area, c.notes, c.contact, c.visa, c.next_action].some((v) => (v || "").toLowerCase().includes(q))));
   $("#client-empty").hidden = list.length > 0;
+  // 27/12: mặc định xem dạng BẢNG (kẻ ô kiểu Excel, chia 📄 Page / 👤 cá nhân, ⭐ → 🔥 → … → 🔕); Thẻ = kiểu cũ
+  const asTable = clientView === "table";
+  $$("#client-view [data-cv]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cv === clientView)));
+  $("#client-table").hidden = !asTable; $("#client-list").hidden = asTable;
+  if (asTable) {
+    $("#client-table").innerHTML = list.length ? clientsTableHtml(list, STAGE) : "";
+    $("#client-list").innerHTML = "";
+    return;
+  }
+  $("#client-table").innerHTML = "";
   $("#client-list").innerHTML = list.map((c) => {
     const due = c.next_action_at && c.next_action_at <= t && ACTIVE.includes(c.stage);
     const meta = [NEED[c.need], c.area && "📍 " + c.area, c.budget && "💰 " + c.budget, c.move_in && "📅 " + fmtDate(c.move_in), c.people && c.people + " người", c.visa].filter(Boolean).join(" · ");
@@ -282,6 +294,42 @@ function renderClients() {
   $$("#client-list [data-id]").forEach((b) => b.addEventListener("click", () => openClient(b.dataset.id)));
 }
 $("#q").addEventListener("input", renderClients);
+state.renderClients = renderClients;
+$("#client-view").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cv]"); if (!b) return;
+  clientView = b.dataset.cv;
+  try { localStorage.setItem("bds-client-view", clientView); } catch { /* chế độ riêng tư */ }
+  renderClients();
+});
+// Bảng khách: bấm dòng → mở hồ sơ; ⭐ / 🔕 / 👤📄 → đổi ngay, không mở hồ sơ
+$("#client-table").addEventListener("click", async (e) => {
+  if (e.target.closest("a")) return; // link Facebook mở tab mới
+  const fl = e.target.closest("[data-kt-flag]");
+  if (fl) {
+    const c = clients.find((x) => x.id === fl.dataset.ktId); if (!c) return;
+    const cur = clientPriority(c)?.flag || null, want = fl.dataset.ktFlag;
+    const next = cur === want ? null : want;
+    fl.disabled = true;
+    if (await setClientPriority(c, next)) {
+      renderClients();
+      toast(next === "hot" ? `⭐ ${c.name}: khách tiềm năng — lên đầu khung.` : next === "cold" ? `🔕 ${c.name}: không phản hồi — chữ đỏ, xuống cuối. Bấm 🔕 lần nữa khi khách trả lời.` : `Đã bỏ dấu ưu tiên của ${c.name}.`);
+    } else fl.disabled = false;
+    return;
+  }
+  const ssb = e.target.closest("[data-kt-ss]");
+  if (ssb) { state.openSavedSearch?.(ssb.dataset.ktSs); return; }
+  const fd = e.target.closest("[data-kt-find]");
+  if (fd) { const c = clients.find((x) => x.id === fd.dataset.ktFind); if (c) findForClient(c); return; }
+  const dl = e.target.closest("[data-kt-del]");
+  if (dl) { const c = clients.find((x) => x.id === dl.dataset.ktDel); if (c) await deleteClientFlow(c); return; }
+  const ib = e.target.closest("[data-kt-inbox]");
+  if (ib) { const c = clients.find((x) => x.id === ib.dataset.ktInbox); if (c && await setClientInbox(c)) renderClients(); return; }
+  const row = e.target.closest("[data-kt-open]"); if (row) openClient(row.dataset.ktOpen);
+});
+$("#client-table").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.target.closest("button,a")) return;
+  const row = e.target.closest("[data-kt-open]"); if (row) { e.preventDefault(); openClient(row.dataset.ktOpen); }
+});
 $("#client-csv").addEventListener("click", () => {
   const cols = ["name", "stage", "need", "channel", "contact", "area", "budget", "move_in", "people", "visa", "visa_expiry", "source", "src", "referred_by", "contract_end", "next_action", "next_action_at", "notes", "created_at"];
   const head = ["Tên", "Bước", "Nhu cầu", "Kênh", "Liên hệ", "Khu vực", "Ngân sách", "Ngày vào", "Số người", "Visa", "Hạn visa", "Nguồn", "Mã link", "Giới thiệu bởi", "Hết HĐ", "Việc tiếp", "Ngày việc tiếp", "Ghi chú", "Ngày tạo"];
@@ -371,20 +419,44 @@ form.addEventListener("submit", async (e) => {
   if (error) { $("#client-err").textContent = "Lưu không được: " + error.message; return; }
   dlg.close(); toast(editingId ? "Đã lưu." : "Đã thêm khách."); loadClients();
 });
-$("#client-del").addEventListener("click", async () => {
-  const c = clients.find((x) => x.id === editingId);
-  if (!c || !(await confirmDialog(`Xoá khách “${c.name}”?\n(Nếu chỉ dừng chăm sóc, chọn bước “Dừng” thay vì xoá.)`, "Xoá"))) return;
-  // Giữ bản sao (kèm trang đề xuất) để bấm Hoàn tác
-  const { data: props } = await sb.from("proposals").select("*").eq("client_id", c.id);
-  const { error } = await sb.from("clients").delete().eq("id", editingId);
-  if (error) { $("#client-err").textContent = error.message; return; }
-  dlg.close(); loadClients();
-  toast(`Đã xoá “${c.name}”.`, { label: "Hoàn tác", run: async () => {
+// 27/12: xoá khách (hộp hồ sơ + nút 🗑 trên bảng) — xoá cả Tìm kiếm đã lưu của khách (2 bên liên kết), Hoàn tác khôi phục đủ
+async function deleteClientFlow(c, { onError } = {}) {
+  const ssList = (state.savedSearches || []).filter((s) => s.client_id === c.id);
+  const msg = `Xoá khách “${c.name}”?${ssList.length ? `\nXoá luôn ${ssList.length} Tìm kiếm đã lưu của khách (${ssList.map((s) => s.name).join(", ").slice(0, 120)}).` : ""}\n(Nếu chỉ dừng chăm sóc, chọn bước “Dừng” thay vì xoá.)`;
+  if (!(await confirmDialog(msg, "Xoá"))) return false;
+  // Giữ bản sao (kèm trang đề xuất + tìm kiếm đã lưu) để bấm Hoàn tác
+  const [{ data: props }, { data: ssRows }] = await Promise.all([
+    sb.from("proposals").select("*").eq("client_id", c.id),
+    sb.from("saved_searches").select("*").eq("client_id", c.id),
+  ]);
+  const { error } = await sb.from("clients").delete().eq("id", c.id);
+  if (error) { (onError || ((m) => toast("Không xoá được: " + m)))(error.message); return false; }
+  if (ssRows?.length) await sb.from("saved_searches").delete().in("id", ssRows.map((s) => s.id));
+  loadClients(); state.reloadSavedSearches?.();
+  toast(`Đã xoá “${c.name}”${ssRows?.length ? ` + ${ssRows.length} tìm kiếm đã lưu` : ""}.`, { label: "Hoàn tác", run: async () => {
     const { user_id, ...row } = c;
     const { error: e1 } = await sb.from("clients").insert(row);
     if (!e1 && props?.length) await sb.from("proposals").insert(props.map(({ user_id: _u, ...p }) => p));
-    toast(e1 ? "Không hoàn tác được: " + e1.message : `Đã khôi phục “${c.name}”.`); loadClients();
+    if (!e1 && ssRows?.length) await sb.from("saved_searches").insert(ssRows.map(({ user_id: _u, ...s }) => s));
+    toast(e1 ? "Không hoàn tác được: " + e1.message : `Đã khôi phục “${c.name}”.`); loadClients(); state.reloadSavedSearches?.();
   } });
+  return true;
+}
+// Bên Tìm kiếm đã lưu bấm 👥 → sang tab Khách, hiện đúng dòng khách (tự bỏ lọc nếu khách đang bị ẩn) và nháy sáng
+state.showClientRow = (id) => {
+  const c = clients.find((x) => x.id === id); if (!c) { toast("Không tìm thấy khách này (có thể đã xoá)."); return; }
+  goTab("clients");
+  if (clientView !== "table") clientView = "table";
+  const visible = (stageFilter === "all" || (stageFilter === "active" ? ACTIVE.includes(c.stage) : c.stage === stageFilter));
+  if (!visible) stageFilter = "all";
+  $("#q").value = "";
+  renderClients();
+  const row = document.querySelector(`[data-kt-open="${id}"]`);
+  if (row) { row.scrollIntoView({ block: "center", behavior: "smooth" }); row.classList.add("is-flash"); setTimeout(() => row.classList.remove("is-flash"), 2600); row.focus({ preventScroll: true }); }
+};
+$("#client-del").addEventListener("click", async () => {
+  const c = clients.find((x) => x.id === editingId); if (!c) return;
+  if (await deleteClientFlow(c, { onError: (m) => { $("#client-err").textContent = m; } })) dlg.close();
 });
 
 /* ─── Dán tin nhắn từ baryuu.com để tự điền ─── */
@@ -760,7 +832,15 @@ if (location.hostname === "localhost" && location.search.includes("preview")) {
     { id: "demo3", title: "1K · 川口駅 徒歩7分", kind: "rent", available: true, rent: 62000, kanri: 4000, shiki: 0, rei: 0, layout: "1K", size_m2: 22, zero_initial: true,
     station: "川口", walk_min: 7, foreigner_ok: true, address: "埼玉県川口市栄町", photos: [], confirmed_at: today(), ad_months: 3, lat: 35.8026, lon: 139.7179, created_at: new Date().toISOString() }];
   // 1 khách mẫu đến từ link đăng ở nhóm demo đầu tiên (mã ?src=gd0)
-  clients = [{ id: "c1", name: "Khách mẫu (Minh)", need: "rent", stage: "new", area: "Ikebukuro", budget: "7 man", origin: "web_form", src: "gd0", created_at: new Date().toISOString(), next_action: "Trả lời khách từ web", next_action_at: today() }];
+  clients = [{ id: "c1", name: "Khách mẫu (Minh)", need: "rent", stage: "new", area: "Ikebukuro", budget: "7 man", origin: "web_form", src: "gd0", created_at: new Date().toISOString(), next_action: "Trả lời khách từ web", next_action_at: today() },
+    // 27/12: khách mẫu cho bảng Khách (đủ ⭐ / 🔥 / bình thường / 🕓 / 🔕, 2 khung Page & cá nhân)
+    { id: "c2", name: "Khách mẫu A", channel: "messenger", lang: "en", inbox: "personal", need: "rent", stage: "proposed", area: "Omiya", budget: "≤ 7 man", people: 3, move_in_from: addDays(75), move_in_text: "Giữa 03/2027", move_in_status: "range", fb_url: "https://www.facebook.com/example1", next_action: "Sau Tết gửi 5 căn 2DK", next_action_at: addDays(8), notes: "Ví dụ: 3 người, cần 2 phòng ngủ" },
+    { id: "c3", name: "Khách mẫu B", channel: "messenger", lang: "vi", inbox: "page", need: "rent", stage: "viewing", area: "Kawasaki / Tsurumi", budget: "≤ 8.5 man", people: 2, move_in: addDays(12), fb_url: "https://www.facebook.com/example2", next_action: "Đi xem phòng thứ 7", next_action_at: today(), priority: "hot" },
+    { id: "c4", name: "Khách mẫu C", channel: "messenger", lang: "en", inbox: "page", need: "leo", stage: "new", area: "Funabori / Kasai", budget: "≤ 9 man", people: 1, move_in: addDays(20), fb_url: "https://www.facebook.com/example3", next_action: "Gửi Leo quanh Funabori" },
+    { id: "c5", name: "Khách mẫu D", channel: "facebook", lang: "vi", need: "rent", stage: "new", area: "Itabashi", budget: "≤ 6 man", people: 1, move_in: addDays(45), fb_url: "https://www.facebook.com/example4" },
+    { id: "c6", name: "Khách mẫu E", channel: "messenger", lang: "en", inbox: "page", need: "rent", stage: "proposed", area: "Takadanobaba", budget: "≤ 13 man", people: 2, move_in: addDays(110), fb_url: "https://www.facebook.com/example5", next_action: "Nhắc lại sau 2 tuần" },
+    { id: "c7", name: "Khách mẫu F", channel: "messenger", lang: "vi", inbox: "personal", need: "rent", stage: "proposed", area: "Narimasu / Wako", budget: "≤ 8 man", people: 2, move_in: addDays(25), fb_url: "https://www.facebook.com/example6", next_action: "Đã gửi 5 căn, chưa trả lời", next_action_at: addDays(-3), priority: "cold", priority_at: new Date(Date.now() - 6 * 864e5).toISOString() }]
+    .map((c, i) => ({ created_at: new Date(Date.now() - i * 864e5).toISOString(), updated_at: new Date(Date.now() - i * 3600e3).toISOString(), ...c }));
   state.clients = clients;
   renderPosts();
   setDemoChannels([["Thuê, Nhượng, Tìm nhà ở Ghép (Tokyo)", "Nhóm nhà · 226K thành viên"], ["Tìm Nhà Osaka", "Nhóm nhà · 16K thành viên"], ["Cộng Đồng Người Việt Tại Osaka", "Cộng đồng · 135K thành viên"], ["Người Việt ở Saitama", "Cộng đồng · nhóm đã tham gia từ trước"]]
