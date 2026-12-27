@@ -16,7 +16,7 @@ CÁCH NHẮN (bắt buộc):
 4. Luôn kết bằng 1 bước tiếp theo cụ thể có lựa chọn (xem 4/1 hay 5/1? gọi 5 phút lúc 19:00 hay 21:00? gửi ảnh thẻ cư trú để mình check trước?). Không kết bằng "Let me know" / "Would this work?".
 5. Số liệu chỉ lấy từ BDS Tools (find_homes / property_message): tiền nhà + phí = tổng tháng, tổng đầu vào ước tính. Không bịa, không đoán.
 6. Thẳng thắn nhưng không dập tắt: khi khó (giá thấp, khu đắt) phải đưa ngay 1 lựa chọn thay thế có thật (ga xa hơn 1–2 trạm, nhà cũ hơn, Leo có ưu đãi), không chỉ nói "rất khó / không có".
-7. Emoji 0–2 cái. Ấm áp, tự tin, không nịnh, không gấp gáp giả tạo.
+7. KHÔNG emoji / icon (🏠💴🔑📍🚉😊👇…) — nhìn là biết AI gửi. Thông tin căn: dòng đầu tên toà, các dòng sau gạch đầu dòng "- ". Ấm áp, tự tin, không nịnh, không gấp gáp giả tạo.
 8. KHÔNG nói: "giá rẻ", "rẻ nhất", "格安", "最高", "chắc chắn qua thẩm định", "100%", AD / phí nội bộ, hứa giữ phòng khi chưa nộp hồ sơ, số điện thoại trong bài công khai. Không gửi căn đã có người (おとり広告): căn chưa xác nhận trong 24 giờ (Leo 36 giờ) phải hỏi lại trước.
 9. Không nhận: thuê < 1 năm (từ chối lịch sự), share house / ở ghép / KTX / homestay.
 
@@ -91,6 +91,7 @@ export const SALES_BANNED = [
 
 export const PRE_SEND_CHECK = [
   "Đúng ngôn ngữ khách; không có dòng tiếng Việt / nháp AI / bản dịch dán nhầm (\"(Hoặc nếu bạn muốn…)\", \"Bản dịch:\").",
+  "Không emoji / icon (🏠💴🔑📍😊👇…); thông tin căn dùng gạch đầu dòng \"- \".",
   "Không ký tự rác / số lạc (\"455\", \"33355\"), không {name} / [giá] chưa điền.",
   "≤ 4 dòng (không tính khối thông tin căn), ≤ 2 câu hỏi; trả lời đúng câu khách vừa hỏi trước.",
   "Không: ở ghép / share house · đẩy sang SUUMO / công ty khác · lách quy định · lý do cá nhân · mở đầu 'very difficult / honestly'.",
@@ -164,7 +165,8 @@ export function detectLang(text) {
 }
 
 /* ─── Kiểm nháp trước khi Long gửi ─── */
-const PROP_LINE_RE = /[¥￥円]|万円|\bman\b|^\s*(?:\d+[.)]\s|[①-⑩]|🏠|🏢|🚉|🚶|💴|📍|🔑|📐|🛏|🗓|🚃)/u;
+// dòng thuộc khối thông tin căn (không tính vào 4 dòng): có giá, đánh số "1)", hoặc gạch đầu dòng "- "
+const PROP_LINE_RE = /[¥￥円]|万円|\bman\b|^\s*(?:\d+[.)]\s|[①-⑩]|[-・•]\s)/u;
 const DRAFT_RULES = [
   { rule: "roommate", re: /room ?mates?|share ?house|shared (?:house|apartment|room)|split the rent|ở ghép|ghép phòng|share phòng|シェアハウス|ルームシェア|誰かとシェア|ルームメイト/i, msg: "Không gợi ý ở ghép / share house — đưa 1 căn thật xa hơn / cũ hơn / Leo ưu đãi." },
   { rule: "competitor", re: /\b(?:try|check|use|ask|asking|contact|email|emailing|consult|consulting|through)\b.{0,30}\b(?:suumo|homes\.co\.jp|athome|other (?:agenc\w*|compan\w*|real estate|parties|brokers?)|another (?:agenc\w*|company|broker))|\bother (?:agencies|companies|real estate (?:agencies|companies))\b|(?:thử|hỏi|liên hệ|tìm trên|qua)\s.{0,20}(?:suumo|công ty khác|bên khác|môi giới khác)|công ty (?:bất động sản|BĐS) khác|他社|他の(?:不動産|会社)|SUUMO(?:で|に)(?:探|相談|問い合わせ|連絡)/i, msg: "Không đẩy khách sang SUUMO / công ty khác — 'gửi link cho mình, mình check giúp'." },
@@ -174,6 +176,7 @@ const DRAFT_RULES = [
   { rule: "banned_words", re: /giá rẻ|rẻ nhất|格安|最高|chắc chắn qua|100%|\bAD\b|広告料|guaranteed approval|definitely (?:pass|be approved)/i, msg: "Chữ cấm (giá rẻ / 格安 / 最高 / chắc chắn qua / 100% / AD)." },
   { rule: "phone", re: /0[789]0[-\s]?\d{4}[-\s]?\d{4}/, msg: "Không ghi số điện thoại — chỉ mail longhomejp124 / Facebook." },
   { rule: "ai_leftover", re: /^\s*[(（]\s*(?:hoặc|or |note|ghi chú|bản dịch|dịch|translation|nếu bạn muốn)|bản dịch|\bnháp\b|\bdraft\b|\{[a-z_]+\}|\[(?:tên|name|giá|price|ngày|date)\]|\bas an ai\b|^\s*(?:AI|Assistant|Trợ lý)\s*:/im, msg: "Còn sót nháp AI / bản dịch / chỗ trống chưa điền — xoá trước khi gửi." },
+  { rule: "emoji", re: /\p{Extended_Pictographic}/u, msg: "Có emoji / icon (🏠💴🔑📍😊👇…) — nhìn là biết AI gửi. Bỏ hết; thông tin căn dùng gạch đầu dòng \"- \"." },
   { rule: "garbage", re: /�|[\u0000-\u0008\u000B\u000C\u000E-\u001F]|(?:^|\s)(\d)\1{2,}\d*(?=\s|$)|^\s*\d{2,6}\s*$/m, msg: "Có ký tự rác / số lạc (VD '455', '33355')." },
 ];
 const OPENER_RE = /^\W*(?:to be honest|honestly|unfortunately|sadly|it'?s (?:very|really|quite|extremely) (?:difficult|hard|tough)|(?:very|really) (?:difficult|hard)|that'?s (?:not possible|impossible)|it'?s (?:not|isn'?t really) possible|thật ra|nói thật|thành thật|rất khó|khó lắm|正直|残念ながら|とても難しい|現実的には|難しい)/i;
@@ -200,9 +203,9 @@ export function checkDraft(text, { lang } = {}) {
 
 const T = {
   ask_core: {
-    en: (n) => `Hi ${n}! Happy to help 😊 Which station or area do you want to live near (or where do you work/study), and what's your monthly budget including fees?`,
-    vi: (n) => `Chào ${n} 😊 Bạn muốn ở gần ga / khu nào (hoặc làm, học ở đâu), và ngân sách tháng tầm bao nhiêu gồm phí vậy?`,
-    ja: (n) => `${n}様、お問い合わせありがとうございます😊 ご希望の駅・エリア（または勤務先・学校）と、管理費込みの家賃のご予算を教えていただけますか？`,
+    en: (n) => `Hi ${n}! Happy to help. Which station or area do you want to live near (or where do you work/study), and what's your monthly budget including fees?`,
+    vi: (n) => `Chào ${n}! Bạn muốn ở gần ga / khu nào (hoặc làm, học ở đâu), và ngân sách tháng tầm bao nhiêu gồm phí vậy?`,
+    ja: (n) => `${n}様、お問い合わせありがとうございます。ご希望の駅・エリア（または勤務先・学校）と、管理費込みの家賃のご予算を教えていただけますか？`,
   },
   ask_qualify: {
     en: (n, { miss = [] } = {}) => `Thanks ${n}! Just ${miss.length > 1 ? "two quick things" : "one quick thing"} so I only send rooms you can actually get approved for: ${miss.join(" and ")}?`,
@@ -228,8 +231,8 @@ const T = {
   },
   // Khách hỏi cách nộp → checklist giấy tờ + form 申込, không hỏi lại điều kiện
   apply: {
-    en: (n, { hol } = {}) => `Great choice! 🙌 To apply I need: residence card (both sides), passport, proof of school/work or income, and an emergency contact. I'll send you the application form now — ${hol ? `can you fill it in so I can submit it first thing on ${dayLabel(hol.reopen, "en")} when they reopen?` : "can you fill it in today so we're first in line?"}`,
-    vi: (n, { hol } = {}) => `Chốt căn đó nha bạn! 🙌 Để nộp hồ sơ mình cần: thẻ cư trú 2 mặt, hộ chiếu, giấy tờ trường / công việc hoặc thu nhập, và 1 người liên hệ khẩn cấp. Mình gửi bạn form 申込 ngay — ${hol ? `bạn điền trước giúp mình để ${dayLabel(hol.reopen, "vi")} bên quản lý mở cửa là mình nộp liền nhé?` : "bạn điền trong hôm nay được không để mình nộp sớm nhất?"}`,
+    en: (n, { hol } = {}) => `Great choice! To apply I need: residence card (both sides), passport, proof of school/work or income, and an emergency contact. I'll send you the application form now — ${hol ? `can you fill it in so I can submit it first thing on ${dayLabel(hol.reopen, "en")} when they reopen?` : "can you fill it in today so we're first in line?"}`,
+    vi: (n, { hol } = {}) => `Chốt căn đó nha bạn! Để nộp hồ sơ mình cần: thẻ cư trú 2 mặt, hộ chiếu, giấy tờ trường / công việc hoặc thu nhập, và 1 người liên hệ khẩn cấp. Mình gửi bạn form 申込 ngay — ${hol ? `bạn điền trước giúp mình để ${dayLabel(hol.reopen, "vi")} bên quản lý mở cửa là mình nộp liền nhé?` : "bạn điền trong hôm nay được không để mình nộp sớm nhất?"}`,
     ja: (n, { hol } = {}) => `ありがとうございます！お申込みには在留カード（両面）、パスポート、在学・在職証明または収入証明、緊急連絡先が必要です。申込書をすぐお送りしますので、${hol ? `${dayLabel(hol.reopen, "ja")}の営業再開と同時に提出できるよう、ご記入いただけますか？` : "本日中にご記入いただけますか？"}`,
   },
   // Khách thích căn nhưng hỏi giảm đầu vào → trả lời đúng câu đó
@@ -267,9 +270,9 @@ const T = {
     ja: () => `お部屋を絞るため、駅近（少し高め）と、少し離れて家賃控えめのどちらをご希望ですか？`,
   },
   last_check: {
-    en: () => `Are you still looking for a place? If your plans changed, no worries — just message me anytime and I'll help 😊`,
-    vi: () => `Bạn còn tìm nhà không ạ? Nếu kế hoạch đổi thì không sao, khi nào cần bạn cứ nhắn mình nhé 😊`,
-    ja: () => `まだお部屋をお探しでしょうか？ご予定が変わった場合もお気軽に、必要な時にいつでもご連絡ください😊`,
+    en: () => `Are you still looking for a place? If your plans changed, no worries — just message me anytime and I'll help.`,
+    vi: () => `Bạn còn tìm nhà không ạ? Nếu kế hoạch đổi thì không sao, khi nào cần bạn cứ nhắn mình nhé.`,
+    ja: () => `まだお部屋をお探しでしょうか？ご予定が変わった場合もお気軽に、必要な時にいつでもご連絡ください。`,
   },
 };
 const FIX = {

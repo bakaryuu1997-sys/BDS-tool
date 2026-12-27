@@ -212,8 +212,9 @@ test("(1)(3)(4)(5)(7)(9) bước kiểm nháp bắt ở ghép, đẩy sang đố
   assert.ok(rules("a\nb\nc\nd\ne").includes("too_long"));
   assert.ok(rules("A? B? C?").includes("too_many_questions"));
   assert.ok(rules("Would this work for you?").includes("weak_close"));
+  assert.ok(rules("🏠 Sun Heights 305\n💴 ¥81,000/month").includes("emoji")); // icon = nhìn như AI gửi
   // khối thông tin căn không tính vào 4 dòng; tên toà tiếng Nhật không bị coi là dán nhầm
-  const ok = checkDraft("Got it! Here are 2 options near Kawaguchi:\n1) サンハイツ 101 · ¥58,000 total\n🚉 Kawaguchi 8 min\n2) メゾンA 103 · ¥61,000 total\n🚉 Warabi 6 min\nWhich one do you like — 1 or 2?", { lang: "en" });
+  const ok = checkDraft("Got it! Here are 2 options near Kawaguchi:\n1) サンハイツ 101\n- ¥58,000 total\n- Kawaguchi Sta. · 8 min walk\n2) メゾンA 103\n- ¥61,000 total\n- Warabi Sta. · 6 min walk\nWhich one do you like — 1 or 2?", { lang: "en" });
   assert.ok(ok.ok, JSON.stringify(ok.issues));
   // sales_next_step trả draft_check khi truyền draft
   assert.equal(diagnoseClient(FULL, {}, { draft: "Find a roommate!" }).draft_check.ok, false);
@@ -265,4 +266,15 @@ test("(10) followups_due: khách nhắn cuối chưa ai trả lời lên đầu 
     assert.equal(r.buy_signals, 1);
     assert.match(r.reminder, /reply with a number/);
   } finally { m.restore(); }
+});
+
+test("Tin gửi căn (quickMsgMany): không icon, gạch đầu dòng '- ', qua bước kiểm nháp", async () => {
+  const { quickMsgMany } = await import("./content.js");
+  const p = { id: "p1", title: "サンハイツ 305 · 1K", layout: "1K", size_m2: 16.8, rent: 70000, kanri: 11000, shiki: 0, rei: 1, address: "埼玉県川口市本町", station: "川口", walk_min: 4 };
+  for (const lang of ["en", "vi", "ja"]) {
+    const t = quickMsgMany([p, { ...p, id: "p2" }], lang, { name: "A", link: "https://baryuu.com/p/x", commutes: { p1: { to: "赤羽", min: 5, transfers: 0 } } });
+    assert.doesNotMatch(t, /\p{Extended_Pictographic}/u, t);
+    assert.match(t, /\n- /);
+    assert.ok(checkDraft(t, { lang }).ok, `${lang}: ${JSON.stringify(checkDraft(t, { lang }).issues)}\n${t}`);
+  }
 });

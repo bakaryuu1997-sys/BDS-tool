@@ -37,7 +37,7 @@ LỊCH ĐĂNG MỖI NGÀY (Long chốt 25/12 — AI kết nối MCP tự làm, k
 - 07:30 daily_post_plan({ mode: "prepare" }) → 08:30 daily_post_plan({ mode: "pick" }) → đăng NGUYÊN VĂN text + ảnh phòng thật đúng giờ → log_post mỗi bài. Khung báo ready = false thì bỏ, báo Long. Chi tiết: content_rules.
 GỬI CĂN CHO KHÁCH (Long chốt 26/12 — tin riêng qua Messenger / Zalo, KHÔNG phải bài đăng):
 - Dùng property_message({ property_ids, client_id }) (type quick, mặc định) hoặc proposal_package (kèm trang ảnh baryuu.com/p/…). Gửi NGUYÊN VĂN "text" (đúng ngôn ngữ khách; "texts" có đủ EN · VI · JA) — KHÔNG tự viết dài.
-- Mỗi căn chỉ vài dòng: 🏠 tên toà (chữ Nhật) · 💴 tiền nhà + phí QL = tổng/tháng · 🔑 cọc / lễ (VD "0 cọc 0 lễ") · 📍 địa chỉ tới tên khu · 🚉 ga + phút đi bộ · 🚆 giờ tàu tới ga khách yêu cầu (lấy từ tìm kiếm đã lưu của khách hoặc to_station).
+- Mỗi căn vài dòng, KHÔNG icon đầu dòng (nhìn như AI gửi) — dòng đầu tên toà (chữ Nhật), các dòng sau gạch đầu dòng "- ": tiền nhà + phí QL = tổng/tháng · cọc / lễ ('0 cọc 0 lễ' hoặc 'cọc 1 tháng · lễ 1 tháng') · địa chỉ tới tên khu · ga + phút đi bộ · giờ tàu tới ga khách yêu cầu (tìm kiếm đã lưu của khách, hoặc to_station). Lời chào / câu hỏi cũng không emoji.
 - Gửi KÈM ẢNH: "photos" (ảnh phòng thật trước, sơ đồ cuối, ≤ 10 ảnh) — gửi ảnh ngay sau chữ. Căn chưa có ảnh → fetch_photos / refresh_shortlist trước.
 - Không AD / hoa hồng / số điện thoại / "giá rẻ"; xem "warning" / items[].block_reason (chưa xác nhận còn 募集中 thì kiểm 申込 trước khi gửi).`;
 
