@@ -26,6 +26,26 @@ export const photoUrl = (path) => (/^(https?:|data:)/.test(path) ? path :`${SUPA
 export const pad = (n) => String(n).padStart(2, "0");
 export const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const today = () => iso(new Date());
+/* 27/12: ngày / giờ theo Asia/Tokyo, không phụ thuộc múi giờ máy (server Vercel chạy UTC → trước 09:00 JST
+   today() trả ngày hôm qua). Dùng cho lịch đăng + nhật ký đăng (post_log). Nhật không có giờ mùa hè → +09:00 cố định. */
+export const JST_OFFSET_MS = 9 * 3600e3;
+const jstIso = (d = new Date()) => new Date(new Date(d).getTime() + JST_OFFSET_MS).toISOString();
+export const jstDate = (d = new Date()) => jstIso(d).slice(0, 10);
+export const jstHm = (d = new Date()) => jstIso(d).slice(11, 16);
+export const todayJst = () => jstDate(new Date());
+export const jstDayStart = (day = todayJst()) => `${day}T00:00:00+09:00`;
+export const jstAddDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+// "HH:MM" (ngày `day`), "YYYY-MM-DD HH:MM" (không ghi múi giờ = giờ Nhật) hoặc ISO có múi giờ → ISO UTC; đọc không được → null
+export function parseJstTime(v, day = todayJst()) {
+  const s = String(v ?? "").trim();
+  let m = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (m) return +m[1] < 24 && +m[2] < 60 ? new Date(`${day}T${pad(+m[1])}:${m[2]}:00+09:00`).toISOString() : null;
+  m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (m) { const t = Date.parse(`${m[1]}T${pad(+m[2])}:${m[3]}:${m[4] || "00"}+09:00`); return Number.isFinite(t) ? new Date(t).toISOString() : null; }
+  if (!/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) return null; // không có múi giờ → không đoán
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
 export const addDays = (n, from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() + n); return iso(d); };
 export const daysUntil = (s) => Math.round((new Date(s + "T00:00:00") - new Date(today() + "T00:00:00")) / 86400000);
 export const fmtDate = (s) => (s ? new Date(String(s).slice(0, 10) + "T00:00:00").toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }) : "");

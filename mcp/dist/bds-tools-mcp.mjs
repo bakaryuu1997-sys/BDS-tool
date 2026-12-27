@@ -15552,6 +15552,25 @@ var photoUrl = (path) => /^(https?:|data:)/.test(path) ? path : `${SUPABASE_URL}
 var pad = (n) => String(n).padStart(2, "0");
 var iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 var today = () => iso(/* @__PURE__ */ new Date());
+var JST_OFFSET_MS = 9 * 36e5;
+var jstIso = (d = /* @__PURE__ */ new Date()) => new Date(new Date(d).getTime() + JST_OFFSET_MS).toISOString();
+var jstDate = (d = /* @__PURE__ */ new Date()) => jstIso(d).slice(0, 10);
+var jstHm = (d = /* @__PURE__ */ new Date()) => jstIso(d).slice(11, 16);
+var todayJst = () => jstDate(/* @__PURE__ */ new Date());
+var jstDayStart = (day = todayJst()) => `${day}T00:00:00+09:00`;
+function parseJstTime(v, day = todayJst()) {
+  const s = String(v ?? "").trim();
+  let m = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (m) return +m[1] < 24 && +m[2] < 60 ? (/* @__PURE__ */ new Date(`${day}T${pad(+m[1])}:${m[2]}:00+09:00`)).toISOString() : null;
+  m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (m) {
+    const t2 = Date.parse(`${m[1]}T${pad(+m[2])}:${m[3]}:${m[4] || "00"}+09:00`);
+    return Number.isFinite(t2) ? new Date(t2).toISOString() : null;
+  }
+  if (!/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) return null;
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
 var daysUntil = (s) => Math.round((/* @__PURE__ */ new Date(s + "T00:00:00") - /* @__PURE__ */ new Date(today() + "T00:00:00")) / 864e5);
 var fmtDate = (s) => s ? (/* @__PURE__ */ new Date(String(s).slice(0, 10) + "T00:00:00")).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
 var CLIENT_RANK = [
@@ -18992,6 +19011,10 @@ var PAGES = {
 };
 var GROUP_LIMIT_PER_PAGE_DAY = 4;
 var GROUP_LIMIT_TOTAL_DAY = 15;
+var POST_PLATFORMS = ["fb_group", "fb_page", "fb_personal", "tiktok", "instagram", "threads", "youtube", "zalo", "other"];
+var PUBLIC_POST_PLATFORMS = ["fb_group", "fb_page", "fb_personal", "tiktok", "instagram", "threads", "youtube"];
+var lintKindFor = (platform) => /^fb_/.test(platform) ? "fb_post" : "caption";
+var POST_STATUSES = ["published", "scheduled", "pending_admin", "approved", "rejected"];
 var BLOCKED_GROUP_RE = /short[\s-]?term|sublet|monthly|weekly|マンスリー|ウィークリー|share\s?house|sharehouse|シェアハウス|ルームシェア|dorm|dormitory|ký túc|ktx|homestay|bed\s?space|bedspace|guest\s?house|airbnb|cheap|格安|激安|giá\s*rẻ|(?:^|[\s,.(|・])rẻ(?=$|[\s,.)|・])/i;
 var groupBlockedReason = (name = "") => {
   const m = String(name).match(BLOCKED_GROUP_RE);
@@ -19044,7 +19067,7 @@ var BRAND_RULES = {
       "08:30 \u2014 daily_post_plan({ mode: 'pick' }): nh\u1EADn c\u0103n + b\xE0i 4\u20135 d\xF2ng \u0111\xE3 ki\u1EC3m lu\u1EADt cho t\u1EEBng khung, t\u1EEBng \u0111\u1ED1i t\u01B0\u1EE3ng (personal / pages).",
       "\u0110\u0103ng NGUY\xCAN V\u0102N `text` + \u1EA3nh ph\xF2ng th\u1EADt c\u1EE7a c\u0103n (\u1EA3nh \u0111\u1EB9p nh\u1EA5t tr\u01B0\u1EDBc, kh\xF4ng \u1EA3nh s\u01A1 \u0111\u1ED3 \u0111\u1EA7u ti\xEAn). Kh\xF4ng th\xEAm c\xE2u, link, hashtag d\xE0i.",
       "14:00 (Page): tanuki_video_spec({ property_id: c\u0103n Page c\u1EE7a khung 09:00 / 12:00, format: 'auto' }) \u2192 d\u1EF1ng \u2192 \u0111\u0103ng Reels l\xEAn 4 Page.",
-      "M\u1ED7i b\xE0i \u0111\u0103ng xong: log_post({ platform: 'fb_personal' | 'fb_page', account_name: 'me' | 'page' | 'page_ja' | 'page_mm' | 'page_id', property_id, text }).",
+      "M\u1ED7i b\xE0i \u0111\u0103ng xong: log_post({ platform: 'fb_personal' | 'fb_page' | 'instagram' | 'threads' | 'tiktok' | 'youtube', account_name: 'me' | 'page' | 'page_ja' | 'page_mm' | 'page_id', property_id, text }). B\xE0i h\u1EB9n gi\u1EDD (Meta Business Suite / TikTok / YouTube Studio): th\xEAm status 'scheduled' + scheduled_for 'HH:MM' (gi\u1EDD Nh\u1EADt) \u2192 daily_post_plan \u0111\xE1nh d\u1EA5u khung \u0111\xF3 xong, kh\xF4ng g\u1EE3i \xFD tr\xF9ng.",
       "Khung n\xE0o daily_post_plan b\xE1o ready = false \u2192 B\u1ECE khung \u0111\xF3 (kh\xF4ng \u0111\u0103ng c\u0103n thi\u1EBFu \u1EA3nh / ch\u01B0a ki\u1EC3m c\xF2n tr\u1ED1ng), b\xE1o Long.",
       "Th\u1EA5y 'b\u1ECB h\u1EA1n ch\u1EBF' / checkpoint / CAPTCHA tr\xEAn Facebook \u2192 D\u1EEANG NGAY m\u1ECDi l\u01B0\u1EE3t \u0111\u0103ng, b\xE1o Long."
     ]
@@ -20335,7 +20358,7 @@ var SEARCH_TOOLS = [
           limit: 500
         }),
         sel(key, "channels", { limit: 500 }),
-        sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: `${t}T00:00:00+09:00` }], limit: 200 }),
+        sel(key, "post_log", { filters: [{ col: "created_at", op: "gte", value: jstDayStart() }], limit: 200 }),
         sel(key, "saved_searches", { select: "id,client_id", limit: 200 }).catch(() => []),
         countAvail
       ]);
@@ -24034,7 +24057,7 @@ async function gatherTanukiInputs(q, p, { format = "auto", extra_property_ids } 
 // ../tools/api/_bds-tools-brand.mjs
 var isLeo2 = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
 async function groupQuotaToday(key) {
-  const logs = await sel(key, "post_log", { select: "channel_id,account_name,status,platform,created_at", filters: [{ col: "created_at", op: "gte", value: `${today()}T00:00:00+09:00` }], limit: 500 }).catch(() => []);
+  const logs = await sel(key, "post_log", { select: "channel_id,account_name,status,platform,created_at", filters: [{ col: "created_at", op: "gte", value: jstDayStart() }], limit: 500 }).catch(() => []);
   const done = logs.filter((l) => l.platform === "fb_group" && l.channel_id && (!l.status || l.status === "published" || l.status === "approved"));
   const byPage = {};
   for (const l of done) {
@@ -24511,7 +24534,7 @@ var EXTRA_TOOLS = [
       }
     },
     handler: async (key, { lang, only_unposted_today = false, include_restricted = false, limit = 30 } = {}) => {
-      const t = today();
+      const t = todayJst();
       const dailyLimit = getDailyGroupLimit();
       const [channels, logs, recentLogs] = await Promise.all([
         sel(key, "channels", { limit: 500 }),
@@ -24607,36 +24630,45 @@ var EXTRA_TOOLS = [
   },
   {
     name: "log_post",
-    title: "Ghi nh\u1EADt k\xFD \u0111\xE3 \u0111\u0103ng b\xE0i (post_log) theo gi\u1EDBi h\u1EA1n nh\xF3m/ng\xE0y",
-    description: "Ghi nh\u1EADn b\xE0i \u0111\xE3 \u0111\u0103ng / ch\u1EDD duy\u1EC7t admin l\xEAn nh\xF3m Facebook, Fanpage, TikTok ho\u1EB7c Zalo v\xE0o post_log k\xE8m t\xE0i kho\u1EA3n \u0111\u0103ng, tr\u1EA1ng th\xE1i (published/pending_admin/approved/rejected) v\xE0 s\u1ED1 DM \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n.",
+    title: "Ghi nh\u1EADt k\xFD \u0111\xE3 \u0111\u0103ng / \u0111\xE3 h\u1EB9n gi\u1EDD b\xE0i (post_log) theo gi\u1EDBi h\u1EA1n nh\xF3m/ng\xE0y",
+    description: "Ghi nh\u1EADn b\xE0i \u0111\xE3 \u0111\u0103ng / \u0111\xE3 h\u1EB9n gi\u1EDD / ch\u1EDD duy\u1EC7t admin l\xEAn nh\xF3m Facebook, Fanpage, Facebook c\xE1 nh\xE2n, TikTok, Instagram, Threads, YouTube ho\u1EB7c Zalo v\xE0o post_log k\xE8m t\xE0i kho\u1EA3n \u0111\u0103ng, tr\u1EA1ng th\xE1i (published/scheduled/pending_admin/approved/rejected) v\xE0 s\u1ED1 DM \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n. B\xE0i h\u1EB9n gi\u1EDD: status 'scheduled' + scheduled_for (gi\u1EDD Nh\u1EADt) \u2192 daily_post_plan bi\u1EBFt khung \u0111\xF3 \u0111\xE3 c\xF3 b\xE0i, kh\xF4ng g\u1EE3i \xFD tr\xF9ng.",
     readOnly: false,
     parameters: {
       type: "object",
       required: ["platform"],
       properties: {
-        platform: { type: "string", enum: ["fb_group", "fb_page", "fb_personal", "tiktok", "zalo", "other"] },
+        platform: { type: "string", enum: POST_PLATFORMS, description: "fb_group \xB7 fb_page \xB7 fb_personal \xB7 tiktok \xB7 instagram \xB7 threads \xB7 youtube \xB7 zalo \xB7 other" },
         channel_id: { type: "string", description: "UUID nh\xF3m Facebook t\u1EEB list_channels (n\u1EBFu \u0111\u0103ng nh\xF3m)" },
         property_id: { type: "string", description: "UUID c\u0103n nh\xE0 \u0111\xE3 \u0111\u0103ng (tu\u1EF3 ch\u1ECDn)" },
         post_url: { type: "string", description: "Link b\xE0i \u0111\u0103ng c\xF4ng khai (tu\u1EF3 ch\u1ECDn)" },
         lang: { type: "string", enum: ["vi", "en", "ja", "my"] },
         account_name: { type: "string", description: "Danh t\xEDnh \u0111\u0103ng: page (Page EN) \xB7 page_ja \xB7 page_mm \xB7 page_id \xB7 me (c\xE1 nh\xE2n Long). D\xF9ng \u0111\u1EC3 t\xEDnh gi\u1EDBi h\u1EA1n 4 nh\xF3m / Page / ng\xE0y." },
-        text: { type: "string", description: "B\u1EAET BU\u1ED8C v\u1EDBi fb_group / fb_page / fb_personal / tiktok: n\u1ED9i dung \u0111\xE3 \u0111\u0103ng \u2014 \u0111\u01B0\u1EE3c ki\u1EC3m theo lu\u1EADt Long (check_content), l\u1ED7i th\xEC t\u1EEB ch\u1ED1i ghi" },
-        status: { type: "string", enum: ["published", "pending_admin", "approved", "rejected"], description: "M\u1EB7c \u0111\u1ECBnh published; pending_admin = b\xE0i \u0111ang ch\u1EDD admin duy\u1EC7t" },
+        text: { type: "string", description: `B\u1EAET BU\u1ED8C v\u1EDBi ${PUBLIC_POST_PLATFORMS.join(" / ")}: n\u1ED9i dung / caption \u0111\xE3 \u0111\u0103ng (YouTube: ti\xEAu \u0111\u1EC1 + m\xF4 t\u1EA3) \u2014 \u0111\u01B0\u1EE3c ki\u1EC3m theo lu\u1EADt Long (check_content), l\u1ED7i th\xEC t\u1EEB ch\u1ED1i ghi` },
+        status: { type: "string", enum: POST_STATUSES, description: "M\u1EB7c \u0111\u1ECBnh published; scheduled = \u0111\xE3 h\u1EB9n gi\u1EDD (k\xE8m scheduled_for); pending_admin = b\xE0i \u0111ang ch\u1EDD admin duy\u1EC7t" },
+        scheduled_for: { type: "string", description: "Gi\u1EDD b\xE0i s\u1EBD l\xEAn (gi\u1EDD Nh\u1EADt): 'HH:MM' (h\xF4m nay), 'YYYY-MM-DD HH:MM' ho\u1EB7c ISO. B\u1EAFt bu\u1ED9c khi status = scheduled." },
         qualified_dms: { type: "integer", description: "S\u1ED1 DM kh\xE1ch \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n ph\xE1t sinh t\u1EEB b\xE0i n\xE0y" }
       }
     },
-    handler: async (key, { platform, channel_id, property_id, post_url, lang, account_name, text, status = "published", qualified_dms, dry_run = false } = {}) => {
-      const t = today();
+    handler: async (key, { platform, channel_id, property_id, post_url, lang, account_name, text, status = "published", scheduled_for, qualified_dms, dry_run = false } = {}) => {
+      const t = todayJst();
       const dailyLimit = Math.min(getDailyGroupLimit(), GROUP_LIMIT_TOTAL_DAY);
-      const isPublic = ["fb_group", "fb_page", "fb_personal", "tiktok"].includes(platform) && status !== "rejected";
-      const pk = pageKeyOf(account_name) || (platform === "fb_personal" ? "me" : platform === "fb_page" || platform === "fb_group" ? "page" : "");
       const refuse = (msg, extra = {}) => {
         throw Object.assign(new Error(`\u26D4 log_post t\u1EEB ch\u1ED1i: ${msg}`), { status: 400, details: extra });
       };
+      if (!POST_PLATFORMS.includes(platform)) refuse(`platform "${platform}" kh\xF4ng h\u1EE3p l\u1EC7 \u2014 d\xF9ng: ${POST_PLATFORMS.join(", ")}.`);
+      if (!POST_STATUSES.includes(status)) refuse(`status "${status}" kh\xF4ng h\u1EE3p l\u1EC7 \u2014 d\xF9ng: ${POST_STATUSES.join(", ")}.`);
+      let scheduledIso;
+      if (scheduled_for != null && String(scheduled_for).trim()) {
+        scheduledIso = parseJstTime(scheduled_for, t);
+        if (!scheduledIso) refuse(`scheduled_for "${scheduled_for}" kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c \u2014 d\xF9ng 'HH:MM', 'YYYY-MM-DD HH:MM' (gi\u1EDD Nh\u1EADt) ho\u1EB7c ISO.`);
+      }
+      if (status === "scheduled" && !scheduledIso) refuse("status scheduled c\u1EA7n scheduled_for (gi\u1EDD b\xE0i s\u1EBD l\xEAn, gi\u1EDD Nh\u1EADt).");
+      const isPublic = PUBLIC_POST_PLATFORMS.includes(platform) && status !== "rejected";
+      const pk = pageKeyOf(account_name) || (platform === "fb_personal" ? "me" : platform === "fb_page" || platform === "fb_group" ? "page" : "");
       if (isPublic) {
         if (!String(text || "").trim()) refuse("thi\u1EBFu `text` (n\u1ED9i dung \u0111\xE3 \u0111\u0103ng) \u2014 b\u1EAFt bu\u1ED9c \u0111\u1EC3 ki\u1EC3m theo lu\u1EADt Long. L\u1EA5y b\xE0i chu\u1EA9n b\u1EB1ng fb_post_package.");
         const prop = property_id ? await one(key, "properties", property_id).catch(() => null) : null;
-        const chk = lintContent(text, { kind: platform === "tiktok" ? "caption" : "fb_post", property: prop, lang: lang || "en" });
+        const chk = lintContent(text, { kind: lintKindFor(platform), property: prop, lang: lang || "en" });
         if (!chk.ok) refuse(`b\xE0i ch\u01B0a \u0111\u1EA1t lu\u1EADt: ${chk.errors.map((e2) => e2.msg).join(" \xB7 ")}. S\u1EEDa r\u1ED3i g\u1ECDi l\u1EA1i (d\xF9ng check_content \u0111\u1EC3 th\u1EED).`, { errors: chk.errors });
       }
       if (platform === "fb_group" && (status === "published" || status === "approved")) {
@@ -24649,9 +24681,12 @@ var EXTRA_TOOLS = [
         if (quota.total >= dailyLimit) refuse(`\u0111\xE3 \u0111\u1EE7 ${dailyLimit} nh\xF3m h\xF4m nay (m\u1ECDi danh t\xEDnh) \u2014 D\u1EEANG \u0111\u1EC3 b\u1EA3o v\u1EC7 t\xE0i kho\u1EA3n / Page.`);
         if ((quota.byPage[pk] || 0) >= GROUP_LIMIT_PER_PAGE_DAY) refuse(`danh t\xEDnh "${pk}" \u0111\xE3 \u0111\u0103ng ${GROUP_LIMIT_PER_PAGE_DAY} nh\xF3m h\xF4m nay (t\u1ED1i \u0111a ${GROUP_LIMIT_PER_PAGE_DAY} / Page / ng\xE0y).`);
       }
-      const row = clean({ platform, channel_id, property_id, post_url, lang, account_name: pk || account_name, status, qualified_dms: qualified_dms != null ? Math.max(0, Math.round(Number(qualified_dms))) : void 0 });
+      const row = clean({ platform, channel_id, property_id, post_url, lang, account_name: pk || account_name, status, scheduled_for: scheduledIso, qualified_dms: qualified_dms != null ? Math.max(0, Math.round(Number(qualified_dms))) : void 0 });
       if (dry_run) return slim({ dry_run: true, target_table: "post_log", diff: { before: null, after: row }, daily_group_limit: dailyLimit });
-      const [created] = await ins(key, "post_log", row);
+      const [created] = await ins(key, "post_log", row).catch((e2) => {
+        if (row.scheduled_for || status === "scheduled") throw Object.assign(new Error(`\u26D4 log_post: DB ch\u01B0a nh\u1EADn b\xE0i h\u1EB9n gi\u1EDD (status scheduled / c\u1ED9t scheduled_for) \u2014 Long c\u1EA7n \xE1p migration tools/supabase/migrations/20261227_post_log_scheduled.sql. L\u1ED7i g\u1ED1c: ${e2.message}`), { status: e2.status || 500 });
+        throw e2;
+      });
       if (channel_id && (status === "published" || status === "approved")) {
         await upd(key, "channels", channel_id, { last_posted_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => {
         });
@@ -24663,7 +24698,9 @@ var EXTRA_TOOLS = [
         ...slim({
           logged: true,
           id: created?.id,
+          platform,
           status,
+          scheduled_for_jst: scheduledIso ? `${jstDate(scheduledIso)} ${jstHm(scheduledIso)}` : void 0,
           groups_posted_today: groupCount,
           pending_admin_today: pendingCount || void 0,
           daily_group_limit: dailyLimit,
@@ -24780,6 +24817,31 @@ async function postedRecently(key, days = 14) {
   const rows = await sel(key, "post_log", { select: "property_id", filters: [{ col: "created_at", op: "gte", value: since }], limit: 1e3 }).catch(() => []);
   return new Set(rows.map((r) => r.property_id).filter(Boolean));
 }
+var PAGE_KEYS = ["page", "page_ja", "page_mm", "page_id"];
+var LOG_COLS = "id,platform,account_name,property_id,status,created_at";
+async function postsOnDay(key, day = todayJst()) {
+  const start = jstDayStart(day);
+  const [made, sched] = await Promise.all([
+    sel(key, "post_log", { select: `${LOG_COLS},scheduled_for`, filters: [{ col: "created_at", op: "gte", value: start }], limit: 500 }).catch(() => sel(key, "post_log", { select: LOG_COLS, filters: [{ col: "created_at", op: "gte", value: start }], limit: 500 }).catch(() => [])),
+    sel(key, "post_log", { select: `${LOG_COLS},scheduled_for`, filters: [{ col: "scheduled_for", op: "gte", value: start }], limit: 500 }).catch(() => [])
+  ]);
+  const byId = /* @__PURE__ */ new Map();
+  for (const r of [...made, ...sched]) byId.set(r.id ?? `${r.platform}|${r.created_at}|${r.property_id}`, r);
+  const all = [...byId.values()].filter((r) => r.status !== "rejected");
+  return {
+    all,
+    // gồm bài hẹn giờ những ngày sau → cũng không chọn lại căn đó
+    day: all.map((r) => ({ ...r, at: r.scheduled_for || r.created_at })).filter((r) => r.at && jstDate(r.at) === day)
+  };
+}
+var PLAN_TIMES = [...SLOTS.map((s) => ({ id: s.id, time: s.time })), { id: "video", time: "14:00" }].sort((a, b) => a.time.localeCompare(b.time));
+var toMin = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3, 5);
+function slotOfTime(hm) {
+  let pick = PLAN_TIMES[0];
+  for (const s of PLAN_TIMES) if (toMin(s.time) <= toMin(hm) + 30) pick = s;
+  return pick.id;
+}
+var audienceOf = (l) => l.platform === "fb_personal" || l.platform === "fb_page" && pageKeyOf(l.account_name) === "me" ? "personal" : l.platform === "fb_page" ? "pages" : null;
 var DAILY_TOOLS = [
   {
     name: "daily_post_plan",
@@ -24795,7 +24857,19 @@ var DAILY_TOOLS = [
       }
     },
     handler: async (key, { mode = "pick", audience = "both", min_photos = 5, dry_run = false } = {}) => {
-      const posted = await postedRecently(key);
+      const day = todayJst();
+      const [posted, logs] = await Promise.all([postedRecently(key), postsOnDay(key, day)]);
+      for (const l of logs.all) if (l.property_id) posted.add(l.property_id);
+      const doneBy = /* @__PURE__ */ new Map();
+      for (const l of logs.day) {
+        const slotId = slotOfTime(jstHm(l.at));
+        const aud = slotId === "video" ? ["fb_page", "tiktok", "youtube", "instagram"].includes(l.platform) ? "video" : null : audienceOf(l);
+        if (!aud) continue;
+        const k = `${slotId}|${aud}`;
+        doneBy.set(k, [...doneBy.get(k) || [], l]);
+      }
+      const donePids = [...new Set(logs.day.map((l) => l.property_id).filter(Boolean))];
+      const titles = new Map(donePids.length && mode !== "prepare" ? (await sel(key, "properties", { select: "id,title", filters: [{ col: "id", op: "in", value: donePids }], limit: donePids.length }).catch(() => [])).map((p) => [p.id, p.title]) : []);
       const used = /* @__PURE__ */ new Set();
       const plan = [], queue = /* @__PURE__ */ new Set(), notes = [];
       const audiences = audience === "both" ? ["personal", "pages"] : [audience];
@@ -24812,6 +24886,29 @@ var DAILY_TOOLS = [
           continue;
         }
         for (const aud of audiences) {
+          const done = doneBy.get(`${slot.id}|${aud}`);
+          if (done) {
+            const pid = done.find((l) => l.property_id)?.property_id;
+            const accounts = [...new Set(done.map((l) => pageKeyOf(l.account_name) || l.account_name || l.platform))];
+            const left = aud === "pages" ? PAGE_KEYS.filter((k) => !accounts.includes(k)) : [];
+            const scheduled = done.every((l) => l.status === "scheduled");
+            if (pid) used.add(pid);
+            plan.push(slim({
+              audience: aud,
+              slot: slot.id,
+              time: slot.time,
+              label: slot.label,
+              ready: true,
+              done: true,
+              status: scheduled ? "scheduled" : "posted",
+              at: jstHm(done[0].at),
+              property: pid ? { id: pid, title: titles.get(pid) || pid, app_link: `https://app.baryuu.com/?go=prop&id=${pid}` } : void 0,
+              accounts_done: accounts,
+              accounts_left: left.length ? left : void 0,
+              note: left.length ? `Khung n\xE0y ${scheduled ? "\u0111\xE3 h\u1EB9n gi\u1EDD" : "\u0111\xE3 \u0111\u0103ng"} \u1EDF ${accounts.join(", ")} \u2014 c\xF2n ${left.join(", ")}: \u0111\u0103ng C\xD9NG c\u0103n n\xE0y (fb_post_package({ property_id })), kh\xF4ng ch\u1ECDn c\u0103n m\u1EDBi.` : `Khung n\xE0y ${scheduled ? "\u0111\xE3 h\u1EB9n gi\u1EDD" : "\u0111\xE3 \u0111\u0103ng"} \u2014 kh\xF4ng \u0111\u0103ng th\xEAm.`
+            }));
+            continue;
+          }
           const pick = cands.find((c) => ready(c) && !used.has(c.p.id));
           if (!pick) {
             plan.push({ audience: aud, slot: slot.id, time: slot.time, label: slot.label, ready: false, reason: `ch\u01B0a c\xF3 c\u0103n \u0111\u1EE7 ${min_photos} \u1EA3nh ph\xF2ng + v\u1EEBa ki\u1EC3m c\xF2n tr\u1ED1ng (\u1EE9ng vi\xEAn: ${cands.length}, c\xF3 \u0111\u1EE7 \u1EA3nh: ${cands.filter((c) => c.photos >= min_photos).length})`, next_best: cands.slice(0, 3).map((c) => slim({ id: c.p.id, title: c.p.title, photos: c.photos, live_check_hours: Math.round(c.live) })) });
@@ -24838,21 +24935,25 @@ var DAILY_TOOLS = [
         const ids = [...queue];
         if (dry_run) return slim({ dry_run: true, mode, would_queue: ids.length, plan });
         for (let i = 0; i < ids.length; i += 10) await ins(key, "ext_jobs", { kind: "refresh-shortlist", status: "queued", args: { property_ids: ids.slice(i, i + 10), task: "refresh-shortlist", temp_hours: 168 } }).catch(() => null);
-        return slim({ mode, date: today(), queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), plan, note: ids.length ? "\u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC (m\xE1y nh\xE0 c\xF3 C\u1ED1c C\u1ED1c ph\u1EA3i \u0111ang b\u1EADt). Kho\u1EA3ng 10\u201330 ph\xFAt sau g\u1ECDi l\u1EA1i daily_post_plan (mode pick)." : "\u1EE8ng vi\xEAn \u0111\xE3 \u0111\u1EE7 \u1EA3nh + v\u1EEBa ki\u1EC3m \u2014 g\u1ECDi mode pick." });
+        return slim({ mode, date: day, queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), plan, note: ids.length ? "\u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC (m\xE1y nh\xE0 c\xF3 C\u1ED1c C\u1ED1c ph\u1EA3i \u0111ang b\u1EADt). Kho\u1EA3ng 10\u201330 ph\xFAt sau g\u1ECDi l\u1EA1i daily_post_plan (mode pick)." : "\u1EE8ng vi\xEAn \u0111\xE3 \u0111\u1EE7 \u1EA3nh + v\u1EEBa ki\u1EC3m \u2014 g\u1ECDi mode pick." });
       }
+      const videoDone = doneBy.get("video|video");
       const pagesVideo = audiences.includes("pages") ? (() => {
-        const pool = plan.filter((x) => x.ready && x.audience === "pages").map((x) => x.property.id);
+        const pool = plan.filter((x) => x.ready && x.audience === "pages").map((x) => x.property?.id).filter(Boolean);
+        if (videoDone) return slim({ time: "14:00", label: "Video Tanuki (4 Page)", done: true, status: videoDone.every((l) => l.status === "scheduled") ? "scheduled" : "posted", done_on: [...new Set(videoDone.map((l) => `${l.platform}${l.account_name ? `:${pageKeyOf(l.account_name) || l.account_name}` : ""}`))], property_id: videoDone.find((l) => l.property_id)?.property_id, note: "Video 14:00 h\xF4m nay \u0111\xE3 c\xF3 \u2014 kh\xF4ng l\xE0m video th\u1EE9 2 (ch\u1EC9 \u0111\u0103ng n\u1ED1t n\u1EC1n t\u1EA3ng / Page c\xF2n thi\u1EBFu)." });
         return { time: "14:00", label: "Video Tanuki (4 Page)", how: `tanuki_video_spec({ property_id: "${pool[0] || "<c\u0103n \u0111\u1EE7 \u1EA3nh>"}", format: "auto" }) \u2014 d\xF9ng c\u0103n Page c\u1EE7a khung 09:00 ho\u1EB7c 12:00 (\u0111\xE3 \u0111\u1EE7 \u1EA3nh), b\u1ED9 t\u1EA1o k\u1ECBch b\u1EA3n t\u1EF1 ch\u1ECDn khung kh\xF4ng tr\xF9ng video g\u1EA7n nh\u1EA5t.` };
       })() : void 0;
       const missing = plan.filter((x) => !x.ready).length;
       if (missing) notes.push(`${missing} khung ch\u01B0a c\xF3 c\u0103n s\u1EB5n s\xE0ng \u2014 g\u1ECDi daily_post_plan({ mode: "prepare" }) \u0111\u1EC3 ti\u1EC7n \xEDch l\u1EA5y \u1EA3nh + ki\u1EC3m c\xF2n tr\u1ED1ng, r\u1ED3i g\u1ECDi l\u1EA1i.`);
-      const who = (x) => x ? x.ready ? x.property.title : `ch\u01B0a c\xF3 c\u0103n (${x.reason?.split(" (")[0] || "thi\u1EBFu \u1EA3nh / ch\u01B0a ki\u1EC3m"})` : "\u2014";
+      const who = (x) => x ? x.done ? `${x.status === "scheduled" ? "\u{1F553} \u0111\xE3 h\u1EB9n" : "\u2705 \u0111\xE3 \u0111\u0103ng"} ${x.at}${x.property ? ` \u2014 ${x.property.title}` : ""}${x.accounts_left ? ` (c\xF2n ${x.accounts_left.join(", ")})` : ""}` : x.ready ? x.property.title : `ch\u01B0a c\xF3 c\u0103n (${x.reason?.split(" (")[0] || "thi\u1EBFu \u1EA3nh / ch\u01B0a ki\u1EC3m"})` : "\u2014";
       const byTime = SLOTS.flatMap((slot) => {
         const one3 = (a) => plan.find((x) => x.slot === slot.id && x.audience === a);
         const row = `${slot.time} \u2014 ${slot.label.split(" \u2014 ")[0]}: ${audiences.includes("personal") ? `\u{1F464} c\xE1 nh\xE2n: ${who(one3("personal"))}` : ""}${audiences.length > 1 ? " \xB7 " : ""}${audiences.includes("pages") ? `\u{1F4C4} 4 Page: ${who(one3("pages"))}` : ""}`;
-        return slot.time === "12:00" && pagesVideo ? [row, "14:00 \u2014 Video Tanuki: CH\u1EC8 \u{1F4C4} 4 Page (kh\xF4ng \u0111\u0103ng c\xE1 nh\xE2n)"] : [row];
+        return slot.time === "12:00" && pagesVideo ? [row, `14:00 \u2014 Video Tanuki: CH\u1EC8 \u{1F4C4} 4 Page (kh\xF4ng \u0111\u0103ng c\xE1 nh\xE2n)${pagesVideo.done ? ` \u2014 ${pagesVideo.status === "scheduled" ? "\u{1F553} \u0111\xE3 h\u1EB9n" : "\u2705 \u0111\xE3 \u0111\u0103ng"} (${pagesVideo.done_on.join(", ")})` : ""}`] : [row];
       });
-      return slim({ date: today(), by_time: byTime, schedule: plan, video_14h: pagesVideo, notes: notes.length ? notes : void 0, rules: "\u0110\u0103ng nguy\xEAn v\u0103n `text` + \u1EA3nh ph\xF2ng th\u1EADt (\u1EA3nh \u0111\u1EB9p nh\u1EA5t \u0111\u1EA7u ti\xEAn). \u0110\u0103ng xong: log_post({ platform: 'fb_personal' | 'fb_page', account_name, property_id, text })." });
+      const postedToday = {};
+      for (const l of logs.day.slice().sort((a, b) => String(a.at).localeCompare(String(b.at)))) (postedToday[l.platform] ||= []).push(slim({ at: jstHm(l.at), status: l.status === "scheduled" ? "scheduled" : "posted", account: pageKeyOf(l.account_name) || l.account_name || void 0, property: l.property_id ? titles.get(l.property_id) || l.property_id : void 0 }));
+      return slim({ date: day, now_jst: jstHm(), by_time: byTime, schedule: plan, video_14h: pagesVideo, posted_today: Object.keys(postedToday).length ? postedToday : void 0, notes: notes.length ? notes : void 0, rules: "\u0110\u0103ng nguy\xEAn v\u0103n `text` + \u1EA3nh ph\xF2ng th\u1EADt (\u1EA3nh \u0111\u1EB9p nh\u1EA5t \u0111\u1EA7u ti\xEAn). \u0110\u0103ng xong (ho\u1EB7c h\u1EB9n gi\u1EDD xong): log_post({ platform: 'fb_personal' | 'fb_page' | 'instagram' | 'threads' | 'tiktok' | 'youtube', account_name, property_id, text, status?: 'scheduled', scheduled_for?: 'HH:MM' }) \u2014 khung \u0111\xE3 c\xF3 b\xE0i hi\u1EC7n done, kh\xF4ng g\u1EE3i \xFD c\u0103n tr\xF9ng." });
     }
   }
 ];
@@ -25464,8 +25565,8 @@ function registerCrmContentTools(ctx2) {
     }
   );
   server2.registerTool("mark_posted", {
-    title: "\u0110\xE1nh d\u1EA5u \u0111\xE3 \u0111\u0103ng",
-    description: `Ghi nh\u1EADt k\xFD sau khi Long \u0111\xE3 \u0111\u0103ng. platform: ${PLATFORMS.map((p) => p.key).join(", ")}, ho\u1EB7c fb_group/zalo_group k\xE8m channel_id.`,
+    title: "\u0110\xE1nh d\u1EA5u \u0111\xE3 \u0111\u0103ng / \u0111\xE3 h\u1EB9n gi\u1EDD",
+    description: "Ghi nh\u1EADt k\xFD sau khi Long \u0111\xE3 \u0111\u0103ng ho\u1EB7c \u0111\xE3 h\u1EB9n gi\u1EDD b\xE0i. platform: fb_personal, fb_page, fb_group / own_group (k\xE8m channel_id), tiktok, instagram, threads, youtube, zalo_group, x, reddit, other. B\xE0i h\u1EB9n gi\u1EDD: status 'scheduled' + scheduled_for (gi\u1EDD Nh\u1EADt) \u2192 daily_post_plan kh\xF4ng g\u1EE3i \xFD tr\xF9ng khung \u0111\xF3.",
     inputSchema: {
       platform: z.string(),
       channel_id: z.string().optional(),
@@ -25473,12 +25574,15 @@ function registerCrmContentTools(ctx2) {
       post_url: z.string().optional().describe("Link b\xE0i v\u1EEBa \u0111\u0103ng"),
       lang: z.enum(["vi", "en", "ja"]).optional().describe("Ng\xF4n ng\u1EEF b\xE0i \u0111\u0103ng"),
       account_name: z.string().optional().describe("Danh t\xEDnh \u0111\u0103ng: page \xB7 page_ja \xB7 page_mm \xB7 page_id \xB7 me"),
-      text: z.string().optional().describe("N\u1ED9i dung \u0111\xE3 \u0111\u0103ng \u2014 B\u1EAET BU\u1ED8C v\u1EDBi nh\xF3m / Page / c\xE1 nh\xE2n / TikTok, \u0111\u01B0\u1EE3c ki\u1EC3m theo lu\u1EADt Long")
+      text: z.string().optional().describe("N\u1ED9i dung \u0111\xE3 \u0111\u0103ng \u2014 B\u1EAET BU\u1ED8C v\u1EDBi nh\xF3m / Page / c\xE1 nh\xE2n / TikTok / Instagram / Threads / YouTube, \u0111\u01B0\u1EE3c ki\u1EC3m theo lu\u1EADt Long"),
+      status: z.enum(["published", "scheduled", "pending_admin", "approved", "rejected"]).optional().describe("M\u1EB7c \u0111\u1ECBnh published; scheduled = \u0111\xE3 h\u1EB9n gi\u1EDD"),
+      scheduled_for: z.string().optional().describe("Gi\u1EDD b\xE0i s\u1EBD l\xEAn (gi\u1EDD Nh\u1EADt): 'HH:MM', 'YYYY-MM-DD HH:MM' ho\u1EB7c ISO \u2014 b\u1EAFt bu\u1ED9c khi status scheduled")
     }
-  }, async ({ platform, channel_id, property_id, post_url, lang, account_name, text }) => {
-    const MAP = { fb_group: "fb_group", fb_page: "fb_page", own_group: "fb_group", fb_personal: "fb_personal", tiktok: "tiktok" };
-    if (MAP[platform] && runShared) return ok2(await runShared("log_post", clean3({ platform: MAP[platform], channel_id, property_id, post_url, lang, account_name, text })), "\u0110\xE3 ki\u1EC3m + ghi nh\u1EADt k\xFD \u0111\u0103ng.");
-    return ok2((await ins3("post_log", clean3({ platform, channel_id, property_id, post_url, lang })))[0], "\u0110\xE3 ghi nh\u1EADt k\xFD \u0111\u0103ng.");
+  }, async ({ platform, channel_id, property_id, post_url, lang, account_name, text, status, scheduled_for }) => {
+    const MAP = { fb_group: "fb_group", fb_page: "fb_page", own_group: "fb_group", fb_personal: "fb_personal", tiktok: "tiktok", instagram: "instagram", ig: "instagram", threads: "threads", youtube: "youtube", yt: "youtube", youtube_shorts: "youtube" };
+    const pl = MAP[String(platform || "").toLowerCase()];
+    if (pl && runShared) return ok2(await runShared("log_post", clean3({ platform: pl, channel_id, property_id, post_url, lang, account_name, text, status, scheduled_for })), "\u0110\xE3 ki\u1EC3m + ghi nh\u1EADt k\xFD \u0111\u0103ng.");
+    return ok2((await ins3("post_log", clean3({ platform: pl || platform, channel_id, property_id, post_url, lang, status })))[0], "\u0110\xE3 ghi nh\u1EADt k\xFD \u0111\u0103ng.");
   });
   server2.registerTool("post_texts", {
     title: "T\u1EA1o b\xE0i \u0111\u0103ng cho m\u1ECDi n\u1EC1n t\u1EA3ng",

@@ -6,12 +6,12 @@
 // Kho hiện thiếu ảnh (ITANDI phần lớn chỉ 2 ảnh từ trang danh sách) → 2 bước:
 //  mode "prepare": chọn ứng viên từng khung → nhờ tiện ích (refresh-shortlist) lấy đủ ảnh + kiểm 申込;
 //  mode "pick" (mặc định): chốt căn đã đủ ảnh + vừa xác nhận còn trống, kèm bài 4–5 dòng đã kiểm luật.
-import { isKanto, isStale, today } from "../content.js";
+import { isKanto, isStale, todayJst, jstDate, jstHm, jstDayStart } from "../content.js";
 import { groupPost } from "../templates-post.js";
 import { resolveRailStation, buildTransitLookup } from "./_transit.mjs";
 import { sel, ins, slim } from "./_bds-http.mjs";
 import { isMoshikomiOrGone } from "./_bds-meta.mjs";
-import { lintContent, lintSummary } from "./_bds-brand.mjs";
+import { lintContent, lintSummary, pageKeyOf } from "./_bds-brand.mjs";
 
 const HUBS = [["新宿", "Shinjuku"], ["渋谷", "Shibuya"], ["池袋", "Ikebukuro"], ["東京", "Tokyo"], ["上野", "Ueno"], ["品川", "Shinagawa"], ["横浜", "Yokohama"], ["大宮", "Omiya"]];
 let hubLookups = null;
@@ -75,6 +75,35 @@ async function postedRecently(key, days = 14) {
   return new Set(rows.map((r) => r.property_id).filter(Boolean));
 }
 
+// 27/12: bài đã đăng / đã hẹn giờ HÔM NAY (giờ Nhật) trên mọi nền tảng → khung nào đã có bài thì không gợi ý căn mới.
+// Giờ của bài = scheduled_for (bài hẹn giờ) hoặc created_at (lúc ghi log). Cột scheduled_for cần migration 20261227 — chưa có thì bỏ qua.
+const PAGE_KEYS = ["page", "page_ja", "page_mm", "page_id"];
+const LOG_COLS = "id,platform,account_name,property_id,status,created_at";
+export async function postsOnDay(key, day = todayJst()) {
+  const start = jstDayStart(day);
+  const [made, sched] = await Promise.all([
+    sel(key, "post_log", { select: `${LOG_COLS},scheduled_for`, filters: [{ col: "created_at", op: "gte", value: start }], limit: 500 })
+      .catch(() => sel(key, "post_log", { select: LOG_COLS, filters: [{ col: "created_at", op: "gte", value: start }], limit: 500 }).catch(() => [])),
+    sel(key, "post_log", { select: `${LOG_COLS},scheduled_for`, filters: [{ col: "scheduled_for", op: "gte", value: start }], limit: 500 }).catch(() => []),
+  ]);
+  const byId = new Map();
+  for (const r of [...made, ...sched]) byId.set(r.id ?? `${r.platform}|${r.created_at}|${r.property_id}`, r);
+  const all = [...byId.values()].filter((r) => r.status !== "rejected");
+  return {
+    all, // gồm bài hẹn giờ những ngày sau → cũng không chọn lại căn đó
+    day: all.map((r) => ({ ...r, at: r.scheduled_for || r.created_at })).filter((r) => r.at && jstDate(r.at) === day),
+  };
+}
+// Giờ log → khung: khung muộn nhất có giờ ≤ giờ log + 30 phút (08:40 → 09:00, 11:45 → 12:00, 13:40 → video 14:00); sớm hơn khung đầu → khung đầu
+const PLAN_TIMES = [...SLOTS.map((s) => ({ id: s.id, time: s.time })), { id: "video", time: "14:00" }].sort((a, b) => a.time.localeCompare(b.time));
+const toMin = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3, 5);
+export function slotOfTime(hm) {
+  let pick = PLAN_TIMES[0];
+  for (const s of PLAN_TIMES) if (toMin(s.time) <= toMin(hm) + 30) pick = s;
+  return pick.id;
+}
+const audienceOf = (l) => (l.platform === "fb_personal" || (l.platform === "fb_page" && pageKeyOf(l.account_name) === "me") ? "personal" : l.platform === "fb_page" ? "pages" : null);
+
 export const DAILY_TOOLS = [
   {
     name: "daily_post_plan",
@@ -91,7 +120,19 @@ export const DAILY_TOOLS = [
       },
     },
     handler: async (key, { mode = "pick", audience = "both", min_photos = 5, dry_run = false } = {}) => {
-      const posted = await postedRecently(key);
+      const day = todayJst(); // 27/12: ngày giờ Nhật — 07:30 JST vẫn là "hôm nay", không lấy ngày UTC hôm qua
+      const [posted, logs] = await Promise.all([postedRecently(key), postsOnDay(key, day)]);
+      for (const l of logs.all) if (l.property_id) posted.add(l.property_id); // kể cả bài đã hẹn giờ
+      const doneBy = new Map(); // `${slot}|${audience}` → log hôm nay
+      for (const l of logs.day) {
+        const slotId = slotOfTime(jstHm(l.at));
+        const aud = slotId === "video" ? (["fb_page", "tiktok", "youtube", "instagram"].includes(l.platform) ? "video" : null) : audienceOf(l);
+        if (!aud) continue;
+        const k = `${slotId}|${aud}`;
+        doneBy.set(k, [...(doneBy.get(k) || []), l]);
+      }
+      const donePids = [...new Set(logs.day.map((l) => l.property_id).filter(Boolean))];
+      const titles = new Map(donePids.length && mode !== "prepare" ? (await sel(key, "properties", { select: "id,title", filters: [{ col: "id", op: "in", value: donePids }], limit: donePids.length }).catch(() => [])).map((p) => [p.id, p.title]) : []);
       const used = new Set();
       const plan = [], queue = new Set(), notes = [];
       const audiences = audience === "both" ? ["personal", "pages"] : [audience];
@@ -109,6 +150,22 @@ export const DAILY_TOOLS = [
           continue;
         }
         for (const aud of audiences) {
+          const done = doneBy.get(`${slot.id}|${aud}`);
+          if (done) {
+            const pid = done.find((l) => l.property_id)?.property_id;
+            const accounts = [...new Set(done.map((l) => pageKeyOf(l.account_name) || l.account_name || l.platform))];
+            const left = aud === "pages" ? PAGE_KEYS.filter((k) => !accounts.includes(k)) : [];
+            const scheduled = done.every((l) => l.status === "scheduled");
+            if (pid) used.add(pid);
+            plan.push(slim({
+              audience: aud, slot: slot.id, time: slot.time, label: slot.label, ready: true, done: true,
+              status: scheduled ? "scheduled" : "posted", at: jstHm(done[0].at),
+              property: pid ? { id: pid, title: titles.get(pid) || pid, app_link: `https://app.baryuu.com/?go=prop&id=${pid}` } : undefined,
+              accounts_done: accounts, accounts_left: left.length ? left : undefined,
+              note: left.length ? `Khung này ${scheduled ? "đã hẹn giờ" : "đã đăng"} ở ${accounts.join(", ")} — còn ${left.join(", ")}: đăng CÙNG căn này (fb_post_package({ property_id })), không chọn căn mới.` : `Khung này ${scheduled ? "đã hẹn giờ" : "đã đăng"} — không đăng thêm.`,
+            }));
+            continue;
+          }
           const pick = cands.find((c) => ready(c) && !used.has(c.p.id));
           if (!pick) {
             plan.push({ audience: aud, slot: slot.id, time: slot.time, label: slot.label, ready: false, reason: `chưa có căn đủ ${min_photos} ảnh phòng + vừa kiểm còn trống (ứng viên: ${cands.length}, có đủ ảnh: ${cands.filter((c) => c.photos >= min_photos).length})`, next_best: cands.slice(0, 3).map((c) => slim({ id: c.p.id, title: c.p.title, photos: c.photos, live_check_hours: Math.round(c.live) })) });
@@ -130,22 +187,26 @@ export const DAILY_TOOLS = [
         const ids = [...queue];
         if (dry_run) return slim({ dry_run: true, mode, would_queue: ids.length, plan });
         for (let i = 0; i < ids.length; i += 10) await ins(key, "ext_jobs", { kind: "refresh-shortlist", status: "queued", args: { property_ids: ids.slice(i, i + 10), task: "refresh-shortlist", temp_hours: 168 } }).catch(() => null);
-        return slim({ mode, date: today(), queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), plan, note: ids.length ? "Đã nhờ tiện ích lấy đủ ảnh + kiểm 申込 (máy nhà có Cốc Cốc phải đang bật). Khoảng 10–30 phút sau gọi lại daily_post_plan (mode pick)." : "Ứng viên đã đủ ảnh + vừa kiểm — gọi mode pick." });
+        return slim({ mode, date: day, queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), plan, note: ids.length ? "Đã nhờ tiện ích lấy đủ ảnh + kiểm 申込 (máy nhà có Cốc Cốc phải đang bật). Khoảng 10–30 phút sau gọi lại daily_post_plan (mode pick)." : "Ứng viên đã đủ ảnh + vừa kiểm — gọi mode pick." });
       }
+      const videoDone = doneBy.get("video|video");
       const pagesVideo = audiences.includes("pages") ? (() => {
-        const pool = plan.filter((x) => x.ready && x.audience === "pages").map((x) => x.property.id);
+        const pool = plan.filter((x) => x.ready && x.audience === "pages").map((x) => x.property?.id).filter(Boolean);
+        if (videoDone) return slim({ time: "14:00", label: "Video Tanuki (4 Page)", done: true, status: videoDone.every((l) => l.status === "scheduled") ? "scheduled" : "posted", done_on: [...new Set(videoDone.map((l) => `${l.platform}${l.account_name ? `:${pageKeyOf(l.account_name) || l.account_name}` : ""}`))], property_id: videoDone.find((l) => l.property_id)?.property_id, note: "Video 14:00 hôm nay đã có — không làm video thứ 2 (chỉ đăng nốt nền tảng / Page còn thiếu)." });
         return { time: "14:00", label: "Video Tanuki (4 Page)", how: `tanuki_video_spec({ property_id: "${pool[0] || "<căn đủ ảnh>"}", format: "auto" }) — dùng căn Page của khung 09:00 hoặc 12:00 (đã đủ ảnh), bộ tạo kịch bản tự chọn khung không trùng video gần nhất.` };
       })() : undefined;
       const missing = plan.filter((x) => !x.ready).length;
       if (missing) notes.push(`${missing} khung chưa có căn sẵn sàng — gọi daily_post_plan({ mode: "prepare" }) để tiện ích lấy ảnh + kiểm còn trống, rồi gọi lại.`);
       // 26/12: tóm tắt từng khung — mỗi khung nhà 👤 cá nhân + 📄 4 Page; 14:00 video chỉ Page (AI báo Long đọc cái này, đừng bỏ bài cá nhân)
-      const who = (x) => (x ? (x.ready ? x.property.title : `chưa có căn (${x.reason?.split(" (")[0] || "thiếu ảnh / chưa kiểm"})`) : "—");
+      const who = (x) => (x ? (x.done ? `${x.status === "scheduled" ? "🕓 đã hẹn" : "✅ đã đăng"} ${x.at}${x.property ? ` — ${x.property.title}` : ""}${x.accounts_left ? ` (còn ${x.accounts_left.join(", ")})` : ""}` : x.ready ? x.property.title : `chưa có căn (${x.reason?.split(" (")[0] || "thiếu ảnh / chưa kiểm"})`) : "—");
       const byTime = SLOTS.flatMap((slot) => {
         const one = (a) => plan.find((x) => x.slot === slot.id && x.audience === a);
         const row = `${slot.time} — ${slot.label.split(" — ")[0]}: ${audiences.includes("personal") ? `👤 cá nhân: ${who(one("personal"))}` : ""}${audiences.length > 1 ? " · " : ""}${audiences.includes("pages") ? `📄 4 Page: ${who(one("pages"))}` : ""}`;
-        return slot.time === "12:00" && pagesVideo ? [row, "14:00 — Video Tanuki: CHỈ 📄 4 Page (không đăng cá nhân)"] : [row];
+        return slot.time === "12:00" && pagesVideo ? [row, `14:00 — Video Tanuki: CHỈ 📄 4 Page (không đăng cá nhân)${pagesVideo.done ? ` — ${pagesVideo.status === "scheduled" ? "🕓 đã hẹn" : "✅ đã đăng"} (${pagesVideo.done_on.join(", ")})` : ""}`] : [row];
       });
-      return slim({ date: today(), by_time: byTime, schedule: plan, video_14h: pagesVideo, notes: notes.length ? notes : undefined, rules: "Đăng nguyên văn `text` + ảnh phòng thật (ảnh đẹp nhất đầu tiên). Đăng xong: log_post({ platform: 'fb_personal' | 'fb_page', account_name, property_id, text })." });
+      const postedToday = {};
+      for (const l of logs.day.slice().sort((a, b) => String(a.at).localeCompare(String(b.at)))) (postedToday[l.platform] ||= []).push(slim({ at: jstHm(l.at), status: l.status === "scheduled" ? "scheduled" : "posted", account: pageKeyOf(l.account_name) || l.account_name || undefined, property: l.property_id ? titles.get(l.property_id) || l.property_id : undefined }));
+      return slim({ date: day, now_jst: jstHm(), by_time: byTime, schedule: plan, video_14h: pagesVideo, posted_today: Object.keys(postedToday).length ? postedToday : undefined, notes: notes.length ? notes : undefined, rules: "Đăng nguyên văn `text` + ảnh phòng thật (ảnh đẹp nhất đầu tiên). Đăng xong (hoặc hẹn giờ xong): log_post({ platform: 'fb_personal' | 'fb_page' | 'instagram' | 'threads' | 'tiktok' | 'youtube', account_name, property_id, text, status?: 'scheduled', scheduled_for?: 'HH:MM' }) — khung đã có bài hiện done, không gợi ý căn trùng." });
     },
   },
 ];
