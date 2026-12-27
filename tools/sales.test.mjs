@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addDays } from "./content.js";
 import { runTool } from "./api/_bds.mjs";
-import { diagnoseClient, parseBudgetMan, SALES_PROMPT } from "./api/_bds-tools-sales.mjs";
+import { diagnoseClient, parseBudgetMan, SALES_PROMPT, checkDraft, officeHoliday, readSignals } from "./api/_bds-tools-sales.mjs";
 
 const KEY = "bds_test_key_123456789012345678901234567890";
 const ago = (n) => addDays(-n) + "T09:00:00Z";
@@ -64,6 +64,14 @@ test("Mẫu câu + prompt không chứa chữ cấm", () => {
     assert.ok(d && d.split("\n").length <= 4, d);
     assert.doesNotMatch(d, /giá rẻ|rẻ nhất|格安|最高|chắc chắn|100%|AD|広告料/, d);
   }
+  // mọi nháp mới (hẹn xem Tết / nộp / giảm phí / hỏi lý do / check link) cũng phải qua bước kiểm
+  const msgs = ["Pretty good, can I visit there?", "How do we apply?", "I would like this, can you lower the initial cost?", "I don't like it", "too far from the station", "https://suumo.jp/x"];
+  for (const lang of ["en", "vi", "ja"]) for (const now of ["2026-12-28", "2027-02-10"]) for (const m of msgs) {
+    const d = diagnoseClient({ ...base, lang }, { sent: 2 }, { last_message: m, last_from: "client", now });
+    const ck = checkDraft(d.draft, { lang: d.lang });
+    assert.ok(ck.ok, `${lang} ${now} ${m}: ${JSON.stringify(ck.issues)} — ${d.draft}`);
+    assert.doesNotMatch(d.draft, /giá rẻ|rẻ nhất|格安|最高|chắc chắn|100%|AD|広告料/, d.draft);
+  }
   assert.match(SALES_PROMPT, /2–4 dòng/);
 });
 
@@ -111,5 +119,150 @@ test("followups_due: việc tới hạn + im lâu lên danh sách, khách mới 
     assert.ok(r.followups.every((x) => x.draft));
     const p = await runTool(KEY, "followups_due", { inbox: "page" });
     assert.deepEqual(p.followups.map((x) => x.name), ["Idle4"]);
+  } finally { m.restore(); }
+});
+
+// ─── 27/12 bản 2: vá lỗi thấy khi đọc lại 67 hội thoại ───
+const FULL = { id: "m1", name: "Khách mẫu M", lang: "en", stage: "proposed", area: "Kawaguchi", budget: "6 man", people: 1, move_in: addDays(30), visa: "Engineer", updated_at: ago(1) };
+
+test("(2) khách nói thích / muốn xem / hỏi nộp → viewing / apply, không chê căn, không hỏi lại điều kiện, ≤ 1 câu hỏi", () => {
+  for (const m of ["I would like this", "Pretty good, can I visit there?", "Love it!", "I'm willing to choose the last two you introduced", "Cho mình đi xem căn này nhé", "この部屋を内見したいです"]) {
+    const d = diagnoseClient({ ...FULL, visa: "" }, { sent: 3 }, { last_message: m, last_from: "client", now: "2027-02-10" });
+    assert.equal(d.step, "viewing", m);
+    assert.ok(d.signals.includes("buy"), m);
+    assert.match(d.action, /KHÔNG chê căn/);
+    assert.doesNotMatch(d.action, /Còn thiếu/); // không hỏi dồn điều kiện khi khách đã muốn thuê
+    assert.ok((d.draft.match(/[?？]/g) || []).length <= 1, d.draft);
+    assert.doesNotMatch(d.draft, /small|high|expensive|honestly|nhỏ|đắt|狭|高い/i, d.draft);
+  }
+  const ap = diagnoseClient(FULL, { sent: 3 }, { last_message: "How do we apply?", last_from: "client", now: "2027-02-10" });
+  assert.equal(ap.step, "apply");
+  assert.match(ap.draft, /residence card/);
+  assert.match(ap.draft, /application form/);
+  assert.equal((ap.draft.match(/\?/g) || []).length, 1);
+  // tin cuối của Long thì không đọc tín hiệu từ đó
+  assert.equal(diagnoseClient(FULL, { sent: 3 }, { last_message: "Can I visit?", last_from: "long" }).signals, undefined);
+  // khách viết tiếng Việt dù hồ sơ ghi en → trả lời tiếng Việt
+  assert.equal(diagnoseClient(FULL, { sent: 3 }, { last_message: "Cho mình đi xem căn này nhé", last_from: "client" }).lang, "vi");
+});
+
+test("(6) khách chê căn → hỏi đúng 1 câu lý do, không kết bằng cảm ơn; có lý do → tìm căn khắc phục", () => {
+  for (const [m, lang] of [["Chồng em không thích 2 căn", "vi"], ["I don't like them", "en"], ["Not interested, sorry", "en"]]) {
+    const d = diagnoseClient({ ...FULL, lang }, { sent: 2 }, { last_message: m, last_from: "client" });
+    assert.equal(d.step, "ask_reason", m);
+    assert.equal((d.draft.match(/[?？]/g) || []).length, 1, d.draft);
+    assert.match(d.draft, /xa ga|station/);
+    assert.doesNotMatch(d.draft, /cảm ơn bạn[.!]*$|thank you[.!]*$/i);
+  }
+  const far = diagnoseClient(FULL, { sent: 2 }, { last_message: "It's too far from the station", last_from: "client" });
+  assert.equal(far.step, "objection");
+  assert.equal(far.reject_reason, "far");
+  assert.match(far.draft, /closer to the station/);
+  assert.match(far.draft, /by 20:00 today/); // nói mốc giờ, không "I'm busy"
+  assert.equal(readSignals("Pretty good but too small").reason, "small");
+  // bước kiểm bắt câu kết "cảm ơn bạn" trơn sau khi khách chê
+  assert.ok(checkDraft("Mình hiểu rồi, cảm ơn bạn", { lang: "vi" }).issues.some((i) => i.rule === "weak_close"));
+});
+
+test("(8) Tết: hẹn ngày mở cửa 4/1 · 5/1 (không 'this weekend'); khách hỏi giảm đầu vào → trả lời đúng câu đó", () => {
+  assert.deepEqual(officeHoliday("2026-12-28"), { name: "Tết / 年末年始", closed_until: "2027-01-03", reopen: "2027-01-04", alt: "2027-01-05" });
+  assert.equal(officeHoliday("2027-01-03").reopen, "2027-01-04");
+  assert.equal(officeHoliday("2027-01-04"), null);
+  assert.equal(officeHoliday("2026-12-20"), null);
+  // khách đang xem xét căn, không có tin mới → nháp hẹn xem theo ngày mở cửa
+  for (const lang of ["en", "vi", "ja"]) {
+    const v = diagnoseClient({ ...FULL, lang }, { sent: 2, considering: 1 }, { now: "2026-12-28" });
+    assert.equal(v.step, "viewing");
+    assert.equal(v.holiday.reopen, "2027-01-04");
+    assert.doesNotMatch(v.draft, /weekend|cuối tuần|土曜|Sat 11/i, v.draft);
+    assert.match(v.draft, /Jan 4|4\/1|1月4日/, v.draft);
+    assert.match(v.draft, /Jan 5|5\/1|1月5日/, v.draft);
+  }
+  // ngoài kỳ nghỉ vẫn đề cuối tuần
+  assert.match(diagnoseClient(FULL, { considering: 1 }, { now: "2027-02-10" }).draft, /weekend/);
+  // khách considering hỏi giảm đầu vào → không dùng template hẹn xem chung
+  const lc = diagnoseClient(FULL, { sent: 2, considering: 2 }, { last_message: "I would like this… is there a possibility to lower the initial cost?", last_from: "client", now: "2026-12-28" });
+  assert.equal(lc.step, "viewing");
+  assert.ok(lc.signals.includes("lower_cost"));
+  assert.match(lc.draft, /lower the move-in cost/);
+  assert.match(lc.draft, /Mon Jan 4/);
+  assert.match(lc.draft, /can't promise/); // trung thực, không hứa chắc
+  assert.doesNotMatch(lc.draft, /weekend|Sat 11/);
+  assert.match(diagnoseClient({ ...FULL, lang: "ja" }, { considering: 1 }, { last_message: "初期費用を下げることはできますか？", last_from: "client", now: "2027-02-10" }).draft, /初期費用を下げられないか/);
+});
+
+test("(1)(3)(4)(5)(7)(9) bước kiểm nháp bắt ở ghép, đẩy sang đối thủ, lách quy định, lý do cá nhân, mở đầu tiêu cực, dán nhầm, ký tự rác, quá dài", () => {
+  const rules = (t, lang = "en") => checkDraft(t, { lang }).issues.map((i) => i.rule);
+  assert.ok(rules("With that budget, maybe find a roommate?").includes("roommate"));
+  assert.ok(rules("いっそ誰かとシェアするのもありです", "ja").includes("roommate"));
+  assert.ok(rules("Haven't you tried emailing SUUMO directly?").includes("competitor"));
+  assert.ok(rules("You can also try asking a few other companies.").includes("competitor"));
+  assert.ok(rules("You could keep the cat without telling the landlord.").includes("rule_bending"));
+  assert.ok(rules("Just explain the other three are friends visiting.").includes("rule_bending"));
+  assert.ok(rules("Use a friend's Japanese phone number to answer the verification call.").includes("rule_bending"));
+  assert.ok(rules("Căn này không nhận trẻ nhưng đừng ồn là được", "vi").includes("rule_bending"));
+  assert.ok(rules("I'm a bit busy right now, I'll search tonight.").includes("personal_reason"));
+  assert.ok(rules("I already sent the photos, could you scroll up?").includes("personal_reason"));
+  assert.ok(rules("To be honest, it's very difficult to rent alone in Tokyo.").includes("negative_opener"));
+  assert.ok(rules("正直なところ、外国籍の方が安い物件を借りるのはとても難しいです。", "ja").includes("negative_opener"));
+  assert.ok(rules("Here is the room.\n(Hoặc nếu bạn muốn nói tròn 2m5 theo đúng câu của bạn:)").includes("ai_leftover"));
+  assert.ok(rules("Here is the room near the station.\nBạn xem căn này nhé").includes("mixed_language"));
+  assert.ok(rules("Here is the room.\n33355").includes("garbage"));
+  assert.ok(rules("455").includes("garbage"));
+  assert.ok(rules("a\nb\nc\nd\ne").includes("too_long"));
+  assert.ok(rules("A? B? C?").includes("too_many_questions"));
+  assert.ok(rules("Would this work for you?").includes("weak_close"));
+  // khối thông tin căn không tính vào 4 dòng; tên toà tiếng Nhật không bị coi là dán nhầm
+  const ok = checkDraft("Got it! Here are 2 options near Kawaguchi:\n1) サンハイツ 101 · ¥58,000 total\n🚉 Kawaguchi 8 min\n2) メゾンA 103 · ¥61,000 total\n🚉 Warabi 6 min\nWhich one do you like — 1 or 2?", { lang: "en" });
+  assert.ok(ok.ok, JSON.stringify(ok.issues));
+  // sales_next_step trả draft_check khi truyền draft
+  assert.equal(diagnoseClient(FULL, {}, { draft: "Find a roommate!" }).draft_check.ok, false);
+  // prompt có đủ luật mới
+  for (const k of ["roommate", "SUUMO", "giấu chủ", "I'm busy", "hỏi 1 câu lý do", "very difficult", "4/1"]) assert.ok(SALES_PROMPT.includes(k), k);
+});
+
+test("sales_playbook có câu cấm, bước kiểm, ghi chú tin tự động Page cho Long", async () => {
+  const r = await runTool(KEY, "sales_playbook", {});
+  assert.ok(r.banned.some((b) => /roommate/.test(b.dont)));
+  assert.ok(r.pre_send_check.some((s) => /draft_check/.test(s)));
+  assert.ok(r.notes_for_long.some((s) => /reply with a number/.test(s) && /Meta Business Suite/.test(s)));
+  for (const k of ["apply", "lower_fees", "ask_reason", "reason_fix", "check_link"]) assert.ok(r.templates[k]?.en, k);
+});
+
+test("(10) followups_due: khách nhắn cuối chưa ai trả lời lên đầu (chờ lâu nhất trước) → khách muốn thuê chưa hẹn → ⭐ → còn lại", async () => {
+  const rows = [
+    { id: "a", name: "Due", stage: "proposed", next_action: "Gửi căn mới", next_action_at: addDays(-1), updated_at: ago(0), area: "x", budget: "5 man" },
+    { id: "h", name: "Hot", stage: "viewing", priority: "hot", updated_at: ago(2), area: "x", budget: "5 man" },
+    { id: "w16", name: "Waiting16", stage: "proposed", updated_at: ago(16), area: "x", budget: "5 man", next_action: "Trả lời khách: hỏi đi bộ tới ga bao lâu" },
+    { id: "w1", name: "Waiting1", stage: "new", priority: "cold", updated_at: ago(1) },
+    { id: "cons", name: "Considering", stage: "proposed", updated_at: ago(0), area: "x", budget: "5 man", lang: "en" },
+    { id: "v", name: "VisitAsk", stage: "proposed", updated_at: ago(0), area: "x", budget: "5 man", lang: "en" },
+    { id: "f", name: "Fresh", stage: "new", updated_at: ago(0) },
+  ];
+  const m = mock((b) => {
+    if (b.table === "clients") return { ok: true, rows };
+    if (b.table === "saved_searches") return { ok: true, rows: [{ client_id: "cons", crit: { sent_ids: ["p1", "p2"], considering_ids: ["p2"] } }] };
+    return { ok: true, rows: [] };
+  });
+  try {
+    const r = await runTool(KEY, "followups_due", { inbox_state: [
+      { name: "Waiting1", last_from: "client", last_at: ago(1), last_message: "I live in Ueno, budget 6 man, 2 people" },
+      { client_id: "v", last_from: "client", last_at: ago(0), last_message: "Pretty good, can I visit there?" },
+      { client_id: "a", last_from: "long", last_message: "Here are 2 rooms" },
+    ] });
+    const names = r.followups.map((x) => x.name);
+    // nhóm đầu = tin cuối của khách chưa ai trả lời (cả khách 🔕 vừa nhắn lại), chờ lâu nhất trước
+    assert.deepEqual(names.slice(0, 3), ["Waiting16", "Waiting1", "VisitAsk"]);
+    assert.match(r.followups[0].reason, /chưa ai trả lời 16 ngày/);
+    assert.match(r.followups[0].action, /Tin cuối là của khách/);
+    assert.equal(r.followups[2].step, "viewing"); // khách hỏi xem → nháp hẹn xem
+    // tiếp theo: khách có căn đang xem xét nhưng chưa sang bước Đi xem
+    assert.equal(names[3], "Considering");
+    assert.match(r.followups[3].reason, /Tín hiệu muốn thuê.*đang xem xét 1 căn/);
+    assert.deepEqual(names.slice(4), ["Hot", "Due"]);
+    assert.ok(!names.includes("Fresh"));
+    assert.equal(r.awaiting_reply, 3);
+    assert.equal(r.buy_signals, 1);
+    assert.match(r.reminder, /reply with a number/);
   } finally { m.restore(); }
 });
