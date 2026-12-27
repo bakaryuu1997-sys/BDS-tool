@@ -335,3 +335,11 @@ test("near_misses không gợi ý căn bị cấm cứng (単身限定) cho khá
     assert.ok(!nm.some((x) => /田久保ハウス/.test(x.title)), "căn 単身限定 không được gợi ý");
   } finally { globalThis.fetch = orig; }
 });
+
+test("save_search nhiều ga: near.label ghi đủ ga (tới 6), nhiều hơn thì '+N ga'", async () => {
+  const { buildSavedSearchCrit } = await import("./api/_bds-meta.mjs");
+  const c = await buildSavedSearchCrit({ stations: ["池袋", "高田馬場", "葛西", "大手町", "飯田橋"] });
+  assert.equal(c.near.label, "池袋/高田馬場/葛西/大手町/飯田橋");
+  const many = await buildSavedSearchCrit({ stations: ["池袋", "高田馬場", "葛西", "大手町", "飯田橋", "中野", "荻窪"] });
+  assert.equal(many.near.label, "池袋/高田馬場/葛西/大手町/飯田橋 +2 ga");
+});

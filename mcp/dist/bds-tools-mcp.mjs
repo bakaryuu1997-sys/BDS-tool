@@ -20075,7 +20075,8 @@ async function buildSavedSearchCrit(args = {}) {
     const avgLon = lons.reduce((a, b) => a + b, 0) / lons.length;
     const stRad = Math.min(5, Math.max(0.5, Number(args.km) || 1.5));
     const km = Math.min(20, Math.max(stRad, +(span2 / 2 + stRad).toFixed(1)));
-    const label = lineLabel || resolvedStations.slice(0, 3).map((s) => s.name).join("/");
+    const names = resolvedStations.map((s) => s.name);
+    const label = lineLabel || (names.length <= 6 ? names.join("/") : `${names.slice(0, 5).join("/")} +${names.length - 5} ga`);
     near = { lat: +avgLat.toFixed(5), lon: +avgLon.toFixed(5), km, maxMin: Number(args.max_minutes) || 0, label };
   }
   const feats = [];
