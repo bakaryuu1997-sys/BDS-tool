@@ -291,6 +291,7 @@ server.registerTool("find_homes", {
     foreigner_strict: z.boolean().optional(),
     two_people: z.boolean().optional().describe("Khách 2 người: loại 単身限定; xếp OK (二人入居可) → có khả năng (2 phòng+ / ≥25㎡) → cần hỏi; căn < 18㎡ xuống cuối (xem two_people_label)"),
     strict_two_people: z.boolean().optional().describe("Chỉ giữ căn OK + có khả năng, bỏ nhóm 'cần hỏi'"),
+    room_share: z.boolean().optional().describe("Khách là BẠN BÈ ở chung (không phải vợ chồng): loại căn chỉ nhận vợ chồng/gia đình (ルームシェア不可, ご夫婦のみ), xếp ルームシェア可 lên đầu (xem room_share_label)"),
     children: z.boolean().optional(),
     pet: z.boolean().optional(),
     pet_type: z.enum(["any", "cat", "dog"]).optional(),

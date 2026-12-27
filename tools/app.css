@@ -991,6 +991,8 @@ dialog.palette::backdrop { background: rgb(0 0 0 / .45); }
 .ss-row.is-active .ss-icon, .ss-row.is-active .ss-mv, .ss-row.is-active .ss-drag { color: #1b1710; opacity: .78; }
 .ss-more-wrap { display: flex; justify-content: center; }
 .ss-more-btn { width: 100%; }
+/* 26/12: khung đã mở hết → cuộn TRONG khung (không đẩy cả trang dài ra, không nhảy màn hình khi mở / thu gọn) */
+.ss-list.is-expanded { max-height: min(62vh, 640px); overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; scrollbar-gutter: stable; }
 .ss-plus { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #1e9e5a; color: #fff; font-weight: 700; font-size: .82em; line-height: 1.3; }
 .ss-row.is-active .ss-plus { background: #1b1710; color: #f0cf88; }
 .ss-warn { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; font-size: .76em; font-weight: 700; line-height: 1.3; }

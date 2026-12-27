@@ -431,6 +431,15 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
 
   return {
     destStation: dest,
+    // 26/12: mọi ga tới được ga đích + phút tàu (gồm phạt đổi tàu) — dùng để lấy căn dọc tuyến chung khi tìm 2 nơi đi làm
+    stations() {
+      const out = [];
+      for (const [name, r] of bestByStation) {
+        const info = stationMap.get(name);
+        if (info) out.push({ name, lat: info.lat, lon: info.lon, ride_min: r.rideMin + r.transferMin, transfers: r.transfers, line: r.line });
+      }
+      return out;
+    },
     lookup(prop, finalWalkMin = 4, { access = "walk" } = {}) {
       const st = nearestRailStation(prop.lat, prop.lon, prop.station);
       if (!st) return null;

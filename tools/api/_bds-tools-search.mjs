@@ -20,7 +20,7 @@ import {
   getClientSentAndSkipped, liveCheckPublicListing, toUiLayoutBucket,
   savedSearchWarnings, buildSavedSearchCrit, matchPropWithSavedCrit,
   asBool, addDaysStr, FAIL_LABEL, propSummary,
-  twoPeopleRank, stationAccessMin,
+  twoPeopleRank, stationAccessMin, stationMismatch,
 } from "./_bds-meta.mjs";
 
 export const SEARCH_TOOLS = [
@@ -142,6 +142,7 @@ export const SEARCH_TOOLS = [
         foreigner_strict: { type: "boolean", description: "true = CHỈ lấy căn ghi rõ 外国人可 / 相談 (bỏ căn chưa ghi rõ)" },
         two_people: { type: "boolean", description: "true = khách 2 người: loại căn 単身限定, xếp OK (二人入居可) → có khả năng (2 phòng+ / ≥25㎡) → cần hỏi; căn < 18㎡ luôn xuống cuối. Mỗi căn có two_people_label." },
         strict_two_people: { type: "boolean", description: "true = chỉ giữ căn OK (二人入居可) + có khả năng (2 phòng+ / ≥25㎡), bỏ nhóm 'cần hỏi'" },
+        room_share: { type: "boolean", description: "true = khách là BẠN BÈ ở chung (không phải vợ chồng/người yêu): loại căn chỉ nhận vợ chồng/gia đình (ルームシェア不可, ご夫婦のみ), xếp căn ルームシェア可 lên đầu; mỗi căn có room_share_label. Tự bật chế độ 2 người." },
         children: { type: "boolean", description: "true = cần nhận trẻ em (loại 子供不可)" },
         pet: { type: "boolean", description: "true = chỉ căn nhận thú cưng" },
         pet_type: { type: "string", enum: ["any", "cat", "dog"], description: "cat = cần nhận mèo (loại 猫不可/犬のみ)" },
@@ -213,6 +214,7 @@ export const SEARCH_TOOLS = [
       const foreignerStrict = asBool(args.foreigner_strict);
       const twoPeople = asBool(args.two_people);
       const strictTwoPeople = asBool(args.strict_two_people);
+      const roomShare = asBool(args.room_share);
       const childrenFlag = asBool(args.children);
       const zeroInitial = asBool(args.zero_initial);
       const parkingFlag = asBool(args.parking);
@@ -248,6 +250,26 @@ export const SEARCH_TOOLS = [
       const effectiveMaxMin2 = args.max_min_2 != null && args.max_min_2 !== ""
         ? Number(args.max_min_2)
         : (origin && origin2 && maxMinutes && !args.max_total_min ? maxMinutes : undefined);
+
+      // 26/12: 2 nơi đi làm → ngoài vòng tròn quanh trung điểm, lấy thêm căn ở các ga đi tàu tới được CẢ 2 nơi
+      // trong giới hạn phút (VD 池袋 + 渋谷: 副都心線 phía Bắc 平和台 / 和光市 nằm ngoài vòng tròn quanh 新宿 nhưng đi thẳng cả 2)
+      let dualStationValues = [];
+      if (origin && origin2 && transit1 && transit2 && !targetStations.length && !(explicitKm && !maxMinutes && effectiveMaxMin2 == null && !args.max_total_min)) {
+        const lim1 = maxMinutes || 45;
+        const lim2 = effectiveMaxMin2 != null ? Number(effectiveMaxMin2) : lim1;
+        const accessEst = stationAccess === "bike" ? 4 : 8; // phút ra ga ước tính khi chưa biết căn
+        const fw1 = origin.finalWalkMin ?? 4, fw2 = origin2.finalWalkMin ?? 4;
+        const r2 = new Map(transit2.stations().map((x) => [x.name, x]));
+        const cand = [];
+        for (const a of transit1.stations()) {
+          const b = r2.get(a.name);
+          if (!b) continue;
+          const t1 = accessEst + 3 + a.ride_min + fw1, t2 = accessEst + 3 + b.ride_min + fw2;
+          if (t1 <= lim1 && t2 <= lim2 && (!args.max_total_min || t1 + t2 <= Number(args.max_total_min))) cand.push({ name: a.name, sum: t1 + t2 });
+        }
+        cand.sort((x, y) => x.sum - y.sum);
+        dualStationValues = [...new Set(cand.slice(0, 60).flatMap((c) => [c.name, `${c.name}駅`]))];
+      }
 
       const needFullText = washletFlag || btSeparateFlag || parkingFlag || !!args.move_in
         || childrenFlag || strictTwoPeople || args.max_initial_man != null
@@ -336,6 +358,19 @@ export const SEARCH_TOOLS = [
               .catch(() => []),
           );
         }
+        if (dualStationValues.length) {
+          tasks.push(
+            sel(key, "properties", {
+              select: HOME_COLS,
+              filters: [
+                { col: "available", op: "eq", value: true },
+                { col: "station", op: "in", value: dualStationValues },
+                ...(useBudget < 250000 ? [{ col: "rent", op: "lte", value: useBudget }] : []),
+              ],
+              limit: 1000,
+            }).then((rows) => rows.filter((p) => p.kind !== "buy")).catch(() => []),
+          );
+        }
         const batches = await Promise.all(tasks);
         const byId = new Map();
         for (const list of batches) for (const p of list) if (!byId.has(p.id)) byId.set(p.id, p);
@@ -387,7 +422,7 @@ export const SEARCH_TOOLS = [
         };
       });
 
-      const twoPeopleMode = twoPeople || strictTwoPeople || ppl >= 2;
+      const twoPeopleMode = twoPeople || strictTwoPeople || roomShare || ppl >= 2;
       const strictCorridorKm = origin && origin2 && explicitKm && !maxMinutes && effectiveMaxMin2 == null && !args.max_total_min ? requestedKm : null;
 
       const filterOpts = {
@@ -395,7 +430,7 @@ export const SEARCH_TOOLS = [
         size_min: args.size_min, size_max: args.size_max, zero_initial: zeroInitial, walk_max: args.walk_max,
         station_access: stationAccess, bike_max: bikeMax,
         foreigner_strict: foreignerStrict, two_people: twoPeopleMode,
-        strict_two_people: strictTwoPeople, children: childrenFlag,
+        strict_two_people: strictTwoPeople, room_share: roomShare, children: childrenFlag,
         pet: asBool(args.pet) || (args.pet_type && args.pet_type !== "any"), pet_type: args.pet_type,
         move_in: args.move_in, parking: parkingFlag, washlet: washletFlag,
         bath_toilet_separate: btSeparateFlag, built_year_min: args.built_year_min,
@@ -477,7 +512,7 @@ export const SEARCH_TOOLS = [
       // Sắp xếp trước khi gom theo toà nhà để luôn giữ căn tốt nhất của mỗi toà
       const sortBy = args.sort_by || (origin2 || transitLookup ? "commute" : "best");
       // 26/12: khách 2 người → OK → có khả năng → cần hỏi; căn < 18㎡ (1R 9–14㎡) không bao giờ lên đầu
-      const cmpItems = (a, b) => (twoPeopleMode ? twoPeopleRank(a.p, a.meta) - twoPeopleRank(b.p, b.meta) : 0) || cmpBySort(a, b);
+      const cmpItems = (a, b) => (twoPeopleMode ? twoPeopleRank(a.p, a.meta, { roomShare }) - twoPeopleRank(b.p, b.meta, { roomShare }) : 0) || cmpBySort(a, b);
       const cmpBySort = (a, b) => {
         if (sortBy === "initial_low") {
           return (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9)
@@ -733,6 +768,8 @@ export const SEARCH_TOOLS = [
         foreigner: meta.foreigner,
         two_people: meta.two_people,
         two_people_label: twoPeopleMode ? meta.two_people_label : undefined,
+        room_share_label: roomShare ? meta.room_share_label : undefined,
+        station_warning: (() => { const mm = stationMismatch(p); return mm ? `Tin gốc ghi ${mm.listed}駅 (cách căn ${mm.listed_km} km) — sai, đã đổi sang ga gần toạ độ nhất ${mm.nearest}駅 (đi bộ ước tính ${mm.walk_min} phút). Kiểm tra lại trước khi gửi khách.` : undefined; })(),
         small_for_two: twoPeopleMode && meta.small_for_two ? `Chỉ ${p.size_m2}㎡ — chật cho 2 người, xếp cuối` : undefined,
         bike_min: stationAccess === "bike" ? stationAccessMin(p, "bike") ?? undefined : undefined,
         children: meta.children !== "unknown" ? meta.children : undefined,
@@ -808,7 +845,8 @@ export const SEARCH_TOOLS = [
         budget_man: budget / 10000,
         sort_by: sortBy,
         station_access: stationAccess === "bike" ? `bike (≤ ${bikeMax} phút xe ≈ đi bộ ${bikeMax * 3} phút)` : undefined,
-        two_people_order: twoPeopleMode ? "OK (二人入居可) → có khả năng (2 phòng+ / ≥25㎡) → cần hỏi; căn < 18㎡ xếp cuối" : undefined,
+        two_people_order: twoPeopleMode ? `${roomShare ? "ルームシェア可 (bạn bè ở chung) trước → " : ""}OK (二人入居可) → có khả năng (2 phòng+ / ≥25㎡) → cần hỏi; căn < 18㎡ xếp cuối` : undefined,
+        shared_line_stations: dualStationValues.length ? dualStationValues.filter((x) => !x.endsWith("駅")).length : undefined,
         excluded_moshikomi: excludedMoshikomi || undefined,
         excluded_stale: excludedStale || undefined,
         excluded_already_sent: excludedSent || undefined,

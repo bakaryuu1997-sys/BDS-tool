@@ -17201,6 +17201,10 @@ function extract(text) {
 
 // ../tools/geo.js
 var R = 6371;
+var gmapsPlace = (pt) => {
+  const m = String(pt?.label || "").trim().match(/^([^\s(（/,]+?駅)(?=$|[\s(（])/);
+  return m ? encodeURIComponent(m[1]) : `${+pt.lat},${+pt.lon}`;
+};
 function kmBetween(aLat, aLon, bLat, bLon) {
   const t = Math.PI / 180, dLat = (bLat - aLat) * t, dLon = (bLon - aLon) * t;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * t) * Math.cos(bLat * t) * Math.sin(dLon / 2) ** 2;
@@ -18915,6 +18919,15 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
   }
   return {
     destStation: dest,
+    // 26/12: mọi ga tới được ga đích + phút tàu (gồm phạt đổi tàu) — dùng để lấy căn dọc tuyến chung khi tìm 2 nơi đi làm
+    stations() {
+      const out = [];
+      for (const [name, r] of bestByStation) {
+        const info = stationMap.get(name);
+        if (info) out.push({ name, lat: info.lat, lon: info.lon, ride_min: r.rideMin + r.transferMin, transfers: r.transfers, line: r.line });
+      }
+      return out;
+    },
     lookup(prop, finalWalkMin = 4, { access = "walk" } = {}) {
       const st = nearestRailStation(prop.lat, prop.lon, prop.station);
       if (!st) return null;
@@ -19382,8 +19395,23 @@ function isMoshikomiOrGone(p, activeDealPropIds) {
   return { gone: false, reason: "" };
 }
 var BAD_STATION_RE = /^(?:バス|徒歩|停歩|車|自転車)|^\d+\s*分駅?$|バス\d+分/i;
+var STATION_MISMATCH_KM = 5;
+function stationMismatch(p) {
+  const raw = String(p?.station || "").trim().replace(/駅$/, "");
+  if (!raw || BAD_STATION_RE.test(raw) || p?.lat == null || p?.lon == null) return null;
+  const listed = resolveRailStation(raw);
+  if (!listed) return null;
+  const km = kmBetween(+p.lat, +p.lon, listed.lat, listed.lon);
+  if (km <= STATION_MISMATCH_KM) return null;
+  const near = nearestRailStation(+p.lat, +p.lon);
+  if (!near) return null;
+  const walk = Math.max(1, Math.round(near.dist_km * 1.3 * 1e3 / 80));
+  return { listed: listed.name, listed_km: +km.toFixed(1), nearest: near.name, walk_min: walk };
+}
 function cleanStationName(p) {
   const raw = String(p?.station || "").trim();
+  const mm = stationMismatch(p);
+  if (mm) return `${mm.nearest}\u99C5`;
   if (raw && !BAD_STATION_RE.test(raw)) return raw;
   const txt = `${p?.notes || ""} ${String(p?.source_text || "").slice(0, 600)}`;
   const m = txt.match(/([^\s「」『』()（）/／・,、]{1,12}駅)\s*(?:徒歩|歩|バス)\s*\d+\s*分/);
@@ -19400,12 +19428,20 @@ function extractBusInfo(p) {
 function cleanStationLabel(p) {
   const name = cleanStationName(p);
   if (!name) return void 0;
+  const mm = stationMismatch(p);
+  if (mm) return `${name} \u5F92\u6B69\u7D04${mm.walk_min}\u5206`;
   if (extractBusInfo(p)) return name;
   return `${name}${p?.walk_min ? ` \u5F92\u6B69${p.walk_min}\u5206` : ""}`;
 }
 function cleanTitle(p) {
   const raw = String(p?.title || "").trim();
   if (!raw) return raw;
+  const mm = stationMismatch(p);
+  if (mm) {
+    const listedRe = mm.listed.replace(/[.*+?^$()|[\]\\{}]/g, "\\$&");
+    const re = new RegExp(listedRe + "\u99C5?(?:\\s*(?:\u5F92\u6B69|\u6B69)\\s*\\d+\\s*\u5206)?");
+    return raw.replace(re, cleanStationLabel(p));
+  }
   if (!/(?:バス|徒歩|停歩|車)\d*分駅|\b\d+\s*分駅/.test(raw)) return raw;
   const rep = cleanStationLabel(p) || cleanStationName(p) || "";
   return raw.replace(/(?:バス|徒歩|停歩|車)\s*\d+\s*分駅(?:\s*(?:徒歩|歩)\s*\d+\s*分)?/g, rep).replace(/(?:^|\s)\d+\s*分駅(?:\s*(?:徒歩|歩)\s*\d+\s*分)?/g, rep ? ` ${rep}` : "").replace(/\s*·\s*·\s*/g, " \xB7 ").replace(/^\s*·\s*|\s*·\s*$/g, "").trim();
@@ -19419,7 +19455,7 @@ function normAddressBase(addr) {
 }
 function extractRoomNum(p) {
   let t = String(p?.title || "").normalize("NFKC").trim().replace(/\s*[（(][^）)]*[）)]\s*$/g, "");
-  const m = t.match(/(?:^|[\s\-_・])([A-Za-z]{0,2}\d{1,4})(?:号室?)?$/);
+  const m = t.match(/(?:^|[\s\-_・])([A-Za-z]{0,2}\d{1,4}|\d{1,4}[A-Za-z])(?:号室?)?$/);
   if (m) return m[1].toUpperCase().replace(/^([A-Za-z]*)0+(\d)/, "$1$2");
   const lu = String(p?.source_url || "").match(/leopalace21\.com\/properties\/chintai\/[^/]+\/([A-Za-z0-9]+)\/?$/);
   if (lu) return lu[1].toUpperCase().replace(/^([A-Za-z]*)0+(\d)/, "$1$2");
@@ -19429,7 +19465,7 @@ function normBuildingTitle(p) {
   let t = String(p?.title || "").normalize("NFKC").trim();
   const parts = t.split(" \xB7 ");
   if (parts.length > 1 && /^\d/.test(parts[0])) t = parts[parts.length - 1];
-  return t.replace(/\s*[（(][^）)]*[）)]\s*$/g, "").replace(/[\s\-_]*[A-Za-z]?\d{1,4}(?:号室?|階)?$/i, "").replace(/パ[ー－-]ト|part|棟|号館/gi, "").replace(/Ⅰ/g, "1").replace(/Ⅱ/g, "2").replace(/Ⅲ/g, "3").replace(/Ⅳ/g, "4").replace(/Ⅴ/g, "5").replace(/(?:iii|ii|iv)(?=$|[\s\-_0-9])/gi, (m) => ({ ii: "2", iii: "3", iv: "4" })[m.toLowerCase()]).replace(/[\s\-_・.]/g, "").toLowerCase();
+  return t.replace(/\s*[（(][^）)]*[）)]\s*$/g, "").replace(/[\s\-_]*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])(?:号室?|階)?$/i, "").replace(/パ[ー－-]ト|part|棟|号館/gi, "").replace(/Ⅰ/g, "1").replace(/Ⅱ/g, "2").replace(/Ⅲ/g, "3").replace(/Ⅳ/g, "4").replace(/Ⅴ/g, "5").replace(/(?:iii|ii|iv)(?=$|[\s\-_0-9])/gi, (m) => ({ ii: "2", iii: "3", iv: "4" })[m.toLowerCase()]).replace(/[\s\-_・.]/g, "").toLowerCase();
 }
 function buildingKeyOf(p) {
   const b = normBuildingTitle(p);
@@ -19571,10 +19607,16 @@ var TWO_PEOPLE_LABEL = {
   unknown: "c\u1EA7n h\u1ECFi \u7BA1\u7406\u4F1A\u793E (ch\u01B0a ghi \u4E8C\u4EBA\u5165\u5C45\u53EF)",
   ng: "kh\xF4ng nh\u1EADn 2 ng\u01B0\u1EDDi (\u5358\u8EAB\u9650\u5B9A)"
 };
+var ROOM_SHARE_LABEL = {
+  ok: "b\u1EA1n b\xE8 \u1EDF chung OK (\u30EB\u30FC\u30E0\u30B7\u30A7\u30A2\u53EF)",
+  unknown: "ch\u01B0a r\xF5 nh\u1EADn b\u1EA1n b\xE8 \u1EDF chung \u2014 h\u1ECFi \u7BA1\u7406\u4F1A\u793E (nhi\u1EC1u c\u0103n \u4E8C\u4EBA\u5165\u5C45\u53EF ch\u1EC9 nh\u1EADn v\u1EE3 ch\u1ED3ng)",
+  ng: "ch\u1EC9 nh\u1EADn v\u1EE3 ch\u1ED3ng / gia \u0111\xECnh (\u30EB\u30FC\u30E0\u30B7\u30A7\u30A2\u4E0D\u53EF)"
+};
 var isSmallForTwo = (p) => (+p.size_m2 || 0) > 0 && +p.size_m2 < TWO_PEOPLE_SMALL_M2;
-function twoPeopleRank(p, meta) {
+function twoPeopleRank(p, meta, { roomShare = false } = {}) {
   const base = { ok: 0, likely: 1, unknown: 2 }[meta?.two_people] ?? 3;
-  return (isSmallForTwo(p) ? 10 : 0) + base;
+  const rs = roomShare ? (meta?.room_share === "ok" ? 0 : 1) * 4 : 0;
+  return (isSmallForTwo(p) ? 10 : 0) + rs + base;
 }
 var SHARE_TITLE_RE = /シェア(?!ー)|share|ゲストハウス|guest\s*house|ドミトリー|dormitory|学生寮|社員寮|ソーシャルアパートメント|social\s*apartment/i;
 var SHARE_TEXT_RE = /シェアハウス|シェア型|シェアレジデンス|ゲストハウス|ドミトリー|個室シェア|学生寮|社員寮|ソーシャルアパートメント|共用(?:リビング|キッチン|ラウンジ)|share\s*house|guest\s*house/i;
@@ -19602,7 +19644,7 @@ function extractPropMeta(p, activeDealPropIds) {
   else if (p.two_person_ok === true || p.room_share_ok === true || /二人入居可|2人入居可|二人可|ルームシェア可|ファミリー可/.test(txt)) two_people = "ok";
   else if ((parseInt(String(p.layout || ""), 10) || 1) >= 2 || (+p.size_m2 || 0) >= TWO_PEOPLE_LIKELY_M2) two_people = "likely";
   let room_share = "unknown";
-  if (p.room_share_ok === false || /ルームシェア\s*[:：]?\s*(?:不可|お断り|NG|ご遠慮)/.test(txt)) room_share = "ng";
+  if (p.room_share_ok === false || /ルームシェア\s*[:：]?\s*(?:不可|お断り|NG|ご遠慮)/.test(txt) || /(?:ご?夫婦|カップル|親族|ご家族|家族)(?:[・、/]?(?:ご?夫婦|カップル|親族|ご家族|家族|婚約者))*\s*(?:のみ|限定|に限る)/.test(txt)) room_share = "ng";
   else if (p.room_share_ok === true || /ルームシェア\s*[:：]?\s*(?:可|OK|相談|応相談)/.test(txt)) room_share = "ok";
   let children = "unknown";
   if (/子供不可|子ども不可|お子様不可/.test(txt)) children = "ng";
@@ -19631,6 +19673,7 @@ function extractPropMeta(p, activeDealPropIds) {
     small_for_two: isSmallForTwo(p) || void 0,
     share_house: isShareHouse(p) || void 0,
     room_share,
+    room_share_label: ROOM_SHARE_LABEL[room_share],
     children,
     pet,
     pet_detail: p.pet_detail || void 0,
@@ -19707,6 +19750,7 @@ function evaluatePropertyFilters(p, meta, opts) {
     if (meta.two_people === "ng") fails.push("two_people_ng");
     else if (opts.strict_two_people && !["ok", "likely"].includes(meta.two_people)) fails.push("two_people_unconfirmed");
   }
+  if (opts.room_share && meta.room_share === "ng") fails.push("room_share_ng");
   if (opts.children && meta.children === "ng") fails.push("children");
   if (opts.pet) {
     if (meta.pet === "ng") fails.push("pet_ng");
@@ -19761,6 +19805,7 @@ var FAIL_LABEL = {
   foreigner_ng: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: c\u1EA5m ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i (\u5916\u56FD\u4EBA\u4E0D\u53EF)",
   two_people_ng: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: ch\u1EC9 cho 1 ng\u01B0\u1EDDi (\u5358\u8EAB\u9650\u5B9A)",
   two_people_unconfirmed: "Ch\u01B0a ghi r\xF5 c\xF3 cho \u1EDF 2 ng\u01B0\u1EDDi kh\xF4ng",
+  room_share_ng: "Ch\u1EC9 nh\u1EADn v\u1EE3 ch\u1ED3ng / gia \u0111\xECnh \u2014 kh\xF4ng nh\u1EADn b\u1EA1n b\xE8 \u1EDF chung (\u30EB\u30FC\u30E0\u30B7\u30A7\u30A2\u4E0D\u53EF)",
   children: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: kh\xF4ng nh\u1EADn tr\u1EBB em",
   pet_ng: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: c\u1EA5m th\xFA c\u01B0ng",
   pet_unconfirmed: "Ch\u01B0a ghi nh\u1EADn th\xFA c\u01B0ng",
@@ -20295,6 +20340,7 @@ var SEARCH_TOOLS = [
         foreigner_strict: { type: "boolean", description: "true = CH\u1EC8 l\u1EA5y c\u0103n ghi r\xF5 \u5916\u56FD\u4EBA\u53EF / \u76F8\u8AC7 (b\u1ECF c\u0103n ch\u01B0a ghi r\xF5)" },
         two_people: { type: "boolean", description: "true = kh\xE1ch 2 ng\u01B0\u1EDDi: lo\u1EA1i c\u0103n \u5358\u8EAB\u9650\u5B9A, x\u1EBFp OK (\u4E8C\u4EBA\u5165\u5C45\u53EF) \u2192 c\xF3 kh\u1EA3 n\u0103ng (2 ph\xF2ng+ / \u226525\u33A1) \u2192 c\u1EA7n h\u1ECFi; c\u0103n < 18\u33A1 lu\xF4n xu\u1ED1ng cu\u1ED1i. M\u1ED7i c\u0103n c\xF3 two_people_label." },
         strict_two_people: { type: "boolean", description: "true = ch\u1EC9 gi\u1EEF c\u0103n OK (\u4E8C\u4EBA\u5165\u5C45\u53EF) + c\xF3 kh\u1EA3 n\u0103ng (2 ph\xF2ng+ / \u226525\u33A1), b\u1ECF nh\xF3m 'c\u1EA7n h\u1ECFi'" },
+        room_share: { type: "boolean", description: "true = kh\xE1ch l\xE0 B\u1EA0N B\xC8 \u1EDF chung (kh\xF4ng ph\u1EA3i v\u1EE3 ch\u1ED3ng/ng\u01B0\u1EDDi y\xEAu): lo\u1EA1i c\u0103n ch\u1EC9 nh\u1EADn v\u1EE3 ch\u1ED3ng/gia \u0111\xECnh (\u30EB\u30FC\u30E0\u30B7\u30A7\u30A2\u4E0D\u53EF, \u3054\u592B\u5A66\u306E\u307F), x\u1EBFp c\u0103n \u30EB\u30FC\u30E0\u30B7\u30A7\u30A2\u53EF l\xEAn \u0111\u1EA7u; m\u1ED7i c\u0103n c\xF3 room_share_label. T\u1EF1 b\u1EADt ch\u1EBF \u0111\u1ED9 2 ng\u01B0\u1EDDi." },
         children: { type: "boolean", description: "true = c\u1EA7n nh\u1EADn tr\u1EBB em (lo\u1EA1i \u5B50\u4F9B\u4E0D\u53EF)" },
         pet: { type: "boolean", description: "true = ch\u1EC9 c\u0103n nh\u1EADn th\xFA c\u01B0ng" },
         pet_type: { type: "string", enum: ["any", "cat", "dog"], description: "cat = c\u1EA7n nh\u1EADn m\xE8o (lo\u1EA1i \u732B\u4E0D\u53EF/\u72AC\u306E\u307F)" },
@@ -20360,6 +20406,7 @@ var SEARCH_TOOLS = [
       const foreignerStrict = asBool(args.foreigner_strict);
       const twoPeople = asBool(args.two_people);
       const strictTwoPeople = asBool(args.strict_two_people);
+      const roomShare = asBool(args.room_share);
       const childrenFlag = asBool(args.children);
       const zeroInitial = asBool(args.zero_initial);
       const parkingFlag = asBool(args.parking);
@@ -20390,6 +20437,23 @@ var SEARCH_TOOLS = [
       const excludeSent = args.client_id ? args.exclude_sent !== false : false;
       const maxPerBuilding = args.max_per_building === 0 ? 0 : Math.min(10, Math.max(1, Number(args.max_per_building) || 1));
       const effectiveMaxMin2 = args.max_min_2 != null && args.max_min_2 !== "" ? Number(args.max_min_2) : origin && origin2 && maxMinutes && !args.max_total_min ? maxMinutes : void 0;
+      let dualStationValues = [];
+      if (origin && origin2 && transit1 && transit2 && !targetStations.length && !(explicitKm && !maxMinutes && effectiveMaxMin2 == null && !args.max_total_min)) {
+        const lim1 = maxMinutes || 45;
+        const lim2 = effectiveMaxMin2 != null ? Number(effectiveMaxMin2) : lim1;
+        const accessEst = stationAccess === "bike" ? 4 : 8;
+        const fw1 = origin.finalWalkMin ?? 4, fw2 = origin2.finalWalkMin ?? 4;
+        const r2 = new Map(transit2.stations().map((x) => [x.name, x]));
+        const cand = [];
+        for (const a of transit1.stations()) {
+          const b = r2.get(a.name);
+          if (!b) continue;
+          const t1 = accessEst + 3 + a.ride_min + fw1, t2 = accessEst + 3 + b.ride_min + fw2;
+          if (t1 <= lim1 && t2 <= lim2 && (!args.max_total_min || t1 + t2 <= Number(args.max_total_min))) cand.push({ name: a.name, sum: t1 + t2 });
+        }
+        cand.sort((x, y) => x.sum - y.sum);
+        dualStationValues = [...new Set(cand.slice(0, 60).flatMap((c) => [c.name, `${c.name}\u99C5`]))];
+      }
       const needFullText = washletFlag || btSeparateFlag || parkingFlag || !!args.move_in || childrenFlag || strictTwoPeople || args.max_initial_man != null || args.max_guarantor_pct != null || args.pet_type && args.pet_type !== "any" || oneFloorFlag || zeroInitial;
       const HOME_COLS = needFullText ? SAFE_HOME_COLS : HOME_COLS_LITE;
       const want = 160;
@@ -20467,6 +20531,19 @@ var SEARCH_TOOLS = [
             ))).catch(() => [])
           );
         }
+        if (dualStationValues.length) {
+          tasks.push(
+            sel(key, "properties", {
+              select: HOME_COLS,
+              filters: [
+                { col: "available", op: "eq", value: true },
+                { col: "station", op: "in", value: dualStationValues },
+                ...useBudget < 25e4 ? [{ col: "rent", op: "lte", value: useBudget }] : []
+              ],
+              limit: 1e3
+            }).then((rows) => rows.filter((p) => p.kind !== "buy")).catch(() => [])
+          );
+        }
         const batches = await Promise.all(tasks);
         const byId = /* @__PURE__ */ new Map();
         for (const list of batches) for (const p of list) if (!byId.has(p.id)) byId.set(p.id, p);
@@ -20515,7 +20592,7 @@ var SEARCH_TOOLS = [
           _maxMin: t1 && t2 ? Math.max(t1.min, t2.min) : commute?.total_min ?? t1?.min ?? null
         };
       });
-      const twoPeopleMode = twoPeople || strictTwoPeople || ppl >= 2;
+      const twoPeopleMode = twoPeople || strictTwoPeople || roomShare || ppl >= 2;
       const strictCorridorKm = origin && origin2 && explicitKm && !maxMinutes && effectiveMaxMin2 == null && !args.max_total_min ? requestedKm : null;
       const filterOpts = {
         origin: searchOrigin,
@@ -20533,6 +20610,7 @@ var SEARCH_TOOLS = [
         foreigner_strict: foreignerStrict,
         two_people: twoPeopleMode,
         strict_two_people: strictTwoPeople,
+        room_share: roomShare,
         children: childrenFlag,
         pet: asBool(args.pet) || args.pet_type && args.pet_type !== "any",
         pet_type: args.pet_type,
@@ -20615,7 +20693,7 @@ var SEARCH_TOOLS = [
         addDedup(passedAll, keyToIndex, { p, meta });
       }
       const sortBy = args.sort_by || (origin2 || transitLookup ? "commute" : "best");
-      const cmpItems = (a, b) => (twoPeopleMode ? twoPeopleRank(a.p, a.meta) - twoPeopleRank(b.p, b.meta) : 0) || cmpBySort(a, b);
+      const cmpItems = (a, b) => (twoPeopleMode ? twoPeopleRank(a.p, a.meta, { roomShare }) - twoPeopleRank(b.p, b.meta, { roomShare }) : 0) || cmpBySort(a, b);
       const cmpBySort = (a, b) => {
         if (sortBy === "initial_low") {
           return (a.meta.ic?.total_yen ?? 9e9) - (b.meta.ic?.total_yen ?? 9e9) || (a.p._totalMin ?? 999) - (b.p._totalMin ?? 999) || (+b.p.ad_months || 0) - (+a.p.ad_months || 0);
@@ -20828,6 +20906,11 @@ var SEARCH_TOOLS = [
           foreigner: meta.foreigner,
           two_people: meta.two_people,
           two_people_label: twoPeopleMode ? meta.two_people_label : void 0,
+          room_share_label: roomShare ? meta.room_share_label : void 0,
+          station_warning: (() => {
+            const mm = stationMismatch(p);
+            return mm ? `Tin g\u1ED1c ghi ${mm.listed}\u99C5 (c\xE1ch c\u0103n ${mm.listed_km} km) \u2014 sai, \u0111\xE3 \u0111\u1ED5i sang ga g\u1EA7n to\u1EA1 \u0111\u1ED9 nh\u1EA5t ${mm.nearest}\u99C5 (\u0111i b\u1ED9 \u01B0\u1EDBc t\xEDnh ${mm.walk_min} ph\xFAt). Ki\u1EC3m tra l\u1EA1i tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch.` : void 0;
+          })(),
           small_for_two: twoPeopleMode && meta.small_for_two ? `Ch\u1EC9 ${p.size_m2}\u33A1 \u2014 ch\u1EADt cho 2 ng\u01B0\u1EDDi, x\u1EBFp cu\u1ED1i` : void 0,
           bike_min: stationAccess === "bike" ? stationAccessMin(p, "bike") ?? void 0 : void 0,
           children: meta.children !== "unknown" ? meta.children : void 0,
@@ -20869,14 +20952,14 @@ var SEARCH_TOOLS = [
             km: p._d1 != null ? +p._d1.toFixed(2) : void 0,
             ...dual ? { commute_min_1: p._t1.min, travel_1: t1Text } : {},
             travel: origin ? t1Text : void 0,
-            route: `https://www.google.com/maps/dir/?api=1&origin=${searchOrigin.lat},${searchOrigin.lon}&destination=${p.lat},${p.lon}&travelmode=transit`
+            route: `https://www.google.com/maps/dir/?api=1&origin=${gmapsPlace(searchOrigin)}&destination=${p.lat},${p.lon}&travelmode=transit`
           } : {},
           ...p._t2 && origin2 ? {
             km_2: +p._d2.toFixed(2),
             commute_min_2: p._t2.min,
             travel_2: t2Text,
             total_commute_min: p._t1 && p._t2 ? p._t1.min + p._t2.min : p._totalMin,
-            route_2: `https://www.google.com/maps/dir/?api=1&origin=${origin2.lat},${origin2.lon}&destination=${p.lat},${p.lon}&travelmode=transit`
+            route_2: `https://www.google.com/maps/dir/?api=1&origin=${gmapsPlace(origin2)}&destination=${p.lat},${p.lon}&travelmode=transit`
           } : {}
         });
       };
@@ -20903,7 +20986,8 @@ var SEARCH_TOOLS = [
         budget_man: budget / 1e4,
         sort_by: sortBy,
         station_access: stationAccess === "bike" ? `bike (\u2264 ${bikeMax} ph\xFAt xe \u2248 \u0111i b\u1ED9 ${bikeMax * 3} ph\xFAt)` : void 0,
-        two_people_order: twoPeopleMode ? "OK (\u4E8C\u4EBA\u5165\u5C45\u53EF) \u2192 c\xF3 kh\u1EA3 n\u0103ng (2 ph\xF2ng+ / \u226525\u33A1) \u2192 c\u1EA7n h\u1ECFi; c\u0103n < 18\u33A1 x\u1EBFp cu\u1ED1i" : void 0,
+        two_people_order: twoPeopleMode ? `${roomShare ? "\u30EB\u30FC\u30E0\u30B7\u30A7\u30A2\u53EF (b\u1EA1n b\xE8 \u1EDF chung) tr\u01B0\u1EDBc \u2192 " : ""}OK (\u4E8C\u4EBA\u5165\u5C45\u53EF) \u2192 c\xF3 kh\u1EA3 n\u0103ng (2 ph\xF2ng+ / \u226525\u33A1) \u2192 c\u1EA7n h\u1ECFi; c\u0103n < 18\u33A1 x\u1EBFp cu\u1ED1i` : void 0,
+        shared_line_stations: dualStationValues.length ? dualStationValues.filter((x) => !x.endsWith("\u99C5")).length : void 0,
         excluded_moshikomi: excludedMoshikomi || void 0,
         excluded_stale: excludedStale || void 0,
         excluded_already_sent: excludedSent || void 0,
@@ -25722,6 +25806,7 @@ server.registerTool("find_homes", {
     foreigner_strict: external_exports.boolean().optional(),
     two_people: external_exports.boolean().optional().describe("Kh\xE1ch 2 ng\u01B0\u1EDDi: lo\u1EA1i \u5358\u8EAB\u9650\u5B9A; x\u1EBFp OK (\u4E8C\u4EBA\u5165\u5C45\u53EF) \u2192 c\xF3 kh\u1EA3 n\u0103ng (2 ph\xF2ng+ / \u226525\u33A1) \u2192 c\u1EA7n h\u1ECFi; c\u0103n < 18\u33A1 xu\u1ED1ng cu\u1ED1i (xem two_people_label)"),
     strict_two_people: external_exports.boolean().optional().describe("Ch\u1EC9 gi\u1EEF c\u0103n OK + c\xF3 kh\u1EA3 n\u0103ng, b\u1ECF nh\xF3m 'c\u1EA7n h\u1ECFi'"),
+    room_share: external_exports.boolean().optional().describe("Kh\xE1ch l\xE0 B\u1EA0N B\xC8 \u1EDF chung (kh\xF4ng ph\u1EA3i v\u1EE3 ch\u1ED3ng): lo\u1EA1i c\u0103n ch\u1EC9 nh\u1EADn v\u1EE3 ch\u1ED3ng/gia \u0111\xECnh (\u30EB\u30FC\u30E0\u30B7\u30A7\u30A2\u4E0D\u53EF, \u3054\u592B\u5A66\u306E\u307F), x\u1EBFp \u30EB\u30FC\u30E0\u30B7\u30A7\u30A2\u53EF l\xEAn \u0111\u1EA7u (xem room_share_label)"),
     children: external_exports.boolean().optional(),
     pet: external_exports.boolean().optional(),
     pet_type: external_exports.enum(["any", "cat", "dog"]).optional(),

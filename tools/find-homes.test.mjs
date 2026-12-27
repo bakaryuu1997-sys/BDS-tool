@@ -133,3 +133,62 @@ test("Loại share house / KTX khỏi kết quả, giữ căn thường ghi ル�
   assert.ok(fails(home({ title: "SHARE 成増" }), {}).includes("share_house"));
   assert.deepEqual(fails(home({ title: "メゾン成増" }), {}), []);
 });
+
+// ── Link Google Maps: điểm là ga → gửi tên ga (Google không "hút" toạ độ vào quán trong ga) ──
+test("gmapsPlace: ga gửi tên ga, địa chỉ / trường gửi toạ độ", async () => {
+  const { gmapsPlace } = await import("./geo.js");
+  assert.equal(decodeURIComponent(gmapsPlace({ label: "池袋駅", lat: 35.73, lon: 139.71 })), "池袋駅");
+  assert.equal(decodeURIComponent(gmapsPlace({ label: "成増駅 (東京都 · 東武東上本線)", lat: 35.78, lon: 139.63 })), "成増駅");
+  assert.equal(gmapsPlace({ label: "Temple University Japan Campus (三軒茶屋 · 世田谷区太子堂)", lat: 35.64, lon: 139.67 }), "35.64,139.67");
+  assert.equal(gmapsPlace({ label: "東京都豊島区南池袋1-1", lat: 35.73, lon: 139.71 }), "35.73,139.71");
+});
+
+// ── 26/12 đợt 2 ──────────────────────────────────────────────────
+test("Tin ghi sai ga (福生駅 nhưng toạ độ ở 新宿区西落合) → đổi sang ga gần toạ độ + cảnh báo", async () => {
+  const { stationMismatch, cleanTitle, cleanStationLabel } = await import("./api/_bds-meta.mjs");
+  const sky = home({ title: "1R · 福生駅 徒歩15分 · スカイコート新宿落合第３ 103", station: "福生駅", walk_min: 15, lat: 35.719892, lon: 139.674369 });
+  const mm = stationMismatch(sky);
+  assert.equal(mm.listed, "福生");
+  assert.ok(mm.listed_km > 25);
+  assert.doesNotMatch(cleanTitle(sky), /福生/);
+  assert.match(cleanStationLabel(sky), /徒歩約\d+分/);
+  // ga đúng (cách < 5 km) giữ nguyên
+  const ok = home({ title: "1K · 新井薬師前駅 徒歩7分 · スカイコート新宿落合第3 403", station: "新井薬師前駅", walk_min: 7, lat: 35.719892, lon: 139.674369 });
+  assert.equal(stationMismatch(ok), null);
+  assert.equal(cleanTitle(ok), ok.title);
+});
+
+test("Cùng toà, phòng kiểu 1G / 1H (ニュープリンス) → cùng 1 toà, khác phòng", async () => {
+  const { buildingKeyOf, extractRoomNum, roomDedupKeys } = await import("./api/_bds-meta.mjs");
+  const a = home({ title: "1DK · 参宮橋駅 徒歩5分 · ニュープリンス 1G", address: "東京都渋谷区代々木４丁目56-8", station: "参宮橋駅" });
+  const b = { ...a, id: "b", title: "1DK · 参宮橋駅 徒歩5分 · ニュープリンス 1H" };
+  assert.equal(extractRoomNum(a), "1G");
+  assert.equal(buildingKeyOf(a), buildingKeyOf(b));
+  assert.notEqual(roomDedupKeys(a)[0], roomDedupKeys(b)[0]);
+  assert.equal(extractRoomNum(home({ title: "レオパレス成増 102" })), "102");
+});
+
+test("room_share (bạn bè ở chung): loại căn chỉ nhận vợ chồng, ルームシェア可 lên đầu", () => {
+  assert.equal(extractPropMeta(home({ source_text: "二人入居可（ご夫婦・カップルのみ）" })).room_share, "ng");
+  assert.equal(extractPropMeta(home({ source_text: "ルームシェア不可" })).room_share, "ng");
+  assert.equal(extractPropMeta(home({ source_text: "ルームシェア可" })).room_share, "ok");
+  assert.equal(extractPropMeta(home({ source_text: "二人入居可" })).room_share, "unknown");
+  assert.ok(fails(home({ source_text: "二人入居可 ご夫婦のみ" }), { two_people: true, room_share: true }).includes("room_share_ng"));
+  assert.deepEqual(fails(home({ source_text: "二人入居可 ご夫婦のみ" }), { two_people: true }), []);
+  const list = [
+    home({ id: "couple-ok", two_person_ok: true }),
+    home({ id: "friends-ok", layout: "2DK", size_m2: 35, room_share_ok: true }),
+  ].map((p) => ({ p, meta: extractPropMeta(p) }));
+  const sorted = list.sort((x, y) => twoPeopleRank(x.p, x.meta, { roomShare: true }) - twoPeopleRank(y.p, y.meta, { roomShare: true }));
+  assert.equal(sorted[0].p.id, "friends-ok");
+});
+
+test("2 nơi đi làm 池袋 + 渋谷: ga phía Bắc 副都心線 (平和台, 和光市) tới thẳng được cả 2 nơi", () => {
+  const a = new Map(buildTransitLookup("池袋").stations().map((s) => [s.name, s]));
+  const b = new Map(buildTransitLookup("渋谷").stations().map((s) => [s.name, s]));
+  for (const st of ["平和台", "和光市"]) {
+    assert.ok(a.get(st) && b.get(st), st);
+    assert.equal(b.get(st).transfers, 0, `${st} → 渋谷 đi thẳng`);
+    assert.ok(a.get(st).ride_min <= 20 && b.get(st).ride_min <= 32, `${st}: ${a.get(st).ride_min} + ${b.get(st).ride_min}`);
+  }
+});

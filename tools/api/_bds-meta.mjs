@@ -33,8 +33,26 @@ export function isMoshikomiOrGone(p, activeDealPropIds) {
 
 const BAD_STATION_RE = /^(?:バス|徒歩|停歩|車|自転車)|^\d+\s*分駅?$|バス\d+分/i;
 
+// 26/12: tin gốc ghi sai ga (VD スカイコート新宿落合第３ ghi 福生駅 nhưng toạ độ ở 新宿区西落合, cách 35 km)
+// → ga ghi trong tin cách toạ độ căn > 5 km thì dùng ga gần toạ độ nhất + phút đi bộ ước tính từ khoảng cách.
+export const STATION_MISMATCH_KM = 5;
+export function stationMismatch(p) {
+  const raw = String(p?.station || "").trim().replace(/駅$/, "");
+  if (!raw || BAD_STATION_RE.test(raw) || p?.lat == null || p?.lon == null) return null;
+  const listed = resolveRailStation(raw);
+  if (!listed) return null;
+  const km = kmBetween(+p.lat, +p.lon, listed.lat, listed.lon);
+  if (km <= STATION_MISMATCH_KM) return null;
+  const near = nearestRailStation(+p.lat, +p.lon);
+  if (!near) return null;
+  const walk = Math.max(1, Math.round((near.dist_km * 1.3 * 1000) / 80));
+  return { listed: listed.name, listed_km: +km.toFixed(1), nearest: near.name, walk_min: walk };
+}
+
 export function cleanStationName(p) {
   const raw = String(p?.station || "").trim();
+  const mm = stationMismatch(p);
+  if (mm) return `${mm.nearest}駅`;
   if (raw && !BAD_STATION_RE.test(raw)) return raw;
   const txt = `${p?.notes || ""} ${String(p?.source_text || "").slice(0, 600)}`;
   const m = txt.match(/([^\s「」『』()（）/／・,、]{1,12}駅)\s*(?:徒歩|歩|バス)\s*\d+\s*分/);
@@ -54,6 +72,8 @@ export function extractBusInfo(p) {
 export function cleanStationLabel(p) {
   const name = cleanStationName(p);
   if (!name) return undefined;
+  const mm = stationMismatch(p);
+  if (mm) return `${name} 徒歩約${mm.walk_min}分`;
   if (extractBusInfo(p)) return name;
   return `${name}${p?.walk_min ? ` 徒歩${p.walk_min}分` : ""}`;
 }
@@ -61,6 +81,13 @@ export function cleanStationLabel(p) {
 export function cleanTitle(p) {
   const raw = String(p?.title || "").trim();
   if (!raw) return raw;
+  const mm = stationMismatch(p);
+  if (mm) {
+    // Thay "福生駅 徒歩15分" sai trong tiêu đề bằng ga đúng theo toạ độ
+    const listedRe = mm.listed.replace(/[.*+?^$()|[\]\\{}]/g, "\\$&");
+    const re = new RegExp(listedRe + "駅?(?:\\s*(?:徒歩|歩)\\s*\\d+\\s*分)?");
+    return raw.replace(re, cleanStationLabel(p));
+  }
   if (!/(?:バス|徒歩|停歩|車)\d*分駅|\b\d+\s*分駅/.test(raw)) return raw;
   const rep = cleanStationLabel(p) || cleanStationName(p) || "";
   return raw
@@ -81,7 +108,7 @@ export function normAddressBase(addr) {
 
 export function extractRoomNum(p) {
   let t = String(p?.title || "").normalize("NFKC").trim().replace(/\s*[（(][^）)]*[）)]\s*$/g, "");
-  const m = t.match(/(?:^|[\s\-_・])([A-Za-z]{0,2}\d{1,4})(?:号室?)?$/);
+  const m = t.match(/(?:^|[\s\-_・])([A-Za-z]{0,2}\d{1,4}|\d{1,4}[A-Za-z])(?:号室?)?$/);
   if (m) return m[1].toUpperCase().replace(/^([A-Za-z]*)0+(\d)/, "$1$2");
   const lu = String(p?.source_url || "").match(/leopalace21\.com\/properties\/chintai\/[^/]+\/([A-Za-z0-9]+)\/?$/);
   if (lu) return lu[1].toUpperCase().replace(/^([A-Za-z]*)0+(\d)/, "$1$2");
@@ -94,7 +121,7 @@ export function normBuildingTitle(p) {
   if (parts.length > 1 && /^\d/.test(parts[0])) t = parts[parts.length - 1];
   return t
     .replace(/\s*[（(][^）)]*[）)]\s*$/g, "")
-    .replace(/[\s\-_]*[A-Za-z]?\d{1,4}(?:号室?|階)?$/i, "")
+    .replace(/[\s\-_]*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])(?:号室?|階)?$/i, "") // 26/12: + phòng kiểu 1G / 1H
     .replace(/パ[ー－-]ト|part|棟|号館/gi, "")
     .replace(/Ⅰ/g, "1").replace(/Ⅱ/g, "2").replace(/Ⅲ/g, "3").replace(/Ⅳ/g, "4").replace(/Ⅴ/g, "5")
     .replace(/(?:iii|ii|iv)(?=$|[\s\-_0-9])/gi, (m) => ({ ii: "2", iii: "3", iv: "4" }[m.toLowerCase()]))
@@ -261,11 +288,18 @@ export const TWO_PEOPLE_LABEL = {
   unknown: "cần hỏi 管理会社 (chưa ghi 二人入居可)",
   ng: "không nhận 2 người (単身限定)",
 };
+export const ROOM_SHARE_LABEL = {
+  ok: "bạn bè ở chung OK (ルームシェア可)",
+  unknown: "chưa rõ nhận bạn bè ở chung — hỏi 管理会社 (nhiều căn 二人入居可 chỉ nhận vợ chồng)",
+  ng: "chỉ nhận vợ chồng / gia đình (ルームシェア不可)",
+};
 export const isSmallForTwo = (p) => (+p.size_m2 || 0) > 0 && +p.size_m2 < TWO_PEOPLE_SMALL_M2;
 // Thứ hạng khi tìm cho 2 người (nhỏ hơn = lên trước): OK → có khả năng → cần hỏi; căn < 18㎡ luôn xuống cuối
-export function twoPeopleRank(p, meta) {
+// roomShare = khách là bạn bè ở chung (không phải vợ chồng): ルームシェア可 lên đầu, rồi mới tới 二人入居可
+export function twoPeopleRank(p, meta, { roomShare = false } = {}) {
   const base = { ok: 0, likely: 1, unknown: 2 }[meta?.two_people] ?? 3;
-  return (isSmallForTwo(p) ? 10 : 0) + base;
+  const rs = roomShare ? (meta?.room_share === "ok" ? 0 : 1) * 4 : 0;
+  return (isSmallForTwo(p) ? 10 : 0) + rs + base;
 }
 
 // 26/12: Long không làm share house / ở ghép / KTX — loại khỏi mọi kết quả tìm nhà.
@@ -305,7 +339,9 @@ export function extractPropMeta(p, activeDealPropIds) {
   else if ((parseInt(String(p.layout || ""), 10) || 1) >= 2 || (+p.size_m2 || 0) >= TWO_PEOPLE_LIKELY_M2) two_people = "likely";
 
   let room_share = "unknown";
-  if (p.room_share_ok === false || /ルームシェア\s*[:：]?\s*(?:不可|お断り|NG|ご遠慮)/.test(txt)) room_share = "ng";
+  // 26/12: "二人入居可（ご夫婦・カップルのみ）" = chỉ vợ chồng / người yêu → bạn bè ở chung KHÔNG được
+  if (p.room_share_ok === false || /ルームシェア\s*[:：]?\s*(?:不可|お断り|NG|ご遠慮)/.test(txt)
+    || /(?:ご?夫婦|カップル|親族|ご家族|家族)(?:[・、/]?(?:ご?夫婦|カップル|親族|ご家族|家族|婚約者))*\s*(?:のみ|限定|に限る)/.test(txt)) room_share = "ng";
   else if (p.room_share_ok === true || /ルームシェア\s*[:：]?\s*(?:可|OK|相談|応相談)/.test(txt)) room_share = "ok";
 
   let children = "unknown";
@@ -339,6 +375,7 @@ export function extractPropMeta(p, activeDealPropIds) {
     small_for_two: isSmallForTwo(p) || undefined,
     share_house: isShareHouse(p) || undefined,
     room_share,
+    room_share_label: ROOM_SHARE_LABEL[room_share],
     children,
     pet,
     pet_detail: p.pet_detail || undefined,
@@ -419,6 +456,7 @@ export function evaluatePropertyFilters(p, meta, opts) {
     if (meta.two_people === "ng") fails.push("two_people_ng");
     else if (opts.strict_two_people && !["ok", "likely"].includes(meta.two_people)) fails.push("two_people_unconfirmed");
   }
+  if (opts.room_share && meta.room_share === "ng") fails.push("room_share_ng");
   if (opts.children && meta.children === "ng") fails.push("children");
   if (opts.pet) {
     if (meta.pet === "ng") fails.push("pet_ng");
@@ -474,6 +512,7 @@ export const FAIL_LABEL = {
   foreigner_ng: "Bị cấm rõ ràng: cấm người nước ngoài (外国人不可)",
   two_people_ng: "Bị cấm rõ ràng: chỉ cho 1 người (単身限定)",
   two_people_unconfirmed: "Chưa ghi rõ có cho ở 2 người không",
+  room_share_ng: "Chỉ nhận vợ chồng / gia đình — không nhận bạn bè ở chung (ルームシェア不可)",
   children: "Bị cấm rõ ràng: không nhận trẻ em",
   pet_ng: "Bị cấm rõ ràng: cấm thú cưng",
   pet_unconfirmed: "Chưa ghi nhận thú cưng",

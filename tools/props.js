@@ -419,7 +419,29 @@ function moveInPillHtml(s) {
   return `<button type="button" class="${cls}" data-ss-date="${s.id}" title="${esc(tip)}">📅 ${esc(label)}</button>`;
 }
 let showOuterPins = (() => { try { return localStorage.getItem("bds-show-outer") !== "0"; } catch { return true; } })();
-let savedShowAll = false;
+// 26/12: mở / thu gọn RIÊNG từng khung 👤 / 📄 (trước 1 nút mở cả 2 khung → màn hình nhảy, khó dùng khi đông khách)
+const ssOpenBoxes = new Set();
+// Giữ nguyên vị trí trên màn hình sau khi vẽ lại: mở → giữ đầu khung đứng yên; thu gọn → giữ nút ngay dưới con trỏ
+function ssScrollHost(el) {
+  for (let n = el?.parentElement; n; n = n.parentElement) {
+    const oy = getComputedStyle(n).overflowY;
+    if ((oy === "auto" || oy === "scroll") && n.scrollHeight > n.clientHeight) return n;
+  }
+  return document.scrollingElement || document.documentElement;
+}
+function toggleSsBox(key) {
+  const opening = !ssOpenBoxes.has(key);
+  const pick = () => opening ? document.querySelector(`[data-ss-box="${key}"] .ss-box-head`) : document.querySelector(`[data-ss-more="${key}"]`);
+  const before = pick()?.getBoundingClientRect().top;
+  if (opening) ssOpenBoxes.add(key); else ssOpenBoxes.delete(key);
+  renderSavedSearches();
+  let anchor = pick();
+  if (!anchor && !opening) anchor = document.querySelector(`[data-ss-box="${key}"] .ss-box-head`);
+  if (before == null || !anchor) return;
+  const delta = anchor.getBoundingClientRect().top - before;
+  if (Math.abs(delta) > 1) ssScrollHost(anchor).scrollBy({ top: delta, behavior: "instant" });
+  if (opening) document.querySelector(`[data-ss-box="${key}"] .ss-list`)?.scrollTo({ top: 0, behavior: "instant" });
+}
 let ssQuery = "";
 let newSearchInbox = ""; // 25/12: bấm ＋ trong khung 👤 / 📄 → tìm kiếm lưu tiếp theo vào đúng khung đó
 let dragSavedId = null;
@@ -465,8 +487,9 @@ function renderSavedSearches() {
   // 25/12: 2 khung riêng — 👤 Facebook cá nhân / 📄 Page (Long: "không biết đâu là page đâu là cá nhân"); thu gọn 10 dòng mỗi khung
   const boxes = SS_BOXES.map((bx) => {
     const all = ord.filter((s) => ssBox(s) === bx.n);
-    const vis = qn ? all.filter(hit) : savedShowAll ? all : all.filter((x, i) => i < SS_FOLD || x.id === activeSavedSearchId);
-    return { ...bx, all, vis };
+    const open = ssOpenBoxes.has(bx.key);
+    const vis = qn ? all.filter(hit) : open ? all : all.filter((x, i) => i < SS_FOLD || x.id === activeSavedSearchId);
+    return { ...bx, all, vis, open };
   });
   const visible = boxes.flatMap((bx) => bx.vis);
   const nHot = ord.filter((s) => ssGroup(s) === 0).length, nCold = ord.filter((s) => ssGroup(s) === 2).length;
@@ -522,14 +545,15 @@ function renderSavedSearches() {
     </div>`;
   };
   const listHtml = boxes.map((bx) => {
-    const more = qn ? "" : bx.all.length > bx.vis.length || savedShowAll && bx.all.length > SS_FOLD
-      ? `<div class="ss-more-wrap"><button type="button" class="btn btn-ghost sm ss-more-btn" data-ss-more>${savedShowAll ? `▴ Thu gọn (hiện ${SS_FOLD} người đầu mỗi khung)` : `▾ Xem thêm ${bx.all.length - bx.vis.length} người nữa (khung này ${bx.all.length})`}</button></div>`
+    const more = qn ? "" : bx.all.length > bx.vis.length || bx.open && bx.all.length > SS_FOLD
+      ? `<div class="ss-more-wrap"><button type="button" class="btn btn-ghost sm ss-more-btn" data-ss-more="${bx.key}" aria-expanded="${bx.open}">${bx.open ? `▴ Thu gọn khung này (về ${SS_FOLD} người đầu)` : `▾ Xem thêm ${bx.all.length - bx.vis.length} người nữa (khung này ${bx.all.length})`}</button></div>`
       : "";
+    const scrollCls = !qn && bx.open && bx.all.length > SS_FOLD ? " is-expanded" : "";
     const empty = bx.vis.length ? "" : `<p class="muted ss-box-empty">${qn ? "Không có khách nào khớp ở khung này." : bx.emptyText}</p>`;
     return `<section class="ss-box ss-box-${bx.key}" data-ss-box="${bx.key}" aria-label="${esc(bx.label)}">
       <div class="ss-box-head"><span class="ss-box-title">${bx.icon} <b>${esc(bx.label)}</b> <span class="ss-box-n">${bx.all.length}</span></span>
         <button type="button" class="btn btn-primary sm ss-new-btn" data-ss-new data-ss-new-inbox="${bx.key}" title="${esc(bx.newTip)}">＋ Tìm kiếm mới</button></div>
-      <div class="ss-list">${bx.vis.map((s) => rowHtml(s, bx.all.indexOf(s) + 1, bx.all.length)).join("")}</div>${empty}${more}
+      <div class="ss-list${scrollCls}">${bx.vis.map((s) => rowHtml(s, bx.all.indexOf(s) + 1, bx.all.length)).join("")}</div>${empty}${more}
     </section>`;
   }).join("");
   const moreHtml = qn && !visible.length ? `<p class="muted ss-q-empty">Không có khách nào khớp “${esc(ssQuery)}” — thử gõ ít chữ hơn, hoặc bấm ＋ Tìm kiếm mới.</p>` : "";
@@ -2239,7 +2263,7 @@ export function initProps() {
     const sfl = e.target.closest("[data-ss-flag]"); if (sfl) toggleSavedFlag(sfl.dataset.ssId, sfl.dataset.ssFlag);
     const suUp = e.target.closest("[data-ss-up]"); if (suUp) moveSavedSearch(suUp.dataset.ssUp, -1);
     const suDn = e.target.closest("[data-ss-down]"); if (suDn) moveSavedSearch(suDn.dataset.ssDown, 1);
-    if (e.target.closest("[data-ss-more]")) { savedShowAll = !savedShowAll; renderSavedSearches(); }
+    const ssMore = e.target.closest("[data-ss-more]"); if (ssMore) { toggleSsBox(ssMore.dataset.ssMore); return; }
     const sd = e.target.closest("[data-ss-del]"); if (sd) deleteSavedSearch(sd.dataset.ssDel);
     if (e.target.closest("[data-ss-excl-toggle]")) { exclOpen = !exclOpen; renderSavedSearches(); }
     if (e.target.closest("[data-ss-undo-all]")) undoExcludeFromActiveSearch("__all__");
