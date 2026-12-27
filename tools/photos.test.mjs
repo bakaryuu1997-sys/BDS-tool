@@ -261,3 +261,28 @@ test("SUUMO: đọc danh sách + chi tiết, khớp đúng phòng theo tên toà
   assert.equal(mergeFoundPhotos(merged, found), null); // lần 2 không có gì mới
   assert.equal(photoKey("https://img01.suumo.com/a/1_go.jpg"), photoKey("https://img01.suumo.com/a/1_gw.jpg"));
 });
+
+// ─── 27/12: ảnh Leo từ trang công khai leopalace21.com (propertyImages) ───
+import { parseLeoImages, findLeoPhotos } from "./api/_photo-sources.mjs";
+const LEO_HTML = `<script>self.__next_f.push([1,"[\\"$\\",\\"$L42\\",null,{\\"propertyImages\\":[{\\"imagePath\\":\\"https://prd-leopalace21.imagewave.pictures/EXT1\\",\\"title\\":\\"外観\\",\\"text\\":\\"$undefined\\",\\"isMadoriImage\\":false},{\\"imagePath\\":\\"https://prd-leopalace21.imagewave.pictures/PLAN1\\",\\"title\\":\\"間取り\\",\\"text\\":\\"$undefined\\",\\"isMadoriImage\\":true},{\\"imagePath\\":\\"https://prd-leopalace21.imagewave.pictures/LIV1\\",\\"title\\":\\"居間\\",\\"text\\":\\"$undefined\\",\\"isMadoriImage\\":false},{\\"imagePath\\":\\"https://prd-leopalace21.imagewave.pictures/KIT1\\",\\"title\\":\\"キッチン\\",\\"text\\":\\"$undefined\\",\\"isMadoriImage\\":false},{\\"imagePath\\":\\"https://prd-leopalace21.imagewave.pictures/SITE1\\",\\"title\\":\\"間取り配置図\\",\\"text\\":\\"$undefined\\",\\"isMadoriImage\\":true},{\\"imagePath\\":\\"https://prd-leopalace21.imagewave.pictures/HAICHI\\",\\"title\\":\\"配置図\\",\\"text\\":\\"$undefined\\",\\"isMadoriImage\\":false},{\\"imagePath\\":\\"https://prd-leopalace21.imagewave.pictures/PARK\\",\\"title\\":\\"駐車場\\",\\"text\\":\\"$undefined\\",\\"isMadoriImage\\":false}]}]"])</script><div>${'"imagePath":"https://prd-leopalace21.imagewave.pictures/OTHERPROP"'}</div>`;
+
+test("Leo: đọc đúng ảnh của phòng (propertyImages), phân loại phòng / sơ đồ / ngoại thất / khu chung", () => {
+  const ph = parseLeoImages(LEO_HTML);
+  assert.deepEqual(ph.map((x) => `${x.kind}:${x.label}`), ["exterior:外観", "plan:間取り", "room:居間", "room:キッチン", "plan:間取り配置図", "other:配置図", "common:駐車場"]);
+  assert.ok(!ph.some((x) => /OTHERPROP/.test(x.url))); // ảnh ngoài mảng propertyImages (căn gợi ý / banner) không lấy
+  assert.deepEqual(parseLeoImages("<html>no data</html>"), []);
+});
+
+test("Leo: findLeoPhotos giữ ảnh phòng + 1 ngoại thất + sơ đồ phòng (không lấy sơ đồ cả toà); gộp vào căn đếm đúng ảnh phòng", async () => {
+  const fetchImpl = async () => new Response(LEO_HTML, { status: 200 });
+  const r = await findLeoPhotos({ source_url: "https://www.leopalace21.com/properties/chintai/tokyo/x-13119/shiny-34124/103" }, { fetchImpl });
+  assert.equal(r.found, true);
+  assert.equal(r.room_count, 2);
+  assert.deepEqual(r.photos.map((x) => x.label), ["居間", "キッチン", "外観", "間取り"]);
+  const patch = mergeFoundPhotos({ photos: [], plan_photo: null, card_text: {} }, r);
+  assert.match(patch.plan_photo, /PLAN1$/);
+  const rep = photoReport(patch);
+  assert.equal(rep.room_count, 2);
+  assert.equal(rep.exterior.length, 1);
+  assert.equal((await findLeoPhotos({ source_url: "https://itandibb.com/rent_rooms/1" }, { fetchImpl })).found, false);
+});

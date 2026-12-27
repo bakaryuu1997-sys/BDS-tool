@@ -162,6 +162,59 @@ export async function findSameRoomPhotos(p, { fetchImpl = globalThis.fetch, time
   }
 }
 
+/* ─── 27/12: căn Leopalace — trang công khai leopalace21.com/properties/chintai/…/<phòng> ───
+   Trang có sẵn "propertyImages":[{ imagePath, title: "外観" | "間取り" | "居間" | "キッチン"…, isMadoriImage }] = ảnh CỦA ĐÚNG phòng đó
+   (khác các khối "căn gợi ý" / banner cùng trang). Không cần đăng nhập. Kho Leo trong DB hiện 0 ảnh → khung 09:00 Leo không bao giờ đủ ảnh. */
+export const LEO_PAGE_RE = /^https:\/\/www\.leopalace21\.com\/properties\/chintai\//;
+export function parseLeoImages(html) {
+  const s = String(html || "").replace(/\\"/g, '"');
+  const key = '"propertyImages":[';
+  const i = s.indexOf(key);
+  if (i < 0) return [];
+  // cắt đúng mảng [...] (đếm ngoặc, bỏ qua ký tự trong chuỗi)
+  let depth = 0, inStr = false, end = -1;
+  for (let j = i + key.length - 1; j < s.length && j < i + 200000; j++) {
+    const ch = s[j];
+    if (inStr) { if (ch === "\\") j++; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') inStr = true;
+    else if (ch === "[") depth++;
+    else if (ch === "]" && --depth === 0) { end = j; break; }
+  }
+  if (end < 0) return [];
+  let arr = [];
+  try { arr = JSON.parse(s.slice(i + key.length - 1, end + 1)); } catch { return []; }
+  const seen = new Set();
+  return arr.filter((x) => x && /^https:\/\/[a-z0-9.-]*imagewave\.pictures\//i.test(String(x.imagePath || "")))
+    .map((x) => {
+      const label = nfkc(x.title === "$undefined" ? "" : x.title || "").trim();
+      // 配置図 = sơ đồ vị trí toà / khu đất — không phải ảnh phòng
+      const kind = x.isMadoriImage === true ? "plan" : /配置図/.test(label) ? "other" : kindFromLabel(label) || "room";
+      return { url: String(x.imagePath), label, kind };
+    })
+    .filter((x) => x.kind !== "placeholder" && x.kind !== "surroundings" && !seen.has(x.url) && seen.add(x.url));
+}
+// { found: true, site: "leopalace21", url, photos, room_count } | { found: false, reason }
+export async function findLeoPhotos(p, { fetchImpl = globalThis.fetch, timeoutMs = 10000 } = {}) {
+  const url = String(p?.source_url || "");
+  if (!LEO_PAGE_RE.test(url)) return { found: false, reason: "không phải trang phòng Leopalace công khai" };
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const all = parseLeoImages(await getHtml(url, fetchImpl, ctl.signal));
+    // giữ: ≤ 10 ảnh phòng + 1 ngoại thất + 1 sơ đồ phòng (間取り, không lấy 間取り配置図 = sơ đồ cả toà); bỏ khu chung / bãi xe / "その他"
+    const room = all.filter((x) => x.kind === "room").slice(0, 10);
+    const plan = all.find((x) => x.kind === "plan" && !/配置/.test(x.label)) || all.find((x) => x.kind === "plan");
+    const photos = [...room, ...all.filter((x) => x.kind === "exterior").slice(0, 1), ...(plan ? [plan] : [])];
+    const room_count = room.length;
+    if (!room_count) return { found: false, reason: "trang Leo không có ảnh phòng" };
+    return { found: true, site: "leopalace21", url, why: "trang chính thức của đúng phòng", photos, room_count };
+  } catch (e) {
+    return { found: false, reason: `Leo lỗi: ${e?.name === "AbortError" ? "quá giờ" : e?.message || e}` };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /* Gộp ảnh tìm được vào căn: thêm ảnh mới (không trùng), ghi nhãn vào card_text._photo_kinds, đặt sơ đồ nếu chưa có.
    Trả patch cho bảng properties (hoặc null nếu không có gì mới). */
 export function mergeFoundPhotos(p, found, { max = 14 } = {}) {

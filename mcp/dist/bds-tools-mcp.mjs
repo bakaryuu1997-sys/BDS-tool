@@ -19819,7 +19819,7 @@ function evaluatePropertyFilters(p, meta, opts) {
     else if (meta.pet !== "ok") fails.push("pet_unconfirmed");
   }
   if (opts.pet_type === "cat" && !meta.cat_ok) fails.push("pet_cat");
-  if (opts.parking && meta.parking !== "ok") fails.push("parking");
+  if (opts.parking && meta.parking !== "ok") fails.push(meta.parking === "ng" ? "parking_ng" : "parking");
   if (opts.drive_max_min && (p._drive == null || p._drive > Number(opts.drive_max_min))) fails.push("drive_max");
   if (opts.washlet && !meta.washlet) fails.push("washlet");
   if (opts.bath_toilet_separate && meta.bt_separate !== true) fails.push("bt_separate");
@@ -19873,7 +19873,8 @@ var FAIL_LABEL = {
   pet_ng: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: c\u1EA5m th\xFA c\u01B0ng",
   pet_unconfirmed: "Ch\u01B0a ghi nh\u1EADn th\xFA c\u01B0ng",
   pet_cat: "Kh\xF4ng nh\u1EADn m\xE8o",
-  parking: "Kh\xF4ng r\xF5 / kh\xF4ng c\xF3 b\xE3i \u0111\u1ED7 xe",
+  parking: "Ch\u01B0a r\xF5 b\xE3i \u0111\u1ED7 xe (h\u1ECFi \u7BA1\u7406\u4F1A\u793E / Leo c\xF2n ch\u1ED7 kh\xF4ng)",
+  parking_ng: "Ghi r\xF5 kh\xF4ng c\xF3 / h\u1EBFt ch\u1ED7 \u0111\u1ED7 xe",
   drive_max: "L\xE1i xe xa h\u01A1n s\u1ED1 ph\xFAt cho ph\xE9p (\u01B0\u1EDBc t\xEDnh)",
   washlet: "Kh\xF4ng ghi c\xF3 washlet (\u6E29\u6C34\u6D17\u6D44\u4FBF\u5EA7)",
   bt_separate: "Kh\xF4ng ghi t\u1EAFm/toilet ri\xEAng",
@@ -20769,6 +20770,60 @@ async function findSameRoomPhotos(p, { fetchImpl = globalThis.fetch, timeoutMs =
     clearTimeout(timer);
   }
 }
+var LEO_PAGE_RE = /^https:\/\/www\.leopalace21\.com\/properties\/chintai\//;
+function parseLeoImages(html) {
+  const s = String(html || "").replace(/\\"/g, '"');
+  const key = '"propertyImages":[';
+  const i = s.indexOf(key);
+  if (i < 0) return [];
+  let depth = 0, inStr = false, end = -1;
+  for (let j = i + key.length - 1; j < s.length && j < i + 2e5; j++) {
+    const ch = s[j];
+    if (inStr) {
+      if (ch === "\\") j++;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === "[") depth++;
+    else if (ch === "]" && --depth === 0) {
+      end = j;
+      break;
+    }
+  }
+  if (end < 0) return [];
+  let arr = [];
+  try {
+    arr = JSON.parse(s.slice(i + key.length - 1, end + 1));
+  } catch {
+    return [];
+  }
+  const seen = /* @__PURE__ */ new Set();
+  return arr.filter((x) => x && /^https:\/\/[a-z0-9.-]*imagewave\.pictures\//i.test(String(x.imagePath || ""))).map((x) => {
+    const label = nfkc(x.title === "$undefined" ? "" : x.title || "").trim();
+    const kind = x.isMadoriImage === true ? "plan" : /配置図/.test(label) ? "other" : kindFromLabel(label) || "room";
+    return { url: String(x.imagePath), label, kind };
+  }).filter((x) => x.kind !== "placeholder" && x.kind !== "surroundings" && !seen.has(x.url) && seen.add(x.url));
+}
+async function findLeoPhotos(p, { fetchImpl = globalThis.fetch, timeoutMs = 1e4 } = {}) {
+  const url = String(p?.source_url || "");
+  if (!LEO_PAGE_RE.test(url)) return { found: false, reason: "kh\xF4ng ph\u1EA3i trang ph\xF2ng Leopalace c\xF4ng khai" };
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const all = parseLeoImages(await getHtml(url, fetchImpl, ctl.signal));
+    const room = all.filter((x) => x.kind === "room").slice(0, 10);
+    const plan = all.find((x) => x.kind === "plan" && !/配置/.test(x.label)) || all.find((x) => x.kind === "plan");
+    const photos = [...room, ...all.filter((x) => x.kind === "exterior").slice(0, 1), ...plan ? [plan] : []];
+    const room_count = room.length;
+    if (!room_count) return { found: false, reason: "trang Leo kh\xF4ng c\xF3 \u1EA3nh ph\xF2ng" };
+    return { found: true, site: "leopalace21", url, why: "trang ch\xEDnh th\u1EE9c c\u1EE7a \u0111\xFAng ph\xF2ng", photos, room_count };
+  } catch (e2) {
+    return { found: false, reason: `Leo l\u1ED7i: ${e2?.name === "AbortError" ? "qu\xE1 gi\u1EDD" : e2?.message || e2}` };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 function mergeFoundPhotos(p, found, { max = 14 } = {}) {
   if (!found?.found || !found.photos?.length) return null;
   const have = new Set([...p.photos || [], ...p.plan_photo ? [p.plan_photo] : []].map(photoKey));
@@ -20874,7 +20929,7 @@ var LAYOUT_VALUES = [
   "5SLDK",
   "6LDK"
 ];
-var HARD_FAILS = /* @__PURE__ */ new Set(["two_people_ng", "foreigner_ng", "children", "pet_ng", "pet_cat", "room_share_ng", "share_house", "already_sent", "moshikomi"]);
+var HARD_FAILS = /* @__PURE__ */ new Set(["two_people_ng", "foreigner_ng", "children", "pet_ng", "pet_cat", "room_share_ng", "share_house", "already_sent", "moshikomi", "parking_ng"]);
 var DRIVE_ROAD_FACTOR = 1.35;
 var DRIVE_KMH = 24;
 var DRIVE_PARK_MIN = 4;
@@ -21203,7 +21258,8 @@ var SEARCH_TOOLS = [
         if (stationFilterValues.length) {
           const stFilters = [
             { col: "available", op: "eq", value: true },
-            { col: "station", op: "in", value: stationFilterValues }
+            { col: "station", op: "in", value: stationFilterValues },
+            ...layoutValues.length ? [{ col: "layout", op: "in", value: layoutValues }] : []
           ];
           tasks.push(
             sel(key, "properties", { select: HOME_COLS, filters: stFilters, limit: 1e3 }).then((rows) => rows.filter((p) => p.kind !== "buy")).catch(() => [])
@@ -25472,6 +25528,8 @@ var DAILY_TOOLS = [
       const titles = new Map(donePids.length && mode !== "prepare" ? (await sel(key, "properties", { select: "id,title", filters: [{ col: "id", op: "in", value: donePids }], limit: donePids.length }).catch(() => [])).map((p) => [p.id, p.title]) : []);
       const used = /* @__PURE__ */ new Set();
       const plan = [], queue = /* @__PURE__ */ new Set(), notes = [], crossSite = [];
+      let leoFetched = 0;
+      const leoAreas = /* @__PURE__ */ new Map();
       const audiences = audience === "both" ? ["personal", "pages"] : [audience];
       for (const slot of SLOTS) {
         const rows = await sel(key, "properties", { select: COLS, filters: [{ col: "available", op: "eq", value: true }, { col: "foreigner_ok", op: "eq", value: true }, ...slot.query], limit: 1500 }).catch(() => []);
@@ -25479,10 +25537,21 @@ var DAILY_TOOLS = [
           const h = p.lat != null ? nearestHub(p) : null;
           return { p, h };
         }).filter(({ p, h }) => slot.ok(p, h)).map((c) => ({ ...c, s: slot.score(c.p, c.h), photos: roomPhotoCount(c.p), live: liveHours(c.p) })).sort((a, b) => b.s - a.s);
+        if (!dry_run) {
+          const needLeo = cands.filter((c) => isLeo3(c.p) && c.photos < min_photos && c.live <= 30 && !isStale(c.p) && LEO_PAGE_RE.test(c.p.source_url || "")).slice(0, 6);
+          await Promise.all(needLeo.map(async (c) => {
+            const patch = mergeFoundPhotos(c.p, await findLeoPhotos(c.p, { timeoutMs: 8e3 }).catch(() => null));
+            if (!patch || !await upd(key, "properties", c.p.id, patch).then(() => true).catch(() => false)) return;
+            Object.assign(c.p, patch);
+            c.photos = roomPhotoCount(c.p);
+            leoFetched++;
+          }));
+        }
         const ready = (c) => c.photos >= min_photos && c.live <= (isLeo3(c.p) ? 30 : 24) && !isStale(c.p);
         if (mode === "prepare") {
           cands.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo3(c.p)).forEach((c) => queue.add(c.p.id));
           cands.slice(0, 4 * audiences.length).filter((c) => c.photos < min_photos && !isLeo3(c.p)).forEach((c) => crossSite.push(c));
+          cands.slice(0, 8).filter((c) => isLeo3(c.p) && c.live > 30 && c.p.lat != null && c.p.lon != null).forEach((c) => leoAreas.set(`${(+c.p.lat).toFixed(2)},${(+c.p.lon).toFixed(2)}`, c));
           plan.push({ slot: slot.id, time: slot.time, label: slot.label, candidates: cands.length, ready_now: cands.filter(ready).length, queued: cands.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo3(c.p)).length, leo_need_photos: isLeo3(cands[0]?.p) ? cands.slice(0, 8).filter((c) => c.photos < min_photos).map((c) => c.p.title).slice(0, 5) : void 0 });
           continue;
         }
@@ -25544,14 +25613,19 @@ var DAILY_TOOLS = [
             check: chk.ok ? "\u2705 \u0111\u1EA1t lu\u1EADt" : lintSummary(chk),
             photo_urls: orderedPhotos(p, { probe: pick.probe, max: 10 }).map(photoUrl),
             photo_note: photoBrief(photoReport(p, { probe: pick.probe })),
-            photo_source: p.card_text?._photo_src ? `c\xF3 \u1EA3nh l\u1EA5y t\u1EEB ${Object.keys(p.card_text._photo_src).join(", ")} \u2014 xem logo c\xF4ng ty kh\xE1c tr\u01B0\u1EDBc khi \u0111\u0103ng` : void 0,
+            photo_source: (() => {
+              const other = Object.keys(p.card_text?._photo_src || {}).filter((s) => s !== "leopalace21");
+              return other.length ? `c\xF3 \u1EA3nh l\u1EA5y t\u1EEB ${other.join(", ")} \u2014 xem logo c\xF4ng ty kh\xE1c tr\u01B0\u1EDBc khi \u0111\u0103ng` : void 0;
+            })(),
             post_to: aud === "personal" ? "Facebook c\xE1 nh\xE2n (account_name: me)" : "4 Page: page \xB7 page_ja \xB7 page_mm \xB7 page_id"
           }));
         }
       }
       if (mode === "prepare") {
         const ids = [...queue];
-        if (dry_run) return slim({ dry_run: true, mode, would_queue: ids.length, would_search_other_sites: crossSite.length, plan });
+        const leoJobs = [...leoAreas.values()].slice(0, 3).map((c) => ({ lat: +(+c.p.lat).toFixed(5), lon: +(+c.p.lon).toFixed(5), km: 1, label: `daily 09:00 \xB7 ${c.p.station || c.p.title}`, budget_man: 9, ad_min: 0 }));
+        if (dry_run) return slim({ dry_run: true, mode, would_queue: ids.length, would_search_other_sites: crossSite.length, would_recheck_leo_areas: leoJobs.length || void 0, plan });
+        for (const args of leoJobs) await ins(key, "ext_jobs", { kind: "leo-near", status: "queued", args }).catch(() => null);
         const uniq = [...new Map(crossSite.map((c) => [c.p.id, c])).values()].slice(0, 8);
         let crossFound = 0, k = 0;
         await Promise.all(Array.from({ length: Math.min(4, uniq.length) }, async () => {
@@ -25563,7 +25637,7 @@ var DAILY_TOOLS = [
           }
         }));
         for (let i = 0; i < ids.length; i += 10) await ins(key, "ext_jobs", { kind: "refresh-shortlist", status: "queued", args: { property_ids: ids.slice(i, i + 10), task: "refresh-shortlist", temp_hours: 168, min_room_photos: min_photos } }).catch(() => null);
-        return slim({ mode, date: day, queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), other_sites_searched: uniq.length || void 0, other_sites_found: crossFound || void 0, plan, note: ids.length ? "\u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC (m\xE1y nh\xE0 c\xF3 C\u1ED1c C\u1ED1c ph\u1EA3i \u0111ang b\u1EADt). Kho\u1EA3ng 10\u201330 ph\xFAt sau g\u1ECDi l\u1EA1i daily_post_plan (mode pick)." : "\u1EE8ng vi\xEAn \u0111\xE3 \u0111\u1EE7 \u1EA3nh + v\u1EEBa ki\u1EC3m \u2014 g\u1ECDi mode pick." });
+        return slim({ mode, date: day, queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), other_sites_searched: uniq.length || void 0, other_sites_found: crossFound || void 0, leo_photos_fetched: leoFetched || void 0, leo_areas_rechecking: leoJobs.length || void 0, plan, note: ids.length ? "\u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC (m\xE1y nh\xE0 c\xF3 C\u1ED1c C\u1ED1c ph\u1EA3i \u0111ang b\u1EADt). Kho\u1EA3ng 10\u201330 ph\xFAt sau g\u1ECDi l\u1EA1i daily_post_plan (mode pick)." : "\u1EE8ng vi\xEAn \u0111\xE3 \u0111\u1EE7 \u1EA3nh + v\u1EEBa ki\u1EC3m \u2014 g\u1ECDi mode pick." });
       }
       const videoDone = doneBy.get("video|video");
       const pagesVideo = audiences.includes("pages") ? (() => {
@@ -25581,7 +25655,7 @@ var DAILY_TOOLS = [
       });
       const postedToday = {};
       for (const l of logs.day.slice().sort((a, b) => String(a.at).localeCompare(String(b.at)))) (postedToday[l.platform] ||= []).push(slim({ at: jstHm(l.at), status: l.status === "scheduled" ? "scheduled" : "posted", account: pageKeyOf(l.account_name) || l.account_name || void 0, property: l.property_id ? titles.get(l.property_id) || l.property_id : void 0 }));
-      return slim({ date: day, now_jst: jstHm(), by_time: byTime, schedule: plan, video_14h: pagesVideo, posted_today: Object.keys(postedToday).length ? postedToday : void 0, notes: notes.length ? notes : void 0, rules: "\u0110\u0103ng nguy\xEAn v\u0103n `text` + \u1EA3nh ph\xF2ng th\u1EADt (\u1EA3nh \u0111\u1EB9p nh\u1EA5t \u0111\u1EA7u ti\xEAn). \u0110\u0103ng xong (ho\u1EB7c h\u1EB9n gi\u1EDD xong): log_post({ platform: 'fb_personal' | 'fb_page' | 'instagram' | 'threads' | 'tiktok' | 'youtube', account_name, property_id, text, status?: 'scheduled', scheduled_for?: 'HH:MM' }) \u2014 khung \u0111\xE3 c\xF3 b\xE0i hi\u1EC7n done, kh\xF4ng g\u1EE3i \xFD c\u0103n tr\xF9ng." });
+      return slim({ date: day, now_jst: jstHm(), by_time: byTime, leo_photos_fetched: leoFetched || void 0, schedule: plan, video_14h: pagesVideo, posted_today: Object.keys(postedToday).length ? postedToday : void 0, notes: notes.length ? notes : void 0, rules: "\u0110\u0103ng nguy\xEAn v\u0103n `text` + \u1EA3nh ph\xF2ng th\u1EADt (\u1EA3nh \u0111\u1EB9p nh\u1EA5t \u0111\u1EA7u ti\xEAn). \u0110\u0103ng xong (ho\u1EB7c h\u1EB9n gi\u1EDD xong): log_post({ platform: 'fb_personal' | 'fb_page' | 'instagram' | 'threads' | 'tiktok' | 'youtube', account_name, property_id, text, status?: 'scheduled', scheduled_for?: 'HH:MM' }) \u2014 khung \u0111\xE3 c\xF3 b\xE0i hi\u1EC7n done, kh\xF4ng g\u1EE3i \xFD c\u0103n tr\xF9ng." });
     }
   }
 ];
@@ -25851,6 +25925,21 @@ var MISS_LABEL = {
 };
 var lastTouchOf = (c) => c.last_contacted_at || c.updated_at || c.created_at || "";
 var langOf = (c) => c.lang === "vi" || c.lang === "ja" ? c.lang : "en";
+var FIND_KEYS = new Set(Object.keys(SEARCH_TOOLS.find((t) => t.name === "find_homes")?.parameters?.properties || {}));
+var SKIP_KEYS = /* @__PURE__ */ new Set(["client_id", "limit", "include_stale", "include_moshikomi", "exclude_sent"]);
+function findArgsFrom(mcp) {
+  const o = {};
+  for (const [k, v] of Object.entries(mcp && typeof mcp === "object" ? mcp : {})) {
+    if (!FIND_KEYS.has(k) || SKIP_KEYS.has(k) || v == null || v === "" || Array.isArray(v) && !v.length) continue;
+    o[k] = v;
+  }
+  return o.place || o.stations || o.commute_to || o.line || o.place2 ? o : null;
+}
+function placeFromArea(area) {
+  const head2 = String(area || "").normalize("NFKC").split(/\s[—–-]\s|[—;；\n]/)[0].trim();
+  const ja = head2.match(/[(（]([^)）]*[぀-ヿ一-龯][^)）]*)[)）]/);
+  return (ja ? ja[1] : head2).trim().slice(0, 60);
+}
 var firstName = (c) => String(c.name || "").split(/[\s(（]/).filter(Boolean)[0] || "";
 function parseBudgetMan(s) {
   const t = String(s || "").normalize("NFKC").replace(/,/g, "");
@@ -25936,7 +26025,8 @@ function diagnoseClient(c, homes = {}, opts = {}) {
   }
   if (awaiting) action = `\u26A0\uFE0F Tin cu\u1ED1i l\xE0 c\u1EE7a kh\xE1ch, ch\u01B0a ai tr\u1EA3 l\u1EDDi${waitDays ? ` ${waitDays} ng\xE0y` : ""} \u2014 tr\u1EA3 l\u1EDDi \u0110\xDANG c\xE2u kh\xE1ch h\u1ECFi TR\u01AF\u1EDAC, h\xF4m nay (nh\xE1p d\u01B0\u1EDBi l\xE0 b\u01B0\u1EDBc ti\u1EBFp theo). ${action}`;
   const budgetMan = parseBudgetMan(c.budget);
-  const find = !missCore.length ? slim({ place: c.area, budget_man: budgetMan || void 0, people: c.people || void 0, kind: c.need === "leo" ? "leo" : void 0, client_id: c.id, limit: 8 }) : void 0;
+  const saved = findArgsFrom(opts.saved_mcp);
+  const find = saved ? slim({ ...saved, budget_man: saved.budget_man ?? (budgetMan || void 0), people: saved.people ?? (c.people || void 0), client_id: c.id, limit: 8 }) : !missCore.length ? slim({ place: placeFromArea(c.area), budget_man: budgetMan || void 0, people: c.people || void 0, kind: c.need === "leo" ? "leo" : void 0, client_id: c.id, limit: 8 }) : void 0;
   const signals = Object.keys(sig).filter((k) => sig[k] === true);
   return slim({
     step,
@@ -25966,13 +26056,13 @@ var addProposal = (x, items) => {
 var counts = (x) => x ? { sent: x.sent.size, considering: x.cons.size, rejected: x.rej.size } : { sent: 0, considering: 0, rejected: 0 };
 async function homesCountOf(key, clientId) {
   const [ss, pz] = await Promise.all([
-    sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "crit", limit: 20 }).catch(() => []),
+    sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "crit,updated_at", order: { col: "updated_at", asc: false }, limit: 20 }).catch(() => []),
     sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "items", limit: 50 }).catch(() => [])
   ]);
   const x = tally();
   for (const s of ss) addSearch(x, s.crit);
   for (const p of pz) addProposal(x, p.items);
-  return counts(x);
+  return { ...counts(x), _mcp: ss.find((s) => s.crit?.mcp && typeof s.crit.mcp === "object")?.crit.mcp || null };
 }
 async function homesByClient(key) {
   const [ss, pz] = await Promise.all([
@@ -26049,8 +26139,8 @@ var SALES_TOOLS = [
         c = rows.find((x) => normName2(x.name).includes(q)) || null;
       }
       if (!c) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y kh\xE1ch (client_id ho\u1EB7c query = t\xEAn)."), { status: 404 });
-      const homes = await homesCountOf(key, c.id);
-      return slim({ client: { id: c.id, name: c.name, stage: STAGES[c.stage] || c.stage, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal" }, homes, ...diagnoseClient(c, homes, { last_message, last_from, last_at, draft }), app_link: `${APP_URL}/?tab=clients` });
+      const { _mcp, ...homes } = await homesCountOf(key, c.id);
+      return slim({ client: { id: c.id, name: c.name, stage: STAGES[c.stage] || c.stage, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal" }, homes, ...diagnoseClient(c, homes, { last_message, last_from, last_at, draft, saved_mcp: _mcp }), app_link: `${APP_URL}/?tab=clients` });
     }
   },
   {

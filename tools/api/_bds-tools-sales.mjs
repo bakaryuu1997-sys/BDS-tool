@@ -6,6 +6,7 @@
 // kiểm nháp trước khi gửi, followups_due xếp khách đang chờ trả lời + khách muốn thuê lên đầu.
 import { today, daysUntil, APP_URL } from "../content.js";
 import { sel, one, slim, ACTIVE, STAGES } from "./_bds-http.mjs";
+import { SEARCH_TOOLS } from "./_bds-tools-search.mjs";
 
 export const SALES_PROMPT = `Bạn là Long — môi giới nhà thuê của STハウジング (Japan Home Support), chuyên giúp người nước ngoài thuê nhà thường (hợp đồng ≥ 1 năm) và nhà Leopalace ở Kanto / Leo toàn Nhật. Bạn chat với khách qua Messenger như một người thật, không phải bot.
 
@@ -293,6 +294,24 @@ const MISS_LABEL = {
 // Khách cũ chưa có cột này → dùng updated_at như trước (sửa ghi chú cũng đổi updated_at, nên bấm "✓ Đã nhắn" sau mỗi lần nhắn).
 export const lastTouchOf = (c) => c.last_contacted_at || c.updated_at || c.created_at || "";
 const langOf = (c) => (c.lang === "vi" || c.lang === "ja" ? c.lang : "en");
+// 27/12: find_homes_args lấy từ Tìm kiếm đã lưu của khách (crit.mcp = đúng tham số find_homes: stations / commute_to / layouts / budget…),
+// không nhét nguyên ô "khu vực" có ghi chú dài ("Machida (町田) — con học gần ga…") vào place.
+const FIND_KEYS = new Set(Object.keys(SEARCH_TOOLS.find((t) => t.name === "find_homes")?.parameters?.properties || {}));
+const SKIP_KEYS = new Set(["client_id", "limit", "include_stale", "include_moshikomi", "exclude_sent"]);
+export function findArgsFrom(mcp) {
+  const o = {};
+  for (const [k, v] of Object.entries(mcp && typeof mcp === "object" ? mcp : {})) {
+    if (!FIND_KEYS.has(k) || SKIP_KEYS.has(k) || v == null || v === "" || (Array.isArray(v) && !v.length)) continue;
+    o[k] = v;
+  }
+  return o.place || o.stations || o.commute_to || o.line || o.place2 ? o : null;
+}
+// "Machida (町田) — con học gần ga Machida" → "町田" · "Ageo/Omiya" → "Ageo/Omiya" · "成増" → "成増"
+export function placeFromArea(area) {
+  const head = String(area || "").normalize("NFKC").split(/\s[—–-]\s|[—;；\n]/)[0].trim();
+  const ja = head.match(/[(（]([^)）]*[぀-ヿ一-龯][^)）]*)[)）]/);
+  return (ja ? ja[1] : head).trim().slice(0, 60);
+}
 const firstName = (c) => String(c.name || "").split(/[\s(（]/).filter(Boolean)[0] || "";
 // "≤ 8 man" · "5–7 man" · "¥60,000–69,000" · "80000" → số man lớn nhất (để find_homes budget_man)
 export function parseBudgetMan(s) {
@@ -346,7 +365,10 @@ export function diagnoseClient(c, homes = {}, opts = {}) {
   }
   if (awaiting) action = `⚠️ Tin cuối là của khách, chưa ai trả lời${waitDays ? ` ${waitDays} ngày` : ""} — trả lời ĐÚNG câu khách hỏi TRƯỚC, hôm nay (nháp dưới là bước tiếp theo). ${action}`;
   const budgetMan = parseBudgetMan(c.budget);
-  const find = !missCore.length ? slim({ place: c.area, budget_man: budgetMan || undefined, people: c.people || undefined, kind: c.need === "leo" ? "leo" : undefined, client_id: c.id, limit: 8 }) : undefined;
+  const saved = findArgsFrom(opts.saved_mcp);
+  const find = saved
+    ? slim({ ...saved, budget_man: saved.budget_man ?? (budgetMan || undefined), people: saved.people ?? (c.people || undefined), client_id: c.id, limit: 8 })
+    : !missCore.length ? slim({ place: placeFromArea(c.area), budget_man: budgetMan || undefined, people: c.people || undefined, kind: c.need === "leo" ? "leo" : undefined, client_id: c.id, limit: 8 }) : undefined;
   const signals = Object.keys(sig).filter((k) => sig[k] === true);
   return slim({
     step, lang, missing: [...missCore, ...missQual], idle_days: idle ?? undefined,
@@ -363,13 +385,14 @@ const counts = (x) => (x ? { sent: x.sent.size, considering: x.cons.size, reject
 
 async function homesCountOf(key, clientId) {
   const [ss, pz] = await Promise.all([
-    sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "crit", limit: 20 }).catch(() => []),
+    sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "crit,updated_at", order: { col: "updated_at", asc: false }, limit: 20 }).catch(() => []),
     sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "items", limit: 50 }).catch(() => []),
   ]);
   const x = tally();
   for (const s of ss) addSearch(x, s.crit);
   for (const p of pz) addProposal(x, p.items);
-  return counts(x);
+  // tham số find_homes của Tìm kiếm đã lưu mới nhất (dùng cho find_homes_args)
+  return { ...counts(x), _mcp: ss.find((s) => s.crit?.mcp && typeof s.crit.mcp === "object")?.crit.mcp || null };
 }
 // followups_due: đọc 1 lần cho mọi khách (để biết ai có căn "đang xem xét" = tín hiệu mua chưa hẹn)
 async function homesByClient(key) {
@@ -446,8 +469,8 @@ export const SALES_TOOLS = [
         c = rows.find((x) => normName(x.name).includes(q)) || null;
       }
       if (!c) throw Object.assign(new Error("Không tìm thấy khách (client_id hoặc query = tên)."), { status: 404 });
-      const homes = await homesCountOf(key, c.id);
-      return slim({ client: { id: c.id, name: c.name, stage: STAGES[c.stage] || c.stage, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal" }, homes, ...diagnoseClient(c, homes, { last_message, last_from, last_at, draft }), app_link: `${APP_URL}/?tab=clients` });
+      const { _mcp, ...homes } = await homesCountOf(key, c.id);
+      return slim({ client: { id: c.id, name: c.name, stage: STAGES[c.stage] || c.stage, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal" }, homes, ...diagnoseClient(c, homes, { last_message, last_from, last_at, draft, saved_mcp: _mcp }), app_link: `${APP_URL}/?tab=clients` });
     },
   },
   {

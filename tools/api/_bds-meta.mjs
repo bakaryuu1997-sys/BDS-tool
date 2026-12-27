@@ -486,7 +486,8 @@ export function evaluatePropertyFilters(p, meta, opts) {
     else if (meta.pet !== "ok") fails.push("pet_unconfirmed");
   }
   if (opts.pet_type === "cat" && !meta.cat_ok) fails.push("pet_cat");
-  if (opts.parking && meta.parking !== "ok") fails.push("parking");
+  // 27/12: tách "ghi rõ không có / hết chỗ" (không bao giờ gợi ý) với "chưa rõ" (gợi ý gần đúng — hỏi 管理会社 còn chỗ không)
+  if (opts.parking && meta.parking !== "ok") fails.push(meta.parking === "ng" ? "parking_ng" : "parking");
   if (opts.drive_max_min && (p._drive == null || p._drive > Number(opts.drive_max_min))) fails.push("drive_max");
   if (opts.washlet && !meta.washlet) fails.push("washlet");
   if (opts.bath_toilet_separate && meta.bt_separate !== true) fails.push("bt_separate");
@@ -541,7 +542,8 @@ export const FAIL_LABEL = {
   pet_ng: "Bị cấm rõ ràng: cấm thú cưng",
   pet_unconfirmed: "Chưa ghi nhận thú cưng",
   pet_cat: "Không nhận mèo",
-  parking: "Không rõ / không có bãi đỗ xe",
+  parking: "Chưa rõ bãi đỗ xe (hỏi 管理会社 / Leo còn chỗ không)",
+  parking_ng: "Ghi rõ không có / hết chỗ đỗ xe",
   drive_max: "Lái xe xa hơn số phút cho phép (ước tính)",
   washlet: "Không ghi có washlet (温水洗浄便座)",
   bt_separate: "Không ghi tắm/toilet riêng",

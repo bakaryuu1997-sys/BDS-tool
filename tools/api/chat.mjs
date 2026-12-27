@@ -15,7 +15,8 @@ const MODEL_IDS = new Set(ALLOWED_MODELS.map((m) => m.id));
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_ROUNDS = 6;
 // Host ảnh căn được lấy hộ (⚡ Gửi nhanh copy ảnh): ITANDI, Leopalace, athome/ATBB, いい生活, Supabase Storage
-const IMG_HOSTS = /(?:^|\.)(?:itandi\.co\.jp|itandibb\.com|leopalace21\.com|athome\.co\.jp|athome\.jp|es-square\.net|e-seikatsu\.info|supabase\.co)$/i;
+// 27/12: + imagewave.pictures = ảnh phòng Leo lấy từ trang công khai leopalace21.com (daily_post_plan)
+const IMG_HOSTS = /(?:^|\.)(?:itandi\.co\.jp|itandibb\.com|leopalace21\.com|imagewave\.pictures|athome\.co\.jp|athome\.jp|es-square\.net|e-seikatsu\.info|supabase\.co)$/i;
 
 export function sanitizeGeminiSchema(node) {
   if (!node || typeof node !== "object") return { type: "string" };

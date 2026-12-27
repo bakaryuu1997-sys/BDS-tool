@@ -198,8 +198,9 @@ function rowHtml(c, r, n, STAGE) {
     <td class="kt-act">
       <button type="button" class="kt-flag${pr === "hot" ? " is-on" : ""}" data-kt-flag="hot" data-kt-id="${c.id}" aria-pressed="${pr === "hot"}" title="${pr === "hot" ? "⭐ Đang là khách tiềm năng — bấm để bỏ" : "⭐ Đánh dấu khách tiềm năng (lên đầu bảng)"}">⭐</button>
       <button type="button" class="kt-flag kt-flag-cold${pr === "cold" ? " is-on" : ""}" data-kt-flag="cold" data-kt-id="${c.id}" aria-pressed="${pr === "cold"}" title="${pr === "cold" ? "🔕 Khách không phản hồi — bấm khi khách trả lời lại" : "🔕 Khách không phản hồi (chữ đỏ, xuống cuối)"}">🔕</button>
-      <button type="button" class="kt-flag kt-del" data-kt-del="${c.id}" title="Xoá khách ${esc(c.name)} (cả Tìm kiếm đã lưu của khách) — có nút Hoàn tác" aria-label="Xoá khách ${esc(c.name)}">🗑</button>
       <button type="button" class="kt-flag kt-inbox" data-kt-inbox="${c.id}" title="${inboxOf(c) === "page" ? "📄 Khách nhắn qua Page — bấm để chuyển sang 👤 Facebook cá nhân" : unknownInbox ? "Chưa rõ khách nhắn qua đâu (tạm để 👤 cá nhân) — bấm nếu khách nhắn qua 📄 Page" : "👤 Khách nhắn qua Facebook cá nhân — bấm để chuyển sang 📄 Page"}">${inboxOf(c) === "page" ? "📄" : "👤"}${unknownInbox ? "?" : ""}</button>
+      <!-- 27/12: 🗑 để cuối, cách xa ⭐ / 🔕 (điện thoại dễ bấm nhầm) -->
+      <button type="button" class="kt-flag kt-del" data-kt-del="${c.id}" title="Xoá khách ${esc(c.name)} (cả Tìm kiếm đã lưu của khách) — có nút Hoàn tác" aria-label="Xoá khách ${esc(c.name)}">🗑</button>
     </td>
   </tr>`;
 }

@@ -66,7 +66,7 @@ const LAYOUT_VALUES = [
 ];
 
 // Lý do loại không nới được (khách không thể "chấp nhận thêm") → không bao giờ đưa vào near_misses
-const HARD_FAILS = new Set(["two_people_ng", "foreigner_ng", "children", "pet_ng", "pet_cat", "room_share_ng", "share_house", "already_sent", "moshikomi"]);
+const HARD_FAILS = new Set(["two_people_ng", "foreigner_ng", "children", "pet_ng", "pet_cat", "room_share_ng", "share_house", "already_sent", "moshikomi", "parking_ng"]);
 
 // 27/12: ước tính phút lái xe từ khoảng cách đường thẳng: đường vòng × 1.35, 24 km/h (ngoại ô / giờ cao điểm) + 4 phút gửi xe
 // VD 12.3 km thẳng → 16.6 km đường → ~46 phút (khớp Google Maps Atsugi/Machida); 30 phút ≈ 7 km thẳng.
@@ -416,9 +416,12 @@ export const SEARCH_TOOLS = [
         );
         // Lọc trực tiếp tuyến/ga hoặc căn đã xác nhận trong SQL trước khi bị trần 200 dòng RPC làm sót
         if (stationFilterValues.length) {
+          // 27/12: có yêu cầu sơ đồ → lọc layout IN (...) ngay trong SQL (tìm tới 60 ga: 1R/1K có thể lấp hết trần 1000 dòng trước khi tới 2DK);
+          // căn khác sơ đồ vẫn có từ RPC theo vòng tròn cho phần gợi ý gần đúng.
           const stFilters = [
             { col: "available", op: "eq", value: true },
             { col: "station", op: "in", value: stationFilterValues },
+            ...(layoutValues.length ? [{ col: "layout", op: "in", value: layoutValues }] : []),
           ];
           tasks.push(
             sel(key, "properties", { select: HOME_COLS, filters: stFilters, limit: 1000 })

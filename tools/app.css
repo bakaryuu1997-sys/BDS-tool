@@ -1365,6 +1365,13 @@ body.near-full-on { overflow: hidden; }
 .kt-ss-btn:hover { background: var(--c-soft-2); }
 .kt-ss-btn.is-new { border-style: dashed; background: transparent; color: var(--c-ink-2); }
 .kt-del:hover { border-color: var(--c-danger); background: var(--c-danger-soft); }
+.kt-act .kt-del { margin-left: 10px; }
+/* 27/12: điện thoại — nút ⭐ 🔕 👤 🗑 to 42px, 🗑 cách xa cụm còn lại */
+@media (max-width: 720px) {
+  .kt-flag { width: 42px; height: 42px; font-size: 1.05rem; }
+  .ktable .kt-act { width: auto; min-width: 200px; }
+  .kt-act .kt-del { margin-left: 18px; }
+}
 .ktable .kt-act { width: 150px; }
 /* bấm 👥 bên Tìm kiếm đã lưu → nhảy tới đúng dòng khách và nháy sáng */
 @keyframes kt-flash { 0%, 60% { background: var(--c-soft-2); } 100% { background: transparent; } }

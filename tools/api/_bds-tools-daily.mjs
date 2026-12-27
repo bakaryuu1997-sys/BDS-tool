@@ -14,7 +14,7 @@ import { isMoshikomiOrGone } from "./_bds-meta.mjs";
 import { lintContent, lintSummary, pageKeyOf } from "./_bds-brand.mjs";
 import { photoUrl } from "../content.js";
 import { photoReport, orderedPhotos, probePhotos, photoBrief } from "./_photos.mjs";
-import { findSameRoomPhotos, mergeFoundPhotos } from "./_photo-sources.mjs";
+import { findSameRoomPhotos, mergeFoundPhotos, findLeoPhotos, LEO_PAGE_RE } from "./_photo-sources.mjs";
 
 const HUBS = [["新宿", "Shinjuku"], ["渋谷", "Shibuya"], ["池袋", "Ikebukuro"], ["東京", "Tokyo"], ["上野", "Ueno"], ["品川", "Shinagawa"], ["横浜", "Yokohama"], ["大宮", "Omiya"]];
 let hubLookups = null;
@@ -139,6 +139,8 @@ export const DAILY_TOOLS = [
       const titles = new Map(donePids.length && mode !== "prepare" ? (await sel(key, "properties", { select: "id,title", filters: [{ col: "id", op: "in", value: donePids }], limit: donePids.length }).catch(() => [])).map((p) => [p.id, p.title]) : []);
       const used = new Set();
       const plan = [], queue = new Set(), notes = [], crossSite = [];
+      let leoFetched = 0; // số căn Leo vừa lấy ảnh từ trang leopalace21.com
+      const leoAreas = new Map(); // khu cần tiện ích quét lại Leo (prepare)
       const audiences = audience === "both" ? ["personal", "pages"] : [audience];
       for (const slot of SLOTS) {
         const rows = await sel(key, "properties", { select: COLS, filters: [{ col: "available", op: "eq", value: true }, { col: "foreigner_ok", op: "eq", value: true }, ...slot.query], limit: 1500 }).catch(() => []);
@@ -147,10 +149,23 @@ export const DAILY_TOOLS = [
           .filter(({ p, h }) => slot.ok(p, h))
           .map((c) => ({ ...c, s: slot.score(c.p, c.h), photos: roomPhotoCount(c.p), live: liveHours(c.p) }))
           .sort((a, b) => b.s - a.s);
+        // 27/12: căn Leo trong kho 0 ảnh (tiện ích chỉ lấy ảnh ITANDI / ATBB) → khung 09:00 không bao giờ sẵn sàng.
+        // Lấy thẳng ảnh của đúng phòng từ trang công khai leopalace21.com (≤ 6 căn đầu bảng / khung, song song).
+        // Chỉ căn vừa kiểm còn trống (≤ 30 giờ) — căn quá hạn kiểm có ảnh cũng không đăng được (おとり広告); bước prepare nhờ tiện ích quét lại.
+        if (!dry_run) {
+          const needLeo = cands.filter((c) => isLeo(c.p) && c.photos < min_photos && c.live <= 30 && !isStale(c.p) && LEO_PAGE_RE.test(c.p.source_url || "")).slice(0, 6);
+          await Promise.all(needLeo.map(async (c) => {
+            const patch = mergeFoundPhotos(c.p, await findLeoPhotos(c.p, { timeoutMs: 8000 }).catch(() => null));
+            if (!patch || !(await upd(key, "properties", c.p.id, patch).then(() => true).catch(() => false))) return;
+            Object.assign(c.p, patch); c.photos = roomPhotoCount(c.p); leoFetched++;
+          }));
+        }
         const ready = (c) => c.photos >= min_photos && c.live <= (isLeo(c.p) ? 30 : 24) && !isStale(c.p);
         if (mode === "prepare") {
           cands.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo(c.p)).forEach((c) => queue.add(c.p.id));
           cands.slice(0, 4 * audiences.length).filter((c) => c.photos < min_photos && !isLeo(c.p)).forEach((c) => crossSite.push(c));
+          // 27/12: Leo đầu bảng quá hạn kiểm (> 30 giờ) → nhờ tiện ích quét lại khu quanh căn (leo-near, 1 km): cập nhật checked_at, căn hết thì tự ẩn
+          cands.slice(0, 8).filter((c) => isLeo(c.p) && c.live > 30 && c.p.lat != null && c.p.lon != null).forEach((c) => leoAreas.set(`${(+c.p.lat).toFixed(2)},${(+c.p.lon).toFixed(2)}`, c));
           plan.push({ slot: slot.id, time: slot.time, label: slot.label, candidates: cands.length, ready_now: cands.filter(ready).length, queued: cands.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo(c.p)).length, leo_need_photos: isLeo(cands[0]?.p) ? cands.slice(0, 8).filter((c) => c.photos < min_photos).map((c) => c.p.title).slice(0, 5) : undefined });
           continue;
         }
@@ -194,14 +209,16 @@ export const DAILY_TOOLS = [
             text, check: chk.ok ? "✅ đạt luật" : lintSummary(chk),
             photo_urls: orderedPhotos(p, { probe: pick.probe, max: 10 }).map(photoUrl),
             photo_note: photoBrief(photoReport(p, { probe: pick.probe })),
-            photo_source: p.card_text?._photo_src ? `có ảnh lấy từ ${Object.keys(p.card_text._photo_src).join(", ")} — xem logo công ty khác trước khi đăng` : undefined,
+            photo_source: (() => { const other = Object.keys(p.card_text?._photo_src || {}).filter((s) => s !== "leopalace21"); return other.length ? `có ảnh lấy từ ${other.join(", ")} — xem logo công ty khác trước khi đăng` : undefined; })(),
             post_to: aud === "personal" ? "Facebook cá nhân (account_name: me)" : "4 Page: page · page_ja · page_mm · page_id",
           }));
         }
       }
       if (mode === "prepare") {
         const ids = [...queue];
-        if (dry_run) return slim({ dry_run: true, mode, would_queue: ids.length, would_search_other_sites: crossSite.length, plan });
+        const leoJobs = [...leoAreas.values()].slice(0, 3).map((c) => ({ lat: +(+c.p.lat).toFixed(5), lon: +(+c.p.lon).toFixed(5), km: 1, label: `daily 09:00 · ${c.p.station || c.p.title}`, budget_man: 9, ad_min: 0 }));
+        if (dry_run) return slim({ dry_run: true, mode, would_queue: ids.length, would_search_other_sites: crossSite.length, would_recheck_leo_areas: leoJobs.length || undefined, plan });
+        for (const args of leoJobs) await ins(key, "ext_jobs", { kind: "leo-near", status: "queued", args }).catch(() => null);
         // 27/12: ứng viên đầu bảng thiếu ảnh phòng → tìm NGAY ảnh cùng phòng trên SUUMO (≤ 8 căn, song song 4) thay vì chỉ chờ tiện ích
         const uniq = [...new Map(crossSite.map((c) => [c.p.id, c])).values()].slice(0, 8);
         let crossFound = 0, k = 0;
@@ -214,7 +231,7 @@ export const DAILY_TOOLS = [
           }
         }));
         for (let i = 0; i < ids.length; i += 10) await ins(key, "ext_jobs", { kind: "refresh-shortlist", status: "queued", args: { property_ids: ids.slice(i, i + 10), task: "refresh-shortlist", temp_hours: 168, min_room_photos: min_photos } }).catch(() => null);
-        return slim({ mode, date: day, queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), other_sites_searched: uniq.length || undefined, other_sites_found: crossFound || undefined, plan, note: ids.length ? "Đã nhờ tiện ích lấy đủ ảnh + kiểm 申込 (máy nhà có Cốc Cốc phải đang bật). Khoảng 10–30 phút sau gọi lại daily_post_plan (mode pick)." : "Ứng viên đã đủ ảnh + vừa kiểm — gọi mode pick." });
+        return slim({ mode, date: day, queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), other_sites_searched: uniq.length || undefined, other_sites_found: crossFound || undefined, leo_photos_fetched: leoFetched || undefined, leo_areas_rechecking: leoJobs.length || undefined, plan, note: ids.length ? "Đã nhờ tiện ích lấy đủ ảnh + kiểm 申込 (máy nhà có Cốc Cốc phải đang bật). Khoảng 10–30 phút sau gọi lại daily_post_plan (mode pick)." : "Ứng viên đã đủ ảnh + vừa kiểm — gọi mode pick." });
       }
       const videoDone = doneBy.get("video|video");
       const pagesVideo = audiences.includes("pages") ? (() => {
@@ -233,7 +250,7 @@ export const DAILY_TOOLS = [
       });
       const postedToday = {};
       for (const l of logs.day.slice().sort((a, b) => String(a.at).localeCompare(String(b.at)))) (postedToday[l.platform] ||= []).push(slim({ at: jstHm(l.at), status: l.status === "scheduled" ? "scheduled" : "posted", account: pageKeyOf(l.account_name) || l.account_name || undefined, property: l.property_id ? titles.get(l.property_id) || l.property_id : undefined }));
-      return slim({ date: day, now_jst: jstHm(), by_time: byTime, schedule: plan, video_14h: pagesVideo, posted_today: Object.keys(postedToday).length ? postedToday : undefined, notes: notes.length ? notes : undefined, rules: "Đăng nguyên văn `text` + ảnh phòng thật (ảnh đẹp nhất đầu tiên). Đăng xong (hoặc hẹn giờ xong): log_post({ platform: 'fb_personal' | 'fb_page' | 'instagram' | 'threads' | 'tiktok' | 'youtube', account_name, property_id, text, status?: 'scheduled', scheduled_for?: 'HH:MM' }) — khung đã có bài hiện done, không gợi ý căn trùng." });
+      return slim({ date: day, now_jst: jstHm(), by_time: byTime, leo_photos_fetched: leoFetched || undefined, schedule: plan, video_14h: pagesVideo, posted_today: Object.keys(postedToday).length ? postedToday : undefined, notes: notes.length ? notes : undefined, rules: "Đăng nguyên văn `text` + ảnh phòng thật (ảnh đẹp nhất đầu tiên). Đăng xong (hoặc hẹn giờ xong): log_post({ platform: 'fb_personal' | 'fb_page' | 'instagram' | 'threads' | 'tiktok' | 'youtube', account_name, property_id, text, status?: 'scheduled', scheduled_for?: 'HH:MM' }) — khung đã có bài hiện done, không gợi ý căn trùng." });
     },
   },
 ];

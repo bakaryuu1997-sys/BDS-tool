@@ -149,6 +149,24 @@ test("followups_due tính ngày im theo last_contacted_at (sửa ghi chú không
   assert.match(diagnoseClient({ ...FULL, updated_at: ago(0), last_contacted_at: ago(8) }, { sent: 2 }).action, /\+7 ngày/);
 });
 
+test("sales_next_step: find_homes_args lấy từ Tìm kiếm đã lưu (crit.mcp); không có thì chỉ lấy địa danh trong ô khu vực", async () => {
+  const client = { id: "j1", name: "Jabir", lang: "en", stage: "proposed", area: "Machida (町田) — con học gần ga Machida, cần 2 phòng", budget: "10 man", people: 3, move_in: addDays(20), visa: "Engineer", updated_at: ago(1) };
+  const mcp = { stations: ["町田", "古淵"], layouts: ["2DK", "2LDK"], budget_man: 10, parking: true, move_in_status: "exact", client_id: "old" };
+  let withSaved = true;
+  const m = mock((b) => {
+    if (b.table === "clients") return { ok: true, rows: [client] };
+    if (b.table === "saved_searches") return { ok: true, rows: withSaved ? [{ crit: { mcp, sent_ids: ["p1"] } }] : [] };
+    return { ok: true, rows: [] };
+  });
+  try {
+    const r = await runTool(KEY, "sales_next_step", { client_id: "j1" });
+    assert.deepEqual(r.find_homes_args, { stations: ["町田", "古淵"], layouts: ["2DK", "2LDK"], budget_man: 10, parking: true, people: 3, client_id: "j1", limit: 8 });
+    withSaved = false;
+    const r2 = await runTool(KEY, "sales_next_step", { client_id: "j1" });
+    assert.equal(r2.find_homes_args.place, "町田");
+  } finally { m.restore(); }
+});
+
 test("save_client({ contacted: true }) ghi last_contacted_at = bây giờ, không gửi cột 'contacted'", async () => {
   const before = { id: "s1", name: "Khách S", stage: "proposed" };
   const m = mock((b) => {

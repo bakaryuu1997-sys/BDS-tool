@@ -386,3 +386,11 @@ test("find_homes drive_max_min: căn 25 phút lái giữ, căn ~46 phút bị lo
     assert.match(r.homes[0].route || "", /travelmode=driving/);
   } finally { globalThis.fetch = orig; }
 });
+
+// ─── 27/12: bãi đỗ xe — "ghi rõ không có / hết chỗ" khác "chưa rõ" ───
+import { evaluatePropertyFilters as evalF27 } from "./api/_bds-meta.mjs";
+test("parking: căn ghi rõ không có bãi xe = parking_ng (không gợi ý), chưa rõ = parking (gợi ý gần đúng)", () => {
+  assert.deepEqual(evalF27({}, { parking: "ng" }, { parking: true }).filter((f) => /parking/.test(f)), ["parking_ng"]);
+  assert.deepEqual(evalF27({}, { parking: "unknown" }, { parking: true }).filter((f) => /parking/.test(f)), ["parking"]);
+  assert.deepEqual(evalF27({}, { parking: "ok" }, { parking: true }).filter((f) => /parking/.test(f)), []);
+});

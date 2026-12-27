@@ -267,7 +267,12 @@ function renderToday() {
 
 /* ─── Danh sách khách ─── */
 let stageFilter = "active";
-let clientView = (() => { try { return localStorage.getItem("bds-client-view") === "cards" ? "cards" : "table"; } catch { return "table"; } })();
+// 27/12: chưa tự chọn → điện thoại (< 720px) mở dạng 🗂 Thẻ, máy tính mở 📊 Bảng; đã bấm chọn thì giữ đúng lựa chọn đó
+let clientView = (() => {
+  let saved = null; try { saved = localStorage.getItem("bds-client-view"); } catch {}
+  if (saved === "cards" || saved === "table") return saved;
+  return window.innerWidth < 720 ? "cards" : "table";
+})();
 function renderChips() {
   const opts = [["active", "Đang xử lý"], ...STAGES, ["all", "Tất cả"]];
   $("#stage-chips").innerHTML = opts.map(([k, l]) => `<button type="button" data-k="${k}" aria-pressed="${k === stageFilter}">${l}</button>`).join("");
