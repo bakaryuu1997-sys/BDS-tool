@@ -538,6 +538,38 @@ async function existingProps(force = false) {
   propCacheAt = Date.now();
   return propCache;
 }
+/* 27/12 (1.9.61): lưu kết quả 1 trang ATBB / ITANDI KHÔNG kéo cả kho (40k căn, ~40 lượt × 1000 dòng song song → Postgres
+   "canceling statement due to statement timeout" lúc 17:11, ATBB lưu không được). Chỉ đọc đúng căn có thể trùng với trang vừa quét:
+   (1) cùng link phòng (source_url IN …, có chỉ mục) — kể cả căn đã ẩn, để không thêm lại căn đã ẩn;
+   (2) căn đang mở cùng TÊN TOÀ (title LIKE %tên toà%) — đủ cho khoá chung tên toà + số phòng + tiền nhà (crossKey, gộp ATBB ↔ ITANDI).
+       Dùng LIKE, không ILIKE: chữ Nhật không có hoa / thường, ILIKE quét cả bảng ~5,5 giây / tên, LIKE ~30 ms.
+       (Đã thử "rent IN …": tiền nhà tròn số quá phổ biến — 20 mức giá = 8.000 căn, vượt trần 1.000 dòng → sót căn trùng.)
+   Lỗi 1 lượt → thử lại 1 lần; vẫn lỗi → dùng bộ nhớ cả kho cũ nếu có (không bao giờ kéo lại cả kho ở đây). */
+const PROP_COLS_LITE = "id,source_url,source_title,title,ad_months,rent,kanri,kind,available,checked_at,check_note,confirmed_at,web_published,created_at,photos,plan_photo,lat,foreigner_ok,detail_checked_at";
+// "1K · 新宿駅 徒歩5分 · ヒカリハイツ 203" → "ヒカリハイツ" (bỏ số phòng; giống phần tên toà của crossKey)
+// Giữ NGUYÊN chữ như trong tiêu đề (không NFKC): DB lưu "Ⅱ" / số toàn角 nguyên văn — chuẩn hoá thành "II" thì LIKE không khớp.
+function buildingNameOf(prop) {
+  const n = String(prop?.title || "").split(" · ").pop().replace(/号室$/, "").trim();
+  return n.replace(/[\s　]*[A-Za-zＡ-Ｚａ-ｚ]?[-－]?[\d０-９]{2,4}$/, "").replace(/[（(].*?[)）]/g, "").replace(/[%_\\]/g, "").trim();
+}
+async function existingForItems(items) {
+  const urls = [...new Set(items.map((x) => String(x?.prop?.source_url || "").trim()).filter(Boolean))];
+  const names = [...new Set(items.map((x) => buildingNameOf(x?.prop).slice(0, 12)).filter((n) => n.length >= 3 && !/レオパレス/.test(n)))].slice(0, 80);
+  const once = (q) => aiCall(q).catch(() => new Promise((ok) => setTimeout(ok, 1500)).then(() => aiCall(q)));
+  const qs = [];
+  for (let i = 0; i < urls.length; i += 60) qs.push({ op: "select", table: "properties", select: PROP_COLS_LITE, filters: [{ col: "source_url", op: "in", value: urls.slice(i, i + 60) }], limit: 1000 });
+  for (const n of names) qs.push({ op: "select", table: "properties", select: PROP_COLS_LITE, filters: [{ col: "available", op: "eq", value: true }, { col: "title", op: "like", value: `%${n}%` }], limit: 200 });
+  try {
+    const out = new Map();
+    for (let i = 0; i < qs.length; i += 4) { // tối đa 4 lượt cùng lúc
+      for (const j of await Promise.all(qs.slice(i, i + 4).map(once))) for (const p of j.rows || []) out.set(p.id, p);
+    }
+    return [...out.values()];
+  } catch (e) {
+    if (propCache) return propCache; // bộ nhớ cả kho còn → dùng tạm (có thể cũ vài phút)
+    throw e;
+  }
+}
 const itandiIdOf = (u) => (String(u || "").match(/itandibb\.com\/rent_rooms\/(\d+)/) || [])[1] || "";
 const squash = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
 // 19/12: cùng 1 phòng đăng ở cả ITANDI lẫn ATBB (hoặc ITANDI đăng 2 lần) → khoá chung = tên toà + số phòng (bỏ số 0 đầu) + tiền nhà
@@ -566,13 +598,14 @@ const ddmm = () => today().slice(8, 10) + "/" + today().slice(5, 7);
 
 // 1.9.8: các lần đưa căn lên app chạy lần lượt — 2 lần chạy cùng lúc từng lưu cùng 1 phòng thành 2 dòng
 let pushChain = Promise.resolve();
-function pushNewProps(items, site, from = "trang") {
-  const run = pushChain.then(() => pushNewPropsNow(items, site, from));
+function pushNewProps(items, site, from = "trang", known = null) {
+  const run = pushChain.then(() => pushNewPropsNow(items, site, from, known));
   pushChain = run.catch(() => {});
   return run;
 }
-async function pushNewPropsNow(items, site, from = "trang") {
-  const list = await existingProps() /* 20/12: dùng bộ nhớ 2 phút — trước tải lại 11k căn mỗi trang ATBB/ITANDI → rất chậm */;
+async function pushNewPropsNow(items, site, from = "trang", known = null) {
+  // 27/12 (1.9.61): chỉ đọc căn có thể trùng với các căn trên trang này (xem existingForItems) — không kéo cả kho 40k căn
+  const list = known || await existingForItems(items);
   let added = 0, dup = 0, adFilled = 0, skipped = 0, linked = 0;
   for (const { prop, meta = {} } of items.slice(0, 400)) { // 19/12: trước 60 → tìm quanh ga lưu thiếu căn
     if (!prop || !keepNew(prop, meta)) { skipped++; continue; }

@@ -13,12 +13,17 @@
   };
   // 1.9.16: lấy header phiên từ BẤT KỲ lệnh API nào của trang (trang vừa mở đã gọi API) → không cần Long bấm tìm mỗi lần mở tab
   const API = /^https:\/\/api\.atbb-r\.athome\.jp\/api\//;
+  // 27/12 (1.9.61): trước chỉ giữ token/authorization từ lệnh API khác → sau khi tab tải lại (chưa bấm tìm) lệnh POST tìm quận bị 401/403
+  // dù GET chi tiết vẫn 200, và tiện ích tưởng "token cũ" nên tải lại tab mãi. Giờ gộp ĐỦ header riêng của trang (x-…, token…) từ mọi lệnh API.
+  // __bdsAtbbFull = đã thấy 1 lệnh tìm heya-list thật của trang (bộ header chắc chắn đủ cho POST tìm).
+  const SKIP_H = /^(content-length|content-type|host|cookie|accept-encoding|connection|origin|referer)$/i;
   const keepHdr = (url, h) => {
     if (!h || !Object.keys(h).length || !API.test(url)) return;
-    if (HEYA.test(url)) { window.__bdsAtbbHdr = h; window.__bdsAtbbUrl = url; return; }
+    if (HEYA.test(url)) { window.__bdsAtbbHdr = { ...h }; window.__bdsAtbbUrl = url; window.__bdsAtbbFull = true; return; }
     const tk = Object.keys(h).find((k) => /^(token|authorization)$/i.test(k)); if (!tk) return;
-    if (!window.__bdsAtbbHdr) { window.__bdsAtbbHdr = { Accept: "application/json, text/plain, */*", [tk]: h[tk] }; window.__bdsAtbbUrl = "https://api.atbb-r.athome.jp/api/bukken-list/heya-list/false"; }
-    else window.__bdsAtbbHdr[tk] = h[tk]; // 1.9.19: trang đổi token → dùng token mới
+    const extra = Object.fromEntries(Object.entries(h).filter(([k]) => !SKIP_H.test(k)));
+    if (!window.__bdsAtbbHdr) { window.__bdsAtbbHdr = { Accept: "application/json, text/plain, */*", ...extra }; window.__bdsAtbbUrl = "https://api.atbb-r.athome.jp/api/bukken-list/heya-list/false"; }
+    else Object.assign(window.__bdsAtbbHdr, extra); // 1.9.19: trang đổi token → dùng token mới (giờ kèm cả header riêng khác)
   };
   const hdrObj = (h) => { const o = {}; try { if (h instanceof Headers) h.forEach((v, k) => { o[k] = v; }); else if (h) for (const [k, v] of Object.entries(h)) o[k] = String(v); } catch {} return o; };
   const origFetch = window.fetch;
