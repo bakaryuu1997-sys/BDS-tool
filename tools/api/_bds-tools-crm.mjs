@@ -263,12 +263,14 @@ export const CRM_TOOLS = [
         lang: { type: "string", enum: ["vi", "en", "ja"] },
         priority: { type: "string", enum: ["hot", "normal", "cold"], description: "Bảng Khách: hot = ⭐ tiềm năng (lên đầu), cold = 🔕 không phản hồi (chữ đỏ, xuống cuối), normal = bỏ dấu. Tự đồng bộ cờ ⭐/🔕 trên Tìm kiếm đã lưu của khách" },
         allow_duplicate: { type: "boolean", description: "Mặc định false (tự phát hiện khách trùng tên/contact và cập nhật thay vì tạo bản sao)" },
+        contacted: { type: "boolean", description: "true = Long VỪA NHẮN khách xong → ghi last_contacted_at = bây giờ; followups_due tính nhịp nhắc 24h / 3 ngày / 7 ngày từ lần nhắn này (sửa ghi chú không làm lệch lịch nhắc)" },
       },
     },
-    handler: async (key, { id, allow_duplicate = false, dry_run = false, idempotency_key, ...fields }) => {
+    handler: async (key, { id, allow_duplicate = false, dry_run = false, idempotency_key, contacted, ...fields }) => {
       const mi = normalizeMoveInFields(fields);
       const { move_in, move_in_from, move_in_to, move_in_text, move_in_flexible, move_in_status, ...restFields } = fields;
       const v = { ...clean(restFields), ...(mi.hasAny ? mi.patch : {}) };
+      if (contacted === true) v.last_contacted_at = new Date().toISOString();
       for (const dk of ["visa_expiry", "next_action_at"]) {
         if (v[dk] === "") v[dk] = null;
       }

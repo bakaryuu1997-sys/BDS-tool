@@ -122,6 +122,50 @@ test("followups_due: việc tới hạn + im lâu lên danh sách, khách mới 
   } finally { m.restore(); }
 });
 
+test("followups_due tính ngày im theo last_contacted_at (sửa ghi chú không làm mất lịch nhắc), vừa nhắn hôm nay thì không nhắc lại", async () => {
+  const base = { stage: "proposed", area: "x", budget: "5 man" };
+  const rows = [
+    // sửa ghi chú hôm nay (updated_at mới) nhưng nhắn lần cuối 4 ngày trước → vẫn phải nhắc (+3 ngày)
+    { ...base, id: "n1", name: "EditedNotes", updated_at: ago(0), last_contacted_at: ago(4) },
+    // vừa bấm ✓ Đã nhắn hôm nay → không nhắc, kể cả việc tới hạn hôm qua
+    { ...base, id: "n2", name: "JustMessaged", updated_at: ago(5), last_contacted_at: ago(0), next_action: "Gửi căn", next_action_at: addDays(-1) },
+    // vừa nhắn hôm nay nhưng đọc inbox thấy khách nhắn lại → lên đầu
+    { ...base, id: "n3", name: "RepliedAgain", updated_at: ago(0), last_contacted_at: ago(0) },
+    // khách cũ chưa có cột → như trước (theo updated_at)
+    { ...base, id: "n4", name: "Legacy", updated_at: ago(8) },
+  ];
+  const m = mock((b) => b.table === "clients" ? { ok: true, rows } : { ok: true, rows: [] });
+  try {
+    const r = await runTool(KEY, "followups_due", { inbox_state: [{ client_id: "n3", last_from: "client", last_message: "Is it still available?" }] });
+    const names = r.followups.map((x) => x.name);
+    assert.deepEqual(names, ["RepliedAgain", "Legacy", "EditedNotes"]);
+    const ed = r.followups.find((x) => x.name === "EditedNotes");
+    assert.equal(ed.idle_days, 4);
+    assert.match(ed.reason, /Im 4 ngày/);
+    assert.equal(r.followups[0].awaiting, true);
+    assert.ok(r.followups.every((x) => x.lang && x.draft));
+  } finally { m.restore(); }
+  // sales_next_step cũng tính theo lần nhắn thật
+  assert.match(diagnoseClient({ ...FULL, updated_at: ago(0), last_contacted_at: ago(8) }, { sent: 2 }).action, /\+7 ngày/);
+});
+
+test("save_client({ contacted: true }) ghi last_contacted_at = bây giờ, không gửi cột 'contacted'", async () => {
+  const before = { id: "s1", name: "Khách S", stage: "proposed" };
+  const m = mock((b) => {
+    if (b.table === "clients" && b.op === "update") return { ok: true, rows: [{ ...before, ...b.values }] };
+    if (b.table === "clients") return { ok: true, rows: [before] };
+    return { ok: true, rows: [] };
+  });
+  try {
+    await runTool(KEY, "save_client", { id: "s1", contacted: true, next_action: "Hỏi lại sau 3 ngày" });
+    const upd = m.calls.find((c) => c.table === "clients" && c.op === "update");
+    assert.ok(upd, JSON.stringify(m.calls.map((c) => c.op)));
+    assert.ok(!("contacted" in upd.values));
+    assert.ok(Date.now() - Date.parse(upd.values.last_contacted_at) < 60e3);
+    assert.equal(upd.values.next_action, "Hỏi lại sau 3 ngày");
+  } finally { m.restore(); }
+});
+
 // ─── 27/12 bản 2: vá lỗi thấy khi đọc lại 67 hội thoại ───
 const FULL = { id: "m1", name: "Khách mẫu M", lang: "en", stage: "proposed", area: "Kawaguchi", budget: "6 man", people: 1, move_in: addDays(30), visa: "Engineer", updated_at: ago(1) };
 

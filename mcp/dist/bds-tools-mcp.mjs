@@ -22836,13 +22836,15 @@ var CRM_TOOLS = [
         notes: { type: "string" },
         lang: { type: "string", enum: ["vi", "en", "ja"] },
         priority: { type: "string", enum: ["hot", "normal", "cold"], description: "B\u1EA3ng Kh\xE1ch: hot = \u2B50 ti\u1EC1m n\u0103ng (l\xEAn \u0111\u1EA7u), cold = \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i (ch\u1EEF \u0111\u1ECF, xu\u1ED1ng cu\u1ED1i), normal = b\u1ECF d\u1EA5u. T\u1EF1 \u0111\u1ED3ng b\u1ED9 c\u1EDD \u2B50/\u{1F515} tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch" },
-        allow_duplicate: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/contact v\xE0 c\u1EADp nh\u1EADt thay v\xEC t\u1EA1o b\u1EA3n sao)" }
+        allow_duplicate: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/contact v\xE0 c\u1EADp nh\u1EADt thay v\xEC t\u1EA1o b\u1EA3n sao)" },
+        contacted: { type: "boolean", description: "true = Long V\u1EEAA NH\u1EAEN kh\xE1ch xong \u2192 ghi last_contacted_at = b\xE2y gi\u1EDD; followups_due t\xEDnh nh\u1ECBp nh\u1EAFc 24h / 3 ng\xE0y / 7 ng\xE0y t\u1EEB l\u1EA7n nh\u1EAFn n\xE0y (s\u1EEDa ghi ch\xFA kh\xF4ng l\xE0m l\u1EC7ch l\u1ECBch nh\u1EAFc)" }
       }
     },
-    handler: async (key, { id, allow_duplicate = false, dry_run = false, idempotency_key, ...fields }) => {
+    handler: async (key, { id, allow_duplicate = false, dry_run = false, idempotency_key, contacted, ...fields }) => {
       const mi = normalizeMoveInFields(fields);
       const { move_in, move_in_from, move_in_to, move_in_text, move_in_flexible, move_in_status, ...restFields } = fields;
       const v = { ...clean(restFields), ...mi.hasAny ? mi.patch : {} };
+      if (contacted === true) v.last_contacted_at = (/* @__PURE__ */ new Date()).toISOString();
       for (const dk of ["visa_expiry", "next_action_at"]) {
         if (v[dk] === "") v[dk] = null;
       }
@@ -25847,6 +25849,7 @@ var MISS_LABEL = {
   people: { en: "how many people will live there", vi: "m\u1EA5y ng\u01B0\u1EDDi \u1EDF", ja: "\u5165\u5C45\u4EBA\u6570" },
   visa: { en: "your visa type & job/school", vi: "visa + c\xF4ng vi\u1EC7c / tr\u01B0\u1EDDng", ja: "\u5728\u7559\u8CC7\u683C\u3068\u3054\u8077\u696D" }
 };
+var lastTouchOf = (c) => c.last_contacted_at || c.updated_at || c.created_at || "";
 var langOf = (c) => c.lang === "vi" || c.lang === "ja" ? c.lang : "en";
 var firstName = (c) => String(c.name || "").split(/[\s(（]/).filter(Boolean)[0] || "";
 function parseBudgetMan(s) {
@@ -25868,7 +25871,7 @@ function diagnoseClient(c, homes = {}, opts = {}) {
   const hasMove = !!(c.move_in || c.move_in_from || c.move_in_text || c.move_in_status === "waiting_visa");
   const missQual = [!hasMove && "move_in", !c.people && "people", !String(c.visa || "").trim() && "visa"].filter(Boolean);
   const sent = homes.sent || 0, considering = homes.considering || 0;
-  const lastTouch = String(c.updated_at || c.created_at || "").slice(0, 10);
+  const lastTouch = String(lastTouchOf(c)).slice(0, 10);
   const idle = lastTouch ? -daysUntil(lastTouch) : null;
   const waitDays = awaiting ? opts.last_at ? Math.max(0, -daysUntil(String(opts.last_at).slice(0, 10))) : idle : null;
   const cold = c.priority === "cold";
@@ -26053,7 +26056,7 @@ var SALES_TOOLS = [
   {
     name: "followups_due",
     title: "H\xF4m nay c\u1EA7n nh\u1EAFn l\u1EA1i ai? (kh\xE1ch \u0111ang ch\u1EDD tr\u1EA3 l\u1EDDi \u2192 kh\xE1ch mu\u1ED1n thu\xEA \u2192 follow-up 24h / 3 ng\xE0y / 7 ng\xE0y)",
-    description: 'Danh s\xE1ch kh\xE1ch c\u1EA7n nh\u1EAFn h\xF4m nay, x\u1EBFp: (1) TIN CU\u1ED0I L\xC0 C\u1EE6A KH\xC1CH ch\u01B0a ai tr\u1EA3 l\u1EDDi (inbox_state last_from "client", ho\u1EB7c next_action b\u1EAFt \u0111\u1EA7u b\u1EB1ng "Tr\u1EA3 l\u1EDDi kh\xE1ch\u2026") \u2014 ch\u1EDD l\xE2u nh\u1EA5t tr\u01B0\u1EDBc; (2) kh\xE1ch c\xF3 t\xEDn hi\u1EC7u mu\u1ED1n thu\xEA ch\u01B0a \u0111\u01B0\u1EE3c h\u1EB9n l\u1ECBch (c\u0103n \u0111ang xem x\xE9t m\xE0 ch\u01B0a sang b\u01B0\u1EDBc \u0110i xem, ho\u1EB7c tin cu\u1ED1i ki\u1EC3u "can I visit / how do we apply"); (3) \u2B50 \u2192 vi\u1EC7c t\u1EDBi h\u1EA1n \u2192 im \u2265 1 / 3 / 7 ng\xE0y. M\u1ED7i kh\xE1ch c\xF3 l\xFD do, b\u01B0\u1EDBc ph\u1EC5u, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF, link Facebook. B\u1ECF kh\xE1ch \u{1F515} cold \u0111\xE3 nh\u1EAFn tin cu\u1ED1i (tr\u1EEB khi kh\xE1ch v\u1EEBa nh\u1EAFn l\u1EA1i). D\xF9ng m\u1ED7i s\xE1ng; Long g\u1EEDi xong th\xEC save_client({ next_action_at }) cho l\u1EA7n sau.',
+    description: 'S\u1ED1 ng\xE0y im t\xEDnh t\u1EEB l\u1EA7n Long nh\u1EAFn th\u1EADt (clients.last_contacted_at \u2014 Long b\u1EA5m \u2713 \u0110\xE3 nh\u1EAFn tr\xEAn tab H\xF4m nay, ho\u1EB7c AI g\u1ECDi save_client({ id, contacted: true }) sau khi Long g\u1EEDi); kh\xE1ch ch\u01B0a c\xF3 th\xEC theo updated_at. Danh s\xE1ch kh\xE1ch c\u1EA7n nh\u1EAFn h\xF4m nay, x\u1EBFp: (1) TIN CU\u1ED0I L\xC0 C\u1EE6A KH\xC1CH ch\u01B0a ai tr\u1EA3 l\u1EDDi (inbox_state last_from "client", ho\u1EB7c next_action b\u1EAFt \u0111\u1EA7u b\u1EB1ng "Tr\u1EA3 l\u1EDDi kh\xE1ch\u2026") \u2014 ch\u1EDD l\xE2u nh\u1EA5t tr\u01B0\u1EDBc; (2) kh\xE1ch c\xF3 t\xEDn hi\u1EC7u mu\u1ED1n thu\xEA ch\u01B0a \u0111\u01B0\u1EE3c h\u1EB9n l\u1ECBch (c\u0103n \u0111ang xem x\xE9t m\xE0 ch\u01B0a sang b\u01B0\u1EDBc \u0110i xem, ho\u1EB7c tin cu\u1ED1i ki\u1EC3u "can I visit / how do we apply"); (3) \u2B50 \u2192 vi\u1EC7c t\u1EDBi h\u1EA1n \u2192 im \u2265 1 / 3 / 7 ng\xE0y. M\u1ED7i kh\xE1ch c\xF3 l\xFD do, b\u01B0\u1EDBc ph\u1EC5u, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF, link Facebook. B\u1ECF kh\xE1ch \u{1F515} cold \u0111\xE3 nh\u1EAFn tin cu\u1ED1i (tr\u1EEB khi kh\xE1ch v\u1EEBa nh\u1EAFn l\u1EA1i). D\xF9ng m\u1ED7i s\xE1ng; Long g\u1EEDi xong th\xEC save_client({ next_action_at }) cho l\u1EA7n sau.',
     readOnly: true,
     parameters: {
       type: "object",
@@ -26082,9 +26085,10 @@ var SALES_TOOLS = [
       for (const c of rows) {
         const st = stateOf(c);
         const homes = homesOf(c.id);
-        const idle = -daysUntil(String(c.updated_at || c.created_at || t).slice(0, 10));
+        const idle = -daysUntil(String(lastTouchOf(c) || t).slice(0, 10));
         const actDue = !!(c.next_action_at && c.next_action_at <= t);
         const awaiting = st?.last_from ? st.last_from === "client" : AWAIT_RE.test(String(c.next_action || ""));
+        if (c.last_contacted_at && idle <= 0 && st?.last_from !== "client") continue;
         const sig = readSignals(st && st.last_from !== "long" ? st.last_message : "");
         const consNotBooked = homes.considering > 0 && ["new", "proposed"].includes(c.stage);
         const buy = !!(sig.buy || sig.apply || sig.lower_cost || consNotBooked || !st && BUY_RE.test(String(c.next_action || "")));
@@ -26101,7 +26105,7 @@ var SALES_TOOLS = [
         const d = diagnoseClient(c, homes, st ? { last_message: st.last_message, last_from: st.last_from, last_at: st.last_at } : {});
         const why = x.sig.apply ? "h\u1ECFi c\xE1ch n\u1ED9p h\u1ED3 s\u01A1" : x.sig.lower_cost ? "th\xEDch c\u0103n, h\u1ECFi gi\u1EA3m \u0111\u1EA7u v\xE0o" : x.sig.buy ? "mu\u1ED1n xem / th\xEDch c\u0103n" : x.consNotBooked ? `\u0111ang xem x\xE9t ${homes.considering} c\u0103n` : "next_action ghi mu\u1ED1n xem";
         const reason = x.awaiting ? `\u26A0\uFE0F Tin cu\u1ED1i l\xE0 c\u1EE7a kh\xE1ch \u2014 ch\u01B0a ai tr\u1EA3 l\u1EDDi${x.wait ? ` ${x.wait} ng\xE0y` : " (h\xF4m nay)"}` : x.buy ? `\u{1F525} T\xEDn hi\u1EC7u mu\u1ED1n thu\xEA (${why}) \u2014 ch\u01B0a h\u1EB9n l\u1ECBch xem / n\u1ED9p` : x.actDue ? `Vi\u1EC7c t\u1EDBi h\u1EA1n ${c.next_action_at}: ${c.next_action || "li\xEAn h\u1EC7 l\u1EA1i"}` : `Im ${x.idle} ng\xE0y`;
-        return slim({ id: c.id, name: c.name, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal", reason, step: d.step, action: d.action, draft: d.draft, holiday: d.holiday, homes });
+        return slim({ id: c.id, name: c.name, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal", reason, step: d.step, lang: d.lang, action: d.action, draft: d.draft, holiday: d.holiday, homes, awaiting: x.awaiting || void 0, buy: !x.awaiting && x.buy || void 0, idle_days: x.idle, last_contacted_at: c.last_contacted_at || void 0 });
       });
       return slim({
         date: t,

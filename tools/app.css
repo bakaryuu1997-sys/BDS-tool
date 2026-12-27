@@ -154,6 +154,30 @@ input[aria-invalid="true"] { border-color: var(--c-danger); }
 .mini-sub { font-size: var(--t-xs); color: var(--c-ink-3); }
 .box .none { font-size: var(--t-sm); color: var(--c-ink-3); }
 
+/* ─── 27/12: 💬 Cần nhắn hôm nay (followups-ui.js) ─── */
+.fu-box h3 .fu-headr { display: flex; align-items: center; gap: var(--s-2); }
+.fu-box h3 .btn.sm { width: auto; min-height: 2rem; padding: 0 10px; }
+.fu-sum { font-size: var(--t-sm); font-weight: 600; margin: 0 0 var(--s-1); }
+.fu-note { font-size: var(--t-xs); color: var(--c-ink-3); margin: 0 0 var(--s-2); }
+.fu-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); gap: var(--s-3); }
+.fu-item { border: 1px solid var(--c-rule); border-radius: var(--r); padding: var(--s-3); display: grid; gap: var(--s-2); align-content: start; background: var(--c-card); }
+.fu-item.fu-await { border-left: 3px solid var(--c-danger); }
+.fu-item.fu-buy { border-left: 3px solid var(--c-warn); }
+.fu-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.fu-name { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-align: left; min-height: 32px; }
+.fu-name:hover { text-decoration: underline; }
+.fu-tags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.fu-tag { font-size: var(--t-xs); padding: 1px 6px; border: 1px solid var(--c-rule); border-radius: 999px; color: var(--c-ink-2); white-space: nowrap; }
+.fu-why { margin: 0; font-size: var(--t-sm); }
+.fu-how { font-size: var(--t-xs); color: var(--c-ink-2); }
+.fu-how > summary { cursor: pointer; color: var(--c-ink-3); }
+.fu-how p { margin: var(--s-1) 0 0; }
+.fu-draft { white-space: pre-wrap; font-size: var(--t-sm); padding: var(--s-2) var(--s-3); border-radius: var(--r); background: color-mix(in srgb, var(--c-gold) 8%, var(--c-card)); border: 1px dashed var(--c-rule); user-select: text; }
+.fu-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.fu-acts .btn { width: auto; min-height: 40px; padding: 0 12px; }
+.fu-acts .fu-done { margin-left: auto; }
+@media (max-width: 720px) { .fu-acts .btn { flex: 1 1 auto; min-height: 44px; } .fu-acts .fu-done { margin-left: 0; } }
+
 /* ─── Clients ─── */
 .filters { display: grid; gap: var(--s-3); margin-bottom: var(--s-4); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); }

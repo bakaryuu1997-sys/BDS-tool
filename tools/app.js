@@ -13,6 +13,7 @@ import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDem
 import { initBatch, renderClientBatch } from "./batch.js";
 import { openerFor } from "./fbleads.js";
 import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml } from "./clients-table.js";
+import { initFollowups, followupsHtml, paintFollowups, loadFollowups } from "./followups-ui.js";
 
 const STAGES = [
   ["new", "Mới"], ["proposed", "Đã gửi nhà"], ["viewing", "Đi xem (内見)"], ["applied", "Nộp hồ sơ (申込)"],
@@ -101,6 +102,12 @@ $$(".tabs button").forEach((b) => b.addEventListener("click", () => goTab(b.data
 state.goTab = goTab; // cho tab Nhà mở thẳng tab Đăng ("Nên đăng hôm nay" → Đăng ngay)
 state.openClient = (id) => openClient(id);
 state.renderToday = renderToday;
+initFollowups({
+  getClient: (id) => clients.find((c) => c.id === id),
+  openClient: (id) => openClient(id),
+  // ✓ Đã nhắn / Hoàn tác → cập nhật khách trong bộ nhớ + vẽ lại (ô "Cần liên hệ hôm nay" bỏ việc vừa xong; ô 💬 dùng lại danh sách đã tải)
+  onClientPatched: (id, patch) => { const c = clients.find((x) => x.id === id); if (c) Object.assign(c, patch); renderToday(); renderClients(); },
+});
 state.reloadProps = loadProps; state.onClientProposals = renderClientProposals; // tools/batch.js gọi sau khi lưu đề xuất
 initBatch();
 
@@ -202,7 +209,10 @@ function renderToday() {
   const zeroBar = zeroLists.length
     ? `<div class="today-zero-bar box-full"><span>✓ Đang gọn — 0 việc ở các mục khác:</span>${zeroLists.map((t) => `<span class="badge">${esc(t)} (0)</span>`).join("")}</div>`
     : "";
-  $("#today-lists").innerHTML = `<div id="today-stall" class="box-full" hidden></div>` + newMatchesHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
+  $("#today-lists").innerHTML = `<div id="today-stall" class="box-full" hidden></div>` + followupsHtml() + newMatchesHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
+  // 27/12: 💬 Cần nhắn hôm nay — danh sách + tin nháp từ server (followups_due), tải lại tối đa 5 phút / lần
+  paintFollowups();
+  loadFollowups().then(paintFollowups);
   // 23/12: nguồn căn đứng (VD đóng mất tab ATBB) → báo ngay đầu trang Hôm nay
   // 24/12: + việc nhờ tiện ích (lấy ảnh…) đang kẹt trong hàng đợi
   Promise.all([sourceStalls().catch(() => ({})), stuckExtJobs().catch(() => null)]).then(([st, jobs]) => {

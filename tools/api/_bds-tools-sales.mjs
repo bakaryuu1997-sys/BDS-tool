@@ -289,6 +289,9 @@ const MISS_LABEL = {
   people: { en: "how many people will live there", vi: "mấy người ở", ja: "入居人数" },
   visa: { en: "your visa type & job/school", vi: "visa + công việc / trường", ja: "在留資格とご職業" },
 };
+// 27/12: lần Long nhắn khách thật sự (cột last_contacted_at — nút "✓ Đã nhắn" trên tab Hôm nay / save_client({ contacted: true })).
+// Khách cũ chưa có cột này → dùng updated_at như trước (sửa ghi chú cũng đổi updated_at, nên bấm "✓ Đã nhắn" sau mỗi lần nhắn).
+export const lastTouchOf = (c) => c.last_contacted_at || c.updated_at || c.created_at || "";
 const langOf = (c) => (c.lang === "vi" || c.lang === "ja" ? c.lang : "en");
 const firstName = (c) => String(c.name || "").split(/[\s(（]/).filter(Boolean)[0] || "";
 // "≤ 8 man" · "5–7 man" · "¥60,000–69,000" · "80000" → số man lớn nhất (để find_homes budget_man)
@@ -314,7 +317,7 @@ export function diagnoseClient(c, homes = {}, opts = {}) {
   const hasMove = !!(c.move_in || c.move_in_from || c.move_in_text || c.move_in_status === "waiting_visa");
   const missQual = [!hasMove && "move_in", !c.people && "people", !String(c.visa || "").trim() && "visa"].filter(Boolean);
   const sent = homes.sent || 0, considering = homes.considering || 0;
-  const lastTouch = String(c.updated_at || c.created_at || "").slice(0, 10);
+  const lastTouch = String(lastTouchOf(c)).slice(0, 10);
   const idle = lastTouch ? -daysUntil(lastTouch) : null;
   const waitDays = awaiting ? (opts.last_at ? Math.max(0, -daysUntil(String(opts.last_at).slice(0, 10))) : idle) : null;
   const cold = c.priority === "cold";
@@ -450,7 +453,7 @@ export const SALES_TOOLS = [
   {
     name: "followups_due",
     title: "Hôm nay cần nhắn lại ai? (khách đang chờ trả lời → khách muốn thuê → follow-up 24h / 3 ngày / 7 ngày)",
-    description: "Danh sách khách cần nhắn hôm nay, xếp: (1) TIN CUỐI LÀ CỦA KHÁCH chưa ai trả lời (inbox_state last_from \"client\", hoặc next_action bắt đầu bằng \"Trả lời khách…\") — chờ lâu nhất trước; (2) khách có tín hiệu muốn thuê chưa được hẹn lịch (căn đang xem xét mà chưa sang bước Đi xem, hoặc tin cuối kiểu \"can I visit / how do we apply\"); (3) ⭐ → việc tới hạn → im ≥ 1 / 3 / 7 ngày. Mỗi khách có lý do, bước phễu, tin nháp đúng ngôn ngữ, link Facebook. Bỏ khách 🔕 cold đã nhắn tin cuối (trừ khi khách vừa nhắn lại). Dùng mỗi sáng; Long gửi xong thì save_client({ next_action_at }) cho lần sau.",
+    description: "Số ngày im tính từ lần Long nhắn thật (clients.last_contacted_at — Long bấm ✓ Đã nhắn trên tab Hôm nay, hoặc AI gọi save_client({ id, contacted: true }) sau khi Long gửi); khách chưa có thì theo updated_at. Danh sách khách cần nhắn hôm nay, xếp: (1) TIN CUỐI LÀ CỦA KHÁCH chưa ai trả lời (inbox_state last_from \"client\", hoặc next_action bắt đầu bằng \"Trả lời khách…\") — chờ lâu nhất trước; (2) khách có tín hiệu muốn thuê chưa được hẹn lịch (căn đang xem xét mà chưa sang bước Đi xem, hoặc tin cuối kiểu \"can I visit / how do we apply\"); (3) ⭐ → việc tới hạn → im ≥ 1 / 3 / 7 ngày. Mỗi khách có lý do, bước phễu, tin nháp đúng ngôn ngữ, link Facebook. Bỏ khách 🔕 cold đã nhắn tin cuối (trừ khi khách vừa nhắn lại). Dùng mỗi sáng; Long gửi xong thì save_client({ next_action_at }) cho lần sau.",
     readOnly: true,
     parameters: {
       type: "object",
@@ -480,9 +483,11 @@ export const SALES_TOOLS = [
       for (const c of rows) {
         const st = stateOf(c);
         const homes = homesOf(c.id);
-        const idle = -daysUntil(String(c.updated_at || c.created_at || t).slice(0, 10));
+        const idle = -daysUntil(String(lastTouchOf(c) || t).slice(0, 10));
         const actDue = !!(c.next_action_at && c.next_action_at <= t);
         const awaiting = st?.last_from ? st.last_from === "client" : AWAIT_RE.test(String(c.next_action || ""));
+        // vừa nhắn hôm nay ("✓ Đã nhắn") → không nhắc lại trong ngày, trừ khi đọc inbox thấy khách đã nhắn lại
+        if (c.last_contacted_at && idle <= 0 && st?.last_from !== "client") continue;
         const sig = readSignals(st && st.last_from !== "long" ? st.last_message : "");
         const consNotBooked = homes.considering > 0 && ["new", "proposed"].includes(c.stage);
         const buy = !!(sig.buy || sig.apply || sig.lower_cost || consNotBooked || (!st && BUY_RE.test(String(c.next_action || ""))));
@@ -501,7 +506,7 @@ export const SALES_TOOLS = [
         const reason = x.awaiting ? `⚠️ Tin cuối là của khách — chưa ai trả lời${x.wait ? ` ${x.wait} ngày` : " (hôm nay)"}`
           : x.buy ? `🔥 Tín hiệu muốn thuê (${why}) — chưa hẹn lịch xem / nộp`
           : x.actDue ? `Việc tới hạn ${c.next_action_at}: ${c.next_action || "liên hệ lại"}` : `Im ${x.idle} ngày`;
-        return slim({ id: c.id, name: c.name, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal", reason, step: d.step, action: d.action, draft: d.draft, holiday: d.holiday, homes });
+        return slim({ id: c.id, name: c.name, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal", reason, step: d.step, lang: d.lang, action: d.action, draft: d.draft, holiday: d.holiday, homes, awaiting: x.awaiting || undefined, buy: (!x.awaiting && x.buy) || undefined, idle_days: x.idle, last_contacted_at: c.last_contacted_at || undefined });
       });
       return slim({
         date: t, count: due.length, shown: out.length,
