@@ -30,9 +30,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// ../../../../mcp/node_modules/uri-js/dist/es5/uri.all.js
+// node_modules/uri-js/dist/es5/uri.all.js
 var require_uri_all = __commonJS({
-  "../../../../mcp/node_modules/uri-js/dist/es5/uri.all.js"(exports, module) {
+  "node_modules/uri-js/dist/es5/uri.all.js"(exports, module) {
     (function(global, factory) {
       typeof exports === "object" && typeof module !== "undefined" ? factory(exports) : typeof define === "function" && define.amd ? define(["exports"], factory) : factory(global.URI = global.URI || {});
     })(exports, function(exports2) {
@@ -231,7 +231,7 @@ var require_uri_all = __commonJS({
         }
         return floor(k + (baseMinusTMin + 1) * delta / (delta + skew));
       };
-      var decode = function decode2(input) {
+      var decode2 = function decode3(input) {
         var output = [];
         var inputLength = input.length;
         var i = 0;
@@ -405,7 +405,7 @@ var require_uri_all = __commonJS({
       };
       var toUnicode = function toUnicode2(input) {
         return mapDomain(input, function(string) {
-          return regexPunycode.test(string) ? decode(string.slice(4).toLowerCase()) : string;
+          return regexPunycode.test(string) ? decode2(string.slice(4).toLowerCase()) : string;
         });
       };
       var toASCII = function toASCII2(input) {
@@ -431,7 +431,7 @@ var require_uri_all = __commonJS({
           "decode": ucs2decode,
           "encode": ucs2encode
         },
-        "decode": decode,
+        "decode": decode2,
         "encode": encode,
         "toASCII": toASCII,
         "toUnicode": toUnicode
@@ -1047,9 +1047,9 @@ var require_uri_all = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/fast-deep-equal/index.js
+// node_modules/fast-deep-equal/index.js
 var require_fast_deep_equal = __commonJS({
-  "../../../../mcp/node_modules/fast-deep-equal/index.js"(exports, module) {
+  "node_modules/fast-deep-equal/index.js"(exports, module) {
     "use strict";
     module.exports = function equal(a, b) {
       if (a === b) return true;
@@ -1082,9 +1082,9 @@ var require_fast_deep_equal = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/compile/ucs2length.js
+// node_modules/ajv/lib/compile/ucs2length.js
 var require_ucs2length = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/compile/ucs2length.js"(exports, module) {
+  "node_modules/ajv/lib/compile/ucs2length.js"(exports, module) {
     "use strict";
     module.exports = function ucs2length(str) {
       var length = 0, len = str.length, pos = 0, value;
@@ -1101,9 +1101,9 @@ var require_ucs2length = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/compile/util.js
+// node_modules/ajv/lib/compile/util.js
 var require_util = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/compile/util.js"(exports, module) {
+  "node_modules/ajv/lib/compile/util.js"(exports, module) {
     "use strict";
     module.exports = {
       copy,
@@ -1285,9 +1285,9 @@ var require_util = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/compile/schema_obj.js
+// node_modules/ajv/lib/compile/schema_obj.js
 var require_schema_obj = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/compile/schema_obj.js"(exports, module) {
+  "node_modules/ajv/lib/compile/schema_obj.js"(exports, module) {
     "use strict";
     var util2 = require_util();
     module.exports = SchemaObject;
@@ -1297,9 +1297,9 @@ var require_schema_obj = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/json-schema-traverse/index.js
+// node_modules/json-schema-traverse/index.js
 var require_json_schema_traverse = __commonJS({
-  "../../../../mcp/node_modules/json-schema-traverse/index.js"(exports, module) {
+  "node_modules/json-schema-traverse/index.js"(exports, module) {
     "use strict";
     var traverse = module.exports = function(schema, opts, cb) {
       if (typeof opts == "function") {
@@ -1381,9 +1381,9 @@ var require_json_schema_traverse = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/compile/resolve.js
+// node_modules/ajv/lib/compile/resolve.js
 var require_resolve = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/compile/resolve.js"(exports, module) {
+  "node_modules/ajv/lib/compile/resolve.js"(exports, module) {
     "use strict";
     var URI = require_uri_all();
     var equal = require_fast_deep_equal();
@@ -1602,9 +1602,9 @@ var require_resolve = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/compile/error_classes.js
+// node_modules/ajv/lib/compile/error_classes.js
 var require_error_classes = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/compile/error_classes.js"(exports, module) {
+  "node_modules/ajv/lib/compile/error_classes.js"(exports, module) {
     "use strict";
     var resolve2 = require_resolve();
     module.exports = {
@@ -1632,9 +1632,9 @@ var require_error_classes = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/fast-json-stable-stringify/index.js
+// node_modules/fast-json-stable-stringify/index.js
 var require_fast_json_stable_stringify = __commonJS({
-  "../../../../mcp/node_modules/fast-json-stable-stringify/index.js"(exports, module) {
+  "node_modules/fast-json-stable-stringify/index.js"(exports, module) {
     "use strict";
     module.exports = function(data, opts) {
       if (!opts) opts = {};
@@ -1688,9 +1688,9 @@ var require_fast_json_stable_stringify = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/validate.js
+// node_modules/ajv/lib/dotjs/validate.js
 var require_validate = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/validate.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/validate.js"(exports, module) {
     "use strict";
     module.exports = function generate_validate(it, $keyword, $ruleType) {
       var out = "";
@@ -2146,9 +2146,9 @@ var require_validate = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/compile/index.js
+// node_modules/ajv/lib/compile/index.js
 var require_compile = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/compile/index.js"(exports, module) {
+  "node_modules/ajv/lib/compile/index.js"(exports, module) {
     "use strict";
     var resolve2 = require_resolve();
     var util2 = require_util();
@@ -2428,9 +2428,9 @@ var require_compile = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/cache.js
+// node_modules/ajv/lib/cache.js
 var require_cache = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/cache.js"(exports, module) {
+  "node_modules/ajv/lib/cache.js"(exports, module) {
     "use strict";
     var Cache = module.exports = function Cache2() {
       this._cache = {};
@@ -2450,9 +2450,9 @@ var require_cache = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/compile/formats.js
+// node_modules/ajv/lib/compile/formats.js
 var require_formats = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/compile/formats.js"(exports, module) {
+  "node_modules/ajv/lib/compile/formats.js"(exports, module) {
     "use strict";
     var util2 = require_util();
     var DATE = /^(\d\d\d\d)-(\d\d)-(\d\d)$/;
@@ -2562,9 +2562,9 @@ var require_formats = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/ref.js
+// node_modules/ajv/lib/dotjs/ref.js
 var require_ref = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/ref.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/ref.js"(exports, module) {
     "use strict";
     module.exports = function generate_ref(it, $keyword, $ruleType) {
       var out = " ";
@@ -2690,9 +2690,9 @@ var require_ref = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/allOf.js
+// node_modules/ajv/lib/dotjs/allOf.js
 var require_allOf = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/allOf.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/allOf.js"(exports, module) {
     "use strict";
     module.exports = function generate_allOf(it, $keyword, $ruleType) {
       var out = " ";
@@ -2736,9 +2736,9 @@ var require_allOf = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/anyOf.js
+// node_modules/ajv/lib/dotjs/anyOf.js
 var require_anyOf = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/anyOf.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/anyOf.js"(exports, module) {
     "use strict";
     module.exports = function generate_anyOf(it, $keyword, $ruleType) {
       var out = " ";
@@ -2813,9 +2813,9 @@ var require_anyOf = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/comment.js
+// node_modules/ajv/lib/dotjs/comment.js
 var require_comment = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/comment.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/comment.js"(exports, module) {
     "use strict";
     module.exports = function generate_comment(it, $keyword, $ruleType) {
       var out = " ";
@@ -2833,9 +2833,9 @@ var require_comment = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/const.js
+// node_modules/ajv/lib/dotjs/const.js
 var require_const = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/const.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/const.js"(exports, module) {
     "use strict";
     module.exports = function generate_const(it, $keyword, $ruleType) {
       var out = " ";
@@ -2893,9 +2893,9 @@ var require_const = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/contains.js
+// node_modules/ajv/lib/dotjs/contains.js
 var require_contains = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/contains.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/contains.js"(exports, module) {
     "use strict";
     module.exports = function generate_contains(it, $keyword, $ruleType) {
       var out = " ";
@@ -2975,9 +2975,9 @@ var require_contains = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/dependencies.js
+// node_modules/ajv/lib/dotjs/dependencies.js
 var require_dependencies = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/dependencies.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/dependencies.js"(exports, module) {
     "use strict";
     module.exports = function generate_dependencies(it, $keyword, $ruleType) {
       var out = " ";
@@ -3140,9 +3140,9 @@ var require_dependencies = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/enum.js
+// node_modules/ajv/lib/dotjs/enum.js
 var require_enum = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/enum.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/enum.js"(exports, module) {
     "use strict";
     module.exports = function generate_enum(it, $keyword, $ruleType) {
       var out = " ";
@@ -3209,9 +3209,9 @@ var require_enum = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/format.js
+// node_modules/ajv/lib/dotjs/format.js
 var require_format = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/format.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/format.js"(exports, module) {
     "use strict";
     module.exports = function generate_format(it, $keyword, $ruleType) {
       var out = " ";
@@ -3360,9 +3360,9 @@ var require_format = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/if.js
+// node_modules/ajv/lib/dotjs/if.js
 var require_if = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/if.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/if.js"(exports, module) {
     "use strict";
     module.exports = function generate_if(it, $keyword, $ruleType) {
       var out = " ";
@@ -3464,9 +3464,9 @@ var require_if = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/items.js
+// node_modules/ajv/lib/dotjs/items.js
 var require_items = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/items.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/items.js"(exports, module) {
     "use strict";
     module.exports = function generate_items(it, $keyword, $ruleType) {
       var out = " ";
@@ -3605,9 +3605,9 @@ var require_items = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/_limit.js
+// node_modules/ajv/lib/dotjs/_limit.js
 var require_limit = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/_limit.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/_limit.js"(exports, module) {
     "use strict";
     module.exports = function generate__limit(it, $keyword, $ruleType) {
       var out = " ";
@@ -3759,9 +3759,9 @@ var require_limit = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/_limitItems.js
+// node_modules/ajv/lib/dotjs/_limitItems.js
 var require_limitItems = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/_limitItems.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/_limitItems.js"(exports, module) {
     "use strict";
     module.exports = function generate__limitItems(it, $keyword, $ruleType) {
       var out = " ";
@@ -3843,9 +3843,9 @@ var require_limitItems = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/_limitLength.js
+// node_modules/ajv/lib/dotjs/_limitLength.js
 var require_limitLength = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/_limitLength.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/_limitLength.js"(exports, module) {
     "use strict";
     module.exports = function generate__limitLength(it, $keyword, $ruleType) {
       var out = " ";
@@ -3932,9 +3932,9 @@ var require_limitLength = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/_limitProperties.js
+// node_modules/ajv/lib/dotjs/_limitProperties.js
 var require_limitProperties = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/_limitProperties.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/_limitProperties.js"(exports, module) {
     "use strict";
     module.exports = function generate__limitProperties(it, $keyword, $ruleType) {
       var out = " ";
@@ -4016,9 +4016,9 @@ var require_limitProperties = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/multipleOf.js
+// node_modules/ajv/lib/dotjs/multipleOf.js
 var require_multipleOf = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/multipleOf.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/multipleOf.js"(exports, module) {
     "use strict";
     module.exports = function generate_multipleOf(it, $keyword, $ruleType) {
       var out = " ";
@@ -4100,9 +4100,9 @@ var require_multipleOf = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/not.js
+// node_modules/ajv/lib/dotjs/not.js
 var require_not = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/not.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/not.js"(exports, module) {
     "use strict";
     module.exports = function generate_not(it, $keyword, $ruleType) {
       var out = " ";
@@ -4189,9 +4189,9 @@ var require_not = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/oneOf.js
+// node_modules/ajv/lib/dotjs/oneOf.js
 var require_oneOf = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/oneOf.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/oneOf.js"(exports, module) {
     "use strict";
     module.exports = function generate_oneOf(it, $keyword, $ruleType) {
       var out = " ";
@@ -4264,9 +4264,9 @@ var require_oneOf = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/pattern.js
+// node_modules/ajv/lib/dotjs/pattern.js
 var require_pattern = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/pattern.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/pattern.js"(exports, module) {
     "use strict";
     module.exports = function generate_pattern(it, $keyword, $ruleType) {
       var out = " ";
@@ -4353,9 +4353,9 @@ var require_pattern = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/properties.js
+// node_modules/ajv/lib/dotjs/properties.js
 var require_properties = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/properties.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/properties.js"(exports, module) {
     "use strict";
     module.exports = function generate_properties(it, $keyword, $ruleType) {
       var out = " ";
@@ -4669,9 +4669,9 @@ var require_properties = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/propertyNames.js
+// node_modules/ajv/lib/dotjs/propertyNames.js
 var require_propertyNames = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/propertyNames.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/propertyNames.js"(exports, module) {
     "use strict";
     module.exports = function generate_propertyNames(it, $keyword, $ruleType) {
       var out = " ";
@@ -4747,9 +4747,9 @@ var require_propertyNames = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/required.js
+// node_modules/ajv/lib/dotjs/required.js
 var require_required = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/required.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/required.js"(exports, module) {
     "use strict";
     module.exports = function generate_required(it, $keyword, $ruleType) {
       var out = " ";
@@ -5007,9 +5007,9 @@ var require_required = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/uniqueItems.js
+// node_modules/ajv/lib/dotjs/uniqueItems.js
 var require_uniqueItems = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/uniqueItems.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/uniqueItems.js"(exports, module) {
     "use strict";
     module.exports = function generate_uniqueItems(it, $keyword, $ruleType) {
       var out = " ";
@@ -5096,9 +5096,9 @@ var require_uniqueItems = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/index.js
+// node_modules/ajv/lib/dotjs/index.js
 var require_dotjs = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/index.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/index.js"(exports, module) {
     "use strict";
     module.exports = {
       "$ref": require_ref(),
@@ -5133,9 +5133,9 @@ var require_dotjs = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/compile/rules.js
+// node_modules/ajv/lib/compile/rules.js
 var require_rules = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/compile/rules.js"(exports, module) {
+  "node_modules/ajv/lib/compile/rules.js"(exports, module) {
     "use strict";
     var ruleModules = require_dotjs();
     var toHash = require_util().toHash;
@@ -5227,9 +5227,9 @@ var require_rules = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/data.js
+// node_modules/ajv/lib/data.js
 var require_data = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/data.js"(exports, module) {
+  "node_modules/ajv/lib/data.js"(exports, module) {
     "use strict";
     var KEYWORDS = [
       "multipleOf",
@@ -5278,9 +5278,9 @@ var require_data = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/compile/async.js
+// node_modules/ajv/lib/compile/async.js
 var require_async = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/compile/async.js"(exports, module) {
+  "node_modules/ajv/lib/compile/async.js"(exports, module) {
     "use strict";
     var MissingRefError = require_error_classes().MissingRef;
     module.exports = compileAsync;
@@ -5345,9 +5345,9 @@ var require_async = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/dotjs/custom.js
+// node_modules/ajv/lib/dotjs/custom.js
 var require_custom = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/dotjs/custom.js"(exports, module) {
+  "node_modules/ajv/lib/dotjs/custom.js"(exports, module) {
     "use strict";
     module.exports = function generate_custom(it, $keyword, $ruleType) {
       var out = " ";
@@ -5569,9 +5569,9 @@ var require_custom = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/refs/json-schema-draft-07.json
+// node_modules/ajv/lib/refs/json-schema-draft-07.json
 var require_json_schema_draft_07 = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/refs/json-schema-draft-07.json"(exports, module) {
+  "node_modules/ajv/lib/refs/json-schema-draft-07.json"(exports, module) {
     module.exports = {
       $schema: "http://json-schema.org/draft-07/schema#",
       $id: "http://json-schema.org/draft-07/schema#",
@@ -5743,9 +5743,9 @@ var require_json_schema_draft_07 = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/definition_schema.js
+// node_modules/ajv/lib/definition_schema.js
 var require_definition_schema = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/definition_schema.js"(exports, module) {
+  "node_modules/ajv/lib/definition_schema.js"(exports, module) {
     "use strict";
     var metaSchema = require_json_schema_draft_07();
     module.exports = {
@@ -5784,9 +5784,9 @@ var require_definition_schema = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/keyword.js
+// node_modules/ajv/lib/keyword.js
 var require_keyword = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/keyword.js"(exports, module) {
+  "node_modules/ajv/lib/keyword.js"(exports, module) {
     "use strict";
     var IDENTIFIER = /^[a-z_$][a-z0-9_$-]*$/i;
     var customRuleCode = require_custom();
@@ -5884,9 +5884,9 @@ var require_keyword = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/refs/data.json
+// node_modules/ajv/lib/refs/data.json
 var require_data2 = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/refs/data.json"(exports, module) {
+  "node_modules/ajv/lib/refs/data.json"(exports, module) {
     module.exports = {
       $schema: "http://json-schema.org/draft-07/schema#",
       $id: "https://raw.githubusercontent.com/ajv-validator/ajv/master/lib/refs/data.json#",
@@ -5907,9 +5907,9 @@ var require_data2 = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/ajv/lib/ajv.js
+// node_modules/ajv/lib/ajv.js
 var require_ajv = __commonJS({
-  "../../../../mcp/node_modules/ajv/lib/ajv.js"(exports, module) {
+  "node_modules/ajv/lib/ajv.js"(exports, module) {
     "use strict";
     var compileSchema = require_compile();
     var resolve2 = require_resolve();
@@ -6259,9 +6259,9 @@ var require_ajv = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/qrcode-generator/qrcode.js
+// node_modules/qrcode-generator/qrcode.js
 var require_qrcode = __commonJS({
-  "../../../../mcp/node_modules/qrcode-generator/qrcode.js"(exports, module) {
+  "node_modules/qrcode-generator/qrcode.js"(exports, module) {
     var qrcode2 = function() {
       var qrcode3 = function(typeNumber, errorCorrectionLevel) {
         var PAD0 = 236;
@@ -7729,14 +7729,14 @@ var require_qrcode = __commonJS({
             } else if (c.match(/^\s$/)) {
               continue;
             }
-            _buffer = _buffer << 6 | decode(c.charCodeAt(0));
+            _buffer = _buffer << 6 | decode2(c.charCodeAt(0));
             _buflen += 6;
           }
           var n = _buffer >>> _buflen - 8 & 255;
           _buflen -= 8;
           return n;
         };
-        var decode = function(c) {
+        var decode2 = function(c) {
           if (65 <= c && c <= 90) {
             return c - 65;
           } else if (97 <= c && c <= 122) {
@@ -7946,7 +7946,7 @@ var require_qrcode = __commonJS({
   }
 });
 
-// ../../../../mcp/node_modules/zod/v3/external.js
+// node_modules/zod/v3/external.js
 var external_exports = {};
 __export(external_exports, {
   BRAND: () => BRAND,
@@ -8058,7 +8058,7 @@ __export(external_exports, {
   void: () => voidType
 });
 
-// ../../../../mcp/node_modules/zod/v3/helpers/util.js
+// node_modules/zod/v3/helpers/util.js
 var util;
 (function(util2) {
   util2.assertEqual = (_) => {
@@ -8192,7 +8192,7 @@ var getParsedType = (data) => {
   }
 };
 
-// ../../../../mcp/node_modules/zod/v3/ZodError.js
+// node_modules/zod/v3/ZodError.js
 var ZodIssueCode = util.arrayToEnum([
   "invalid_type",
   "invalid_literal",
@@ -8310,7 +8310,7 @@ ZodError.create = (issues) => {
   return error;
 };
 
-// ../../../../mcp/node_modules/zod/v3/locales/en.js
+// node_modules/zod/v3/locales/en.js
 var errorMap = (issue, _ctx) => {
   let message;
   switch (issue.code) {
@@ -8413,7 +8413,7 @@ var errorMap = (issue, _ctx) => {
 };
 var en_default = errorMap;
 
-// ../../../../mcp/node_modules/zod/v3/errors.js
+// node_modules/zod/v3/errors.js
 var overrideErrorMap = en_default;
 function setErrorMap(map) {
   overrideErrorMap = map;
@@ -8422,7 +8422,7 @@ function getErrorMap() {
   return overrideErrorMap;
 }
 
-// ../../../../mcp/node_modules/zod/v3/helpers/parseUtil.js
+// node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
   const { data, path, errorMaps, issueData } = params;
   const fullPath = [...path, ...issueData.path || []];
@@ -8532,14 +8532,14 @@ var isDirty = (x) => x.status === "dirty";
 var isValid = (x) => x.status === "valid";
 var isAsync = (x) => typeof Promise !== "undefined" && x instanceof Promise;
 
-// ../../../../mcp/node_modules/zod/v3/helpers/errorUtil.js
+// node_modules/zod/v3/helpers/errorUtil.js
 var errorUtil;
 (function(errorUtil2) {
   errorUtil2.errToObj = (message) => typeof message === "string" ? { message } : message || {};
   errorUtil2.toString = (message) => typeof message === "string" ? message : message?.message;
 })(errorUtil || (errorUtil = {}));
 
-// ../../../../mcp/node_modules/zod/v3/types.js
+// node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
   constructor(parent, value, path, key) {
     this._cachedPath = [];
@@ -11987,7 +11987,7 @@ var coerce = {
 };
 var NEVER = INVALID;
 
-// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/types.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/types.js
 var LATEST_PROTOCOL_VERSION = "2025-06-18";
 var SUPPORTED_PROTOCOL_VERSIONS = [
   LATEST_PROTOCOL_VERSION,
@@ -12937,7 +12937,7 @@ var McpError = class extends Error {
   }
 };
 
-// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/shared/protocol.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/shared/protocol.js
 var DEFAULT_REQUEST_TIMEOUT_MSEC = 6e4;
 var Protocol = class {
   constructor(_options) {
@@ -13315,7 +13315,7 @@ function mergeCapabilities(base, additional) {
   }, { ...base });
 }
 
-// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/index.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/server/index.js
 var import_ajv = __toESM(require_ajv(), 1);
 var Server = class extends Protocol {
   /**
@@ -13508,7 +13508,7 @@ var Server = class extends Protocol {
   }
 };
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/Options.js
+// node_modules/zod-to-json-schema/dist/esm/Options.js
 var ignoreOverride = Symbol("Let zodToJsonSchema decide on which parser to use");
 var defaultOptions = {
   name: void 0,
@@ -13542,7 +13542,7 @@ var getDefaultOptions = (options) => typeof options === "string" ? {
   ...options
 };
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/Refs.js
+// node_modules/zod-to-json-schema/dist/esm/Refs.js
 var getRefs = (options) => {
   const _options = getDefaultOptions(options);
   const currentPath = _options.name !== void 0 ? [..._options.basePath, _options.definitionPath, _options.name] : _options.basePath;
@@ -13563,7 +13563,7 @@ var getRefs = (options) => {
   };
 };
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/errorMessages.js
+// node_modules/zod-to-json-schema/dist/esm/errorMessages.js
 function addErrorMessage(res, key, errorMessage, refs) {
   if (!refs?.errorMessages)
     return;
@@ -13579,7 +13579,7 @@ function setResponseValueAndErrors(res, key, value, errorMessage, refs) {
   addErrorMessage(res, key, errorMessage, refs);
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/getRelativePath.js
+// node_modules/zod-to-json-schema/dist/esm/getRelativePath.js
 var getRelativePath = (pathA, pathB) => {
   let i = 0;
   for (; i < pathA.length && i < pathB.length; i++) {
@@ -13589,7 +13589,7 @@ var getRelativePath = (pathA, pathB) => {
   return [(pathA.length - i).toString(), ...pathB.slice(i)].join("/");
 };
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/any.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/any.js
 function parseAnyDef(refs) {
   if (refs.target !== "openAi") {
     return {};
@@ -13605,7 +13605,7 @@ function parseAnyDef(refs) {
   };
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/array.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/array.js
 function parseArrayDef(def, refs) {
   const res = {
     type: "array"
@@ -13629,7 +13629,7 @@ function parseArrayDef(def, refs) {
   return res;
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/bigint.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/bigint.js
 function parseBigintDef(def, refs) {
   const res = {
     type: "integer",
@@ -13675,24 +13675,24 @@ function parseBigintDef(def, refs) {
   return res;
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/boolean.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/boolean.js
 function parseBooleanDef() {
   return {
     type: "boolean"
   };
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/branded.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/branded.js
 function parseBrandedDef(_def, refs) {
   return parseDef(_def.type._def, refs);
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/catch.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/catch.js
 var parseCatchDef = (def, refs) => {
   return parseDef(def.innerType._def, refs);
 };
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/date.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/date.js
 function parseDateDef(def, refs, overrideDateStrategy) {
   const strategy = overrideDateStrategy ?? refs.dateStrategy;
   if (Array.isArray(strategy)) {
@@ -13751,7 +13751,7 @@ var integerDateParser = (def, refs) => {
   return res;
 };
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/default.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/default.js
 function parseDefaultDef(_def, refs) {
   return {
     ...parseDef(_def.innerType._def, refs),
@@ -13759,12 +13759,12 @@ function parseDefaultDef(_def, refs) {
   };
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/effects.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/effects.js
 function parseEffectsDef(_def, refs) {
   return refs.effectStrategy === "input" ? parseDef(_def.schema._def, refs) : parseAnyDef(refs);
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/enum.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/enum.js
 function parseEnumDef(def) {
   return {
     type: "string",
@@ -13772,7 +13772,7 @@ function parseEnumDef(def) {
   };
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/intersection.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/intersection.js
 var isJsonSchema7AllOfType = (type) => {
   if ("type" in type && type.type === "string")
     return false;
@@ -13814,7 +13814,7 @@ function parseIntersectionDef(def, refs) {
   } : void 0;
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/literal.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/literal.js
 function parseLiteralDef(def, refs) {
   const parsedType = typeof def.value;
   if (parsedType !== "bigint" && parsedType !== "number" && parsedType !== "boolean" && parsedType !== "string") {
@@ -13834,7 +13834,7 @@ function parseLiteralDef(def, refs) {
   };
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/string.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/string.js
 var emojiRegex2 = void 0;
 var zodPatterns = {
   /**
@@ -14159,7 +14159,7 @@ function stringifyRegExpWithFlags(regex, refs) {
   return pattern;
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/record.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/record.js
 function parseRecordDef(def, refs) {
   if (refs.target === "openAi") {
     console.warn("Warning: OpenAI may not support records in schemas! Try an array of key-value pairs instead.");
@@ -14211,7 +14211,7 @@ function parseRecordDef(def, refs) {
   return schema;
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/map.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/map.js
 function parseMapDef(def, refs) {
   if (refs.mapStrategy === "record") {
     return parseRecordDef(def, refs);
@@ -14236,7 +14236,7 @@ function parseMapDef(def, refs) {
   };
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/nativeEnum.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/nativeEnum.js
 function parseNativeEnumDef(def) {
   const object = def.values;
   const actualKeys = Object.keys(def.values).filter((key) => {
@@ -14250,7 +14250,7 @@ function parseNativeEnumDef(def) {
   };
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/never.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/never.js
 function parseNeverDef(refs) {
   return refs.target === "openAi" ? void 0 : {
     not: parseAnyDef({
@@ -14260,7 +14260,7 @@ function parseNeverDef(refs) {
   };
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/null.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/null.js
 function parseNullDef(refs) {
   return refs.target === "openApi3" ? {
     enum: ["null"],
@@ -14270,7 +14270,7 @@ function parseNullDef(refs) {
   };
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/union.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/union.js
 var primitiveMappings = {
   ZodString: "string",
   ZodNumber: "number",
@@ -14338,7 +14338,7 @@ var asAnyOf = (def, refs) => {
   return anyOf.length ? { anyOf } : void 0;
 };
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/nullable.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/nullable.js
 function parseNullableDef(def, refs) {
   if (["ZodString", "ZodNumber", "ZodBigInt", "ZodBoolean", "ZodNull"].includes(def.innerType._def.typeName) && (!def.innerType._def.checks || !def.innerType._def.checks.length)) {
     if (refs.target === "openApi3") {
@@ -14370,7 +14370,7 @@ function parseNullableDef(def, refs) {
   return base && { anyOf: [base, { type: "null" }] };
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/number.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/number.js
 function parseNumberDef(def, refs) {
   const res = {
     type: "number"
@@ -14419,7 +14419,7 @@ function parseNumberDef(def, refs) {
   return res;
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/object.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/object.js
 function parseObjectDef(def, refs) {
   const forceOptionalIntoNullable = refs.target === "openAi";
   const result = {
@@ -14489,7 +14489,7 @@ function safeIsOptional(schema) {
   }
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/optional.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/optional.js
 var parseOptionalDef = (def, refs) => {
   if (refs.currentPath.toString() === refs.propertyPath?.toString()) {
     return parseDef(def.innerType._def, refs);
@@ -14508,7 +14508,7 @@ var parseOptionalDef = (def, refs) => {
   } : parseAnyDef(refs);
 };
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/pipeline.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/pipeline.js
 var parsePipelineDef = (def, refs) => {
   if (refs.pipeStrategy === "input") {
     return parseDef(def.in._def, refs);
@@ -14528,12 +14528,12 @@ var parsePipelineDef = (def, refs) => {
   };
 };
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/promise.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/promise.js
 function parsePromiseDef(def, refs) {
   return parseDef(def.type._def, refs);
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/set.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/set.js
 function parseSetDef(def, refs) {
   const items = parseDef(def.valueType._def, {
     ...refs,
@@ -14553,7 +14553,7 @@ function parseSetDef(def, refs) {
   return schema;
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/tuple.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/tuple.js
 function parseTupleDef(def, refs) {
   if (def.rest) {
     return {
@@ -14581,24 +14581,24 @@ function parseTupleDef(def, refs) {
   }
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/undefined.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/undefined.js
 function parseUndefinedDef(refs) {
   return {
     not: parseAnyDef(refs)
   };
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/unknown.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/unknown.js
 function parseUnknownDef(refs) {
   return parseAnyDef(refs);
 }
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parsers/readonly.js
+// node_modules/zod-to-json-schema/dist/esm/parsers/readonly.js
 var parseReadonlyDef = (def, refs) => {
   return parseDef(def.innerType._def, refs);
 };
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/selectParser.js
+// node_modules/zod-to-json-schema/dist/esm/selectParser.js
 var selectParser = (def, typeName, refs) => {
   switch (typeName) {
     case ZodFirstPartyTypeKind.ZodString:
@@ -14674,7 +14674,7 @@ var selectParser = (def, typeName, refs) => {
   }
 };
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/parseDef.js
+// node_modules/zod-to-json-schema/dist/esm/parseDef.js
 function parseDef(def, refs, forceResolution = false) {
   const seenItem = refs.seen.get(def);
   if (refs.override) {
@@ -14730,7 +14730,7 @@ var addMeta = (def, refs, jsonSchema) => {
   return jsonSchema;
 };
 
-// ../../../../mcp/node_modules/zod-to-json-schema/dist/esm/zodToJsonSchema.js
+// node_modules/zod-to-json-schema/dist/esm/zodToJsonSchema.js
 var zodToJsonSchema = (schema, options) => {
   const refs = getRefs(options);
   let definitions = typeof options === "object" && options.definitions ? Object.entries(options.definitions).reduce((acc, [name2, schema2]) => ({
@@ -14792,7 +14792,7 @@ var zodToJsonSchema = (schema, options) => {
   return combined;
 };
 
-// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/completable.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/server/completable.js
 var McpZodTypeKind;
 (function(McpZodTypeKind2) {
   McpZodTypeKind2["Completable"] = "McpCompletable";
@@ -14844,7 +14844,7 @@ function processCreateParams2(params) {
   return { errorMap: customMap, description };
 }
 
-// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/mcp.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/server/mcp.js
 var McpServer = class {
   constructor(serverInfo, options) {
     this._registeredResources = {};
@@ -15432,10 +15432,10 @@ var EMPTY_COMPLETION_RESULT = {
   }
 };
 
-// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
 import process2 from "node:process";
 
-// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/shared/stdio.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/shared/stdio.js
 var ReadBuffer = class {
   append(chunk) {
     this._buffer = this._buffer ? Buffer.concat([this._buffer, chunk]) : chunk;
@@ -15463,7 +15463,7 @@ function serializeMessage(message) {
   return JSON.stringify(message) + "\n";
 }
 
-// ../../../../mcp/node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
+// node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
 var StdioServerTransport = class {
   constructor(_stdin = process2.stdin, _stdout = process2.stdout) {
     this._stdin = _stdin;
@@ -19197,6 +19197,7 @@ KH\xC1CH C\xC1 NH\xC2N / PAGE (25/12): kh\xE1ch nh\u1EAFn qua Facebook / Messeng
 KH\xC1CH M\u1EDAI (27/12): m\u1ED7i ng\u01B0\u1EDDi nh\u1EAFn h\u1ECFi thu\xEA nh\xE0 (Page / Messenger c\xE1 nh\xE2n, \u0111\xE3 n\xEAu nhu c\u1EA7u ho\u1EB7c tr\u1EA3 l\u1EDDi) \u2192 save_client NGAY (list_clients query t\xEAn tr\u01B0\u1EDBc \u0111\u1EC3 kh\u1ECFi tr\xF9ng), k\xE8m inbox + fb_url + area / budget / people / move_in; save_client({ priority: "hot" | "cold" | "normal" }) = \u2B50 ti\u1EC1m n\u0103ng / \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i. Kh\xF4ng l\u01B0u ng\u01B0\u1EDDi c\u1EA7n thu\xEA < 1 n\u0103m, share house, ng\u01B0\u1EDDi Long nh\u1EAFn ch\u1EE7 \u0111\u1ED9ng ch\u01B0a tr\u1EA3 l\u1EDDi (\u0111\u1EC3 \u1EDF fb_leads).
 C\u0102N C\u1EE6A T\u1EEANG KH\xC1CH (27/12): tr\u01B0\u1EDBc khi t\xECm / g\u1EEDi c\u0103n \u2192 client_homes({ client_id }) xem c\u0103n \u0111\xE3 g\u1EEDi \xB7 \u0111ang xem x\xE9t \xB7 \u0111\xE3 lo\u1EA1i (k\xE8m link) \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng / g\u1EEDi l\u1EA1i c\u0103n kh\xE1ch ch\xEA; sau khi Long g\u1EEDi \u2192 mark_client_homes status "sent"; kh\xE1ch c\xE2n nh\u1EAFc / h\u1EB9n xem \u2192 "considering"; kh\xE1ch ch\xEA / c\u0103n h\u1EBFt \u2192 "rejected" + note l\xFD do.
 T\u01AF V\u1EA4N / SALE (27/12): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng cho kh\xE1ch; tr\u01B0\u1EDBc m\u1ED7i tin sales_next_step({ client_id }) (b\u01B0\u1EDBc ph\u1EC5u, thi\u1EBFu g\xEC, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF); m\u1ED7i s\xE1ng followups_due (ai c\u1EA7n nh\u1EAFn l\u1EA1i, nh\u1ECBp 24h / 3 ng\xE0y / 7 ng\xE0y r\u1ED3i \u{1F515} cold). Tin 2\u20134 d\xF2ng, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. C\u1EA4M: g\u1EE3i \xFD \u1EDF gh\xE9p / share house, \u0111\u1EA9y kh\xE1ch sang SUUMO / c\xF4ng ty kh\xE1c, g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh, n\xF3i l\xFD do c\xE1 nh\xE2n, m\u1EDF \u0111\u1EA7u "very difficult / honestly", ch\xEA c\u0103n kh\xE1ch v\u1EEBa n\xF3i th\xEDch; kh\xE1ch ch\xEA \u2192 h\u1ECFi 1 c\xE2u l\xFD do; T\u1EBFt h\u1EB9n ng\xE0y m\u1EDF c\u1EEDa 4/1. sales_next_step nh\u1EADn last_message (t\xEDn hi\u1EC7u mua / ch\xEA / h\u1ECFi gi\u1EA3m ph\xED) v\xE0 draft (ki\u1EC3m nh\xE1p tr\u01B0\u1EDBc khi g\u1EEDi); followups_due x\u1EBFp kh\xE1ch \u0111ang ch\u1EDD tr\u1EA3 l\u1EDDi + kh\xE1ch mu\u1ED1n thu\xEA l\xEAn \u0111\u1EA7u. AI ch\u1EC9 so\u1EA1n nh\xE1p \u2014 Long g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
+M\xC1Y LONG (27/12): ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ki\u1EC3m \u7533\u8FBC / \u1EA3nh / c\u0103n m\u1EDBi) v\xE0 worker video Tanuki ch\u1EA1y tr\xEAn m\xE1y Long. overview / check_connection c\xF3 machine_warnings / warnings (t\u1EAFt > 75 / 20 ph\xFAt, vi\u1EC7c k\u1EB9t) \u2192 b\xE1o Long NGAY, tr\u01B0\u1EDBc m\u1ECDi vi\u1EC7c kh\xE1c; chi ti\u1EBFt worker_health. Vi\u1EC7c 'running' m\u1EA5t nh\u1ECBp tim worker t\u1EF1 x\u1EBFp l\u1EA1i (\u2264 3 l\u1EA7n); mu\u1ED1n l\xE0m ngay: recover_stuck_jobs. Kh\xF4ng t\u1EF1 b\u1EADt / s\u1EEDa d\u1ECBch v\u1EE5 tr\xEAn m\xE1y Long.
 L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12 \u2014 AI k\u1EBFt n\u1ED1i MCP t\u1EF1 l\xE0m, kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i t\u1EEBng b\xE0i):
 - 09:00 \u2014 Leo t\u1ED1t nh\u1EA5t: \u{1F464} Facebook c\xE1 nh\xE2n + \u{1F4C4} 4 Page (c\u0103n kh\xE1c b\xE0i c\xE1 nh\xE2n).
 - 12:00 \u2014 Nh\xE0 th\u01B0\u1EDDng g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD: \u{1F464} c\xE1 nh\xE2n + \u{1F4C4} 4 Page.
@@ -20283,7 +20284,559 @@ function matchPropWithSavedCrit(p, meta, crit = {}, transitCache = null) {
   return true;
 }
 
+// ../tools/worker-health.js
+var TANUKI_KIND = "tanuki-render";
+var WORKER_SOURCE = "tanuki-worker";
+var EXT_JOB_KINDS = ["fetch-photos", "refresh-shortlist", "leo-near", "atbb-area"];
+var EXT_LOG_KINDS = ["ext-diag", "atbb-log", "atbb-detail-log", "atbb-cond"];
+var STUCK_RULES = {
+  [TANUKI_KIND]: { heartbeatStaleMin: 6, noHeartbeatMaxMin: 30, hardMaxMin: 45, maxAttempts: 3 },
+  // việc của tiện ích: không có nhịp tim, chỉ biết created_at → chờ lâu hẳn mới coi là kẹt; tiện ích tự huỷ việc chờ > 6 giờ
+  "fetch-photos": { noHeartbeatMaxMin: 90, maxAttempts: 2, maxAgeMin: 6 * 60 },
+  "refresh-shortlist": { noHeartbeatMaxMin: 90, maxAttempts: 2, maxAgeMin: 6 * 60 },
+  "leo-near": { noHeartbeatMaxMin: 90, maxAttempts: 2, maxAgeMin: 6 * 60 },
+  "atbb-area": { noHeartbeatMaxMin: 90, maxAttempts: 2, maxAgeMin: 6 * 60 }
+};
+var DOWN_AFTER_MIN = { tanuki: 20, extension: 75 };
+var TANUKI_QUEUE_WARN_MIN = 10;
+var EXT_QUEUE_WARN_MIN = 10;
+var ts = (v) => {
+  const t = Date.parse(v || "");
+  return Number.isFinite(t) ? t : null;
+};
+var minsSince = (t, now) => t == null ? null : Math.max(0, Math.round((now - t) / 6e4));
+var fmtAgo = (min) => min == null ? "ch\u01B0a r\xF5" : min >= 48 * 60 ? `${Math.round(min / 1440)} ng\xE0y` : min >= 90 ? `${Math.round(min / 60)} gi\u1EDD` : `${min} ph\xFAt`;
+var NAME = { [TANUKI_KIND]: "video Tanuki", "fetch-photos": "l\u1EA5y \u1EA3nh", "refresh-shortlist": "l\u1EA5y \u1EA3nh + ki\u1EC3m \u7533\u8FBC", "leo-near": "t\xECm Leo quanh \u0111i\u1EC3m", "atbb-area": "t\xECm ATBB quanh \u0111i\u1EC3m" };
+function planStuckJobs(jobs, now = Date.now()) {
+  const nowIso = new Date(now).toISOString();
+  const out = [];
+  for (const j of jobs || []) {
+    if (!j || j.status !== "running") continue;
+    const rule = STUCK_RULES[j.kind];
+    if (!rule) continue;
+    const r = j.result && typeof j.result === "object" ? j.result : {};
+    const hb = ts(r.heartbeat_at);
+    const started = ts(r.started_at) ?? ts(j.created_at);
+    const runMin = minsSince(started, now);
+    let reason = null, idle = null;
+    if (hb != null && rule.heartbeatStaleMin) {
+      idle = minsSince(hb, now);
+      if (idle > rule.heartbeatStaleMin) reason = `m\u1EA5t nh\u1ECBp tim ${fmtAgo(idle)} (worker t\u1EAFt / treo gi\u1EEFa ch\u1EEBng)`;
+      else if (rule.hardMaxMin && runMin != null && runMin > rule.hardMaxMin) reason = `ch\u1EA1y ${fmtAgo(runMin)} v\u1EABn ch\u01B0a xong (qu\xE1 ${rule.hardMaxMin} ph\xFAt)`;
+    } else if (runMin != null && runMin > rule.noHeartbeatMaxMin) {
+      idle = runMin;
+      reason = `"\u0111ang ch\u1EA1y" ${fmtAgo(runMin)} m\xE0 kh\xF4ng c\xF3 tin g\xEC (m\xE1y t\u1EAFt / ${j.kind === TANUKI_KIND ? "worker" : "ti\u1EC7n \xEDch"} d\u1EEBng gi\u1EEFa ch\u1EEBng)`;
+    }
+    if (!reason) continue;
+    const attempts = Math.max(1, Number(r.attempts) || 1);
+    const ageMin = minsSince(ts(j.created_at), now);
+    const tooOld = rule.maxAgeMin && ageMin != null && ageMin > rule.maxAgeMin;
+    const giveUp = attempts >= rule.maxAttempts || tooOld;
+    const name = NAME[j.kind] || j.kind;
+    const patch = giveUp ? {
+      status: "error",
+      done_at: nowIso,
+      result: { attempts, stuck: true, error: `Vi\u1EC7c ${name} b\u1ECB k\u1EB9t: ${reason}. \u0110\xE3 th\u1EED ${attempts} l\u1EA7n${tooOld ? " v\xE0 vi\u1EC7c \u0111\xE3 qu\xE1 c\u0169" : ""} \u2014 d\u1EEBng t\u1EF1 ch\u1EA1y l\u1EA1i; b\u1EA5m / g\u1ECDi l\u1EA1i n\u1EBFu v\u1EABn c\u1EA7n.` }
+    } : {
+      status: "queued",
+      result: { attempts, requeued_at: nowIso, requeue_reason: `${reason} \u2014 t\u1EF1 x\u1EBFp l\u1EA1i h\xE0ng (l\u1EA7n ${attempts + 1}/${rule.maxAttempts})` }
+    };
+    out.push({ id: j.id, kind: j.kind, action: giveUp ? "fail" : "requeue", reason, idle_min: idle, attempts, patch });
+  }
+  return out;
+}
+function assessMachineHealth({ jobs = [], logs = [], workerBeat = null, now = Date.now(), downAfter = DOWN_AFTER_MIN } = {}) {
+  jobs = jobs || [];
+  logs = (logs || []).filter((l) => l && EXT_LOG_KINDS.includes(l.kind));
+  const tanukiJobs = jobs.filter((j) => j.kind === TANUKI_KIND);
+  const extJobs = jobs.filter((j) => EXT_JOB_KINDS.includes(j.kind));
+  const isWorkerRow = (l) => l?.args?.source === WORKER_SOURCE;
+  const extTimes = [
+    ...logs.filter((l) => !isWorkerRow(l)).map((l) => ts(l.created_at)),
+    ...extJobs.filter((j) => j.status === "done" || j.status === "error").map((j) => ts(j.done_at))
+  ].filter((t) => t != null);
+  const extLast = extTimes.length ? Math.max(...extTimes) : null;
+  const extMin = minsSince(extLast, now);
+  const extLog = logs.find((l) => !isWorkerRow(l) && l.kind === "ext-diag");
+  const beatRow = workerBeat || logs.find(isWorkerRow) || null;
+  const wTimes = [
+    ts(beatRow?.result?.beat_at),
+    ts(beatRow?.done_at),
+    ts(beatRow?.created_at),
+    ...tanukiJobs.map((j) => ts(j.result?.heartbeat_at)),
+    ...tanukiJobs.filter((j) => j.status === "done" || j.status === "error").map((j) => ts(j.done_at))
+  ].filter((t) => t != null);
+  const wLast = wTimes.length ? Math.max(...wTimes) : null;
+  const wMin = minsSince(wLast, now);
+  const queued = tanukiJobs.filter((j) => j.status === "queued");
+  const running = tanukiJobs.filter((j) => j.status === "running");
+  const oldestQueuedMin = queued.length ? Math.max(...queued.map((j) => minsSince(ts(j.created_at), now) ?? 0)) : null;
+  const stuck = planStuckJobs(jobs, now);
+  const extWaiting = extJobs.filter((j) => j.status === "queued" && (minsSince(ts(j.created_at), now) ?? 0) > EXT_QUEUE_WARN_MIN);
+  const extBase = extLast == null ? "unknown" : extMin > downAfter.extension ? "down" : "ok";
+  const extStatus = extBase === "ok" && extWaiting.length ? "attention" : extBase;
+  const wStatus = wLast == null ? "unknown" : wMin > downAfter.tanuki ? "down" : "ok";
+  const waiting = queued.filter((j) => (minsSince(ts(j.created_at), now) ?? 0) > TANUKI_QUEUE_WARN_MIN);
+  const warnings = [];
+  if (extStatus === "down") warnings.push(`\u{1F534} Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c tr\xEAn m\xE1y Long im l\u1EB7ng ${fmtAgo(extMin)} (qu\xE1 ${downAfter.extension} ph\xFAt) \u2014 ki\u1EC3m \u7533\u8FBC, l\u1EA5y \u1EA3nh v\xE0 c\u0103n m\u1EDBi ITANDI/ATBB/Leo \u0111ang D\u1EEANG. M\u1EDF m\xE1y / C\u1ED1c C\u1ED1c c\xF3 ti\u1EC7n \xEDch BDS.`);
+  else if (extStatus === "unknown") warnings.push("\u26A0 Ch\u01B0a th\u1EA5y ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c ghi t\xECnh tr\u1EA1ng g\u1EA7n \u0111\xE2y \u2014 c\xF3 th\u1EC3 m\xE1y Long \u0111ang t\u1EAFt ho\u1EB7c ti\u1EC7n \xEDch c\u0169 (< 1.9.53).");
+  if (extWaiting.length) {
+    const oldest = Math.max(...extWaiting.map((j) => minsSince(ts(j.created_at), now) ?? 0));
+    const kinds = [...new Set(extWaiting.map((j) => NAME[j.kind] || j.kind))].join(", ");
+    warnings.push(`\u{1F534} ${extWaiting.length} l\u1EC7nh Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (${kinds}) ch\u1EDD > ${EXT_QUEUE_WARN_MIN} ph\xFAt, c\u0169 nh\u1EA5t ${fmtAgo(oldest)} \u2014 ki\u1EC3m tra m\xE1y Long \u0111\xE3 m\u1EDF C\u1ED1c C\u1ED1c + \u0111\u0103ng nh\u1EADp ITANDI/ATBB/Leo ch\u01B0a.`);
+  }
+  if (wStatus === "down" || wStatus === "unknown") {
+    const pend = queued.length + running.length;
+    const head2 = wStatus === "down" ? `worker video Tanuki t\u1EAFt ${fmtAgo(wMin)} (qu\xE1 ${downAfter.tanuki} ph\xFAt)` : "ch\u01B0a th\u1EA5y nh\u1ECBp tim worker video Tanuki";
+    if (pend) warnings.push(`\u{1F534} ${head2} \u2014 ${pend} video \u0111ang ch\u1EDD${oldestQueuedMin != null ? `, video c\u0169 nh\u1EA5t ch\u1EDD ${fmtAgo(oldestQueuedMin)}` : ""}. Ch\u1EA1y l\u1EA1i: python marketing/tanuki_worker.py --supervise.`);
+    else warnings.push(`\u26A0 ${head2} \u2014 video 14:00 s\u1EBD kh\xF4ng d\u1EF1ng \u0111\u01B0\u1EE3c n\u1EBFu worker ch\u01B0a b\u1EADt (python marketing/tanuki_worker.py --supervise).`);
+  } else if (waiting.length) {
+    warnings.push(`\u26A0 ${waiting.length} video Tanuki ch\u1EDD > ${TANUKI_QUEUE_WARN_MIN} ph\xFAt d\xF9 worker v\u1EABn c\xF3 nh\u1ECBp tim \u2014 c\xF3 th\u1EC3 \u0111ang d\u1EF1ng video kh\xE1c ho\u1EB7c worker k\u1EB9t.`);
+  }
+  for (const s of stuck) {
+    warnings.push(`${s.action === "fail" ? "\u{1F534}" : "\u{1F7E0}"} Vi\u1EC7c ${NAME[s.kind] || s.kind} ${String(s.id).slice(0, 8)} k\u1EB9t: ${s.reason} \u2192 ${s.action === "fail" ? `d\u1EEBng sau ${s.attempts} l\u1EA7n th\u1EED` : "t\u1EF1 x\u1EBFp l\u1EA1i h\xE0ng"}.`);
+  }
+  return {
+    extension: {
+      status: extStatus,
+      last_seen_at: extLast ? new Date(extLast).toISOString() : null,
+      last_seen_min: extMin,
+      version: extLog?.result?.v || void 0,
+      queued: extJobs.filter((j) => j.status === "queued").length,
+      running: extJobs.filter((j) => j.status === "running").length,
+      queued_over_10m: extWaiting.length
+    },
+    tanuki_worker: {
+      status: wStatus,
+      last_seen_at: wLast ? new Date(wLast).toISOString() : null,
+      last_seen_min: wMin,
+      state: beatRow?.result?.state || void 0,
+      host: beatRow?.result?.host || void 0,
+      queued: queued.length,
+      running: running.length,
+      oldest_queued_min: oldestQueuedMin
+    },
+    stuck_jobs: stuck.map(({ patch, ...s }) => s),
+    warnings
+  };
+}
+async function fetchMachineHealthInputs(selFn, now = Date.now()) {
+  const since = new Date(now - 48 * 36e5).toISOString();
+  const [jobs, logs, beats] = await Promise.all([
+    selFn("ext_jobs", {
+      select: "id,kind,status,result,created_at,done_at",
+      filters: [{ col: "kind", op: "in", value: [TANUKI_KIND, ...EXT_JOB_KINDS] }, { col: "created_at", op: "gte", value: since }],
+      order: { col: "created_at", asc: false },
+      limit: 80
+    }).catch(() => []),
+    selFn("ext_jobs", {
+      select: "id,kind,args,result,created_at,done_at",
+      filters: [{ col: "kind", op: "in", value: EXT_LOG_KINDS }, { col: "created_at", op: "gte", value: since }],
+      order: { col: "created_at", asc: false },
+      limit: 8
+    }).catch(() => []),
+    selFn("ext_jobs", {
+      select: "id,kind,args,result,created_at,done_at",
+      filters: [{ col: "kind", op: "eq", value: "ext-diag" }, { col: "args", op: "contains", value: { source: WORKER_SOURCE } }],
+      order: { col: "created_at", asc: false },
+      limit: 1
+    }).catch(() => [])
+  ]);
+  return { jobs: jobs || [], logs: logs || [], workerBeat: (beats || [])[0] || null, now };
+}
+async function applyStuckPlan(plan, updFn) {
+  const done = [];
+  for (const s of plan || []) {
+    try {
+      const rows = await updFn(s.id, s.patch, [{ col: "status", op: "eq", value: "running" }]);
+      if (!rows || Array.isArray(rows) && rows.length) done.push({ id: s.id, kind: s.kind, action: s.action, attempts: s.attempts, reason: s.reason });
+    } catch (e2) {
+      done.push({ id: s.id, kind: s.kind, action: "skip", error: String(e2?.message || e2).slice(0, 200) });
+    }
+  }
+  return done;
+}
+
+// ../tools/api/_photos.mjs
+import { createHash } from "node:crypto";
+var MIN_ROOM_PHOTOS = 4;
+var PHOTO_KINDS = ["room", "plan", "exterior", "common", "surroundings", "placeholder", "other"];
+var PLACEHOLDER_RE = /no[_-]?image|now[_-]?print|noimg|no[_-]?photo|nophoto|coming[_-]?soon|preparing|in[_-]?preparation|junbi|準備中|dummy|placeholder|sample[_-]?(?:img|image)|spacer|blank\.(?:gif|png|jpe?g)/i;
+var PLAN_URL_RE = /madori|間取|floor[_-]?plan|(?:^|[\/_.-])plan(?:[\/_.-]|$)|layout[_-]?img/i;
+var EXTERIOR_URL_RE = /gaikan|外観|exterior|\/uploads\/building\//i;
+var SUUMO_PLAN_RE = /img\d*\.suumo\.com\/.+_c[ow]?\.(?:jpe?g|png|gif)$/i;
+var SUUMO_AROUND_RE = /img\d*\.suumo\.com\/.+_s\d+[ow]?\.(?:jpe?g|png|gif)$/i;
+function kindFromLabel(label) {
+  const s = String(label || "").normalize("NFKC").trim();
+  if (!s) return "";
+  if (/準備中|イメージなし|画像なし|no\s*image|coming\s*soon/i.test(s)) return "placeholder";
+  if (/間取/.test(s)) return "plan";
+  if (/外観|建物|外壁/.test(s) && !/内装|室内/.test(s)) return "exterior";
+  if (/まで\s*\d+\s*m|コンビニ|スーパー|ドラッ?グ|ショッピング|ホームセンター|病院|学校|公園|銀行|郵便|駅|飲食|幼稚園|保育|図書館|役所|周辺/.test(s)) return "surroundings";
+  if (/エントランス|ロビー|共有|共用|セキュリティ|駐輪|駐車|宅配|ゴミ|郵便受|メールボックス|エレベ|オートロック|管理人/.test(s)) return "common";
+  if (/リビング|居間|居室|寝室|洋室|和室|室内|内装|キッチン|台所|バス|浴室|風呂|トイレ|洗面|脱衣|収納|クローゼット|玄関|バルコニー|ベランダ|眺望|景色|設備|照明|エアコン|冷暖房|窓|LDK|DK|ロフト|庭|部屋|スペース/i.test(s)) return "room";
+  if (/その他/.test(s)) return "other";
+  return "";
+}
+function photoKey(path) {
+  let s = String(path || "").trim();
+  if (!s) return "";
+  s = s.replace(/[?#].*$/, "");
+  s = s.replace(/^(https?:\/\/img\d*\.suumo\.com\/.+_[a-z0-9]+?)[ow]\.(jpe?g|png|gif)$/i, "$1.$2");
+  return s.toLowerCase();
+}
+var tagsOf = (p) => {
+  const t = p?.card_text && typeof p.card_text === "object" ? p.card_text._photo_kinds : null;
+  return t && typeof t === "object" ? t : {};
+};
+function classifyPhoto(path, p = {}, tags = tagsOf(p)) {
+  const tag = tags[path] || tags[photoKey(path)];
+  if (PHOTO_KINDS.includes(tag)) return tag;
+  const s = String(path || "");
+  if (PLACEHOLDER_RE.test(s)) return "placeholder";
+  if (p.plan_photo && photoKey(p.plan_photo) === photoKey(s)) return "plan";
+  if (SUUMO_PLAN_RE.test(s) || PLAN_URL_RE.test(s)) return "plan";
+  if (SUUMO_AROUND_RE.test(s)) return "surroundings";
+  if (EXTERIOR_URL_RE.test(s)) return "exterior";
+  return "room";
+}
+function photoReport(p = {}, { probe = null, min = MIN_ROOM_PHOTOS } = {}) {
+  const tags = tagsOf(p);
+  const raw = [...Array.isArray(p.photos) ? p.photos : [], ...p.plan_photo ? [p.plan_photo] : []].filter((x) => typeof x === "string" && x.trim());
+  const seen = /* @__PURE__ */ new Map();
+  const sigSeen = /* @__PURE__ */ new Map();
+  const list = [];
+  let dupes = 0;
+  for (const path of raw) {
+    const k = photoKey(path);
+    let kind = classifyPhoto(path, p, tags);
+    const pr = probe?.[path];
+    if (pr?.placeholder) kind = "placeholder";
+    const sig = pr?.sig || "";
+    const prevIdx = seen.has(k) ? seen.get(k) : sig && sigSeen.has(sig) ? sigSeen.get(sig) : -1;
+    if (prevIdx >= 0) {
+      dupes++;
+      if (kind === "plan" && list[prevIdx].kind !== "plan") list[prevIdx].kind = "plan";
+      continue;
+    }
+    seen.set(k, list.length);
+    if (sig) sigSeen.set(sig, list.length);
+    list.push({ path, kind });
+  }
+  const by = (kind) => list.filter((x) => x.kind === kind).map((x) => x.path);
+  const room = by("room");
+  return {
+    room,
+    plan: by("plan"),
+    exterior: by("exterior"),
+    common: by("common"),
+    other: by("other"),
+    surroundings: by("surroundings"),
+    placeholder: by("placeholder"),
+    dupes,
+    total: raw.length,
+    room_count: room.length,
+    min,
+    enough: room.length >= min
+  };
+}
+function orderedPhotos(p, { probe = null, max = 10, withPlan = true } = {}) {
+  const r = photoReport(p, { probe });
+  const plan = withPlan ? r.plan.slice(0, 1) : [];
+  const body = [...r.room, ...r.exterior, ...r.common, ...r.other].slice(0, Math.max(0, max - plan.length));
+  return [...body, ...plan];
+}
+function photoBrief(r) {
+  const bits = [`${r.room_count} \u1EA3nh ph\xF2ng`];
+  if (r.plan.length) bits.push("s\u01A1 \u0111\u1ED3");
+  if (r.exterior.length) bits.push(`${r.exterior.length} ngo\u1EA1i th\u1EA5t`);
+  if (r.common.length + r.other.length) bits.push(`${r.common.length + r.other.length} khu chung`);
+  if (r.placeholder.length) bits.push(`${r.placeholder.length} \u1EA3nh "\u0111ang chu\u1EA9n b\u1ECB" (b\u1ECF)`);
+  if (r.dupes) bits.push(`${r.dupes} \u1EA3nh tr\xF9ng (b\u1ECF)`);
+  return bits.join(" \xB7 ");
+}
+function imageSize(buf) {
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf || []);
+  if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    return { w: dv.getUint32(16), h: dv.getUint32(20), type: "png" };
+  }
+  if (b.length >= 10 && b[0] === 71 && b[1] === 73 && b[2] === 70) return { w: b[6] | b[7] << 8, h: b[8] | b[9] << 8, type: "gif" };
+  if (b.length >= 30 && b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 && b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80) {
+    const fourcc = String.fromCharCode(b[12], b[13], b[14], b[15]);
+    if (fourcc === "VP8X") return { w: 1 + (b[24] | b[25] << 8 | b[26] << 16), h: 1 + (b[27] | b[28] << 8 | b[29] << 16), type: "webp" };
+    if (fourcc === "VP8 ") return { w: (b[26] | b[27] << 8) & 16383, h: (b[28] | b[29] << 8) & 16383, type: "webp" };
+    if (fourcc === "VP8L") {
+      const v = b[21] | b[22] << 8 | b[23] << 16 | b[24] << 24;
+      return { w: (v & 16383) + 1, h: (v >> 14 & 16383) + 1, type: "webp" };
+    }
+  }
+  if (b.length >= 4 && b[0] === 255 && b[1] === 216) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 255) {
+        i++;
+        continue;
+      }
+      const m = b[i + 1];
+      if (m === 216 || m === 1 || m >= 208 && m <= 215) {
+        i += 2;
+        continue;
+      }
+      const len = b[i + 2] << 8 | b[i + 3];
+      if (m >= 192 && m <= 195 || m >= 197 && m <= 199 || m >= 201 && m <= 203 || m >= 205 && m <= 207) {
+        return { h: b[i + 5] << 8 | b[i + 6], w: b[i + 7] << 8 | b[i + 8], type: "jpeg" };
+      }
+      i += 2 + len;
+    }
+    return { w: 0, h: 0, type: "jpeg" };
+  }
+  return null;
+}
+var PLACEHOLDER_MAX_BYTES = 6e3;
+var PLACEHOLDER_MAX_SIDE = 240;
+async function probePhotos(urls, { fetchImpl = globalThis.fetch, timeoutMs = 4e3, concurrency = 6, toUrl = (x) => x } = {}) {
+  const out = {};
+  const list = [...new Set((urls || []).filter(Boolean))].slice(0, 40);
+  if (!list.length || typeof fetchImpl !== "function") return out;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  let next = 0;
+  const one3 = async (path) => {
+    const url = toUrl(path);
+    if (!/^https?:\/\//.test(url)) return;
+    try {
+      const r = await fetchImpl(url, { headers: { Range: "bytes=0-49151", Accept: "image/*" }, signal: ctl.signal });
+      const ct = String(r.headers?.get?.("content-type") || "");
+      if (!r.ok || !/^image\//i.test(ct)) return;
+      const buf = new Uint8Array(await r.arrayBuffer());
+      const total = +(String(r.headers.get("content-range") || "").split("/")[1] || 0) || +(r.headers.get("content-length") || 0) || buf.length;
+      const dim = imageSize(buf) || { w: 0, h: 0 };
+      const sig = `${total}:${createHash("sha1").update(buf.subarray(0, 49152)).digest("hex").slice(0, 16)}`;
+      const side = Math.max(dim.w || 0, dim.h || 0);
+      out[path] = { bytes: total, w: dim.w || 0, h: dim.h || 0, sig, placeholder: total < PLACEHOLDER_MAX_BYTES || side > 0 && side < PLACEHOLDER_MAX_SIDE };
+    } catch {
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, async () => {
+      while (next < list.length) await one3(list[next++]);
+    }));
+  } finally {
+    clearTimeout(timer);
+  }
+  return out;
+}
+
+// ../tools/api/_photo-sources.mjs
+var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36";
+var PREF_TA = { \u6771\u4EAC\u90FD: "13", \u795E\u5948\u5DDD\u770C: "14", \u57FC\u7389\u770C: "11", \u5343\u8449\u770C: "12", \u8328\u57CE\u770C: "08", \u6803\u6728\u770C: "09", \u7FA4\u99AC\u770C: "10" };
+var nfkc = (s) => String(s || "").normalize("NFKC");
+var decode = (s) => String(s || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ");
+var strip2 = (s) => decode(String(s || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+var normName = (s) => normBuildingTitle({ title: nfkc(decode(s)).replace(/\s*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])\s*号室\s*$/, "") }).replace(/[ー―‐‑‒–—−ｰ~〜～]/g, "");
+var normLayout = (s) => nfkc(s).toUpperCase().replace(/\s+/g, "").replace(/ワンルーム/, "1R").replace(/\+S$|S(?=LDK|DK|K)/, "");
+function addrParts(addr) {
+  const s = nfkc(addr).replace(/\s+/g, "");
+  const pref = (s.match(/^(東京都|北海道|(?:京都|大阪)府|.{2,3}県)/) || [])[1] || "";
+  const rest = s.slice(pref.length);
+  const city = (rest.match(/^(.+?郡.+?[町村]|.+?市.+?区|.+?[市区町村])/) || [])[1] || "";
+  return { pref, city };
+}
+function floorOf(p) {
+  if (+p?.floor > 0) return +p.floor;
+  const rn = extractRoomNum(p);
+  const m = rn.match(/^(\d{3,4})$/);
+  return m ? Math.floor(+m[1] / 100) : null;
+}
+function buildingNameOf(p) {
+  const raw = nfkc(p?.title || "");
+  const parts = raw.split(" \xB7 ");
+  const t = parts.length > 1 && /^\d/.test(parts[0]) ? parts[parts.length - 1] : raw;
+  return t.replace(/\s*[（(][^）)]*[）)]\s*$/g, "").replace(/[\s\-_]*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])(?:号室?|階)?$/i, "").trim();
+}
+function suumoSearchUrl(p) {
+  const name = buildingNameOf(p);
+  const { pref } = addrParts(p?.address);
+  const ta = PREF_TA[pref];
+  if (!name || name.length < 2 || !ta) return null;
+  return `https://suumo.jp/jj/chintai/ichiran/FR301FC005/?ar=030&bs=040&ta=${ta}&fw2=${encodeURIComponent(name)}&pc=50`;
+}
+var manToYen = (s) => {
+  const m = nfkc(s).match(/([\d.]+)\s*万/);
+  return m ? Math.round(parseFloat(m[1]) * 1e4) : null;
+};
+function parseSuumoList(html) {
+  const flat2 = String(html || "").replace(/\s+/g, " ");
+  return flat2.split(/<div class="property-header">/).slice(1).map((b) => {
+    const bc = (b.match(/\/chintai\/bc_(\d+)\//) || [])[1];
+    const name = strip2((b.match(/class="property_inner-title">\s*<a[^>]*>([\s\S]*?)<\/a>/) || [])[1]);
+    const rent = manToYen((b.match(/detailbox-property-point">([^<]*)/) || [])[1]);
+    const kanri = +nfkc((b.match(/管理費\s*([\d,]+)\s*円/) || [])[1] || "").replace(/,/g, "") || 0;
+    const col3 = strip2((b.match(/detailbox-property--col3">([\s\S]*?)<\/td>/) || [])[1]);
+    const layout = (col3.match(/^(\d?[A-Z]*(?:LDK|SLDK|DK|SDK|K|R)|ワンルーム)/i) || [])[1] || "";
+    const size = parseFloat((nfkc(col3).match(/([\d.]+)\s*m/) || [])[1]) || null;
+    const address = strip2((b.match(/<td class="detailbox-property-col">([^<]*)<\/td>/) || [])[1]);
+    const room = (nfkc(name).match(/([A-Za-z]?\d{1,4})\s*号室/) || [])[1] || "";
+    const photos = [...b.matchAll(/<img[^>]*alt="([^"]*)"[^>]*(?:rel|data-src|src)="(https:\/\/img\d*\.suumo\.com\/[^"]+)"/g)].map((m) => ({ url: m[2], label: decode(m[1]) }));
+    return bc ? { site: "suumo", id: bc, url: `https://suumo.jp/chintai/bc_${bc}/`, name, room, rent, kanri, layout, size_m2: size, address, photos } : null;
+  }).filter(Boolean);
+}
+function parseSuumoDetail(html) {
+  const flat2 = String(html || "").replace(/\s+/g, " ");
+  const text = strip2(flat2.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " "));
+  const fl = nfkc(text).match(/階建\s*(?:地下\d+階\/)?(\d+)階\s*\/\s*(?:地下\d+)?\D{0,3}(\d+)階建/) || nfkc(text).match(/所在階\s*(\d+)\s*階/);
+  const room = (nfkc(text).match(/([A-Za-z]?\d{1,4})\s*号室/) || [])[1] || "";
+  const seen = /* @__PURE__ */ new Set();
+  const photos = [];
+  for (const m of flat2.matchAll(/<img[^>]*>/g)) {
+    const tag = m[0];
+    const url = (tag.match(/(?:data-src|rel|src)="(https:\/\/img\d*\.suumo\.com\/front\/gazo\/fr\/bukken\/[^"]+)"/) || [])[1];
+    if (!url) continue;
+    const k = photoKey(url);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    photos.push({ url, label: decode((tag.match(/alt="([^"]*)"/) || [])[1] || "") });
+  }
+  return { floor: fl ? +fl[1] : null, room, photos };
+}
+function matchListing(p, c, detail = null) {
+  const why = [];
+  const a = normName(buildingNameOf(p)), b = normName(c.name);
+  if (!a || !b || a !== b) return { ok: false, why: "kh\xE1c t\xEAn to\xE0" };
+  why.push("c\xF9ng t\xEAn to\xE0");
+  const pa = addrParts(p.address), ca = addrParts(c.address || "");
+  if (pa.city && ca.city && !(ca.city.startsWith(pa.city) || pa.city.startsWith(ca.city))) return { ok: false, why: "kh\xE1c qu\u1EADn / th\xE0nh ph\u1ED1" };
+  if (pa.city && ca.city) why.push(ca.city);
+  if (p.layout && c.layout && normLayout(p.layout) !== normLayout(c.layout)) return { ok: false, why: "kh\xE1c ki\u1EC3u ph\xF2ng" };
+  const ps = +p.size_m2 || 0, cs = +c.size_m2 || 0;
+  if (!(ps && cs && Math.abs(ps - cs) <= 0.6)) return { ok: false, why: "kh\xE1c di\u1EC7n t\xEDch" };
+  why.push(`${cs}\u33A1`);
+  if (+p.rent && c.rent && Math.abs(+p.rent - c.rent) > 3e3) return { ok: false, why: "kh\xE1c ti\u1EC1n nh\xE0" };
+  const myRoom = extractRoomNum(p), theirRoom = (detail?.room || c.room || "").toUpperCase().replace(/^([A-Z]*)0+(\d)/, "$1$2");
+  if (myRoom && theirRoom) {
+    if (myRoom !== theirRoom) return { ok: false, why: "kh\xE1c s\u1ED1 ph\xF2ng" };
+    why.push(`ph\xF2ng ${theirRoom}`);
+  }
+  const myFloor = floorOf(p);
+  if (myFloor && detail?.floor) {
+    if (myFloor !== detail.floor) return { ok: false, why: "kh\xE1c t\u1EA7ng" };
+    why.push(`${detail.floor}\u968E`);
+  } else if (!(myRoom && theirRoom)) {
+    if (myFloor && !detail) return { ok: false, why: "ch\u01B0a xem \u0111\u01B0\u1EE3c t\u1EA7ng", need_detail: true };
+    return { ok: false, why: "kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c t\u1EA7ng / s\u1ED1 ph\xF2ng" };
+  }
+  return { ok: true, why: why.join(" \xB7 ") };
+}
+async function getHtml(url, fetchImpl, signal) {
+  const r = await fetchImpl(url, { headers: { "User-Agent": UA, Accept: "text/html", "Accept-Language": "ja,en;q=0.8" }, signal });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return await r.text();
+}
+async function findSameRoomPhotos(p, { fetchImpl = globalThis.fetch, timeoutMs = 12e3, maxDetail = 4 } = {}) {
+  const searchUrl = suumoSearchUrl(p);
+  if (!searchUrl) return { found: false, reason: "thi\u1EBFu t\xEAn to\xE0 / \u0111\u1ECBa ch\u1EC9 Kanto \u0111\u1EC3 t\xECm", tried: [] };
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  const tried = ["suumo"];
+  try {
+    const list = parseSuumoList(await getHtml(searchUrl, fetchImpl, ctl.signal));
+    if (!list.length) return { found: false, reason: "SUUMO kh\xF4ng c\xF3 tin to\xE0 n\xE0y", tried };
+    const pre = list.map((c) => ({ c, m: matchListing(p, c) })).filter(({ m }) => m.ok || m.need_detail || m.why === "kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c t\u1EA7ng / s\u1ED1 ph\xF2ng");
+    if (!pre.length) return { found: false, reason: `SUUMO c\xF3 ${list.length} tin c\xF9ng t\xEAn nh\u01B0ng kh\xF4ng tin n\xE0o kh\u1EDBp ph\xF2ng (${[...new Set(list.map((c) => matchListing(p, c).why))].slice(0, 3).join(", ")})`, tried };
+    const roomCount = (ph) => ph.filter((x) => kindFromLabel(x.label) === "room").length;
+    pre.sort((x, y) => roomCount(y.c.photos) - roomCount(x.c.photos));
+    let best = null;
+    for (const { c } of pre.slice(0, maxDetail)) {
+      let detail = null;
+      try {
+        detail = parseSuumoDetail(await getHtml(c.url, fetchImpl, ctl.signal));
+      } catch {
+        continue;
+      }
+      const m = matchListing(p, c, detail);
+      if (!m.ok) continue;
+      const photos = (detail.photos.length ? detail.photos : c.photos).map((x) => ({ url: x.url, label: x.label, kind: kindFromLabel(x.label) || "other" })).filter((x) => x.kind !== "surroundings" && x.kind !== "placeholder");
+      const n = photos.filter((x) => x.kind === "room").length;
+      if (!best || n > best.room_count) best = { found: true, site: "suumo", url: c.url, why: m.why, photos, room_count: n };
+      if (n >= 6) break;
+    }
+    if (!best) return { found: false, reason: "c\xF3 tin c\xF9ng to\xE0 / \u33A1 / gi\xE1 nh\u01B0ng kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c \u0111\xFAng t\u1EA7ng / s\u1ED1 ph\xF2ng", tried };
+    return best;
+  } catch (e2) {
+    return { found: false, reason: `SUUMO l\u1ED7i: ${e2?.name === "AbortError" ? "qu\xE1 gi\u1EDD" : e2?.message || e2}`, tried };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function mergeFoundPhotos(p, found, { max = 14 } = {}) {
+  if (!found?.found || !found.photos?.length) return null;
+  const have = new Set([...p.photos || [], ...p.plan_photo ? [p.plan_photo] : []].map(photoKey));
+  const add = found.photos.filter((x) => !have.has(photoKey(x.url)));
+  if (!add.some((x) => x.kind === "room")) return null;
+  const ordered = [...add.filter((x) => x.kind === "room"), ...add.filter((x) => x.kind !== "room" && x.kind !== "plan"), ...add.filter((x) => x.kind === "plan")];
+  const photos = [...p.photos || [], ...ordered.map((x) => x.url)].slice(0, max);
+  const kept = new Set(photos);
+  const ct = p.card_text && typeof p.card_text === "object" ? { ...p.card_text } : {};
+  const kinds = { ...ct._photo_kinds || {} };
+  for (const x of ordered) if (kept.has(x.url)) kinds[x.url] = x.kind;
+  ct._photo_kinds = kinds;
+  if (!ct._photo_src) ct._photo_src = {};
+  ct._photo_src = { ...ct._photo_src, [found.site]: found.url };
+  const patch = { photos, card_text: ct };
+  const plan = ordered.find((x) => x.kind === "plan" && kept.has(x.url));
+  if (!p.plan_photo && plan) patch.plan_photo = plan.url;
+  return patch;
+}
+
 // ../tools/api/_bds-tools-search.mjs
+var PHOTO_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,floor,source_url,source_title,photos,plan_photo,card_text";
+var isB2bSource = (u) => /itandibb\.com|itandi\.co\.jp|atbb-r\.athome\.jp|athome\.jp\/(?:bukken|atbb)/i.test(u || "");
+var isLeoSource = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
+var photoItem = (p, r, extra = {}) => slim({
+  id: p.id,
+  title: cleanTitle(p),
+  room_photos: r.room_count,
+  photos_count: r.total,
+  enough: r.enough,
+  photo_note: photoBrief(r),
+  photo_urls: orderedPhotos(p).slice(0, 12).map(photoUrl),
+  plan_url: r.plan[0] ? photoUrl(r.plan[0]) : void 0,
+  source_site: extra.site,
+  source_page: extra.page,
+  match: extra.why,
+  search_note: extra.note
+});
+async function topUpPhotos(key, p, { minRoom = MIN_ROOM_PHOTOS, crossSite = true, dryRun = false, live = null } = {}) {
+  let cur = p, from, site, page, why, note;
+  const save = async (patch) => {
+    cur = { ...cur, ...patch };
+    if (!dryRun) await upd(key, "properties", p.id, patch).catch(() => {
+    });
+  };
+  if (!isB2bSource(p.source_url) && p.source_url) {
+    const lv = live || await liveCheckPublicListing(p);
+    if (lv.checked && !lv.gone && lv.photos?.length) {
+      const merged = [.../* @__PURE__ */ new Set([...cur.photos || [], ...lv.photos])].slice(0, 14);
+      if (merged.length > (cur.photos || []).length) {
+        await save({ photos: merged });
+        from = "public";
+      }
+    }
+  }
+  if (crossSite && !dryRun && !photoReport(cur, { min: minRoom }).enough && !isLeoSource(cur)) {
+    const found = await findSameRoomPhotos(cur).catch((e2) => ({ found: false, reason: e2?.message || String(e2) }));
+    const patch = mergeFoundPhotos(cur, found);
+    if (patch) {
+      await save(patch);
+      from = from || found.site;
+      site = found.site;
+      page = found.url;
+      why = found.why;
+    } else note = found.found ? `${found.site}: t\xECm th\u1EA5y ph\xF2ng nh\u01B0ng kh\xF4ng c\xF3 th\xEAm \u1EA3nh ph\xF2ng` : found.reason;
+  }
+  return { p: cur, report: photoReport(cur, { min: minRoom }), from, site, page, why, note };
+}
 var LAYOUT_VALUES = [
   "1R",
   "\u30EF\u30F3\u30EB\u30FC\u30E0",
@@ -20327,22 +20880,35 @@ var DRIVE_KMH = 24;
 var DRIVE_PARK_MIN = 4;
 var estDriveMin = (km) => Math.round((Number(km) || 0) * DRIVE_ROAD_FACTOR / DRIVE_KMH * 60 + DRIVE_PARK_MIN);
 var driveKmFor = (min) => Math.max(0.5, (Number(min) - DRIVE_PARK_MIN) / 60 * DRIVE_KMH / DRIVE_ROAD_FACTOR);
+async function machineHealth(key, now = Date.now()) {
+  try {
+    return assessMachineHealth(await fetchMachineHealthInputs((table, q) => sel(key, table, q), now));
+  } catch (e2) {
+    return { error: String(e2?.message || e2).slice(0, 200), warnings: ["\u26A0 Ch\u01B0a \u0111\u1ECDc \u0111\u01B0\u1EE3c t\xECnh tr\u1EA1ng ti\u1EC7n \xEDch / worker video (m\xE1y ch\u1EE7 ch\u1EADm?)."] };
+  }
+}
+var machineBrief = (h) => slim({
+  extension: h.extension && `${h.extension.status}${h.extension.last_seen_min != null ? ` \xB7 l\u1EA7n cu\u1ED1i ${h.extension.last_seen_min} ph\xFAt tr\u01B0\u1EDBc` : ""}${h.extension.version ? ` \xB7 v${h.extension.version}` : ""}`,
+  tanuki_worker: h.tanuki_worker && `${h.tanuki_worker.status}${h.tanuki_worker.last_seen_min != null ? ` \xB7 l\u1EA7n cu\u1ED1i ${h.tanuki_worker.last_seen_min} ph\xFAt tr\u01B0\u1EDBc` : ""} \xB7 ${h.tanuki_worker.queued} ch\u1EDD / ${h.tanuki_worker.running} \u0111ang d\u1EF1ng`,
+  stuck_jobs: h.stuck_jobs?.length || void 0
+});
 var SEARCH_TOOLS = [
   {
     name: "check_connection",
     title: "Ki\u1EC3m tra k\u1EBFt n\u1ED1i BDS Tools",
-    description: "Ki\u1EC3m tra kho\xE1 AI (bds_...) v\xE0 k\u1EBFt n\u1ED1i t\u1EDBi d\u1EEF li\u1EC7u BDS Tools tr\xEAn Supabase.",
+    description: "Ki\u1EC3m tra kho\xE1 AI (bds_...), k\u1EBFt n\u1ED1i t\u1EDBi d\u1EEF li\u1EC7u BDS Tools tr\xEAn Supabase, v\xE0 m\xE1y Long: ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ki\u1EC3m \u7533\u8FBC / \u1EA3nh) + worker video Tanuki c\xF3 \u0111ang ch\u1EA1y kh\xF4ng (warnings khi t\u1EAFt qu\xE1 l\xE2u / c\xF3 vi\u1EC7c k\u1EB9t).",
     readOnly: true,
     parameters: { type: "object", properties: {} },
     handler: async (key) => {
       const w = await apiCall(key, { op: "whoami" });
-      return { connected: true, key_name: w.key_name, api: API_URL, app: APP_URL };
+      const h = await machineHealth(key);
+      return slim({ connected: true, key_name: w.key_name, api: API_URL, app: APP_URL, machine: machineBrief(h), warnings: h.warnings });
     }
   },
   {
     name: "overview",
     title: "T\u1ED5ng quan h\xF4m nay",
-    description: "T\xF3m t\u1EAFt vi\u1EC7c h\xF4m nay: s\u1ED1 kh\xE1ch theo t\u1EEBng giai \u0111o\u1EA1n, kh\xE1ch c\u1EA7n li\xEAn h\u1EC7 h\xF4m nay, kh\xE1ch m\u1EDBi, visa s\u1EAFp h\u1EBFt h\u1EA1n, h\u1EE3p \u0111\u1ED3ng s\u1EAFp gia h\u1EA1n, t\u1ED5ng c\u0103n \u0111ang tr\u1ED1ng, nh\xF3m Facebook \u0111\xE3 \u0111\u0103ng h\xF4m nay.",
+    description: "T\xF3m t\u1EAFt vi\u1EC7c h\xF4m nay: machine_warnings (ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c / worker video Tanuki t\u1EAFt qu\xE1 l\xE2u, vi\u1EC7c k\u1EB9t \u2014 b\xE1o Long tr\u01B0\u1EDBc), s\u1ED1 kh\xE1ch theo t\u1EEBng giai \u0111o\u1EA1n, kh\xE1ch c\u1EA7n li\xEAn h\u1EC7 h\xF4m nay, kh\xE1ch m\u1EDBi, visa s\u1EAFp h\u1EBFt h\u1EA1n, h\u1EE3p \u0111\u1ED3ng s\u1EAFp gia h\u1EA1n, t\u1ED5ng c\u0103n \u0111ang tr\u1ED1ng, nh\xF3m Facebook \u0111\xE3 \u0111\u0103ng h\xF4m nay.",
     readOnly: true,
     parameters: { type: "object", properties: {} },
     handler: async (key) => {
@@ -20350,6 +20916,7 @@ var SEARCH_TOOLS = [
       const soon = addDaysStr(3);
       const dailyLimit = getDailyGroupLimit();
       const countAvail = apiCall(key, { op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1 }).then((r) => r.count);
+      const machineHealthP = machineHealth(key);
       const [clients, confirmedProps, channels, logs, savedSearches, availCount] = await Promise.all([
         sel(key, "clients", { limit: 1e3 }),
         sel(key, "properties", {
@@ -20363,6 +20930,7 @@ var SEARCH_TOOLS = [
         sel(key, "saved_searches", { select: "id,client_id", limit: 200 }).catch(() => []),
         countAvail
       ]);
+      const machine = await machineHealthP;
       const active = clients.filter((c) => ACTIVE.includes(c.stage));
       const pausedClients = clients.filter((c) => c.stage === "paused");
       const ssClientIds = new Set(savedSearches.map((s) => s.client_id).filter(Boolean));
@@ -20396,6 +20964,9 @@ var SEARCH_TOOLS = [
       const eligibleChannels = rankChannels2(channels).filter((c) => !postedIds.has(c.id) && c.url && !c.spam_restricted && !c.share_blocked && (c.members == null || +c.members >= 50));
       return slim({
         date: t,
+        // 27/12: máy Long (tiện ích + worker video Tanuki) — có cảnh báo thì báo Long TRƯỚC mọi việc khác
+        machine_warnings: machine.warnings?.length ? machine.warnings : void 0,
+        machine: machineBrief(machine),
         pipeline: Object.fromEntries(Object.keys(STAGES).map((k) => [STAGES[k], clients.filter((c) => c.stage === k).length])),
         paused_clients_count: pausedClients.length,
         overdue_actions: active.filter((c) => c.next_action_at && c.next_action_at < t).map(brief),
@@ -21289,43 +21860,47 @@ var SEARCH_TOOLS = [
   {
     name: "fetch_photos",
     title: "L\u1EA5y \u1EA3nh cho top 1\u201310 c\u0103n \u0111\xE3 ch\u1ED1t",
-    description: "T\u1EF1 l\u1EA5y \u1EA3nh trang c\xF4ng khai (Leopalace\u2026) ngay l\u1EADp t\u1EE9c v\xE0/ho\u1EB7c \u0111\u1EA9y job 'fetch-photos' xu\u1ED1ng ti\u1EC7n \xEDch Chrome/C\u1ED1c C\u1ED1c \u0111\u1EC3 l\u1EA5y \u1EA3nh th\u1EADt t\u1EEB ATBB/ITANDI cho t\u1ED1i \u0111a 10 c\u0103n \u0111\xE3 ch\u1ECDn.",
+    description: "\u0110\u1EE7 \u1EA3nh = \u2265 4 \u1EA3nh ph\xF2ng th\u1EADt (kh\xF4ng t\xEDnh s\u01A1 \u0111\u1ED3 / ngo\u1EA1i th\u1EA5t / \u1EA3nh '\u0111ang chu\u1EA9n b\u1ECB' / \u1EA3nh tr\xF9ng). C\u0103n thi\u1EBFu: l\u1EA5y th\xEAm \u1EA3nh trang c\xF4ng khai (Leopalace\u2026), t\xECm \u0111\xFAng ph\xF2ng \u0111\xF3 tr\xEAn SUUMO (t\xEAn to\xE0 + qu\u1EADn + ki\u1EC3u + \u33A1 + gi\xE1 + t\u1EA7ng), v\xE0 \u0111\u1EA9y job 'fetch-photos' xu\u1ED1ng ti\u1EC7n \xEDch Chrome/C\u1ED1c C\u1ED1c l\u1EA5y th\xEAm \u1EA3nh ATBB/ITANDI \u2014 t\u1ED1i \u0111a 10 c\u0103n.",
     readOnly: false,
     parameters: {
       type: "object",
       properties: {
         property_id: { type: "string", description: "UUID 1 c\u0103n" },
         property_ids: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch t\u1ED1i \u0111a 10 UUID c\u0103n \u0111\xE3 ch\u1ED1t" },
-        wait_sec: { type: "integer", description: "S\u1ED1 gi\xE2y ch\u1EDD ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c tr\u1EA3 \u1EA3nh ngay (0\u201320, m\u1EB7c \u0111\u1ECBnh 0)" }
+        wait_sec: { type: "integer", description: "S\u1ED1 gi\xE2y ch\u1EDD ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c tr\u1EA3 \u1EA3nh ngay (0\u201320, m\u1EB7c \u0111\u1ECBnh 0)" },
+        min_room_photos: { type: "integer", description: "S\u1ED1 \u1EA3nh ph\xF2ng th\u1EADt t\u1ED1i thi\u1EC3u (m\u1EB7c \u0111\u1ECBnh 4; kh\xF4ng t\xEDnh s\u01A1 \u0111\u1ED3 / ngo\u1EA1i th\u1EA5t / \u1EA3nh '\u0111ang chu\u1EA9n b\u1ECB')" },
+        cross_site: { type: "boolean", description: "false = kh\xF4ng t\xECm \u1EA3nh c\xF9ng ph\xF2ng tr\xEAn SUUMO (m\u1EB7c \u0111\u1ECBnh true)" }
       }
     },
-    handler: async (key, { property_id, property_ids, wait_sec = 0, dry_run = false } = {}) => {
+    handler: async (key, { property_id, property_ids, wait_sec = 0, min_room_photos = MIN_ROOM_PHOTOS, cross_site = true, dry_run = false } = {}) => {
       const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
+      const minRoom = Math.max(1, Math.min(10, Number(min_room_photos) || MIN_ROOM_PHOTOS));
       const props = await sel(key, "properties", {
-        select: "id,title,station,walk_min,source_url,source_title,photos,plan_photo",
+        select: PHOTO_COLS,
         filters: [{ col: "id", op: "in", value: ids }],
         limit: 10
       });
       const alreadyHave = [];
       const fetchedPublic = [];
+      const fetchedOther = [];
       const needExt = [];
+      const thin = [];
       await Promise.all(props.map(async (p) => {
-        if ((p.photos || []).length) {
-          alreadyHave.push(slim({ id: p.id, title: cleanTitle(p), photos_count: p.photos.length, photo_urls: p.photos.slice(0, 12).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0 }));
+        const before = photoReport(p, { min: minRoom });
+        if (before.enough) {
+          alreadyHave.push(photoItem(p, before));
           return;
         }
-        const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
-        if (live.checked && !live.gone && live.photos?.length) {
-          if (!dry_run) await upd(key, "properties", p.id, { photos: live.photos }).catch(() => {
-          });
-          fetchedPublic.push(slim({ id: p.id, title: cleanTitle(p), photos_count: live.photos.length, photo_urls: live.photos.map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0 }));
-          return;
-        }
-        needExt.push(p);
+        const r = await topUpPhotos(key, p, { minRoom, crossSite: cross_site, dryRun: dry_run });
+        if (r.from === "public") fetchedPublic.push(photoItem(r.p, r.report, r));
+        else if (r.from) fetchedOther.push(photoItem(r.p, r.report, r));
+        if (r.report.enough) return;
+        if (isB2bSource(p.source_url)) needExt.push(p);
+        else thin.push(photoItem(r.p, r.report, r));
       }));
       if (dry_run) {
-        return slim({ dry_run: true, target_table: "ext_jobs", requested: ids.length, already_have: alreadyHave, fetched_public: fetchedPublic, would_queue_for_extension: needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url })) });
+        return slim({ dry_run: true, target_table: "ext_jobs", requested: ids.length, min_room_photos: minRoom, already_have: alreadyHave, fetched_public: fetchedPublic, would_search_other_sites: cross_site ? props.filter((p) => !photoReport(p, { min: minRoom }).enough).map((p) => cleanTitle(p)) : void 0, would_queue_for_extension: needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url })) });
       }
       let job = null;
       let queueMode = void 0;
@@ -21336,7 +21911,7 @@ var SEARCH_TOOLS = [
           const rows = await ins(key, "ext_jobs", {
             kind: "fetch-photos",
             status: "queued",
-            args: { property_ids: propIds }
+            args: { property_ids: propIds, min_room_photos: minRoom }
           });
           job = rows[0] || null;
           if (job) queueMode = "fetch-photos";
@@ -21347,7 +21922,7 @@ var SEARCH_TOOLS = [
               const rows = await ins(key, "ext_jobs", {
                 kind: "leo-near",
                 status: "queued",
-                args: { task: "fetch-photos", property_ids: propIds }
+                args: { task: "fetch-photos", property_ids: propIds, min_room_photos: minRoom }
               });
               job = rows[0] || null;
               if (job) queueMode = "compat-queue";
@@ -21370,28 +21945,31 @@ var SEARCH_TOOLS = [
           const [jRow] = await sel(key, "ext_jobs", { select: "id,status,result", filters: [{ col: "id", op: "eq", value: job.id }], limit: 1 }).catch(() => []);
           if (jRow && jRow.status !== "queued" && jRow.status !== "running") {
             const refreshed = await sel(key, "properties", {
-              select: "id,title,station,walk_min,photos,plan_photo",
+              select: PHOTO_COLS,
               filters: [{ col: "id", op: "in", value: needExt.map((p) => p.id) }],
               limit: 10
             }).catch(() => []);
-            fetchedExt = refreshed.filter((p) => (p.photos || []).length).map((p) => slim({
-              id: p.id,
-              title: cleanTitle(p),
-              photos_count: p.photos.length,
-              photo_urls: p.photos.slice(0, 12).map(photoUrl),
-              plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0
-            }));
+            fetchedExt = refreshed.map((p) => ({ p, r: photoReport(p, { min: minRoom }) })).filter(({ r }) => r.total).map(({ p, r }) => photoItem(p, r));
             break;
           }
         }
       }
-      const status = !needExt.length || fetchedExt.length === needExt.length ? "done" : job ? "queued" : "queue_failed";
-      const needExtBrief = needExt.map((p) => ({ id: p.id, title: cleanTitle(p), source_url: p.source_url }));
+      const extEnough = fetchedExt.filter((x) => x.enough).length;
+      const notEnough = [...fetchedPublic, ...fetchedOther].filter((x) => !x.enough).length + thin.length;
+      const status = needExt.length && extEnough < needExt.length ? job ? "queued" : "queue_failed" : notEnough ? "partial" : "done";
+      const needExtBrief = needExt.map((p) => {
+        const r = photoReport(p, { min: minRoom });
+        return { id: p.id, title: cleanTitle(p), source_url: p.source_url, room_photos: r.room_count };
+      });
+      const otherNote = fetchedOther.some((x) => x.source_site) ? " \u1EA2nh l\u1EA5y t\u1EEB trang kh\xE1c (SUUMO\u2026) c\xF3 th\u1EC3 in logo c\xF4ng ty kh\xE1c \u2014 xem tr\u01B0\u1EDBc khi \u0111\u0103ng c\xF4ng khai." : "";
       return slim({
         requested: ids.length,
+        min_room_photos: minRoom,
         already_have: alreadyHave,
         fetched_public: fetchedPublic,
+        fetched_other_sites: fetchedOther.length ? fetchedOther : void 0,
         fetched_extension: fetchedExt.length ? fetchedExt : void 0,
+        still_thin: thin.length ? thin : void 0,
         queued_for_extension: status === "queued" ? needExtBrief : void 0,
         failed_to_queue: status === "queue_failed" ? needExtBrief : void 0,
         job_id: job?.id,
@@ -21400,7 +21978,7 @@ var SEARCH_TOOLS = [
         queue_error: queueError,
         auto_delete_hours: 24,
         status,
-        message: status === "done" ? "\u0110\xE3 c\xF3 \u0111\u1EE7 \u1EA3nh cho t\u1EA5t c\u1EA3 c\xE1c c\u0103n." : status === "queued" ? `\u0110\xE3 x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh th\xE0nh c\xF4ng (job ${job.id}) cho ${needExt.length} c\u0103n B2B (ITANDI/ATBB). Ti\u1EC7n \xEDch tr\xEAn C\u1ED1c C\u1ED1c/Chrome s\u1EBD t\u1EF1 ch\u1EA1y trong \u22641 ph\xFAt khi \u0111ang m\u1EDF tab ITANDI/ATBB (\u1EA3nh t\u1EA1m t\u1EF1 xo\xE1 v\u0129nh vi\u1EC5n sau 24 gi\u1EDD \u0111\u1EC3 gi\u1EEF Supabase < 400 MB); sau \u0111\xF3 g\u1ECDi l\u1EA1i get_property ho\u1EB7c fetch_photos \u0111\u1EC3 nh\u1EADn photo_urls.` : `KH\xD4NG x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh \u0111\u01B0\u1EE3c cho ${needExt.length} c\u0103n B2B. L\xFD do: ${queueError}`
+        message: (status === "done" ? `\u0110\xE3 \u0111\u1EE7 \u1EA3nh (\u2265 ${minRoom} \u1EA3nh ph\xF2ng th\u1EADt / c\u0103n, kh\xF4ng t\xEDnh s\u01A1 \u0111\u1ED3 \xB7 ngo\u1EA1i th\u1EA5t \xB7 \u1EA3nh "\u0111ang chu\u1EA9n b\u1ECB").` : status === "partial" ? `${notEnough} c\u0103n v\u1EABn ch\u01B0a \u0111\u1EE7 ${minRoom} \u1EA3nh ph\xF2ng th\u1EADt (xem still_thin / fetched_*[].room_photos) \u2014 ch\u01B0a n\xEAn \u0111\u0103ng c\xF4ng khai; g\u1EEDi kh\xE1ch \u0111\u01B0\u1EE3c nh\u01B0ng n\xF3i r\xF5 \u1EA3nh \xEDt.` : status === "queued" ? `\u0110\xE3 x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh th\xE0nh c\xF4ng (job ${job.id}) cho ${needExt.length} c\u0103n B2B (ITANDI/ATBB) ch\u01B0a \u0111\u1EE7 ${minRoom} \u1EA3nh ph\xF2ng. Ti\u1EC7n \xEDch tr\xEAn C\u1ED1c C\u1ED1c/Chrome s\u1EBD t\u1EF1 ch\u1EA1y trong \u22641 ph\xFAt khi \u0111ang m\u1EDF tab ITANDI/ATBB (\u1EA3nh t\u1EA1m t\u1EF1 xo\xE1 sau 7 ng\xE0y); sau \u0111\xF3 g\u1ECDi l\u1EA1i get_property ho\u1EB7c fetch_photos \u0111\u1EC3 nh\u1EADn photo_urls.` : `KH\xD4NG x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh \u0111\u01B0\u1EE3c cho ${needExt.length} c\u0103n B2B. L\xFD do: ${queueError}`) + otherNote
       });
     }
   },
@@ -21420,13 +21998,14 @@ var SEARCH_TOOLS = [
       const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean))].slice(0, 10);
       if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
       const props = await sel(key, "properties", {
-        select: "id,title,station,walk_min,source_url,source_title,photos,plan_photo,available,confirmed_at",
+        select: PHOTO_COLS + ",available,confirmed_at",
         filters: [{ col: "id", op: "in", value: ids }],
         limit: 10
       });
       const nowIso = (/* @__PURE__ */ new Date()).toISOString();
       const checkedPublic = [];
       const needExt = [];
+      const photoTopUp = [];
       await Promise.all(props.map(async (p) => {
         const live = p.source_url ? await liveCheckPublicListing(p) : { checked: false };
         if (live.checked) {
@@ -21434,20 +22013,24 @@ var SEARCH_TOOLS = [
             checked_at: nowIso,
             detail_checked_at: nowIso,
             check_note: live.gone ? `T\u1EF1 ki\u1EC3m tra ${today()}: ${live.note}` : live.note,
-            ...live.gone ? { available: false, web_published: false } : { confirmed_at: today() },
-            ...!live.gone && live.photos?.length && !(p.photos || []).length ? { photos: live.photos } : {}
+            ...live.gone ? { available: false, web_published: false } : { confirmed_at: today() }
           };
           if (!dry_run) await upd(key, "properties", p.id, patch).catch(() => {
           });
+          const top = !live.gone && !photoReport(p).enough ? await topUpPhotos(key, p, { dryRun: dry_run, live }) : null;
+          const rep = top ? top.report : photoReport(p);
           checkedPublic.push(slim({
             id: p.id,
             title: cleanTitle(p),
             available: !live.gone,
             note: live.note,
-            photos_count: (patch.photos || p.photos || []).length,
-            photo_urls: (patch.photos || p.photos || []).slice(0, 8).map(photoUrl)
+            ...photoItem(top ? top.p : p, rep, top || {})
           }));
           return;
+        }
+        if (!dry_run && !photoReport(p).enough) {
+          const top = await topUpPhotos(key, p, { dryRun: dry_run });
+          if (top.from) photoTopUp.push(photoItem(top.p, top.report, top));
         }
         needExt.push(p);
       }));
@@ -21463,7 +22046,7 @@ var SEARCH_TOOLS = [
           const rows = await ins(key, "ext_jobs", {
             kind: "refresh-shortlist",
             status: "queued",
-            args: { property_ids: propIds }
+            args: { property_ids: propIds, min_room_photos: MIN_ROOM_PHOTOS }
           });
           job = rows[0] || null;
           if (job) queueMode = "refresh-shortlist";
@@ -21474,7 +22057,7 @@ var SEARCH_TOOLS = [
               const rows = await ins(key, "ext_jobs", {
                 kind: "leo-near",
                 status: "queued",
-                args: { task: "refresh-shortlist", property_ids: propIds }
+                args: { task: "refresh-shortlist", property_ids: propIds, min_room_photos: MIN_ROOM_PHOTOS }
               });
               job = rows[0] || null;
               if (job) queueMode = "compat-queue";
@@ -21493,6 +22076,7 @@ var SEARCH_TOOLS = [
       return slim({
         requested: ids.length,
         checked_public: checkedPublic,
+        photos_other_sites: photoTopUp.length ? photoTopUp : void 0,
         queued_for_extension: status === "queued" ? needExtBrief : void 0,
         failed_to_queue: status === "queue_failed" ? needExtBrief : void 0,
         job_id: job?.id,
@@ -21591,7 +22175,7 @@ var SEARCH_TOOLS = [
       if (useForeigner) filters.push({ col: "foreigner_ok", op: "eq", value: true });
       if (useAd) filters.push({ col: "ad_months", op: "gt", value: 0 });
       const rows = await sel(key, "properties", {
-        select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,check_note,created_at,updated_at,photos,plan_photo,ad_months,notes,source_url",
+        select: "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,pet_ok,ad_allowed,web_published,confirmed_at,checked_at,check_note,created_at,updated_at,photos,plan_photo,ad_months,notes,source_url,card_text",
         filters,
         order: postable || sort === "best" ? { col: "confirmed_at", asc: false } : { col: "updated_at", asc: false },
         limit: query || status === "stale" || pickMode ? 500 : lim
@@ -21608,7 +22192,7 @@ var SEARCH_TOOLS = [
       if (useKanto) list = list.filter(isKanto2);
       if (useAd) list = list.filter((p) => +p.ad_months > 0);
       if (useForeigner) list = list.filter((p) => p.foreigner_ok === true);
-      if (minP > 0) list = list.filter((p) => (p.photos || []).length >= minP);
+      if (minP > 0) list = list.filter((p) => photoReport(p).room_count >= minP);
       if (sort === "best" || postable) list = [...list].sort(dealCmp);
       return slim({
         count: list.length,
@@ -21924,27 +22508,19 @@ var SEARCH_TOOLS = [
   {
     name: "worker_health",
     title: "Ki\u1EC3m tra s\u1EE9c kho\u1EBB Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ITANDI/ATBB/Leo) & GPU worker Tanuki",
-    description: "Ki\u1EC3m tra nhanh m\xE1y t\xEDnh Long c\xF3 \u0111ang ch\u1EA1y Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c v\xE0 GPU worker Tanuki hay kh\xF4ng, ph\xE1t hi\u1EC7n job t\u1ED3n/treo >5 ph\xFAt, ki\u1EC3m tra \u0111\u1ED9 m\u1EDBi d\u1EEF li\u1EC7u 3 ngu\u1ED3n (ITANDI/ATBB Kanto \u226425 man & Leopalace to\xE0n Nh\u1EADt \u226425 man).",
+    description: "M\xE1y Long c\xF3 \u0111ang ch\u1EA1y Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (nh\u1ECBp tim ext-diag 30 ph\xFAt/l\u1EA7n) v\xE0 worker video Tanuki (nh\u1ECBp tim 5 ph\xFAt/l\u1EA7n) kh\xF4ng; t\u1EAFt qu\xE1 75 / 20 ph\xFAt \u2192 warnings. Li\u1EC7t k\xEA vi\u1EC7c k\u1EB9t (running m\u1EA5t nh\u1ECBp tim / qu\xE1 l\xE2u \u2014 worker t\u1EF1 x\u1EBFp l\u1EA1i t\u1ED1i \u0111a 3 l\u1EA7n, ho\u1EB7c g\u1ECDi recover_stuck_jobs) v\xE0 \u0111\u1ED9 m\u1EDBi 3 ngu\u1ED3n ITANDI / ATBB / Leo.",
     readOnly: true,
     parameters: { type: "object", properties: {} },
     handler: async (key) => {
       const now = Date.now();
-      const [jobs, latestItandi, latestAtbb, latestLeo] = await Promise.all([
-        sel(key, "ext_jobs", { select: "id,kind,status,created_at,done_at,result", order: { col: "created_at", asc: false }, limit: 40 }).catch(() => []),
+      const [h, latestItandi, latestAtbb, latestLeo] = await Promise.all([
+        machineHealth(key, now),
         sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "source_url", op: "ilike", value: "%itandibb.com%" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => []),
         sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "source_url", op: "ilike", value: "%athome.jp%" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => []),
         sel(key, "properties", { select: "updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "kind", op: "eq", value: "leo" }], order: { col: "updated_at", asc: false }, limit: 1 }).catch(() => [])
       ]);
       const minsAgo = (iso2) => iso2 ? Math.round((now - Date.parse(iso2)) / 6e4) : null;
-      const extJobs = jobs.filter((j) => j.kind !== "tanuki-render");
-      const tanukiJobs = jobs.filter((j) => j.kind === "tanuki-render");
-      const stuckExt = extJobs.filter((j) => j.status === "queued" && now - Date.parse(j.created_at) > 5 * 6e4);
-      const stuckTanuki = tanukiJobs.filter((j) => j.status === "queued" && now - Date.parse(j.created_at) > 10 * 6e4);
-      const lastExtDone = extJobs.find((j) => j.status === "done");
-      const lastTanukiDone = tanukiJobs.find((j) => j.status === "done");
-      const warnings = [];
-      if (stuckExt.length) warnings.push(`\u{1F534} C\xF3 ${stuckExt.length} l\u1EC7nh Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c ch\u1EDD >5 ph\xFAt \u2014 ki\u1EC3m tra m\xE1y Long \u0111\xE3 m\u1EDF C\u1ED1c C\u1ED1c + \u0111\u0103ng nh\u1EADp ITANDI/ATBB/Leo ch\u01B0a.`);
-      if (stuckTanuki.length) warnings.push(`\u{1F534} C\xF3 ${stuckTanuki.length} l\u1EC7nh d\u1EF1ng video Tanuki ch\u1EDD >10 ph\xFAt \u2014 ki\u1EC3m tra worker python marketing/tanuki_worker.py.`);
+      const warnings = [...h.warnings || []];
       const itMin = minsAgo(latestItandi[0]?.updated_at);
       const atMin = minsAgo(latestAtbb[0]?.updated_at);
       const leoMin = minsAgo(latestLeo[0]?.updated_at);
@@ -21960,22 +22536,35 @@ var SEARCH_TOOLS = [
           atbb_last_updated_min_ago: atMin,
           leo_last_updated_min_ago: leoMin
         },
-        coccoc_extension: {
-          status: stuckExt.length ? "attention" : "healthy",
-          queued_count: extJobs.filter((j) => j.status === "queued").length,
-          running_count: extJobs.filter((j) => j.status === "running").length,
-          stuck_over_5m: stuckExt.length,
-          last_done_at: lastExtDone?.done_at || lastExtDone?.created_at,
-          last_done_kind: lastExtDone?.kind
-        },
-        tanuki_gpu_worker: {
-          status: stuckTanuki.length ? "attention" : "healthy",
-          queued_count: tanukiJobs.filter((j) => j.status === "queued").length,
-          stuck_over_10m: stuckTanuki.length,
-          last_done_at: lastTanukiDone?.done_at || lastTanukiDone?.created_at
-        },
+        coccoc_extension: h.extension,
+        tanuki_gpu_worker: h.tanuki_worker,
+        stuck_jobs: h.stuck_jobs,
+        next_step: h.stuck_jobs?.length ? "Worker t\u1EF1 x\u1EBFp l\u1EA1i vi\u1EC7c k\u1EB9t khi ch\u1EA1y; mu\u1ED1n l\xE0m ngay: recover_stuck_jobs()." : void 0,
         warnings: warnings.length ? warnings : void 0
       });
+    }
+  },
+  {
+    name: "recover_stuck_jobs",
+    title: "X\u1EBFp l\u1EA1i h\xE0ng c\xE1c vi\u1EC7c k\u1EB9t (video Tanuki / vi\u1EC7c ti\u1EC7n \xEDch)",
+    description: "Vi\u1EC7c ext_jobs n\u1EB1m 'running' nh\u01B0ng \u0111\xE3 m\u1EA5t nh\u1ECBp tim / ch\u1EA1y qu\xE1 l\xE2u \u2192 \u0111\u01B0a v\u1EC1 'queued' \u0111\u1EC3 worker / ti\u1EC7n \xEDch ch\u1EA1y l\u1EA1i (gi\u1EEF s\u1ED1 l\u1EA7n th\u1EED, t\u1ED1i \u0111a 3 l\u1EA7n v\u1EDBi video, 2 l\u1EA7n v\u1EDBi vi\u1EC7c ti\u1EC7n \xEDch); h\u1EBFt l\u01B0\u1EE3t th\xEC \u0111\xE1nh d\u1EA5u error k\xE8m l\xFD do. Ch\u1EC9 \u0111\u1ED5i vi\u1EC7c v\u1EABn c\xF2n 'running'. dry_run = ch\u1EC9 xem.",
+    readOnly: false,
+    parameters: { type: "object", properties: {} },
+    handler: async (key, { dry_run = false } = {}) => {
+      const { jobs, now } = await fetchMachineHealthInputs((table, q) => sel(key, table, q));
+      const plan = planStuckJobs(jobs, now);
+      const brief = plan.map(({ patch, ...s }) => s);
+      if (dry_run || !plan.length) return slim({ dry_run: dry_run || void 0, stuck: brief.length, jobs: brief, note: plan.length ? void 0 : "Kh\xF4ng c\xF3 vi\u1EC7c n\xE0o k\u1EB9t." });
+      const applied = await applyStuckPlan(plan, async (id, values, extra) => (await apiCall(key, { op: "update", table: "ext_jobs", values, filters: [{ col: "id", op: "eq", value: id }, ...extra] })).rows || []);
+      return {
+        ...slim({
+          requeued: applied.filter((a) => a.action === "requeue").length,
+          failed: applied.filter((a) => a.action === "fail").length,
+          jobs: applied,
+          note: applied.some((a) => a.action === "requeue") ? "\u0110\xE3 x\u1EBFp l\u1EA1i h\xE0ng \u2014 worker / ti\u1EC7n \xEDch s\u1EBD ch\u1EA1y l\u1EA1i khi m\xE1y Long b\u1EADt (worker_health \u0111\u1EC3 xem m\xE1y c\xF3 \u0111ang ch\u1EA1y kh\xF4ng)." : void 0
+        }),
+        _audit: { table: "ext_jobs", id: applied[0]?.id, before: null, after: applied }
+      };
     }
   }
 ];
@@ -22471,8 +23060,9 @@ var CRM_TOOLS = [
       if (mark_sent && client.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
       const link = `${WEB}/p/${pz.slug}`;
       const bundles = chosen.map(({ p, meta }) => {
-        const photos = (p.photos || []).map(photoUrl);
-        const plan = p.plan_photo ? photoUrl(p.plan_photo) : null;
+        const rep = photoReport(p);
+        const photos = orderedPhotos(p, { withPlan: false, max: 12 }).map(photoUrl);
+        const plan = rep.plan[0] ? photoUrl(rep.plan[0]) : null;
         return slim({
           id: p.id,
           title: p.title,
@@ -23310,14 +23900,21 @@ var CRM_TOOLS = [
       const name = client ? greetName(client) : client_name && client_name !== "b\u1EA1n" ? client_name : "";
       const L = ["vi", "en", "ja"].includes(lang) ? lang : client?.lang || "vi";
       const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(props, l, { name, link, commutes })]));
+      const probe = await probePhotos(props.flatMap((p) => orderedPhotos(p, { max: 14 })), { toUrl: photoUrl, timeoutMs: 2500 }).catch(() => ({}));
+      const reports = new Map(props.map((p) => [p.id, photoReport(p, { probe })]));
+      const perProp = new Map(props.map((p) => [p.id, orderedPhotos(p, { probe, max: 10 }).map(photoUrl)]));
+      const sendPhotos = [...new Set(props.flatMap((p) => perProp.get(p.id)))];
       return slim({
         lang: L,
         text: texts[L],
         texts,
         to_station: to || void 0,
         to_station_note: to_station && !asked ? `Kh\xF4ng t\xECm th\u1EA5y ga "${to_station}" trong b\u1EA3ng t\xE0u Kanto${to ? ` \u2014 d\xF9ng ga trong t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch (${to})` : " \u2014 b\u1ECF d\xF2ng gi\u1EDD t\xE0u"}.` : void 0,
-        photos: props.flatMap((p) => [...(p.photos || []).map(photoUrl), ...p.plan_photo ? [photoUrl(p.plan_photo)] : []]),
-        items: props.map((p) => slim({ id: p.id, title: p.title, photos: (p.photos || []).map(photoUrl), plan_url: p.plan_photo ? photoUrl(p.plan_photo) : void 0, commute: commutes[p.id], block_reason: sendBlockReason(p) || void 0 })),
+        photos: sendPhotos,
+        items: props.map((p) => {
+          const r = reports.get(p.id);
+          return slim({ id: p.id, title: p.title, photos: perProp.get(p.id), plan_url: r.plan[0] ? photoUrl(r.plan[0]) : void 0, room_photos: r.room_count, photo_note: r.enough ? void 0 : `\xEDt \u1EA3nh ph\xF2ng: ${photoBrief(r)} \u2014 fetch_photos \u0111\u1EC3 l\u1EA5y th\xEAm`, commute: commutes[p.id], block_reason: sendBlockReason(p) || void 0 });
+        }),
         warning: props.some((p) => sendBlockReason(p)) ? "C\xF3 c\u0103n ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D g\u1EA7n \u0111\xE2y / \u0111\xE3 \u1EA9n (xem items[].block_reason) \u2014 ki\u1EC3m tra tr\u01B0\u1EDBc khi g\u1EEDi." : void 0
       });
     }
@@ -24760,7 +25357,7 @@ function nearestHub(p) {
 }
 var isLeo3 = (p) => p?.kind === "leo" || /leopalace21\.com/i.test(p?.source_url || "");
 var monthlyOf = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0) + (isLeo3(p) && !+p.monthly_extra ? 550 : 0);
-var roomPhotos = (p) => Array.isArray(p.photos) ? p.photos.filter((k) => k && k !== p.plan_photo) : [];
+var roomPhotoCount = (p, probe) => photoReport(p, { probe }).room_count;
 var liveHours = (p) => {
   const t = Math.max(Date.parse(p.checked_at || 0) || 0, Date.parse(p.detail_checked_at || 0) || 0, p.confirmed_at ? Date.parse(p.confirmed_at + "T12:00:00+09:00") : 0);
   return t ? (Date.now() - t) / 36e5 : 999;
@@ -24768,7 +25365,7 @@ var liveHours = (p) => {
 var layN = (p) => +(String(p.layout || "").match(/^(\d)/)?.[1] || 1);
 var CENTRAL = /東京都(港区|渋谷区|新宿区|千代田区|中央区|目黒区|品川区|文京区|豊島区|台東区|江東区|中野区|世田谷区)|横浜市(西区|中区)/;
 var age = (p) => +p.built_year ? (/* @__PURE__ */ new Date()).getFullYear() - +p.built_year : 30;
-var COLS = "id,title,kind,source_url,address,station,station_roma,walk_min,lat,lon,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,layout,size_m2,built_year,floor,foreigner_ok,two_person_ok,pet_ok,furnished,ad_months,ad_allowed,photos,plan_photo,available,checked_at,detail_checked_at,confirmed_at,check_note,updated_at,created_at,rented_at,source_text,notes,highlights";
+var COLS = "id,title,kind,source_url,address,station,station_roma,walk_min,lat,lon,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,layout,size_m2,built_year,floor,foreigner_ok,two_person_ok,pet_ok,furnished,ad_months,ad_allowed,photos,plan_photo,available,checked_at,detail_checked_at,confirmed_at,check_note,updated_at,created_at,rented_at,source_text,notes,highlights,card_text";
 var SLOTS = [
   {
     id: "leo_best",
@@ -24872,17 +25469,18 @@ var DAILY_TOOLS = [
       const donePids = [...new Set(logs.day.map((l) => l.property_id).filter(Boolean))];
       const titles = new Map(donePids.length && mode !== "prepare" ? (await sel(key, "properties", { select: "id,title", filters: [{ col: "id", op: "in", value: donePids }], limit: donePids.length }).catch(() => [])).map((p) => [p.id, p.title]) : []);
       const used = /* @__PURE__ */ new Set();
-      const plan = [], queue = /* @__PURE__ */ new Set(), notes = [];
+      const plan = [], queue = /* @__PURE__ */ new Set(), notes = [], crossSite = [];
       const audiences = audience === "both" ? ["personal", "pages"] : [audience];
       for (const slot of SLOTS) {
         const rows = await sel(key, "properties", { select: COLS, filters: [{ col: "available", op: "eq", value: true }, { col: "foreigner_ok", op: "eq", value: true }, ...slot.query], limit: 1500 }).catch(() => []);
         const cands = rows.filter((p) => isKanto2(p) && !isMoshikomiOrGone(p)?.gone && !p.rented_at && !posted.has(p.id)).map((p) => {
           const h = p.lat != null ? nearestHub(p) : null;
           return { p, h };
-        }).filter(({ p, h }) => slot.ok(p, h)).map((c) => ({ ...c, s: slot.score(c.p, c.h), photos: roomPhotos(c.p).length, live: liveHours(c.p) })).sort((a, b) => b.s - a.s);
+        }).filter(({ p, h }) => slot.ok(p, h)).map((c) => ({ ...c, s: slot.score(c.p, c.h), photos: roomPhotoCount(c.p), live: liveHours(c.p) })).sort((a, b) => b.s - a.s);
         const ready = (c) => c.photos >= min_photos && c.live <= (isLeo3(c.p) ? 30 : 24) && !isStale(c.p);
         if (mode === "prepare") {
           cands.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo3(c.p)).forEach((c) => queue.add(c.p.id));
+          cands.slice(0, 4 * audiences.length).filter((c) => c.photos < min_photos && !isLeo3(c.p)).forEach((c) => crossSite.push(c));
           plan.push({ slot: slot.id, time: slot.time, label: slot.label, candidates: cands.length, ready_now: cands.filter(ready).length, queued: cands.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo3(c.p)).length, leo_need_photos: isLeo3(cands[0]?.p) ? cands.slice(0, 8).filter((c) => c.photos < min_photos).map((c) => c.p.title).slice(0, 5) : void 0 });
           continue;
         }
@@ -24910,9 +25508,23 @@ var DAILY_TOOLS = [
             }));
             continue;
           }
-          const pick = cands.find((c) => ready(c) && !used.has(c.p.id));
+          let pick = null, probed = 0;
+          for (const c of cands) {
+            if (!ready(c) || used.has(c.p.id)) continue;
+            if (probed >= 4) {
+              pick = c;
+              break;
+            }
+            probed++;
+            c.probe = await probePhotos(orderedPhotos(c.p, { max: 14 }), { toUrl: photoUrl, timeoutMs: 3e3 }).catch(() => ({}));
+            c.photos = roomPhotoCount(c.p, c.probe);
+            if (c.photos >= min_photos) {
+              pick = c;
+              break;
+            }
+          }
           if (!pick) {
-            plan.push({ audience: aud, slot: slot.id, time: slot.time, label: slot.label, ready: false, reason: `ch\u01B0a c\xF3 c\u0103n \u0111\u1EE7 ${min_photos} \u1EA3nh ph\xF2ng + v\u1EEBa ki\u1EC3m c\xF2n tr\u1ED1ng (\u1EE9ng vi\xEAn: ${cands.length}, c\xF3 \u0111\u1EE7 \u1EA3nh: ${cands.filter((c) => c.photos >= min_photos).length})`, next_best: cands.slice(0, 3).map((c) => slim({ id: c.p.id, title: c.p.title, photos: c.photos, live_check_hours: Math.round(c.live) })) });
+            plan.push({ audience: aud, slot: slot.id, time: slot.time, label: slot.label, ready: false, reason: `ch\u01B0a c\xF3 c\u0103n \u0111\u1EE7 ${min_photos} \u1EA3nh ph\xF2ng th\u1EADt (kh\xF4ng t\xEDnh s\u01A1 \u0111\u1ED3 / ngo\u1EA1i th\u1EA5t / \u1EA3nh "\u0111ang chu\u1EA9n b\u1ECB") + v\u1EEBa ki\u1EC3m c\xF2n tr\u1ED1ng (\u1EE9ng vi\xEAn: ${cands.length}, c\xF3 \u0111\u1EE7 \u1EA3nh ph\xF2ng: ${cands.filter((c) => c.photos >= min_photos).length})`, next_best: cands.slice(0, 3).map((c) => slim({ id: c.p.id, title: c.p.title, room_photos: c.photos, photo_note: photoBrief(photoReport(c.p, { probe: c.probe })), live_check_hours: Math.round(c.live) })) });
             continue;
           }
           used.add(pick.p.id);
@@ -24925,18 +25537,31 @@ var DAILY_TOOLS = [
             time: slot.time,
             label: slot.label,
             ready: true,
-            property: { id: p.id, title: p.title, monthly: monthlyOf(p), layout: p.layout, size_m2: p.size_m2, built_year: p.built_year, walk_min: p.walk_min, station: p.station, ad_months: p.ad_months, photos: pick.photos, live_check_hours: Math.round(pick.live), hub: pick.h ? `${pick.h.hub} ~${pick.h.min} ph\xFAt t\xE0u` : void 0, app_link: `https://app.baryuu.com/?go=prop&id=${p.id}`, source_url: p.source_url },
+            property: { id: p.id, title: p.title, monthly: monthlyOf(p), layout: p.layout, size_m2: p.size_m2, built_year: p.built_year, walk_min: p.walk_min, station: p.station, ad_months: p.ad_months, photos: pick.photos, room_photos: pick.photos, live_check_hours: Math.round(pick.live), hub: pick.h ? `${pick.h.hub} ~${pick.h.min} ph\xFAt t\xE0u` : void 0, app_link: `https://app.baryuu.com/?go=prop&id=${p.id}`, source_url: p.source_url },
             text,
             check: chk.ok ? "\u2705 \u0111\u1EA1t lu\u1EADt" : lintSummary(chk),
+            photo_urls: orderedPhotos(p, { probe: pick.probe, max: 10 }).map(photoUrl),
+            photo_note: photoBrief(photoReport(p, { probe: pick.probe })),
+            photo_source: p.card_text?._photo_src ? `c\xF3 \u1EA3nh l\u1EA5y t\u1EEB ${Object.keys(p.card_text._photo_src).join(", ")} \u2014 xem logo c\xF4ng ty kh\xE1c tr\u01B0\u1EDBc khi \u0111\u0103ng` : void 0,
             post_to: aud === "personal" ? "Facebook c\xE1 nh\xE2n (account_name: me)" : "4 Page: page \xB7 page_ja \xB7 page_mm \xB7 page_id"
           }));
         }
       }
       if (mode === "prepare") {
         const ids = [...queue];
-        if (dry_run) return slim({ dry_run: true, mode, would_queue: ids.length, plan });
-        for (let i = 0; i < ids.length; i += 10) await ins(key, "ext_jobs", { kind: "refresh-shortlist", status: "queued", args: { property_ids: ids.slice(i, i + 10), task: "refresh-shortlist", temp_hours: 168 } }).catch(() => null);
-        return slim({ mode, date: day, queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), plan, note: ids.length ? "\u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC (m\xE1y nh\xE0 c\xF3 C\u1ED1c C\u1ED1c ph\u1EA3i \u0111ang b\u1EADt). Kho\u1EA3ng 10\u201330 ph\xFAt sau g\u1ECDi l\u1EA1i daily_post_plan (mode pick)." : "\u1EE8ng vi\xEAn \u0111\xE3 \u0111\u1EE7 \u1EA3nh + v\u1EEBa ki\u1EC3m \u2014 g\u1ECDi mode pick." });
+        if (dry_run) return slim({ dry_run: true, mode, would_queue: ids.length, would_search_other_sites: crossSite.length, plan });
+        const uniq = [...new Map(crossSite.map((c) => [c.p.id, c])).values()].slice(0, 8);
+        let crossFound = 0, k = 0;
+        await Promise.all(Array.from({ length: Math.min(4, uniq.length) }, async () => {
+          while (k < uniq.length) {
+            const c = uniq[k++];
+            const found = await findSameRoomPhotos(c.p, { timeoutMs: 1e4 }).catch(() => null);
+            const patch = mergeFoundPhotos(c.p, found);
+            if (patch && await upd(key, "properties", c.p.id, patch).then(() => true).catch(() => false)) crossFound++;
+          }
+        }));
+        for (let i = 0; i < ids.length; i += 10) await ins(key, "ext_jobs", { kind: "refresh-shortlist", status: "queued", args: { property_ids: ids.slice(i, i + 10), task: "refresh-shortlist", temp_hours: 168, min_room_photos: min_photos } }).catch(() => null);
+        return slim({ mode, date: day, queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), other_sites_searched: uniq.length || void 0, other_sites_found: crossFound || void 0, plan, note: ids.length ? "\u0110\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u0111\u1EE7 \u1EA3nh + ki\u1EC3m \u7533\u8FBC (m\xE1y nh\xE0 c\xF3 C\u1ED1c C\u1ED1c ph\u1EA3i \u0111ang b\u1EADt). Kho\u1EA3ng 10\u201330 ph\xFAt sau g\u1ECDi l\u1EA1i daily_post_plan (mode pick)." : "\u1EE8ng vi\xEAn \u0111\xE3 \u0111\u1EE7 \u1EA3nh + v\u1EEBa ki\u1EC3m \u2014 g\u1ECDi mode pick." });
       }
       const videoDone = doneBy.get("video|video");
       const pagesVideo = audiences.includes("pages") ? (() => {
@@ -25360,7 +25985,7 @@ async function homesByClient(key) {
   for (const p of pz) if (p.client_id) addProposal(g(p.client_id), p.items);
   return (id) => counts(m.get(id));
 }
-var normName = (s) => String(s || "").toLowerCase().normalize("NFKC").trim();
+var normName2 = (s) => String(s || "").toLowerCase().normalize("NFKC").trim();
 var INBOX_STATE_SCHEMA = {
   type: "array",
   description: 'Tu\u1EF3 ch\u1ECDn \u2014 tin cu\u1ED1i c\u1EE7a t\u1EEBng kh\xE1ch sau khi \u0111\u1ECDc inbox: [{ client_id | name, last_from: "client" | "long", last_at, last_message }]. Kh\xE1ch nh\u1EAFn cu\u1ED1i ch\u01B0a ai tr\u1EA3 l\u1EDDi \u2192 l\xEAn \u0111\u1EA7u; tin c\xF3 t\xEDn hi\u1EC7u mua \u2192 ngay sau.',
@@ -25416,9 +26041,9 @@ var SALES_TOOLS = [
       let c = null;
       if (client_id) c = await one(key, "clients", client_id);
       else if (query) {
-        const q = normName(query);
+        const q = normName2(query);
         const rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
-        c = rows.find((x) => normName(x.name).includes(q)) || null;
+        c = rows.find((x) => normName2(x.name).includes(q)) || null;
       }
       if (!c) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y kh\xE1ch (client_id ho\u1EB7c query = t\xEAn)."), { status: 404 });
       const homes = await homesCountOf(key, c.id);
@@ -25447,9 +26072,9 @@ var SALES_TOOLS = [
       const byName = /* @__PURE__ */ new Map();
       for (const s of states) {
         if (s.client_id || !s.name) continue;
-        const q = normName(s.name);
-        const exact = rows.filter((c) => normName(c.name) === q);
-        const part = exact.length ? exact : rows.filter((c) => normName(c.name).includes(q));
+        const q = normName2(s.name);
+        const exact = rows.filter((c) => normName2(c.name) === q);
+        const part = exact.length ? exact : rows.filter((c) => normName2(c.name).includes(q));
         if (part.length === 1 && !byName.has(part[0].id)) byName.set(part[0].id, s);
       }
       const stateOf = (c) => states.find((s) => s.client_id === c.id) || byName.get(c.id) || null;
@@ -25515,6 +26140,7 @@ var TOOL_SCOPE = {
   refresh_shortlist: "ext_trigger",
   trigger_ext_scan: "ext_trigger",
   tanuki_video_spec: "ext_trigger",
+  recover_stuck_jobs: "ext_trigger",
   daily_post_plan: "ext_trigger",
   rollback_audit: "property_write"
 };
@@ -26689,11 +27315,12 @@ Quy t\u1EAFc ngh\u1EC1 (b\u1EAFt bu\u1ED9c):
 - G\u1EECI C\u0102N CHO KH\xC1CH (tin ri\xEAng): property_message({ property_ids, client_id }) ho\u1EB7c proposal_package \u2192 g\u1EEDi NGUY\xCAN V\u0102N text ng\u1EAFn (t\xEAn to\xE0 \xB7 ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng \xB7 c\u1ECDc/l\u1EC5 \xB7 \u0111\u1ECBa ch\u1EC9 \xB7 ga + ph\xFAt \u0111i b\u1ED9 \xB7 gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch; \u0111\u1EE7 EN/VI/JA trong texts) + g\u1EEDi K\xC8M \u1EA2NH trong photos (\u1EA3nh ph\xF2ng tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i). Kh\xF4ng t\u1EF1 vi\u1EBFt d\xE0i, kh\xF4ng AD / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i.
 - Th\xF4ng tin c\xE1 nh\xE2n c\u1EE7a kh\xE1ch (t\xEAn, li\xEAn h\u1EC7, visa) ch\u1EC9 d\xF9ng trong tool, kh\xF4ng \u0111\u01B0a ra d\u1ECBch v\u1EE5 b\xEAn ngo\xE0i.
 - H\u1ECFi l\u1EA1i Long tr\u01B0\u1EDBc khi xo\xE1 d\u1EEF li\u1EC7u.
+- M\xC1Y LONG (27/12): ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ki\u1EC3m \u7533\u8FBC / \u1EA3nh / c\u0103n m\u1EDBi) v\xE0 worker video Tanuki ch\u1EA1y tr\xEAn m\xE1y Long. overview / check_connection c\xF3 machine_warnings / warnings (t\u1EAFt > 75 / 20 ph\xFAt, vi\u1EC7c k\u1EB9t) \u2192 b\xE1o Long NGAY, tr\u01B0\u1EDBc m\u1ECDi vi\u1EC7c kh\xE1c; chi ti\u1EBFt worker_health. Vi\u1EC7c 'running' m\u1EA5t nh\u1ECBp tim worker t\u1EF1 x\u1EBFp l\u1EA1i (\u2264 3 l\u1EA7n); mu\u1ED1n l\xE0m ngay: recover_stuck_jobs. Kh\xF4ng t\u1EF1 b\u1EADt / s\u1EEDa d\u1ECBch v\u1EE5 tr\xEAn m\xE1y Long.
 - T\xECm kh\xE1ch Facebook: ch\u1EC9 \u0111\u1ECDc v\xE0 l\u01B0u v\xE0o fb_leads. KH\xD4NG t\u1EF1 nh\u1EAFn tin, KH\xD4NG k\u1EBFt b\u1EA1n, KH\xD4NG comment thay Long.`
 });
 server.registerTool("overview", {
   title: "T\u1ED5ng quan h\xF4m nay",
-  description: "Vi\u1EC7c c\u1EA7n l\xE0m h\xF4m nay: kh\xE1ch c\u1EA7n li\xEAn h\u1EC7, kh\xE1ch m\u1EDBi, visa s\u1EAFp h\u1EBFt, h\u1EE3p \u0111\u1ED3ng s\u1EAFp \u66F4\u65B0, c\u0103n c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i, s\u1ED1 nh\xF3m \u0111\xE3 \u0111\u0103ng h\xF4m nay v\xE0 c\xE1c nh\xF3m n\xEAn \u0111\u0103ng ti\u1EBFp.",
+  description: "Vi\u1EC7c c\u1EA7n l\xE0m h\xF4m nay: machine_warnings (ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c / worker video Tanuki t\u1EAFt, vi\u1EC7c k\u1EB9t \u2014 b\xE1o Long tr\u01B0\u1EDBc), kh\xE1ch c\u1EA7n li\xEAn h\u1EC7, kh\xE1ch m\u1EDBi, visa s\u1EAFp h\u1EBFt, h\u1EE3p \u0111\u1ED3ng s\u1EAFp \u66F4\u65B0, c\u0103n c\u1EA7n x\xE1c nh\u1EADn l\u1EA1i, s\u1ED1 nh\xF3m \u0111\xE3 \u0111\u0103ng h\xF4m nay v\xE0 c\xE1c nh\xF3m n\xEAn \u0111\u0103ng ti\u1EBFp.",
   inputSchema: {},
   annotations: { readOnlyHint: true }
 }, async () => {
@@ -26710,12 +27337,15 @@ server.registerTool("overview", {
     }
     return out;
   };
-  const [clients, props, channels, logs, availCount] = await Promise.all([sel2("clients"), fetchConfirmedAll(), sel2("channels"), sel2("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] }), countAvail]);
+  const [clients, props, channels, logs, availCount, machine] = await Promise.all([sel2("clients"), fetchConfirmedAll(), sel2("channels"), sel2("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] }), countAvail, machineHealth(API_KEY)]);
   const active = clients.filter((c) => ACTIVE2.includes(c.stage));
   const postedIds = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
   const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES2[c.stage], need: c.need, area: c.area, budget: c.budget, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src ? SRC_NAME[c.src] || c.src : void 0 });
   return ok({
     date: t,
+    // 27/12: tiện ích Cốc Cốc / worker video Tanuki tắt quá lâu hoặc có việc kẹt → báo Long trước mọi việc khác
+    machine_warnings: machine.warnings?.length ? machine.warnings : void 0,
+    machine: machineBrief(machine),
     pipeline: Object.fromEntries(Object.keys(STAGES2).map((k) => [STAGES2[k], clients.filter((c) => c.stage === k).length])),
     contact_today: active.filter((c) => c.next_action_at && c.next_action_at <= t).map(brief),
     new_clients: clients.filter((c) => c.stage === "new").map(brief),
@@ -26806,7 +27436,7 @@ server.registerTool("list_properties", {
   ad_only ??= pickMode;
   const useForeigner = foreigner_ok ?? !!postable;
   const minP = min_photos != null ? Math.max(0, Number(min_photos) || 0) : postable ? 4 : 0;
-  const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at";
+  const PROP_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at,card_text";
   const baseFilters = status === "available" || postable ? [{ col: "available", op: "eq", value: true }] : status === "rented" ? [{ col: "available", op: "eq", value: false }] : [];
   if (postable) {
     const minConfirmed = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
@@ -26850,8 +27480,8 @@ server.registerTool("list_properties", {
   }
   if (minP > 0) {
     const n = rows.length;
-    rows = rows.filter((p) => (p.photos || []).length >= minP);
-    if (n - rows.length) hidden += ` \xB7 \u1EA9n ${n - rows.length} c\u0103n < ${minP} \u1EA3nh`;
+    rows = rows.filter((p) => photoReport(p).room_count >= minP);
+    if (n - rows.length) hidden += ` \xB7 \u1EA9n ${n - rows.length} c\u0103n < ${minP} \u1EA3nh ph\xF2ng th\u1EADt`;
   }
   if (sort === "best" || postable) rows = [...rows].sort(dealCmp);
   const BRIEF = ["id", "title", "kind", "available", "station", "walk_min", "layout", "size_m2", "rent", "kanri", "zero_initial", "foreigner_ok", "ad_allowed", "can_post", "web_published", "stale", "days_since_confirmed", "photos", "initial_cost_est", ...sort === "best" || postable ? ["ad_months", "deal", "deal_score"] : []];
@@ -26930,11 +27560,13 @@ server.registerTool("verify_property", {
 }, async (args) => ok(await runTool(API_KEY, "verify_property", args)));
 server.registerTool("fetch_photos", {
   title: "L\u1EA5y \u1EA3nh t\u1EA1m 24h cho top 1\u201310 c\u0103n \u0111\xE3 ch\u1ED1t",
-  description: "T\u1EF1 l\u1EA5y \u1EA3nh trang c\xF4ng khai ngay ho\u1EB7c x\u1EBFp h\xE0ng l\u1EA5y \u1EA3nh B2B (ITANDI/ATBB) qua ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c/Chrome; \u1EA3nh t\u1EA1m t\u1EF1 xo\xE1 v\u0129nh vi\u1EC5n sau 24h.",
+  description: "\u0110\u1EE7 \u1EA3nh = \u2265 4 \u1EA2NH PH\xD2NG TH\u1EACT (kh\xF4ng t\xEDnh s\u01A1 \u0111\u1ED3, ngo\u1EA1i th\u1EA5t, khu chung, \u1EA3nh '\u0111ang chu\u1EA9n b\u1ECB', \u1EA3nh tr\xF9ng). C\u0103n thi\u1EBFu: l\u1EA5y th\xEAm t\u1EEB trang ngu\u1ED3n c\xF4ng khai, t\xECm \u0110\xDANG ph\xF2ng \u0111\xF3 tr\xEAn SUUMO (kh\u1EDBp t\xEAn to\xE0 + qu\u1EADn + ki\u1EC3u + \u33A1 + gi\xE1 + t\u1EA7ng / s\u1ED1 ph\xF2ng) v\xE0 x\u1EBFp h\xE0ng ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c/Chrome l\u1EA5y th\xEAm \u1EA3nh ITANDI/ATBB. K\u1EBFt qu\u1EA3: room_photos + photo_note t\u1EEBng c\u0103n; still_thin = c\u0103n v\u1EABn thi\u1EBFu (ch\u01B0a n\xEAn \u0111\u0103ng c\xF4ng khai). \u1EA2nh SUUMO c\xF3 th\u1EC3 in logo c\xF4ng ty kh\xE1c \u2014 xem tr\u01B0\u1EDBc khi \u0111\u0103ng.",
   inputSchema: {
     property_id: external_exports.string().optional(),
     property_ids: external_exports.array(external_exports.string()).optional(),
-    wait_sec: external_exports.number().int().optional()
+    wait_sec: external_exports.number().int().optional(),
+    min_room_photos: external_exports.number().int().optional().describe("S\u1ED1 \u1EA3nh ph\xF2ng th\u1EADt t\u1ED1i thi\u1EC3u (m\u1EB7c \u0111\u1ECBnh 4)"),
+    cross_site: external_exports.boolean().optional().describe("false = kh\xF4ng t\xECm \u1EA3nh c\xF9ng ph\xF2ng tr\xEAn SUUMO (m\u1EB7c \u0111\u1ECBnh true)")
   }
 }, async (args) => ok(await runTool(API_KEY, "fetch_photos", args)));
 server.registerTool("refresh_shortlist", {
@@ -27256,12 +27888,24 @@ server.registerTool("mutate_table", {
 });
 server.registerTool(
   "check_connection",
-  { title: "Ki\u1EC3m tra k\u1EBFt n\u1ED1i", description: "Ki\u1EC3m tra kho\xE1 AI, k\u1EBFt n\u1ED1i tool v\xE0 tr\xECnh duy\u1EC7t d\xF9ng \u0111\u1EC3 xu\u1EA5t \u1EA3nh th\u1EBB.", inputSchema: {}, annotations: { readOnlyHint: true } },
+  { title: "Ki\u1EC3m tra k\u1EBFt n\u1ED1i", description: "Ki\u1EC3m tra kho\xE1 AI, k\u1EBFt n\u1ED1i tool, tr\xECnh duy\u1EC7t xu\u1EA5t \u1EA3nh th\u1EBB, v\xE0 m\xE1y Long: ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ki\u1EC3m \u7533\u8FBC / \u1EA3nh) + worker video Tanuki c\xF3 \u0111ang ch\u1EA1y kh\xF4ng (warnings khi t\u1EAFt qu\xE1 l\xE2u / c\xF3 vi\u1EC7c k\u1EB9t).", inputSchema: {}, annotations: { readOnlyHint: true } },
   async () => {
     const w = await api({ op: "whoami" });
-    return ok({ connected: true, key_name: w.key_name, api: API_URL2, card_browser: findBrowser() || "kh\xF4ng t\xECm th\u1EA5y Chrome/Edge", card_out_dir: OUT_DIR });
+    const h = await machineHealth(API_KEY);
+    return ok({ connected: true, key_name: w.key_name, api: API_URL2, card_browser: findBrowser() || "kh\xF4ng t\xECm th\u1EA5y Chrome/Edge", card_out_dir: OUT_DIR, machine: machineBrief(h), warnings: h.warnings });
   }
 );
+server.registerTool("worker_health", {
+  title: "S\u1EE9c kho\u1EBB ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c & worker video Tanuki",
+  description: "Ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (nh\u1ECBp tim 30 ph\xFAt) v\xE0 worker video Tanuki (nh\u1ECBp tim 5 ph\xFAt) c\xF3 \u0111ang ch\u1EA1y kh\xF4ng; t\u1EAFt qu\xE1 75 / 20 ph\xFAt \u2192 warnings. Li\u1EC7t k\xEA vi\u1EC7c k\u1EB9t (running m\u1EA5t nh\u1ECBp tim / qu\xE1 l\xE2u) v\xE0 \u0111\u1ED9 m\u1EDBi ITANDI / ATBB / Leo.",
+  inputSchema: {},
+  annotations: { readOnlyHint: true }
+}, async () => ok(await runTool(API_KEY, "worker_health", {})));
+server.registerTool("recover_stuck_jobs", {
+  title: "X\u1EBFp l\u1EA1i h\xE0ng vi\u1EC7c k\u1EB9t (video Tanuki / ti\u1EC7n \xEDch)",
+  description: "Vi\u1EC7c 'running' m\u1EA5t nh\u1ECBp tim / ch\u1EA1y qu\xE1 l\xE2u \u2192 'queued' \u0111\u1EC3 ch\u1EA1y l\u1EA1i (t\u1ED1i \u0111a 3 l\u1EA7n video, 2 l\u1EA7n vi\u1EC7c ti\u1EC7n \xEDch), h\u1EBFt l\u01B0\u1EE3t \u2192 error k\xE8m l\xFD do. Worker t\u1EF1 l\xE0m vi\u1EC7c n\xE0y khi \u0111ang ch\u1EA1y; d\xF9ng tool n\xE0y khi mu\u1ED1n l\xE0m ngay. dry_run = ch\u1EC9 xem.",
+  inputSchema: { dry_run: external_exports.boolean().optional() }
+}, async (args) => ok(await runTool(API_KEY, "recover_stuck_jobs", args)));
 await server.connect(new StdioServerTransport());
 if (!API_KEY) console.error("[bds-tools] Ch\u01B0a c\xF3 kho\xE1 AI: ch\u1EA1y `node install.mjs` \u0111\u1EC3 c\xE0i.");
 /*! Bundled license information:
