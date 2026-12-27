@@ -13,7 +13,13 @@ const BOXES = [
 
 // 27/12 (2): trạng thái giao diện bảng — ô 🔍 tìm nhanh, 🗜 gọn (ẩn cột phụ), ⛶ mở rộng 1 khung toàn màn hình
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-export const ktUi = { q: "", compact: lsGet("bds-kt-compact") === "1", full: null, openHomes: new Set() };
+export const ktUi = { q: "", compact: lsGet("bds-kt-compact") === "1", full: null, openHomes: new Set(),
+  // 27/12: khung 📄 Page / 👤 cá nhân đóng / mở (nhớ trên máy này)
+  collapsed: new Set(String(lsGet("bds-kt-collapsed") || "").split(",").filter(Boolean)) };
+export function toggleKtCollapse(key) {
+  if (ktUi.collapsed.has(key)) ktUi.collapsed.delete(key); else ktUi.collapsed.add(key);
+  try { localStorage.setItem("bds-kt-collapsed", [...ktUi.collapsed].join(",")); } catch { /* chế độ riêng tư */ }
+}
 export const ktNorm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").normalize("NFKC").toLowerCase();
 // Lọc nhanh tại chỗ (không vẽ lại): ẩn dòng không khớp, đếm lại mỗi khung, hiện "không có khách khớp"
 export function applyKtFilter(root) {
@@ -30,6 +36,9 @@ export function applyKtFilter(root) {
     if (miss) miss.hidden = !q || n > 0;
     const cnt = box.querySelector(".kt-box-n");
     if (cnt) cnt.textContent = q ? `${n}/${cnt.dataset.total}` : cnt.dataset.total;
+    // khung đang thu gọn: đang tìm mà có khách khớp → mở tạm để thấy; xoá ô tìm → gọn lại như cũ
+    const body = box.querySelector(".kt-box-body");
+    if (body && box.classList.contains("is-collapsed")) body.hidden = !(q && n > 0);
   }
   const info = root.querySelector(".kt-q-info");
   if (info) info.textContent = q ? `${shown} khách khớp “${ktUi.q.trim()}”` : "";
@@ -222,12 +231,13 @@ export function clientsTableHtml(list, STAGE) {
     const inBox = rows.filter(({ c }) => inboxOf(c) === bx.key).sort(cmpClientRank);
     const counts = CLIENT_RANK.map((x, i) => [x, inBox.filter(({ r }) => r.rank === i).length]).filter(([x, n]) => n && x.icon);
     const full = ktUi.full === bx.key;
-    return `<section class="kt-box kt-box-${bx.key}${full ? " is-full" : ""}" data-kt-box="${bx.key}" aria-label="${esc(bx.label)}">
-      <div class="kt-box-head"><span class="kt-box-title" title="${esc(bx.hint)}">${bx.icon} <b>${esc(bx.label)}</b> <span class="kt-box-n" data-total="${inBox.length}">${inBox.length}</span></span>
+    const shut = !full && ktUi.collapsed.has(bx.key);
+    return `<section class="kt-box kt-box-${bx.key}${full ? " is-full" : ""}${shut ? " is-collapsed" : ""}" data-kt-box="${bx.key}" aria-label="${esc(bx.label)}">
+      <div class="kt-box-head"><button type="button" class="kt-box-title kt-box-toggle" data-kt-collapse="${bx.key}" aria-expanded="${!shut}" title="${shut ? "Mở khung" : "Thu gọn khung"} — ${esc(bx.hint)}"><span class="kt-caret" aria-hidden="true">${shut ? "▸" : "▾"}</span> ${bx.icon} <b>${esc(bx.label)}</b> <span class="kt-box-n" data-total="${inBox.length}">${inBox.length}</span></button>
         <span class="kt-box-counts">${counts.map(([x, n]) => `<span class="kt-leg is-${x.key}">${x.icon} ${n}</span>`).join("")}
           <button type="button" class="btn btn-ghost sm kt-expand-btn" data-kt-expand="${bx.key}" aria-pressed="${full}" title="${full ? "Thu nhỏ về bảng thường (Esc)" : "Mở rộng khung này ra toàn màn hình — thấy nhiều dòng & cột hơn, đỡ kéo"}">${full ? "✕ Thu nhỏ" : "⛶ Mở rộng"}</button></span></div>
-      ${inBox.length ? `<div class="kt-scroll"><table class="ktable${ktUi.compact ? " is-compact" : ""}">${HEAD}<tbody>${inBox.map(({ c, r }, i) => rowHtml(c, r, i + 1, STAGE)).join("")}</tbody></table></div><p class="muted kt-empty kt-nomatch" hidden>Không có khách nào khớp ô tìm ở khung này.</p>`
-        : `<p class="muted kt-empty">Chưa có khách nào ở khung này.</p>`}
+      <div class="kt-box-body"${shut ? " hidden" : ""}>${inBox.length ? `<div class="kt-scroll"><table class="ktable${ktUi.compact ? " is-compact" : ""}">${HEAD}<tbody>${inBox.map(({ c, r }, i) => rowHtml(c, r, i + 1, STAGE)).join("")}</tbody></table></div><p class="muted kt-empty kt-nomatch" hidden>Không có khách nào khớp ô tìm ở khung này.</p>`
+        : `<p class="muted kt-empty">Chưa có khách nào ở khung này.</p>`}</div>
     </section>`;
   }).join("");
 }

@@ -12,7 +12,7 @@ import { initPalette } from "./palette.js";
 import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDemoLeads, newMatchesHtml } from "./leads.js";
 import { initBatch, renderClientBatch } from "./batch.js";
 import { openerFor } from "./fbleads.js";
-import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml } from "./clients-table.js";
+import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml, toggleKtCollapse } from "./clients-table.js";
 import { initFollowups, followupsHtml, paintFollowups, loadFollowups } from "./followups-ui.js";
 
 const STAGES = [
@@ -428,6 +428,8 @@ $("#client-table").addEventListener("click", async (e) => {
     const first = cell.querySelector("input,select,textarea"); first?.focus(); if (ed.dataset.ktEdit === "date") { try { first?.showPicker?.(); } catch { /* trình duyệt không hỗ trợ */ } }
     return;
   }
+  const col = e.target.closest("[data-kt-collapse]");
+  if (col) { toggleKtCollapse(col.dataset.ktCollapse); renderClients(); return; } // 27/12: bấm tên khung → thu gọn / mở
   const ex = e.target.closest("[data-kt-expand]");
   if (ex) { ktUi.full = ktUi.full === ex.dataset.ktExpand ? null : ex.dataset.ktExpand; renderClients(); return; }
   if (e.target.closest("[data-kt-compact]")) {

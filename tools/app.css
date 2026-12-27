@@ -1303,6 +1303,11 @@ body.near-full-on { overflow: hidden; }
 .kt-box-personal { border-top: 4px solid #4c8dff; }
 .kt-box-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--c-rule-2); background: var(--c-card-2); }
 .kt-box-title { font-size: 1rem; }
+/* 27/12: tên khung = nút thu gọn / mở */
+.kt-box-toggle { border: 0; background: none; color: inherit; font: inherit; font-size: 1rem; padding: 4px 6px; margin: -4px -6px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; text-align: left; }
+.kt-box-toggle:hover { background: var(--c-soft-2); }
+.kt-caret { display: inline-block; width: 1em; color: var(--c-ink-3); }
+.kt-box.is-collapsed .kt-box-head { border-bottom: 0; }
 .kt-box-page .kt-box-title b { color: #c9a6ff; }
 .kt-box-personal .kt-box-title b { color: #8db5ff; }
 .kt-box-n { display: inline-block; min-width: 1.7em; padding: 0 7px; border-radius: 999px; text-align: center; font-size: .8em; font-weight: 700; background: color-mix(in srgb, currentColor 14%, transparent); }
