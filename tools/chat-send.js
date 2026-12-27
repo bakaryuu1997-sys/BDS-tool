@@ -94,9 +94,9 @@ export async function sendHomesToClient(ids, { clientId = null, lang = "" } = {}
 
   const link = `${WEB}/p/${data.slug}`;
   // 26/12: tin ngắn đúng mẫu MCP property_message (tên toà · tiền nhà + phí = tổng · cọc/lễ · địa chỉ · ga · giờ tàu tới ga khách) + khung copy chữ / ảnh / chia sẻ
-  const { text: msg } = await quickText(props, { lang: L, clientId: c?.id, name: gn, link });
+  const { text: msg, photos: srvPh } = await quickText(props, { lang: L, clientId: c?.id, name: gn, link });
   const copied = await copyText(msg);
-  showSendPanel({ text: msg, copied, photos: photosOf(props), fbUrl: clientFbUrl(c), name: gn || c?.name || "", note: noPhoto.length ? "Tiện ích đang lấy ảnh cho căn chưa có ảnh — ảnh sẽ có trên link sau ít phút." : "" });
+  showSendPanel({ text: msg, copied, photos: srvPh?.length ? srvPh.slice(0, 10) : photosOf(props), fbUrl: clientFbUrl(c), name: gn || c?.name || "", note: noPhoto.length ? "Tiện ích đang lấy ảnh cho căn chưa có ảnh — ảnh sẽ có trên link sau ít phút." : "" });
   return { link, message: msg, count: props.length };
 }
 
@@ -108,7 +108,7 @@ export async function quickText(props, { lang = "vi", clientId = null, name = ""
   try {
     const { data: { session } } = await sb.auth.getSession();
     if (!session?.access_token) return { text: local, local: true };
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 9000);
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 22000); // 28/12: server tự tìm ảnh căn thiếu (SUUMO / Leo) → chờ lâu hơn
     const r = await fetch("/api/chat?tool=property_message", {
       method: "POST", signal: ctl.signal,
       headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
@@ -116,7 +116,7 @@ export async function quickText(props, { lang = "vi", clientId = null, name = ""
     });
     clearTimeout(t);
     const j = await r.json().catch(() => null);
-    if (j?.ok && j.result?.text) return { text: j.result.text, to: j.result.to_station || "" };
+    if (j?.ok && j.result?.text) return { text: j.result.text, to: j.result.to_station || "", photos: (j.result.messages || []).flatMap((m) => m.photos || []) };
   } catch {}
   return { text: local, local: true };
 }

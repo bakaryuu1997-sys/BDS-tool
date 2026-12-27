@@ -16,6 +16,14 @@ const SHOW = 5, FRESH_MS = 5 * 60e3;
 let cache = { at: 0, data: null, err: "" };
 let loading = null;
 let hooks = { getClient: () => null, openClient: () => {}, onClientPatched: () => {} };
+// 28/12: vừa bấm "Copy + mở Messenger" → quay lại app (≤ 30 phút) thì hỏi đã gửi chưa, 1 chạm ✓ Đã nhắn
+let pendingSent = null;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !pendingSent) return;
+  const p = pendingSent; pendingSent = null;
+  if (Date.now() - p.at > 30 * 60e3) return;
+  toast(`Đã gửi tin cho ${p.name || "khách"} chưa?`, { label: "✓ Đã nhắn", ms: 20000, run: () => markContacted(p.id) });
+});
 
 export function initFollowups(h) { hooks = { ...hooks, ...h }; }
 
@@ -56,10 +64,10 @@ function itemHtml(f, idx) {
     </div>
     <p class="fu-why">${esc(f.reason || "")}</p>
     ${f.action ? `<details class="fu-how"><summary>Nên làm</summary><p>${esc(f.action)}</p></details>` : ""}
-    ${f.draft ? `<div class="fu-draft" lang="${esc(f.lang || "en")}">${esc(f.draft)}</div>` : ""}
+    ${f.draft ? `<div class="fu-draft" lang="${esc(f.lang || "en")}" contenteditable="plaintext-only" spellcheck="false" data-fu-edit="${esc(f.id)}" title="Sửa thẳng tin ở đây trước khi copy">${esc(f.draft)}</div>` : ""}
     <div class="fu-acts">
-      ${f.draft ? `<button type="button" class="btn sm" data-fu-copy="${esc(f.id)}">Copy tin</button>` : ""}
-      ${url ? `<a class="btn btn-ghost sm" href="${esc(url)}" target="_blank" rel="noopener">${f.inbox === "page" ? "Mở hộp thư Page" : "Mở Messenger"}</a>` : ""}
+      ${f.draft ? `<button type="button" class="btn btn-ghost sm" data-fu-ai="${esc(f.id)}" title="AI viết lại tin cho tự nhiên theo hồ sơ khách (không gửi tên / liên hệ ra ngoài), tự kiểm luật">✨ Viết tự nhiên</button>` : ""}
+      ${f.draft && url ? `<button type="button" class="btn sm" data-fu-go="${esc(f.id)}" data-url="${esc(url)}" title="Copy tin rồi mở ${f.inbox === "page" ? "hộp thư Page" : "Messenger"} — dán (Ctrl+V) là gửi được">📋 Copy + mở ${f.inbox === "page" ? "Page" : "Messenger"}</button>` : f.draft ? `<button type="button" class="btn sm" data-fu-copy="${esc(f.id)}">📋 Copy tin</button>` : url ? `<a class="btn btn-ghost sm" href="${esc(url)}" target="_blank" rel="noopener">${f.inbox === "page" ? "Mở hộp thư Page" : "Mở Messenger"}</a>` : ""}
       <button type="button" class="btn btn-gold sm fu-done" data-fu-done="${esc(f.id)}" title="Đã gửi tin cho khách → hôm nay không nhắc lại, lần sau tính từ bây giờ">✓ Đã nhắn</button>
     </div>
   </li>`;
@@ -82,7 +90,7 @@ export function paintFollowups() {
     const sum = [n1 && `⚠️ ${n1} khách đang chờ mình trả lời`, n2 && `🔥 ${n2} khách muốn thuê chưa hẹn lịch`].filter(Boolean).join(" · ");
     el.innerHTML = head
       + (sum ? `<p class="fu-sum">${sum}</p>` : "")
-      + `<p class="fu-note">Tin nháp chỉ là gợi ý — đọc lại hội thoại, sửa theo đúng câu khách vừa nói rồi mới gửi. Gửi xong bấm ✓ Đã nhắn.</p>`
+      + `<p class="fu-note">Tin nháp chỉ là khung — bấm vào tin để sửa thẳng, hoặc ✨ Viết tự nhiên. 📋 Copy + mở Messenger → dán → gửi; quay lại app là hỏi ✓ Đã nhắn.</p>`
       + `<ul class="fu-list">${list.map(itemHtml).join("")}</ul>`
       + (list.length > SHOW ? `<button type="button" class="btn btn-ghost sm today-more-btn" data-fu-more>▾ Xem thêm ${list.length - SHOW} khách</button>` : "")
       + (cache.err ? `<p class="fu-note">Lần tải mới nhất lỗi: ${esc(cache.err)}</p>` : "");
@@ -100,10 +108,35 @@ function bind(el, list) {
     e.currentTarget.textContent = opening ? "▴ Thu gọn" : `▾ Xem thêm ${extras.length} khách`;
   });
   $$("[data-fu-open]", el).forEach((b) => b.addEventListener("click", () => hooks.openClient(b.dataset.fuOpen)));
+  // sửa thẳng trên ô tin → giữ bản đã sửa (copy / gửi dùng bản này)
+  $$("[data-fu-edit]", el).forEach((d) => d.addEventListener("input", () => { const f = list.find((x) => x.id === d.dataset.fuEdit); if (f) f.draft = d.innerText.trim(); }));
   $$("[data-fu-copy]", el).forEach((b) => b.addEventListener("click", async () => {
     const f = list.find((x) => x.id === b.dataset.fuCopy); if (!f?.draft) return;
     const ok = await copyText(f.draft);
-    toast(ok ? `Đã copy tin cho ${f.name} — dán vào hội thoại, sửa theo câu khách rồi gửi.` : "Không copy được — bấm giữ vào tin để chọn chữ.");
+    toast(ok ? `Đã copy tin cho ${f.name} — dán vào hội thoại rồi gửi.` : "Không copy được — bấm giữ vào tin để chọn chữ.");
+  }));
+  // 28/12: 1 chạm = copy + mở Messenger / hộp thư Page; quay lại app → hỏi "Đã gửi cho X chưa?"
+  $$("[data-fu-go]", el).forEach((b) => b.addEventListener("click", async () => {
+    const f = list.find((x) => x.id === b.dataset.fuGo); if (!f?.draft) return;
+    const ok = await copyText(f.draft);
+    window.open(b.dataset.url, "_blank", "noopener");
+    pendingSent = { id: f.id, name: f.name, at: Date.now() };
+    if (!ok) toast("Không copy được — bấm giữ vào tin để chọn chữ.");
+  }));
+  // 28/12: ✨ Viết tự nhiên — Gemini viết lại theo hồ sơ khách + luật sale, tự kiểm; chỉ thay ô tin, Long vẫn đọc rồi mới gửi
+  $$("[data-fu-ai]", el).forEach((b) => b.addEventListener("click", async () => {
+    const f = list.find((x) => x.id === b.dataset.fuAi); if (!f?.draft) return;
+    const old = b.textContent; b.disabled = true; b.textContent = "⏳ Đang viết…";
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      const r = await fetch("/api/chat?task=rewrite", { method: "POST", headers: { Authorization: `Bearer ${session?.access_token || ""}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ args: { client_id: f.id, draft: f.draft, lang: f.lang, reason: f.reason, action: f.action } }) });
+      const j = await r.json().catch(() => null);
+      if (!j?.ok || !j.result?.text) throw new Error(j?.error || `HTTP ${r.status}`);
+      f.draft = j.result.text;
+      paintFollowups();
+      toast(j.result.check?.ok ? "✨ Đã viết lại — đọc lại 1 lượt rồi gửi." : `✨ Đã viết lại nhưng còn lỗi: ${(j.result.check?.issues || []).map((x) => x.msg).join(" · ")} — sửa tay trước khi gửi.`);
+    } catch (e) { toast("Không viết lại được: " + (e.message || e)); b.disabled = false; b.textContent = old; }
   }));
   $$("[data-fu-done]", el).forEach((b) => b.addEventListener("click", () => markContacted(b.dataset.fuDone, b)));
 }

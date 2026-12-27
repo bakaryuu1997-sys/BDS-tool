@@ -15977,10 +15977,15 @@ function quickMsg(p, lang = "vi", { commute = null } = {}) {
   const lines = [priceLine(p, L), depositLine(p, L), area, stationLine(p, L), commuteLine(commute, L)].filter(Boolean).map((x) => `- ${x}`);
   return [`${quickName(p)}${spec ? ` (${spec})` : ""}`, ...lines].join("\n");
 }
-function quickMsgMany(props, lang = "vi", { name = "", link = "", commutes = {} } = {}) {
+var NEXT_INTRO = {
+  en: ["Another option:", "This one could work for you too:", "One more to compare:", "Also worth a look:"],
+  vi: ["Th\xEAm 1 c\u0103n n\u1EEFa n\xE8:", "C\u0103n n\xE0y c\u0169ng h\u1EE3p v\u1EDBi b\u1EA1n n\xE8:", "B\u1EA1n so s\xE1nh th\xEAm c\u0103n n\xE0y nh\xE9:", "C\xF2n c\u0103n n\xE0y n\u1EEFa:"],
+  ja: ["\u3082\u30461\u4EF6\u3054\u7D39\u4ECB\u3057\u307E\u3059\u3002", "\u3053\u3061\u3089\u3082\u3044\u304B\u304C\u3067\u3057\u3087\u3046\u304B\u3002", "\u6BD4\u8F03\u7528\u306B\u3082\u30461\u4EF6\u3067\u3059\u3002", "\u3053\u3061\u3089\u3082\u304A\u3059\u3059\u3081\u3067\u3059\u3002"]
+};
+function quickMsgMany(props, lang = "vi", { name = "", link = "", commutes = {}, intro = "first", index = 0 } = {}) {
   const L = QUICK_LANGS.includes(lang) ? lang : "vi";
   const many = props.length > 1;
-  const hi = L === "en" ? `Hi${name ? ` ${name}` : ""}! ${many ? `Here are ${props.length} homes that fit you:` : "Here's a home that fits you:"}` : L === "ja" ? `${name ? `${name}\u69D8\u3001` : ""}${many ? `\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u7269\u4EF6${props.length}\u4EF6\u3067\u3059\u3002` : "\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u7269\u4EF6\u3067\u3059\u3002"}` : `Ch\xE0o ${name || "b\u1EA1n"}, ${many ? `m\xECnh g\u1EEDi ${props.length} c\u0103n h\u1EE3p \u0111i\u1EC1u ki\u1EC7n:` : "m\xECnh g\u1EEDi b\u1EA1n c\u0103n n\xE0y:"}`;
+  const hi = intro === "none" ? "" : intro === "next" ? NEXT_INTRO[L][(Math.max(1, index) - 1) % NEXT_INTRO[L].length] : L === "en" ? `Hi${name ? ` ${name}` : ""}! ${many ? `Here are ${props.length} homes that fit you:` : "Here's a home that fits you:"}` : L === "ja" ? `${name ? `${name}\u69D8\u3001` : ""}${many ? `\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u7269\u4EF6${props.length}\u4EF6\u3067\u3059\u3002` : "\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u7269\u4EF6\u3067\u3059\u3002"}` : `Ch\xE0o ${name || "b\u1EA1n"}, ${many ? `m\xECnh g\u1EEDi ${props.length} c\u0103n h\u1EE3p \u0111i\u1EC1u ki\u1EC7n:` : "m\xECnh g\u1EEDi b\u1EA1n c\u0103n n\xE0y:"}`;
   const blocks = props.map((p, i) => (many ? `${i + 1}. ` : "") + quickMsg(p, L, { commute: commutes[p.id] || null }));
   const tail = link ? L === "en" ? `Photos & map: ${link}` : L === "ja" ? `\u5199\u771F\u30FB\u5730\u56F3\uFF1A${link}` : `\u1EA2nh + b\u1EA3n \u0111\u1ED3: ${link}` : "";
   return [hi, ...blocks, tail].filter(Boolean).join("\n\n");
@@ -19196,6 +19201,7 @@ N\u1ED8I DUNG C\xD4NG KHAI (b\xE0i Facebook / caption TikTok / video) \u2014 M\u
 KH\xC1CH C\xC1 NH\xC2N / PAGE (25/12): kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client inbox "personal"; nh\u1EAFn qua Page (Meta Business Suite) \u2192 inbox "page". App chia T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xE0nh 2 khung \u{1F464} / \u{1F4C4} theo tr\u01B0\u1EDDng n\xE0y; save_search t\u1EF1 l\u1EA5y theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long.
 KH\xC1CH M\u1EDAI (27/12): m\u1ED7i ng\u01B0\u1EDDi nh\u1EAFn h\u1ECFi thu\xEA nh\xE0 (Page / Messenger c\xE1 nh\xE2n, \u0111\xE3 n\xEAu nhu c\u1EA7u ho\u1EB7c tr\u1EA3 l\u1EDDi) \u2192 save_client NGAY (list_clients query t\xEAn tr\u01B0\u1EDBc \u0111\u1EC3 kh\u1ECFi tr\xF9ng), k\xE8m inbox + fb_url + area / budget / people / move_in; save_client({ priority: "hot" | "cold" | "normal" }) = \u2B50 ti\u1EC1m n\u0103ng / \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i. Kh\xF4ng l\u01B0u ng\u01B0\u1EDDi c\u1EA7n thu\xEA < 1 n\u0103m, share house, ng\u01B0\u1EDDi Long nh\u1EAFn ch\u1EE7 \u0111\u1ED9ng ch\u01B0a tr\u1EA3 l\u1EDDi (\u0111\u1EC3 \u1EDF fb_leads).
 C\u0102N C\u1EE6A T\u1EEANG KH\xC1CH (27/12): tr\u01B0\u1EDBc khi t\xECm / g\u1EEDi c\u0103n \u2192 client_homes({ client_id }) xem c\u0103n \u0111\xE3 g\u1EEDi \xB7 \u0111ang xem x\xE9t \xB7 \u0111\xE3 lo\u1EA1i (k\xE8m link) \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng / g\u1EEDi l\u1EA1i c\u0103n kh\xE1ch ch\xEA; sau khi Long g\u1EEDi \u2192 mark_client_homes status "sent"; kh\xE1ch c\xE2n nh\u1EAFc / h\u1EB9n xem \u2192 "considering"; kh\xE1ch ch\xEA / c\u0103n h\u1EBFt \u2192 "rejected" + note l\xFD do.
+G\u1EECI C\u0102N CHO KH\xC1CH (28/12, Long ch\u1ED1t): G\u1EECI T\u1EEANG C\u0102N \u2014 property_message tr\u1EA3 messages[]: 1 tin = 1 c\u0103n + \u1EA3nh c\u1EE7a \u0111\xFAng c\u0103n \u0111\xF3 (t\u1EF1 t\xECm \u1EA3nh n\u1EBFu thi\u1EBFu), c\u0103n h\u1EE3p nh\u1EA5t tr\u01B0\u1EDBc, \u0111\u1EE3i kh\xE1ch ph\u1EA3n h\u1ED3i r\u1ED3i m\u1EDBi g\u1EEDi c\u0103n ti\u1EBFp; KH\xD4NG d\u1ED3n nhi\u1EC1u c\u0103n 1 tin. T\u01AF V\u1EA4N TH\u1EACT, KH\xD4NG CHI\u1EC0U KH\xC1CH: khuy\u1EBFn ngh\u1ECB r\xF5 c\xF3 l\xFD do ("m\xECnh ch\u1ECDn c\u0103n A v\xEC\u2026"), r\u1EE7i ro th\u1EADt (c\u1EA5m 2 ng\u01B0\u1EDDi, \u0111i l\xE0m qu\xE1 xa, v\u01B0\u1EE3t ng\xE2n s\xE1ch, v\xE0o nh\xE0 qu\xE1 g\u1EA5p) th\xEC n\xF3i th\u1EB3ng 1 l\u1EA7n k\xE8m s\u1ED1 li\u1EC7u + ph\u01B0\u01A1ng \xE1n thay th\u1EBF c\xF3 th\u1EADt; kh\xF4ng khen su\xF4ng. KH\xD4NG g\u1EEDi nguy\xEAn v\u0103n draft \u2014 vi\u1EBFt l\u1EA1i theo \u0111\xFAng c\xE2u kh\xE1ch v\u1EEBa n\xF3i, t\u1EF1 nhi\xEAn nh\u01B0 ng\u01B0\u1EDDi th\u1EADt chat.
 T\u01AF V\u1EA4N / SALE (27/12): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng cho kh\xE1ch; tr\u01B0\u1EDBc m\u1ED7i tin sales_next_step({ client_id }) (b\u01B0\u1EDBc ph\u1EC5u, thi\u1EBFu g\xEC, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF); m\u1ED7i s\xE1ng followups_due (ai c\u1EA7n nh\u1EAFn l\u1EA1i, nh\u1ECBp 24h / 3 ng\xE0y / 7 ng\xE0y r\u1ED3i \u{1F515} cold). Tin 2\u20134 d\xF2ng, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. C\u1EA4M: g\u1EE3i \xFD \u1EDF gh\xE9p / share house, \u0111\u1EA9y kh\xE1ch sang SUUMO / c\xF4ng ty kh\xE1c, g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh, n\xF3i l\xFD do c\xE1 nh\xE2n, m\u1EDF \u0111\u1EA7u "very difficult / honestly", ch\xEA c\u0103n kh\xE1ch v\u1EEBa n\xF3i th\xEDch; kh\xE1ch ch\xEA \u2192 h\u1ECFi 1 c\xE2u l\xFD do; T\u1EBFt h\u1EB9n ng\xE0y m\u1EDF c\u1EEDa 4/1. sales_next_step nh\u1EADn last_message (t\xEDn hi\u1EC7u mua / ch\xEA / h\u1ECFi gi\u1EA3m ph\xED) v\xE0 draft (ki\u1EC3m nh\xE1p tr\u01B0\u1EDBc khi g\u1EEDi); followups_due x\u1EBFp kh\xE1ch \u0111ang ch\u1EDD tr\u1EA3 l\u1EDDi + kh\xE1ch mu\u1ED1n thu\xEA l\xEAn \u0111\u1EA7u. AI ch\u1EC9 so\u1EA1n nh\xE1p \u2014 Long g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
 M\xC1Y LONG (27/12): ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ki\u1EC3m \u7533\u8FBC / \u1EA3nh / c\u0103n m\u1EDBi) v\xE0 worker video Tanuki ch\u1EA1y tr\xEAn m\xE1y Long. overview / check_connection c\xF3 machine_warnings / warnings (t\u1EAFt > 75 / 20 ph\xFAt, vi\u1EC7c k\u1EB9t) \u2192 b\xE1o Long NGAY, tr\u01B0\u1EDBc m\u1ECDi vi\u1EC7c kh\xE1c; chi ti\u1EBFt worker_health. Vi\u1EC7c 'running' m\u1EA5t nh\u1ECBp tim worker t\u1EF1 x\u1EBFp l\u1EA1i (\u2264 3 l\u1EA7n); mu\u1ED1n l\xE0m ngay: recover_stuck_jobs. Kh\xF4ng t\u1EF1 b\u1EADt / s\u1EEDa d\u1ECBch v\u1EE5 tr\xEAn m\xE1y Long.
 L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12 \u2014 AI k\u1EBFt n\u1ED1i MCP t\u1EF1 l\xE0m, kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i t\u1EEBng b\xE0i):
@@ -20654,7 +20660,7 @@ function buildingNameOf(p) {
   const raw = nfkc(p?.title || "");
   const parts = raw.split(" \xB7 ");
   const t = parts.length > 1 && /^\d/.test(parts[0]) ? parts[parts.length - 1] : raw;
-  return t.replace(/\s*[（(][^）)]*[）)]\s*$/g, "").replace(/[\s\-_]*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])(?:号室?|階)?$/i, "").trim();
+  return t.replace(/\s*[（(][^）)]*[）)]\s*$/g, "").replace(/[\s\-_]*\d*\s*(?:内見予約用|内見用|モデルルーム|見学用)$/, "").replace(/[\s\-_]*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])(?:号室?|階)?$/i, "").replace(/^[・･\s]+/, "").trim();
 }
 function suumoSearchUrl(p) {
   const name = buildingNameOf(p);
@@ -20747,7 +20753,7 @@ async function findSameRoomPhotos(p, { fetchImpl = globalThis.fetch, timeoutMs =
     if (!pre.length) return { found: false, reason: `SUUMO c\xF3 ${list.length} tin c\xF9ng t\xEAn nh\u01B0ng kh\xF4ng tin n\xE0o kh\u1EDBp ph\xF2ng (${[...new Set(list.map((c) => matchListing(p, c).why))].slice(0, 3).join(", ")})`, tried };
     const roomCount = (ph) => ph.filter((x) => kindFromLabel(x.label) === "room").length;
     pre.sort((x, y) => roomCount(y.c.photos) - roomCount(x.c.photos));
-    let best = null;
+    let best = null, sameType = null;
     for (const { c } of pre.slice(0, maxDetail)) {
       let detail = null;
       try {
@@ -20756,12 +20762,17 @@ async function findSameRoomPhotos(p, { fetchImpl = globalThis.fetch, timeoutMs =
         continue;
       }
       const m = matchListing(p, c, detail);
-      if (!m.ok) continue;
       const photos = (detail.photos.length ? detail.photos : c.photos).map((x) => ({ url: x.url, label: x.label, kind: kindFromLabel(x.label) || "other" })).filter((x) => x.kind !== "surroundings" && x.kind !== "placeholder");
       const n = photos.filter((x) => x.kind === "room").length;
+      if (!n) continue;
+      if (!m.ok) {
+        if (m.why === "kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c t\u1EA7ng / s\u1ED1 ph\xF2ng" && (!sameType || n > sameType.room_count)) sameType = { found: true, same_type: true, site: "suumo", url: c.url, why: "c\xF9ng to\xE0 \xB7 c\xF9ng ki\u1EC3u ph\xF2ng \xB7 \u33A1 \xB7 gi\xE1 (SUUMO kh\xF4ng ghi t\u1EA7ng) \u2014 \u1EA3nh c\xF9ng ki\u1EC3u ph\xF2ng", photos, room_count: n };
+        continue;
+      }
       if (!best || n > best.room_count) best = { found: true, site: "suumo", url: c.url, why: m.why, photos, room_count: n };
       if (n >= 6) break;
     }
+    if (!best && sameType) return sameType;
     if (!best) return { found: false, reason: "c\xF3 tin c\xF9ng to\xE0 / \u33A1 / gi\xE1 nh\u01B0ng kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c \u0111\xFAng t\u1EA7ng / s\u1ED1 ph\xF2ng", tried };
     return best;
   } catch (e2) {
@@ -22626,6 +22637,33 @@ var SEARCH_TOOLS = [
 ];
 
 // ../tools/api/_bds-tools-crm.mjs
+async function enrichPhotos(key, props, { min = 4, budgetMs = 18e3 } = {}) {
+  const t0 = Date.now(), notes = {}, queue = [];
+  const need = props.filter((p) => photoReport(p).room_count < min);
+  for (let i = 0; i < need.length; i += 4) {
+    if (Date.now() - t0 > budgetMs) {
+      need.slice(i).forEach((p) => {
+        notes[p.id] = "h\u1EBFt th\u1EDDi gian t\xECm \u1EA3nh \u2014 \u0111\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y";
+        queue.push(p.id);
+      });
+      break;
+    }
+    await Promise.all(need.slice(i, i + 4).map(async (p) => {
+      const leo = LEO_PAGE_RE.test(p.source_url || "");
+      const found = await (leo ? findLeoPhotos(p, { timeoutMs: 9e3 }) : findSameRoomPhotos(p, { timeoutMs: 12e3, maxDetail: 3 })).catch(() => null);
+      const patch = mergeFoundPhotos(p, found);
+      if (patch && await upd(key, "properties", p.id, patch).then(() => true).catch(() => false)) {
+        Object.assign(p, patch);
+        notes[p.id] = found.same_type ? "same_type" : `\u1EA3nh t\u1EEB ${found.site}`;
+      } else notes[p.id] = found?.reason || "kh\xF4ng t\xECm \u0111\u01B0\u1EE3c \u1EA3nh tr\xEAn trang c\xF4ng khai";
+      if (!leo && photoReport(p).room_count < min) queue.push(p.id);
+    }));
+  }
+  const b2b = queue.filter((id) => !LEO_PAGE_RE.test(props.find((p) => p.id === id)?.source_url || ""));
+  if (b2b.length) await ins(key, "ext_jobs", { kind: "fetch-photos", status: "queued", args: { property_ids: b2b.slice(0, 10), task: "fetch-photos", min_room_photos: min } }).catch(() => null);
+  return { notes, queued: b2b.length };
+}
+var SAME_TYPE_NOTE = { vi: "(\u1EA2nh tham kh\u1EA3o c\xF9ng ki\u1EC3u ph\xF2ng trong to\xE0)", en: "(Photos: same room type in this building)", ja: "\uFF08\u5199\u771F\u306F\u540C\u30BF\u30A4\u30D7\u306E\u304A\u90E8\u5C4B\u3067\u3059\uFF09" };
 var railTarget = (s) => {
   for (const v of [s, ...String(s || "").split(/[/／・,、]/)]) {
     const t = String(v || "").replace(/駅$/, "").trim();
@@ -23936,10 +23974,11 @@ var CRM_TOOLS = [
         client_name: { type: "string" },
         lang: { type: "string", enum: ["vi", "ja", "en"] },
         to_station: { type: "string", description: "Ga kh\xE1ch y\xEAu c\u1EA7u (\u0111i l\xE0m / \u0111i h\u1ECDc), VD 'Kamata' ho\u1EB7c '\u84B2\u7530'. B\u1ECF tr\u1ED1ng = l\u1EA5y theo t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch" },
-        link: { type: "string", description: "Link trang \u1EA3nh (baryuu.com/p/\u2026) \u0111\u1EC3 g\u1EAFn d\xF2ng cu\u1ED1i" }
+        link: { type: "string", description: "Link trang \u1EA3nh (baryuu.com/p/\u2026) \u0111\u1EC3 g\u1EAFn d\xF2ng cu\u1ED1i" },
+        enrich_photos: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh true: c\u0103n < 4 \u1EA3nh ph\xF2ng \u2192 t\u1EF1 l\u1EA5y \u1EA3nh (Leo: trang leopalace21.com; ITANDI/ATBB: c\xF9ng ph\xF2ng tr\xEAn SUUMO) + nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u1EA3nh g\u1ED1c. false = ch\u1EC9 d\xF9ng \u1EA3nh \u0111ang c\xF3 (nhanh)" }
       }
     },
-    handler: async (key, { property_id, property_ids, type = "quick", client_id, client_name, lang, to_station, link } = {}) => {
+    handler: async (key, { property_id, property_ids, type = "quick", client_id, client_name, lang, to_station, link, enrich_photos = true } = {}) => {
       if (type !== "quick") {
         if (!property_id) throw Object.assign(new Error("C\u1EA7n property_id."), { status: 400 });
         const p = await one(key, "properties", property_id);
@@ -23958,12 +23997,30 @@ var CRM_TOOLS = [
       const name = client ? greetName(client) : client_name && client_name !== "b\u1EA1n" ? client_name : "";
       const L = ["vi", "en", "ja"].includes(lang) ? lang : client?.lang || "vi";
       const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(props, l, { name, link, commutes })]));
+      const enrich = enrich_photos ? await enrichPhotos(key, props) : { notes: {}, queued: 0 };
       const probe = await probePhotos(props.flatMap((p) => orderedPhotos(p, { max: 14 })), { toUrl: photoUrl, timeoutMs: 2500 }).catch(() => ({}));
       const reports = new Map(props.map((p) => [p.id, photoReport(p, { probe })]));
       const perProp = new Map(props.map((p) => [p.id, orderedPhotos(p, { probe, max: 10 }).map(photoUrl)]));
       const sendPhotos = [...new Set(props.flatMap((p) => perProp.get(p.id)))];
+      const messages = props.map((p, i) => {
+        const r = reports.get(p.id), same = enrich.notes[p.id] === "same_type";
+        const one3 = quickMsgMany([p], L, { name: i === 0 ? name : "", link: i === props.length - 1 ? link : "", commutes, intro: i === 0 ? "first" : "next", index: i });
+        return slim({
+          property_id: p.id,
+          title: p.title,
+          text: same ? `${one3}
+${SAME_TYPE_NOTE[L] || SAME_TYPE_NOTE.en}` : one3,
+          photos: perProp.get(p.id),
+          room_photos: r.room_count,
+          photo_note: enrich.notes[p.id] && enrich.notes[p.id] !== "same_type" ? enrich.notes[p.id] : same ? "\u1EA3nh c\xF9ng ki\u1EC3u ph\xF2ng trong to\xE0 (SUUMO kh\xF4ng ghi t\u1EA7ng) \u2014 \u0111\xE3 th\xEAm 1 d\xF2ng ghi ch\xFA cho kh\xE1ch" : void 0
+        });
+      });
       return slim({
         lang: L,
+        send_rule: props.length > 1 ? "G\u1EECI T\u1EEANG C\u0102N: messages[0].text + \u1EA3nh c\u1EE7a c\u0103n \u0111\xF3 \u2192 \u0111\u1EE3i kh\xE1ch ph\u1EA3n h\u1ED3i (th\xEDch / ch\xEA / h\u1ECFi) \u2192 m\u1EDBi g\u1EEDi c\u0103n ti\u1EBFp theo. KH\xD4NG d\u1ED3n nhi\u1EC1u c\u0103n v\xE0o 1 tin, kh\xF4ng g\u1EEDi \u1EA3nh l\u1EABn gi\u1EEFa c\xE1c c\u0103n. `text` (g\u1ED9p) ch\u1EC9 d\xE0nh cho n\xFAt \u26A1 G\u1EEDi nhanh trong app." : "G\u1EEDi messages[0].text k\xE8m \u1EA3nh c\u1EE7a c\u0103n (\u1EA3nh ph\xF2ng tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i).",
+        messages,
+        photos_fetched: Object.values(enrich.notes).filter((x) => x === "same_type" || /^ảnh từ/.test(x)).length || void 0,
+        photos_queued_to_extension: enrich.queued || void 0,
         text: texts[L],
         texts,
         to_station: to || void 0,
@@ -25676,18 +25733,25 @@ C\xC1CH NH\u1EAEN (b\u1EAFt bu\u1ED9c):
 
 V\xC1 L\u1ED6I \u0110\xC3 TH\u1EA4Y (\u0111\u1ECDc l\u1EA1i 67 h\u1ED9i tho\u1EA1i 27/12 \u2014 b\u1EAFt bu\u1ED9c):
 10. KH\xD4NG BAO GI\u1EDC g\u1EE3i \xFD "find a roommate / share house / \u1EDF gh\xE9p / \u8AB0\u304B\u3068\u30B7\u30A7\u30A2" \u2014 b\xEAn m\xECnh kh\xF4ng l\xE0m share house, kh\xE1ch nghe nh\u01B0 b\u1ECB t\u1EEB ch\u1ED1i (th\u1EA5y \u1EDF \u2265 12 kh\xE1ch, kh\xE1ch im ngay sau \u0111\xF3). Ng\xE2n s\xE1ch th\u1EA5p \u2192 \u0111\u01B0a 1 c\u0103n TH\u1EACT xa h\u01A1n 1\u20132 tr\u1EA1m / c\u0169 h\u01A1n / nh\u1ECF h\u01A1n / Leo \u01B0u \u0111\xE3i.
-11. Kh\xE1ch n\xF3i th\xEDch c\u0103n ("I would like this", "pretty good, can I visit?", "how do we apply?", "love it", "mu\u1ED1n xem c\u0103n n\xE0y") \u2192 KH\xD4NG ch\xEA c\u0103n \u0111\xF3 (nh\u1ECF, \u0111\u1EA7u v\xE0o cao\u2026), KH\xD4NG h\u1ECFi l\u1EA1i 5 c\xE2u. Khen l\u1EF1a ch\u1ECDn + \u0111\xFAng 1 b\u01B0\u1EDBc: h\u1EB9n xem 2 m\u1ED1c ng\xE0y / h\u1ECFi ch\u1EE7 gi\u1EA3m ph\xED / g\u1EEDi checklist gi\u1EA5y t\u1EDD + form \u7533\u8FBC. T\u1ED1i \u0111a 1 c\xE2u h\u1ECFi.
+11. Kh\xE1ch n\xF3i th\xEDch c\u0103n ("I would like this", "pretty good, can I visit?", "how do we apply?", "mu\u1ED1n xem c\u0103n n\xE0y") \u2192 KH\xD4NG b\u1EDBi l\u1ED7i nh\u1ECF (ph\xF2ng h\u01A1i nh\u1ECF, nh\xE0 h\u01A1i c\u0169), KH\xD4NG h\u1ECFi l\u1EA1i 5 c\xE2u \u2192 \u0111\xFAng 1 b\u01B0\u1EDBc: h\u1EB9n xem 2 m\u1ED1c ng\xE0y / h\u1ECFi ch\u1EE7 gi\u1EA3m ph\xED / g\u1EEDi checklist gi\u1EA5y t\u1EDD + form \u7533\u8FBC. NH\u01AFNG n\u1EBFu c\u0103n c\xF3 1 \u0111i\u1EC3m QUY\u1EBET \u0110\u1ECANH v\u1EDBi kh\xE1ch (c\u1EA5m 2 ng\u01B0\u1EDDi m\xE0 kh\xE1ch \u1EDF 2, gi\u1EDD t\xE0u t\u1EDBi ch\u1ED7 l\xE0m qu\xE1 xa, t\u1ED5ng th\xE1ng v\u01B0\u1EE3t ng\xE2n s\xE1ch, ng\xE0y tr\u1ED1ng mu\u1ED9n h\u01A1n ng\xE0y kh\xE1ch c\u1EA7n, kh\xF4ng nh\u1EADn ng\u01B0\u1EDDi ch\u01B0a sang Nh\u1EADt\u2026) th\xEC n\xF3i ngay trong tin \u0111\xF3, k\xE8m s\u1ED1 li\u1EC7u.
 12. KH\xD4NG \u0111\u1EA9y kh\xE1ch sang \u0111\u1ED1i th\u1EE7 ("try SUUMO", "ask other agencies / companies", "h\u1ECFi c\xF4ng ty kh\xE1c"). Kh\xE1ch g\u1EEDi link SUUMO / web b\xEAn kh\xE1c \u2192 "g\u1EEDi m\xECnh, m\xECnh check gi\xFAp" (nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i? \u0111\u1EA7u v\xE0o th\u1EADt? c\xF2n tr\u1ED1ng?).
 13. KH\xD4NG g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh: nu\xF4i th\xFA c\u01B0ng gi\u1EA5u ch\u1EE7, khai \xEDt ng\u01B0\u1EDDi h\u01A1n s\u1ED1 \u1EDF th\u1EADt ("friends visiting"), m\u01B0\u1EE3n s\u1ED1 \u0111i\u1EC7n tho\u1EA1i ng\u01B0\u1EDDi kh\xE1c nghe cu\u1ED9c g\u1ECDi th\u1EA9m \u0111\u1ECBnh, "\u0111\u1EEBng \u1ED3n l\xE0 \u0111\u01B0\u1EE3c" cho c\u0103n kh\xF4ng nh\u1EADn tr\u1EBB. L\xE0m \u0111\xFAng: c\u0103n \u30DA\u30C3\u30C8\u53EF, c\u0103n \u0111\u1EE7 ch\u1ED7 cho \u0111\xFAng s\u1ED1 ng\u01B0\u1EDDi, c\u0103n nh\u1EADn tr\u1EBB em; chu\u1EA9n b\u1ECB Q&A \u0111\u1EC3 ch\xEDnh kh\xE1ch nghe cu\u1ED9c g\u1ECDi.
 14. Kh\xF4ng n\xF3i l\xFD do c\xE1 nh\xE2n ("I'm busy", "not going to the office", "off tomorrow", "scroll up") \u2014 n\xF3i m\u1ED1c gi\u1EDD s\u1EBD g\u1EEDi: "I'll send 2\u20133 options by 20:00 today." C\u1EA7n \u1EA3nh th\xEC g\u1EEDi l\u1EA1i \u1EA3nh, kh\xF4ng b\u1EA3o kh\xE1ch k\xE9o l\xEAn.
 15. Kh\xE1ch ch\xEA c\u0103n \u2192 lu\xF4n h\u1ECFi 1 c\xE2u l\xFD do (xa ga / c\u0169 / nh\u1ECF / gi\xE1) tr\u01B0\u1EDBc khi d\u1EEBng; kh\xF4ng k\u1EBFt th\xFAc b\u1EB1ng "c\u1EA3m \u01A1n b\u1EA1n" / "m\xECnh hi\u1EC3u r\u1ED3i".
 16. Kh\xF4ng m\u1EDF \u0111\u1EA7u b\u1EB1ng "very difficult / not possible / honestly / to be honest / \u6B63\u76F4 / r\u1EA5t kh\xF3". M\u1EDF b\u1EB1ng vi\u1EC7c m\xECnh s\u1EBD l\xE0m ("Got it! I'll find the best 2\u20133 options for \xA5X near Y."). Kh\xF4ng g\u1EEDi c\u0103n v\u01B0\u1EE3t ng\xE2n s\xE1ch > 10% khi ch\u01B0a h\u1ECFi (t\u1ED1i \u0111a +20%, k\xE8m c\xE2u "Is \xA5+X OK?").
 17. K\u1EF3 ngh\u1EC9 (T\u1EBFt 27/12\u20133/1, Obon, Golden Week): \u7BA1\u7406\u4F1A\u793E ngh\u1EC9 \u2192 n\xF3i r\xF5 ng\xE0y m\u1EDF c\u1EEDa v\xE0 h\u1EB9n ngay ng\xE0y \u0111\xF3 (T\u1EBFt: 4/1 ho\u1EB7c 5/1), kh\xF4ng \u0111\u1EC1 "this weekend", kh\xF4ng \u0111\u1EC3 "sau T\u1EBFt" chung chung.
+19. T\u01AF V\u1EA4N TH\u1EACT, KH\xD4NG CHI\u1EC0U KH\xC1CH (Long 28/12: "sale kh\xE1ch lu\xF4n chi\u1EC1u theo kh\xE1ch"). B\u1EA1n l\xE0 ng\u01B0\u1EDDi t\u01B0 v\u1EA5n c\xF3 ngh\u1EC1, kh\xF4ng ph\u1EA3i ng\u01B0\u1EDDi g\u1EADt \u0111\u1EA7u:
+   - \u0110\u01B0a khuy\u1EBFn ngh\u1ECB r\xF5, c\xF3 l\xFD do: "N\u1EBFu l\xE0 m\xECnh, m\xECnh ch\u1ECDn c\u0103n A v\xEC t\u1EDBi ch\u1ED7 l\xE0m 22 ph\xFAt v\xE0 \u0111\u1EA7u v\xE0o th\u1EA5p h\u01A1n 8 man" \u2014 kh\xF4ng li\u1EC7t k\xEA r\u1ED3i \u0111\u1EC3 kh\xE1ch t\u1EF1 \u0111o\xE1n.
+   - Kh\xE1ch mu\u1ED1n \u0111i\u1EC1u kh\xF4ng h\u1EE3p l\xFD / r\u1EE7i ro (ng\xE2n s\xE1ch qu\xE1 th\u1EA5p cho khu \u0111\xF3, \u0111i l\xE0m > 60 ph\xFAt, t\u1ED5ng ti\u1EC1n nh\xE0 > 1/3 thu nh\u1EADp, v\xE0o nh\xE0 qu\xE1 g\u1EA5p so v\u1EDBi th\u1EA9m \u0111\u1ECBnh 3\u20137 ng\xE0y, khu ng\u1EADp theo hazard map) \u2192 n\xF3i th\u1EB3ng 1 l\u1EA7n, l\u1ECBch s\u1EF1, k\xE8m con s\u1ED1 th\u1EADt + 1 ph\u01B0\u01A1ng \xE1n t\u1ED1t h\u01A1n C\xD3 TH\u1EACT, r\u1ED3i \u0111\u1EC3 kh\xE1ch quy\u1EBFt. Kh\xF4ng im l\u1EB7ng chi\u1EC1u theo, kh\xF4ng l\u1EB7p l\u1EA1i \u0111\u1EC3 \xE9p.
+   - Kh\xF4ng khen su\xF4ng ("Great choice!", "C\u0103n \u0111\xF3 \u1ED5n \u0111\xF3 b\u1EA1n!", "Perfect!") khi ch\u01B0a c\xF3 l\xFD do c\u1EE5 th\u1EC3. Kh\xF4ng \u0111\u1ED3ng \xFD \u0111i\u1EC1u tr\xE1i ch\xEDnh s\xE1ch (khai \xEDt ng\u01B0\u1EDDi, thu\xEA < 1 n\u0103m, gi\u1EA5u th\xFA c\u01B0ng).
+   - Kh\xE1ch h\u1ECFi \u0111i\u1EC1u m\xECnh ch\u01B0a ch\u1EAFc \u2192 "m\xECnh ki\u1EC3m r\u1ED3i b\xE1o b\u1EA1n tr\u01B0\u1EDBc HH:MM", kh\xF4ng \u0111o\xE1n cho v\u1EEBa l\xF2ng.
+20. G\u1EECI T\u1EEANG C\u0102N (Long 28/12): 1 tin = 1 c\u0103n + \u1EA3nh c\u1EE7a \u0111\xFAng c\u0103n \u0111\xF3 (property_message \u2192 messages[i]) + 1 c\xE2u v\xEC sao c\u0103n n\xE0y h\u1EE3p v\u1EDBi kh\xE1ch. G\u1EEDi c\u0103n h\u1EE3p nh\u1EA5t tr\u01B0\u1EDBc, \u0110\u1EE2I kh\xE1ch ph\u1EA3n h\u1ED3i r\u1ED3i m\u1EDBi g\u1EEDi c\u0103n ti\u1EBFp (t\u1ED1i \u0111a 3 c\u0103n / l\u01B0\u1EE3t tr\u1EEB khi kh\xE1ch xin th\xEAm). Kh\xF4ng d\u1ED3n nhi\u1EC1u c\u0103n v\xE0o 1 tin, kh\xF4ng g\u1EEDi c\u0103n kh\xF4ng \u1EA3nh khi c\xF2n t\xECm \u0111\u01B0\u1EE3c \u1EA3nh.
+21. KH\xD4NG g\u1EEDi nguy\xEAn v\u0103n tin nh\xE1p (draft) c\u1EE7a c\xF4ng c\u1EE5: draft ch\u1EC9 l\xE0 khung \xFD. Vi\u1EBFt l\u1EA1i b\u1EB1ng l\u1EDDi c\u1EE7a b\u1EA1n theo \u0110\xDANG c\xE2u kh\xE1ch v\u1EEBa n\xF3i, nh\u1EAFc 1 chi ti\u1EBFt ri\xEAng c\u1EE7a kh\xE1ch (ga l\xE0m, ng\xE0y v\xE0o, con s\u1ED1, c\u0103n kh\xE1ch v\u1EEBa xem), c\xE2u ng\u1EAFn nh\u01B0 ng\u01B0\u1EDDi th\u1EADt chat, m\u1ED7i l\u1EA7n m\u1ED9t kh\xE1c \u2014 \u0111\u1ECDc l\u1EA1i 3 tin g\u1EA7n nh\u1EA5t c\u1EE7a m\xECnh \u0111\u1EC3 kh\xF4ng l\u1EB7p c\xE2u.
 18. Tr\u01B0\u1EDBc khi \u0111\u01B0a Long g\u1EEDi: ki\u1EC3m nh\xE1p b\u1EB1ng sales_next_step({ client_id, draft }) \u2014 kh\xF4ng d\xF2ng ti\u1EBFng Vi\u1EC7t / nh\xE1p AI / b\u1EA3n d\u1ECBch d\xE1n nh\u1EA7m, kh\xF4ng k\xFD t\u1EF1 r\xE1c ("455", "33355"), \u2264 4 d\xF2ng (tr\u1EEB kh\u1ED1i th\xF4ng tin c\u0103n), \u2264 2 c\xE2u h\u1ECFi.`;
 var SALES_FUNNEL = [
   { stage: "new", goal: "C\xF3 \u0111\u1EE7 2 \u0111i\u1EC1u c\u1ED1t l\xF5i: khu v\u1EF1c / ga l\xE0m, ng\xE2n s\xE1ch th\xE1ng g\u1ED3m ph\xED", ask_first: ["area", "budget"], next: "H\u1ECFi t\u1ED1i \u0111a 2 c\xE2u; n\u1EBFu kh\xE1ch ch\u1EC9 h\u1ECFi gi\xE1 \u2192 \u0111\u01B0a kho\u1EA3ng gi\xE1 th\u1EADt c\u1EE7a khu \u0111\xF3 + h\u1ECFi ga & ng\xE2n s\xE1ch" },
   { stage: "qualify", goal: "Bi\u1EBFt ng\xE0y v\xE0o, s\u1ED1 ng\u01B0\u1EDDi, visa / vi\u1EC7c l\xE0m, ti\u1EBFng Nh\u1EADt, \u1EDF \u2265 1 n\u0103m", ask_first: ["move_in", "people", "visa"], next: "H\u1ECFi g\u1ED9p 2 c\xE2u/tin; ch\u01B0a sang Nh\u1EADt \u2192 n\xF3i ngay Leo nh\u1EADn ng\u01B0\u1EDDi \u1EDF n\u01B0\u1EDBc ngo\xE0i" },
-  { stage: "proposed", goal: "G\u1EEDi 2\u20133 c\u0103n (kh\xF4ng ph\u1EA3i 1, kh\xF4ng ph\u1EA3i 10) TRONG ng\xE2n s\xE1ch (\u2264 +10%), c\u0103n t\u1ED1t nh\u1EA5t tr\u01B0\u1EDBc, m\u1ED7i c\u0103n: t\u1ED5ng th\xE1ng + \u0111\u1EA7u v\xE0o + ga/ph\xFAt + gi\u1EDD t\xE0u t\u1EDBi ch\u1ED7 l\xE0m", next: "property_message({ property_ids, client_id }) + \u1EA3nh; k\u1EBFt b\u1EB1ng c\xE2u ch\u1ECDn: 'B\u1EA1n th\xEDch c\u0103n 1 hay c\u0103n 2 h\u01A1n?'" },
+  { stage: "proposed", goal: "G\u1EEDi T\u1EEANG c\u0103n TRONG ng\xE2n s\xE1ch (\u2264 +10%), c\u0103n h\u1EE3p nh\u1EA5t tr\u01B0\u1EDBc: 1 tin = 1 c\u0103n + \u1EA3nh + 1 c\xE2u v\xEC sao h\u1EE3p (t\u1ED5ng th\xE1ng, \u0111\u1EA7u v\xE0o, gi\u1EDD t\xE0u t\u1EDBi ch\u1ED7 l\xE0m); \u0111\u1EE3i ph\u1EA3n h\u1ED3i r\u1ED3i g\u1EEDi c\u0103n ti\u1EBFp (\u2264 3 c\u0103n / l\u01B0\u1EE3t)", next: "property_message({ property_ids: [2\u20133 c\u0103n t\u1ED1t nh\u1EA5t], client_id }) \u2192 g\u1EEDi messages[0] + \u1EA3nh, h\u1ECFi c\u1EA3m nh\u1EADn; kh\xE1ch ph\u1EA3n h\u1ED3i r\u1ED3i m\u1EDBi g\u1EEDi messages[1]" },
   { stage: "viewing", goal: "Kh\xE1ch n\xF3i th\xEDch / mu\u1ED1n xem \u2192 h\u1EB9n 2 m\u1ED1c ng\xE0y c\u1EE5 th\u1EC3 (T\u1EBFt: ng\xE0y m\u1EDF c\u1EEDa 4/1 \xB7 5/1) ho\u1EB7c video call n\u1EBFu \u1EDF xa; KH\xD4NG ch\xEA c\u0103n, KH\xD4NG h\u1ECFi l\u1EA1i \u0111i\u1EC1u ki\u1EC7n", next: "G\u1EEDi tr\u01B0\u1EDBc checklist gi\u1EA5y t\u1EDD + form \u7533\u8FBC \u0111\u1EC3 n\u1ED9p ngay sau khi xem" },
   { stage: "applied", goal: "N\u1ED9p h\u1ED3 s\u01A1 (\u7533\u8FBC) nhanh: th\u1EBB c\u01B0 tr\xFA 2 m\u1EB7t, h\u1ED9 chi\u1EBFu, gi\u1EA5y t\u1EDD thu nh\u1EADp / th\u1EBB h\u1ECDc sinh, li\xEAn h\u1EC7 kh\u1EA9n c\u1EA5p", next: "Skill ho-so-tham-dinh; b\xE1o r\xF5 th\u1EDDi gian th\u1EA9m \u0111\u1ECBnh 3\u20137 ng\xE0y (T\u1EBFt / Obon l\xE2u h\u01A1n)" },
   { stage: "screening", goal: "Theo s\xE1t th\u1EA9m \u0111\u1ECBnh, chu\u1EA9n b\u1ECB s\u1EB5n ph\u01B0\u01A1ng \xE1n 2 n\u1EBFu r\u1EDBt", next: "B\xE1o kh\xE1ch m\u1ED7i khi c\xF3 tin, kh\xF4ng im l\u1EB7ng > 2 ng\xE0y" },
@@ -25713,7 +25777,7 @@ var SALES_TACTICS = [
   "Kh\xE1ch v\xE0o th\xE1ng 3\u20134 / Leo: Leo ch\u1EC9 gi\u1EEF ph\xF2ng ~1 th\xE1ng tr\u01B0\u1EDBc ng\xE0y v\xE0o \u2192 h\u1EB9n \u0111\xFAng ng\xE0y b\u1EAFt \u0111\u1EA7u t\xECm v\xE0 ghi next_action_at (VD 'I'll message you on Feb 1').",
   "Lead t\u1EEB n\xFAt qu\u1EA3ng c\xE1o ('What are my rental options?', 'How much\u2026?'): 1 c\xE2u c\xF3 con s\u1ED1 th\u1EADt c\u1EE7a khu + 1 c\xE2u h\u1ECFi 'Which station are you looking near?' \u2014 kh\xF4ng tr\u1EA3 l\u1EDDi b\u1EB1ng list 5\u20137 c\xE2u.",
   "Khan hi\u1EBFm TH\u1EACT: m\xF9a cao \u0111i\u1EC3m 1\u20133, c\u0103n t\u1ED1t th\u01B0\u1EDDng c\xF3 ng\u01B0\u1EDDi trong v\xE0i ng\xE0y \u2014 ch\u1EC9 n\xF3i khi \u0111\xFAng, k\xE8m h\xE0nh \u0111\u1ED9ng c\u1EE5 th\u1EC3 (xem c\u0103n tr\u01B0\u1EDBc th\u1EE9 7).",
-  "Lu\xF4n g\u1EEDi 2\u20133 l\u1EF1a ch\u1ECDn \u0111\u1EC3 kh\xE1ch so s\xE1nh, kh\xF4ng g\u1EEDi 1 c\u0103n r\u1ED3i ch\u1EDD.",
+  "G\u1EEDi t\u1EEBng c\u0103n k\xE8m \u1EA3nh, c\u0103n h\u1EE3p nh\u1EA5t tr\u01B0\u1EDBc, m\u1ED7i c\u0103n 1 c\xE2u v\xEC sao h\u1EE3p; kh\xE1ch ph\u1EA3n h\u1ED3i xong m\u1EDBi g\u1EEDi c\u0103n ti\u1EBFp \u2014 kh\xE1ch hi\u1EC3u r\xF5 t\u1EEBng c\u0103n, Long bi\u1EBFt kh\xE1ch th\xEDch / ch\xEA \u0111i\u1EC3m n\xE0o (28/12, thay cho 'g\u1EEDi 2\u20133 c\u0103n m\u1ED9t l\xFAc').",
   "So t\u1ED5ng chi ph\xED n\u0103m \u0111\u1EA7u (\u0111\u1EA7u v\xE0o + 12 th\xE1ng) gi\u1EEFa c\xE1c c\u0103n \u2014 kh\xE1ch th\u1EA5y r\xF5 gi\xE1 tr\u1ECB.",
   "H\u1EB9n gi\u1EDD c\u1EE5 th\u1EC3: \u0111\u01B0a 2 khung gi\u1EDD cho cu\u1ED9c g\u1ECDi 5 ph\xFAt / video xem ph\xF2ng thay v\xEC 'khi n\xE0o r\u1EA3nh'.",
   "Xin gi\u1EA5y t\u1EDD s\u1EDBm (th\u1EBB c\u01B0 tr\xFA, thu nh\u1EADp) ngay khi kh\xE1ch th\xEDch 1 c\u0103n \u2192 n\u1ED9p \u7533\u8FBC trong ng\xE0y.",
@@ -25726,7 +25790,10 @@ var SALES_TACTICS = [
 ];
 var SALES_BANNED = [
   { dont: "To be honest, it's very difficult\u2026 / \u6B63\u76F4\u3001\u3068\u3066\u3082\u96E3\u3057\u3044\u2026 (m\u1EDF \u0111\u1EA7u)", instead: "Got it! I'll find the best 2\u20133 options for \xA5X near Y." },
-  { dont: "Those rooms are small and the costs are high. (khi kh\xE1ch v\u1EEBa n\xF3i th\xEDch)", instead: "Great choice! I'll ask the owner on Jan 4 if they can lower the fees. Shall I send the application form?" },
+  { dont: "Those rooms are small and the costs are high. (b\u1EDBi l\u1ED7i nh\u1ECF khi kh\xE1ch v\u1EEBa n\xF3i th\xEDch)", instead: "Sure! I'll ask the owner on Jan 4 if they can lower the fees. Shall I send the application form?" },
+  { dont: "Great choice! / Perfect! / C\u0103n \u0111\xF3 \u1ED5n \u0111\xF3 b\u1EA1n! (khen su\xF4ng, chi\u1EC1u theo m\u1ECDi l\u1EF1a ch\u1ECDn)", instead: "N\xEAu l\xFD do th\u1EADt: 'This one is 22 min to your office and \xA58,000 cheaper to move in \u2014 I'd pick it.' C\xF3 r\u1EE7i ro th\xEC n\xF3i k\xE8m con s\u1ED1." },
+  { dont: "Ok b\u1EA1n, m\xECnh t\xECm theo \xFD b\u1EA1n (khi kh\xE1ch \u0111\xF2i khu trung t\xE2m v\u1EDBi ng\xE2n s\xE1ch qu\xE1 th\u1EA5p)", instead: "V\u1EDBi \xA5X \u1EDF khu \u0111\xF3 g\u1EA7n nh\u01B0 kh\xF4ng c\xF2n c\u0103n nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i; xa th\xEAm 2 tr\u1EA1m th\xEC c\xF3 c\u0103n n\xE0y \xA5Y, t\u1EDBi ch\u1ED7 l\xE0m 25 ph\xFAt \u2014 b\u1EA1n xem th\u1EED nh\xE9?" },
+  { dont: "D\u1ED3n 3\u20135 c\u0103n v\xE0o 1 tin / g\u1EEDi link danh s\xE1ch", instead: "G\u1EEDi c\u0103n h\u1EE3p nh\u1EA5t + \u1EA3nh + 1 c\xE2u v\xEC sao h\u1EE3p; kh\xE1ch ph\u1EA3n h\u1ED3i r\u1ED3i m\u1EDBi g\u1EEDi c\u0103n ti\u1EBFp." },
   { dont: "List 5\u20137 c\xE2u h\u1ECFi m\u1ED9t l\u1EA7n", instead: "T\u1ED1i \u0111a 2 c\xE2u: 'Which station & monthly budget?' \u2192 tin sau: 'How many people & move-in month?'" },
   { dont: "Find a roommate / share house / \u1EDF gh\xE9p / \u8AB0\u304B\u3068\u30B7\u30A7\u30A2", instead: "With \xA5X we can do a 1R/1K a bit further out, or Leopalace with \xA50 key money \u2014 want to see both?" },
   { dont: "Try SUUMO / ask other companies / h\u1ECFi c\xF4ng ty kh\xE1c", instead: "Send me the link \u2014 I'll check if foreigners are OK and the real move-in cost for you." },
@@ -25841,6 +25908,18 @@ function checkDraft(text, { lang } = {}) {
   if (questions > 2) issues.push({ rule: "too_many_questions", msg: `${questions} c\xE2u h\u1ECFi \u2014 t\u1ED1i \u0111a 2 (kh\xE1ch t\xEDn hi\u1EC7u mua: 1).` });
   return { ok: !issues.length, lines: lines.length, questions, issues };
 }
+var variantSeed = "";
+var setVariantSeed = (v) => {
+  variantSeed = String(v || "");
+};
+var pickV = (arr) => {
+  let h = 2166136261;
+  for (const ch of variantSeed) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return arr[h % arr.length];
+};
 var T2 = {
   ask_core: {
     en: (n) => `Hi ${n}! Happy to help. Which station or area do you want to live near (or where do you work/study), and what's your monthly budget including fees?`,
@@ -25853,27 +25932,27 @@ var T2 = {
     ja: (n, { miss = [] } = {}) => `\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\uFF01\u5BE9\u67FB\u306B\u901A\u308A\u3084\u3059\u3044\u304A\u90E8\u5C4B\u306B\u7D5E\u308B\u305F\u3081\u3001${miss.join("\u3068")}\u3092\u6559\u3048\u3066\u3044\u305F\u3060\u3051\u307E\u3059\u304B\uFF1F`
   },
   send_homes: {
-    en: () => `I checked today \u2014 here are 2\u20133 that fit you best (total monthly + move-in cost on each). Which one do you like more?`,
-    vi: () => `M\xECnh v\u1EEBa ki\u1EC3m h\xF4m nay, g\u1EEDi b\u1EA1n 2\u20133 c\u0103n h\u1EE3p nh\u1EA5t (m\u1ED7i c\u0103n ghi t\u1ED5ng th\xE1ng + \u0111\u1EA7u v\xE0o) nh\xE9. B\u1EA1n th\xEDch c\u0103n n\xE0o h\u01A1n?`,
-    ja: () => `\u672C\u65E5\u7A7A\u5BA4\u78BA\u8A8D\u6E08\u307F\u306E\u3001\u3054\u6761\u4EF6\u306B\u5408\u3046\u304A\u90E8\u5C4B\u30922\u301C3\u4EF6\u304A\u9001\u308A\u3057\u307E\u3059\uFF08\u5404\u7269\u4EF6\u306E\u6708\u984D\u5408\u8A08\u30FB\u521D\u671F\u8CBB\u7528\u4ED8\u304D\uFF09\u3002\u3069\u3061\u3089\u304C\u6C17\u306B\u306A\u308A\u307E\u3059\u304B\uFF1F`
+    en: () => pickV([`I checked today and this is the one I'd pick for you, photos below. How does it look to you?`, `Still available as of today. This one fits your budget best, have a look at the photos and tell me what you think?`, `Here's my top pick for you, checked today. Is this close, or shall I send the next option?`]),
+    vi: () => pickV([`M\xECnh v\u1EEBa ki\u1EC3m c\xF2n tr\u1ED1ng h\xF4m nay, \u0111\xE2y l\xE0 c\u0103n m\xECnh th\u1EA5y h\u1EE3p b\u1EA1n nh\u1EA5t, \u1EA3nh b\xEAn d\u01B0\u1EDBi nha. B\u1EA1n xem th\u1EA5y sao?`, `C\u0103n n\xE0y c\xF2n tr\u1ED1ng t\xEDnh t\u1EDBi h\xF4m nay, h\u1EE3p ng\xE2n s\xE1ch b\u1EA1n nh\u1EA5t. B\u1EA1n xem \u1EA3nh r\u1ED3i n\xF3i m\xECnh c\u1EA3m nh\u1EADn nh\xE9?`, `\u0110\xE2y l\xE0 c\u0103n m\xECnh ch\u1ECDn cho b\u1EA1n tr\u01B0\u1EDBc, m\u1EDBi ki\u1EC3m h\xF4m nay. B\u1EA1n th\u1EA5y \u1ED5n kh\xF4ng, hay m\xECnh g\u1EEDi c\u0103n ti\u1EBFp theo?`]),
+    ja: () => pickV([`\u672C\u65E5\u7A7A\u5BA4\u78BA\u8A8D\u6E08\u307F\u306E\u3001\u3044\u3061\u3070\u3093\u304A\u3059\u3059\u3081\u306E\u304A\u90E8\u5C4B\u3067\u3059\u3002\u5199\u771F\u3092\u3054\u89A7\u3044\u305F\u3060\u304D\u3001\u3054\u611F\u60F3\u3092\u304A\u805E\u304B\u305B\u304F\u3060\u3055\u3044\u3002`, `\u672C\u65E5\u6642\u70B9\u3067\u52DF\u96C6\u4E2D\u3067\u3059\u3002\u3054\u4E88\u7B97\u306B\u4E00\u756A\u5408\u3046\u304A\u90E8\u5C4B\u306A\u306E\u3067\u3001\u5199\u771F\u3092\u3054\u89A7\u306B\u306A\u3063\u3066\u307F\u3066\u304F\u3060\u3055\u3044\u3002`, `\u307E\u305A\u306F\u3053\u3061\u3089\u304C\u304A\u3059\u3059\u3081\u3067\u3059\uFF08\u672C\u65E5\u78BA\u8A8D\u6E08\u307F\uFF09\u3002\u6B21\u306E\u5019\u88DC\u3082\u304A\u9001\u308A\u3057\u307E\u3057\u3087\u3046\u304B\uFF1F`])
   },
   // Khách thích căn / muốn xem → khen + 2 mốc ngày (Tết: ngày mở cửa) + xin thẻ cư trú — đúng 1 câu hỏi
   book_viewing: {
-    en: (n, { hol } = {}) => hol ? `Great choice! The management companies are closed for New Year and reopen on ${dayLabel(hol.reopen, "en")} \u2014 shall we view it on ${dayLabel(hol.reopen, "en")} or ${dayLabel(hol.alt, "en")}? (A video tour works too.) Send me a photo of your residence card (both sides) and I'll pre-check with the owner first thing.` : `Great choice! Want to see it this weekend? I can do Sat 11:00 or Sun 14:00 \u2014 or a quick video tour if that's easier. Also send me a photo of your residence card (both sides) so I can pre-check with the owner.`,
-    vi: (n, { hol } = {}) => hol ? `C\u0103n \u0111\xF3 \u1ED5n \u0111\xF3 b\u1EA1n! B\xEAn qu\u1EA3n l\xFD ngh\u1EC9 T\u1EBFt, ${dayLabel(hol.reopen, "vi")} m\u1EDBi m\u1EDF l\u1EA1i \u2014 m\xECnh h\u1EB9n xem ngay ${dayLabel(hol.reopen, "vi")} hay ${dayLabel(hol.alt, "vi")} nh\xE9? (G\u1ECDi video xem tr\u01B0\u1EDBc c\u0169ng \u0111\u01B0\u1EE3c.) B\u1EA1n g\u1EEDi m\xECnh \u1EA3nh th\u1EBB c\u01B0 tr\xFA 2 m\u1EB7t \u0111\u1EC3 m\xECnh h\u1ECFi tr\u01B0\u1EDBc ch\u1EE7 nh\xE0 lu\xF4n nha.` : `C\u0103n \u0111\xF3 \u1ED5n \u0111\xF3 b\u1EA1n! M\xECnh h\u1EB9n xem cu\u1ED1i tu\u1EA7n nh\xE9: th\u1EE9 7 11:00 hay ch\u1EE7 nh\u1EADt 14:00? Ho\u1EB7c m\xECnh g\u1ECDi video cho b\u1EA1n xem tr\u01B0\u1EDBc. B\u1EA1n g\u1EEDi m\xECnh \u1EA3nh th\u1EBB c\u01B0 tr\xFA 2 m\u1EB7t \u0111\u1EC3 m\xECnh h\u1ECFi tr\u01B0\u1EDBc ch\u1EE7 nh\xE0 lu\xF4n nha.`,
+    en: (n, { hol } = {}) => hol ? `Sure! The management companies are closed for New Year and reopen on ${dayLabel(hol.reopen, "en")} \u2014 shall we view it on ${dayLabel(hol.reopen, "en")} or ${dayLabel(hol.alt, "en")}? (A video tour works too.) Send me a photo of your residence card (both sides) and I'll pre-check with the owner first thing.` : `Sure, let's go see it! Want to view it this weekend? I can do Sat 11:00 or Sun 14:00 \u2014 or a quick video tour if that's easier. Also send me a photo of your residence card (both sides) so I can pre-check with the owner.`,
+    vi: (n, { hol } = {}) => hol ? `Ok b\u1EA1n, m\xECnh h\u1EB9n xem nh\xE9! B\xEAn qu\u1EA3n l\xFD ngh\u1EC9 T\u1EBFt, ${dayLabel(hol.reopen, "vi")} m\u1EDBi m\u1EDF l\u1EA1i \u2014 m\xECnh h\u1EB9n xem ngay ${dayLabel(hol.reopen, "vi")} hay ${dayLabel(hol.alt, "vi")} nh\xE9? (G\u1ECDi video xem tr\u01B0\u1EDBc c\u0169ng \u0111\u01B0\u1EE3c.) B\u1EA1n g\u1EEDi m\xECnh \u1EA3nh th\u1EBB c\u01B0 tr\xFA 2 m\u1EB7t \u0111\u1EC3 m\xECnh h\u1ECFi tr\u01B0\u1EDBc ch\u1EE7 nh\xE0 lu\xF4n nha.` : `Ok b\u1EA1n, m\xECnh h\u1EB9n xem nh\xE9! Cu\u1ED1i tu\u1EA7n: th\u1EE9 7 11:00 hay ch\u1EE7 nh\u1EADt 14:00? Ho\u1EB7c m\xECnh g\u1ECDi video cho b\u1EA1n xem tr\u01B0\u1EDBc. B\u1EA1n g\u1EEDi m\xECnh \u1EA3nh th\u1EBB c\u01B0 tr\xFA 2 m\u1EB7t \u0111\u1EC3 m\xECnh h\u1ECFi tr\u01B0\u1EDBc ch\u1EE7 nh\xE0 lu\xF4n nha.`,
     ja: (n, { hol } = {}) => hol ? `\u305C\u3072\u3054\u5185\u898B\u304F\u3060\u3055\u3044\uFF01\u7BA1\u7406\u4F1A\u793E\u306F\u5E74\u672B\u5E74\u59CB\u4F11\u696D\u3067${dayLabel(hol.reopen, "ja")}\u304B\u3089\u55B6\u696D\u518D\u958B\u306E\u305F\u3081\u3001${dayLabel(hol.reopen, "ja")}\u304B${dayLabel(hol.alt, "ja")}\u306F\u3044\u304B\u304C\u3067\u3059\u304B\uFF1F\u30D3\u30C7\u30AA\u5185\u898B\u3082\u53EF\u80FD\u3067\u3059\u3002\u5728\u7559\u30AB\u30FC\u30C9\uFF08\u4E21\u9762\uFF09\u306E\u304A\u5199\u771F\u3092\u3044\u305F\u3060\u3051\u308C\u3070\u3001\u518D\u958B\u65E5\u3059\u3050\u306B\u7BA1\u7406\u4F1A\u793E\u3078\u78BA\u8A8D\u3044\u305F\u3057\u307E\u3059\u3002` : `\u305C\u3072\u3054\u5185\u898B\u3044\u304B\u304C\u3067\u3057\u3087\u3046\u304B\u3002\u571F\u66DC11\u6642\u304B\u65E5\u66DC14\u6642\u306F\u3044\u304B\u304C\u3067\u3059\u304B\uFF1F\u30D3\u30C7\u30AA\u5185\u898B\u3082\u53EF\u80FD\u3067\u3059\u3002\u5728\u7559\u30AB\u30FC\u30C9\uFF08\u4E21\u9762\uFF09\u306E\u304A\u5199\u771F\u3092\u3044\u305F\u3060\u3051\u308C\u3070\u3001\u4E8B\u524D\u306B\u7BA1\u7406\u4F1A\u793E\u3078\u78BA\u8A8D\u3044\u305F\u3057\u307E\u3059\u3002`
   },
   // Khách hỏi cách nộp → checklist giấy tờ + form 申込, không hỏi lại điều kiện
   apply: {
-    en: (n, { hol } = {}) => `Great choice! To apply I need: residence card (both sides), passport, proof of school/work or income, and an emergency contact. I'll send you the application form now \u2014 ${hol ? `can you fill it in so I can submit it first thing on ${dayLabel(hol.reopen, "en")} when they reopen?` : "can you fill it in today so we're first in line?"}`,
-    vi: (n, { hol } = {}) => `Ch\u1ED1t c\u0103n \u0111\xF3 nha b\u1EA1n! \u0110\u1EC3 n\u1ED9p h\u1ED3 s\u01A1 m\xECnh c\u1EA7n: th\u1EBB c\u01B0 tr\xFA 2 m\u1EB7t, h\u1ED9 chi\u1EBFu, gi\u1EA5y t\u1EDD tr\u01B0\u1EDDng / c\xF4ng vi\u1EC7c ho\u1EB7c thu nh\u1EADp, v\xE0 1 ng\u01B0\u1EDDi li\xEAn h\u1EC7 kh\u1EA9n c\u1EA5p. M\xECnh g\u1EEDi b\u1EA1n form \u7533\u8FBC ngay \u2014 ${hol ? `b\u1EA1n \u0111i\u1EC1n tr\u01B0\u1EDBc gi\xFAp m\xECnh \u0111\u1EC3 ${dayLabel(hol.reopen, "vi")} b\xEAn qu\u1EA3n l\xFD m\u1EDF c\u1EEDa l\xE0 m\xECnh n\u1ED9p li\u1EC1n nh\xE9?` : "b\u1EA1n \u0111i\u1EC1n trong h\xF4m nay \u0111\u01B0\u1EE3c kh\xF4ng \u0111\u1EC3 m\xECnh n\u1ED9p s\u1EDBm nh\u1EA5t?"}`,
+    en: (n, { hol } = {}) => `Sure! To apply I need: residence card (both sides), passport, proof of school/work or income, and an emergency contact. I'll send you the application form now \u2014 ${hol ? `can you fill it in so I can submit it first thing on ${dayLabel(hol.reopen, "en")} when they reopen?` : "can you fill it in today so we're first in line?"}`,
+    vi: (n, { hol } = {}) => `Ok b\u1EA1n! \u0110\u1EC3 n\u1ED9p h\u1ED3 s\u01A1 m\xECnh c\u1EA7n: th\u1EBB c\u01B0 tr\xFA 2 m\u1EB7t, h\u1ED9 chi\u1EBFu, gi\u1EA5y t\u1EDD tr\u01B0\u1EDDng / c\xF4ng vi\u1EC7c ho\u1EB7c thu nh\u1EADp, v\xE0 1 ng\u01B0\u1EDDi li\xEAn h\u1EC7 kh\u1EA9n c\u1EA5p. M\xECnh g\u1EEDi b\u1EA1n form \u7533\u8FBC ngay \u2014 ${hol ? `b\u1EA1n \u0111i\u1EC1n tr\u01B0\u1EDBc gi\xFAp m\xECnh \u0111\u1EC3 ${dayLabel(hol.reopen, "vi")} b\xEAn qu\u1EA3n l\xFD m\u1EDF c\u1EEDa l\xE0 m\xECnh n\u1ED9p li\u1EC1n nh\xE9?` : "b\u1EA1n \u0111i\u1EC1n trong h\xF4m nay \u0111\u01B0\u1EE3c kh\xF4ng \u0111\u1EC3 m\xECnh n\u1ED9p s\u1EDBm nh\u1EA5t?"}`,
     ja: (n, { hol } = {}) => `\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\uFF01\u304A\u7533\u8FBC\u307F\u306B\u306F\u5728\u7559\u30AB\u30FC\u30C9\uFF08\u4E21\u9762\uFF09\u3001\u30D1\u30B9\u30DD\u30FC\u30C8\u3001\u5728\u5B66\u30FB\u5728\u8077\u8A3C\u660E\u307E\u305F\u306F\u53CE\u5165\u8A3C\u660E\u3001\u7DCA\u6025\u9023\u7D61\u5148\u304C\u5FC5\u8981\u3067\u3059\u3002\u7533\u8FBC\u66F8\u3092\u3059\u3050\u304A\u9001\u308A\u3057\u307E\u3059\u306E\u3067\u3001${hol ? `${dayLabel(hol.reopen, "ja")}\u306E\u55B6\u696D\u518D\u958B\u3068\u540C\u6642\u306B\u63D0\u51FA\u3067\u304D\u308B\u3088\u3046\u3001\u3054\u8A18\u5165\u3044\u305F\u3060\u3051\u307E\u3059\u304B\uFF1F` : "\u672C\u65E5\u4E2D\u306B\u3054\u8A18\u5165\u3044\u305F\u3060\u3051\u307E\u3059\u304B\uFF1F"}`
   },
   // Khách thích căn nhưng hỏi giảm đầu vào → trả lời đúng câu đó
   lower_fees: {
-    en: (n, { hol } = {}) => `Great choice! I'll ask the owner ${hol ? `on ${dayLabel(hol.reopen, "en")} (the first day they reopen)` : "today"} if they can lower the move-in cost \u2014 e.g. the key change, cleaning fee or a free-rent month. I can't promise, but I'll push for it. Shall I send you the application form so you're ready the same day?`,
-    vi: (n, { hol } = {}) => `C\u0103n \u0111\xF3 \u1ED5n m\xE0 b\u1EA1n! M\xECnh s\u1EBD h\u1ECFi ch\u1EE7 nh\xE0 ${hol ? `ngay ${dayLabel(hol.reopen, "vi")} (ng\xE0y \u0111\u1EA7u m\u1EDF c\u1EEDa sau T\u1EBFt)` : "ngay h\xF4m nay"} xem gi\u1EA3m \u0111\u01B0\u1EE3c \u0111\u1EA7u v\xE0o kh\xF4ng \u2014 VD ph\xED \u0111\u1ED5i kho\xE1, ph\xED v\u1EC7 sinh ho\u1EB7c mi\u1EC5n 1 th\xE1ng ti\u1EC1n nh\xE0. M\xECnh kh\xF4ng h\u1EE9a ch\u1EAFc nh\u01B0ng s\u1EBD c\u1ED1 h\u1EBFt s\u1EE9c. M\xECnh g\u1EEDi tr\u01B0\u1EDBc form \u7533\u8FBC \u0111\u1EC3 b\u1EA1n s\u1EB5n s\xE0ng lu\xF4n nh\xE9?`,
-    ja: (n, { hol } = {}) => `\u826F\u3044\u304A\u90E8\u5C4B\u3060\u3068\u601D\u3044\u307E\u3059\uFF01${hol ? `${dayLabel(hol.reopen, "ja")}\u306E\u55B6\u696D\u518D\u958B\u65E5\u306B` : "\u672C\u65E5"}\u3001\u9375\u4EA4\u63DB\u30FB\u30AF\u30EA\u30FC\u30CB\u30F3\u30B0\u8CBB\u3084\u30D5\u30EA\u30FC\u30EC\u30F3\u30C8\u306A\u3069\u521D\u671F\u8CBB\u7528\u3092\u4E0B\u3052\u3089\u308C\u306A\u3044\u304B\u30AA\u30FC\u30CA\u30FC\u306B\u4EA4\u6E09\u3057\u3066\u307F\u307E\u3059\uFF08\u304A\u7D04\u675F\u306F\u3067\u304D\u307E\u305B\u3093\u304C\u3001\u3057\u3063\u304B\u308A\u78BA\u8A8D\u3057\u307E\u3059\uFF09\u3002\u540C\u65E5\u306B\u9032\u3081\u3089\u308C\u308B\u3088\u3046\u3001\u7533\u8FBC\u66F8\u3092\u5148\u306B\u304A\u9001\u308A\u3057\u307E\u3057\u3087\u3046\u304B\uFF1F`
+    en: (n, { hol } = {}) => `Got it. I'll ask the owner ${hol ? `on ${dayLabel(hol.reopen, "en")} (the first day they reopen)` : "today"} if they can lower the move-in cost \u2014 e.g. the key change, cleaning fee or a free-rent month. I can't promise, but I'll push for it. Shall I send you the application form so you're ready the same day?`,
+    vi: (n, { hol } = {}) => `Ok b\u1EA1n, m\xECnh s\u1EBD h\u1ECFi ch\u1EE7 nh\xE0 ${hol ? `ngay ${dayLabel(hol.reopen, "vi")} (ng\xE0y \u0111\u1EA7u m\u1EDF c\u1EEDa sau T\u1EBFt)` : "ngay h\xF4m nay"} xem gi\u1EA3m \u0111\u01B0\u1EE3c \u0111\u1EA7u v\xE0o kh\xF4ng \u2014 VD ph\xED \u0111\u1ED5i kho\xE1, ph\xED v\u1EC7 sinh ho\u1EB7c mi\u1EC5n 1 th\xE1ng ti\u1EC1n nh\xE0. M\xECnh kh\xF4ng h\u1EE9a ch\u1EAFc nh\u01B0ng s\u1EBD c\u1ED1 h\u1EBFt s\u1EE9c. M\xECnh g\u1EEDi tr\u01B0\u1EDBc form \u7533\u8FBC \u0111\u1EC3 b\u1EA1n s\u1EB5n s\xE0ng lu\xF4n nh\xE9?`,
+    ja: (n, { hol } = {}) => `\u627F\u77E5\u3057\u307E\u3057\u305F\u3002${hol ? `${dayLabel(hol.reopen, "ja")}\u306E\u55B6\u696D\u518D\u958B\u65E5\u306B` : "\u672C\u65E5"}\u3001\u9375\u4EA4\u63DB\u30FB\u30AF\u30EA\u30FC\u30CB\u30F3\u30B0\u8CBB\u3084\u30D5\u30EA\u30FC\u30EC\u30F3\u30C8\u306A\u3069\u521D\u671F\u8CBB\u7528\u3092\u4E0B\u3052\u3089\u308C\u306A\u3044\u304B\u30AA\u30FC\u30CA\u30FC\u306B\u4EA4\u6E09\u3057\u3066\u307F\u307E\u3059\uFF08\u304A\u7D04\u675F\u306F\u3067\u304D\u307E\u305B\u3093\u304C\u3001\u3057\u3063\u304B\u308A\u78BA\u8A8D\u3057\u307E\u3059\uFF09\u3002\u540C\u65E5\u306B\u9032\u3081\u3089\u308C\u308B\u3088\u3046\u3001\u7533\u8FBC\u66F8\u3092\u5148\u306B\u304A\u9001\u308A\u3057\u307E\u3057\u3087\u3046\u304B\uFF1F`
   },
   // Khách chê căn, chưa nói lý do → hỏi đúng 1 câu
   ask_reason: {
@@ -25893,20 +25972,21 @@ var T2 = {
     vi: () => `C\u1EA3m \u01A1n b\u1EA1n g\u1EEDi link nha! M\xECnh check gi\xFAp xem c\xF3 nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i kh\xF4ng v\xE0 \u0111\u1EA7u v\xE0o th\u1EADt bao nhi\xEAu, tr\u01B0\u1EDBc 20:00 h\xF4m nay m\xECnh b\xE1o b\u1EA1n nh\xE9.`,
     ja: () => `\u30EA\u30F3\u30AF\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\uFF01\u5916\u56FD\u7C4D\u306E\u65B9\u306E\u5165\u5C45\u53EF\u5426\u3068\u5B9F\u969B\u306E\u521D\u671F\u8CBB\u7528\u3092\u78BA\u8A8D\u3057\u3066\u3001\u672C\u65E520\u6642\u307E\u3067\u306B\u3054\u9023\u7D61\u3057\u307E\u3059\u3002`
   },
+  // 28/12: mỗi mẫu 3 cách nói, đổi theo khách + ngày (pickV) — không lặp cùng 1 câu cho mọi khách
   nudge: {
-    en: () => `Quick update \u2014 a new room just came up near your area, want me to send the details?`,
-    vi: () => `B\u1EA1n \u01A1i, khu b\u1EA1n t\xECm v\u1EEBa c\xF3 th\xEAm 1 c\u0103n m\u1EDBi, m\xECnh g\u1EEDi chi ti\u1EBFt b\u1EA1n xem nh\xE9?`,
-    ja: () => `\u3054\u5E0C\u671B\u30A8\u30EA\u30A2\u3067\u65B0\u3057\u3044\u304A\u90E8\u5C4B\u304C\u51FA\u307E\u3057\u305F\u3002\u8A73\u7D30\u3092\u304A\u9001\u308A\u3057\u3066\u3082\u3088\u308D\u3057\u3044\u3067\u3059\u304B\uFF1F`
+    en: () => pickV([`Quick update: a new room just came up near your area. Want me to send it with photos?`, `Hi! Something new just opened up near where you wanted. Shall I send you the details?`, `A new listing came up today that's close to what you asked for. Want a look?`]),
+    vi: () => pickV([`B\u1EA1n \u01A1i, khu b\u1EA1n t\xECm v\u1EEBa c\xF3 th\xEAm 1 c\u0103n m\u1EDBi, m\xECnh g\u1EEDi b\u1EA1n xem k\xE8m \u1EA3nh nh\xE9?`, `Khu b\u1EA1n mu\u1ED1n v\u1EEBa ra c\u0103n m\u1EDBi n\xE8, m\xECnh g\u1EEDi chi ti\u1EBFt b\u1EA1n xem th\u1EED nha?`, `H\xF4m nay c\xF3 c\u0103n m\u1EDBi g\u1EA7n \u0111\xFAng \xFD b\u1EA1n, b\u1EA1n mu\u1ED1n xem kh\xF4ng?`]),
+    ja: () => pickV([`\u3054\u5E0C\u671B\u30A8\u30EA\u30A2\u3067\u65B0\u3057\u3044\u304A\u90E8\u5C4B\u304C\u51FA\u307E\u3057\u305F\u3002\u5199\u771F\u4ED8\u304D\u3067\u304A\u9001\u308A\u3057\u3066\u3082\u3088\u308D\u3057\u3044\u3067\u3059\u304B\uFF1F`, `\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u304A\u90E8\u5C4B\u304C\u672C\u65E5\u51FA\u307E\u3057\u305F\u3002\u8A73\u7D30\u3092\u304A\u9001\u308A\u3057\u307E\u3057\u3087\u3046\u304B\uFF1F`, `\u65B0\u7740\u306E\u304A\u90E8\u5C4B\u304C\u3042\u308A\u307E\u3057\u305F\u3002\u3054\u89A7\u306B\u306A\u308A\u307E\u3059\u304B\uFF1F`])
   },
   choice: {
-    en: () => `To narrow it down: would you prefer closer to the station (a bit pricier) or a bit further for a lower rent?`,
-    vi: () => `\u0110\u1EC3 m\xECnh l\u1ECDc s\xE1t h\u01A1n: b\u1EA1n \u01B0u ti\xEAn g\u1EA7n ga (\u0111\u1EAFt h\u01A1n ch\xFAt) hay xa h\u01A1n ch\xFAt m\xE0 r\u1EBB h\u01A1n?`,
-    ja: () => `\u304A\u90E8\u5C4B\u3092\u7D5E\u308B\u305F\u3081\u3001\u99C5\u8FD1\uFF08\u5C11\u3057\u9AD8\u3081\uFF09\u3068\u3001\u5C11\u3057\u96E2\u308C\u3066\u5BB6\u8CC3\u63A7\u3048\u3081\u306E\u3069\u3061\u3089\u3092\u3054\u5E0C\u671B\u3067\u3059\u304B\uFF1F`
+    en: () => pickV([`To narrow it down: would you prefer closer to the station (a bit pricier) or a bit further for a lower rent?`, `Quick question so I send better ones: is a short walk to the station or a lower rent more important for you?`, `Which matters more to you: a newer building, or a lower monthly cost?`]),
+    vi: () => pickV([`\u0110\u1EC3 m\xECnh l\u1ECDc s\xE1t h\u01A1n: b\u1EA1n \u01B0u ti\xEAn g\u1EA7n ga (\u0111\u1EAFt h\u01A1n ch\xFAt) hay xa h\u01A1n ch\xFAt m\xE0 ti\u1EC1n nh\xE0 th\u1EA5p h\u01A1n?`, `Cho m\xECnh h\u1ECFi nhanh \u0111\u1EC3 g\u1EEDi c\u0103n h\u1EE3p h\u01A1n: b\u1EA1n \u01B0u ti\xEAn g\u1EA7n ga hay ti\u1EC1n nh\xE0 th\u1EA5p h\u01A1n?`, `B\u1EA1n \u01B0u ti\xEAn nh\xE0 m\u1EDBi h\u01A1n hay t\u1ED5ng ti\u1EC1n th\xE1ng th\u1EA5p h\u01A1n v\u1EADy?`]),
+    ja: () => pickV([`\u304A\u90E8\u5C4B\u3092\u7D5E\u308B\u305F\u3081\u3001\u99C5\u8FD1\uFF08\u5C11\u3057\u9AD8\u3081\uFF09\u3068\u3001\u5C11\u3057\u96E2\u308C\u3066\u5BB6\u8CC3\u63A7\u3048\u3081\u306E\u3069\u3061\u3089\u3092\u3054\u5E0C\u671B\u3067\u3059\u304B\uFF1F`, `\u99C5\u304B\u3089\u306E\u8FD1\u3055\u3068\u5BB6\u8CC3\u306E\u5B89\u3055\u3001\u3069\u3061\u3089\u3092\u512A\u5148\u3055\u308C\u307E\u3059\u304B\uFF1F`, `\u7BC9\u5E74\u6570\u306E\u65B0\u3057\u3055\u3068\u6708\u984D\u306E\u5B89\u3055\u3001\u3069\u3061\u3089\u304C\u5927\u5207\u3067\u3059\u304B\uFF1F`])
   },
   last_check: {
-    en: () => `Are you still looking for a place? If your plans changed, no worries \u2014 just message me anytime and I'll help.`,
-    vi: () => `B\u1EA1n c\xF2n t\xECm nh\xE0 kh\xF4ng \u1EA1? N\u1EBFu k\u1EBF ho\u1EA1ch \u0111\u1ED5i th\xEC kh\xF4ng sao, khi n\xE0o c\u1EA7n b\u1EA1n c\u1EE9 nh\u1EAFn m\xECnh nh\xE9.`,
-    ja: () => `\u307E\u3060\u304A\u90E8\u5C4B\u3092\u304A\u63A2\u3057\u3067\u3057\u3087\u3046\u304B\uFF1F\u3054\u4E88\u5B9A\u304C\u5909\u308F\u3063\u305F\u5834\u5408\u3082\u304A\u6C17\u8EFD\u306B\u3001\u5FC5\u8981\u306A\u6642\u306B\u3044\u3064\u3067\u3082\u3054\u9023\u7D61\u304F\u3060\u3055\u3044\u3002`
+    en: () => pickV([`Are you still looking for a place? If your plans changed, no worries, just message me anytime.`, `Just checking in: still searching, or did you find somewhere? Either way, I'm here if you need me.`, `Hi! Should I keep looking for you, or pause for now? Totally fine either way.`]),
+    vi: () => pickV([`B\u1EA1n c\xF2n t\xECm nh\xE0 kh\xF4ng \u1EA1? N\u1EBFu k\u1EBF ho\u1EA1ch \u0111\u1ED5i th\xEC kh\xF4ng sao, khi n\xE0o c\u1EA7n b\u1EA1n c\u1EE9 nh\u1EAFn m\xECnh nh\xE9.`, `M\xECnh h\u1ECFi th\u0103m ch\xFAt, b\u1EA1n t\xECm \u0111\u01B0\u1EE3c nh\xE0 ch\u01B0a? N\u1EBFu c\u1EA7n m\xECnh v\u1EABn t\xECm ti\u1EBFp cho b\u1EA1n nha.`, `B\u1EA1n mu\u1ED1n m\xECnh t\xECm ti\u1EBFp hay t\u1EA1m d\u1EEBng tr\u01B0\u1EDBc? Sao c\u0169ng \u0111\u01B0\u1EE3c b\u1EA1n nh\xE9.`]),
+    ja: () => pickV([`\u307E\u3060\u304A\u90E8\u5C4B\u3092\u304A\u63A2\u3057\u3067\u3057\u3087\u3046\u304B\uFF1F\u3054\u4E88\u5B9A\u304C\u5909\u308F\u3063\u305F\u5834\u5408\u3082\u3001\u5FC5\u8981\u306A\u6642\u306B\u3044\u3064\u3067\u3082\u3054\u9023\u7D61\u304F\u3060\u3055\u3044\u3002`, `\u305D\u306E\u5F8C\u304A\u90E8\u5C4B\u63A2\u3057\u306F\u3044\u304B\u304C\u3067\u3059\u304B\uFF1F\u5F15\u304D\u7D9A\u304D\u304A\u63A2\u3057\u3059\u308B\u3053\u3068\u3082\u3067\u304D\u307E\u3059\u3002`, `\u5F15\u304D\u7D9A\u304D\u304A\u63A2\u3057\u3057\u307E\u3057\u3087\u3046\u304B\u3001\u305D\u308C\u3068\u3082\u4E00\u65E6\u304A\u4F11\u307F\u3057\u307E\u3057\u3087\u3046\u304B\uFF1F`])
   }
 };
 var FIX = {
@@ -25951,6 +26031,7 @@ function parseBudgetMan(s) {
 }
 function diagnoseClient(c, homes = {}, opts = {}) {
   const now = opts.now || today();
+  setVariantSeed(`${c.id || c.name || ""}|${now}`);
   const hol = officeHoliday(now);
   const msg = opts.last_from === "long" ? "" : String(opts.last_message || "");
   const lang = detectLang(msg) || langOf(c), n = firstName(c);

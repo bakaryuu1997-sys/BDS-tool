@@ -1,8 +1,10 @@
 // Vercel Serverless Function: /api/chat — Trợ lý Gemini AI dùng trực tiếp 13 công cụ BDS Tools cho Long.
 // Xác thực bằng Supabase JWT của phiên đăng nhập app.baryuu.com (chỉ OWNER_EMAIL).
 // Gemini API key lấy từ process.env.GEMINI_API_KEY (ưu tiên) hoặc header X-Gemini-Key từ máy người dùng.
-import { today } from "../content.js";
+import { today, greetName } from "../content.js";
 import { BDS_INSTRUCTIONS, TOOLS, setCors, verifySupabaseJwt, runTool } from "./_bds.mjs";
+import { one, slim } from "./_bds-http.mjs";
+import { SALES_PROMPT, checkDraft } from "./_bds-tools-sales.mjs";
 
 const DEFAULT_MODEL = "gemini-2.5-flash";
 const ALLOWED_MODELS = [
@@ -16,7 +18,7 @@ const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_ROUNDS = 6;
 // Host ảnh căn được lấy hộ (⚡ Gửi nhanh copy ảnh): ITANDI, Leopalace, athome/ATBB, いい生活, Supabase Storage
 // 27/12: + imagewave.pictures = ảnh phòng Leo lấy từ trang công khai leopalace21.com (daily_post_plan)
-const IMG_HOSTS = /(?:^|\.)(?:itandi\.co\.jp|itandibb\.com|leopalace21\.com|imagewave\.pictures|athome\.co\.jp|athome\.jp|es-square\.net|e-seikatsu\.info|supabase\.co)$/i;
+const IMG_HOSTS = /(?:^|\.)(?:itandi\.co\.jp|itandibb\.com|leopalace21\.com|imagewave\.pictures|suumo\.com|suumo\.jp|athome\.co\.jp|athome\.jp|es-square\.net|e-seikatsu\.info|supabase\.co)$/i;
 
 export function sanitizeGeminiSchema(node) {
   if (!node || typeof node !== "object") return { type: "string" };
@@ -233,6 +235,44 @@ export default async function handler(req, res) {
 
   if (req.method !== "POST") {
     res.status(405).json({ ok: false, error: "Chỉ hỗ trợ GET và POST /api/chat." });
+    return;
+  }
+
+  // 28/12: "✨ Viết tự nhiên" (ô Cần nhắn hôm nay) — Gemini viết lại tin nháp cứng thành tin chat tự nhiên, theo luật sale (SALES_PROMPT),
+  // rồi tự kiểm bằng checkDraft (thử lại 1 lần nếu trượt). CHỈ gửi Gemini thông tin không định danh (khu, ngân sách, số người, ngày vào,
+  // bước phễu, việc nên làm, nháp) — KHÔNG tên / liên hệ / visa / ghi chú (luật BDS: thông tin cá nhân khách không ra dịch vụ ngoài).
+  if (String(req.query?.task || "") === "rewrite") {
+    try {
+      const body = await readLargeJson(req);
+      const a = body?.args || {};
+      const geminiKey = String(process.env.GEMINI_API_KEY || "").trim() || String(req.headers["x-gemini-key"] || "").trim();
+      if (!geminiKey) { res.status(428).json({ ok: false, error: "Chưa có Gemini API key trên server." }); return; }
+      const c = a.client_id ? await one(auth, "clients", a.client_id).catch(() => null) : null;
+      const lang = ["vi", "en", "ja"].includes(a.lang) ? a.lang : (c?.lang || "en");
+      const name = c ? greetName(c) : "";
+      const profile = slim({
+        language: { vi: "Vietnamese", en: "English", ja: "Japanese" }[lang],
+        area: c?.area ? String(c.area).slice(0, 120) : undefined, budget: c?.budget || undefined, people: c?.people || undefined,
+        move_in: c?.move_in || c?.move_in_text || undefined, stage: c?.stage || undefined,
+        why_message_now: a.reason ? String(a.reason).slice(0, 200) : undefined, what_to_do: a.action ? String(a.action).slice(0, 500) : undefined,
+      });
+      const draft = String(a.draft || "").replace(new RegExp(name ? name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "\\u0000", "g"), "{name}").slice(0, 1200);
+      const task = `NHIỆM VỤ: viết lại TIN NHÁP dưới đây thành 1 tin Messenger tự nhiên gửi khách, bằng ${profile.language}. Giữ đúng ý và bước tiếp theo (what_to_do). Dùng 1–2 chi tiết thật trong hồ sơ (khu, ngân sách, ngày vào). 2–4 dòng, tối đa 2 câu hỏi, không emoji, không gạch đầu dòng, không khen suông. Gọi khách là {name} (giữ nguyên chữ {name}), tối đa 1 lần. Chỉ trả về nội dung tin, không giải thích, không ngoặc kép.`;
+      const ask = async (extra = "") => {
+        const j = await callGemini(geminiKey, DEFAULT_MODEL, {
+          systemInstruction: { parts: [{ text: `${SALES_PROMPT}\n\n${task}` }] },
+          contents: [{ role: "user", parts: [{ text: `HỒ SƠ (không định danh): ${JSON.stringify(profile)}\n\nTIN NHÁP:\n${draft}${extra}` }] }],
+          generationConfig: { temperature: 0.8, maxOutputTokens: 400 },
+        });
+        return String((j?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("")).trim().replace(/^["“”']+|["“”']+$/g, "").replace(/\{name\}/g, name || "").replace(/\s+([,!?.])/g, "$1").trim();
+      };
+      let text = await ask();
+      let check = checkDraft(text, { lang });
+      if (!check.ok) { text = await ask(`\n\nBẢN TRƯỚC BỊ LỖI: ${check.issues.map((x) => x.msg).join(" | ")} — viết lại cho đạt.`); check = checkDraft(text, { lang }); }
+      res.status(200).json({ ok: true, result: { text, lang, check } });
+    } catch (e) {
+      res.status(e.status || 500).json({ ok: false, error: e.message });
+    }
     return;
   }
 

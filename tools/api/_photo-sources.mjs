@@ -36,7 +36,9 @@ export function buildingNameOf(p) {
   const raw = nfkc(p?.title || "");
   const parts = raw.split(" · ");
   const t = parts.length > 1 && /^\d/.test(parts[0]) ? parts[parts.length - 1] : raw;
-  return t.replace(/\s*[（(][^）)]*[）)]\s*$/g, "").replace(/[\s\-_]*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])(?:号室?|階)?$/i, "").trim();
+  // 28/12: bỏ đuôi ghi chú kiểu "000内見予約用" / "内見用" / "モデルルーム" (tin đặt lịch xem — SUUMO không có tên đó)
+  return t.replace(/\s*[（(][^）)]*[）)]\s*$/g, "").replace(/[\s\-_]*\d*\s*(?:内見予約用|内見用|モデルルーム|見学用)$/, "")
+    .replace(/[\s\-_]*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])(?:号室?|階)?$/i, "").replace(/^[・･\s]+/, "").trim();
 }
 
 /* ─── SUUMO ─── */
@@ -141,18 +143,24 @@ export async function findSameRoomPhotos(p, { fetchImpl = globalThis.fetch, time
     if (!pre.length) return { found: false, reason: `SUUMO có ${list.length} tin cùng tên nhưng không tin nào khớp phòng (${[...new Set(list.map((c) => matchListing(p, c).why))].slice(0, 3).join(", ")})`, tried };
     const roomCount = (ph) => ph.filter((x) => kindFromLabel(x.label) === "room").length;
     pre.sort((x, y) => roomCount(y.c.photos) - roomCount(x.c.photos));
-    let best = null;
+    let best = null, sameType = null;
     for (const { c } of pre.slice(0, maxDetail)) {
       let detail = null;
       try { detail = parseSuumoDetail(await getHtml(c.url, fetchImpl, ctl.signal)); } catch { continue; }
       const m = matchListing(p, c, detail);
-      if (!m.ok) continue;
       const photos = (detail.photos.length ? detail.photos : c.photos).map((x) => ({ url: x.url, label: x.label, kind: kindFromLabel(x.label) || "other" }))
         .filter((x) => x.kind !== "surroundings" && x.kind !== "placeholder");
       const n = photos.filter((x) => x.kind === "room").length;
+      if (!n) continue; // 28/12: tin không có ảnh phòng → không tính là "tìm thấy"
+      if (!m.ok) {
+        // 28/12: cùng toà + cùng kiểu phòng + ㎡ + giá nhưng SUUMO không ghi tầng / số phòng → ảnh CÙNG KIỂU PHÒNG trong toà (ghi rõ khi gửi khách)
+        if (m.why === "không xác nhận được tầng / số phòng" && (!sameType || n > sameType.room_count)) sameType = { found: true, same_type: true, site: "suumo", url: c.url, why: "cùng toà · cùng kiểu phòng · ㎡ · giá (SUUMO không ghi tầng) — ảnh cùng kiểu phòng", photos, room_count: n };
+        continue;
+      }
       if (!best || n > best.room_count) best = { found: true, site: "suumo", url: c.url, why: m.why, photos, room_count: n };
       if (n >= 6) break;
     }
+    if (!best && sameType) return sameType;
     if (!best) return { found: false, reason: "có tin cùng toà / ㎡ / giá nhưng không xác nhận được đúng tầng / số phòng", tried };
     return best;
   } catch (e) {

@@ -22,6 +22,35 @@ import {
   asBool, addDaysStr, FAIL_LABEL, propSummary,
 } from "./_bds-meta.mjs";
 import { photoReport, orderedPhotos, probePhotos, photoBrief } from "./_photos.mjs";
+import { findSameRoomPhotos, findLeoPhotos, mergeFoundPhotos, LEO_PAGE_RE } from "./_photo-sources.mjs";
+
+/* 28/12: GỬI CĂN PHẢI CÓ ẢNH (Long: "căn nào cũng chỉ 2 ảnh"). Kho chỉ lưu 1–2 ảnh trang danh sách (ATBB 13.471/13.474 căn 0 ảnh,
+   Leo 4.613/4.637) — ảnh đủ chỉ có khi ai đó nhờ lấy. Lúc soạn tin gửi khách: căn < 4 ảnh phòng → lấy NGAY
+   (Leo: trang leopalace21.com của đúng phòng; ITANDI / ATBB: cùng phòng trên SUUMO, đo 28/12: 13/20 căn tìm được 8–12 ảnh),
+   lưu vào kho, và nhờ tiện ích lấy ảnh gốc B2B chạy nền. Tối đa ~18 giây / lượt, 4 căn song song. */
+export async function enrichPhotos(key, props, { min = 4, budgetMs = 18000 } = {}) {
+  const t0 = Date.now(), notes = {}, queue = [];
+  const need = props.filter((p) => photoReport(p).room_count < min);
+  for (let i = 0; i < need.length; i += 4) {
+    if (Date.now() - t0 > budgetMs) { need.slice(i).forEach((p) => { notes[p.id] = "hết thời gian tìm ảnh — đã nhờ tiện ích lấy"; queue.push(p.id); }); break; }
+    await Promise.all(need.slice(i, i + 4).map(async (p) => {
+      const leo = LEO_PAGE_RE.test(p.source_url || "");
+      const found = await (leo ? findLeoPhotos(p, { timeoutMs: 9000 }) : findSameRoomPhotos(p, { timeoutMs: 12000, maxDetail: 3 })).catch(() => null);
+      const patch = mergeFoundPhotos(p, found);
+      if (patch && await upd(key, "properties", p.id, patch).then(() => true).catch(() => false)) {
+        Object.assign(p, patch);
+        notes[p.id] = found.same_type ? "same_type" : `ảnh từ ${found.site}`;
+      } else notes[p.id] = found?.reason || "không tìm được ảnh trên trang công khai";
+      if (!leo && photoReport(p).room_count < min) queue.push(p.id);
+    }));
+  }
+  // ITANDI / ATBB vẫn thiếu → nhờ tiện ích (phiên B2B của Long) lấy ảnh gốc, chạy nền (máy nhà có Cốc Cốc đang mở)
+  const b2b = queue.filter((id) => !LEO_PAGE_RE.test(props.find((p) => p.id === id)?.source_url || ""));
+  if (b2b.length) await ins(key, "ext_jobs", { kind: "fetch-photos", status: "queued", args: { property_ids: b2b.slice(0, 10), task: "fetch-photos", min_room_photos: min } }).catch(() => null);
+  return { notes, queued: b2b.length };
+}
+// dòng ghi chú ảnh gửi kèm cho khách khi ảnh là "cùng kiểu phòng trong toà" (không chắc đúng tầng)
+const SAME_TYPE_NOTE = { vi: "(Ảnh tham khảo cùng kiểu phòng trong toà)", en: "(Photos: same room type in this building)", ja: "（写真は同タイプのお部屋です）" };
 
 /* 26/12 — tin gửi khách ngắn (quickMsg trong content.js): ga khách yêu cầu + giờ tàu từ ga gần căn tới ga đó (bảng tàu Kanto ngoại tuyến) */
 // "蒲田駅" / "Kamata" / "大井町/青物横丁/鮫洲" (nhãn bản đồ) → tên ga có trong bảng tàu, không có → ""
@@ -1289,9 +1318,10 @@ export const CRM_TOOLS = [
         lang: { type: "string", enum: ["vi", "ja", "en"] },
         to_station: { type: "string", description: "Ga khách yêu cầu (đi làm / đi học), VD 'Kamata' hoặc '蒲田'. Bỏ trống = lấy theo tìm kiếm đã lưu của khách" },
         link: { type: "string", description: "Link trang ảnh (baryuu.com/p/…) để gắn dòng cuối" },
+        enrich_photos: { type: "boolean", description: "Mặc định true: căn < 4 ảnh phòng → tự lấy ảnh (Leo: trang leopalace21.com; ITANDI/ATBB: cùng phòng trên SUUMO) + nhờ tiện ích lấy ảnh gốc. false = chỉ dùng ảnh đang có (nhanh)" },
       },
     },
-    handler: async (key, { property_id, property_ids, type = "quick", client_id, client_name, lang, to_station, link } = {}) => {
+    handler: async (key, { property_id, property_ids, type = "quick", client_id, client_name, lang, to_station, link, enrich_photos = true } = {}) => {
       if (type !== "quick") {
         if (!property_id) throw Object.assign(new Error("Cần property_id."), { status: 400 });
         const p = await one(key, "properties", property_id);
@@ -1310,14 +1340,27 @@ export const CRM_TOOLS = [
       const name = client ? greetName(client) : (client_name && client_name !== "bạn" ? client_name : "");
       const L = ["vi", "en", "ja"].includes(lang) ? lang : (client?.lang || "vi");
       const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(props, l, { name, link, commutes })]));
+      const enrich = enrich_photos ? await enrichPhotos(key, props) : { notes: {}, queued: 0 };
       // 27/12: ảnh gửi kèm — mỗi căn: ảnh phòng → ngoại thất / khu chung → sơ đồ CUỐI (1 lần); bỏ ảnh trùng link
       // và trùng nội dung (cùng ảnh tải lên 2 link), bỏ ảnh "đang chuẩn bị"; tối đa 10 ảnh / căn
       const probe = await probePhotos(props.flatMap((p) => orderedPhotos(p, { max: 14 })), { toUrl: photoUrl, timeoutMs: 2500 }).catch(() => ({}));
       const reports = new Map(props.map((p) => [p.id, photoReport(p, { probe })]));
       const perProp = new Map(props.map((p) => [p.id, orderedPhotos(p, { probe, max: 10 }).map(photoUrl)]));
       const sendPhotos = [...new Set(props.flatMap((p) => perProp.get(p.id)))];
+      // 28/12 (Long: "gửi TỪNG căn, có ảnh đi kèm để khách hiểu rõ hơn"): mỗi căn 1 tin riêng + ảnh của đúng căn đó
+      const messages = props.map((p, i) => {
+        const r = reports.get(p.id), same = enrich.notes[p.id] === "same_type";
+        const one = quickMsgMany([p], L, { name: i === 0 ? name : "", link: i === props.length - 1 ? link : "", commutes, intro: i === 0 ? "first" : "next", index: i });
+        return slim({ property_id: p.id, title: p.title, text: same ? `${one}
+${SAME_TYPE_NOTE[L] || SAME_TYPE_NOTE.en}` : one, photos: perProp.get(p.id), room_photos: r.room_count,
+          photo_note: enrich.notes[p.id] && enrich.notes[p.id] !== "same_type" ? enrich.notes[p.id] : same ? "ảnh cùng kiểu phòng trong toà (SUUMO không ghi tầng) — đã thêm 1 dòng ghi chú cho khách" : undefined });
+      });
       return slim({
         lang: L,
+        send_rule: props.length > 1 ? "GỬI TỪNG CĂN: messages[0].text + ảnh của căn đó → đợi khách phản hồi (thích / chê / hỏi) → mới gửi căn tiếp theo. KHÔNG dồn nhiều căn vào 1 tin, không gửi ảnh lẫn giữa các căn. `text` (gộp) chỉ dành cho nút ⚡ Gửi nhanh trong app." : "Gửi messages[0].text kèm ảnh của căn (ảnh phòng trước, sơ đồ cuối).",
+        messages,
+        photos_fetched: Object.values(enrich.notes).filter((x) => x === "same_type" || /^ảnh từ/.test(x)).length || undefined,
+        photos_queued_to_extension: enrich.queued || undefined,
         text: texts[L],
         texts,
         to_station: to || undefined,

@@ -1784,9 +1784,9 @@ function renderMatches(p) {
   $$("#match-list [data-zalo]").forEach((b) => b.addEventListener("click", async () => {
     const c = state.clients.find((x) => x.id === b.dataset.zalo);
     // 26/12: cùng mẫu tin ngắn với ⚡ Gửi nhanh / MCP property_message
-    const { text } = await quickText([p], { lang: c.lang || "vi", clientId: c.id, name: greetName(c) });
+    const { text, photos: srvPh } = await quickText([p], { lang: c.lang || "vi", clientId: c.id, name: greetName(c) });
     const copied = await copyText(text);
-    showSendPanel({ text, copied, photos: photosOf([p]), fbUrl: clientFbUrl(c), name: greetName(c) || c.name });
+    showSendPanel({ text, copied, photos: srvPh?.length ? srvPh.slice(0, 10) : photosOf([p]), fbUrl: clientFbUrl(c), name: greetName(c) || c.name });
   }));
   $$("#match-list [data-prop]").forEach((b) => b.addEventListener("click", () => { $("#prop-dlg").close(); openProposal(b.dataset.prop, [p.id]); }));
 }
@@ -1957,11 +1957,11 @@ async function quickSendProps(ids, lang = "vi", origin = null) {
   // 26/12 (Long): tin ngắn đúng mẫu MCP property_message — tên toà · tiền nhà + phí QL = tổng · cọc/lễ · địa chỉ · ga + phút đi bộ · giờ tàu tới ga khách
   // + khung gửi nhanh: copy chữ, bấm ảnh để copy từng ảnh, 📤 chia sẻ chữ + ảnh (điện thoại), mở chat khách
   const gName = greetName(c);
-  const { text: msg } = await quickText(props, { lang: useLang, clientId: c?.id, name: gName, link, toStation: origin?.label || "" });
+  const { text: msg, photos: srvPh } = await quickText(props, { lang: useLang, clientId: c?.id, name: gName, link, toStation: origin?.label || "" });
   const copied = await copyText(msg);
   clearPicked();
   renderProps();
-  showSendPanel({ text: msg, copied, photos: photosOf(props), fbUrl: clientFbUrl(c), name: gName || c?.name || "",
+  showSendPanel({ text: msg, copied, photos: srvPh?.length ? srvPh.slice(0, 10) : photosOf(props), fbUrl: clientFbUrl(c), name: gName || c?.name || "",
     note: queuedPhotos ? "Cốc Cốc đang nén & đẩy ảnh lên link trong vài giây — căn chưa có ảnh sẽ hiện ảnh trên link." : "" });
 }
 const safeHttp = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : "");

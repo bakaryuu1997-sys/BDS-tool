@@ -590,10 +590,17 @@ export function quickMsg(p, lang = "vi", { commute = null } = {}) {
   return [`${quickName(p)}${spec ? ` (${spec})` : ""}`, ...lines].join("\n");
 }
 // Nhiều căn: chào 1 dòng (nếu có tên) + từng khối cách 1 dòng trống + 1 dòng link ảnh/bản đồ (nếu có)
-export function quickMsgMany(props, lang = "vi", { name = "", link = "", commutes = {} } = {}) {
+// 28/12: gửi TỪNG căn (MCP property_message.messages) — căn đầu chào, căn sau chỉ 1 câu nối ngắn, đổi câu theo thứ tự (không lặp máy móc)
+const NEXT_INTRO = {
+  en: ["Another option:", "This one could work for you too:", "One more to compare:", "Also worth a look:"],
+  vi: ["Thêm 1 căn nữa nè:", "Căn này cũng hợp với bạn nè:", "Bạn so sánh thêm căn này nhé:", "Còn căn này nữa:"],
+  ja: ["もう1件ご紹介します。", "こちらもいかがでしょうか。", "比較用にもう1件です。", "こちらもおすすめです。"],
+};
+export function quickMsgMany(props, lang = "vi", { name = "", link = "", commutes = {}, intro = "first", index = 0 } = {}) {
   const L = QUICK_LANGS.includes(lang) ? lang : "vi";
   const many = props.length > 1;
-  const hi = L === "en" ? `Hi${name ? ` ${name}` : ""}! ${many ? `Here are ${props.length} homes that fit you:` : "Here's a home that fits you:"}`
+  const hi = intro === "none" ? "" : intro === "next" ? NEXT_INTRO[L][(Math.max(1, index) - 1) % NEXT_INTRO[L].length]
+    : L === "en" ? `Hi${name ? ` ${name}` : ""}! ${many ? `Here are ${props.length} homes that fit you:` : "Here's a home that fits you:"}`
     : L === "ja" ? `${name ? `${name}様、` : ""}${many ? `ご希望に近い物件${props.length}件です。` : "ご希望に近い物件です。"}`
     : `Chào ${name || "bạn"}, ${many ? `mình gửi ${props.length} căn hợp điều kiện:` : "mình gửi bạn căn này:"}`;
   const blocks = props.map((p, i) => (many ? `${i + 1}. ` : "") + quickMsg(p, L, { commute: commutes[p.id] || null }));

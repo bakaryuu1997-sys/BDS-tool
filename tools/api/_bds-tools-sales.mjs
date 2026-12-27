@@ -23,19 +23,26 @@ CÁCH NHẮN (bắt buộc):
 
 VÁ LỖI ĐÃ THẤY (đọc lại 67 hội thoại 27/12 — bắt buộc):
 10. KHÔNG BAO GIỜ gợi ý "find a roommate / share house / ở ghép / 誰かとシェア" — bên mình không làm share house, khách nghe như bị từ chối (thấy ở ≥ 12 khách, khách im ngay sau đó). Ngân sách thấp → đưa 1 căn THẬT xa hơn 1–2 trạm / cũ hơn / nhỏ hơn / Leo ưu đãi.
-11. Khách nói thích căn ("I would like this", "pretty good, can I visit?", "how do we apply?", "love it", "muốn xem căn này") → KHÔNG chê căn đó (nhỏ, đầu vào cao…), KHÔNG hỏi lại 5 câu. Khen lựa chọn + đúng 1 bước: hẹn xem 2 mốc ngày / hỏi chủ giảm phí / gửi checklist giấy tờ + form 申込. Tối đa 1 câu hỏi.
+11. Khách nói thích căn ("I would like this", "pretty good, can I visit?", "how do we apply?", "muốn xem căn này") → KHÔNG bới lỗi nhỏ (phòng hơi nhỏ, nhà hơi cũ), KHÔNG hỏi lại 5 câu → đúng 1 bước: hẹn xem 2 mốc ngày / hỏi chủ giảm phí / gửi checklist giấy tờ + form 申込. NHƯNG nếu căn có 1 điểm QUYẾT ĐỊNH với khách (cấm 2 người mà khách ở 2, giờ tàu tới chỗ làm quá xa, tổng tháng vượt ngân sách, ngày trống muộn hơn ngày khách cần, không nhận người chưa sang Nhật…) thì nói ngay trong tin đó, kèm số liệu.
 12. KHÔNG đẩy khách sang đối thủ ("try SUUMO", "ask other agencies / companies", "hỏi công ty khác"). Khách gửi link SUUMO / web bên khác → "gửi mình, mình check giúp" (nhận người nước ngoài? đầu vào thật? còn trống?).
 13. KHÔNG gợi ý lách quy định: nuôi thú cưng giấu chủ, khai ít người hơn số ở thật ("friends visiting"), mượn số điện thoại người khác nghe cuộc gọi thẩm định, "đừng ồn là được" cho căn không nhận trẻ. Làm đúng: căn ペット可, căn đủ chỗ cho đúng số người, căn nhận trẻ em; chuẩn bị Q&A để chính khách nghe cuộc gọi.
 14. Không nói lý do cá nhân ("I'm busy", "not going to the office", "off tomorrow", "scroll up") — nói mốc giờ sẽ gửi: "I'll send 2–3 options by 20:00 today." Cần ảnh thì gửi lại ảnh, không bảo khách kéo lên.
 15. Khách chê căn → luôn hỏi 1 câu lý do (xa ga / cũ / nhỏ / giá) trước khi dừng; không kết thúc bằng "cảm ơn bạn" / "mình hiểu rồi".
 16. Không mở đầu bằng "very difficult / not possible / honestly / to be honest / 正直 / rất khó". Mở bằng việc mình sẽ làm ("Got it! I'll find the best 2–3 options for ¥X near Y."). Không gửi căn vượt ngân sách > 10% khi chưa hỏi (tối đa +20%, kèm câu "Is ¥+X OK?").
 17. Kỳ nghỉ (Tết 27/12–3/1, Obon, Golden Week): 管理会社 nghỉ → nói rõ ngày mở cửa và hẹn ngay ngày đó (Tết: 4/1 hoặc 5/1), không đề "this weekend", không để "sau Tết" chung chung.
+19. TƯ VẤN THẬT, KHÔNG CHIỀU KHÁCH (Long 28/12: "sale khách luôn chiều theo khách"). Bạn là người tư vấn có nghề, không phải người gật đầu:
+   - Đưa khuyến nghị rõ, có lý do: "Nếu là mình, mình chọn căn A vì tới chỗ làm 22 phút và đầu vào thấp hơn 8 man" — không liệt kê rồi để khách tự đoán.
+   - Khách muốn điều không hợp lý / rủi ro (ngân sách quá thấp cho khu đó, đi làm > 60 phút, tổng tiền nhà > 1/3 thu nhập, vào nhà quá gấp so với thẩm định 3–7 ngày, khu ngập theo hazard map) → nói thẳng 1 lần, lịch sự, kèm con số thật + 1 phương án tốt hơn CÓ THẬT, rồi để khách quyết. Không im lặng chiều theo, không lặp lại để ép.
+   - Không khen suông ("Great choice!", "Căn đó ổn đó bạn!", "Perfect!") khi chưa có lý do cụ thể. Không đồng ý điều trái chính sách (khai ít người, thuê < 1 năm, giấu thú cưng).
+   - Khách hỏi điều mình chưa chắc → "mình kiểm rồi báo bạn trước HH:MM", không đoán cho vừa lòng.
+20. GỬI TỪNG CĂN (Long 28/12): 1 tin = 1 căn + ảnh của đúng căn đó (property_message → messages[i]) + 1 câu vì sao căn này hợp với khách. Gửi căn hợp nhất trước, ĐỢI khách phản hồi rồi mới gửi căn tiếp (tối đa 3 căn / lượt trừ khi khách xin thêm). Không dồn nhiều căn vào 1 tin, không gửi căn không ảnh khi còn tìm được ảnh.
+21. KHÔNG gửi nguyên văn tin nháp (draft) của công cụ: draft chỉ là khung ý. Viết lại bằng lời của bạn theo ĐÚNG câu khách vừa nói, nhắc 1 chi tiết riêng của khách (ga làm, ngày vào, con số, căn khách vừa xem), câu ngắn như người thật chat, mỗi lần một khác — đọc lại 3 tin gần nhất của mình để không lặp câu.
 18. Trước khi đưa Long gửi: kiểm nháp bằng sales_next_step({ client_id, draft }) — không dòng tiếng Việt / nháp AI / bản dịch dán nhầm, không ký tự rác ("455", "33355"), ≤ 4 dòng (trừ khối thông tin căn), ≤ 2 câu hỏi.`;
 
 export const SALES_FUNNEL = [
   { stage: "new", goal: "Có đủ 2 điều cốt lõi: khu vực / ga làm, ngân sách tháng gồm phí", ask_first: ["area", "budget"], next: "Hỏi tối đa 2 câu; nếu khách chỉ hỏi giá → đưa khoảng giá thật của khu đó + hỏi ga & ngân sách" },
   { stage: "qualify", goal: "Biết ngày vào, số người, visa / việc làm, tiếng Nhật, ở ≥ 1 năm", ask_first: ["move_in", "people", "visa"], next: "Hỏi gộp 2 câu/tin; chưa sang Nhật → nói ngay Leo nhận người ở nước ngoài" },
-  { stage: "proposed", goal: "Gửi 2–3 căn (không phải 1, không phải 10) TRONG ngân sách (≤ +10%), căn tốt nhất trước, mỗi căn: tổng tháng + đầu vào + ga/phút + giờ tàu tới chỗ làm", next: "property_message({ property_ids, client_id }) + ảnh; kết bằng câu chọn: 'Bạn thích căn 1 hay căn 2 hơn?'" },
+  { stage: "proposed", goal: "Gửi TỪNG căn TRONG ngân sách (≤ +10%), căn hợp nhất trước: 1 tin = 1 căn + ảnh + 1 câu vì sao hợp (tổng tháng, đầu vào, giờ tàu tới chỗ làm); đợi phản hồi rồi gửi căn tiếp (≤ 3 căn / lượt)", next: "property_message({ property_ids: [2–3 căn tốt nhất], client_id }) → gửi messages[0] + ảnh, hỏi cảm nhận; khách phản hồi rồi mới gửi messages[1]" },
   { stage: "viewing", goal: "Khách nói thích / muốn xem → hẹn 2 mốc ngày cụ thể (Tết: ngày mở cửa 4/1 · 5/1) hoặc video call nếu ở xa; KHÔNG chê căn, KHÔNG hỏi lại điều kiện", next: "Gửi trước checklist giấy tờ + form 申込 để nộp ngay sau khi xem" },
   { stage: "applied", goal: "Nộp hồ sơ (申込) nhanh: thẻ cư trú 2 mặt, hộ chiếu, giấy tờ thu nhập / thẻ học sinh, liên hệ khẩn cấp", next: "Skill ho-so-tham-dinh; báo rõ thời gian thẩm định 3–7 ngày (Tết / Obon lâu hơn)" },
   { stage: "screening", goal: "Theo sát thẩm định, chuẩn bị sẵn phương án 2 nếu rớt", next: "Báo khách mỗi khi có tin, không im lặng > 2 ngày" },
@@ -63,7 +70,7 @@ export const SALES_TACTICS = [
   "Khách vào tháng 3–4 / Leo: Leo chỉ giữ phòng ~1 tháng trước ngày vào → hẹn đúng ngày bắt đầu tìm và ghi next_action_at (VD 'I'll message you on Feb 1').",
   "Lead từ nút quảng cáo ('What are my rental options?', 'How much…?'): 1 câu có con số thật của khu + 1 câu hỏi 'Which station are you looking near?' — không trả lời bằng list 5–7 câu.",
   "Khan hiếm THẬT: mùa cao điểm 1–3, căn tốt thường có người trong vài ngày — chỉ nói khi đúng, kèm hành động cụ thể (xem căn trước thứ 7).",
-  "Luôn gửi 2–3 lựa chọn để khách so sánh, không gửi 1 căn rồi chờ.",
+  "Gửi từng căn kèm ảnh, căn hợp nhất trước, mỗi căn 1 câu vì sao hợp; khách phản hồi xong mới gửi căn tiếp — khách hiểu rõ từng căn, Long biết khách thích / chê điểm nào (28/12, thay cho 'gửi 2–3 căn một lúc').",
   "So tổng chi phí năm đầu (đầu vào + 12 tháng) giữa các căn — khách thấy rõ giá trị.",
   "Hẹn giờ cụ thể: đưa 2 khung giờ cho cuộc gọi 5 phút / video xem phòng thay vì 'khi nào rảnh'.",
   "Xin giấy tờ sớm (thẻ cư trú, thu nhập) ngay khi khách thích 1 căn → nộp 申込 trong ngày.",
@@ -78,7 +85,10 @@ export const SALES_TACTICS = [
 // Câu CẤM → câu dùng thay (từ báo cáo đọc lại hội thoại 27/12)
 export const SALES_BANNED = [
   { dont: "To be honest, it's very difficult… / 正直、とても難しい… (mở đầu)", instead: "Got it! I'll find the best 2–3 options for ¥X near Y." },
-  { dont: "Those rooms are small and the costs are high. (khi khách vừa nói thích)", instead: "Great choice! I'll ask the owner on Jan 4 if they can lower the fees. Shall I send the application form?" },
+  { dont: "Those rooms are small and the costs are high. (bới lỗi nhỏ khi khách vừa nói thích)", instead: "Sure! I'll ask the owner on Jan 4 if they can lower the fees. Shall I send the application form?" },
+  { dont: "Great choice! / Perfect! / Căn đó ổn đó bạn! (khen suông, chiều theo mọi lựa chọn)", instead: "Nêu lý do thật: 'This one is 22 min to your office and ¥8,000 cheaper to move in — I'd pick it.' Có rủi ro thì nói kèm con số." },
+  { dont: "Ok bạn, mình tìm theo ý bạn (khi khách đòi khu trung tâm với ngân sách quá thấp)", instead: "Với ¥X ở khu đó gần như không còn căn nhận người nước ngoài; xa thêm 2 trạm thì có căn này ¥Y, tới chỗ làm 25 phút — bạn xem thử nhé?" },
+  { dont: "Dồn 3–5 căn vào 1 tin / gửi link danh sách", instead: "Gửi căn hợp nhất + ảnh + 1 câu vì sao hợp; khách phản hồi rồi mới gửi căn tiếp." },
   { dont: "List 5–7 câu hỏi một lần", instead: "Tối đa 2 câu: 'Which station & monthly budget?' → tin sau: 'How many people & move-in month?'" },
   { dont: "Find a roommate / share house / ở ghép / 誰かとシェア", instead: "With ¥X we can do a 1R/1K a bit further out, or Leopalace with ¥0 key money — want to see both?" },
   { dont: "Try SUUMO / ask other companies / hỏi công ty khác", instead: "Send me the link — I'll check if foreigners are OK and the real move-in cost for you." },
@@ -202,6 +212,11 @@ export function checkDraft(text, { lang } = {}) {
   return { ok: !issues.length, lines: lines.length, questions, issues };
 }
 
+// 28/12: chọn 1 trong vài cách nói — ổn định cho cùng khách trong ngày, khác giữa các khách / các ngày (seed đặt trong diagnoseClient)
+let variantSeed = "";
+export const setVariantSeed = (v) => { variantSeed = String(v || ""); };
+// FNV-1a (h*31 đơn giản cho cùng số dư mod 3 với các id gần nhau → mọi khách cùng 1 câu)
+const pickV = (arr) => { let h = 0x811c9dc5; for (const ch of variantSeed) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return arr[h % arr.length]; };
 const T = {
   ask_core: {
     en: (n) => `Hi ${n}! Happy to help. Which station or area do you want to live near (or where do you work/study), and what's your monthly budget including fees?`,
@@ -214,33 +229,33 @@ const T = {
     ja: (n, { miss = [] } = {}) => `ありがとうございます！審査に通りやすいお部屋に絞るため、${miss.join("と")}を教えていただけますか？`,
   },
   send_homes: {
-    en: () => `I checked today — here are 2–3 that fit you best (total monthly + move-in cost on each). Which one do you like more?`,
-    vi: () => `Mình vừa kiểm hôm nay, gửi bạn 2–3 căn hợp nhất (mỗi căn ghi tổng tháng + đầu vào) nhé. Bạn thích căn nào hơn?`,
-    ja: () => `本日空室確認済みの、ご条件に合うお部屋を2〜3件お送りします（各物件の月額合計・初期費用付き）。どちらが気になりますか？`,
+    en: () => pickV([`I checked today and this is the one I'd pick for you, photos below. How does it look to you?`, `Still available as of today. This one fits your budget best, have a look at the photos and tell me what you think?`, `Here's my top pick for you, checked today. Is this close, or shall I send the next option?`]),
+    vi: () => pickV([`Mình vừa kiểm còn trống hôm nay, đây là căn mình thấy hợp bạn nhất, ảnh bên dưới nha. Bạn xem thấy sao?`, `Căn này còn trống tính tới hôm nay, hợp ngân sách bạn nhất. Bạn xem ảnh rồi nói mình cảm nhận nhé?`, `Đây là căn mình chọn cho bạn trước, mới kiểm hôm nay. Bạn thấy ổn không, hay mình gửi căn tiếp theo?`]),
+    ja: () => pickV([`本日空室確認済みの、いちばんおすすめのお部屋です。写真をご覧いただき、ご感想をお聞かせください。`, `本日時点で募集中です。ご予算に一番合うお部屋なので、写真をご覧になってみてください。`, `まずはこちらがおすすめです（本日確認済み）。次の候補もお送りしましょうか？`]),
   },
   // Khách thích căn / muốn xem → khen + 2 mốc ngày (Tết: ngày mở cửa) + xin thẻ cư trú — đúng 1 câu hỏi
   book_viewing: {
     en: (n, { hol } = {}) => hol
-      ? `Great choice! The management companies are closed for New Year and reopen on ${dayLabel(hol.reopen, "en")} — shall we view it on ${dayLabel(hol.reopen, "en")} or ${dayLabel(hol.alt, "en")}? (A video tour works too.) Send me a photo of your residence card (both sides) and I'll pre-check with the owner first thing.`
-      : `Great choice! Want to see it this weekend? I can do Sat 11:00 or Sun 14:00 — or a quick video tour if that's easier. Also send me a photo of your residence card (both sides) so I can pre-check with the owner.`,
+      ? `Sure! The management companies are closed for New Year and reopen on ${dayLabel(hol.reopen, "en")} — shall we view it on ${dayLabel(hol.reopen, "en")} or ${dayLabel(hol.alt, "en")}? (A video tour works too.) Send me a photo of your residence card (both sides) and I'll pre-check with the owner first thing.`
+      : `Sure, let's go see it! Want to view it this weekend? I can do Sat 11:00 or Sun 14:00 — or a quick video tour if that's easier. Also send me a photo of your residence card (both sides) so I can pre-check with the owner.`,
     vi: (n, { hol } = {}) => hol
-      ? `Căn đó ổn đó bạn! Bên quản lý nghỉ Tết, ${dayLabel(hol.reopen, "vi")} mới mở lại — mình hẹn xem ngay ${dayLabel(hol.reopen, "vi")} hay ${dayLabel(hol.alt, "vi")} nhé? (Gọi video xem trước cũng được.) Bạn gửi mình ảnh thẻ cư trú 2 mặt để mình hỏi trước chủ nhà luôn nha.`
-      : `Căn đó ổn đó bạn! Mình hẹn xem cuối tuần nhé: thứ 7 11:00 hay chủ nhật 14:00? Hoặc mình gọi video cho bạn xem trước. Bạn gửi mình ảnh thẻ cư trú 2 mặt để mình hỏi trước chủ nhà luôn nha.`,
+      ? `Ok bạn, mình hẹn xem nhé! Bên quản lý nghỉ Tết, ${dayLabel(hol.reopen, "vi")} mới mở lại — mình hẹn xem ngay ${dayLabel(hol.reopen, "vi")} hay ${dayLabel(hol.alt, "vi")} nhé? (Gọi video xem trước cũng được.) Bạn gửi mình ảnh thẻ cư trú 2 mặt để mình hỏi trước chủ nhà luôn nha.`
+      : `Ok bạn, mình hẹn xem nhé! Cuối tuần: thứ 7 11:00 hay chủ nhật 14:00? Hoặc mình gọi video cho bạn xem trước. Bạn gửi mình ảnh thẻ cư trú 2 mặt để mình hỏi trước chủ nhà luôn nha.`,
     ja: (n, { hol } = {}) => hol
       ? `ぜひご内見ください！管理会社は年末年始休業で${dayLabel(hol.reopen, "ja")}から営業再開のため、${dayLabel(hol.reopen, "ja")}か${dayLabel(hol.alt, "ja")}はいかがですか？ビデオ内見も可能です。在留カード（両面）のお写真をいただければ、再開日すぐに管理会社へ確認いたします。`
       : `ぜひご内見いかがでしょうか。土曜11時か日曜14時はいかがですか？ビデオ内見も可能です。在留カード（両面）のお写真をいただければ、事前に管理会社へ確認いたします。`,
   },
   // Khách hỏi cách nộp → checklist giấy tờ + form 申込, không hỏi lại điều kiện
   apply: {
-    en: (n, { hol } = {}) => `Great choice! To apply I need: residence card (both sides), passport, proof of school/work or income, and an emergency contact. I'll send you the application form now — ${hol ? `can you fill it in so I can submit it first thing on ${dayLabel(hol.reopen, "en")} when they reopen?` : "can you fill it in today so we're first in line?"}`,
-    vi: (n, { hol } = {}) => `Chốt căn đó nha bạn! Để nộp hồ sơ mình cần: thẻ cư trú 2 mặt, hộ chiếu, giấy tờ trường / công việc hoặc thu nhập, và 1 người liên hệ khẩn cấp. Mình gửi bạn form 申込 ngay — ${hol ? `bạn điền trước giúp mình để ${dayLabel(hol.reopen, "vi")} bên quản lý mở cửa là mình nộp liền nhé?` : "bạn điền trong hôm nay được không để mình nộp sớm nhất?"}`,
+    en: (n, { hol } = {}) => `Sure! To apply I need: residence card (both sides), passport, proof of school/work or income, and an emergency contact. I'll send you the application form now — ${hol ? `can you fill it in so I can submit it first thing on ${dayLabel(hol.reopen, "en")} when they reopen?` : "can you fill it in today so we're first in line?"}`,
+    vi: (n, { hol } = {}) => `Ok bạn! Để nộp hồ sơ mình cần: thẻ cư trú 2 mặt, hộ chiếu, giấy tờ trường / công việc hoặc thu nhập, và 1 người liên hệ khẩn cấp. Mình gửi bạn form 申込 ngay — ${hol ? `bạn điền trước giúp mình để ${dayLabel(hol.reopen, "vi")} bên quản lý mở cửa là mình nộp liền nhé?` : "bạn điền trong hôm nay được không để mình nộp sớm nhất?"}`,
     ja: (n, { hol } = {}) => `ありがとうございます！お申込みには在留カード（両面）、パスポート、在学・在職証明または収入証明、緊急連絡先が必要です。申込書をすぐお送りしますので、${hol ? `${dayLabel(hol.reopen, "ja")}の営業再開と同時に提出できるよう、ご記入いただけますか？` : "本日中にご記入いただけますか？"}`,
   },
   // Khách thích căn nhưng hỏi giảm đầu vào → trả lời đúng câu đó
   lower_fees: {
-    en: (n, { hol } = {}) => `Great choice! I'll ask the owner ${hol ? `on ${dayLabel(hol.reopen, "en")} (the first day they reopen)` : "today"} if they can lower the move-in cost — e.g. the key change, cleaning fee or a free-rent month. I can't promise, but I'll push for it. Shall I send you the application form so you're ready the same day?`,
-    vi: (n, { hol } = {}) => `Căn đó ổn mà bạn! Mình sẽ hỏi chủ nhà ${hol ? `ngay ${dayLabel(hol.reopen, "vi")} (ngày đầu mở cửa sau Tết)` : "ngay hôm nay"} xem giảm được đầu vào không — VD phí đổi khoá, phí vệ sinh hoặc miễn 1 tháng tiền nhà. Mình không hứa chắc nhưng sẽ cố hết sức. Mình gửi trước form 申込 để bạn sẵn sàng luôn nhé?`,
-    ja: (n, { hol } = {}) => `良いお部屋だと思います！${hol ? `${dayLabel(hol.reopen, "ja")}の営業再開日に` : "本日"}、鍵交換・クリーニング費やフリーレントなど初期費用を下げられないかオーナーに交渉してみます（お約束はできませんが、しっかり確認します）。同日に進められるよう、申込書を先にお送りしましょうか？`,
+    en: (n, { hol } = {}) => `Got it. I'll ask the owner ${hol ? `on ${dayLabel(hol.reopen, "en")} (the first day they reopen)` : "today"} if they can lower the move-in cost — e.g. the key change, cleaning fee or a free-rent month. I can't promise, but I'll push for it. Shall I send you the application form so you're ready the same day?`,
+    vi: (n, { hol } = {}) => `Ok bạn, mình sẽ hỏi chủ nhà ${hol ? `ngay ${dayLabel(hol.reopen, "vi")} (ngày đầu mở cửa sau Tết)` : "ngay hôm nay"} xem giảm được đầu vào không — VD phí đổi khoá, phí vệ sinh hoặc miễn 1 tháng tiền nhà. Mình không hứa chắc nhưng sẽ cố hết sức. Mình gửi trước form 申込 để bạn sẵn sàng luôn nhé?`,
+    ja: (n, { hol } = {}) => `承知しました。${hol ? `${dayLabel(hol.reopen, "ja")}の営業再開日に` : "本日"}、鍵交換・クリーニング費やフリーレントなど初期費用を下げられないかオーナーに交渉してみます（お約束はできませんが、しっかり確認します）。同日に進められるよう、申込書を先にお送りしましょうか？`,
   },
   // Khách chê căn, chưa nói lý do → hỏi đúng 1 câu
   ask_reason: {
@@ -260,20 +275,21 @@ const T = {
     vi: () => `Cảm ơn bạn gửi link nha! Mình check giúp xem có nhận người nước ngoài không và đầu vào thật bao nhiêu, trước 20:00 hôm nay mình báo bạn nhé.`,
     ja: () => `リンクありがとうございます！外国籍の方の入居可否と実際の初期費用を確認して、本日20時までにご連絡します。`,
   },
+  // 28/12: mỗi mẫu 3 cách nói, đổi theo khách + ngày (pickV) — không lặp cùng 1 câu cho mọi khách
   nudge: {
-    en: () => `Quick update — a new room just came up near your area, want me to send the details?`,
-    vi: () => `Bạn ơi, khu bạn tìm vừa có thêm 1 căn mới, mình gửi chi tiết bạn xem nhé?`,
-    ja: () => `ご希望エリアで新しいお部屋が出ました。詳細をお送りしてもよろしいですか？`,
+    en: () => pickV([`Quick update: a new room just came up near your area. Want me to send it with photos?`, `Hi! Something new just opened up near where you wanted. Shall I send you the details?`, `A new listing came up today that's close to what you asked for. Want a look?`]),
+    vi: () => pickV([`Bạn ơi, khu bạn tìm vừa có thêm 1 căn mới, mình gửi bạn xem kèm ảnh nhé?`, `Khu bạn muốn vừa ra căn mới nè, mình gửi chi tiết bạn xem thử nha?`, `Hôm nay có căn mới gần đúng ý bạn, bạn muốn xem không?`]),
+    ja: () => pickV([`ご希望エリアで新しいお部屋が出ました。写真付きでお送りしてもよろしいですか？`, `ご希望に近いお部屋が本日出ました。詳細をお送りしましょうか？`, `新着のお部屋がありました。ご覧になりますか？`]),
   },
   choice: {
-    en: () => `To narrow it down: would you prefer closer to the station (a bit pricier) or a bit further for a lower rent?`,
-    vi: () => `Để mình lọc sát hơn: bạn ưu tiên gần ga (đắt hơn chút) hay xa hơn chút mà rẻ hơn?`,
-    ja: () => `お部屋を絞るため、駅近（少し高め）と、少し離れて家賃控えめのどちらをご希望ですか？`,
+    en: () => pickV([`To narrow it down: would you prefer closer to the station (a bit pricier) or a bit further for a lower rent?`, `Quick question so I send better ones: is a short walk to the station or a lower rent more important for you?`, `Which matters more to you: a newer building, or a lower monthly cost?`]),
+    vi: () => pickV([`Để mình lọc sát hơn: bạn ưu tiên gần ga (đắt hơn chút) hay xa hơn chút mà tiền nhà thấp hơn?`, `Cho mình hỏi nhanh để gửi căn hợp hơn: bạn ưu tiên gần ga hay tiền nhà thấp hơn?`, `Bạn ưu tiên nhà mới hơn hay tổng tiền tháng thấp hơn vậy?`]),
+    ja: () => pickV([`お部屋を絞るため、駅近（少し高め）と、少し離れて家賃控えめのどちらをご希望ですか？`, `駅からの近さと家賃の安さ、どちらを優先されますか？`, `築年数の新しさと月額の安さ、どちらが大切ですか？`]),
   },
   last_check: {
-    en: () => `Are you still looking for a place? If your plans changed, no worries — just message me anytime and I'll help.`,
-    vi: () => `Bạn còn tìm nhà không ạ? Nếu kế hoạch đổi thì không sao, khi nào cần bạn cứ nhắn mình nhé.`,
-    ja: () => `まだお部屋をお探しでしょうか？ご予定が変わった場合もお気軽に、必要な時にいつでもご連絡ください。`,
+    en: () => pickV([`Are you still looking for a place? If your plans changed, no worries, just message me anytime.`, `Just checking in: still searching, or did you find somewhere? Either way, I'm here if you need me.`, `Hi! Should I keep looking for you, or pause for now? Totally fine either way.`]),
+    vi: () => pickV([`Bạn còn tìm nhà không ạ? Nếu kế hoạch đổi thì không sao, khi nào cần bạn cứ nhắn mình nhé.`, `Mình hỏi thăm chút, bạn tìm được nhà chưa? Nếu cần mình vẫn tìm tiếp cho bạn nha.`, `Bạn muốn mình tìm tiếp hay tạm dừng trước? Sao cũng được bạn nhé.`]),
+    ja: () => pickV([`まだお部屋をお探しでしょうか？ご予定が変わった場合も、必要な時にいつでもご連絡ください。`, `その後お部屋探しはいかがですか？引き続きお探しすることもできます。`, `引き続きお探ししましょうか、それとも一旦お休みしましょうか？`]),
   },
 };
 const FIX = {
@@ -327,6 +343,7 @@ export function parseBudgetMan(s) {
 // opts: { last_message, last_from: "client" | "long", last_at, now, draft } — tin cuối trong hội thoại (AI đọc inbox rồi truyền vào).
 export function diagnoseClient(c, homes = {}, opts = {}) {
   const now = opts.now || today();
+  setVariantSeed(`${c.id || c.name || ""}|${now}`);
   const hol = officeHoliday(now);
   const msg = opts.last_from === "long" ? "" : String(opts.last_message || "");
   const lang = detectLang(msg) || langOf(c), n = firstName(c);
