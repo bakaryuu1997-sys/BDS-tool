@@ -1468,7 +1468,10 @@ const FEATS = { client: ["👥 Có khách hợp", (p) => (fitOrLocal(p).ok || []
   adok: ["広告転載可", (p) => p.ad_allowed], ad1: ["AD ≥ 1 tháng", (p) => +p.ad_months >= 1],
   // 18/12: ưu đãi Leo (キャンペーン trên trang Leo)
   cdbl: ["🎁 ダブル割", (p) => leoCampaign(p).double], cfree1: ["🎁 Miễn ≥ 1 tháng nhà", (p) => leoCampaign(p).freeMonths >= 1],
-  cfree2: ["🎁 Miễn ≥ 2 tháng nhà", (p) => leoCampaign(p).freeMonths >= 2], crei0: ["礼金 0", (p) => leoCampaign(p).rei0], ad2: ["AD ≥ 2 tháng", (p) => +p.ad_months >= 2], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
+  cfree2: ["🎁 Miễn ≥ 2 tháng nhà", (p) => leoCampaign(p).freeMonths >= 2],
+  // 29/12 (Long: "đầu vào chỉ 1 tháng tiền nhà hay cực ưu đãi vào nhà thấp"): đầu vào ước tính (trừ tháng được miễn) ≤ 4 tháng tiền nhà.
+  // Thực tế thấp nhất trong kho ≈ 2,5 tháng (Leo) / ≈ 3,7 tháng (nhà thường 0 cọc 0 lễ): luôn có tháng vào + tháng sau, bảo lãnh, bảo hiểm, đổi khoá, môi giới
+  lowinit: ["💴 Đầu vào ≤ 4 tháng nhà", (p) => { const r = initRatio(p); return r > 0 && r <= 4; }], crei0: ["礼金 0", (p) => leoCampaign(p).rei0], ad2: ["AD ≥ 2 tháng", (p) => +p.ad_months >= 2], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
 // 28/12 (lag tab Nhà): ngày ISO so bằng < > (localeCompare chậm ~10× trên 20.000 căn); "⭐ Tốt nhất" tính khoá 1 lần / căn rồi mới xếp
 const strDesc = (x, y) => (x < y ? 1 : x > y ? -1 : 0);
 function sortProps(arr, cmp) {
@@ -1478,7 +1481,10 @@ function sortProps(arr, cmp) {
   for (let i = 0; i < k.length; i++) arr[i] = k[i].p;
   return arr;
 }
-const SORTS = { best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", dealCmp], added: ["🆕 Mới thêm vào app", (a, b) => strDesc(String(a.created_at || ""), String(b.created_at || "")) || monthlyOf(a) - monthlyOf(b) || dealCmp(a, b)], new: ["Mới cập nhật", (a, b) => strDesc(String(a.updated_at), String(b.updated_at)) || monthlyOf(a) - monthlyOf(b)], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
+// đầu vào ước tính / tiền nhà tháng (trừ tháng free rent) — 0 = không tính được
+function initYen(p) { const m = monthlyRent(p); if (!m || p.kind === "buy") return 0; const ic = initialCost(p).total; return ic > 0 ? Math.max(0, ic - leoCampaign(p).freeMonths * m) : 0; }
+function initRatio(p) { const m = monthlyRent(p); if (!m || p.kind === "buy") return 0; const ic = initialCost(p).total; return ic > 0 ? Math.max(0, ic - leoCampaign(p).freeMonths * m) / m : 0; }
+const SORTS = { best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", dealCmp], init: ["💴 Đầu vào thấp nhất (số tiền)", (a, b) => (initYen(a) || 9e9) - (initYen(b) || 9e9) || (+b.ad_months || 0) - (+a.ad_months || 0)], added: ["🆕 Mới thêm vào app", (a, b) => strDesc(String(a.created_at || ""), String(b.created_at || "")) || monthlyOf(a) - monthlyOf(b) || dealCmp(a, b)], new: ["Mới cập nhật", (a, b) => strDesc(String(a.updated_at), String(b.updated_at)) || monthlyOf(a) - monthlyOf(b)], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
   dear: ["Giá cao → thấp", (a, b) => monthlyOf(b) - monthlyOf(a)], near: ["Gần ga nhất", (a, b) => (a.walk_min || 99) - (b.walk_min || 99) || monthlyOf(a) - monthlyOf(b)],
   ad: ["AD cao nhất", (a, b) => (+b.ad_months || 0) - (+a.ad_months || 0) || monthlyOf(a) - monthlyOf(b)],
   value: ["💹 Giá tốt so với khu (giá/㎡ so với căn cùng ga)", (a, b) => (areaRatio(a) ?? 9) - (areaRatio(b) ?? 9) || dealCmp(a, b)], big: ["Rộng nhất", (a, b) => (+b.size_m2 || 0) - (+a.size_m2 || 0) || monthlyOf(a) - monthlyOf(b)],
@@ -1563,7 +1569,7 @@ function renderFilters2(n, sc = {}) {
       ${sel("walk", "Đi bộ tới ga", [["", "Không giới hạn"], ["5", "≤ 5 phút"], ["10", "≤ 10 phút"], ["15", "≤ 15 phút"]])}
       ${sel("sort", "Sắp xếp", Object.entries(SORTS).filter(([k]) => nearOn() || !NEAR_SORTS.includes(k)).map(([k, [t]]) => [k, t]))}
     </div>
-    <div class="chips pf-quick" role="group" aria-label="Lọc nhanh phổ biến">${[["client", "👥 Có khách hợp"], ["zero", "0 cọc 0 lễ"], ["foreign", "🌏 外国籍可"], ["two_ok", "👥 2 người"], ["share_ok", "🤝 Ở ghép"], ["verified3d", "🟢 Mới kiểm ≤3 ngày"], ["pet", "🐾 ペット可/相談"], ["maisonette", "🪜 メゾネット"], ["flat1", "🏢 1 tầng"], ["ad2", "AD ≥ 2"], ["cfree1", "🎁 Free rent"], ["fresh", "🆕 Mới 24h"]].map(([k, t]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
+    <div class="chips pf-quick" role="group" aria-label="Lọc nhanh phổ biến">${[["client", "👥 Có khách hợp"], ["zero", "0 cọc 0 lễ"], ["foreign", "🌏 外国籍可"], ["two_ok", "👥 2 người"], ["share_ok", "🤝 Ở ghép"], ["verified3d", "🟢 Mới kiểm ≤3 ngày"], ["pet", "🐾 ペット可/相談"], ["maisonette", "🪜 メゾネット"], ["flat1", "🏢 1 tầng"], ["ad2", "AD ≥ 2"], ["cfree1", "🎁 Free rent"], ["lowinit", "💴 Đầu vào thấp"], ["fresh", "🆕 Mới 24h"]].map(([k, t]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
     <details class="pf-adv" id="pf-adv"${pfAdvOpen ? " open" : ""}>
       <summary>⚙ Lọc nâng cao${advCnt ? ` <b>(${advCnt} đang bật)</b>` : ""} <span class="muted">· ${PF2.allArea ? "mọi khu vực" : "Kanto"} · ${PF2.withNoAd || PF2.leoNoAd ? "cả AD < 50%" : "AD ≥ 50%"} · ${PF2.over13 ? "mọi giá" : "≤ 25 man"}</span></summary>
       <div class="pf-sels pf-sels-adv">

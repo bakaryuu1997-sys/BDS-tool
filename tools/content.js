@@ -94,12 +94,16 @@ export const leoApOf = (p) => {
 const campCache = new WeakMap();
 export function leoCampaign(p) {
   if (!p || typeof p !== "object") return { text: "", double: false, freeMonths: 0, rei0: false };
-  const hit = campCache.get(p); if (hit && hit.src === p.source_text) return hit.v;
+  const src = `${p.source_text || ""}|${p.notes || ""}`;
+  const hit = campCache.get(p); if (hit && hit.src === src) return hit.v;
   const t = String(p.source_text || "").normalize("NFKC").replace(/\s+/g, " ");
-  const text = ((t.match(/キャンペーン\s*(.{1,90}?)\s*(?:お申し込み|お問い合わせ|$)/) || [])[1] || "").trim();
+  // 29/12: chế độ nhẹ không tải source_text → đọc từ ghi chú Leo "キャンペーン: 家賃1ヵ月無料 礼金ゼロ · …" (trước đây lọc 🎁 Free rent luôn ra 0 căn)
+  const nt = String(p.notes || "").normalize("NFKC").replace(/\s+/g, " ");
+  const text = ((t.match(/キャンペーン\s*(.{1,90}?)\s*(?:お申し込み|お問い合わせ|$)/) || [])[1]
+    || (nt.match(/キャンペーン\s*[:：]\s*(.{1,90}?)\s*(?:·|$)/) || [])[1] || "").trim();
   const n = +((text.match(/(\d)\s*[ヵヶカケか]月\s*(?:分)?\s*(?:家賃)?\s*無料/) || [])[1] || 0);
   const v = { text, double: /ダブル割/.test(text), freeMonths: n || (/フリーレント|家賃無料/.test(text) ? 1 : 0), rei0: /ダブル割|礼金\s*(?:0|ゼロ|なし|不要)/.test(text) || (p.rei !== null && p.rei !== undefined && p.rei !== "" && +p.rei === 0) };
-  campCache.set(p, { src: p.source_text, v });
+  campCache.set(p, { src, v });
   return v;
 }
 // 28/12: kiểu phòng chuẩn — ワンルーム = 1R, chữ toàn góc → thường, "1LDK+S" = 1SLDK, bỏ khoảng trắng. DB có trigger cùng quy tắc.
