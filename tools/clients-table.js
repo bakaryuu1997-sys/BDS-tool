@@ -13,7 +13,7 @@ const BOXES = [
 
 // 27/12 (2): trạng thái giao diện bảng — ô 🔍 tìm nhanh, 🗜 gọn (ẩn cột phụ), ⛶ mở rộng 1 khung toàn màn hình
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-export const ktUi = { q: "", compact: lsGet("bds-kt-compact") === "1", full: null, openHomes: new Set(),
+export const ktUi = { q: "", compact: lsGet("bds-kt-compact") === "1", full: null, openHomes: new Set(), selMode: false, sel: new Set(),
   // 27/12: khung 📄 Page / 👤 cá nhân đóng / mở (nhớ trên máy này)
   collapsed: new Set(String(lsGet("bds-kt-collapsed") || "").split(",").filter(Boolean)) };
 export function toggleKtCollapse(key) {
@@ -192,7 +192,7 @@ function rowHtml(c, r, n, STAGE) {
   const unknownInbox = !c.inbox;
   const qText = ktNorm([c.name, c.area, c.budget, c.contact, c.fb_url, c.visa, firstNote].filter(Boolean).join(" "));
   return `<tr class="kt-row is-${r.key}" data-kt-open="${c.id}" data-kt-q="${esc(qText)}" tabindex="0" aria-label="Mở hồ sơ ${esc(c.name)}">
-    <td class="kt-n">${n}</td>
+    <td class="kt-n">${ktUi.selMode ? `<input type="checkbox" class="kt-sel" data-kt-sel="${c.id}"${ktUi.sel.has(c.id) ? " checked" : ""} aria-label="Chọn ${esc(c.name)}">` : n}</td>
     <td class="kt-name"><button type="button" class="kt-mini-edit" data-kt-edit="name" data-kt-id="${c.id}" title="Sửa tên / kênh / ngôn ngữ">✏</button><div class="kt-name-in">
       <span class="kt-main">${CLIENT_RANK[r.rank].icon ? `<span class="kt-rank" title="${esc(CLIENT_RANK[r.rank].label)}">${CLIENT_RANK[r.rank].icon}</span> ` : ""}${esc(c.name)}</span>
       <span class="kt-sub">${esc(CH[c.channel] || "")}${c.lang ? ` · ${esc(String(c.lang).toUpperCase())}` : ""}${cold ? ` · <b>không phản hồi${coldDays ? ` ${coldDays} ngày` : ""}</b>` : ""}</span>
@@ -214,8 +214,8 @@ function rowHtml(c, r, n, STAGE) {
   </tr>`;
 }
 
-const HEAD = `<thead><tr>
-  <th class="kt-n">#</th><th class="kt-name">Khách</th><th class="kt-want">Yêu cầu tìm nhà</th><th class="kt-ppl">Số người</th>
+const HEAD = () => `<thead><tr>
+  <th class="kt-n">${ktUi.selMode ? "☑" : "#"}</th><th class="kt-name">Khách</th><th class="kt-want">Yêu cầu tìm nhà</th><th class="kt-ppl">Số người</th>
   <th class="kt-date">Ngày vào nhà</th><th class="kt-fbc">Facebook</th><th class="kt-ss">Tìm kiếm đã lưu</th><th class="kt-stage">Bước</th><th class="kt-next">Việc tiếp theo</th><th class="kt-act">Ưu tiên · Xoá · Khung</th>
 </tr></thead>`;
 
@@ -224,8 +224,10 @@ export function clientsTableHtml(list, STAGE) {
   const legend = `<div class="kt-toolbar">
       <input type="search" id="kt-q" class="kt-q" placeholder="🔍 Tìm tên khách, khu vực, Facebook…" value="${esc(ktUi.q)}" aria-label="Tìm nhanh tên khách trong bảng" autocomplete="off">
       <span class="kt-q-info muted" aria-live="polite"></span>
+      <button type="button" class="btn btn-ghost sm" data-kt-selmode aria-pressed="${ktUi.selMode}" title="Chọn nhiều khách để đổi bước / gắn ⭐ 🔕 / đánh dấu đã nhắn / hẹn ngày nhắn lại cùng lúc">☑ Chọn nhiều</button>
       <button type="button" class="btn btn-ghost sm kt-compact-btn" data-kt-compact aria-pressed="${ktUi.compact}" title="${ktUi.compact ? "Hiện đủ cột (Bước, Việc tiếp theo, ghi chú)" : "Ẩn cột phụ (Bước, Việc tiếp theo, ghi chú) cho bảng hẹp lại, đỡ kéo ngang"}">${ktUi.compact ? "↔ Đủ cột" : "🗜 Gọn"}</button>
     </div>
+    ${ktUi.selMode ? ktBulkBarHtml() : ""}
     <p class="kt-legend">Thứ tự trong mỗi khung: ${CLIENT_RANK.map((x) => `<span class="kt-leg is-${x.key}">${x.icon ? x.icon + " " : ""}${esc(x.label)}</span>`).join(" → ")} · bấm 1 dòng để mở hồ sơ · ⛶ để mở rộng khung.</p>`;
   return legend + BOXES.map((bx) => {
     const inBox = rows.filter(({ c }) => inboxOf(c) === bx.key).sort(cmpClientRank);
@@ -236,10 +238,28 @@ export function clientsTableHtml(list, STAGE) {
       <div class="kt-box-head"><button type="button" class="kt-box-title kt-box-toggle" data-kt-collapse="${bx.key}" aria-expanded="${!shut}" title="${shut ? "Mở khung" : "Thu gọn khung"} — ${esc(bx.hint)}"><span class="kt-caret" aria-hidden="true">${shut ? "▸" : "▾"}</span> ${bx.icon} <b>${esc(bx.label)}</b> <span class="kt-box-n" data-total="${inBox.length}">${inBox.length}</span></button>
         <span class="kt-box-counts">${counts.map(([x, n]) => `<span class="kt-leg is-${x.key}">${x.icon} ${n}</span>`).join("")}
           <button type="button" class="btn btn-ghost sm kt-expand-btn" data-kt-expand="${bx.key}" aria-pressed="${full}" title="${full ? "Thu nhỏ về bảng thường (Esc)" : "Mở rộng khung này ra toàn màn hình — thấy nhiều dòng & cột hơn, đỡ kéo"}">${full ? "✕ Thu nhỏ" : "⛶ Mở rộng"}</button></span></div>
-      <div class="kt-box-body"${shut ? " hidden" : ""}>${inBox.length ? `<div class="kt-scroll"><table class="ktable${ktUi.compact ? " is-compact" : ""}">${HEAD}<tbody>${inBox.map(({ c, r }, i) => rowHtml(c, r, i + 1, STAGE)).join("")}</tbody></table></div><p class="muted kt-empty kt-nomatch" hidden>Không có khách nào khớp ô tìm ở khung này.</p>`
+      <div class="kt-box-body"${shut ? " hidden" : ""}>${inBox.length ? `<div class="kt-scroll"><table class="ktable${ktUi.compact ? " is-compact" : ""}${ktUi.selMode ? " is-selecting" : ""}">${HEAD()}<tbody>${inBox.map(({ c, r }, i) => rowHtml(c, r, i + 1, STAGE)).join("")}</tbody></table></div><p class="muted kt-empty kt-nomatch" hidden>Không có khách nào khớp ô tìm ở khung này.</p>`
         : `<p class="muted kt-empty">Chưa có khách nào ở khung này.</p>`}</div>
     </section>`;
   }).join("");
+}
+
+/* 28/12 (báo cáo: "Bulk Action Toolbar"): thao tác cho nhiều khách cùng lúc */
+let BULK_STAGES = [];
+export const setKtBulkStages = (st) => { BULK_STAGES = st || []; };
+export function ktBulkBarHtml() {
+  const n = ktUi.sel.size, dis = n ? "" : " disabled";
+  return `<div class="kt-bulk" role="toolbar" aria-label="Thao tác cho khách đã chọn">
+    <b class="kt-bulk-n">Đã chọn ${n}</b>
+    <button type="button" class="btn btn-ghost sm" data-kt-bulk="all" title="Chọn mọi khách đang hiện (theo ô 🔍)">Chọn hết</button>
+    <button type="button" class="btn btn-ghost sm" data-kt-bulk="none"${dis}>Bỏ chọn</button>
+    <select class="kt-bulk-stage" data-kt-bulk-stage aria-label="Đổi bước cho khách đã chọn"${dis}><option value="">Đổi bước…</option>${BULK_STAGES.map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("")}</select>
+    <button type="button" class="btn btn-ghost sm" data-kt-bulk="hot"${dis}>⭐ Tiềm năng</button>
+    <button type="button" class="btn btn-ghost sm" data-kt-bulk="cold"${dis}>🔕 Không phản hồi</button>
+    <button type="button" class="btn btn-ghost sm" data-kt-bulk="normal"${dis}>Bỏ dấu</button>
+    <button type="button" class="btn btn-ghost sm" data-kt-bulk="contacted"${dis} title="Ghi hôm nay là lần nhắn cuối (để 💬 Cần nhắn hôm nay tính đúng số ngày im)">✓ Đã nhắn hôm nay</button>
+    <label class="kt-bulk-date">📅 Hẹn nhắn lại <input type="date" data-kt-bulk-date${dis}></label>
+  </div>`;
 }
 
 // Ghi mức ưu tiên: clients.priority + cờ ⭐/🔕 trên mọi Tìm kiếm đã lưu của khách (2 nơi luôn khớp)

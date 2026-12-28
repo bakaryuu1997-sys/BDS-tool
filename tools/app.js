@@ -12,7 +12,7 @@ import { initPalette } from "./palette.js";
 import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDemoLeads, newMatchesHtml } from "./leads.js";
 import { initBatch, renderClientBatch } from "./batch.js";
 import { openerFor } from "./fbleads.js";
-import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml, toggleKtCollapse } from "./clients-table.js";
+import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox, setKtBulkStages, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml, toggleKtCollapse } from "./clients-table.js";
 import { initFollowups, followupsHtml, paintFollowups, loadFollowups } from "./followups-ui.js";
 
 const STAGES = [
@@ -20,6 +20,7 @@ const STAGES = [
   ["screening", "Thẩm định (審査)"], ["contract", "Ký hợp đồng"], ["moved_in", "Đã nhận nhà"], ["paused", "Tạm dừng"], ["lost", "Dừng"],
 ];
 const STAGE = Object.fromEntries(STAGES);
+setKtBulkStages(STAGES);
 const NEED = { rent: "Thuê nhà", leo: "Nhà Leo", buy: "Mua nhà", stay: "Homestay" };
 const ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
 
@@ -431,6 +432,19 @@ $("#client-table").addEventListener("click", async (e) => {
     const first = cell.querySelector("input,select,textarea"); first?.focus(); if (ed.dataset.ktEdit === "date") { try { first?.showPicker?.(); } catch { /* trình duyệt không hỗ trợ */ } }
     return;
   }
+  // 28/12: chọn nhiều khách → thao tác cùng lúc
+  if (e.target.closest("[data-kt-selmode]")) { ktUi.selMode = !ktUi.selMode; ktUi.sel.clear(); renderClients(); return; }
+  if (ktUi.selMode) {
+    const bk = e.target.closest("[data-kt-bulk]");
+    if (bk) { await ktBulk(bk.dataset.ktBulk); return; }
+    if (e.target.closest(".kt-bulk")) return;
+    const box = e.target.closest("[data-kt-sel]") || (e.target.closest("[data-kt-open]") && !e.target.closest("button,a,input,select,textarea,form") ? e.target.closest("[data-kt-open]") : null);
+    if (box) {
+      const id = box.dataset.ktSel || box.dataset.ktOpen;
+      if (ktUi.sel.has(id)) ktUi.sel.delete(id); else ktUi.sel.add(id);
+      renderClients(); return;
+    }
+  }
   const col = e.target.closest("[data-kt-collapse]");
   if (col) { toggleKtCollapse(col.dataset.ktCollapse); renderClients(); return; } // 27/12: bấm tên khung → thu gọn / mở
   const ex = e.target.closest("[data-kt-expand]");
@@ -462,6 +476,31 @@ $("#client-table").addEventListener("click", async (e) => {
   if (ib) { const c = clients.find((x) => x.id === ib.dataset.ktInbox); if (c && await setClientInbox(c)) renderClients(); return; }
   const row = e.target.closest("[data-kt-open]"); if (row) openClient(row.dataset.ktOpen);
 });
+$("#client-table").addEventListener("change", async (e) => {
+  const st = e.target.closest("[data-kt-bulk-stage]"); if (st && st.value) { await ktBulk("stage", st.value); return; }
+  const dt = e.target.closest("[data-kt-bulk-date]"); if (dt && dt.value) { await ktBulk("next", dt.value); return; }
+});
+// 28/12: thao tác hàng loạt cho khách đã chọn trong bảng
+async function ktBulk(kind, value) {
+  if (kind === "all") { $$("#client-table tr.kt-row:not([hidden])").forEach((tr) => ktUi.sel.add(tr.dataset.ktOpen)); renderClients(); return; }
+  if (kind === "none") { ktUi.sel.clear(); renderClients(); return; }
+  const ids = [...ktUi.sel];
+  if (!ids.length) return;
+  const now = new Date().toISOString();
+  let error = null, msg = "";
+  if (kind === "stage") ({ error } = await sb.from("clients").update({ stage: value, stage_changed_at: now }).in("id", ids)), msg = `Đổi bước ${ids.length} khách → ${STAGE[value] || value}`;
+  else if (kind === "contacted") ({ error } = await sb.from("clients").update({ last_contacted_at: now }).in("id", ids)), msg = `✓ Đã ghi nhắn hôm nay cho ${ids.length} khách`;
+  else if (kind === "next") ({ error } = await sb.from("clients").update({ next_action_at: value }).in("id", ids)), msg = `📅 Hẹn nhắn lại ${value} cho ${ids.length} khách`;
+  else if (["hot", "cold", "normal"].includes(kind)) {
+    let ok = 0;
+    for (const id of ids) { const c = clients.find((x) => x.id === id); if (c && await setClientPriority(c, kind === "normal" ? null : kind)) ok++; }
+    msg = `${kind === "hot" ? "⭐" : kind === "cold" ? "🔕" : "Bỏ dấu"} ${ok}/${ids.length} khách`;
+  }
+  if (error) { toast("Lưu không được: " + error.message); return; }
+  ktUi.sel.clear();
+  await loadClients();
+  toast(msg);
+}
 $("#client-table").addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.target.closest("button,a")) return;
   const row = e.target.closest("[data-kt-open]"); if (row) { e.preventDefault(); openClient(row.dataset.ktOpen); }

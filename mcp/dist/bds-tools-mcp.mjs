@@ -26220,7 +26220,16 @@ var EXTRA_TOOLS = [
 var HUBS = [["\u65B0\u5BBF", "Shinjuku"], ["\u6E0B\u8C37", "Shibuya"], ["\u6C60\u888B", "Ikebukuro"], ["\u6771\u4EAC", "Tokyo"], ["\u4E0A\u91CE", "Ueno"], ["\u54C1\u5DDD", "Shinagawa"], ["\u6A2A\u6D5C", "Yokohama"], ["\u5927\u5BAE", "Omiya"]];
 var hubLookups = null;
 var hubs = () => hubLookups ||= HUBS.map(([ja, en]) => ({ ja, en, lk: resolveRailStation(ja) ? buildTransitLookup(ja, { maxTransfers: 1 }) : null })).filter((h) => h.lk);
+var HUB_MEMO = /* @__PURE__ */ new Map();
 function nearestHub(p) {
+  const k = `${String(p.station || "").replace(/駅$/, "")}|${p.lat != null ? (+p.lat).toFixed(3) : ""}|${p.lon != null ? (+p.lon).toFixed(3) : ""}|${/バス\d+分/.test(`${p.station || ""} ${p.title || ""}`) ? "bus" : ""}`;
+  if (HUB_MEMO.has(k)) return HUB_MEMO.get(k);
+  if (HUB_MEMO.size > 2e4) HUB_MEMO.clear();
+  const v = nearestHubRaw(p);
+  HUB_MEMO.set(k, v);
+  return v;
+}
+function nearestHubRaw(p) {
   let best = null;
   for (const h of hubs()) {
     const r = h.lk.lookup(p, 0);
@@ -26356,7 +26365,7 @@ var DAILY_TOOLS = [
       const leoAreas = /* @__PURE__ */ new Map();
       const audiences = audience === "both" ? ["personal", "pages"] : [audience];
       const rowsBySlot = await Promise.all(SLOTS.map((slot) => sel(key, "properties", { select: LIGHT_COLS, filters: [{ col: "available", op: "eq", value: true }, { col: "foreigner_ok", op: "eq", value: true }, ...slot.query], limit: 1500 }).catch(() => [])));
-      const topBySlot = rowsBySlot.map((rows, si) => rows.filter((p) => isKanto2(p) && !p.rented_at && !posted.has(p.id)).map((p) => ({ p, h: p.lat != null ? nearestHub(p) : null })).filter(({ p, h }) => SLOTS[si].ok(p, h)).sort((x, y) => SLOTS[si].score(y.p, y.h) - SLOTS[si].score(x.p, x.h)).slice(0, 120).map((x) => x.p));
+      const topBySlot = rowsBySlot.map((rows, si) => rows.filter((p) => isKanto2(p) && !p.rented_at && !posted.has(p.id) && SLOTS[si].ok(p, null)).map((p) => ({ p, h: p.lat != null ? nearestHub(p) : null })).filter(({ p, h }) => SLOTS[si].ok(p, h)).sort((x, y) => SLOTS[si].score(y.p, y.h) - SLOTS[si].score(x.p, x.h)).slice(0, 120).map((x) => x.p));
       {
         const byId = new Map(topBySlot.flat().map((p) => [p.id, p]));
         const ids = [...byId.keys()], parts = [];

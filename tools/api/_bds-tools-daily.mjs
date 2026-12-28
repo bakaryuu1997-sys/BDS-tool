@@ -20,7 +20,17 @@ const HUBS = [["新宿", "Shinjuku"], ["渋谷", "Shibuya"], ["池袋", "Ikebuku
 let hubLookups = null;
 const hubs = () => (hubLookups ||= HUBS.map(([ja, en]) => ({ ja, en, lk: resolveRailStation(ja) ? buildTransitLookup(ja, { maxTransfers: 1 }) : null })).filter((h) => h.lk));
 // thời gian tàu ga → ga lớn gần nhất (chờ + đi tàu + đổi tuyến, không tính đi bộ)
+// 28/12 (T1 8 giây): nhớ theo ga + toạ độ làm tròn — cùng 1 ga thì kết quả giống nhau, không tính lại 8 ga lớn cho từng căn
+const HUB_MEMO = new Map();
 function nearestHub(p) {
+  const k = `${String(p.station || "").replace(/駅$/, "")}|${p.lat != null ? (+p.lat).toFixed(3) : ""}|${p.lon != null ? (+p.lon).toFixed(3) : ""}|${/バス\d+分/.test(`${p.station || ""} ${p.title || ""}`) ? "bus" : ""}`;
+  if (HUB_MEMO.has(k)) return HUB_MEMO.get(k);
+  if (HUB_MEMO.size > 20000) HUB_MEMO.clear();
+  const v = nearestHubRaw(p);
+  HUB_MEMO.set(k, v);
+  return v;
+}
+function nearestHubRaw(p) {
   let best = null;
   for (const h of hubs()) {
     const r = h.lk.lookup(p, 0);
@@ -158,7 +168,7 @@ export const DAILY_TOOLS = [
       // Trước đây 5 × 1.500 căn kèm source_text / card_text → mỗi lượt vài MB, chạy song song thì quá 20 giây (khung trống).
       const rowsBySlot = await Promise.all(SLOTS.map((slot) => sel(key, "properties", { select: LIGHT_COLS, filters: [{ col: "available", op: "eq", value: true }, { col: "foreigner_ok", op: "eq", value: true }, ...slot.query], limit: 1500 }).catch(() => [])));
       const topBySlot = rowsBySlot.map((rows, si) => rows
-        .filter((p) => isKanto(p) && !p.rented_at && !posted.has(p.id))
+        .filter((p) => isKanto(p) && !p.rented_at && !posted.has(p.id) && SLOTS[si].ok(p, null)) // lọc nhanh trước (h = null coi như đạt), rồi mới tính giờ tàu
         .map((p) => ({ p, h: p.lat != null ? nearestHub(p) : null }))
         .filter(({ p, h }) => SLOTS[si].ok(p, h))
         .sort((x, y) => SLOTS[si].score(y.p, y.h) - SLOTS[si].score(x.p, x.h))
