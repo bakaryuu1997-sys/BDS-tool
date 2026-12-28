@@ -167,3 +167,15 @@ test("assessMachineHealth: tiện ích có nhịp tim nhưng việc lấy ảnh 
   assert.equal(h.extension.queued_over_10m, 1);
   assert.match(h.warnings.join("\n"), /1 lệnh Tiện ích Cốc Cốc \(lấy ảnh\) chờ > 10 phút/);
 });
+
+test("assessMachineHealth: bản tiện ích lấy từ nhật ký mới nhất (atbb-log 1.9.65 mới hơn ext-diag 1.9.63)", () => {
+  const h = assessMachineHealth({
+    now: NOW,
+    logs: [
+      { kind: "ext-diag", args: {}, result: { v: "1.9.63" }, created_at: ago(25) },
+      { kind: "atbb-log", args: {}, result: { v: "1.9.65" }, created_at: ago(4) },
+    ],
+    jobs: [],
+  });
+  assert.equal(h.extension.version, "1.9.65");
+});

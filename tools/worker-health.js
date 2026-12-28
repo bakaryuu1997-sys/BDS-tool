@@ -102,6 +102,9 @@ export function assessMachineHealth({ jobs = [], logs = [], workerBeat = null, n
   const extLast = extTimes.length ? Math.max(...extTimes) : null;
   const extMin = minsSince(extLast, now);
   const extLog = logs.find((l) => !isWorkerRow(l) && l.kind === "ext-diag");
+  // 28/12 (báo cáo BUG-05): bản tiện ích lấy từ nhật ký MỚI NHẤT có ghi bản (ext-diag 30 phút / lần, atbb-log mỗi lượt quét)
+  // — trước chỉ đọc ext-diag nên báo 1.9.63 dù atbb-log đã ghi 1.9.65
+  const verLog = logs.filter((l) => !isWorkerRow(l) && l?.result?.v).sort((a, b) => (ts(b.created_at) ?? 0) - (ts(a.created_at) ?? 0))[0];
 
   // Worker: nhịp tim riêng + nhịp tim khi đang dựng + lần xong việc gần nhất
   const beatRow = workerBeat || logs.find(isWorkerRow) || null;
@@ -147,7 +150,7 @@ export function assessMachineHealth({ jobs = [], logs = [], workerBeat = null, n
   return {
     extension: {
       status: extStatus, last_seen_at: extLast ? new Date(extLast).toISOString() : null, last_seen_min: extMin,
-      version: extLog?.result?.v || undefined,
+      version: verLog?.result?.v || extLog?.result?.v || undefined,
       queued: extJobs.filter((j) => j.status === "queued").length, running: extJobs.filter((j) => j.status === "running").length,
       queued_over_10m: extWaiting.length,
     },

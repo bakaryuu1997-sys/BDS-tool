@@ -195,11 +195,25 @@ test("find_homes (Ogikubo · 2 người + tìm đơn giản): loại moshikomi, 
   });
 });
 
-test("geocodeText thực tế với HeartRails: Toda-Koen -> 戸田公園駅 & Tameike-sanno -> 溜池山王駅", async () => {
-  const g = await geocodeText("Toda-Koen");
-  assert.match(g.label, /戸田公園/);
-  const t = await geocodeText("Tameike-sanno");
-  assert.match(t.label, /溜池山王/);
+// 28/12 (báo cáo): trước đây gọi HeartRails THẬT (chậm ~0,7 giây, lỗi khi mạng chập chờn) → giả lập đúng dạng trả về của HeartRails
+test("geocodeText: Toda-Koen -> 戸田公園駅 & Tameike-sanno -> 溜池山王駅 (HeartRails giả lập, không gọi mạng)", async () => {
+  const ST = { 戸田公園: { x: "139.678", y: "35.807", prefecture: "埼玉県", line: "JR埼京線" }, 溜池山王: { x: "139.741", y: "35.673", prefecture: "東京都", line: "東京メトロ銀座線" } };
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (u) => {
+    asked.push(String(u));
+    const m = String(u).match(/heartrails\.com\/api\/json\?method=getStations&name=([^&]+)/);
+    const name = m ? decodeURIComponent(m[1]) : "";
+    const station = ST[name] ? [{ name, ...ST[name] }] : [];
+    return { ok: true, json: async () => (m ? { response: { station } } : []) };
+  };
+  try {
+    const g = await geocodeText("Toda-Koen");
+    assert.match(g.label, /戸田公園/);
+    const t = await geocodeText("Tameike-sanno");
+    assert.match(t.label, /溜池山王/);
+    assert.ok(asked.every((u) => !/^https?:/.test(u) || /heartrails|gsi|zipcloud|openstreetmap/.test(u)));
+  } finally { globalThis.fetch = realFetch; }
 });
 
 test("find_homes: loại stale mặc định, đồng bộ moshikomi từ deals, gom theo toà và near_misses chỉ gợi ý vượt <=20%", async () => {
