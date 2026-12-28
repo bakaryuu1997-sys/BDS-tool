@@ -185,7 +185,15 @@ function buildRestParams({ select, filters = [], order, limit, offset } = {}) {
   return qs;
 }
 
-async function restFetch(auth, path, { method = "GET", headers = {}, body } = {}) {
+// 28/12: đứt mạng giữa chừng ("fetch failed" khi Supabase quá tải) → đọc (GET) thử lại 1 lần sau 0,8 giây
+async function restFetch(auth, path, opts = {}) {
+  try { return await restFetchOnce(auth, path, opts); } catch (e) {
+    if ((opts.method || "GET") !== "GET" || e?.status || e?.name === "AbortError") throw e;
+    await new Promise((r) => setTimeout(r, 800));
+    return restFetchOnce(auth, path, opts);
+  }
+}
+async function restFetchOnce(auth, path, { method = "GET", headers = {}, body } = {}) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 20000);
   try {

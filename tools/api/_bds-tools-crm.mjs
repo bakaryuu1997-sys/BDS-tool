@@ -109,7 +109,20 @@ export function clientFitFor(c, p, dests, maxMin) {
   return slim({ ok: miss.length === 0, min: trip?.min, to: trip?.to, why, miss: miss[0] });
 }
 const FIT_CLIENT_COLS = "id,name,stage,need,area,budget,people,move_in,visa,notes,fb_url,contact,lang,priority,inbox,updated_at";
-async function loadFitClients(key, { client_id = null, client_ids = null } = {}) {
+// 28/12: app hỏi client_fit theo lô 200 căn (5–8 lô liền nhau) → nhớ danh sách khách + tìm kiếm 45 giây, khỏi đọc lại DB mỗi lô
+const FIT_CL_MEMO = new Map();
+async function loadFitClients(key, opts = {}) {
+  if (opts.client_id) return loadFitClientsRaw(key, opts);
+  const k = (typeof key === "string" ? key : key?.userId || key?.jwt || "") + "|" + (opts.client_ids || []).join(",");
+  const hit = FIT_CL_MEMO.get(k);
+  if (hit && Date.now() - hit.at < 45e3) return hit.p;
+  const p = loadFitClientsRaw(key, opts);
+  FIT_CL_MEMO.set(k, { at: Date.now(), p });
+  p.catch(() => FIT_CL_MEMO.delete(k));
+  if (FIT_CL_MEMO.size > 50) FIT_CL_MEMO.delete(FIT_CL_MEMO.keys().next().value);
+  return p;
+}
+async function loadFitClientsRaw(key, { client_id = null, client_ids = null } = {}) {
   const [clients, searches] = await Promise.all([
     client_id ? one(key, "clients", client_id).then((c) => (c ? [c] : []))
       : sel(key, "clients", { select: FIT_CLIENT_COLS, order: { col: "updated_at", asc: false }, limit: 300 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),

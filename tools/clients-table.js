@@ -3,7 +3,7 @@
 // Mức ưu tiên: clients.priority (hot / cold); chưa có thì lấy cờ ⭐ / 🔕 trên Tìm kiếm đã lưu của khách.
 import { sb, esc, fmtDate, toast, state } from "./core.js";
 import { CLIENT_RANK, clientRank, cmpClientRank, WEB, APP_URL, monthlyRent } from "./content.js";
-import { FIT, ACTIVE, fitOf, loadFits, hasAd, isFlaggedGone, monthlyOf } from "./props-match.js";
+import { FIT, ACTIVE, fitOf, loadFits, onFitChunk, hasAd, isFlaggedGone, monthlyOf } from "./props-match.js";
 
 const NEED = { rent: "Thuê nhà", leo: "Nhà Leo", buy: "Mua nhà", stay: "Homestay" };
 const CH = { facebook: "Facebook", messenger: "Messenger", zalo: "Zalo", line: "LINE", phone: "Điện thoại", email: "Email", web: "Web", other: "Khác" };
@@ -346,12 +346,21 @@ export function ktRefreshFit(host) {
     if (c) tr.outerHTML = fitPanelHtml(c, tr.firstElementChild?.colSpan || 9);
   }
 }
-let fitT = 0;
-export function ktEnsureFits(host) {
+// Mỗi lô kết quả mới (do bảng Khách hay khung tab Nhà tải) → vẽ lại ô ✅ (tối đa ~1 lần / 0,8 giây, luôn có 1 lần cuối)
+let fitT = 0, fitTrail = 0;
+const ktHost = () => document.getElementById("client-table");
+onFitChunk(() => {
+  const host = ktHost(); if (!host || host.hidden) return;
+  clearTimeout(fitTrail);
+  const now = Date.now();
+  if (now - fitT > 800) { fitT = now; ktRefreshFit(host); }
+  else fitTrail = setTimeout(() => { fitT = Date.now(); ktRefreshFit(host); }, 900);
+});
+export function ktEnsureFits(host, again = 2) {
   const ids = fitPool().map((p) => p.id);
   if (!ids.length || ids.every((id) => FIT.byProp.has(id))) return;
-  loadFits(ids, { max: 1500, onChunk: () => { const now = Date.now(); if (now - fitT > 800) { fitT = now; ktRefreshFit(host); } } })
-    .then(() => ktRefreshFit(host));
+  loadFits(ids, { max: 1500 })
+    .then(() => { ktRefreshFit(host); if (again > 0 && host.isConnected) setTimeout(() => ktEnsureFits(host, again - 1), 15000); }); // còn lô lỗi → thử lại sau 15 giây
 }
 
 // Ghi mức ưu tiên: clients.priority + cờ ⭐/🔕 trên mọi Tìm kiếm đã lưu của khách (2 nơi luôn khớp)

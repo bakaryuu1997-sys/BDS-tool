@@ -65,6 +65,10 @@ export const fitOf = (p) => { fitFresh(); return FIT.byProp.get(p.id) || null; }
 export const fitOrLocal = (p) => fitOf(p) || fitLocal(p);
 export const fitClient = (id) => state.clients.find((c) => c.id === id) || FIT.clients.get(id) || null;
 const fitInflight = new Set();
+// 28/12: báo mọi nơi đang hiện kết quả (khung tab Nhà + bảng Khách) mỗi khi có lô mới — kể cả lô do nơi khác tải
+const fitListeners = new Set();
+export const onFitChunk = (fn) => { fitListeners.add(fn); return () => fitListeners.delete(fn); };
+const fitNotify = () => { for (const fn of fitListeners) { try { fn(); } catch { /* vẽ lỗi: bỏ qua */ } } };
 // Tải kết quả cho các căn chưa có (≤ 4.000 căn / lượt, 800 căn / yêu cầu) → số căn vừa nhận
 // 28/12: lô 200 căn, 2 lô song song, xong lô nào báo onChunk ngay (khung 👥 hiện dần thay vì 0 suốt 10–15 giây)
 export async function loadFits(ids, { max = 4000, onChunk = null } = {}) {
@@ -89,7 +93,8 @@ export async function loadFits(ids, { max = 4000, onChunk = null } = {}) {
           body: JSON.stringify({ args: { property_ids: part } }),
         }).catch(() => null);
         const j = r ? await r.json().catch(() => null) : null;
-        if (!j?.ok || !j.result) { part.forEach((id) => fitInflight.delete(id)); continue; } // lô lỗi: bỏ qua, lần vẽ sau thử lại
+        // lô lỗi (máy chủ chậm / quá thời gian): thử lại tối đa 2 lần ở cuối hàng, sau đó bỏ (lần vẽ sau thử lại)
+        if (!j?.ok || !j.result) { if ((part.tries = (part.tries || 0) + 1) <= 2) parts.push(part); else part.forEach((id) => fitInflight.delete(id)); continue; }
         if (FIT.sig !== sig) { stop = true; return; } // khách vừa đổi → kết quả cũ bỏ
         const res = j.result;
         for (const c of res.clients || []) FIT.clients.set(c.id, c);
@@ -97,6 +102,7 @@ export async function loadFits(ids, { max = 4000, onChunk = null } = {}) {
         for (const id of part) FIT.byProp.set(id, res.fits?.[id] || { ok: [], near: [] });
         got += part.length;
         try { onChunk?.(got, need.length); } catch { /* vẽ lỗi: bỏ qua */ }
+        fitNotify();
       }
     };
     await Promise.all([worker(), worker()]);
