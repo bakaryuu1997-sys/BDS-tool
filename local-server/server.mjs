@@ -1,0 +1,217 @@
+// 28/12 — Máy chủ dự phòng trên máy Long: http://localhost:8787
+//   /                      → app BDS Tools (thư mục tools/) chạy với dữ liệu trên máy
+//   /functions/v1/ai-api   → giống ai-api của Supabase (MCP + tiện ích Cốc Cốc tự chuyển sang đây khi Supabase bị giới hạn)
+//   /rest/v1/…, /auth/v1/… → giống Supabase cho app (supabase-js)
+//   /api/chat?tool=…       → công cụ MCP chạy ngay trên máy (⚡ Gửi nhanh, khách hợp căn, căn hot…)
+//   /local/status          → tình trạng kho + đồng bộ
+// Chạy: node local-server/server.mjs   (hoặc bấm đúp local-server/start.bat)
+import http from "node:http";
+import { readFileSync, existsSync, statSync, createReadStream } from "node:fs";
+import { join, dirname, extname, normalize, resolve } from "node:path";
+import { homedir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { Store, pkOf } from "./store.mjs";
+import { handleAiApi, TABLES, insertRows, updateRows, deleteRows } from "./ai-api.mjs";
+import { parseRest, sortRows, project } from "./query.mjs";
+import { pull, push, remote, remoteDown } from "./sync.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, "..");
+const APP_DIR = join(ROOT, "tools");
+const PORT = +(process.env.BDS_LOCAL_PORT || 8787);
+const DATA = process.env.BDS_LOCAL_DB || join(homedir(), ".bds-tools", "local", "bds.sqlite");
+const cfg = (() => { try { return JSON.parse(readFileSync(join(homedir(), ".bds-tools", "config.json"), "utf8")); } catch { return {}; } })();
+const KEY = cfg.api_key || ""; // khoá AI của máy này — dùng để kéo / đẩy dữ liệu với Supabase
+const OWNER_EMAIL = "longhomejp124@gmail.com";
+const PULL_EVERY_MS = +(process.env.BDS_LOCAL_PULL_HOURS || 6) * 3600e3;
+
+const store = new Store(DATA);
+const log = (...a) => console.log(new Date().toLocaleTimeString("vi-VN"), ...a);
+const state = { remote: "unknown", lastPull: store.meta("last_pull_at"), lastPush: null, busy: false, note: "" };
+const uid = () => store.meta("uid") || "00000000-0000-0000-0000-000000000000";
+
+/* ─── công cụ MCP chạy trên máy: _bds-http.mjs đọc BDS_API_URL → gọi ai-api local ─── */
+process.env.BDS_API_URL = `http://127.0.0.1:${PORT}/functions/v1/ai-api`;
+process.env.BDS_LOCAL_SERVER = "1"; // không tự chuyển vòng lại localhost
+let runToolP = null;
+const runTool = (...a) => (runToolP ||= import(pathToFileURL(join(APP_DIR, "api", "_bds.mjs")).href)).then((m) => m.runTool(...a));
+const TOOL_KEY = KEY || "bds_local_server_key_000000000000000000";
+
+/* ─── trợ giúp HTTP ─── */
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, HEAD, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, prefer, range, accept, accept-profile, content-profile, x-client-info, x-supabase-api-version",
+  "Access-Control-Expose-Headers": "content-range",
+  "Access-Control-Allow-Private-Network": "true",
+};
+function send(res, status, body, headers = {}) {
+  const isBuf = Buffer.isBuffer(body);
+  const data = body == null ? "" : isBuf || typeof body === "string" ? body : JSON.stringify(body);
+  res.writeHead(status, { ...CORS, "Cache-Control": "no-store", ...(body != null && !isBuf && typeof body !== "string" ? { "Content-Type": "application/json; charset=utf-8" } : {}), ...headers });
+  res.end(data);
+}
+const readBody = (req) => new Promise((ok, no) => { const ch = []; req.on("data", (c) => ch.push(c)); req.on("end", () => ok(Buffer.concat(ch).toString("utf8"))); req.on("error", no); });
+const jsonBody = async (req) => { const t = await readBody(req); try { return t ? JSON.parse(t) : {}; } catch { return null; } };
+
+/* ─── đăng nhập giả (chỉ máy này, chỉ 127.0.0.1) ─── */
+const b64u = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+function session() {
+  const exp = Math.floor(Date.now() / 1000) + 365 * 86400;
+  const user = { id: uid(), aud: "authenticated", role: "authenticated", email: OWNER_EMAIL, app_metadata: { provider: "email" }, user_metadata: { has_password: true, local: true }, created_at: "2026-11-28T00:00:00Z" };
+  const token = `${b64u({ alg: "HS256", typ: "JWT" })}.${b64u({ sub: user.id, role: "authenticated", aud: "authenticated", email: OWNER_EMAIL, exp, iat: exp - 365 * 86400 })}.local`;
+  return { access_token: token, token_type: "bearer", expires_in: 365 * 86400, expires_at: exp, refresh_token: "local-refresh", user };
+}
+
+/* ─── PostgREST cho app ─── */
+const LOCAL_ONLY = new Set(["ai_chat_messages", "ai_keys"]); // không đẩy lên Supabase
+const RPC = {
+  saved_search_stats: () => [], saved_search_matching_ids: () => [], source_health: () => [], storage_usage: () => ({}),
+  my_photo_files: () => [], enforce_db_budget: () => null, web_listings: () => [],
+};
+async function rest(req, res, url, table) {
+  const p = parseRest(url.searchParams);
+  const prefer = String(req.headers.prefer || "");
+  const wantObject = /vnd\.pgrst\.object/.test(String(req.headers.accept || ""));
+  const canQueue = !!TABLES[table] && !LOCAL_ONLY.has(table);
+  if (req.method === "GET" || req.method === "HEAD") {
+    let rows = store.all(table).filter(p.where);
+    const total = rows.length;
+    rows = sortRows(rows, p.order);
+    rows = rows.slice(p.offset, p.limit != null ? p.offset + p.limit : undefined).map((r) => project(r, p.select));
+    const range = `${rows.length ? p.offset : "*"}${rows.length ? `-${p.offset + rows.length - 1}` : ""}/${/count=/.test(prefer) ? total : "*"}`;
+    if (wantObject) {
+      if (rows.length !== 1) return send(res, 406, { code: "PGRST116", details: `The result contains ${rows.length} rows`, hint: null, message: "JSON object requested, multiple (or no) rows returned" });
+      return send(res, 200, req.method === "HEAD" ? null : rows[0], { "Content-Range": range });
+    }
+    return send(res, 200, req.method === "HEAD" ? null : rows, { "Content-Range": range });
+  }
+  const body = req.method === "DELETE" ? {} : await jsonBody(req);
+  if (body == null) return send(res, 400, { message: "JSON không hợp lệ" });
+  const returnRows = /return=representation/.test(prefer);
+  const out = (rows, status) => {
+    const v = rows.map((r) => project(r, p.select));
+    if (!returnRows) return send(res, status === 201 ? 201 : 204, null);
+    return wantObject ? (v.length === 1 ? send(res, status, v[0]) : send(res, 406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" })) : send(res, status, v);
+  };
+  if (req.method === "POST") {
+    const vals = Array.isArray(body) ? body : [body];
+    const upsert = /resolution=merge-duplicates/.test(prefer);
+    const conflict = url.searchParams.get("on_conflict") || pkOf(table);
+    const rows = [];
+    for (const v of vals) {
+      const ex = upsert && v[conflict] != null ? store.all(table).find((r) => String(r[conflict]) === String(v[conflict])) : null;
+      if (ex) {
+        const [u] = updateRows(store, table, [{ col: pkOf(table), op: "eq", value: ex[pkOf(table)] }], v);
+        rows.push(u);
+        if (canQueue) store.queue({ op: "update", table, filters: [{ col: pkOf(table), op: "eq", value: ex[pkOf(table)] }], values: v });
+      } else {
+        const [ins] = insertRows(store, table, v, v.user_id || uid());
+        rows.push(ins);
+        if (canQueue) store.queue({ op: "insert", table, values: [ins] });
+      }
+    }
+    return out(rows, 201);
+  }
+  const filters = [];
+  const rowsHit = store.all(table).filter(p.where);
+  const ids = rowsHit.map((r) => r[pkOf(table)]);
+  if (ids.length) filters.push({ col: pkOf(table), op: "in", value: ids });
+  if (req.method === "PATCH") {
+    const rows = ids.length ? updateRows(store, table, filters, body) : [];
+    if (canQueue && rows.length) for (const id of ids) store.queue({ op: "update", table, filters: [{ col: pkOf(table), op: "eq", value: id }], values: body });
+    return out(rows, 200);
+  }
+  if (req.method === "DELETE") {
+    const rows = ids.length ? deleteRows(store, table, filters) : [];
+    if (canQueue && rows.length) store.queue({ op: "delete", table, filters });
+    return out(rows, 200);
+  }
+  return send(res, 405, { message: "method" });
+}
+
+/* ─── file tĩnh: app trong tools/ ─── */
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".woff2": "font/woff2", ".woff": "font/woff", ".txt": "text/plain; charset=utf-8" };
+function serveStatic(res, pathname) {
+  let rel = decodeURIComponent(pathname).replace(/^\/+/, "");
+  if (!rel) rel = "index.html";
+  if (/^(api|supabase|node_modules)\//.test(rel) || /\.test\.mjs$/.test(rel)) return send(res, 404, "not found");
+  const file = normalize(join(APP_DIR, rel));
+  if (!file.startsWith(APP_DIR)) return send(res, 403, "forbidden");
+  const f = existsSync(file) && statSync(file).isFile() ? file : !extname(rel) ? join(APP_DIR, "index.html") : null;
+  if (!f) return send(res, 404, "not found");
+  res.writeHead(200, { "Content-Type": MIME[extname(f)] || "application/octet-stream", "Cache-Control": "no-cache" });
+  createReadStream(f).pipe(res);
+}
+
+/* ─── đồng bộ tự động ─── */
+async function syncNow({ full = false, reason = "" } = {}) {
+  if (state.busy || !KEY) return;
+  state.busy = true;
+  try {
+    const ping = await remote(KEY, { op: "whoami" }, { timeoutMs: 15000 });
+    if (remoteDown(ping)) { state.remote = ping.status === 402 ? "blocked" : "down"; log(`Supabase ${state.remote === "blocked" ? "đang bị giới hạn (402)" : "không trả lời"} — dùng dữ liệu trên máy`); return; }
+    state.remote = "ok";
+    if (store.outboxCount()) { const r = await push(store, KEY, { log }); state.lastPush = new Date().toISOString(); log(`Đã đẩy lên Supabase: ${r.pushed} lượt${r.failed ? ` (${r.failed} lỗi bỏ qua)` : ""}, còn ${r.left}`); if (r.left) return; }
+    const due = full || !state.lastPull || Date.now() - Date.parse(state.lastPull) > PULL_EVERY_MS || store.count("properties") === 0;
+    if (!due) return;
+    log(`Kéo dữ liệu từ Supabase${reason ? ` (${reason})` : ""}…`);
+    const rep = await pull(store, KEY, { log, full });
+    state.lastPull = store.meta("last_pull_at");
+    log("Xong:", JSON.stringify(rep));
+  } catch (e) {
+    state.note = e.message; log("Đồng bộ lỗi:", e.message);
+    if (remoteDown({ status: e.status ?? 0 })) state.remote = e.status === 402 ? "blocked" : "down";
+  } finally { state.busy = false; }
+}
+
+/* ─── máy chủ ─── */
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, `http://localhost:${PORT}`);
+    const path = url.pathname;
+    if (req.method === "OPTIONS") return send(res, 204, null);
+    if (path === "/local/status") return send(res, 200, { ok: true, port: PORT, db: DATA, remote: state.remote, last_pull_at: state.lastPull, last_push_at: state.lastPush, outbox: store.outboxCount(), busy: state.busy, note: state.note || undefined, rows: Object.fromEntries([...store.tables.keys()].map((t) => [t, store.count(t)])) });
+    if (path === "/local/sync" && req.method === "POST") { syncNow({ full: url.searchParams.get("full") === "1", reason: "bấm tay" }); return send(res, 202, { ok: true, started: true }); }
+    if (path === "/functions/v1/ai-api") {
+      if (req.method !== "POST") return send(res, 405, { ok: false, error: "method" });
+      const key = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
+      if (!/^bds_[A-Za-z0-9_-]{30,}$/.test(key)) return send(res, 401, { ok: false, error: "Thiếu hoặc sai khoá AI" });
+      const body = await jsonBody(req);
+      if (!body) return send(res, 400, { ok: false, error: "JSON không hợp lệ" });
+      const r = handleAiApi(store, body, { uid: uid() });
+      return send(res, r.ok ? 200 : 400, r);
+    }
+    if (path.startsWith("/auth/v1/")) {
+      const sub = path.slice(9);
+      if (sub.startsWith("token")) return send(res, 200, session());
+      if (sub === "user") return send(res, 200, session().user);
+      if (sub === "logout") return send(res, 204, null);
+      return send(res, 200, {});
+    }
+    if (path.startsWith("/rest/v1/rpc/")) { const fn = path.slice(13); return send(res, 200, RPC[fn] ? RPC[fn]() : []); }
+    if (path.startsWith("/rest/v1/")) return await rest(req, res, url, path.slice(9).split("/")[0]);
+    if (path.startsWith("/realtime/") || path.startsWith("/storage/")) return send(res, 404, { message: "Chế độ máy local: không có realtime / kho ảnh" });
+    if (path === "/api/chat") {
+      const tool = url.searchParams.get("tool");
+      const img = url.searchParams.get("img");
+      if (img) { const r = await fetch(img).catch(() => null); if (!r?.ok) return send(res, 502, "img"); return send(res, 200, Buffer.from(await r.arrayBuffer()), { "Content-Type": r.headers.get("content-type") || "image/jpeg" }); }
+      if (!tool) return send(res, 400, { ok: false, error: "Chế độ máy local: trợ lý AI (Gemini) chưa hỗ trợ — dùng Claude / Antigravity qua MCP" });
+      const body = await jsonBody(req);
+      const args = body?.args || {};
+      try {
+        const forApp = ["property_message", "client_fit", "hot_homes"].includes(tool);
+        return send(res, 200, { ok: true, result: await runTool(TOOL_KEY, tool, forApp ? { ...args, for_app: true } : args) });
+      } catch (e) { return send(res, e.status || 500, { ok: false, error: e.message }); }
+    }
+    return serveStatic(res, path);
+  } catch (e) {
+    send(res, 500, { ok: false, error: e?.message || String(e) });
+  }
+});
+server.listen(PORT, "127.0.0.1", () => {
+  log(`BDS Tools — máy chủ dự phòng: http://localhost:${PORT}  (kho: ${store.count("properties").toLocaleString("vi-VN")} căn · ${DATA})`);
+  if (!KEY) log("⚠ Chưa có khoá AI trong ~/.bds-tools/config.json → không kéo / đẩy được với Supabase");
+  syncNow({ reason: "khởi động" });
+  setInterval(() => syncNow(), 5 * 60e3); // 5 phút: đẩy việc chờ; kéo mới theo BDS_LOCAL_PULL_HOURS (mặc định 6 giờ)
+});

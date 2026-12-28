@@ -1210,8 +1210,9 @@ export const CRM_TOOLS = [
       // kho: căn còn trống, AD đủ, giá ≤ ngân sách lớn nhất + 2 man — 2 lượt (nhà thường / Leo) để Leo không chiếm hết 1.000 dòng
       const base = [{ col: "available", op: "eq", value: true }, { col: "ad_months", op: "gte", value: Math.max(0.5, Number(ad_min) || 1) }, { col: "rent", op: "lte", value: maxBudget + 20000 }];
       const [rentRows, leoRows] = await Promise.all([
-        sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "rent" }], order: { col: "ad_months", asc: false }, limit: 1000 }),
-        sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "leo" }], order: { col: "ad_months", asc: false }, limit: 1000 }),
+        // 28/12 (báo cáo): 600 căn / loại (đã đủ AD cao nhất — xếp sẵn theo chỉ mục kind + AD), tránh quá thời gian chờ trên DB Nano
+        sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "rent" }], order: { col: "ad_months", asc: false }, limit: 600 }),
+        sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "leo" }], order: { col: "ad_months", asc: false }, limit: 600 }),
       ]);
       const pool = [...rentRows, ...leoRows].filter((p) => p.foreigner_ok !== false && !isStale(p) && !isExpired(p) && !isMoshikomiOrGone(p)?.gone);
       const pz = await sel(key, "proposals", { select: "client_id,items", limit: 1000 }).catch(() => []);

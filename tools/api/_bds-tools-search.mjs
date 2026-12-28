@@ -369,7 +369,9 @@ export const SEARCH_TOOLS = [
       // Các giá trị layout thật trong kho khớp yêu cầu (để lọc SQL layout IN (...) — xem fetchByCircles)
       const layoutValues = lay ? LAYOUT_VALUES.filter((x) => layoutMatches({ layout: x }, lay)) : [];
 
-      const needFullText = washletFlag || btSeparateFlag || parkingFlag || !!args.move_in
+      // 28/12 (báo cáo BUG-02): bãi đỗ đọc từ cột parking / parking_note (Leo đã điền 22.000 căn, ITANDI / ATBB tiện ích điền)
+      // → không cần kéo chữ nguồn (source_text) của hàng trăm căn nữa — trước đây làm truy vấn parking: true quá thời gian chờ
+      const needFullText = washletFlag || btSeparateFlag || !!args.move_in
         || childrenFlag || strictTwoPeople || args.max_initial_man != null
         || args.max_guarantor_pct != null || (args.pet_type && args.pet_type !== "any")
         || oneFloorFlag || zeroInitial;

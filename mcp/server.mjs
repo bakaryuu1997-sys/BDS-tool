@@ -43,12 +43,20 @@ const REPORT_DIR = process.env.BDS_REPORT_DIR || cfg.report_dir || (() => {
   return join(homedir(), "Documents", "ket-qua-tim-nha");
 })();
 
+// 28/12: Supabase trả 402 (vượt hạn mức) / quá tải / mất mạng → tự dùng máy chủ dự phòng trên máy này (local-server/, cổng 8787)
+const LOCAL_API = process.env.BDS_LOCAL_API_URL || cfg.local_api_url || "http://127.0.0.1:8787/functions/v1/ai-api";
+let localUntil = 0;
 async function api(body) {
   if (!API_KEY) throw new Error(`Chưa có khoá AI. Tạo khoá trong app.baryuu.com → Kết nối AI, rồi chạy: node install.mjs (hoặc đặt biến BDS_API_KEY).`);
-  const r = await fetch(API_URL, { method: "POST", headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
-  if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
-  return j;
+  const call = async (url) => { const r = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) }); return { r, j: await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` })) }; };
+  const done = ({ r, j }) => { if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`); return j; };
+  if (Date.now() < localUntil && API_URL !== LOCAL_API) { const loc = await call(LOCAL_API).catch(() => null); if (loc) return done(loc); }
+  let res = null, err = null;
+  try { res = await call(API_URL); } catch (e) { err = e; }
+  const down = !res || res.r.status === 402 || res.r.status === 503 || res.r.status >= 520 || /statement timeout|Database đang bận/.test(res?.j?.error || "");
+  if (down && API_URL !== LOCAL_API) { const loc = await call(LOCAL_API).catch(() => null); if (loc && loc.r.status !== 404) { localUntil = Date.now() + 10 * 60e3; return done(loc); } }
+  if (!res) throw err;
+  return done(res);
 }
 const sel = async (table, { filters = [], order, limit = 500, select = "*" } = {}) => (await api({ op: "select", table, filters, order, limit, select })).rows;
 const one = async (table, id) => { const rows = await sel(table, { filters: [{ col: "id", op: "eq", value: id }], limit: 1 }); if (!rows.length) throw new Error(`Không tìm thấy ${table} id=${id}`); return rows[0]; };

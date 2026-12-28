@@ -1,0 +1,114 @@
+// 28/12 — Đồng bộ máy local ↔ Supabase.
+//   pull: kéo dữ liệu từ Supabase về (lần đầu cả kho; sau đó chỉ căn đổi theo updated_at — bảng nhỏ kéo lại cả bảng).
+//   push: đẩy lại những gì đã ghi trên máy khi Supabase không dùng được (outbox), gộp các lượt cập nhật giống nhau.
+import { pkOf } from "./store.mjs";
+import { TABLES } from "./ai-api.mjs";
+
+export const SUPABASE_AI_API = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/ai-api";
+
+export async function remote(key, body, { timeoutMs = 25000 } = {}) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const r = await fetch(SUPABASE_AI_API, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
+    const j = await r.json().catch(() => ({}));
+    return { status: r.status, ok: r.ok && j.ok !== false, json: j };
+  } catch (e) {
+    return { status: 0, ok: false, json: { error: e?.message || String(e) } };
+  } finally { clearTimeout(t); }
+}
+// 402 = Supabase giới hạn vì vượt hạn mức · 5xx / 0 = quá tải / mất mạng
+export const remoteDown = (res) => res.status === 0 || res.status === 402 || res.status >= 500;
+
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const BIG = "properties";
+
+async function pullTableFull(store, key, table, log) {
+  const pk = pkOf(table);
+  const rows = []; let last = null;
+  for (let i = 0; i < 200; i++) {
+    const filters = last == null ? [] : [{ col: pk, op: "gt", value: last }];
+    const res = await remote(key, { op: "select", table, select: "*", filters, order: { col: pk, asc: true }, limit: 1000 });
+    if (!res.ok) throw Object.assign(new Error(`${table}: ${res.json?.error || res.status}`), { status: res.status });
+    const part = res.json.rows || [];
+    rows.push(...part);
+    if (table === BIG) log?.(`  ${table}: ${rows.length} dòng…`);
+    if (part.length < 1000) break;
+    last = part[part.length - 1][pk];
+    await sleep(table === BIG ? 400 : 0); // nhẹ tay với DB Nano
+  }
+  return rows;
+}
+async function pullBigDelta(store, key, cursor, log) {
+  const rows = []; let cur = cursor;
+  for (let i = 0; i < 100; i++) {
+    const res = await remote(key, { op: "select", table: BIG, select: "*", filters: [{ col: "updated_at", op: "gt", value: cur }], order: { col: "updated_at", asc: true }, limit: 1000 });
+    if (!res.ok) throw Object.assign(new Error(`${BIG}: ${res.json?.error || res.status}`), { status: res.status });
+    const part = res.json.rows || [];
+    rows.push(...part);
+    if (part.length < 1000) break;
+    cur = part[part.length - 1].updated_at;
+    log?.(`  ${BIG}: +${rows.length} dòng đổi…`);
+    await sleep(400);
+  }
+  return rows;
+}
+
+export async function pull(store, key, { log = () => {}, full = false } = {}) {
+  const who = await remote(key, { op: "whoami" });
+  if (!who.ok) throw Object.assign(new Error(`Supabase: ${who.json?.error || who.status}`), { status: who.status });
+  store.meta("uid", who.json.user_id);
+  const pending = store.outboxCount() > 0; // còn việc chưa đẩy → không xoá dòng local nào
+  const report = {};
+  for (const table of Object.keys(TABLES)) {
+    if (table === BIG) continue;
+    const rows = await pullTableFull(store, key, table, log);
+    if (!pending) for (const r of store.all(table)) if (!rows.some((x) => String(x[pkOf(table)]) === String(r[pkOf(table)]))) store.del(table, r[pkOf(table)]);
+    store.putMany(table, rows);
+    report[table] = rows.length;
+  }
+  const cursor = full ? null : store.meta("cursor:properties");
+  const rows = cursor ? await pullBigDelta(store, key, cursor, log) : await pullTableFull(store, key, BIG, log);
+  store.putMany(BIG, rows);
+  const maxTs = rows.reduce((m, r) => (String(r.updated_at || "") > m ? String(r.updated_at) : m), cursor || "");
+  if (maxTs) store.meta("cursor:properties", maxTs);
+  report[BIG] = cursor ? `+${rows.length} đổi` : rows.length;
+  store.meta("last_pull_at", new Date().toISOString());
+  return report;
+}
+
+// Gộp outbox: các lượt cập nhật theo 1 id có cùng giá trị → 1 lượt "id in (…)"; giữ đúng thứ tự với insert / delete
+export function planPush(entries) {
+  const plan = []; let group = null;
+  const flush = () => { if (group) { for (let i = 0; i < group.ids.length; i += 200) plan.push({ seqs: i === 0 ? group.seqs : [], body: { op: "update", table: group.table, filters: [{ col: group.col, op: "in", value: group.ids.slice(i, i + 200) }], values: group.values, returning: "id" } }); group = null; } };
+  for (const e of entries) {
+    const b = e.body;
+    const one = b.op === "update" && b.filters?.length === 1 && b.filters[0].op === "eq" && b.filters[0].col === pkOf(b.table);
+    if (one) {
+      const sig = `${b.table}|${JSON.stringify(b.values)}`;
+      if (group && group.sig !== sig) flush();
+      if (!group) group = { sig, table: b.table, col: b.filters[0].col, values: b.values, ids: [], seqs: [] };
+      if (!group.ids.includes(b.filters[0].value)) group.ids.push(b.filters[0].value);
+      group.seqs.push(e.seq);
+      continue;
+    }
+    flush();
+    plan.push({ seqs: [e.seq], body: b.op === "insert" || b.op === "update" ? { ...b, returning: "id" } : b });
+  }
+  flush();
+  return plan;
+}
+export async function push(store, key, { log = () => {} } = {}) {
+  const entries = store.outbox();
+  if (!entries.length) return { pushed: 0 };
+  const plan = planPush(entries);
+  let pushed = 0, failed = 0;
+  for (const step of plan) {
+    const res = await remote(key, step.body);
+    if (remoteDown(res)) { log(`Supabase chưa dùng được (${res.status}) — dừng đẩy, còn ${store.outboxCount()} việc`); break; }
+    if (!res.ok) { failed++; log(`  bỏ qua 1 việc lỗi: ${res.json?.error || res.status} (${step.body.op} ${step.body.table})`); }
+    for (const s of step.seqs) store.unqueue(s);
+    pushed++;
+    await sleep(100);
+  }
+  return { pushed, failed, left: store.outboxCount() };
+}

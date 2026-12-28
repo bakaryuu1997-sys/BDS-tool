@@ -9,7 +9,14 @@ import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLo
 import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, LEAD_VIA, commentFor, messengerUrl } from "../fbleads.js";
 import { GROUP_LIMIT_PER_PAGE_DAY, GROUP_LIMIT_TOTAL_DAY } from "./_bds-brand.mjs";
 
-export const API_URL = `${SUPABASE_URL}/functions/v1/ai-api`;
+// 28/12: máy chủ dự phòng trên máy Long (local-server/) đặt BDS_API_URL = http://127.0.0.1:8787/functions/v1/ai-api
+const ENV = typeof process !== "undefined" ? process.env || {} : {};
+export const API_URL = ENV.BDS_API_URL || `${SUPABASE_URL}/functions/v1/ai-api`;
+// Supabase trả 402 (vượt hạn mức) / quá tải / mất mạng → thử máy chủ local trên chính máy này (MCP Claude / Antigravity).
+// Không áp dụng trên Vercel (không có localhost) và trong chính máy chủ local.
+export const LOCAL_API_URL = ENV.BDS_LOCAL_API_URL || "http://127.0.0.1:8787/functions/v1/ai-api";
+const canFallback = () => !ENV.VERCEL && !ENV.BDS_LOCAL_SERVER && ENV.BDS_LOCAL_FALLBACK !== "0" && API_URL !== LOCAL_API_URL;
+let localUntil = 0; // đang dùng máy local tới lúc nào (đỡ phải thử Supabase mỗi lượt)
 
 export const BDS_INSTRUCTIONS = `BDS Tools của Nguyễn Thành Long (Japan Home Support · 株式会社STハウジング, môi giới nhà ở Kanto cho người Việt và người nước ngoài).
 Quy tắc nghề bắt buộc:
@@ -241,21 +248,39 @@ export async function apiCall(auth, body) {
   if (auth && typeof auth === "object" && auth.jwt) return restCall(auth, body);
   const apiKey = typeof auth === "string" ? auth : "";
   if (!apiKey) throw Object.assign(new Error("Thiếu hoặc sai khoá AI (Bearer bds_…). Tạo khoá trong BDS Tools → Kết nối AI."), { status: 401 });
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 20000);
-  try {
-    const r = await fetch(API_URL, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: ctl.signal,
-    });
-    const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+  const call = async (url, ms) => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms);
+    try {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: ctl.signal,
+      });
+      const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+      return { r, j };
+    } finally {
+      clearTimeout(t);
+    }
+  };
+  const done = ({ r, j }) => {
     if (!r.ok || !j.ok) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status >= 400 ? r.status : 502 });
     return j;
-  } finally {
-    clearTimeout(t);
+  };
+  if (canFallback() && Date.now() < localUntil) {
+    const loc = await call(LOCAL_API_URL, 20000).catch(() => null);
+    if (loc) return done(loc);
   }
+  let res = null, err = null;
+  try { res = await call(API_URL, 20000); } catch (e) { err = e; }
+  const down = !res || res.r.status === 402 || res.r.status === 503 || res.r.status >= 520 || /statement timeout|Database đang bận/.test(res?.j?.error || "");
+  if (down && canFallback()) {
+    const loc = await call(LOCAL_API_URL, 20000).catch(() => null);
+    if (loc && loc.r.status !== 404) { localUntil = Date.now() + 10 * 60e3; return done(loc); }
+  }
+  if (!res) throw err;
+  return done(res);
 }
 
 export const sel = async (key, table, { filters = [], order, limit = 500, offset = 0, select = "*" } = {}) =>

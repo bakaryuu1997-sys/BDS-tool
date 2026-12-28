@@ -19402,7 +19402,11 @@ function lintContent(text, { kind = "fb_post", property = null, lang = "en" } = 
 var lintSummary = (r) => r.ok ? "\u2705 \u0110\u1EA1t lu\u1EADt \u0111\u0103ng b\xE0i" : `\u26D4 ${r.errors.length} l\u1ED7i: ${r.errors.map((e2) => e2.msg).join(" \xB7 ")}`;
 
 // ../tools/api/_bds-http.mjs
-var API_URL = `${SUPABASE_URL}/functions/v1/ai-api`;
+var ENV = typeof process !== "undefined" ? process.env || {} : {};
+var API_URL = ENV.BDS_API_URL || `${SUPABASE_URL}/functions/v1/ai-api`;
+var LOCAL_API_URL = ENV.BDS_LOCAL_API_URL || "http://127.0.0.1:8787/functions/v1/ai-api";
+var canFallback = () => !ENV.VERCEL && !ENV.BDS_LOCAL_SERVER && ENV.BDS_LOCAL_FALLBACK !== "0" && API_URL !== LOCAL_API_URL;
+var localUntil = 0;
 var BDS_INSTRUCTIONS = `BDS Tools c\u1EE7a Nguy\u1EC5n Th\xE0nh Long (Japan Home Support \xB7 \u682A\u5F0F\u4F1A\u793EST\u30CF\u30A6\u30B8\u30F3\u30B0, m\xF4i gi\u1EDBi nh\xE0 \u1EDF Kanto cho ng\u01B0\u1EDDi Vi\u1EC7t v\xE0 ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i).
 Quy t\u1EAFc ngh\u1EC1 b\u1EAFt bu\u1ED9c:
 - Kh\xF4ng \u0111\u0103ng c\u0103n \u0111\xE3 c\xF3 ng\u01B0\u1EDDi thu\xEA hay qu\xE1 7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn (\u304A\u3068\u308A\u5E83\u544A). Ki\u1EC3m tra stale / need_check tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch; n\u1EBFu true, nh\u1EAFc Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc.
@@ -19582,21 +19586,46 @@ async function apiCall(auth, body) {
   if (auth && typeof auth === "object" && auth.jwt) return restCall(auth, body);
   const apiKey = typeof auth === "string" ? auth : "";
   if (!apiKey) throw Object.assign(new Error("Thi\u1EBFu ho\u1EB7c sai kho\xE1 AI (Bearer bds_\u2026). T\u1EA1o kho\xE1 trong BDS Tools \u2192 K\u1EBFt n\u1ED1i AI."), { status: 401 });
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 2e4);
-  try {
-    const r = await fetch(API_URL, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: ctl.signal
-    });
-    const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+  const call = async (url, ms) => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms);
+    try {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: ctl.signal
+      });
+      const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+      return { r, j };
+    } finally {
+      clearTimeout(t);
+    }
+  };
+  const done = ({ r, j }) => {
     if (!r.ok || !j.ok) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status >= 400 ? r.status : 502 });
     return j;
-  } finally {
-    clearTimeout(t);
+  };
+  if (canFallback() && Date.now() < localUntil) {
+    const loc = await call(LOCAL_API_URL, 2e4).catch(() => null);
+    if (loc) return done(loc);
   }
+  let res = null, err = null;
+  try {
+    res = await call(API_URL, 2e4);
+  } catch (e2) {
+    err = e2;
+  }
+  const down = !res || res.r.status === 402 || res.r.status === 503 || res.r.status >= 520 || /statement timeout|Database đang bận/.test(res?.j?.error || "");
+  if (down && canFallback()) {
+    const loc = await call(LOCAL_API_URL, 2e4).catch(() => null);
+    if (loc && loc.r.status !== 404) {
+      localUntil = Date.now() + 10 * 6e4;
+      return done(loc);
+    }
+  }
+  if (!res) throw err;
+  return done(res);
 }
 var sel = async (key, table, { filters = [], order, limit = 500, offset = 0, select = "*" } = {}) => (await apiCall(key, { op: "select", table, filters, order, limit, offset, select })).rows || [];
 var one = async (key, table, id) => {
@@ -20594,6 +20623,7 @@ function assessMachineHealth({ jobs = [], logs = [], workerBeat = null, now = Da
   const extLast = extTimes.length ? Math.max(...extTimes) : null;
   const extMin = minsSince(extLast, now);
   const extLog = logs.find((l) => !isWorkerRow(l) && l.kind === "ext-diag");
+  const verLog = logs.filter((l) => !isWorkerRow(l) && l?.result?.v).sort((a, b) => (ts(b.created_at) ?? 0) - (ts(a.created_at) ?? 0))[0];
   const beatRow = workerBeat || logs.find(isWorkerRow) || null;
   const wTimes = [
     ts(beatRow?.result?.beat_at),
@@ -20637,7 +20667,7 @@ function assessMachineHealth({ jobs = [], logs = [], workerBeat = null, now = Da
       status: extStatus,
       last_seen_at: extLast ? new Date(extLast).toISOString() : null,
       last_seen_min: extMin,
-      version: extLog?.result?.v || void 0,
+      version: verLog?.result?.v || extLog?.result?.v || void 0,
       queued: extJobs.filter((j) => j.status === "queued").length,
       running: extJobs.filter((j) => j.status === "running").length,
       queued_over_10m: extWaiting.length
@@ -22564,8 +22594,9 @@ var CRM_TOOLS = [
       const cols = "id,title,kind,available,station,walk_min,address,layout,size_m2,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,guarantor_rate,furnished,foreigner_ok,two_person_ok,pet_ok,lat,lon,ad_months,ad_allowed,photos,source_url,confirmed_at,checked_at,detail_checked_at,check_note,created_at";
       const base = [{ col: "available", op: "eq", value: true }, { col: "ad_months", op: "gte", value: Math.max(0.5, Number(ad_min) || 1) }, { col: "rent", op: "lte", value: maxBudget + 2e4 }];
       const [rentRows, leoRows] = await Promise.all([
-        sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "rent" }], order: { col: "ad_months", asc: false }, limit: 1e3 }),
-        sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "leo" }], order: { col: "ad_months", asc: false }, limit: 1e3 })
+        // 28/12 (báo cáo): 600 căn / loại (đã đủ AD cao nhất — xếp sẵn theo chỉ mục kind + AD), tránh quá thời gian chờ trên DB Nano
+        sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "rent" }], order: { col: "ad_months", asc: false }, limit: 600 }),
+        sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "leo" }], order: { col: "ad_months", asc: false }, limit: 600 })
       ]);
       const pool = [...rentRows, ...leoRows].filter((p) => p.foreigner_ok !== false && !isStale(p) && !isExpired(p) && !isMoshikomiOrGone(p)?.gone);
       const pz = await sel(key, "proposals", { select: "client_id,items", limit: 1e3 }).catch(() => []);
@@ -23561,7 +23592,7 @@ var SEARCH_TOOLS = [
         dualStationValues = [...new Set(cand.slice(0, 60).flatMap((c) => [c.name, `${c.name}\u99C5`]))];
       }
       const layoutValues = lay ? LAYOUT_VALUES.filter((x) => layoutMatches({ layout: x }, lay)) : [];
-      const needFullText = washletFlag || btSeparateFlag || parkingFlag || !!args.move_in || childrenFlag || strictTwoPeople || args.max_initial_man != null || args.max_guarantor_pct != null || args.pet_type && args.pet_type !== "any" || oneFloorFlag || zeroInitial;
+      const needFullText = washletFlag || btSeparateFlag || !!args.move_in || childrenFlag || strictTwoPeople || args.max_initial_man != null || args.max_guarantor_pct != null || args.pet_type && args.pet_type !== "any" || oneFloorFlag || zeroInitial;
       const HOME_COLS = needFullText ? SAFE_HOME_COLS : HOME_COLS_LITE;
       const want = 160;
       let fetchCircles = [];
@@ -28199,12 +28230,38 @@ var REPORT_DIR = process.env.BDS_REPORT_DIR || cfg.report_dir || (() => {
   }
   return join5(homedir3(), "Documents", "ket-qua-tim-nha");
 })();
+var LOCAL_API = process.env.BDS_LOCAL_API_URL || cfg.local_api_url || "http://127.0.0.1:8787/functions/v1/ai-api";
+var localUntil2 = 0;
 async function api(body) {
   if (!API_KEY) throw new Error(`Ch\u01B0a c\xF3 kho\xE1 AI. T\u1EA1o kho\xE1 trong app.baryuu.com \u2192 K\u1EBFt n\u1ED1i AI, r\u1ED3i ch\u1EA1y: node install.mjs (ho\u1EB7c \u0111\u1EB7t bi\u1EBFn BDS_API_KEY).`);
-  const r = await fetch(API_URL2, { method: "POST", headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
-  if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
-  return j;
+  const call = async (url) => {
+    const r = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(25e3) });
+    return { r, j: await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` })) };
+  };
+  const done = ({ r, j }) => {
+    if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  };
+  if (Date.now() < localUntil2 && API_URL2 !== LOCAL_API) {
+    const loc = await call(LOCAL_API).catch(() => null);
+    if (loc) return done(loc);
+  }
+  let res = null, err = null;
+  try {
+    res = await call(API_URL2);
+  } catch (e2) {
+    err = e2;
+  }
+  const down = !res || res.r.status === 402 || res.r.status === 503 || res.r.status >= 520 || /statement timeout|Database đang bận/.test(res?.j?.error || "");
+  if (down && API_URL2 !== LOCAL_API) {
+    const loc = await call(LOCAL_API).catch(() => null);
+    if (loc && loc.r.status !== 404) {
+      localUntil2 = Date.now() + 10 * 6e4;
+      return done(loc);
+    }
+  }
+  if (!res) throw err;
+  return done(res);
 }
 var sel2 = async (table, { filters = [], order, limit = 500, select = "*" } = {}) => (await api({ op: "select", table, filters, order, limit, select })).rows;
 var one2 = async (table, id) => {

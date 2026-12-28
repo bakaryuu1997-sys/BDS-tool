@@ -1,6 +1,6 @@
 // BDS Tools — CRM, nhắc việc, tính chi phí, mẫu tin nhắn.
 // Dữ liệu lưu trên Supabase (dự án bds-tools, Tokyo). Mỗi dòng có khoá theo tài khoản (RLS).
-import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, isLeopalace, toast, copyText, state, downloadCsv, confirmDialog, promptDialog } from "./core.js";
+import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, isLeopalace, toast, copyText, state, downloadCsv, confirmDialog, promptDialog, LOCAL_MODE } from "./core.js";
 import { initProps, loadProps, deltaProps, renderCare, renderClientProposals, staleProps, openProp, sourceStalls, stuckExtJobs, findForClient } from "./props.js";
 import { initPosts, loadPosts, renderPosts, setDemoChannels, srcLabel } from "./posts.js";
 import { initAi } from "./ai.js";
@@ -26,7 +26,10 @@ const ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"
 /* ═════════ Đăng nhập ═════════ */
 const authEl = $("#auth"), appEl = $("#app");
 async function boot() {
-  const { data: { session } } = await sb.auth.getSession();
+  let { data: { session } } = await sb.auth.getSession();
+  // 28/12: chế độ máy local (http://localhost:8787) — tự đăng nhập, không cần mật khẩu (máy chủ chỉ mở cho chính máy này)
+  if (!session && LOCAL_MODE) session = (await sb.auth.signInWithPassword({ email: OWNER_EMAIL, password: "local-mode" })).data?.session || null;
+  if (LOCAL_MODE) document.documentElement.classList.add("is-local");
   show(session);
   sb.auth.onAuthStateChange((_e, s) => show(s));
 }
@@ -930,7 +933,7 @@ const debounce = (k, fn) => {
 function renderSync(state2) {
   const el = $("#sync-state"); if (!el) return;
   const t = new Date(lastSync).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
-  el.textContent = state2 === "off" ? `⚠ Mất kết nối realtime · cập nhật lúc ${t}` : `● Tự cập nhật · ${t}`;
+  el.textContent = LOCAL_MODE ? `💻 Chế độ máy local (dữ liệu trên máy này) · ${t}` : state2 === "off" ? `⚠ Mất kết nối realtime · cập nhật lúc ${t}` : `● Tự cập nhật · ${t}`;
   el.classList.toggle("off", state2 === "off");
 }
 let propsStamp = null;

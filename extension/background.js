@@ -7,6 +7,8 @@ importScripts("atbb-helpers.js");
 // Khoá: app.baryuu.com → Kết nối AI → khoá "Tiện ích Facebook", dán vào ô của tiện ích.
 const API = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/fb-ingest";
 const AI_API = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/ai-api";
+const LOCAL_AI_API = "http://127.0.0.1:8787/functions/v1/ai-api"; // 28/12: máy chủ dự phòng local-server/
+let aiLocalUntil = 0;
 const APP_LEADS = "https://app.baryuu.com/?go=leads";
 const KIND = { rent: "Thuê nhà", buy: "Mua nhà", other: "Khác" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -45,10 +47,17 @@ async function aiCall(body) {
   if (!key) throw new Error("Chưa dán khoá. Mở tiện ích, dán khoá từ BDS Tools → Kết nối AI.");
   // 28/12 (1.9.66): cập nhật chỉ xin lại id — trước đây mỗi lượt nhận cả dòng (chữ nguồn, ảnh…) → egress Supabase vượt gói Free 328%
   if (body?.op === "update" && !body.returning) body = { ...body, returning: "id" };
-  const r = await fetch(AI_API, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status);
-  return j;
+  // 28/12 (1.9.67): Supabase trả 402 (vượt hạn mức) / quá tải / mất mạng → ghi vào máy chủ dự phòng trên máy này (local-server/, cổng 8787),
+  // máy chủ đó tự đẩy ngược lên Supabase khi Supabase dùng lại được
+  const call = async (url) => { const r = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) }); return { r, j: await r.json().catch(() => ({})) }; };
+  const done = ({ r, j }) => { if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status); return j; };
+  if (Date.now() < aiLocalUntil) { const loc = await call(LOCAL_AI_API).catch(() => null); if (loc) return done(loc); }
+  let res = null, err = null;
+  try { res = await call(AI_API); } catch (e) { err = e; }
+  const down = !res || res.r.status === 402 || res.r.status === 503 || res.r.status >= 520 || /statement timeout|Database đang bận/.test(res?.j?.error || "");
+  if (down) { const loc = await call(LOCAL_AI_API).catch(() => null); if (loc && loc.r.status !== 404) { aiLocalUntil = Date.now() + 10 * 60e3; return done(loc); } }
+  if (!res) throw err;
+  return done(res);
 }
 
 const WHO_NAME = { me: "trang cá nhân", page: "Trang Japan Home Support" };
