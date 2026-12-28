@@ -1,7 +1,7 @@
 // Mẫu bài đăng nhóm (theo căn, nhiều kiểu) và thư viện bài chia sẻ kiến thức song ngữ (không gắn căn).
 // Dùng chung cho BDS Tools và BDS MCP. Nguyên tắc: không hứa "chắc chắn qua thẩm định", không "giá rẻ/格安",
 // luôn có liên hệ (dòng 取引態様/giấy phép theo SHOW_LEGAL ở content.js); giá là giá tham khảo, kiểm tra còn trống trước khi đăng.
-import { COMPANY, stationRoma, AGENT, WEB, LEGAL_SHORT, SHOW_LEGAL, MORE_VI, MORE_EN, man, initialCost, stationVi, highlights, areaOf, hookVi, suitsVi, hookEn, suitsEn, perksEn, highlightsEn, prefEn } from "./content.js";
+import { COMPANY, stationRoma, AGENT, WEB, LEGAL_SHORT, SHOW_LEGAL, MORE_VI, MORE_EN, man, initialCost, stationVi, highlights, areaOf, hookVi, suitsVi, hookEn, suitsEn, perksEn, highlightsEn, prefEn, accessText, busOf } from "./content.js";
 const LS = SHOW_LEGAL ? LEGAL_SHORT : "";
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const tidy = (s) => s.replace(/\n{3,}/g, "\n\n").trim();
@@ -28,8 +28,8 @@ function facts(p) {
   return {
     st, stShort: stShort || areaOf(p).replace(/^(東京都|北海道|(?:大阪|京都)府|.{2,3}県)/, ""), buy, ic,
     lay: p.layout || (buy ? "Nhà" : "Căn"),
-    where: st ? `gần ga ${st}${p.walk_min ? ` (${p.walk_min} phút đi bộ)` : ""}` : (areaOf(p) || "Tokyo"),
-    whereEn: stShort ? `near ${stShort} Station${p.walk_min ? ` (${p.walk_min} min walk)` : ""}` : `in ${prefEn(p) || "Tokyo"}`,
+    where: st ? `gần ga ${st}${accessText(p, "vi") ? ` (${accessText(p, "vi")})` : ""}` : (areaOf(p) || "Tokyo"),
+    whereEn: stShort ? `near ${stShort} Station${accessText(p, "en") ? ` (${accessText(p, "en")})` : ""}` : `in ${prefEn(p) || "Tokyo"}`,
     stEn: stShort || prefEn(p) || "Tokyo",
     price: buy ? man(p.price || 0) : `${man(+p.rent || 0)}/tháng`,
     priceEn: buy ? yenEn(p.price) : `${yenEn(p.rent)}/month`,
@@ -82,7 +82,8 @@ function miniPost(p, lang) {
   ].join("\u000a");
   return [
     st ? `🚉 ${st} Station` : `🚉 ${prefEn(p) || "Tokyo"}`,
-    `🚶 ${p.walk_min ? `${p.walk_min}-min walk` : "Near the station"}${city ? ` · #${city}` : ""}`,
+    // 28/12: căn đi xe buýt → "🚌 13-min bus + 3-min walk", không ghi "3-min walk"
+    busOf(p) ? `🚌 ${busOf(p).bus}-min bus${busOf(p).walk ? ` + ${busOf(p).walk}-min walk` : ""}${city ? ` · #${city}` : ""}` : `🚶 ${p.walk_min ? `${p.walk_min}-min walk` : "Near the station"}${city ? ` · #${city}` : ""}`,
     two ? `👥 For 2 people — ${yenEn(per)}/person/month` : `💴 ${yenEn(monthly)}/month (all-in)`,
     "📩 Message me for details",
   ].join("\u000a");

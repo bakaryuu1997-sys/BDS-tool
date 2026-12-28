@@ -15898,7 +15898,16 @@ function leoEstimateUrl(p) {
   const m = String(p?.source_url || "").match(/leopalace21\.com\/properties\/chintai\/.*?-(\d{3,})\/(\d{3,4})\/?(?:[?#]|$)/i);
   return m ? `https://www.leopalace21.com/estimate/chintai/${m[1].padStart(10, "0")}${m[2]}` : "";
 }
+var DEAL_MEMO = Symbol("dealScore");
 function dealScore(p) {
+  if (!p || typeof p !== "object") return dealScoreRaw(p);
+  const now = Date.now(), h = p[DEAL_MEMO];
+  if (h && now - h.t < 2e3 && h.rent === p.rent && h.ad === p.ad_months && h.av === p.available) return h.v;
+  const v = dealScoreRaw(p);
+  if (Object.isExtensible(p)) Object.defineProperty(p, DEAL_MEMO, { value: { v, t: now, rent: p.rent, ad: p.ad_months, av: p.available }, writable: true, configurable: true, enumerable: false });
+  return v;
+}
+function dealScoreRaw(p) {
   if (!p || p.kind === "buy" || !+p.rent) return { score: -999, tier: "", initial: 0 };
   const ad = Math.min(+p.ad_months || 0, 5);
   const m = monthlyRent(p) || 1, ic = initialCost(p).total, icMonths = ic / m;
@@ -16013,12 +16022,12 @@ function contentEn(p, type, clientName) {
       "Would you like to see it? I can book a viewing for you."
     ].filter(Boolean).join("\n");
   }
-  const hook = buy ? `\u{1F3E1} Home for sale${st ? " near " + st : ""} \xB7 ${yenEn(p.price)}. I can explain mortgages for foreigners in English.` : p.zero_initial && p.furnished ? `\u{1F525} No deposit, no key money, fully furnished${st ? " near " + st : ""}. Move in with just your suitcase!` : p.zero_initial ? `\u{1F525} Zero deposit & key money${st ? " near " + st : ""}: a much lighter move-in cost!` : p.furnished ? `\u{1F9F3} Furnished apartment${st ? " near " + st : ""}: bed, fridge and washing machine included. Perfect if you just arrived in Japan!` : p.walk_min && p.walk_min <= 5 ? `\u{1F6B6} Only ${p.walk_min} min walk to ${st ? st + " Station" : "the station"}!` : `\u{1F3E0} Just confirmed available${st ? " near " + st : ""}. Have a look if you're searching in this area \u{1F447}`;
+  const hook = buy ? `\u{1F3E1} Home for sale${st ? " near " + st : ""} \xB7 ${yenEn(p.price)}. I can explain mortgages for foreigners in English.` : p.zero_initial && p.furnished ? `\u{1F525} No deposit, no key money, fully furnished${st ? " near " + st : ""}. Move in with just your suitcase!` : p.zero_initial ? `\u{1F525} Zero deposit & key money${st ? " near " + st : ""}: a much lighter move-in cost!` : p.furnished ? `\u{1F9F3} Furnished apartment${st ? " near " + st : ""}: bed, fridge and washing machine included. Perfect if you just arrived in Japan!` : walkOnly(p) && walkOnly(p) <= 5 ? `\u{1F6B6} Only ${p.walk_min} min walk to ${st ? st + " Station" : "the station"}!` : `\u{1F3E0} Just confirmed available${st ? " near " + st : ""}. Have a look if you're searching in this area \u{1F447}`;
   return [
     hook,
     "",
     `\u{1F3E0} ${[p.layout, p.size_m2 && p.size_m2 + " m\xB2", p.floor].filter(Boolean).join(" \xB7 ")}${p.built_year ? ` \xB7 built ${p.built_year}` : ""}`,
-    p.station ? `\u{1F689} ${stEnFull(p)}${p.walk_min ? ` \xB7 ${p.walk_min} min walk` : ""}` : false,
+    p.station ? `\u{1F689} ${stEnFull(p)}${accessText(p, "en") ? ` \xB7 ${accessText(p, "en")}` : ""}` : false,
     areaOf(p) ? `\u{1F4CD} ${areaOf(p)}` : false,
     `\u{1F4B4} ${price}`,
     !buy ? `\u{1F4B0} Move-in cost only about ${yenEn(ic.total)}${p.zero_initial ? " (no deposit, no key money)" : ""}` : false,
@@ -16039,7 +16048,7 @@ function contentEn(p, type, clientName) {
 }
 function contentJaPost(p, type, clientName) {
   const ic = initialCost(p), buy = p.kind === "buy";
-  const eki = p.station ? `${String(p.station).replace(/駅$/, "")}\u99C5${p.walk_min ? ` \u5F92\u6B69${p.walk_min}\u5206` : ""}` : "";
+  const eki = p.station ? `${String(p.station).replace(/駅$/, "")}\u99C5${accessText(p, "ja") ? ` ${accessText(p, "ja")}` : ""}` : "";
   const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
   const price = buy ? `\u4FA1\u683C ${yenJa(p.price)}` : `\u8CC3\u6599 ${yenJa(p.rent)}${feeSum ? ` \uFF0B \u7BA1\u7406\u8CBB\u7B49 ${yenJa(feeSum)}` : ""}`;
   const perks = [p.zero_initial && "\u6577\u91D1\u30FB\u793C\u91D1 0\u5186", p.furnished && "\u5BB6\u5177\u5BB6\u96FB\u4ED8\u304D\uFF08\u30D9\u30C3\u30C9\u30FB\u51B7\u8535\u5EAB\u30FB\u6D17\u6FEF\u6A5F\uFF09", p.foreigner_ok && "\u5916\u56FD\u7C4D\u306E\u65B9 \u76F8\u8AC7\u53EF", p.pet_ok && "\u30DA\u30C3\u30C8\u76F8\u8AC7\u53EF"].filter(Boolean);
@@ -16109,15 +16118,31 @@ function priceLine(p, L) {
   if (L === "ja") return fee ? `\u8CC3\u6599${qYen(r, L)}\uFF0B\u7BA1\u7406\u8CBB${qYen(fee, L)}\uFF1D\u6708\u984D${qYen(tot, L)}` : `\u6708\u984D${qYen(r, L)}\uFF08\u7BA1\u7406\u8CBB\u306A\u3057\uFF09`;
   return fee ? `${qYen(r, L)} + ${qYen(fee, L)} ph\xED QL = ${qYen(tot, L)}/th\xE1ng` : `${qYen(r, L)}/th\xE1ng (kh\xF4ng ph\xED QL)`;
 }
+function busOf(p) {
+  const m = `${p?.title || ""} ${p?.station || ""} ${p?.notes || ""}`.normalize("NFKC").match(/バス\s*(\d{1,2})\s*分駅?(?:\s*[・･]?\s*(?:停歩|徒歩|歩)\s*(\d{1,2})\s*分)?/);
+  if (!m) return null;
+  return { bus: +m[1], walk: +m[2] || (+p?.walk_min > 0 && +p.walk_min <= 20 ? +p.walk_min : 0) };
+}
+var walkOnly = (p) => busOf(p) ? 0 : +p?.walk_min || 0;
+function accessText(p, L = "en") {
+  const b = busOf(p);
+  if (b) {
+    if (L === "ja") return `\u30D0\u30B9${b.bus}\u5206${b.walk ? `\u30FB\u505C\u6B69${b.walk}\u5206` : ""}`;
+    if (L === "vi") return `xe bu\xFDt ${b.bus} ph\xFAt${b.walk ? ` + \u0111i b\u1ED9 ${b.walk} ph\xFAt` : ""}`;
+    return `${b.bus} min by bus${b.walk ? ` + ${b.walk} min walk` : ""}`;
+  }
+  const w = +p?.walk_min || 0;
+  if (!w) return "";
+  return L === "ja" ? `\u5F92\u6B69${w}\u5206` : L === "vi" ? `\u0111i b\u1ED9 ${w} ph\xFAt` : `${w} min walk`;
+}
 function stationLine(p, L) {
   const ja = qStName(p.station);
   if (!ja) return "";
   const roma = stationVi(p).includes("(") ? stationVi(p).split(" (")[0] : "";
-  const bus = +((`${p.station || ""} ${p.notes || ""}`.match(/バス\s*(\d{1,2})\s*分/) || [])[1] || 0);
-  const w = +p.walk_min || 0;
-  if (L === "ja") return `${ja}\u99C5 ${w ? `\u5F92\u6B69${w}\u5206` : bus ? `\u30D0\u30B9${bus}\u5206` : ""}`.trim();
-  if (L === "en") return `${roma ? `${roma} (${ja}) Sta.` : `${ja}\u99C5`} \xB7 ${w ? `${w} min walk` : bus ? `${bus} min by bus` : ""}`.replace(/ · $/, "");
-  return `Ga ${roma ? `${roma} (${ja})` : ja} \xB7 ${w ? `\u0111i b\u1ED9 ${w} ph\xFAt` : bus ? `xe bu\xFDt ${bus} ph\xFAt` : ""}`.replace(/ · $/, "");
+  const acc = accessText(p, L);
+  if (L === "ja") return `${ja}\u99C5 ${acc}`.trim();
+  if (L === "en") return `${roma ? `${roma} (${ja}) Sta.` : `${ja}\u99C5`} \xB7 ${acc}`.replace(/ · $/, "");
+  return `Ga ${roma ? `${roma} (${ja})` : ja} \xB7 ${acc}`.replace(/ · $/, "");
 }
 function commuteLine(c, L) {
   if (!c || !c.to || !(+c.min > 0)) return "";
@@ -16225,7 +16250,7 @@ function hookEn(p) {
   if (p.zero_initial && p.furnished) return `\u{1F525} No deposit, no key money AND fully furnished${near}. Just bring your suitcase!`;
   if (p.zero_initial) return `\u{1F525} No deposit, no key money${near}. Move in for far less upfront.`;
   if (p.furnished) return `\u{1F9F3} Fully furnished${near}: bed, fridge and washer ready from day one. Ideal if you've just arrived in Japan.`;
-  if (p.walk_min && p.walk_min <= 5) return `\u{1F6B6} Only ${p.walk_min} min walk to ${st ? st + " Station" : "the station"}. An easy commute, every single day.`;
+  if (walkOnly(p) && walkOnly(p) <= 5) return `\u{1F6B6} Only ${p.walk_min} min walk to ${st ? st + " Station" : "the station"}. An easy commute, every single day.`;
   if (+p.size_m2 >= 30) return `\u{1F3E1} ${p.size_m2} m\xB2 of space${near}. Plenty of room for two or a small family.`;
   return `\u{1F3E0} Just confirmed available${near}. House-hunting in this area? Take a look \u{1F447}`;
 }
@@ -16374,7 +16399,7 @@ function propTextEn(p, key, variant = 0) {
         hookEn(p),
         "",
         `\u{1F3E0} ${specs}`,
-        p.station ? `\u{1F689} ${stEnFull(p)}${p.walk_min ? ` \xB7 ${p.walk_min} min walk` : ""}` : "",
+        p.station ? `\u{1F689} ${stEnFull(p)}${accessText(p, "en") ? ` \xB7 ${accessText(p, "en")}` : ""}` : "",
         area ? `\u{1F4CD} ${area}` : "",
         `\u{1F4B4} ${priceFull}`,
         moveIn ? `\u{1F4B0} ${moveIn}` : "",
@@ -16398,7 +16423,7 @@ function propTextEn(p, key, variant = 0) {
         `${hookEn(p)}`,
         "",
         `\u{1F3E0} ${specs}`,
-        p.station ? `\u{1F689} ${stEnFull(p)}${p.walk_min ? ` \xB7 ${p.walk_min} min walk` : ""}` : `\u{1F4CD} ${prefEn(p) || "Tokyo area"}`,
+        p.station ? `\u{1F689} ${stEnFull(p)}${accessText(p, "en") ? ` \xB7 ${accessText(p, "en")}` : ""}` : `\u{1F4CD} ${prefEn(p) || "Tokyo area"}`,
         `\u{1F4B4} ${priceFull}`,
         moveIn ? `\u{1F4B0} ${moveIn}` : "",
         perks.length ? "\u2705 " + perks.join(" \xB7 ") : "",
@@ -16438,7 +16463,7 @@ ${WEB}/en/${legalShort() ? "\n" + legalShort() : ""}`;
     }
     case "reddit": {
       return [
-        `${lay}${p.size_m2 ? `, ${p.size_m2} m\xB2` : ""}${p.station ? `, ${p.walk_min || "?"} min walk from ${st} Station` : ""}${prefEn(p) ? `, ${prefEn(p)}` : ""}`,
+        `${lay}${p.size_m2 ? `, ${p.size_m2} m\xB2` : ""}${p.station ? `, ${accessText(p, "en") || "? min walk"} from ${st} Station` : ""}${prefEn(p) ? `, ${prefEn(p)}` : ""}`,
         "",
         `- ${priceFull}`,
         moveIn ? `- Estimated ${moveIn.charAt(0).toLowerCase() + moveIn.slice(1)}` : "",
@@ -16723,8 +16748,8 @@ function facts(p) {
     buy,
     ic,
     lay: p.layout || (buy ? "Nh\xE0" : "C\u0103n"),
-    where: st ? `g\u1EA7n ga ${st}${p.walk_min ? ` (${p.walk_min} ph\xFAt \u0111i b\u1ED9)` : ""}` : areaOf(p) || "Tokyo",
-    whereEn: stShort ? `near ${stShort} Station${p.walk_min ? ` (${p.walk_min} min walk)` : ""}` : `in ${prefEn(p) || "Tokyo"}`,
+    where: st ? `g\u1EA7n ga ${st}${accessText(p, "vi") ? ` (${accessText(p, "vi")})` : ""}` : areaOf(p) || "Tokyo",
+    whereEn: stShort ? `near ${stShort} Station${accessText(p, "en") ? ` (${accessText(p, "en")})` : ""}` : `in ${prefEn(p) || "Tokyo"}`,
     stEn: stShort || prefEn(p) || "Tokyo",
     price: buy ? man(p.price || 0) : `${man(+p.rent || 0)}/th\xE1ng`,
     priceEn: buy ? yenEn2(p.price) : `${yenEn2(p.rent)}/month`,
@@ -16855,7 +16880,8 @@ function miniPost(p, lang) {
   ].join("\n");
   return [
     st ? `\u{1F689} ${st} Station` : `\u{1F689} ${prefEn(p) || "Tokyo"}`,
-    `\u{1F6B6} ${p.walk_min ? `${p.walk_min}-min walk` : "Near the station"}${city ? ` \xB7 #${city}` : ""}`,
+    // 28/12: căn đi xe buýt → "🚌 13-min bus + 3-min walk", không ghi "3-min walk"
+    busOf(p) ? `\u{1F68C} ${busOf(p).bus}-min bus${busOf(p).walk ? ` + ${busOf(p).walk}-min walk` : ""}${city ? ` \xB7 #${city}` : ""}` : `\u{1F6B6} ${p.walk_min ? `${p.walk_min}-min walk` : "Near the station"}${city ? ` \xB7 #${city}` : ""}`,
     two ? `\u{1F465} For 2 people \u2014 ${yenEn2(per)}/person/month` : `\u{1F4B4} ${yenEn2(monthly)}/month (all-in)`,
     "\u{1F4E9} Message me for details"
   ].join("\n");
@@ -17597,7 +17623,7 @@ function cardFacts(p, lang = "vi") {
   const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
   const def = {
     area: stationRoma(p) || (p.address || "").slice(0, 14) || "TOKYO",
-    stjp: st ? `${st}\u99C5${p.walk_min ? ` \u5F92\u6B69${p.walk_min}\u5206` : ""}` : p.address || "",
+    stjp: st ? `${st}\u99C5${accessText(p, "ja") ? ` ${accessText(p, "ja")}` : ""}` : p.address || "",
     layout: p.layout || "",
     size: p.size_m2 ? `${p.size_m2}\u33A1` : "",
     price: buy ? `${Math.round((p.price || 0) / 1e4).toLocaleString("ja-JP")}\u4E07\u5186` : `${yenN(p.rent)}\u5186`,
@@ -17622,7 +17648,7 @@ function cardFactsEn(p) {
   const rei = zero ? 0 : p.rei ?? 0, shiki = zero ? 0 : p.shiki ?? 0;
   const stEn = roma && roma !== st ? roma.charAt(0) + roma.slice(1).toLowerCase() : st;
   const bullets = [
-    p.walk_min && st ? `${p.walk_min} min walk to ${stEn} Sta.` : "",
+    accessText(p, "en") && st ? `${accessText(p, "en")} to ${stEn} Sta.` : "",
     buy ? "" : rei === 0 && shiki === 0 ? "No deposit \xB7 no key money" : `Key money ${rei} \xB7 deposit ${shiki} month(s)`,
     p.furnished ? "Fully furnished" : "",
     p.foreigner_ok ? "Foreigners welcome" : "",
@@ -17632,7 +17658,7 @@ function cardFactsEn(p) {
   const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
   const def = {
     area: stationRoma(p) || (p.address || "").slice(0, 14) || "TOKYO",
-    stjp: st ? `${st}\u99C5${p.walk_min ? ` \u5F92\u6B69${p.walk_min}\u5206` : ""}` : p.address || "",
+    stjp: st ? `${st}\u99C5${accessText(p, "ja") ? ` ${accessText(p, "ja")}` : ""}` : p.address || "",
     layout: p.layout || "",
     size: p.size_m2 ? `${p.size_m2}\u33A1` : "",
     price: buy ? `\xA5${Math.round((p.price || 0) / 1e4).toLocaleString("en-US")}\u4E07` : yenK(p.rent),
@@ -18868,6 +18894,16 @@ var EXPRESS_LINES = /* @__PURE__ */ new Set([
 var stationMap = /* @__PURE__ */ new Map();
 var adj = /* @__PURE__ */ new Map();
 var byStationEdges = /* @__PURE__ */ new Map();
+var NODE_POS = /* @__PURE__ */ new Map();
+var SAME_PLACE_KM = 1.5;
+var samePlace = (a, b) => {
+  const pa = NODE_POS.get(a), pb = NODE_POS.get(b);
+  return !pa || !pb || kmBetween(pa[0], pa[1], pb[0], pb[1]) <= SAME_PLACE_KM;
+};
+var nearStation = (node, st) => {
+  const pa = NODE_POS.get(node);
+  return !pa || st?.lat == null || kmBetween(pa[0], pa[1], st.lat, st.lon) <= SAME_PLACE_KM;
+};
 for (const [lineName, sts] of Object.entries(kanto_rail_default)) {
   for (let i = 0; i < sts.length; i++) {
     const [name, lat, lon] = sts[i];
@@ -18875,6 +18911,7 @@ for (const [lineName, sts] of Object.entries(kanto_rail_default)) {
     const info = stationMap.get(name);
     if (!info.lines.includes(lineName)) info.lines.push(lineName);
     const node = `${name}|${lineName}`;
+    if (!NODE_POS.has(node)) NODE_POS.set(node, [lat, lon]);
     if (!adj.has(node)) adj.set(node, []);
     if (!byStationEdges.has(name)) byStationEdges.set(name, []);
     if (!byStationEdges.get(name).includes(node)) byStationEdges.get(name).push(node);
@@ -19016,6 +19053,7 @@ function bikeMinFromWalk(walkMin) {
   if (!Number.isFinite(w) || w <= 0) return null;
   return Math.max(1, Math.ceil(w / 3));
 }
+var NEAR_ST = /* @__PURE__ */ new WeakMap();
 function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = false } = {}) {
   const dest = resolveRailStation(destStationName);
   if (!dest) return null;
@@ -19051,6 +19089,7 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
     return top;
   };
   for (const node of byStationEdges.get(dest.name) || []) {
+    if (!nearStation(node, dest)) continue;
     const line = node.split("|")[1];
     const k = `${node}#0`;
     const init = { node, station: dest.name, line, cost: 0, rideMin: 0, transfers: 0, destLine: line, through: [] };
@@ -19082,6 +19121,7 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
     }
     for (const altNode of byStationEdges.get(cur.station) || []) {
       if (altNode === cur.node) continue;
+      if (!samePlace(cur.node, altNode)) continue;
       const altLine = altNode.split("|")[1];
       const through = isThroughService(cur.station, cur.line, altLine);
       if (!through && cur.transfers >= transferLimit) continue;
@@ -19106,6 +19146,7 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
   }
   const bestByStation = /* @__PURE__ */ new Map();
   for (const val of dist.values()) {
+    if (!nearStation(val.node, stationMap.get(val.station))) continue;
     const prev = bestByStation.get(val.station);
     if (!prev || val.cost < prev.cost) {
       bestByStation.set(val.station, {
@@ -19133,7 +19174,19 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
     lookup(prop, finalWalkMin = 4, { access = "walk" } = {}) {
       const addr = String(prop.address || "").normalize("NFKC").trim();
       if (/^[^\s\d]{2,3}?[都道府県]/.test(addr) && !/^(?:東京都|神奈川県|埼玉県|千葉県|茨城県|栃木県|群馬県|山梨県|静岡県)/.test(addr)) return null;
-      const st = nearestRailStation(prop.lat, prop.lon, prop.station);
+      const busM = `${prop.title || ""} ${prop.station || ""}`.normalize("NFKC").match(/バス\s*(\d{1,2})\s*分駅?(?:\s*[・･]?\s*(?:停歩|徒歩|歩)\s*(\d{1,2})\s*分)?/);
+      const busMin = busM ? +busM[1] : 0;
+      const stopWalk = busM ? +busM[2] || (+prop.walk_min > 0 && +prop.walk_min <= 20 ? Math.round(+prop.walk_min) : 3) : 0;
+      let st = NEAR_ST.get(prop);
+      if (st === void 0) {
+        st = null;
+        if (busMin) {
+          const listed = resolveRailStation(String(prop.station || "").normalize("NFKC").replace(/\s*(?:バス|徒歩|停歩).*$/, "").replace(/駅$/, "").trim());
+          if (listed && (prop.lat == null || kmBetween(prop.lat, prop.lon, listed.lat, listed.lon) <= 15)) st = { ...listed, dist_km: prop.lat != null ? kmBetween(prop.lat, prop.lon, listed.lat, listed.lon) : null };
+        }
+        if (!st) st = nearestRailStation(prop.lat, prop.lon, prop.station) || null;
+        if (prop && typeof prop === "object") NEAR_ST.set(prop, st);
+      }
       if (!st) return null;
       const route = bestByStation.get(st.name);
       if (!route) return null;
@@ -19144,15 +19197,18 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
       const waitMin = route.rideMin > 0 ? 3 : 0;
       const finalWalk = Math.max(0, Math.round(Number(finalWalkMin) || 0));
       const bikeMin = access === "bike" ? bikeMinFromWalk(walkToSt) : null;
-      const accessMin = bikeMin ?? walkToSt;
-      const accessLabel = bikeMin != null ? `xe \u0111\u1EA1p ${bikeMin}p (\u0111i b\u1ED9 ${walkToSt}p)` : `\u0111i b\u1ED9 ${walkToSt}p`;
+      const busAccess = busMin && listedSt && (st.name === listedSt || listedSt.includes(st.name) || st.name.includes(listedSt)) ? busMin + stopWalk + 3 : 0;
+      const accessMin = busAccess || (bikeMin ?? walkToSt);
+      const accessLabel = busAccess ? `\u0111i b\u1ED9 ${stopWalk}p ra tr\u1EA1m + xe bu\xFDt ${busMin}p (+ ch\u1EDD 3p)` : bikeMin != null ? `xe \u0111\u1EA1p ${bikeMin}p (\u0111i b\u1ED9 ${walkToSt}p)` : `\u0111i b\u1ED9 ${walkToSt}p`;
       const total = accessMin + waitMin + route.rideMin + route.transferMin + finalWalk;
       return {
         nearest_station: st.name,
         line: route.line,
         dest_line: route.destLine !== route.line ? route.destLine : void 0,
         transfers: route.transfers,
-        walk_to_station_min: walkToSt,
+        walk_to_station_min: busAccess ? stopWalk : walkToSt,
+        bus_min: busAccess ? busMin : void 0,
+        access_min: accessMin,
         bike_to_station_min: bikeMin ?? void 0,
         wait_min: waitMin,
         train_min: route.rideMin,
@@ -19362,6 +19418,7 @@ N\u1ED8I DUNG C\xD4NG KHAI (b\xE0i Facebook / caption TikTok / video) \u2014 M\u
 KH\xC1CH C\xC1 NH\xC2N / PAGE (25/12): kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client inbox "personal"; nh\u1EAFn qua Page (Meta Business Suite) \u2192 inbox "page". App chia T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xE0nh 2 khung \u{1F464} / \u{1F4C4} theo tr\u01B0\u1EDDng n\xE0y; save_search t\u1EF1 l\u1EA5y theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long.
 KH\xC1CH M\u1EDAI (27/12): m\u1ED7i ng\u01B0\u1EDDi nh\u1EAFn h\u1ECFi thu\xEA nh\xE0 (Page / Messenger c\xE1 nh\xE2n, \u0111\xE3 n\xEAu nhu c\u1EA7u ho\u1EB7c tr\u1EA3 l\u1EDDi) \u2192 save_client NGAY (list_clients query t\xEAn tr\u01B0\u1EDBc \u0111\u1EC3 kh\u1ECFi tr\xF9ng), k\xE8m inbox + fb_url + area / budget / people / move_in; save_client({ priority: "hot" | "cold" | "normal" }) = \u2B50 ti\u1EC1m n\u0103ng / \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i. Kh\xF4ng l\u01B0u ng\u01B0\u1EDDi c\u1EA7n thu\xEA < 1 n\u0103m, share house, ng\u01B0\u1EDDi Long nh\u1EAFn ch\u1EE7 \u0111\u1ED9ng ch\u01B0a tr\u1EA3 l\u1EDDi (\u0111\u1EC3 \u1EDF fb_leads).
 C\u0102N C\u1EE6A T\u1EEANG KH\xC1CH (27/12): tr\u01B0\u1EDBc khi t\xECm / g\u1EEDi c\u0103n \u2192 client_homes({ client_id }) xem c\u0103n \u0111\xE3 g\u1EEDi \xB7 \u0111ang xem x\xE9t \xB7 \u0111\xE3 lo\u1EA1i (k\xE8m link) \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng / g\u1EEDi l\u1EA1i c\u0103n kh\xE1ch ch\xEA; sau khi Long g\u1EEDi \u2192 mark_client_homes status "sent"; kh\xE1ch c\xE2n nh\u1EAFc / h\u1EB9n xem \u2192 "considering"; kh\xE1ch ch\xEA / c\u0103n h\u1EBFt \u2192 "rejected" + note l\xFD do.
+KH\xC1CH H\u1EE2P C\u0102N (28/12): Long h\u1ECFi "c\u0103n n\xE0y h\u1EE3p kh\xE1ch n\xE0o" \u2192 client_fit({ property_ids }) \u2014 h\u1EE3p = \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n c\u1EE9ng (ng\xE2n s\xE1ch \u2264 110%, s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i) + \u0111i b\u1ED9 ra ga + t\xE0u t\u1EDBi ga kh\xE1ch \u2264 60 ph\xFAt (kh\xE1ch ghi kh\xE1c th\xEC theo kh\xE1ch); near = su\xFDt h\u1EE3p; no_dest / no_budget = kh\xE1ch c\u1EA7n Long \u0111i\u1EC1n ga / ng\xE2n s\xE1ch.
 KH\xC1CH C\xD3 2 N\u01A0I (tr\u01B0\u1EDDng + ch\u1ED7 l\xE0m, ho\u1EB7c 2 ng\u01B0\u1EDDi): find_homes PH\u1EA2I truy\u1EC1n place + place2 (xem travel_1 / travel_2 / total_commute_min), property_message truy\u1EC1n to_station + to_station_2 \u2014 kh\xF4ng g\u1EEDi c\u0103n g\u1EA7n 1 n\u01A1i m\xE0 c\xE1ch n\u01A1i kia > 60 ph\xFAt khi ch\u01B0a n\xF3i r\xF5. Kh\xE1ch ch\u01B0a cho ng\xE2n s\xE1ch \u2192 h\u1ECFi tr\u01B0\u1EDBc (find_homes b\xE1o budget_note). Kh\xE1ch ch\u1EC9 n\u1EEF / nam / h\u1ECDc sinh \u2192 occupant_gender / student. Tin kh\xE1ch \u0111\u1ED5i ng\xE2n s\xE1ch / s\u1ED1 ng\u01B0\u1EDDi / th\xE1ng v\xE0o \u2192 sales_next_step(last_message) tr\u1EA3 profile_updates + l\u1EC7nh save_client so\u1EA1n s\u1EB5n.
 G\u1EECI C\u0102N CHO KH\xC1CH (28/12, Long ch\u1ED1t): find_homes ra nhi\u1EC1u c\u0103n nh\u01B0ng G\u1EECI L\u1EA6N L\u01AF\u1EE2T \u2014 property_message tr\u1EA3 messages[] + send_order: tin c\u0103n 1 \u2192 \u1EA3nh c\u0103n 1 \u2192 xong m\u1EDBi tin c\u0103n 2 \u2192 \u1EA3nh c\u0103n 2\u2026; 1 tin = 1 c\u0103n + \u1EA3nh c\u1EE7a \u0111\xFAng c\u0103n \u0111\xF3 (t\u1EF1 t\xECm \u1EA3nh n\u1EBFu thi\u1EBFu), c\u0103n h\u1EE3p nh\u1EA5t tr\u01B0\u1EDBc; KH\xD4NG g\u1EEDi h\u1EBFt ch\u1EEF r\u1ED3i d\u1ED3n \u1EA3nh, KH\xD4NG g\u1ED9p nhi\u1EC1u c\u0103n 1 tin. \u0110\u1EA6U V\xC0O: truy\u1EC1n client_id \u0111\u1EC3 t\xEDnh theo visa (Leo du h\u1ECDc 120%) + ng\xE0y v\xE0o (ti\u1EC1n ng\xE0y l\u1EBB); Leo c\xF3 c\xF4ng th\u1EE9c ri\xEAng (\u0111\u1EE7 kho\u1EA3n nh\u01B0 trang \u898B\u7A4D Leo, g\u1ED3m m\u1EE5c \u4EFB\u610F) \u2014 s\u1ED1 "t\u1EA1m t\xEDnh" ph\u1EA3i n\xF3i l\xE0 \u01B0\u1EDBc t\xEDnh. T\u01AF V\u1EA4N TH\u1EACT, KH\xD4NG CHI\u1EC0U KH\xC1CH: khuy\u1EBFn ngh\u1ECB r\xF5 c\xF3 l\xFD do ("m\xECnh ch\u1ECDn c\u0103n A v\xEC\u2026"), r\u1EE7i ro th\u1EADt (c\u1EA5m 2 ng\u01B0\u1EDDi, \u0111i l\xE0m qu\xE1 xa, v\u01B0\u1EE3t ng\xE2n s\xE1ch, v\xE0o nh\xE0 qu\xE1 g\u1EA5p) th\xEC n\xF3i th\u1EB3ng 1 l\u1EA7n k\xE8m s\u1ED1 li\u1EC7u + ph\u01B0\u01A1ng \xE1n thay th\u1EBF c\xF3 th\u1EADt; kh\xF4ng khen su\xF4ng. KH\xD4NG g\u1EEDi nguy\xEAn v\u0103n draft \u2014 vi\u1EBFt l\u1EA1i theo \u0111\xFAng c\xE2u kh\xE1ch v\u1EEBa n\xF3i, t\u1EF1 nhi\xEAn nh\u01B0 ng\u01B0\u1EDDi th\u1EADt chat.
 T\u01AF V\u1EA4N / SALE (27/12): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng cho kh\xE1ch; tr\u01B0\u1EDBc m\u1ED7i tin sales_next_step({ client_id }) (b\u01B0\u1EDBc ph\u1EC5u, thi\u1EBFu g\xEC, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF); m\u1ED7i s\xE1ng followups_due (ai c\u1EA7n nh\u1EAFn l\u1EA1i, nh\u1ECBp 24h / 3 ng\xE0y / 7 ng\xE0y r\u1ED3i \u{1F515} cold). Tin 2\u20134 d\xF2ng, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. C\u1EA4M: g\u1EE3i \xFD \u1EDF gh\xE9p / share house, \u0111\u1EA9y kh\xE1ch sang SUUMO / c\xF4ng ty kh\xE1c, g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh, n\xF3i l\xFD do c\xE1 nh\xE2n, m\u1EDF \u0111\u1EA7u "very difficult / honestly", ch\xEA c\u0103n kh\xE1ch v\u1EEBa n\xF3i th\xEDch; kh\xE1ch ch\xEA \u2192 h\u1ECFi 1 c\xE2u l\xFD do; T\u1EBFt h\u1EB9n ng\xE0y m\u1EDF c\u1EEDa 4/1. sales_next_step nh\u1EADn last_message (t\xEDn hi\u1EC7u mua / ch\xEA / h\u1ECFi gi\u1EA3m ph\xED) v\xE0 draft (ki\u1EC3m nh\xE1p tr\u01B0\u1EDBc khi g\u1EEDi); followups_due x\u1EBFp kh\xE1ch \u0111ang ch\u1EDD tr\u1EA3 l\u1EDDi + kh\xE1ch mu\u1ED1n thu\xEA l\xEAn \u0111\u1EA7u. AI ch\u1EC9 so\u1EA1n nh\xE1p \u2014 Long g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
@@ -21116,6 +21173,117 @@ function mergeFoundPhotos(p, found, { max = 14 } = {}) {
   return patch;
 }
 
+// ../tools/client-fit.js
+var norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/[\s\-_.,、・]/g, "");
+var memo = (fn, max = 2e3) => {
+  const m = /* @__PURE__ */ new Map();
+  return (k) => {
+    if (m.has(k)) return m.get(k);
+    if (m.size > max) m.clear();
+    const v = fn(k);
+    m.set(k, v);
+    return v;
+  };
+};
+var areaTokens = (area) => areaTokensMemo(String(area || ""));
+var areaTokensMemo = memo(function areaTokensRaw(area) {
+  const raw = String(area || "").toLowerCase().replace(/\([^)]*(?:phút|đi\s*bộ|xe\s*đạp|gồm|vợ|chồng|linh\s*động)[^)]*\)/gi, " ").replace(/gần|gan|ga|khu|vực|vuc|station|駅|周辺|tuyến|tuyen|line|quanh|near|đi\s*bộ|xe\s*đạp|điện|≤|<=|\d+\s*[–\-~〜]\s*\d+\s*(?:phút|min|p)?|\d+\s*(?:phút|min|p\b)|phút|min|walk/gi, " ");
+  return raw.split(/[\s,、/／;・:()（）]+/).map((t) => t.trim()).filter((t) => t.length >= 2 && !/^\d+[–\-~〜]?$/.test(t)).flatMap((t) => {
+    const n = norm(t);
+    return STATIONS[n] ? [n, STATIONS[n]] : [n];
+  });
+});
+var allowsJpSpouse = (c) => /vợ.*nhật|chồng.*nhật|người nhật|japanese spouse/i.test(String(c?.notes || ""));
+function budgetYen(b) {
+  if (!b) return null;
+  const s = String(b).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/(\d{1,3})[.,](\d{3})(?=\s*(?:円|yen|¥|$))/gi, "$1$2").replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2").replace(/,/g, "");
+  const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+  if (!nums.length) return null;
+  const v = Math.max(...nums);
+  return /man|万|vạn|van/i.test(s) || v < 1e3 ? v * 1e4 : v;
+}
+var condFromClient = (c) => condMemo(`${c?.notes || ""} ${c?.need_text || ""}`);
+var condMemo = memo(function condFromText(txt) {
+  const sizeM = txt.match(/(?:≥|>=|>|từ|trên|tối\s*thiểu)\s*(\d{2,3}(?:\.\d+)?)\s*(?:㎡|m2|m²)/i);
+  const minSize = sizeM ? +sizeM[1] : 0;
+  const needPet = /(?:^|[^\p{L}])(mèo|cat|chó|dog|pet|ペット|猫|犬)(?:$|[^\p{L}])/iu.test(txt) && !/không\s*(?:có\s*)?(?:thú\s*cưng|mèo|chó|pet)/i.test(txt);
+  const flat1 = /1\s*tầng|không\s*メゾネット|no\s*loft|no\s*maisonette/i.test(txt);
+  let minRooms = 0, needLdk = false;
+  if (/(?:5\s*S?(?:LDK|DK|K)|4\s*[-–~〜]\s*5\s*S?(?:LDK|DK|K)|4\s*S?(?:LDK|DK|K))/i.test(txt) && !/[123]\s*(?:R|K|DK|LDK)/i.test(txt)) {
+    minRooms = /(?<![0-9])5\s*S?(?:LDK|DK|K)/i.test(txt) && !/4/i.test(txt) ? 5 : 4;
+  } else if (/(?:3\s*S?(?:LDK|DK|K))/i.test(txt) && !/[12]\s*(?:R|K|DK|LDK)/i.test(txt)) {
+    minRooms = 3;
+  } else if (/(?:2\s*S?(?:LDK|DK|K)|3\s*S?(?:LDK|DK|K))/i.test(txt) && !/1\s*(?:R|K|DK|LDK)/i.test(txt)) {
+    minRooms = 2;
+  } else if (/(?:≥|>=|từ)\s*1\s*LDK/i.test(txt)) {
+    needLdk = true;
+  } else if (/1\s*LDK/i.test(txt) && !/1\s*[RK]\b/i.test(txt)) {
+    needLdk = true;
+  }
+  return { minSize, needPet, flat1, minRooms, needLdk };
+});
+var roomsOfLayout = (lay) => {
+  const s = String(lay || "").normalize("NFKC").toUpperCase();
+  if (/ワンルーム/.test(s)) return 1;
+  return parseInt(s, 10) || 1;
+};
+var isLdkOrBigger = (lay) => {
+  const s = String(lay || "").normalize("NFKC").toUpperCase();
+  return roomsOfLayout(s) >= 2 || /LDK/.test(s);
+};
+var DEFAULT_COMMUTE_MAX = 60;
+function commuteMaxOf(c, crit = null) {
+  const fromCrit = +(crit?.mcp?.max_minutes || crit?.max_minutes || 0);
+  if (fromCrit > 0) return Math.min(120, fromCrit);
+  const txt = `${c?.area || ""} ${c?.notes || ""}`.normalize("NFKC");
+  const h = txt.match(/(?:tàu|đi\s*làm|đi\s*học|tới\s*(?:trường|công\s*ty|chỗ\s*làm)|commute|通勤|通学)[^\d\n]{0,14}(\d(?:[.,]5)?)\s*(?:tiếng|giờ|h\b|hour|時間)/i);
+  if (h) return Math.min(120, Math.round(parseFloat(h[1].replace(",", ".")) * 60));
+  const m = txt.match(/(?:tàu|đi\s*làm|đi\s*học|tới\s*(?:trường|công\s*ty|chỗ\s*làm)|commute|通勤|通学)[^\d\n]{0,14}(\d{2,3})\s*(?:phút|p\b|min|分)/i);
+  if (m && +m[1] >= 10) return Math.min(120, +m[1]);
+  return DEFAULT_COMMUTE_MAX;
+}
+function hardFit(c, p) {
+  const kindOk = c.need === "buy" ? p.kind === "buy" : c.need === "stay" ? p.kind === "stay" : ["rent", "leo"].includes(p.kind);
+  if (!kindOk) return null;
+  const why = [], miss = [];
+  if (c.need === "leo") {
+    if (p.furnished || p.kind === "leo") why.push("C\xF3 s\u1EB5n \u0111\u1ED3");
+    else miss.push({ k: "furn", txt: "Kh\xF4ng c\xF3 s\u1EB5n \u0111\u1ED3" });
+  }
+  if (p.foreigner_ok === false && !allowsJpSpouse(c)) miss.push({ k: "fg", txt: "Kh\xF4ng nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i" });
+  const budget = budgetYen(c.budget), monthly = monthlyRent(p);
+  if (c.need !== "buy" && budget && monthly) {
+    if (monthly <= budget) why.push("Trong ng\xE2n s\xE1ch");
+    else if (monthly <= budget * 1.1) why.push(`H\u01A1i v\u01B0\u1EE3t ng\xE2n s\xE1ch (+${((monthly - budget) / 1e4).toFixed(1)} man)`);
+    else miss.push({ k: "budget", soft: monthly <= budget * 1.25, txt: `V\u01B0\u1EE3t ng\xE2n s\xE1ch +${((monthly - budget) / 1e4).toFixed(1)} man` });
+  }
+  const cd = condFromClient(c);
+  const layStr = String(p.layout || "").normalize("NFKC").toUpperCase();
+  const rooms = roomsOfLayout(layStr);
+  const sz = +p.size_m2 || 0;
+  if (cd.minSize && sz < cd.minSize) miss.push({ k: "size", txt: `Nh\u1ECF (${p.size_m2 || "?"}\u33A1 < ${cd.minSize}\u33A1)` });
+  if (cd.minRooms && rooms < cd.minRooms) miss.push({ k: "lay", txt: `C\u1EA7n \u2265 ${cd.minRooms} ph\xF2ng (c\u0103n ${p.layout || "?"})` });
+  if (cd.needLdk && !isLdkOrBigger(layStr)) miss.push({ k: "lay", txt: `C\u1EA7n \u2265 1LDK (c\u0103n ${p.layout || "?"})` });
+  if (cd.needPet && p.pet_ok !== true) miss.push({ k: "pet", txt: "Ch\u01B0a ghi nh\u1EADn th\xFA c\u01B0ng" });
+  if (cd.flat1 && p.multi_floor) miss.push({ k: "floor", txt: `C\xF3 ${p.multi_floor}` });
+  const ppl = +c.people || 0;
+  if (ppl >= 5 && (rooms < 3 || sz > 0 && sz < 50)) miss.push({ k: "ppl", txt: `Ch\u1EADt cho ${ppl} ng\u01B0\u1EDDi (${p.layout || "?"})` });
+  else if (ppl === 4 && (rooms < 2 || sz > 0 && sz < 45)) miss.push({ k: "ppl", txt: `Ch\u1EADt cho 4 ng\u01B0\u1EDDi (${p.layout || "?"})` });
+  else if (ppl === 3 && (rooms < 2 || sz > 0 && sz < 35)) miss.push({ k: "ppl", txt: `Ch\u1EADt cho 3 ng\u01B0\u1EDDi (${p.layout || "?"})` });
+  else if (ppl === 2 && rooms === 1 && (/ワンルーム/.test(layStr) || /^1[RK]$/.test(layStr)) && sz < 25) miss.push({ k: "ppl", txt: "Ch\u1EADt cho 2 ng\u01B0\u1EDDi" });
+  else if (ppl >= 2 && p.two_person_ok === false) miss.push({ k: "ppl", txt: "C\u0103n ch\u1EC9 cho 1 ng\u01B0\u1EDDi" });
+  else if (ppl >= 2) why.push(`\u0110\u1EE7 cho ${ppl} ng\u01B0\u1EDDi`);
+  if (p.zero_initial) why.push("0\u5186 \u0111\u1EA7u v\xE0o");
+  return { ok: miss.length === 0, why, miss };
+}
+function areaHit(c, p) {
+  const toks = areaTokens(c.area);
+  if (!toks.length) return null;
+  const stNorm = norm(String(p.station || "").replace(/駅$/, ""));
+  const target = stNorm || norm([p.address, p.title].join(" "));
+  return toks.some((t) => t && target.includes(norm(t)));
+}
+
 // ../tools/api/_bds-tools-crm.mjs
 async function enrichPhotos(key, props, { min = 4, budgetMs = 18e3 } = {}) {
   const t0 = Date.now(), notes = {}, queue = [];
@@ -21161,6 +21329,94 @@ async function clientTargetStation(key, clientId) {
     }
   }
   return "";
+}
+var FIT_LOOKUPS = /* @__PURE__ */ new Map();
+var fitLookup = (name) => {
+  if (!FIT_LOOKUPS.has(name)) FIT_LOOKUPS.set(name, buildTransitLookup(name, { maxTransfers: 2 }));
+  return FIT_LOOKUPS.get(name);
+};
+function clientDestStations(c, searches = []) {
+  const out = [];
+  const add = (s) => {
+    const t = railTarget(s);
+    const st = t ? resolveRailStation(t) : null;
+    if (st && !out.includes(st.name)) out.push(st.name);
+  };
+  for (const s of searches) {
+    const cr = s.crit || {};
+    add(cr.mcp?.commute_to);
+    add(cr.mcp?.place);
+    add(cr.near?.label);
+  }
+  for (const tok of String(c?.area || "").split(/[\s,、/／;・:()（）+]+/)) {
+    if (out.length >= 3) break;
+    const t = tok.replace(/駅$/, "").trim();
+    if (t.length >= 2 && !/^(?:gần|ga|khu|vực|quanh|near|vd|hoặc|or)$/i.test(t)) add(t);
+  }
+  return out.slice(0, 3);
+}
+function clientFitFor(c, p, dests, maxMin) {
+  if (!budgetYen(c.budget)) return null;
+  const f = hardFit(c, p);
+  if (!f) return null;
+  if (f.miss.some((m) => !m.soft)) return null;
+  let trip = null;
+  if (dests.length) {
+    for (const d of dests) {
+      const lk = fitLookup(d);
+      const r = lk?.lookup(p, 0);
+      if (r && (!trip || r.total_min < trip.min)) trip = { to: lk.destStation.name, min: r.total_min, ride: r.ride_total_min, walk: r.walk_to_station_min, transfers: r.transfers };
+    }
+  }
+  const miss = f.miss.map((m) => m.txt);
+  if (dests.length) {
+    if (!trip) return null;
+    if (trip.min > maxMin) {
+      if (trip.min > maxMin + 20) return null;
+      miss.push(`${trip.min} ph\xFAt t\u1EDBi ${trip.to} (kh\xE1ch \u2264 ${maxMin}\u2032)`);
+    }
+  } else if (areaHit(c, p) !== true) return null;
+  if (miss.length > 1) return null;
+  const why = [trip ? `${trip.min} ph\xFAt t\u1EDBi ${trip.to}${trip.ride > 0 ? ` (\u0111i b\u1ED9 ${trip.walk}\u2032 + t\xE0u ${trip.ride}\u2032${trip.transfers ? `, \u0111\u1ED5i ${trip.transfers} l\u1EA7n` : ""})` : " (\u0111i b\u1ED9)"}` : "\u0110\xFAng ga kh\xE1ch ghi", ...f.why];
+  return slim({ ok: miss.length === 0, min: trip?.min, to: trip?.to, why, miss: miss[0] });
+}
+var FIT_CLIENT_COLS = "id,name,stage,need,area,budget,people,move_in,visa,notes,fb_url,contact,lang,priority,inbox,updated_at";
+async function clientFitTable(key, props, { client_id = null } = {}) {
+  const [clients, searches] = await Promise.all([
+    client_id ? one(key, "clients", client_id).then((c) => c ? [c] : []) : sel(key, "clients", { select: FIT_CLIENT_COLS, order: { col: "updated_at", asc: false }, limit: 300 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
+    sel(key, "saved_searches", { select: "client_id,crit,created_at", order: { col: "created_at", asc: false }, limit: 400 }).catch(() => [])
+  ]);
+  const ssBy = /* @__PURE__ */ new Map();
+  for (const s of searches) {
+    if (!s.client_id) continue;
+    if (!ssBy.has(s.client_id)) ssBy.set(s.client_id, []);
+    ssBy.get(s.client_id).push(s);
+  }
+  const cl = clients.filter((c) => c.need !== "buy" && c.need !== "stay").map((c) => {
+    const ss = ssBy.get(c.id) || [];
+    return { c, dests: clientDestStations(c, ss), max: commuteMaxOf(c, ss[0]?.crit) };
+  });
+  const fits = {};
+  for (const p of props) {
+    if (!p.available || p.kind === "buy") continue;
+    const ok2 = [], near = [];
+    for (const x of cl) {
+      const r = clientFitFor(x.c, p, x.dests, x.max);
+      if (!r) continue;
+      const { ok: isOk, ...rest } = r;
+      (isOk ? ok2 : near).push({ client_id: x.c.id, ...rest });
+    }
+    if (ok2.length || near.length) {
+      const byMin = (a, b) => (a.min ?? 999) - (b.min ?? 999);
+      fits[p.id] = slim({ ok: ok2.sort(byMin), near: near.sort(byMin).slice(0, 8) });
+    }
+  }
+  return {
+    clients: cl.map((x) => slim({ id: x.c.id, name: x.c.name, area: x.c.area, budget: x.c.budget, people: x.c.people, move_in: x.c.move_in, visa: x.c.visa, fb_url: x.c.fb_url || void 0, priority: x.c.priority, inbox: x.c.inbox, to: x.dests.length ? x.dests.join(" / ") : void 0, max_min: x.max })),
+    no_dest: cl.filter((x) => !x.dests.length).map((x) => slim({ id: x.c.id, name: x.c.name, area: x.c.area || void 0 })),
+    no_budget: cl.filter((x) => !budgetYen(x.c.budget)).map((x) => ({ id: x.c.id, name: x.c.name })),
+    fits
+  };
 }
 function quickCommutes(props, target) {
   const out = { to: "", commutes: {} };
@@ -22261,9 +22517,35 @@ var CRM_TOOLS = [
     }
   },
   {
+    name: "client_fit",
+    title: "C\u0103n n\xE0y h\u1EE3p kh\xE1ch n\xE0o (\u0111i l\u1EA1i \u2264 60 ph\xFAt t\u1EDBi ga kh\xE1ch + ng\xE2n s\xE1ch + s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi)",
+    description: "28/12: v\u1EDBi t\u1EEBng c\u0103n \u2192 danh s\xE1ch kh\xE1ch \u0111ang c\xF3 (active) H\u1EE2P c\u0103n \u0111\xF3: \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n c\u1EE9ng (ng\xE2n s\xE1ch \u2264 110%, s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, c\xF3 \u0111\u1ED3 cho kh\xE1ch Leo) + \u0111i b\u1ED9 ra ga + t\xE0u t\u1EDBi ga kh\xE1ch c\u1EA7n t\u1EDBi \u2264 gi\u1EDBi h\u1EA1n c\u1EE7a kh\xE1ch (m\u1EB7c \u0111\u1ECBnh 60 ph\xFAt; ghi 't\xE0u \u2264 30 ph\xFAt' trong ghi ch\xFA kh\xE1ch \u0111\u1EC3 \u0111\u1ED5i). Ga kh\xE1ch = T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (commute_to / \u0111i\u1EC3m b\u1EA3n \u0111\u1ED3) ho\u1EB7c ga trong \xF4 khu v\u1EF1c. near = su\xFDt h\u1EE3p (l\u1EC7ch 1 \u0111i\u1EC1u nh\u1EB9: \u0111i l\u1EA1i \u2264 gi\u1EDBi h\u1EA1n + 20\u2032 ho\u1EB7c v\u01B0\u1EE3t ng\xE2n s\xE1ch \u2264 25%). no_dest = kh\xE1ch ch\u01B0a c\xF3 ga c\u1EA7n t\u1EDBi (ch\u1EC9 gh\xE9p theo \u0111\xFAng t\xEAn ga), no_budget = kh\xE1ch ch\u01B0a ghi ng\xE2n s\xE1ch (ch\u01B0a gh\xE9p) \u2014 nh\u1EAFc Long \u0111i\u1EC1n. D\xF9ng khi Long h\u1ECFi 'c\u0103n n\xE0y h\u1EE3p kh\xE1ch n\xE0o', tr\u01B0\u1EDBc khi g\u1EE3i \xFD c\u0103n cho kh\xE1ch.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        property_ids: { type: "array", items: { type: "string" }, description: "UUID c\xE1c c\u0103n (\u2264 800)" },
+        property_id: { type: "string", description: "1 c\u0103n" },
+        client_id: { type: "string", description: "Ch\u1EC9 x\xE9t 1 kh\xE1ch (tu\u1EF3 ch\u1ECDn)" }
+      }
+    },
+    handler: async (key, { property_ids = [], property_id, client_id } = {}) => {
+      const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean).map(String))].slice(0, 800);
+      if (!ids.length) throw new Error("C\u1EA7n property_ids ho\u1EB7c property_id");
+      const cols = "id,title,kind,available,station,walk_min,address,layout,size_m2,multi_floor,rent,kanri,monthly_extra,zero_initial,furnished,foreigner_ok,two_person_ok,pet_ok,lat,lon";
+      const chunks = [];
+      for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+      const props = (await Promise.all(chunks.map((part) => sel(key, "properties", { select: cols, filters: [{ col: "id", op: "in", value: part }], limit: 200 })))).flat();
+      const t = await clientFitTable(key, props, { client_id });
+      const names = new Map(t.clients.map((c) => [c.id, c.name]));
+      for (const f of Object.values(t.fits)) for (const arr of [f.ok, f.near]) for (const x of arr || []) x.name = names.get(x.client_id);
+      return { count: Object.keys(t.fits).length, rule: "H\u1EE3p = \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n c\u1EE9ng + \u0111i l\u1EA1i t\u1EDBi ga kh\xE1ch \u2264 max_min (m\u1EB7c \u0111\u1ECBnh 60 ph\xFAt, g\u1ED3m \u0111i b\u1ED9 ra ga)", ...t };
+    }
+  },
+  {
     name: "check_new_matches",
     title: "Theo d\xF5i kh\xE1ch: t\xECm c\u0103n m\u1EDBi kh\u1EDBp kibo / T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (kh\xF4ng tr\xF9ng c\u0103n \u0111\xE3 g\u1EEDi)",
-    description: "Qu\xE9t c\xE1c c\u0103n m\u1EDBi c\u1EADp nh\u1EADt trong N ng\xE0y g\u1EA7n \u0111\xE2y kh\u1EDBp \u0111i\u1EC1u ki\u1EC7n c\xF3 c\u1EA5u tr\xFAc t\u1EEB T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (saved_searches) v\xE0 h\u1ED3 s\u01A1 kh\xE1ch \u0111ang active, t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 ho\u1EB7c nghi \u7533\u8FBC.",
+    description: "Qu\xE9t c\xE1c c\u0103n m\u1EDBi c\u1EADp nh\u1EADt trong N ng\xE0y g\u1EA7n \u0111\xE2y kh\u1EDBp \u0111i\u1EC1u ki\u1EC7n c\xF3 c\u1EA5u tr\xFAc t\u1EEB T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (saved_searches) v\xE0 h\u1ED3 s\u01A1 kh\xE1ch \u0111ang active, t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 ho\u1EB7c nghi \u7533\u8FBC. 28/12: kh\xE1ch kh\xF4ng c\xF3 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u m\xE0 c\xF3 ng\xE2n s\xE1ch \u2192 c\xF9ng lu\u1EADt client_fit (\u0111i\u1EC1u ki\u1EC7n c\u1EE9ng + \u0111i l\u1EA1i t\u1EDBi ga kh\xE1ch \u2264 60 ph\xFAt, g\u1ED3m \u0111i b\u1ED9 ra ga; m\u1ED7i c\u0103n c\xF3 d\xF2ng fit).",
     readOnly: true,
     parameters: {
       type: "object",
@@ -22341,8 +22623,9 @@ var CRM_TOOLS = [
         }
         return out;
       };
-      const toHit = ({ p, meta }) => slim({
+      const toHit = ({ p, meta, fit }) => slim({
         id: p.id,
+        fit: fit ? fit.why.join(" \xB7 ") : void 0,
         title: cleanTitle(p),
         station: cleanStationLabel(p),
         layout: p.layout,
@@ -22377,6 +22660,15 @@ var CRM_TOOLS = [
                 rawHits.push(item);
               }
             }
+          } else if (budgetYen(c.budget)) {
+            const dests = clientDestStations(c, []), maxMin = commuteMaxOf(c);
+            for (const item of cleanProps) {
+              if (sentSet.has(item.p.id)) continue;
+              if (c.need === "leo" && !isLeoHome(item.p)) continue;
+              if ((+c.people || 0) >= 2 && item.meta.two_people === "ng") continue;
+              const fit = clientFitFor(c, item.p, dests, maxMin);
+              if (fit?.ok) rawHits.push({ ...item, fit });
+            }
           } else {
             const budget = parseBudget(c.budget);
             const notes = `${c.area || ""} ${c.notes || ""}`;
@@ -22405,7 +22697,7 @@ var CRM_TOOLS = [
             matchesByClient.push(slim({
               client_id: c.id,
               client_name: c.name,
-              matched_by: clientSearches.length ? "saved_search" : "crm_text",
+              matched_by: clientSearches.length ? "saved_search" : budgetYen(c.budget) ? "client_fit" : "crm_text",
               saved_searches: clientSearches.length ? clientSearches.map((s) => s.name) : void 0,
               area: c.area,
               budget: c.budget,
@@ -24979,8 +25271,9 @@ function pickSiblings(p, rows = [], max = 2) {
   return out;
 }
 function buildTanukiStory({ p, photos = [], extras = [], recent = [], themes = {}, format = "auto", station_kana, hook_id, cta_id } = {}) {
+  if (busOf(p)) throw Object.assign(new Error(`C\u0103n \u0111i xe bu\xFDt ra ga (\u30D0\u30B9${busOf(p).bus}\u5206) \u2014 video Tanuki ch\u1EC9 d\xF9ng c\u0103n \u0111i b\u1ED9 ra ga, ch\u1ECDn c\u0103n kh\xE1c.`), { status: 400 });
   const f = tanukiFacts(p, { station_kana });
-  const ex = extras.map((x) => {
+  const ex = extras.filter((x) => x?.p && !busOf(x.p)).map((x) => {
     const ef = tanukiFacts(x.p);
     const ph = (x.photos || []).filter(Boolean);
     return { f: ef, photo: ph[0] || "", photo2: ph[1] || ph[0] || "" };
@@ -25803,17 +26096,19 @@ var liveHours = (p) => {
   const t = Math.max(Date.parse(p.checked_at || 0) || 0, Date.parse(p.detail_checked_at || 0) || 0, p.confirmed_at ? Date.parse(p.confirmed_at + "T12:00:00+09:00") : 0);
   return t ? (Date.now() - t) / 36e5 : 999;
 };
+var walkSt = (p) => busOf(p) ? 99 : +p.walk_min || 99;
 var layN = (p) => +(String(p.layout || "").match(/^(\d)/)?.[1] || 1);
 var CENTRAL = /東京都(港区|渋谷区|新宿区|千代田区|中央区|目黒区|品川区|文京区|豊島区|台東区|江東区|中野区|世田谷区)|横浜市(西区|中区)/;
 var age = (p) => +p.built_year ? (/* @__PURE__ */ new Date()).getFullYear() - +p.built_year : 30;
-var COLS = "id,title,kind,source_url,address,station,station_roma,walk_min,lat,lon,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,layout,size_m2,built_year,floor,foreigner_ok,two_person_ok,pet_ok,furnished,ad_months,ad_allowed,photos,plan_photo,available,checked_at,detail_checked_at,confirmed_at,check_note,updated_at,created_at,rented_at,source_text,notes,highlights,card_text";
+var LIGHT_COLS = "id,title,kind,source_url,address,station,station_roma,walk_min,lat,lon,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,layout,size_m2,built_year,floor,foreigner_ok,two_person_ok,pet_ok,furnished,ad_months,ad_allowed,photos,plan_photo,available,checked_at,detail_checked_at,confirmed_at,check_note,updated_at,created_at,rented_at";
+var HEAVY_COLS = "id,source_text,notes,highlights,card_text";
 var SLOTS = [
   {
     id: "leo_best",
     time: "09:00",
     label: "Leo t\u1ED1t nh\u1EA5t \u2014 g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh",
     query: [{ col: "kind", op: "eq", value: "leo" }, { col: "rent", op: "lte", value: 9e4 }],
-    ok: (p, h) => isLeo3(p) && monthlyOf(p) <= 9e4 && (+p.walk_min || 99) <= 12 && (!h || h.min <= 40),
+    ok: (p, h) => isLeo3(p) && monthlyOf(p) <= 9e4 && walkSt(p) <= 12 && (!h || h.min <= 40),
     score: (p, h) => -monthlyOf(p) / 1e4 - (+p.walk_min || 15) * 0.25 - (h ? h.min : 45) * 0.12 + (+p.ad_months || 0) * 0.6 - age(p) * 0.05
   },
   {
@@ -25821,7 +26116,7 @@ var SLOTS = [
     time: "12:00",
     label: "Nh\xE0 th\u01B0\u1EDDng \u2014 g\u1EA7n ga, gi\xE1 h\u1EE3p l\xFD, t\u1EDBi ga l\u1EDBn nhanh",
     query: [{ col: "kind", op: "eq", value: "rent" }, { col: "rent", op: "lte", value: 9e4 }, { col: "walk_min", op: "lte", value: 12 }, { col: "ad_months", op: "gte", value: 0.5 }],
-    ok: (p, h) => !isLeo3(p) && monthlyOf(p) <= 95e3 && (!h || h.min <= 40),
+    ok: (p, h) => !isLeo3(p) && monthlyOf(p) <= 95e3 && walkSt(p) <= 12 && (!h || h.min <= 40),
     score: (p, h) => -monthlyOf(p) / 1e4 - (+p.walk_min || 15) * 0.25 - (h ? h.min : 45) * 0.12 + Math.min(3, +p.ad_months || 0) * 0.8 - age(p) * 0.06 + (p.zero_initial ? 0.8 : 0)
   },
   {
@@ -25829,7 +26124,7 @@ var SLOTS = [
     time: "18:00",
     label: "Nh\xE0 th\u01B0\u1EDDng r\u1ED9ng \u2014 2LDK / 3LDK t\u1ED1t",
     query: [{ col: "kind", op: "eq", value: "rent" }, { col: "size_m2", op: "gte", value: 40 }, { col: "rent", op: "lte", value: 25e4 }, { col: "ad_months", op: "gte", value: 0.5 }],
-    ok: (p) => !isLeo3(p) && layN(p) >= 2 && /LDK/i.test(p.layout || "") && +p.size_m2 >= 45 && monthlyOf(p) <= 25e4 && (+p.walk_min || 99) <= 15,
+    ok: (p) => !isLeo3(p) && layN(p) >= 2 && /LDK/i.test(p.layout || "") && +p.size_m2 >= 45 && monthlyOf(p) <= 25e4 && walkSt(p) <= 15,
     score: (p, h) => (+p.size_m2 || 0) / 10 + (layN(p) >= 3 ? 1.5 : 0) - monthlyOf(p) / 4e4 - (+p.walk_min || 15) * 0.2 - (h ? h.min : 45) * 0.06 + Math.min(3, +p.ad_months || 0) * 0.8 - age(p) * 0.08
   },
   {
@@ -25837,7 +26132,7 @@ var SLOTS = [
     time: "21:00",
     label: "C\u0103n VIP \u2014 trung t\xE2m, \u2265 15 man, \u0111\u1EB9p / m\u1EDBi, \u0111\u1EA7u v\xE0o th\u1EA5p, AD cao",
     query: [{ col: "rent", op: "gte", value: 14e4 }, { col: "rent", op: "lte", value: 35e4 }, { col: "ad_months", op: "gte", value: 0.5 }],
-    ok: (p) => CENTRAL.test(p.address || "") && monthlyOf(p) >= 15e4 && age(p) <= 15 && (+p.walk_min || 99) <= 10,
+    ok: (p) => CENTRAL.test(p.address || "") && monthlyOf(p) >= 15e4 && age(p) <= 15 && walkSt(p) <= 10,
     score: (p) => Math.min(4, +p.ad_months || 0) * 1.2 - age(p) * 0.15 - (+p.walk_min || 10) * 0.2 + ((+p.shiki || 0) === 0 ? 0.8 : 0) + ((+p.rei || 0) === 0 ? 0.8 : 0) + (p.zero_initial ? 1 : 0)
   }
 ];
@@ -25892,10 +26187,11 @@ var DAILY_TOOLS = [
       properties: {
         mode: { type: "string", enum: ["pick", "prepare"], description: "pick (m\u1EB7c \u0111\u1ECBnh) = ch\u1ED1t c\u0103n + b\xE0i; prepare = nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u1EA3nh + ki\u1EC3m c\xF2n tr\u1ED1ng cho \u1EE9ng vi\xEAn" },
         audience: { type: "string", enum: ["both", "personal", "pages"], description: "M\u1EB7c \u0111\u1ECBnh both" },
-        min_photos: { type: "integer", description: "S\u1ED1 \u1EA3nh ph\xF2ng t\u1ED1i thi\u1EC3u (m\u1EB7c \u0111\u1ECBnh 5)" }
+        min_photos: { type: "integer", description: "S\u1ED1 \u1EA3nh ph\xF2ng t\u1ED1i thi\u1EC3u (m\u1EB7c \u0111\u1ECBnh 5)" },
+        fetch_leo_photos: { type: "boolean", description: "28/12: pick c\u0169ng l\u1EA5y \u1EA3nh Leo t\u1EEB leopalace21.com cho c\u0103n thi\u1EBFu \u1EA3nh (ch\u1EADm th\xEAm v\xE0i gi\xE2y). M\u1EB7c \u0111\u1ECBnh ch\u1EC9 b\u01B0\u1EDBc prepare l\xE0m vi\u1EC7c n\xE0y" }
       }
     },
-    handler: async (key, { mode = "pick", audience = "both", min_photos = 5, dry_run = false } = {}) => {
+    handler: async (key, { mode = "pick", audience = "both", min_photos = 5, dry_run = false, fetch_leo_photos = false } = {}) => {
       const day = todayJst();
       const [posted, logs] = await Promise.all([postedRecently(key), postsOnDay(key, day)]);
       for (const l of logs.all) if (l.property_id) posted.add(l.property_id);
@@ -25914,13 +26210,32 @@ var DAILY_TOOLS = [
       let leoFetched = 0;
       const leoAreas = /* @__PURE__ */ new Map();
       const audiences = audience === "both" ? ["personal", "pages"] : [audience];
-      for (const slot of SLOTS) {
-        const rows = await sel(key, "properties", { select: COLS, filters: [{ col: "available", op: "eq", value: true }, { col: "foreigner_ok", op: "eq", value: true }, ...slot.query], limit: 1500 }).catch(() => []);
+      const rowsBySlot = await Promise.all(SLOTS.map((slot) => sel(key, "properties", { select: LIGHT_COLS, filters: [{ col: "available", op: "eq", value: true }, { col: "foreigner_ok", op: "eq", value: true }, ...slot.query], limit: 1500 }).catch(() => [])));
+      const topBySlot = rowsBySlot.map((rows, si) => rows.filter((p) => isKanto2(p) && !p.rented_at && !posted.has(p.id)).map((p) => ({ p, h: p.lat != null ? nearestHub(p) : null })).filter(({ p, h }) => SLOTS[si].ok(p, h)).sort((x, y) => SLOTS[si].score(y.p, y.h) - SLOTS[si].score(x.p, x.h)).slice(0, 120).map((x) => x.p));
+      {
+        const byId = new Map(topBySlot.flat().map((p) => [p.id, p]));
+        const ids = [...byId.keys()], parts = [];
+        for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
+        const heavy = (await Promise.all(parts.map((part) => sel(key, "properties", { select: HEAVY_COLS, filters: [{ col: "id", op: "in", value: part }], limit: part.length }).catch(() => [])))).flat();
+        for (const h of heavy) {
+          const p = byId.get(h.id);
+          if (p) Object.assign(p, h);
+        }
+        for (let si = 0; si < topBySlot.length; si++) topBySlot[si] = topBySlot[si].map((p) => byId.get(p.id) || p);
+      }
+      const probeCache = /* @__PURE__ */ new Map();
+      const probeOf = (c) => {
+        if (!probeCache.has(c.p.id)) probeCache.set(c.p.id, probePhotos(orderedPhotos(c.p, { max: 14 }), { toUrl: photoUrl, timeoutMs: 3e3 }).catch(() => ({})));
+        return probeCache.get(c.p.id);
+      };
+      if (mode !== "prepare") topBySlot.forEach((rows) => rows.filter((p) => !isMoshikomiOrGone(p)?.gone && roomPhotoCount(p) >= min_photos && liveHours(p) <= (isLeo3(p) ? 30 : 24) && !isStale(p)).slice(0, 3).forEach((p) => probeOf({ p })));
+      for (const [si, slot] of SLOTS.entries()) {
+        const rows = topBySlot[si];
         const cands = rows.filter((p) => isKanto2(p) && !isMoshikomiOrGone(p)?.gone && !p.rented_at && !posted.has(p.id)).map((p) => {
           const h = p.lat != null ? nearestHub(p) : null;
           return { p, h };
         }).filter(({ p, h }) => slot.ok(p, h)).map((c) => ({ ...c, s: slot.score(c.p, c.h), photos: roomPhotoCount(c.p), live: liveHours(c.p) })).sort((a, b) => b.s - a.s);
-        if (!dry_run) {
+        if (!dry_run && (mode === "prepare" || fetch_leo_photos)) {
           const needLeo = cands.filter((c) => isLeo3(c.p) && c.photos < min_photos && c.live <= 30 && !isStale(c.p) && LEO_PAGE_RE.test(c.p.source_url || "")).slice(0, 6);
           await Promise.all(needLeo.map(async (c) => {
             const patch = mergeFoundPhotos(c.p, await findLeoPhotos(c.p, { timeoutMs: 8e3 }).catch(() => null));
@@ -25963,6 +26278,13 @@ var DAILY_TOOLS = [
             continue;
           }
           let pick = null, probed = 0;
+          const top = cands.filter((c) => ready(c) && !used.has(c.p.id)).slice(0, 4);
+          await Promise.all(top.map(async (c) => {
+            if (!c.probe) {
+              c.probe = await probeOf(c);
+              c.photos = roomPhotoCount(c.p, c.probe);
+            }
+          }));
           for (const c of cands) {
             if (!ready(c) || used.has(c.p.id)) continue;
             if (probed >= 4) {
@@ -25970,8 +26292,10 @@ var DAILY_TOOLS = [
               break;
             }
             probed++;
-            c.probe = await probePhotos(orderedPhotos(c.p, { max: 14 }), { toUrl: photoUrl, timeoutMs: 3e3 }).catch(() => ({}));
-            c.photos = roomPhotoCount(c.p, c.probe);
+            if (!c.probe) {
+              c.probe = await probeOf(c);
+              c.photos = roomPhotoCount(c.p, c.probe);
+            }
             if (c.photos >= min_photos) {
               pick = c;
               break;
@@ -26488,20 +26812,28 @@ var addProposal = (x, items) => {
   for (const it of items || []) if (it?.property_id) x.sent.add(it.property_id);
 };
 var counts = (x) => x ? { sent: x.sent.size, considering: x.cons.size, rejected: x.rej.size } : { sent: 0, considering: 0, rejected: 0 };
+var noteErr = (warn, what) => (e2) => {
+  const m = `${what}: ${e2?.message || e2}`;
+  console.warn("[sales]", m);
+  warn.push(m);
+  return [];
+};
 async function homesCountOf(key, clientId) {
+  const warn = [];
   const [ss, pz] = await Promise.all([
-    sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "crit,updated_at", order: { col: "updated_at", asc: false }, limit: 20 }).catch(() => []),
-    sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "items", limit: 50 }).catch(() => [])
+    sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "crit,created_at,last_seen_at", order: { col: "created_at", asc: false }, limit: 20 }).catch(noteErr(warn, "Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u")),
+    sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "items", limit: 50 }).catch(noteErr(warn, "Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c trang \u0111\u1EC1 xu\u1EA5t"))
   ]);
   const x = tally();
   for (const s of ss) addSearch(x, s.crit);
   for (const p of pz) addProposal(x, p.items);
-  return { ...counts(x), _mcp: ss.find((s) => s.crit?.mcp && typeof s.crit.mcp === "object")?.crit.mcp || null };
+  return { ...counts(x), _mcp: ss.find((s) => s.crit?.mcp && typeof s.crit.mcp === "object")?.crit.mcp || null, _warn: warn };
 }
 async function homesByClient(key) {
+  const warn = [];
   const [ss, pz] = await Promise.all([
-    sel(key, "saved_searches", { select: "client_id,crit", limit: 1e3 }).catch(() => []),
-    sel(key, "proposals", { select: "client_id,items", limit: 1e3 }).catch(() => [])
+    sel(key, "saved_searches", { select: "client_id,crit", limit: 1e3 }).catch(noteErr(warn, "Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u")),
+    sel(key, "proposals", { select: "client_id,items", limit: 1e3 }).catch(noteErr(warn, "Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c trang \u0111\u1EC1 xu\u1EA5t"))
   ]);
   const m = /* @__PURE__ */ new Map();
   const g = (id) => {
@@ -26510,7 +26842,9 @@ async function homesByClient(key) {
   };
   for (const s of ss) if (s.client_id) addSearch(g(s.client_id), s.crit);
   for (const p of pz) if (p.client_id) addProposal(g(p.client_id), p.items);
-  return (id) => counts(m.get(id));
+  const f = (id) => counts(m.get(id));
+  f.warn = warn;
+  return f;
 }
 var normName2 = (s) => String(s || "").toLowerCase().normalize("NFKC").trim();
 var INBOX_STATE_SCHEMA = {
@@ -26573,8 +26907,8 @@ var SALES_TOOLS = [
         c = rows.find((x) => normName2(x.name).includes(q)) || null;
       }
       if (!c) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y kh\xE1ch (client_id ho\u1EB7c query = t\xEAn)."), { status: 404 });
-      const { _mcp, ...homes } = await homesCountOf(key, c.id);
-      return slim({ client: { id: c.id, name: c.name, stage: STAGES[c.stage] || c.stage, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal" }, homes, ...diagnoseClient(c, homes, { last_message, last_from, last_at, draft, saved_mcp: _mcp }), app_link: `${APP_URL}/?tab=clients` });
+      const { _mcp, _warn, ...homes } = await homesCountOf(key, c.id);
+      return slim({ data_warning: _warn.length ? `${_warn.join(" \xB7 ")} \u2014 s\u1ED1 c\u0103n \u0111\xE3 g\u1EEDi c\xF3 th\u1EC3 thi\u1EBFu, \u0111\u1EEBng k\u1EBFt lu\u1EADn "ch\u01B0a g\u1EEDi c\u0103n"` : void 0, client: { id: c.id, name: c.name, stage: STAGES[c.stage] || c.stage, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal" }, homes, ...diagnoseClient(c, homes, { last_message, last_from, last_at, draft, saved_mcp: _mcp }), app_link: `${APP_URL}/?tab=clients` });
     }
   },
   {
@@ -26632,6 +26966,7 @@ var SALES_TOOLS = [
         return slim({ id: c.id, name: c.name, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal", reason, step: d.step, lang: d.lang, action: d.action, draft: d.draft, holiday: d.holiday, homes, awaiting: x.awaiting || void 0, buy: !x.awaiting && x.buy || void 0, idle_days: x.idle, last_contacted_at: c.last_contacted_at || void 0 });
       });
       return slim({
+        data_warning: homesOf.warn?.length ? homesOf.warn.join(" \xB7 ") : void 0,
         date: t,
         count: due.length,
         shown: out.length,
@@ -27837,6 +28172,7 @@ Quy t\u1EAFc ngh\u1EC1 (b\u1EAFt bu\u1ED9c):
 - KH\xC1CH C\xC1 NH\xC2N / PAGE: kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client({ inbox: "personal" }); nh\u1EAFn qua Page (Meta Business Suite inbox) \u2192 inbox: "page". save_search t\u1EF1 x\u1EBFp d\xF2ng v\xE0o khung \u{1F464} / \u{1F4C4} theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long, \u0111\u1EEBng \u0111o\xE1n.
 - KH\xC1CH M\u1EDAI: m\u1ED7i ng\u01B0\u1EDDi nh\u1EAFn h\u1ECFi thu\xEA nh\xE0 (Page ho\u1EB7c Messenger c\xE1 nh\xE2n, \u0111\xE3 tr\u1EA3 l\u1EDDi / n\xEAu nhu c\u1EA7u) \u2192 save_client NGAY (list_clients query t\xEAn tr\u01B0\u1EDBc \u0111\u1EC3 kh\u1ECFi tr\xF9ng), k\xE8m inbox + fb_url. Kh\xF4ng l\u01B0u: ng\u01B0\u1EDDi c\u1EA7n thu\xEA < 1 n\u0103m, share house, ng\u01B0\u1EDDi Long nh\u1EAFn ch\u1EE7 \u0111\u1ED9ng m\xE0 ch\u01B0a tr\u1EA3 l\u1EDDi (\u0111\u1EC3 \u1EDF fb_leads).
 - C\u0102N C\u1EE6A T\u1EEANG KH\xC1CH: tr\u01B0\u1EDBc khi t\xECm / g\u1EEDi c\u0103n m\u1EDBi \u2192 client_homes({ client_id }) xem c\u0103n \u0111\xE3 g\u1EEDi \xB7 \u0111ang xem x\xE9t \xB7 \u0111\xE3 lo\u1EA1i (k\xE8m link) \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng. Sau khi Long g\u1EEDi \u2192 mark_client_homes({ status: "sent" }); kh\xE1ch c\xE2n nh\u1EAFc / h\u1EB9n xem \u2192 "considering"; kh\xE1ch ch\xEA / c\u0103n h\u1EBFt \u2192 "rejected" + note l\xFD do.
+- KH\xC1CH H\u1EE2P C\u0102N (28/12): Long h\u1ECFi "c\u0103n n\xE0y h\u1EE3p kh\xE1ch n\xE0o" \u2192 client_fit({ property_ids }) \u2014 h\u1EE3p = \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n c\u1EE9ng (ng\xE2n s\xE1ch \u2264 110%, s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i) + \u0111i b\u1ED9 ra ga + t\xE0u t\u1EDBi ga kh\xE1ch \u2264 60 ph\xFAt (kh\xE1ch ghi kh\xE1c th\xEC theo kh\xE1ch); near = su\xFDt h\u1EE3p; no_dest / no_budget = kh\xE1ch c\u1EA7n Long \u0111i\u1EC1n ga / ng\xE2n s\xE1ch.
 - T\u01AF V\u1EA4N / SALE (nh\u1EAFn kh\xE1ch nh\u01B0 ng\u01B0\u1EDDi th\u1EADt): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng; tr\u01B0\u1EDBc m\u1ED7i tin g\u1ECDi sales_next_step({ client_id }) xem kh\xE1ch \u0111ang \u1EDF b\u01B0\u1EDBc n\xE0o + thi\u1EBFu g\xEC; m\u1ED7i s\xE1ng followups_due \u0111\u1EC3 bi\u1EBFt c\u1EA7n nh\u1EAFn l\u1EA1i ai. Tin 2\u20134 d\xF2ng, \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. C\u1EA4M: g\u1EE3i \xFD \u1EDF gh\xE9p / share house, \u0111\u1EA9y kh\xE1ch sang SUUMO / c\xF4ng ty kh\xE1c, g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh (gi\u1EA5u th\xFA c\u01B0ng, khai \xEDt ng\u01B0\u1EDDi, m\u01B0\u1EE3n s\u1ED1 nghe th\u1EA9m \u0111\u1ECBnh), n\xF3i l\xFD do c\xE1 nh\xE2n ("I'm busy"), m\u1EDF \u0111\u1EA7u "very difficult / honestly", ch\xEA c\u0103n kh\xE1ch v\u1EEBa n\xF3i th\xEDch. Kh\xE1ch ch\xEA \u2192 h\u1ECFi 1 c\xE2u l\xFD do. T\u1EBFt: h\u1EB9n ng\xE0y m\u1EDF c\u1EEDa 4/1. Truy\u1EC1n last_message v\xE0o sales_next_step \u0111\u1EC3 nh\u1EADn t\xEDn hi\u1EC7u mua; ki\u1EC3m nh\xE1p b\u1EB1ng sales_next_step({ draft }). AI ch\u1EC9 SO\u1EA0N NH\xC1P \u2014 Long t\u1EF1 g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
 - B\u1EA2NG KH\xC1CH (app tab Kh\xE1ch, ki\u1EC3u Excel): lu\xF4n ghi \u0111\u1EE7 y\xEAu c\u1EA7u t\xECm nh\xE0 (area, budget), people, move_in, fb_url khi l\u01B0u kh\xE1ch. save_client({ priority: "hot" }) = \u2B50 ti\u1EC1m n\u0103ng (l\xEAn \u0111\u1EA7u), "cold" = \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i (ch\u1EEF \u0111\u1ECF, xu\u1ED1ng cu\u1ED1i), "normal" = b\u1ECF d\u1EA5u \u2014 t\u1EF1 kh\u1EDBp c\u1EDD tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u. list_clients m\u1EB7c \u0111\u1ECBnh x\u1EBFp \u0111\xFAng th\u1EE9 t\u1EF1 b\u1EA3ng (\u2B50 \u2192 \u{1F525} v\xE0o \u2264 30 ng\xE0y \u2192 b\xECnh th\u01B0\u1EDDng \u2192 \u{1F553} > 60 ng\xE0y \u2192 \u{1F515}).
 - N\u1ED8I DUNG C\xD4NG KHAI: g\u1ECDi content_rules tr\u01B0\u1EDBc khi so\u1EA1n b\xE0i / caption / l\u1EDDi tho\u1EA1i; b\xE0i Facebook d\xF9ng nguy\xEAn v\u0103n fb_post_package; s\u1EEDa c\xE2u th\xEC check_content ph\u1EA3i ok. Ti\u1EBFng Anh, b\xE0i SI\xCAU NG\u1EAEN 4 d\xF2ng (\u{1F689} GA Station \xB7 \u{1F6B6} N-min walk \xB7 #Th\xE0nhPh\u1ED1 \xB7 \u{1F465} For 2 people \u2014 \xA5X/person/month \xB7 \u{1F4E9} Message me for details) + \u1EA3nh th\u1EADt, m\u1EDDi NH\u1EAEN TIN, kh\xF4ng link / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / AD, kh\xF4ng t\u1EF1 nh\u1EADn \u0111i\u1EC1u d\u1EEF li\u1EC7u c\u0103n kh\xF4ng c\xF3. \u5E83\u544A\u8EE2\u8F09\u53EF kh\xF4ng b\u1EAFt bu\u1ED9c v\u1EDBi b\xE0i m\u1EA1ng x\xE3 h\u1ED9i (Long 25/12).
@@ -28257,6 +28593,16 @@ server.registerTool("lookup_building_intel", {
   },
   annotations: { readOnlyHint: true }
 }, async (args) => ok(await runTool(API_KEY, "lookup_building_intel", args)));
+server.registerTool("client_fit", {
+  title: "C\u0103n n\xE0y h\u1EE3p kh\xE1ch n\xE0o (\u0111i l\u1EA1i \u2264 60 ph\xFAt t\u1EDBi ga kh\xE1ch + ng\xE2n s\xE1ch + s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi)",
+  description: "28/12: v\u1EDBi t\u1EEBng c\u0103n \u2192 kh\xE1ch \u0111ang c\xF3 H\u1EE2P c\u0103n \u0111\xF3 (ok) / su\xFDt h\u1EE3p (near, l\u1EC7ch 1 \u0111i\u1EC1u nh\u1EB9). H\u1EE3p = ng\xE2n s\xE1ch \u2264 110%, s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i + \u0111i b\u1ED9 ra ga + t\xE0u t\u1EDBi ga kh\xE1ch \u2264 60 ph\xFAt (kh\xE1ch ghi 't\xE0u \u2264 30 ph\xFAt' th\xEC theo kh\xE1ch). no_dest / no_budget = kh\xE1ch c\u1EA7n Long \u0111i\u1EC1n ga c\u1EA7n t\u1EDBi / ng\xE2n s\xE1ch.",
+  inputSchema: {
+    property_ids: external_exports.array(external_exports.string()).optional().describe("UUID c\xE1c c\u0103n (\u2264 800)"),
+    property_id: external_exports.string().optional(),
+    client_id: external_exports.string().optional().describe("Ch\u1EC9 x\xE9t 1 kh\xE1ch")
+  },
+  annotations: { readOnlyHint: true }
+}, async (args) => ok(await runTool(API_KEY, "client_fit", args)));
 server.registerTool("check_new_matches", {
   title: "Qu\xE9t c\u0103n m\u1EDBi kh\u1EDBp kibo & T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u",
   description: "T\u1EF1 \u0111\u1ED1i chi\u1EBFu c\u0103n m\u1EDBi trong N ng\xE0y qua v\u1EDBi T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (saved_searches) v\xE0 t\u1EEBng kh\xE1ch \u0111ang ho\u1EA1t \u0111\u1ED9ng, b\u1ECF qua c\u0103n \u0111\xE3 t\u1EEBng g\u1EEDi.",

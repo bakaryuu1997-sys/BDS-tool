@@ -5,7 +5,7 @@
 // Giờ: 10 khung kể chuyện khác nhau thật (số cảnh, nhịp, câu mở riêng), chỉ nói điều có trong dữ liệu căn,
 // giá + ga ngay giây đầu, chữ chính tiếng Anh (giọng vẫn là Tanuki tiếng Nhật), kết bằng lời mời NHẮN TIN,
 // chống lặp theo lịch sử video đã dựng (khung / câu mở / câu chốt).
-import { detailedInitialCost, canPost, leoCampaign } from "../content.js";
+import { detailedInitialCost, canPost, leoCampaign, busOf } from "../content.js";
 
 const yen = (n) => "¥" + Math.round(+n || 0).toLocaleString("en-US");
 export const yenSpoken = (n) => {
@@ -358,8 +358,10 @@ export function pickSiblings(p, rows = [], max = 2) {
  * @param format    "auto" hoặc 1 khung cụ thể
  */
 export function buildTanukiStory({ p, photos = [], extras = [], recent = [], themes = {}, format = "auto", station_kana, hook_id, cta_id } = {}) {
+  // 28/12: kịch bản Tanuki nói "駅から徒歩N分" khắp nơi → căn đi xe buýt ra ga thì không dựng (sẽ thành "徒歩3分" sai)
+  if (busOf(p)) throw Object.assign(new Error(`Căn đi xe buýt ra ga (バス${busOf(p).bus}分) — video Tanuki chỉ dùng căn đi bộ ra ga, chọn căn khác.`), { status: 400 });
   const f = tanukiFacts(p, { station_kana });
-  const ex = extras.map((x) => { const ef = tanukiFacts(x.p); const ph = (x.photos || []).filter(Boolean); return { f: ef, photo: ph[0] || "", photo2: ph[1] || ph[0] || "" }; }).filter((x) => x.photo);
+  const ex = extras.filter((x) => x?.p && !busOf(x.p)).map((x) => { const ef = tanukiFacts(x.p); const ph = (x.photos || []).filter(Boolean); return { f: ef, photo: ph[0] || "", photo2: ph[1] || ph[0] || "" }; }).filter((x) => x.photo);
   const ctx = { photos: photos.filter(Boolean), extras: ex };
   const recentFormats = recent.map((r) => r.format).filter(Boolean);
   const usedHooks = new Set(recent.slice(0, 12).map((r) => r.hook).filter(Boolean));

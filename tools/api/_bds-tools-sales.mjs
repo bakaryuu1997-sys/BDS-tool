@@ -428,28 +428,35 @@ const addSearch = (x, crit) => { (crit?.sent_ids || []).forEach((i) => x.sent.ad
 const addProposal = (x, items) => { for (const it of items || []) if (it?.property_id) x.sent.add(it.property_id); };
 const counts = (x) => (x ? { sent: x.sent.size, considering: x.cons.size, rejected: x.rej.size } : { sent: 0, considering: 0, rejected: 0 });
 
+/* 28/12: trước đây hỏi saved_searches.updated_at — bảng KHÔNG có cột này → lỗi bị .catch(() => []) nuốt → sales_next_step thấy
+   0 căn đã gửi / mất điều kiện tìm (khách Jabir: 2 đã gửi + 1 đang xem xét vẫn báo "CHƯA gửi căn"). Giờ: đúng cột + lỗi thì báo ra (data_warning). */
+const noteErr = (warn, what) => (e) => { const m = `${what}: ${e?.message || e}`; console.warn("[sales]", m); warn.push(m); return []; };
 async function homesCountOf(key, clientId) {
+  const warn = [];
   const [ss, pz] = await Promise.all([
-    sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "crit,updated_at", order: { col: "updated_at", asc: false }, limit: 20 }).catch(() => []),
-    sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "items", limit: 50 }).catch(() => []),
+    sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "crit,created_at,last_seen_at", order: { col: "created_at", asc: false }, limit: 20 }).catch(noteErr(warn, "Không đọc được Tìm kiếm đã lưu")),
+    sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "items", limit: 50 }).catch(noteErr(warn, "Không đọc được trang đề xuất")),
   ]);
   const x = tally();
   for (const s of ss) addSearch(x, s.crit);
   for (const p of pz) addProposal(x, p.items);
   // tham số find_homes của Tìm kiếm đã lưu mới nhất (dùng cho find_homes_args)
-  return { ...counts(x), _mcp: ss.find((s) => s.crit?.mcp && typeof s.crit.mcp === "object")?.crit.mcp || null };
+  return { ...counts(x), _mcp: ss.find((s) => s.crit?.mcp && typeof s.crit.mcp === "object")?.crit.mcp || null, _warn: warn };
 }
 // followups_due: đọc 1 lần cho mọi khách (để biết ai có căn "đang xem xét" = tín hiệu mua chưa hẹn)
 async function homesByClient(key) {
+  const warn = [];
   const [ss, pz] = await Promise.all([
-    sel(key, "saved_searches", { select: "client_id,crit", limit: 1000 }).catch(() => []),
-    sel(key, "proposals", { select: "client_id,items", limit: 1000 }).catch(() => []),
+    sel(key, "saved_searches", { select: "client_id,crit", limit: 1000 }).catch(noteErr(warn, "Không đọc được Tìm kiếm đã lưu")),
+    sel(key, "proposals", { select: "client_id,items", limit: 1000 }).catch(noteErr(warn, "Không đọc được trang đề xuất")),
   ]);
   const m = new Map();
   const g = (id) => { if (!m.has(id)) m.set(id, tally()); return m.get(id); };
   for (const s of ss) if (s.client_id) addSearch(g(s.client_id), s.crit);
   for (const p of pz) if (p.client_id) addProposal(g(p.client_id), p.items);
-  return (id) => counts(m.get(id));
+  const f = (id) => counts(m.get(id));
+  f.warn = warn;
+  return f;
 }
 const normName = (s) => String(s || "").toLowerCase().normalize("NFKC").trim();
 
@@ -514,8 +521,8 @@ export const SALES_TOOLS = [
         c = rows.find((x) => normName(x.name).includes(q)) || null;
       }
       if (!c) throw Object.assign(new Error("Không tìm thấy khách (client_id hoặc query = tên)."), { status: 404 });
-      const { _mcp, ...homes } = await homesCountOf(key, c.id);
-      return slim({ client: { id: c.id, name: c.name, stage: STAGES[c.stage] || c.stage, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal" }, homes, ...diagnoseClient(c, homes, { last_message, last_from, last_at, draft, saved_mcp: _mcp }), app_link: `${APP_URL}/?tab=clients` });
+      const { _mcp, _warn, ...homes } = await homesCountOf(key, c.id);
+      return slim({ data_warning: _warn.length ? `${_warn.join(" · ")} — số căn đã gửi có thể thiếu, đừng kết luận "chưa gửi căn"` : undefined, client: { id: c.id, name: c.name, stage: STAGES[c.stage] || c.stage, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal" }, homes, ...diagnoseClient(c, homes, { last_message, last_from, last_at, draft, saved_mcp: _mcp }), app_link: `${APP_URL}/?tab=clients` });
     },
   },
   {
@@ -577,6 +584,7 @@ export const SALES_TOOLS = [
         return slim({ id: c.id, name: c.name, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal", reason, step: d.step, lang: d.lang, action: d.action, draft: d.draft, holiday: d.holiday, homes, awaiting: x.awaiting || undefined, buy: (!x.awaiting && x.buy) || undefined, idle_days: x.idle, last_contacted_at: c.last_contacted_at || undefined });
       });
       return slim({
+        data_warning: homesOf.warn?.length ? homesOf.warn.join(" · ") : undefined,
         date: t, count: due.length, shown: out.length,
         awaiting_reply: due.filter((x) => x.awaiting).length || undefined,
         buy_signals: due.filter((x) => !x.awaiting && x.buy).length || undefined,

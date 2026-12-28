@@ -1,7 +1,7 @@
 // Mẫu ảnh thẻ đăng bài (logo Japan Home Support). Dùng chung cho BDS Tools (trình duyệt, html-to-image)
 // và BDS MCP server (Node, chụp bằng Chrome/Edge headless). Không DOM, không Supabase.
 // renderCard(p, { template, photos, plan, qrSvg }) → HTML (kích thước thật 1080×1350 hoặc 1080×1920).
-import { LEGAL, SHOW_LEGAL, AGENT, man, initialCost, fmtDate, today, stationRoma, stationVi, highlights } from "./content.js";
+import { LEGAL, SHOW_LEGAL, AGENT, man, initialCost, fmtDate, today, stationRoma, stationVi, highlights, accessText } from "./content.js";
 
 export const CARD_TEMPLATES = [
   { id: "noir", name: "Đen vàng", desc: "Ảnh lớn phía trên, nền than đen, chữ vàng champagne. Sang, nổi trên bảng tin.", w: 1080, h: 1350 },
@@ -55,7 +55,7 @@ export function cardFacts(p, lang = "vi") {
   const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
   const def = {
     area: stationRoma(p) || (p.address || "").slice(0, 14) || "TOKYO",
-    stjp: st ? `${st}駅${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : (p.address || ""),
+    stjp: st ? `${st}駅${accessText(p, "ja") ? ` ${accessText(p, "ja")}` : ""}` : (p.address || ""),
     layout: p.layout || "",
     size: p.size_m2 ? `${p.size_m2}㎡` : "",
     price: buy ? `${Math.round((p.price || 0) / 10000).toLocaleString("ja-JP")}万円` : `${yenN(p.rent)}円`,
@@ -79,7 +79,7 @@ function cardFactsEn(p) {
   const rei = zero ? 0 : (p.rei ?? 0), shiki = zero ? 0 : (p.shiki ?? 0);
   const stEn = roma && roma !== st ? roma.charAt(0) + roma.slice(1).toLowerCase() : st;
   const bullets = [
-    p.walk_min && st ? `${p.walk_min} min walk to ${stEn} Sta.` : "",
+    accessText(p, "en") && st ? `${accessText(p, "en")} to ${stEn} Sta.` : "",
     buy ? "" : (rei === 0 && shiki === 0 ? "No deposit · no key money" : `Key money ${rei} · deposit ${shiki} month(s)`),
     p.furnished ? "Fully furnished" : "",
     p.foreigner_ok ? "Foreigners welcome" : "",
@@ -89,7 +89,7 @@ function cardFactsEn(p) {
   const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
   const def = {
     area: stationRoma(p) || (p.address || "").slice(0, 14) || "TOKYO",
-    stjp: st ? `${st}駅${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}` : (p.address || ""),
+    stjp: st ? `${st}駅${accessText(p, "ja") ? ` ${accessText(p, "ja")}` : ""}` : (p.address || ""),
     layout: p.layout || "",
     size: p.size_m2 ? `${p.size_m2}㎡` : "",
     price: buy ? `¥${Math.round((p.price || 0) / 10000).toLocaleString("en-US")}万` : yenK(p.rent),

@@ -1,0 +1,116 @@
+// 28/12 — Căn ↔ khách: điều kiện CỨNG dùng chung cho app (props-match.js) và server / MCP (client_fit, check_new_matches).
+// Không phụ thuộc trình duyệt (chỉ content.js) để api/*.mjs import được.
+// Long: "căn này hợp với khách nào … đi tàu hay bộ cách dưới 1 tiếng với khách". Giờ tàu tính ở server (bảng tàu Kanto), ở đây là các điều kiện còn lại.
+import { STATIONS, monthlyRent } from "./content.js";
+
+export const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/[\s\-_.,、・]/g, "");
+// 28/12: lọc "👥 Có khách hợp" chạy trên cả kho (căn × khách) → nhớ kết quả theo chuỗi
+const memo = (fn, max = 2000) => { const m = new Map(); return (k) => { if (m.has(k)) return m.get(k); if (m.size > max) m.clear(); const v = fn(k); m.set(k, v); return v; }; };
+export const areaTokens = (area) => areaTokensMemo(String(area || ""));
+const areaTokensMemo = memo(function areaTokensRaw(area) {
+  const raw = String(area || "").toLowerCase()
+    .replace(/\([^)]*(?:phút|đi\s*bộ|xe\s*đạp|gồm|vợ|chồng|linh\s*động)[^)]*\)/gi, " ")
+    .replace(/gần|gan|ga|khu|vực|vuc|station|駅|周辺|tuyến|tuyen|line|quanh|near|đi\s*bộ|xe\s*đạp|điện|≤|<=|\d+\s*[–\-~〜]\s*\d+\s*(?:phút|min|p)?|\d+\s*(?:phút|min|p\b)|phút|min|walk/gi, " ");
+  return raw.split(/[\s,、/／;・:()（）]+/).map((t) => t.trim()).filter((t) => t.length >= 2 && !/^\d+[–\-~〜]?$/.test(t)).flatMap((t) => { const n = norm(t); return STATIONS[n] ? [n, STATIONS[n]] : [n]; });
+});
+export const allowsJpSpouse = (c) => /vợ.*nhật|chồng.*nhật|người nhật|japanese spouse/i.test(String(c?.notes || ""));
+
+export function budgetYen(b) {
+  if (!b) return null;
+  // 18/12: "5,5 man" (dấu phẩy thập phân kiểu Việt) trước đây bị đọc thành 55 man → căn vượt ngân sách vẫn "Trong ngân sách"
+  // "53.550円" / "53,550 yen" = 53.550 yên (dấu chấm/phẩy là phân cách nghìn) → bỏ dấu trước, không hiểu thành 53,55 man
+  const s = String(b).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/(\d{1,3})[.,](\d{3})(?=\s*(?:円|yen|¥|$))/gi, "$1$2")
+    .replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2").replace(/,/g, "");
+  const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+  if (!nums.length) return null;
+  const v = Math.max(...nums);
+  return /man|万|vạn|van/i.test(s) || v < 1000 ? v * 10000 : v;
+}
+export const condFromClient = (c) => condMemo(`${c?.notes || ""} ${c?.need_text || ""}`);
+const condMemo = memo(function condFromText(txt) {
+  const sizeM = txt.match(/(?:≥|>=|>|từ|trên|tối\s*thiểu)\s*(\d{2,3}(?:\.\d+)?)\s*(?:㎡|m2|m²)/i);
+  const minSize = sizeM ? +sizeM[1] : 0;
+  const needPet = /(?:^|[^\p{L}])(mèo|cat|chó|dog|pet|ペット|猫|犬)(?:$|[^\p{L}])/iu.test(txt) && !/không\s*(?:có\s*)?(?:thú\s*cưng|mèo|chó|pet)/i.test(txt);
+  const flat1 = /1\s*tầng|không\s*メゾネット|no\s*loft|no\s*maisonette/i.test(txt);
+  // Sơ đồ: đọc chính xác số phòng yêu cầu (4-5LDK → 4, 3LDK/3DK → 3, 2LDK/2DK/2K → 2, ≥ 1LDK → LDK)
+  let minRooms = 0, needLdk = false;
+  if (/(?:5\s*S?(?:LDK|DK|K)|4\s*[-–~〜]\s*5\s*S?(?:LDK|DK|K)|4\s*S?(?:LDK|DK|K))/i.test(txt) && !/[123]\s*(?:R|K|DK|LDK)/i.test(txt)) {
+    minRooms = /(?<![0-9])5\s*S?(?:LDK|DK|K)/i.test(txt) && !/4/i.test(txt) ? 5 : 4;
+  } else if (/(?:3\s*S?(?:LDK|DK|K))/i.test(txt) && !/[12]\s*(?:R|K|DK|LDK)/i.test(txt)) {
+    minRooms = 3;
+  } else if (/(?:2\s*S?(?:LDK|DK|K)|3\s*S?(?:LDK|DK|K))/i.test(txt) && !/1\s*(?:R|K|DK|LDK)/i.test(txt)) {
+    minRooms = 2;
+  } else if (/(?:≥|>=|từ)\s*1\s*LDK/i.test(txt)) {
+    needLdk = true;
+  } else if (/1\s*LDK/i.test(txt) && !/1\s*[RK]\b/i.test(txt)) {
+    needLdk = true;
+  }
+  return { minSize, needPet, flat1, minRooms, needLdk };
+});
+export const roomsOfLayout = (lay) => {
+  const s = String(lay || "").normalize("NFKC").toUpperCase();
+  if (/ワンルーム/.test(s)) return 1;
+  return parseInt(s, 10) || 1;
+};
+export const isLdkOrBigger = (lay) => {
+  const s = String(lay || "").normalize("NFKC").toUpperCase();
+  return roomsOfLayout(s) >= 2 || /LDK/.test(s);
+};
+
+/* Giới hạn phút đi lại của khách: ghi rõ trong ghi chú / khu vực ("tàu ≤ 30 phút", "đi học 40p", "通勤45分", "trong 1 tiếng") → số đó;
+   không ghi → 60 phút (Long: "dưới 1 tiếng"). Không đọc "đi bộ 10 phút" (đó là đi bộ tới ga, không phải đi lại). */
+export const DEFAULT_COMMUTE_MAX = 60;
+export function commuteMaxOf(c, crit = null) {
+  const fromCrit = +(crit?.mcp?.max_minutes || crit?.max_minutes || 0);
+  if (fromCrit > 0) return Math.min(120, fromCrit);
+  const txt = `${c?.area || ""} ${c?.notes || ""}`.normalize("NFKC");
+  const h = txt.match(/(?:tàu|đi\s*làm|đi\s*học|tới\s*(?:trường|công\s*ty|chỗ\s*làm)|commute|通勤|通学)[^\d\n]{0,14}(\d(?:[.,]5)?)\s*(?:tiếng|giờ|h\b|hour|時間)/i);
+  if (h) return Math.min(120, Math.round(parseFloat(h[1].replace(",", ".")) * 60));
+  const m = txt.match(/(?:tàu|đi\s*làm|đi\s*học|tới\s*(?:trường|công\s*ty|chỗ\s*làm)|commute|通勤|通学)[^\d\n]{0,14}(\d{2,3})\s*(?:phút|p\b|min|分)/i);
+  if (m && +m[1] >= 10) return Math.min(120, +m[1]);
+  return DEFAULT_COMMUTE_MAX;
+}
+
+/* Điều kiện cứng (không tính khu vực / giờ tàu):
+   → null nếu khác loại nhu cầu (mua / thuê / ở ngắn); { ok, why[], miss[{ k, soft, txt }] }.
+   soft = chỉ lệch chút (vượt ngân sách ≤ 25%) → "suýt hợp", Long có thể thương lượng. */
+export function hardFit(c, p) {
+  const kindOk = c.need === "buy" ? p.kind === "buy" : c.need === "stay" ? p.kind === "stay" : ["rent", "leo"].includes(p.kind);
+  if (!kindOk) return null;
+  const why = [], miss = [];
+  if (c.need === "leo") { if (p.furnished || p.kind === "leo") why.push("Có sẵn đồ"); else miss.push({ k: "furn", txt: "Không có sẵn đồ" }); }
+  if (p.foreigner_ok === false && !allowsJpSpouse(c)) miss.push({ k: "fg", txt: "Không nhận người nước ngoài" });
+  const budget = budgetYen(c.budget), monthly = monthlyRent(p);
+  if (c.need !== "buy" && budget && monthly) {
+    if (monthly <= budget) why.push("Trong ngân sách");
+    else if (monthly <= budget * 1.1) why.push(`Hơi vượt ngân sách (+${((monthly - budget) / 10000).toFixed(1)} man)`);
+    else miss.push({ k: "budget", soft: monthly <= budget * 1.25, txt: `Vượt ngân sách +${((monthly - budget) / 10000).toFixed(1)} man` });
+  }
+  const cd = condFromClient(c);
+  const layStr = String(p.layout || "").normalize("NFKC").toUpperCase();
+  const rooms = roomsOfLayout(layStr);
+  const sz = +p.size_m2 || 0;
+  if (cd.minSize && sz < cd.minSize) miss.push({ k: "size", txt: `Nhỏ (${p.size_m2 || "?"}㎡ < ${cd.minSize}㎡)` });
+  if (cd.minRooms && rooms < cd.minRooms) miss.push({ k: "lay", txt: `Cần ≥ ${cd.minRooms} phòng (căn ${p.layout || "?"})` });
+  if (cd.needLdk && !isLdkOrBigger(layStr)) miss.push({ k: "lay", txt: `Cần ≥ 1LDK (căn ${p.layout || "?"})` });
+  if (cd.needPet && p.pet_ok !== true) miss.push({ k: "pet", txt: "Chưa ghi nhận thú cưng" });
+  if (cd.flat1 && p.multi_floor) miss.push({ k: "floor", txt: `Có ${p.multi_floor}` });
+  const ppl = +c.people || 0;
+  if (ppl >= 5 && (rooms < 3 || (sz > 0 && sz < 50))) miss.push({ k: "ppl", txt: `Chật cho ${ppl} người (${p.layout || "?"})` });
+  else if (ppl === 4 && (rooms < 2 || (sz > 0 && sz < 45))) miss.push({ k: "ppl", txt: `Chật cho 4 người (${p.layout || "?"})` });
+  else if (ppl === 3 && (rooms < 2 || (sz > 0 && sz < 35))) miss.push({ k: "ppl", txt: `Chật cho 3 người (${p.layout || "?"})` });
+  else if (ppl === 2 && rooms === 1 && (/ワンルーム/.test(layStr) || /^1[RK]$/.test(layStr)) && sz < 25) miss.push({ k: "ppl", txt: "Chật cho 2 người" });
+  else if (ppl >= 2 && p.two_person_ok === false) miss.push({ k: "ppl", txt: "Căn chỉ cho 1 người" });
+  else if (ppl >= 2) why.push(`Đủ cho ${ppl} người`);
+  if (p.zero_initial) why.push("0円 đầu vào");
+  return { ok: miss.length === 0, why, miss };
+}
+// Khu vực theo TÊN GA (khi không tính được giờ tàu): ga căn chứa ga / khu khách ghi
+export function areaHit(c, p) {
+  const toks = areaTokens(c.area);
+  if (!toks.length) return null;
+  const stNorm = norm(String(p.station || "").replace(/駅$/, ""));
+  const target = stNorm || norm([p.address, p.title].join(" "));
+  return toks.some((t) => t && target.includes(norm(t)));
+}

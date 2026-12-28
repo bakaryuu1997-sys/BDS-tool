@@ -23,6 +23,7 @@ import {
 } from "./_bds-meta.mjs";
 import { photoReport, orderedPhotos, probePhotos, photoBrief, photoSet, PART_LABEL } from "./_photos.mjs";
 import { findSameRoomPhotos, findLeoPhotos, mergeFoundPhotos, LEO_PAGE_RE } from "./_photo-sources.mjs";
+import { hardFit, areaHit, commuteMaxOf, budgetYen } from "../client-fit.js";
 
 /* 28/12: GỬI CĂN PHẢI CÓ ẢNH (Long: "căn nào cũng chỉ 2 ảnh"). Kho chỉ lưu 1–2 ảnh trang danh sách (ATBB 13.471/13.474 căn 0 ảnh,
    Leo 4.613/4.637) — ảnh đủ chỉ có khi ai đó nhờ lấy. Lúc soạn tin gửi khách: căn < 4 ảnh phòng → lấy NGAY
@@ -63,6 +64,84 @@ async function clientTargetStation(key, clientId) {
     for (const s of [c.mcp?.commute_to, c.near?.label]) { const v = railTarget(s); if (v) return v; }
   }
   return "";
+}
+/* 28/12 — KHÁCH HỢP CĂN (Long: "căn này hợp với khách nào … đi tàu hay bộ dưới 1 tiếng"):
+   ga khách cần tới = Tìm kiếm đã lưu (commute_to / điểm bản đồ) trước, rồi các ga trong ô khu vực (≤ 3 ga).
+   Hợp = đủ điều kiện cứng (client-fit.js: ngân sách ≤ 110%, sơ đồ / số người, thú cưng, nhận người nước ngoài, có đồ cho khách Leo)
+        + cửa-tới-ga khách (đi bộ ra ga + chờ + tàu + đổi tàu) ≤ giới hạn của khách (mặc định 60 phút).
+   Suýt hợp = lệch đúng 1 điều nhẹ: đi lại ≤ giới hạn + 20 phút, hoặc vượt ngân sách ≤ 25%. */
+const FIT_LOOKUPS = new Map();
+const fitLookup = (name) => {
+  if (!FIT_LOOKUPS.has(name)) FIT_LOOKUPS.set(name, buildTransitLookup(name, { maxTransfers: 2 }));
+  return FIT_LOOKUPS.get(name);
+};
+export function clientDestStations(c, searches = []) {
+  const out = [];
+  const add = (s) => { const t = railTarget(s); const st = t ? resolveRailStation(t) : null; if (st && !out.includes(st.name)) out.push(st.name); };
+  for (const s of searches) { const cr = s.crit || {}; add(cr.mcp?.commute_to); add(cr.mcp?.place); add(cr.near?.label); }
+  for (const tok of String(c?.area || "").split(/[\s,、/／;・:()（）+]+/)) {
+    if (out.length >= 3) break;
+    const t = tok.replace(/駅$/, "").trim();
+    if (t.length >= 2 && !/^(?:gần|ga|khu|vực|quanh|near|vd|hoặc|or)$/i.test(t)) add(t);
+  }
+  return out.slice(0, 3);
+}
+export function clientFitFor(c, p, dests, maxMin) {
+  if (!budgetYen(c.budget)) return null; // khách chưa ghi ngân sách → chưa ghép (no_budget: nhắc Long điền)
+  const f = hardFit(c, p);
+  if (!f) return null;
+  if (f.miss.some((m) => !m.soft)) return null; // lệch điều kiện cứng → không hợp, không "suýt"
+  let trip = null;
+  if (dests.length) {
+    for (const d of dests) {
+      const lk = fitLookup(d);
+      const r = lk?.lookup(p, 0);
+      if (r && (!trip || r.total_min < trip.min)) trip = { to: lk.destStation.name, min: r.total_min, ride: r.ride_total_min, walk: r.walk_to_station_min, transfers: r.transfers };
+    }
+  }
+  const miss = f.miss.map((m) => m.txt);
+  if (dests.length) {
+    if (!trip) return null; // không có đường tàu tới ga khách (ngoài Kanto / thiếu toạ độ)
+    if (trip.min > maxMin) { if (trip.min > maxMin + 20) return null; miss.push(`${trip.min} phút tới ${trip.to} (khách ≤ ${maxMin}′)`); }
+  } else if (areaHit(c, p) !== true) return null; // khách chưa có ga cần tới: chỉ nhận căn đúng tên ga khách ghi
+  if (miss.length > 1) return null;
+  const why = [trip ? `${trip.min} phút tới ${trip.to}${trip.ride > 0 ? ` (đi bộ ${trip.walk}′ + tàu ${trip.ride}′${trip.transfers ? `, đổi ${trip.transfers} lần` : ""})` : " (đi bộ)"}` : "Đúng ga khách ghi", ...f.why];
+  return slim({ ok: miss.length === 0, min: trip?.min, to: trip?.to, why, miss: miss[0] });
+}
+const FIT_CLIENT_COLS = "id,name,stage,need,area,budget,people,move_in,visa,notes,fb_url,contact,lang,priority,inbox,updated_at";
+export async function clientFitTable(key, props, { client_id = null } = {}) {
+  const [clients, searches] = await Promise.all([
+    client_id ? one(key, "clients", client_id).then((c) => (c ? [c] : []))
+      : sel(key, "clients", { select: FIT_CLIENT_COLS, order: { col: "updated_at", asc: false }, limit: 300 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
+    sel(key, "saved_searches", { select: "client_id,crit,created_at", order: { col: "created_at", asc: false }, limit: 400 }).catch(() => []),
+  ]);
+  const ssBy = new Map();
+  for (const s of searches) { if (!s.client_id) continue; if (!ssBy.has(s.client_id)) ssBy.set(s.client_id, []); ssBy.get(s.client_id).push(s); }
+  const cl = clients.filter((c) => c.need !== "buy" && c.need !== "stay").map((c) => {
+    const ss = ssBy.get(c.id) || [];
+    return { c, dests: clientDestStations(c, ss), max: commuteMaxOf(c, ss[0]?.crit) };
+  });
+  const fits = {};
+  for (const p of props) {
+    if (!p.available || p.kind === "buy") continue;
+    const ok = [], near = [];
+    for (const x of cl) {
+      const r = clientFitFor(x.c, p, x.dests, x.max);
+      if (!r) continue;
+      const { ok: isOk, ...rest } = r;
+      (isOk ? ok : near).push({ client_id: x.c.id, ...rest });
+    }
+    if (ok.length || near.length) {
+      const byMin = (a, b) => (a.min ?? 999) - (b.min ?? 999);
+      fits[p.id] = slim({ ok: ok.sort(byMin), near: near.sort(byMin).slice(0, 8) });
+    }
+  }
+  return {
+    clients: cl.map((x) => slim({ id: x.c.id, name: x.c.name, area: x.c.area, budget: x.c.budget, people: x.c.people, move_in: x.c.move_in, visa: x.c.visa, fb_url: x.c.fb_url || undefined, priority: x.c.priority, inbox: x.c.inbox, to: x.dests.length ? x.dests.join(" / ") : undefined, max_min: x.max })),
+    no_dest: cl.filter((x) => !x.dests.length).map((x) => slim({ id: x.c.id, name: x.c.name, area: x.c.area || undefined })),
+    no_budget: cl.filter((x) => !budgetYen(x.c.budget)).map((x) => ({ id: x.c.id, name: x.c.name })),
+    fits,
+  };
 }
 // → { to: "蒲田", commutes: { [id]: { to, min, transfers } } }; min = chờ + tàu + đổi tàu (đi bộ tới ga đã ghi ở dòng ga). Căn ngay tại ga đích → không ghi.
 export function quickCommutes(props, target) {
@@ -1106,9 +1185,36 @@ export const CRM_TOOLS = [
     },
   },
   {
+    name: "client_fit",
+    title: "Căn này hợp khách nào (đi lại ≤ 60 phút tới ga khách + ngân sách + sơ đồ / số người)",
+    description: "28/12: với từng căn → danh sách khách đang có (active) HỢP căn đó: đủ điều kiện cứng (ngân sách ≤ 110%, sơ đồ / số người, thú cưng, nhận người nước ngoài, có đồ cho khách Leo) + đi bộ ra ga + tàu tới ga khách cần tới ≤ giới hạn của khách (mặc định 60 phút; ghi 'tàu ≤ 30 phút' trong ghi chú khách để đổi). Ga khách = Tìm kiếm đã lưu (commute_to / điểm bản đồ) hoặc ga trong ô khu vực. near = suýt hợp (lệch 1 điều nhẹ: đi lại ≤ giới hạn + 20′ hoặc vượt ngân sách ≤ 25%). no_dest = khách chưa có ga cần tới (chỉ ghép theo đúng tên ga), no_budget = khách chưa ghi ngân sách (chưa ghép) — nhắc Long điền. Dùng khi Long hỏi 'căn này hợp khách nào', trước khi gợi ý căn cho khách.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        property_ids: { type: "array", items: { type: "string" }, description: "UUID các căn (≤ 800)" },
+        property_id: { type: "string", description: "1 căn" },
+        client_id: { type: "string", description: "Chỉ xét 1 khách (tuỳ chọn)" },
+      },
+    },
+    handler: async (key, { property_ids = [], property_id, client_id } = {}) => {
+      const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean).map(String))].slice(0, 800);
+      if (!ids.length) throw new Error("Cần property_ids hoặc property_id");
+      const cols = "id,title,kind,available,station,walk_min,address,layout,size_m2,multi_floor,rent,kanri,monthly_extra,zero_initial,furnished,foreigner_ok,two_person_ok,pet_ok,lat,lon";
+      const chunks = [];
+      for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+      const props = (await Promise.all(chunks.map((part) => sel(key, "properties", { select: cols, filters: [{ col: "id", op: "in", value: part }], limit: 200 })))).flat();
+      const t = await clientFitTable(key, props, { client_id });
+      const names = new Map(t.clients.map((c) => [c.id, c.name]));
+      // MCP đọc được tên khách ngay trong từng căn (app dùng client_id + bảng clients)
+      for (const f of Object.values(t.fits)) for (const arr of [f.ok, f.near]) for (const x of arr || []) x.name = names.get(x.client_id);
+      return { count: Object.keys(t.fits).length, rule: "Hợp = đủ điều kiện cứng + đi lại tới ga khách ≤ max_min (mặc định 60 phút, gồm đi bộ ra ga)", ...t };
+    },
+  },
+  {
     name: "check_new_matches",
     title: "Theo dõi khách: tìm căn mới khớp kibo / Tìm kiếm đã lưu (không trùng căn đã gửi)",
-    description: "Quét các căn mới cập nhật trong N ngày gần đây khớp điều kiện có cấu trúc từ Tìm kiếm đã lưu (saved_searches) và hồ sơ khách đang active, tự loại căn đã gửi trước đó hoặc nghi 申込.",
+    description: "Quét các căn mới cập nhật trong N ngày gần đây khớp điều kiện có cấu trúc từ Tìm kiếm đã lưu (saved_searches) và hồ sơ khách đang active, tự loại căn đã gửi trước đó hoặc nghi 申込. 28/12: khách không có Tìm kiếm đã lưu mà có ngân sách → cùng luật client_fit (điều kiện cứng + đi lại tới ga khách ≤ 60 phút, gồm đi bộ ra ga; mỗi căn có dòng fit).",
     readOnly: true,
     parameters: {
       type: "object",
@@ -1194,8 +1300,9 @@ export const CRM_TOOLS = [
         return out;
       };
 
-      const toHit = ({ p, meta }) => slim({
+      const toHit = ({ p, meta, fit }) => slim({
         id: p.id,
+        fit: fit ? fit.why.join(" · ") : undefined,
         title: cleanTitle(p),
         station: cleanStationLabel(p),
         layout: p.layout,
@@ -1233,6 +1340,16 @@ export const CRM_TOOLS = [
                 rawHits.push(item);
               }
             }
+          } else if (budgetYen(c.budget)) {
+            // 28/12: cùng luật với client_fit / dòng "👥 N khách hợp" trên app: điều kiện cứng + đi lại tới ga khách ≤ giới hạn (mặc định 60′)
+            const dests = clientDestStations(c, []), maxMin = commuteMaxOf(c);
+            for (const item of cleanProps) {
+              if (sentSet.has(item.p.id)) continue;
+              if (c.need === "leo" && !isLeoHome(item.p)) continue;
+              if ((+c.people || 0) >= 2 && item.meta.two_people === "ng") continue;
+              const fit = clientFitFor(c, item.p, dests, maxMin);
+              if (fit?.ok) rawHits.push({ ...item, fit });
+            }
           } else {
             const budget = parseBudget(c.budget);
             const notes = `${c.area || ""} ${c.notes || ""}`;
@@ -1267,7 +1384,7 @@ export const CRM_TOOLS = [
             matchesByClient.push(slim({
               client_id: c.id,
               client_name: c.name,
-              matched_by: clientSearches.length ? "saved_search" : "crm_text",
+              matched_by: clientSearches.length ? "saved_search" : budgetYen(c.budget) ? "client_fit" : "crm_text",
               saved_searches: clientSearches.length ? clientSearches.map((s) => s.name) : undefined,
               area: c.area,
               budget: c.budget,

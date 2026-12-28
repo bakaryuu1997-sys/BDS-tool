@@ -151,6 +151,12 @@ const EXPRESS_LINES = new Set([
 const stationMap = new Map(); // stationName -> { name, lat, lon, lines: string[] }
 const adj = new Map(); // `${station}|${line}` -> [{ to, line, min }]
 const byStationEdges = new Map(); // stationName -> string[] of nodeIds `${station}|${line}`
+/* 28/12: ga TRÙNG TÊN ở 2 nơi (栄町 都電荒川線 ở Tokyo ↔ 栄町 千葉都市モノレール) trước đây bị coi là 1 ga đổi tuyến được
+   → "梶原 → 千葉 16 phút". Mỗi nút giữ toạ độ của chính tuyến đó; chỉ đổi tuyến / tính là "ga X" khi 2 nút cách nhau ≤ 1,5 km. */
+const NODE_POS = new Map(); // `${station}|${line}` -> [lat, lon]
+const SAME_PLACE_KM = 1.5;
+const samePlace = (a, b) => { const pa = NODE_POS.get(a), pb = NODE_POS.get(b); return !pa || !pb || kmBetween(pa[0], pa[1], pb[0], pb[1]) <= SAME_PLACE_KM; };
+const nearStation = (node, st) => { const pa = NODE_POS.get(node); return !pa || st?.lat == null || kmBetween(pa[0], pa[1], st.lat, st.lon) <= SAME_PLACE_KM; };
 
 for (const [lineName, sts] of Object.entries(RAIL_DATA)) {
   for (let i = 0; i < sts.length; i++) {
@@ -160,6 +166,7 @@ for (const [lineName, sts] of Object.entries(RAIL_DATA)) {
     if (!info.lines.includes(lineName)) info.lines.push(lineName);
 
     const node = `${name}|${lineName}`;
+    if (!NODE_POS.has(node)) NODE_POS.set(node, [lat, lon]);
     if (!adj.has(node)) adj.set(node, []);
     if (!byStationEdges.has(name)) byStationEdges.set(name, []);
     if (!byStationEdges.get(name).includes(node)) byStationEdges.get(name).push(node);
@@ -315,6 +322,7 @@ export function bikeMinFromWalk(walkMin) {
 }
 
 // Chạy 1 lần Dijkstra ngược từ ga đích (mỗi cặp ga+tuyến) để có ngay thời gian tàu & số lần chuyển từ MỌI ga Kanto (< 4 ms)
+const NEAR_ST = new WeakMap();
 export function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = false } = {}) {
   const dest = resolveRailStation(destStationName);
   if (!dest) return null;
@@ -354,6 +362,7 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
   };
 
   for (const node of (byStationEdges.get(dest.name) || [])) {
+    if (!nearStation(node, dest)) continue; // 28/12: ga cùng tên ở nơi khác không phải ga đích
     const line = node.split("|")[1];
     const k = `${node}#0`;
     const init = { node, station: dest.name, line, cost: 0, rideMin: 0, transfers: 0, destLine: line, through: [] };
@@ -390,6 +399,7 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
     // 2. Đổi tuyến tại cùng ga — tàu liên thông 直通 = ngồi nguyên tàu: 0 phút, không tính lần chuyển
     for (const altNode of (byStationEdges.get(cur.station) || [])) {
       if (altNode === cur.node) continue;
+      if (!samePlace(cur.node, altNode)) continue; // 28/12: cùng tên nhưng khác nơi → không đổi tuyến được
       const altLine = altNode.split("|")[1];
       const through = isThroughService(cur.station, cur.line, altLine);
       if (!through && cur.transfers >= transferLimit) continue;
@@ -415,6 +425,7 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
 
   const bestByStation = new Map();
   for (const val of dist.values()) {
+    if (!nearStation(val.node, stationMap.get(val.station))) continue; // nút cùng tên ở nơi khác không phải "ga X" mà căn gần
     const prev = bestByStation.get(val.station);
     if (!prev || val.cost < prev.cost) {
       bestByStation.set(val.station, {
@@ -444,7 +455,22 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
       // 28/12: bảng tàu chỉ có Kanto — căn ghi địa chỉ tỉnh khác (VD 愛知県 bị gán nhầm toạ độ Tokyo) không được nhận giờ tàu Kanto
       const addr = String(prop.address || "").normalize("NFKC").trim();
       if (/^[^\s\d]{2,3}?[都道府県]/.test(addr) && !/^(?:東京都|神奈川県|埼玉県|千葉県|茨城県|栃木県|群馬県|山梨県|静岡県)/.test(addr)) return null;
-      const st = nearestRailStation(prop.lat, prop.lon, prop.station);
+      // 28/12: ga gần nhất của 1 căn không đổi theo ga đích → nhớ theo căn (client_fit: 800 căn × mọi khách)
+      // 28/12: căn đi XE BUÝT ra ga (新川崎駅 バス13分・停歩3分) → ga là ga ghi trong tin (xe buýt chạy tới đó), không phải ga gần toạ độ;
+      // thời gian ra ga = xe buýt + đi bộ ra trạm (trước đây coi walk_min 3 là đi bộ tới ga → commute_min 12 < cả 13 phút xe buýt)
+      const busM = `${prop.title || ""} ${prop.station || ""}`.normalize("NFKC").match(/バス\s*(\d{1,2})\s*分駅?(?:\s*[・･]?\s*(?:停歩|徒歩|歩)\s*(\d{1,2})\s*分)?/);
+      const busMin = busM ? +busM[1] : 0;
+      const stopWalk = busM ? (+busM[2] || (+prop.walk_min > 0 && +prop.walk_min <= 20 ? Math.round(+prop.walk_min) : 3)) : 0;
+      let st = NEAR_ST.get(prop);
+      if (st === undefined) {
+        st = null;
+        if (busMin) {
+          const listed = resolveRailStation(String(prop.station || "").normalize("NFKC").replace(/\s*(?:バス|徒歩|停歩).*$/, "").replace(/駅$/, "").trim());
+          if (listed && (prop.lat == null || kmBetween(prop.lat, prop.lon, listed.lat, listed.lon) <= 15)) st = { ...listed, dist_km: prop.lat != null ? kmBetween(prop.lat, prop.lon, listed.lat, listed.lon) : null };
+        }
+        if (!st) st = nearestRailStation(prop.lat, prop.lon, prop.station) || null;
+        if (prop && typeof prop === "object") NEAR_ST.set(prop, st);
+      }
       if (!st) return null;
       const route = bestByStation.get(st.name);
       if (!route) return null;
@@ -460,15 +486,18 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
       const finalWalk = Math.max(0, Math.round(Number(finalWalkMin) || 0));
       // 26/12: khách đạp xe ra ga → phút xe đạp ≈ phút đi bộ / 3
       const bikeMin = access === "bike" ? bikeMinFromWalk(walkToSt) : null;
-      const accessMin = bikeMin ?? walkToSt;
-      const accessLabel = bikeMin != null ? `xe đạp ${bikeMin}p (đi bộ ${walkToSt}p)` : `đi bộ ${walkToSt}p`;
+      const busAccess = busMin && listedSt && (st.name === listedSt || listedSt.includes(st.name) || st.name.includes(listedSt)) ? busMin + stopWalk + 3 : 0; // + ~3′ chờ xe buýt
+      const accessMin = busAccess || (bikeMin ?? walkToSt);
+      const accessLabel = busAccess ? `đi bộ ${stopWalk}p ra trạm + xe buýt ${busMin}p (+ chờ 3p)` : bikeMin != null ? `xe đạp ${bikeMin}p (đi bộ ${walkToSt}p)` : `đi bộ ${walkToSt}p`;
       const total = accessMin + waitMin + route.rideMin + route.transferMin + finalWalk;
       return {
         nearest_station: st.name,
         line: route.line,
         dest_line: route.destLine !== route.line ? route.destLine : undefined,
         transfers: route.transfers,
-        walk_to_station_min: walkToSt,
+        walk_to_station_min: busAccess ? stopWalk : walkToSt,
+        bus_min: busAccess ? busMin : undefined,
+        access_min: accessMin,
         bike_to_station_min: bikeMin ?? undefined,
         wait_min: waitMin,
         train_min: route.rideMin,

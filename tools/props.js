@@ -16,6 +16,7 @@ import {
   norm, allowsJpSpouse, isFlaggedGone, matchScore, matchesFor, staleProps, isLeo, placeOf, locLine,
   prefOf, cityOf, KANTO, areaOf, isKanto, hasAd, monthlyOf, layOf, PREF_VI, isFreshAuto, srcOf, SRC_NAME, addedDays,
   fgOf, fgBadge, petBadge, leaseBadge, anomBadge,
+  areaTokens, budgetYen, condFromClient, FIT, fitOf, fitOrLocal, fitClient, loadFits, fitLine,
 } from "./props-match.js";
 import {
   shrink, thumbsFor, QR_URL, cardTpl, cardLang, setCardTpl, setCardLang, qrNow, cardMedia,
@@ -1284,7 +1285,7 @@ const areaOk = (p) => PF2.allArea || isKanto(p) || isLeo(p);
 const nearOk = (p) => { if (!nearOn()) return true; if (routeHasStation(p)) return true; if (NEAR.maxMin) { const t = travelOf(p); return !!t && t.min <= NEAR.maxMin && distKm(p) <= kmForMin(NEAR.maxMin); } return distKm(p) <= NEAR.km; };
 const adOk = (p) => PF2.withNoAd || PF2.leoNoAd || hasAd(p) || propKind === "buy";
 const leoNoAdOk = (p) => !PF2.leoNoAd || (isLeo(p) && !hasAd(p));
-const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], post: ["Đăng được hôm nay", canPost], noad: ["⛔ Cấm đăng", (p) => !p.ad_allowed], zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["🌏 外国籍可", (p) => fgOf(p) === "可"],
+const FEATS = { client: ["👥 Có khách hợp", (p) => (fitOrLocal(p).ok || []).length > 0], fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], post: ["Đăng được hôm nay", canPost], noad: ["⛔ Cấm đăng", (p) => !p.ad_allowed], zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["🌏 外国籍可", (p) => fgOf(p) === "可"],
   fgsd: ["🌏 可 + 相談", (p) => fgOf(p) === "可" || fgOf(p) === "相談"], fgnone: ["🌏 Không ghi", (p) => !fgOf(p)],
   two_ok: ["👥 2 người (二人可)", (p) => p.two_person_ok === true || (p.two_person_ok !== false && /(?:二|2)人(?:入居)?(?:可|相談)|ルームシェア可/.test(`${p.notes || ""} ${p.highlights || ""}`))],
   share_ok: ["🤝 Ở ghép (シェア可)", (p) => p.room_share_ok === true || /ルームシェア(?:可|相談)/.test(`${p.notes || ""} ${p.highlights || ""}`)],
@@ -1298,12 +1299,29 @@ const FEATS = { fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực t
   // 18/12: ưu đãi Leo (キャンペーン trên trang Leo)
   cdbl: ["🎁 ダブル割", (p) => leoCampaign(p).double], cfree1: ["🎁 Miễn ≥ 1 tháng nhà", (p) => leoCampaign(p).freeMonths >= 1],
   cfree2: ["🎁 Miễn ≥ 2 tháng nhà", (p) => leoCampaign(p).freeMonths >= 2], crei0: ["礼金 0", (p) => leoCampaign(p).rei0], ad2: ["AD ≥ 2 tháng", (p) => +p.ad_months >= 2], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
-const SORTS = { best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", dealCmp], added: ["🆕 Mới thêm vào app", (a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")) || monthlyOf(a) - monthlyOf(b) || dealCmp(a, b)], new: ["Mới cập nhật", (a, b) => String(b.updated_at).localeCompare(String(a.updated_at)) || monthlyOf(a) - monthlyOf(b)], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
+// 28/12 (lag tab Nhà): ngày ISO so bằng < > (localeCompare chậm ~10× trên 20.000 căn); "⭐ Tốt nhất" tính khoá 1 lần / căn rồi mới xếp
+const strDesc = (x, y) => (x < y ? 1 : x > y ? -1 : 0);
+function sortProps(arr, cmp) {
+  if (cmp !== dealCmp) return arr.sort(cmp);
+  const k = arr.map((p) => { const d = dealScore(p); return { p, s: d.score, ad: +p.ad_months || 0, m: monthlyRent(p), ic: d.initial }; });
+  k.sort((x, y) => y.s - x.s || y.ad - x.ad || x.m - y.m || x.ic - y.ic);
+  for (let i = 0; i < k.length; i++) arr[i] = k[i].p;
+  return arr;
+}
+const SORTS = { best: ["⭐ Tốt nhất (AD cao, đầu vào thấp)", dealCmp], added: ["🆕 Mới thêm vào app", (a, b) => strDesc(String(a.created_at || ""), String(b.created_at || "")) || monthlyOf(a) - monthlyOf(b) || dealCmp(a, b)], new: ["Mới cập nhật", (a, b) => strDesc(String(a.updated_at), String(b.updated_at)) || monthlyOf(a) - monthlyOf(b)], cheap: ["Giá thấp → cao", (a, b) => monthlyOf(a) - monthlyOf(b)],
   dear: ["Giá cao → thấp", (a, b) => monthlyOf(b) - monthlyOf(a)], near: ["Gần ga nhất", (a, b) => (a.walk_min || 99) - (b.walk_min || 99) || monthlyOf(a) - monthlyOf(b)],
   ad: ["AD cao nhất", (a, b) => (+b.ad_months || 0) - (+a.ad_months || 0) || monthlyOf(a) - monthlyOf(b)],
   value: ["💹 Giá tốt so với khu (giá/㎡ so với căn cùng ga)", (a, b) => (areaRatio(a) ?? 9) - (areaRatio(b) ?? 9) || dealCmp(a, b)], big: ["Rộng nhất", (a, b) => (+b.size_m2 || 0) - (+a.size_m2 || 0) || monthlyOf(a) - monthlyOf(b)],
   fit: ["🎯 Hợp nhất với khách (gần + AD + đầu vào)", (a, b) => fitScore(b) - fitScore(a) || monthlyOf(a) - monthlyOf(b)], dist: ["📍 Gần địa điểm khách nhất", (a, b) => distKm(a) - distKm(b) || monthlyOf(a) - monthlyOf(b)], time: ["🚃 Đi tới điểm khách nhanh nhất (ước tính)", (a, b) => (travelOf(a)?.min ?? 999) - (travelOf(b)?.min ?? 999) || monthlyOf(a) - monthlyOf(b)] };
+const LEO_BKEY = Symbol("leoBuildingKey");
 function leoBuildingKey(p) {
+  const h = p[LEO_BKEY];
+  if (h && h.u === p.source_url && h.t === p.title && h.k0 === p.kind) return h.v;
+  const v = leoBuildingKeyRaw(p);
+  if (Object.isExtensible(p)) Object.defineProperty(p, LEO_BKEY, { value: { v, u: p.source_url, t: p.title, k0: p.kind }, writable: true, configurable: true, enumerable: false });
+  return v;
+}
+function leoBuildingKeyRaw(p) {
   if (!isLeo(p)) return "";
   const m = String(p.source_url || "").match(/leopalace21\.com\/properties\/(?:chintai|common)\/([^?#]+?)\/[^\/?#]+\/?$/i);
   if (m) return "leo-url:" + m[1].toLowerCase();
@@ -1312,28 +1330,29 @@ function leoBuildingKey(p) {
 }
 // 23/12: Cùng 1 toà Leopalace có nhiều phòng → luôn gom lấy PHÒNG GIÁ THẤP NHẤT (VD 202: 7,4+0,85 thay vì 401: 8,2+0,85), giữ danh sách phòng khác trong _leoSiblings
 function collapseLeoCheapest(arr) {
+  // 28/12 (lag tab Nhà): khoá toà tính 1 lần / căn (trước: 2 lần, mỗi lần regex + NFKC), xếp phòng trong toà bằng khoá số tính sẵn
+  const keyOf = new Map();
   const byBld = new Map();
   for (const p of arr) {
     const k = leoBuildingKey(p);
+    keyOf.set(p, k);
     if (!k) continue;
     if (!byBld.has(k)) byBld.set(k, []);
     byBld.get(k).push(p);
   }
   const winnerByBld = new Map();
   for (const [k, rooms] of byBld) {
-    const sorted = [...rooms].sort((a, b) =>
-      (monthlyOf(a) || 9e9) - (monthlyOf(b) || 9e9)
-      || (initialCost(a).total || 9e9) - (initialCost(b).total || 9e9)
-      || String(a.title || "").localeCompare(String(b.title || ""))
-    );
+    if (rooms.length === 1) { rooms[0]._leoSiblings = null; winnerByBld.set(k, rooms[0]); continue; }
+    const sorted = rooms.map((p) => ({ p, m: monthlyOf(p) || 9e9, ic: initialCost(p).total || 9e9, t: String(p.title || "") }))
+      .sort((a, b) => a.m - b.m || a.ic - b.ic || (a.t < b.t ? -1 : a.t > b.t ? 1 : 0)).map((x) => x.p);
     const best = sorted[0];
-    best._leoSiblings = sorted.length > 1 ? sorted : null;
+    best._leoSiblings = sorted;
     winnerByBld.set(k, best);
   }
   const seen = new Set();
   const out = [];
   for (const p of arr) {
-    const k = leoBuildingKey(p);
+    const k = keyOf.get(p);
     if (!k) { out.push(p); continue; }
     if (seen.has(k)) continue;
     seen.add(k);
@@ -1374,7 +1393,7 @@ function renderFilters2(n, sc = {}) {
       ${sel("walk", "Đi bộ tới ga", [["", "Không giới hạn"], ["5", "≤ 5 phút"], ["10", "≤ 10 phút"], ["15", "≤ 15 phút"]])}
       ${sel("sort", "Sắp xếp", Object.entries(SORTS).filter(([k]) => nearOn() || !NEAR_SORTS.includes(k)).map(([k, [t]]) => [k, t]))}
     </div>
-    <div class="chips pf-quick" role="group" aria-label="Lọc nhanh phổ biến">${[["zero", "0 cọc 0 lễ"], ["foreign", "🌏 外国籍可"], ["two_ok", "👥 2 người"], ["share_ok", "🤝 Ở ghép"], ["verified3d", "🟢 Mới kiểm ≤3 ngày"], ["pet", "🐾 ペット可/相談"], ["maisonette", "🪜 メゾネット"], ["flat1", "🏢 1 tầng"], ["ad2", "AD ≥ 2"], ["cfree1", "🎁 Free rent"], ["fresh", "🆕 Mới 24h"]].map(([k, t]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
+    <div class="chips pf-quick" role="group" aria-label="Lọc nhanh phổ biến">${[["client", "👥 Có khách hợp"], ["zero", "0 cọc 0 lễ"], ["foreign", "🌏 外国籍可"], ["two_ok", "👥 2 người"], ["share_ok", "🤝 Ở ghép"], ["verified3d", "🟢 Mới kiểm ≤3 ngày"], ["pet", "🐾 ペット可/相談"], ["maisonette", "🪜 メゾネット"], ["flat1", "🏢 1 tầng"], ["ad2", "AD ≥ 2"], ["cfree1", "🎁 Free rent"], ["fresh", "🆕 Mới 24h"]].map(([k, t]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
     <details class="pf-adv" id="pf-adv"${pfAdvOpen ? " open" : ""}>
       <summary>⚙ Lọc nâng cao${advCnt ? ` <b>(${advCnt} đang bật)</b>` : ""} <span class="muted">· ${PF2.allArea ? "mọi khu vực" : "Kanto"} · ${PF2.withNoAd || PF2.leoNoAd ? "cả AD < 50%" : "AD ≥ 50%"} · ${PF2.over13 ? "mọi giá" : "≤ 25 man"}</span></summary>
       <div class="pf-sels pf-sels-adv">
@@ -1559,26 +1578,32 @@ function renderProps() {
     && (!activeExactLay || matchMcpLayout(p, activeExactLay))
     && (!exclSet.size || !exclSet.has(p.id))
     && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : sentFilter === "drop" ? priceDrop.has(p.id) : !sentSet.has(p.id)))
-  ).sort((SORTS[PF2.sort] || SORTS.new)[1]);
+  );
+  sortProps(listRaw, (SORTS[PF2.sort] || SORTS.new)[1]);
   const list = collapseLeoCheapest(listRaw);
-  const sc = {
-    outArea: base.filter((p) => !isKanto(p) && adOk(p) && leoNoAdOk(p)).length,
-    noAd: base.filter((p) => areaOk(p) && !hasAd(p) && p.kind !== "buy" && leoNoAdOk(p)).length,
-    unknown: base.filter((p) => !areaOf(p) && adOk(p) && leoNoAdOk(p)).length,
-    leoNoAd: state.properties.filter((p) => p.available && isLeo(p) && !hasAd(p) && areaOk(p)).length,
-    fresh: state.properties.filter((p) => p.available && isFreshAuto(p)).length,
-    over13: base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && !priceOk(p)).length,
-    expired: base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && isExpired(p)).length,
-    junk: state.properties.filter(isJunk).length,
-    noGeo: nearOn() ? base0.filter((p) => !hasGeo(p) && areaOk(p) && adOk(p) && priceOk(p) && expOk(p)).length : 0,
-  };
+  // 28/12 (lag tab Nhà): đếm căn đang ẩn trong 3 lượt duyệt thay vì 9 lượt filter riêng
+  const sc = { outArea: 0, noAd: 0, unknown: 0, leoNoAd: 0, fresh: 0, over13: 0, expired: 0, junk: 0, noGeo: 0 };
+  for (const p of base) {
+    const ad = adOk(p), lna = leoNoAdOk(p);
+    if (!lna) continue;
+    const ar = areaOk(p);
+    if (ad && !isKanto(p)) sc.outArea++;
+    if (ar && !hasAd(p) && p.kind !== "buy") sc.noAd++;
+    if (ad && !areaOf(p)) sc.unknown++;
+    if (ar && ad) { if (!priceOk(p)) sc.over13++; else if (isExpired(p)) sc.expired++; }
+  }
+  for (const p of state.properties) {
+    if (p.available && isLeo(p) && !hasAd(p) && areaOk(p)) sc.leoNoAd++;
+    if (p.available && isFreshAuto(p)) sc.fresh++;
+    if (isJunk(p)) sc.junk++;
+  }
+  if (nearOn()) for (const p of base0) if (!hasGeo(p) && areaOk(p) && adOk(p) && priceOk(p) && expOk(p)) sc.noGeo++;
   renderFilters2(list.length, sc);
   renderPicks();
   $("#prop-empty").hidden = list.length > 0;
   // 13/12: có ~1.300 căn → vẽ trước 150 căn đầu (đã xếp tốt nhất lên đầu), bấm "Xem thêm" để vẽ tiếp
   const shown = list.slice(0, propShow);
   $("#prop-list").innerHTML = shown.map((p) => {
-    const n = matchesFor(p).length;
     const ad = +p.ad_months || 0; // AD nội bộ: chỉ hiện trong tool, không bao giờ lên web / bài đăng
     const adBadge = p.kind === "buy" ? "" : ad > 0 ? `<span class="badge ad ad-${ad >= 3 ? "hi" : ad >= 2 ? "mid" : "lo"}" title="AD ${ad} tháng (広告料)">AD ${Math.round(ad * 100)}%</span>` : '<span class="badge ad ad-none" title="Chưa biết AD: hỏi 管理会社 / xem trên ATBB, ITANDI">AD ?</span>';
     const ic = p.kind !== "buy" && +p.rent ? initialCost(p).total : 0;
@@ -1599,11 +1624,13 @@ function renderProps() {
         ${p.created_at ? `<span class="card-age${(activeSavedSearchPrevSeen > 0 ? Date.parse(p.created_at) > activeSavedSearchPrevSeen : Date.now() - Date.parse(p.created_at) < 864e5) ? " is-new" : ""}">${(activeSavedSearchPrevSeen > 0 ? Date.parse(p.created_at) > activeSavedSearchPrevSeen : Date.now() - Date.parse(p.created_at) < 864e5) ? "<b>🆕 MỚI</b> · " : ""}🕒 Đăng ${esc(timeAgoVi(p.created_at))}</span>` : ""}
         ${ic ? `<span class="card-cost" title="Ước tính: cọc + lễ + môi giới + tháng đầu + bảo lãnh 50% + bảo hiểm/khoá">Đầu vào ≈ <b>${esc(man(ic))}</b></span>` : ""}
         ${isExpired(p) ? `<span class="card-next stale">⌛ Hết hạn · ${seenDays(p) >= 999 ? "không rõ ngày" : `không ai thấy lại ${seenDays(p)} ngày`} · không đăng, không gợi ý khách</span>` : isStale(p) ? `<span class="card-next stale">⚠ Cần xác nhận lại · ${ageDays(p) >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${ageDays(p)} ngày trước`}</span>` : ""}
-        <span class="card-next">${n ? `${n} khách phù hợp` : "Chưa có khách phù hợp"}</span>
-      </span></button></li>`;
+      </span></button>${p.kind === "buy" ? "" : fitBtn(p)}</li>`;
   }).join("") + (list.length > shown.length ? `<li class="more-row"><button class="btn btn-ghost" type="button" id="prop-more">Xem thêm ${Math.min(48, list.length - shown.length)} căn (còn ${list.length - shown.length})</button></li>` : "");
   $("#prop-more")?.addEventListener("click", () => { propShow += 48; renderProps(); });
   fillStations(shown);
+  // 28/12: khách hợp căn (giờ tàu ≤ 60′ tới ga khách) — tải cho thẻ đang hiện; bật lọc "👥 Có khách hợp" → tải cả kho đang mở
+  loadFits(shown.map((p) => p.id)).then((n) => { if (n) refreshFitLines(); });
+  if (PF2.feats.has("client")) loadFits(state.properties.filter((p) => p.available && p.kind !== "buy").map((p) => p.id)).then((n) => { if (n) renderProps(); });
   // 27/12: trước hết lấy căn KHO ĐANG CÓ quanh điểm (chế độ nhẹ chỉ tải ~2.300 căn nổi bật → 北越谷 hiện 0 dù kho có 118 căn có AD);
   // vẫn < 8 căn mới hỏi ITANDI / ATBB live.
   if (nearOn()) ensureNearLoaded().then((added) => { if (added) return; const inArea = state.properties.filter((p) => p.available && nearOk(p)).length; if (inArea < 8) autoFillNear(inArea); }).catch(() => {});
@@ -1650,6 +1677,7 @@ function renderProps() {
   }
   drawMap(list, openProp, outerList);
   $$("#prop-list [data-id]").forEach((b) => b.addEventListener("click", () => { if (selMode) toggleSel(b.dataset.id); else openProp(b.dataset.id); }));
+  $$("#prop-list [data-fit]").forEach((b) => b.addEventListener("click", () => openFitPop(b.dataset.fit)));
   $$("#prop-list [data-sel]").forEach((c) => c.addEventListener("change", () => toggleSel(c.dataset.sel)));
   shownIds = list.map((p) => p.id);
   renderSelBar();
@@ -1773,22 +1801,84 @@ async function saveCardPng() {
   btn.disabled = false;
 }
 
-/* ─── Khách phù hợp ─── */
-function renderMatches(p) {
-  const list = matchesFor(p);
-  $("#match-list").innerHTML = list.length ? list.slice(0, 15).map(({ c, m }) => `<li>
-      <div><b>${esc(c.name)}</b> <span class="muted">· ${esc([c.area, c.budget].filter(Boolean).join(" · "))}</span><br>
-      <span class="mini-sub">${esc(m.reasons.join(" · "))}</span></div>
-      <div class="row-actions"><button class="btn btn-ghost sm" type="button" data-zalo="${c.id}">Copy tin</button><button class="btn btn-primary sm" type="button" data-prop="${c.id}">Tạo trang đề xuất</button></div>
-    </li>`).join("") : `<li class="muted">Chưa có khách nào hợp với căn này.</li>`;
-  $$("#match-list [data-zalo]").forEach((b) => b.addEventListener("click", async () => {
-    const c = state.clients.find((x) => x.id === b.dataset.zalo);
-    // 26/12: cùng mẫu tin ngắn với ⚡ Gửi nhanh / MCP property_message
+/* ─── 28/12: Khách hợp căn (dòng dưới thẻ bấm được → bảng khách: Facebook, Copy tin, Đề xuất, Mở khách) ─── */
+function fitBtn(p) {
+  const l = fitLine(p);
+  return `<button type="button" class="card-fit${l.has ? " has" : ""}" data-fit="${p.id}" title="Xem khách hợp căn này: giờ tàu tới ga khách, ngân sách, link Facebook">${l.html}</button>`;
+}
+function refreshFitLines() {
+  const byId = new Map(state.properties.map((p) => [p.id, p]));
+  $$("#prop-list [data-fit]").forEach((b) => {
+    const p = byId.get(b.dataset.fit); if (!p) return;
+    const l = fitLine(p); b.innerHTML = l.html; b.classList.toggle("has", l.has);
+  });
+}
+function fitRowHtml(x, ok) {
+  const c = fitClient(x.client_id); if (!c) return "";
+  const fb = clientFbUrl(c);
+  const meta = [c.area, c.budget && `ngân sách ${c.budget}`, +c.people && `${c.people} người`, c.move_in && `vào ${c.move_in}`, c.visa].filter(Boolean).join(" · ");
+  const isTrip = (s) => / phút tới /.test(s);
+  const why = ok ? (x.why || []) : (x.why || []).filter((s) => !(isTrip(x.miss || "") && isTrip(s)));
+  return `<li class="fit-row${ok ? "" : " near"}">
+    <div class="fit-main"><b>${c.priority === "hot" ? "⭐ " : ""}${esc(c.name)}</b>${c.inbox ? ` <span class="mini-sub">${c.inbox === "page" ? "📄 Page" : "👤 Cá nhân"}</span>` : ""}
+      ${meta ? `<span class="mini-sub fit-meta">${esc(meta)}</span>` : ""}
+      <span class="fit-why">${ok ? "✅ " : "≈ "}${!ok && x.miss ? `<b class="fit-miss">${esc(x.miss)}</b>${why.length ? " · " : ""}` : ""}${esc(why.join(" · "))}</span></div>
+    <div class="row-actions">${fb ? `<a class="btn btn-ghost sm" href="${esc(fb)}" target="_blank" rel="noopener">Facebook ↗</a>` : ""}<button class="btn btn-ghost sm" type="button" data-fitcopy="${c.id}">Copy tin</button><button class="btn btn-ghost sm" type="button" data-fitpz="${c.id}">Đề xuất</button><button class="btn btn-ghost sm" type="button" data-fitopen="${c.id}">Mở khách</button></div>
+  </li>`;
+}
+function fitBodyHtml(p) {
+  const f = fitOrLocal(p);
+  const ok = f.ok || [], near = f.near || [];
+  let h = `<p class="mini-sub fit-rule">Hợp = đi lại tới ga khách ≤ 60′ (gồm đi bộ ra ga; khách ghi khác thì theo khách) · trong ngân sách (≤ +10%) · đủ chỗ, đúng sơ đồ · nhận người nước ngoài.${f.local ? " <b>Đang tính giờ tàu…</b>" : ""}</p>`;
+  h += ok.length ? `<ul class="fit-list">${ok.map((x) => fitRowHtml(x, true)).join("")}</ul>` : `<p class="muted">Chưa có khách nào hợp căn này.</p>`;
+  if (near.length) h += `<h4 class="fit-h">Suýt hợp (${near.length}) — lệch 1 điều nhẹ</h4><ul class="fit-list">${near.map((x) => fitRowHtml(x, false)).join("")}</ul>`;
+  const nb = FIT.noBudget.length, nd = FIT.noDest.length;
+  if (nb || nd) {
+    const gap = [...new Map([...FIT.noBudget, ...FIT.noDest].map((c) => [c.id, c])).values()];
+    h += `<p class="mini-sub fit-gap">⚠ Chưa ghép được ${[nb && `${nb} khách chưa ghi ngân sách`, nd && `${nd} khách chưa có ga cần tới (chỉ ghép theo đúng tên ga)`].filter(Boolean).join(", ")} — bấm tên để điền: ${gap.slice(0, 40).map((c) => `<button type="button" class="link-btn" data-fitopen="${c.id}">${esc(c.name)}</button>`).join(", ")}</p>`;
+  }
+  return h;
+}
+function bindFit(box, p, close) {
+  box.querySelectorAll("[data-fitcopy]").forEach((b) => b.addEventListener("click", async () => {
+    const c = fitClient(b.dataset.fitcopy); if (!c) return;
+    b.disabled = true;
     const { text, photos: srvPh } = await quickText([p], { lang: c.lang || "vi", clientId: c.id, name: greetName(c) });
     const copied = await copyText(text);
+    b.disabled = false;
     showSendPanel({ text, copied, photos: srvPh?.length ? srvPh.slice(0, 10) : photosOf([p]), fbUrl: clientFbUrl(c), name: greetName(c) || c.name });
   }));
-  $$("#match-list [data-prop]").forEach((b) => b.addEventListener("click", () => { $("#prop-dlg").close(); openProposal(b.dataset.prop, [p.id]); }));
+  box.querySelectorAll("[data-fitpz]").forEach((b) => b.addEventListener("click", () => { close?.(); openProposal(b.dataset.fitpz, [p.id]); }));
+  box.querySelectorAll("[data-fitopen]").forEach((b) => b.addEventListener("click", () => { close?.(); state.openClient?.(b.dataset.fitopen); }));
+}
+async function openFitPop(pid) {
+  const p = state.properties.find((x) => x.id === pid); if (!p) return;
+  let dlg = $("#fit-dlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog"); dlg.className = "sheet"; dlg.id = "fit-dlg"; dlg.setAttribute("aria-labelledby", "fit-dlg-title");
+    document.body.append(dlg);
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  }
+  const draw = () => {
+    dlg.innerHTML = `<div class="fit-sheet"><div class="sheet-head"><h3 id="fit-dlg-title">Khách hợp căn</h3><button class="btn btn-ghost sm" type="button" data-close>Đóng</button></div>
+      <p class="fit-title"><b>${esc(p.title)}</b> <span class="mini-sub">${esc([p.rent && `${man(monthlyOf(p))}/tháng`, p.layout, p.size_m2 && `${p.size_m2}㎡`].filter(Boolean).join(" · "))}</span></p>
+      ${fitBodyHtml(p)}
+      <div class="sheet-foot"><button class="btn btn-ghost sm" type="button" data-fitprop>Mở căn</button></div></div>`;
+    dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+    dlg.querySelector("[data-fitprop]").addEventListener("click", () => { dlg.close(); openProp(p.id); });
+    bindFit(dlg, p, () => dlg.close());
+  };
+  draw();
+  if (!dlg.open) dlg.showModal();
+  if (!fitOf(p)) { await loadFits([p.id]); if (dlg.open) draw(); refreshFitLines(); }
+}
+
+/* ─── Khách phù hợp ─── */
+function renderMatches(p) {
+  const box = $("#match-list");
+  const draw = () => { box.innerHTML = `<li class="fit-wrap">${fitBodyHtml(p)}</li>`; bindFit(box, p, () => $("#prop-dlg").close()); };
+  draw();
+  if (!fitOf(p)) loadFits([p.id]).then((n) => { if (n && $("#prop-dlg").open) draw(); });
 }
 
 /* ═════════ Trang đề xuất ═════════ */

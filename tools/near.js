@@ -516,6 +516,7 @@ export function mapBox() {
   const b = map.getBounds();
   return [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
 }
+let lastPinSig = "";
 export async function drawMap(list, onOpen, outerList = []) {
   const box = $("#near-map"); if (!box) return;
   openCb = onOpen; lastList = list; lastOuter = Array.isArray(outerList) ? outerList.slice(0, 120) : [];
@@ -578,6 +579,14 @@ export async function drawMap(list, onOpen, outerList = []) {
     });
   }
   syncMapTiles();
+  // 28/12 (Long: "tìm kiếm nhà vẫn quá lag"): mỗi lần kéo / phóng bản đồ → tải căn trong khung → vẽ lại → trước đây xoá & vẽ lại
+  // đủ 1.500 ghim (thêm TỪNG ghim vào nhóm gom cụm = rất chậm). Giờ: ghim không đổi thì giữ nguyên; đổi thì thêm cả loạt 1 lần (addLayers).
+  const pinSig = [clientLang, selId, newSinceTs, nearOn() ? `${NEAR.mode}|${NEAR.lat}|${NEAR.lon}|${NEAR.km}|${NEAR.maxMin}|${NEAR.points?.length || 0}|${NEAR.route?.stations?.length || 0}` : "",
+    BROWSE.poly?.length || 0, LINE.on ? `${LINE.name}|${LINE.from}|${LINE.to}|${LINE.r}|${LINE.dest}` : "", extraPins.length,
+    list.filter(hasGeo).slice(0, 1500).map((p) => `${p.id}:${monthly(p)}:${p.ad_months || 0}:${pinColor(p)}${hooks.isSent?.(p.id) ? "s" : ""}${hooks.getDrop?.(p.id) ? "d" : ""}`).join(","),
+    lastOuter.map((p) => p.id).join(",")].join("¦");
+  if (layer && pinSig === lastPinSig) { renderDrawBar(); return; }
+  lastPinSig = pinSig;
   layer?.remove(); layer = L.layerGroup().addTo(map); pins = new Map();
   const group = pinGroup().addTo(layer);
   if (nearOn()) {
@@ -612,6 +621,7 @@ export async function drawMap(list, onOpen, outerList = []) {
     if (lastFit !== "line" + a + z + LINE.name) { lastFit = "line" + a + z + LINE.name; map.fitBounds(L.latLngBounds(seg.map((s) => [s.lat, s.lon])).pad(0.15)); }
   }
   const mapList = list.filter(hasGeo).slice(0, 1500);
+  const batch = [];
   mapList.forEach((p, idx) => {
     const isFreshPin = !clientLang && newSinceTs > 0 && Date.parse(p.created_at || 0) > newSinceTs;
     const dropPin = !clientLang && hooks.getDrop?.(p.id);
@@ -621,9 +631,11 @@ export async function drawMap(list, onOpen, outerList = []) {
     const rankZ = Math.max(0, 300 - Math.min(300, idx));
     const zOff = dropPin ? 500 + rankZ : isFreshPin ? 400 + rankZ : (isSentPin ? -50 : rankZ);
     const m = L.marker([+p.lat, +p.lon], { zIndexOffset: zOff, icon: L.divIcon({ className: `near-pin ${clientLang ? "lo" : pinColor(p)}${p.id === selId ? " on" : ""}${isSentPin ? " is-sent-pin" : ""}${dropPin ? " is-drop-pin" : ""}${isFreshPin ? " is-fresh-ss" : ""}${!clientLang && p.created_at && Date.now() - Date.parse(p.created_at) < 3 * 864e5 ? " nw" : ""}`, html: `<span>${pinPrefix}${pinPriceTxt(monthly(p), clientLang)}</span>`, iconSize: null }), mo: monthly(p) })
-      .on("click", () => pick(p.id, false)).addTo(group);
+      .on("click", () => pick(p.id, false));
+    batch.push(m);
     pins.set(p.id, m);
   });
+  if (group.addLayers) group.addLayers(batch); else batch.forEach((m) => m.addTo(group));
   for (const p of lastOuter.filter(hasGeo)) {
     const m = L.marker([+p.lat, +p.lon], { zIndexOffset: -200, icon: L.divIcon({ className: `near-pin outer${p.id === selId ? " on" : ""}`, html: `<span>${pinPriceTxt(monthly(p), clientLang)}</span>`, iconSize: null }), mo: monthly(p) })
       .on("click", () => pick(p.id, false)).addTo(layer);

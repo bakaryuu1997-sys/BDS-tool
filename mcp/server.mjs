@@ -105,6 +105,7 @@ Quy tắc nghề (bắt buộc):
 - KHÁCH CÁ NHÂN / PAGE: khách nhắn qua Facebook / Messenger cá nhân của Long → save_client({ inbox: "personal" }); nhắn qua Page (Meta Business Suite inbox) → inbox: "page". save_search tự xếp dòng vào khung 👤 / 📄 theo khách (hoặc truyền inbox). Không rõ thì hỏi Long, đừng đoán.
 - KHÁCH MỚI: mỗi người nhắn hỏi thuê nhà (Page hoặc Messenger cá nhân, đã trả lời / nêu nhu cầu) → save_client NGAY (list_clients query tên trước để khỏi trùng), kèm inbox + fb_url. Không lưu: người cần thuê < 1 năm, share house, người Long nhắn chủ động mà chưa trả lời (để ở fb_leads).
 - CĂN CỦA TỪNG KHÁCH: trước khi tìm / gửi căn mới → client_homes({ client_id }) xem căn đã gửi · đang xem xét · đã loại (kèm link) để không gửi trùng. Sau khi Long gửi → mark_client_homes({ status: "sent" }); khách cân nhắc / hẹn xem → "considering"; khách chê / căn hết → "rejected" + note lý do.
+- KHÁCH HỢP CĂN (28/12): Long hỏi "căn này hợp khách nào" → client_fit({ property_ids }) — hợp = đủ điều kiện cứng (ngân sách ≤ 110%, sơ đồ / số người, thú cưng, nhận người nước ngoài) + đi bộ ra ga + tàu tới ga khách ≤ 60 phút (khách ghi khác thì theo khách); near = suýt hợp; no_dest / no_budget = khách cần Long điền ga / ngân sách.
 - TƯ VẤN / SALE (nhắn khách như người thật): gọi sales_playbook 1 lần trước khi soạn tin riêng; trước mỗi tin gọi sales_next_step({ client_id }) xem khách đang ở bước nào + thiếu gì; mỗi sáng followups_due để biết cần nhắn lại ai. Tin 2–4 dòng, đúng ngôn ngữ khách, trả lời câu khách hỏi trước, ≤ 2 câu hỏi, kết bằng 1 bước tiếp theo cụ thể. CẤM: gợi ý ở ghép / share house, đẩy khách sang SUUMO / công ty khác, gợi ý lách quy định (giấu thú cưng, khai ít người, mượn số nghe thẩm định), nói lý do cá nhân ("I'm busy"), mở đầu "very difficult / honestly", chê căn khách vừa nói thích. Khách chê → hỏi 1 câu lý do. Tết: hẹn ngày mở cửa 4/1. Truyền last_message vào sales_next_step để nhận tín hiệu mua; kiểm nháp bằng sales_next_step({ draft }). AI chỉ SOẠN NHÁP — Long tự gửi; gửi xong save_client (điều kiện mới + next_action_at) + mark_client_homes.
 - BẢNG KHÁCH (app tab Khách, kiểu Excel): luôn ghi đủ yêu cầu tìm nhà (area, budget), people, move_in, fb_url khi lưu khách. save_client({ priority: "hot" }) = ⭐ tiềm năng (lên đầu), "cold" = 🔕 không phản hồi (chữ đỏ, xuống cuối), "normal" = bỏ dấu — tự khớp cờ trên Tìm kiếm đã lưu. list_clients mặc định xếp đúng thứ tự bảng (⭐ → 🔥 vào ≤ 30 ngày → bình thường → 🕓 > 60 ngày → 🔕).
 - NỘI DUNG CÔNG KHAI: gọi content_rules trước khi soạn bài / caption / lời thoại; bài Facebook dùng nguyên văn fb_post_package; sửa câu thì check_content phải ok. Tiếng Anh, bài SIÊU NGẮN 4 dòng (🚉 GA Station · 🚶 N-min walk · #ThànhPhố · 👥 For 2 people — ¥X/person/month · 📩 Message me for details) + ảnh thật, mời NHẮN TIN, không link / số điện thoại / AD, không tự nhận điều dữ liệu căn không có. 広告転載可 không bắt buộc với bài mạng xã hội (Long 25/12).
@@ -525,6 +526,17 @@ server.registerTool("lookup_building_intel", {
   },
   annotations: { readOnlyHint: true },
 }, async (args) => ok(await runSharedTool(API_KEY, "lookup_building_intel", args)));
+
+server.registerTool("client_fit", {
+  title: "Căn này hợp khách nào (đi lại ≤ 60 phút tới ga khách + ngân sách + sơ đồ / số người)",
+  description: "28/12: với từng căn → khách đang có HỢP căn đó (ok) / suýt hợp (near, lệch 1 điều nhẹ). Hợp = ngân sách ≤ 110%, sơ đồ / số người, thú cưng, nhận người nước ngoài + đi bộ ra ga + tàu tới ga khách ≤ 60 phút (khách ghi 'tàu ≤ 30 phút' thì theo khách). no_dest / no_budget = khách cần Long điền ga cần tới / ngân sách.",
+  inputSchema: {
+    property_ids: z.array(z.string()).optional().describe("UUID các căn (≤ 800)"),
+    property_id: z.string().optional(),
+    client_id: z.string().optional().describe("Chỉ xét 1 khách"),
+  },
+  annotations: { readOnlyHint: true },
+}, async (args) => ok(await runSharedTool(API_KEY, "client_fit", args)));
 
 server.registerTool("check_new_matches", {
   title: "Quét căn mới khớp kibo & Tìm kiếm đã lưu",

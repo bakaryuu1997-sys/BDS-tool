@@ -1,61 +1,13 @@
 // Ghép căn ↔ khách, phân loại Kanto/sơ đồ/nguồn & badge trạng thái (tách từ props.js).
-import { esc, man, monthlyRent, state } from "./core.js";
+import { sb, esc, man, monthlyRent, state } from "./core.js";
 import { STATIONS, ageDays, isStale, isRunning } from "./content.js";
+import { norm, areaTokens, allowsJpSpouse, budgetYen, condFromClient, roomsOfLayout, isLdkOrBigger, hardFit, areaHit } from "./client-fit.js";
+export { norm, areaTokens, allowsJpSpouse, budgetYen, condFromClient };
 
 /* ═════════ Ga: chữ La-tinh ↔ chữ Nhật (để ghép khu vực khách viết tiếng Việt) ═════════ */
-export const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/[\s\-_.,、・]/g, "");
-function areaTokens(area) {
-  const raw = String(area || "").toLowerCase()
-    .replace(/\([^)]*(?:phút|đi\s*bộ|xe\s*đạp|gồm|vợ|chồng|linh\s*động)[^)]*\)/gi, " ")
-    .replace(/gần|gan|ga|khu|vực|vuc|station|駅|周辺|tuyến|tuyen|line|quanh|near|đi\s*bộ|xe\s*đạp|điện|≤|<=|\d+\s*[–\-~〜]\s*\d+\s*(?:phút|min|p)?|\d+\s*(?:phút|min|p\b)|phút|min|walk/gi, " ");
-  return raw.split(/[\s,、/／;・:()（）]+/).map((t) => t.trim()).filter((t) => t.length >= 2 && !/^\d+[–\-~〜]?$/.test(t)).flatMap((t) => { const n = norm(t); return STATIONS[n] ? [n, STATIONS[n]] : [n]; });
-}
-export const allowsJpSpouse = (c) => /vợ.*nhật|chồng.*nhật|người nhật|japanese spouse/i.test(String(c?.notes || ""));
 export const isFlaggedGone = (p) => /^⚠/.test(String(p?.check_note || "")) || /(申込あり|申込対応中|募集停止|募集終了|成約済|ngừng tuyển|không còn|gỡ tin)/i.test(String(p?.check_note || ""));
 
 /* ═════════ Ghép căn ↔ khách ═════════ */
-function budgetYen(b) {
-  if (!b) return null;
-  // 18/12: "5,5 man" (dấu phẩy thập phân kiểu Việt) trước đây bị đọc thành 55 man → căn vượt ngân sách vẫn "Trong ngân sách"
-  // "53.550円" / "53,550 yen" = 53.550 yên (dấu chấm/phẩy là phân cách nghìn) → bỏ dấu trước, không hiểu thành 53,55 man
-  const s = String(b).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
-    .replace(/(\d{1,3})[.,](\d{3})(?=\s*(?:円|yen|¥|$))/gi, "$1$2")
-    .replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2").replace(/,/g, "");
-  const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
-  if (!nums.length) return null;
-  const v = Math.max(...nums);
-  return /man|万|vạn|van/i.test(s) || v < 1000 ? v * 10000 : v;
-}
-function condFromClient(c) {
-  const txt = `${c?.notes || ""} ${c?.need_text || ""}`;
-  const sizeM = txt.match(/(?:≥|>=|>|từ|trên|tối\s*thiểu)\s*(\d{2,3}(?:\.\d+)?)\s*(?:㎡|m2|m²)/i);
-  const minSize = sizeM ? +sizeM[1] : 0;
-  const needPet = /(?:^|[^\p{L}])(mèo|cat|chó|dog|pet|ペット|猫|犬)(?:$|[^\p{L}])/iu.test(txt) && !/không\s*(?:có\s*)?(?:thú\s*cưng|mèo|chó|pet)/i.test(txt);
-  const flat1 = /1\s*tầng|không\s*メゾネット|no\s*loft|no\s*maisonette/i.test(txt);
-  // Sơ đồ: đọc chính xác số phòng yêu cầu (4-5LDK → 4, 3LDK/3DK → 3, 2LDK/2DK/2K → 2, ≥ 1LDK → LDK)
-  let minRooms = 0, needLdk = false;
-  if (/(?:5\s*S?(?:LDK|DK|K)|4\s*[-–~〜]\s*5\s*S?(?:LDK|DK|K)|4\s*S?(?:LDK|DK|K))/i.test(txt) && !/[123]\s*(?:R|K|DK|LDK)/i.test(txt)) {
-    minRooms = /(?<![0-9])5\s*S?(?:LDK|DK|K)/i.test(txt) && !/4/i.test(txt) ? 5 : 4;
-  } else if (/(?:3\s*S?(?:LDK|DK|K))/i.test(txt) && !/[12]\s*(?:R|K|DK|LDK)/i.test(txt)) {
-    minRooms = 3;
-  } else if (/(?:2\s*S?(?:LDK|DK|K)|3\s*S?(?:LDK|DK|K))/i.test(txt) && !/1\s*(?:R|K|DK|LDK)/i.test(txt)) {
-    minRooms = 2;
-  } else if (/(?:≥|>=|từ)\s*1\s*LDK/i.test(txt)) {
-    needLdk = true;
-  } else if (/1\s*LDK/i.test(txt) && !/1\s*[RK]\b/i.test(txt)) {
-    needLdk = true;
-  }
-  return { minSize, needPet, flat1, minRooms, needLdk };
-}
-const roomsOfLayout = (lay) => {
-  const s = String(lay || "").normalize("NFKC").toUpperCase();
-  if (/ワンルーム/.test(s)) return 1;
-  return parseInt(s, 10) || 1;
-};
-const isLdkOrBigger = (lay) => {
-  const s = String(lay || "").normalize("NFKC").toUpperCase();
-  return roomsOfLayout(s) >= 2 || /LDK/.test(s);
-};
 export function matchScore(c, p) {
   const reasons = []; let score = 0, areaHit = false, budgetOk = true, condOk = true;
   const kindOk = c.need === "buy" ? p.kind === "buy" : c.need === "stay" ? p.kind === "stay" : ["rent", "leo"].includes(p.kind);
@@ -93,6 +45,66 @@ export function matchScore(c, p) {
   return { score, reasons, areaHit, budgetOk, condOk, cond: cd, hasAreaReq: toks.length > 0 };
 }
 export const ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "contract"];
+/* 28/12 — KHÁCH HỢP CĂN (Long: "căn này hợp với khách nào … đi tàu hay bộ dưới 1 tiếng"):
+   kết quả server (MCP client_fit: đủ điều kiện cứng + đi bộ ra ga + tàu tới ga khách ≤ 60′) lưu theo căn;
+   chưa có (đang tải / mất mạng) → tạm tính tại máy: điều kiện cứng + đúng tên ga khách ghi (không có giờ tàu). */
+export const FIT = { byProp: new Map(), clients: new Map(), noDest: [], noBudget: [], sig: "" };
+const fitSig = () => state.clients.map((c) => `${c.id}:${c.updated_at || ""}:${c.stage}`).join("|");
+const fitFresh = () => { const s = fitSig(); if (FIT.sig !== s) { FIT.byProp.clear(); FIT.sig = s; } };
+export function fitLocal(p) {
+  const ok = [];
+  for (const c of state.clients) {
+    if (!ACTIVE.includes(c.stage) || !budgetYen(c.budget)) continue;
+    const f = hardFit(c, p);
+    if (!f?.ok || areaHit(c, p) !== true) continue;
+    ok.push({ client_id: c.id, why: ["Đúng ga khách ghi", ...f.why] });
+  }
+  return { ok, near: [], local: true };
+}
+export const fitOf = (p) => { fitFresh(); return FIT.byProp.get(p.id) || null; };
+export const fitOrLocal = (p) => fitOf(p) || fitLocal(p);
+export const fitClient = (id) => state.clients.find((c) => c.id === id) || FIT.clients.get(id) || null;
+const fitInflight = new Set();
+// Tải kết quả cho các căn chưa có (≤ 4.000 căn / lượt, 800 căn / yêu cầu) → số căn vừa nhận
+export async function loadFits(ids, { max = 4000 } = {}) {
+  fitFresh();
+  const need = [...new Set(ids)].filter((id) => id && !FIT.byProp.has(id) && !fitInflight.has(id)).slice(0, max);
+  if (!need.length) return 0;
+  need.forEach((id) => fitInflight.add(id));
+  let got = 0;
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session?.access_token) return 0;
+    const sig = FIT.sig;
+    for (let i = 0; i < need.length; i += 800) {
+      const part = need.slice(i, i + 800);
+      const r = await fetch("/api/chat?tool=client_fit", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ args: { property_ids: part } }),
+      });
+      const j = await r.json().catch(() => null);
+      if (!j?.ok || !j.result) break;
+      if (FIT.sig !== sig) break; // khách vừa đổi → kết quả cũ bỏ
+      const res = j.result;
+      for (const c of res.clients || []) FIT.clients.set(c.id, c);
+      FIT.noDest = res.no_dest || FIT.noDest; FIT.noBudget = res.no_budget || FIT.noBudget;
+      for (const id of part) FIT.byProp.set(id, res.fits?.[id] || { ok: [], near: [] });
+      got += part.length;
+    }
+  } catch {} finally { need.forEach((id) => fitInflight.delete(id)); }
+  return got;
+}
+// Dòng dưới thẻ căn: "👥 3 khách hợp · Minh 25′ → 池袋 ›"
+export function fitLine(p) {
+  const f = fitOrLocal(p);
+  const ok = f.ok || [], near = f.near || [];
+  const first = ok[0], fc = first && fitClient(first.client_id);
+  const nm = fc ? String(fc.name || "").split(/\s*[（(]/)[0].trim().slice(0, 18) : "";
+  if (ok.length) return { has: true, html: `👥 <b>${ok.length} khách hợp</b>${nm ? ` · ${esc(nm)}${first.min != null ? ` ${first.min}′ → ${esc(first.to || "")}` : ""}` : ""}${near.length ? ` <span class="muted">· +${near.length} suýt hợp</span>` : ""}${f.local ? ' <span class="muted" title="Đang tính giờ tàu…">…</span>' : ""} ›` };
+  if (near.length) return { has: false, html: `Chưa có khách hợp · ${near.length} khách suýt hợp ›` };
+  return { has: false, html: f.local ? 'Chưa có khách hợp <span class="muted">…</span>' : "Chưa có khách hợp" };
+}
 export const matchesFor = (p) => state.clients.filter((c) => ACTIVE.includes(c.stage)).map((c) => ({ c, m: matchScore(c, p) })).filter((x) => x.m && x.m.score >= 2).sort((a, b) => b.m.score - a.m.score);
 
 /* ═════════ Tab Nhà ═════════ */
@@ -136,7 +148,16 @@ const guessPref = (p) => {
   if (GUESS_TOKYO.test(t)) return "東京都";
   return "";
 };
-export const areaOf = (p) => prefOf(p) || guessPref(p);
+// 28/12: areaOf chạy nhiều lượt / lần vẽ (lọc Kanto + đếm căn ẩn) và đoán tỉnh bằng ~250 tên ga → nhớ theo căn (đổi địa chỉ / ga / tên thì tính lại)
+const AREA_MEMO = new WeakMap();
+export const areaOf = (p) => {
+  if (!p || typeof p !== "object") return "";
+  const h = AREA_MEMO.get(p);
+  if (h && h.a === p.address && h.s === p.station && h.t === p.title) return h.v;
+  const v = prefOf(p) || guessPref(p);
+  AREA_MEMO.set(p, { v, a: p.address, s: p.station, t: p.title });
+  return v;
+};
 export const isKanto = (p) => KANTO.includes(areaOf(p));
 export const hasAd = (p) => +p.ad_months >= 0.5; // Long 18/12: AD ≥ 50% (13/12 là 100%)
 // 18/12: đang tìm "📍 gần địa điểm" → nhà thường chỉ Kanto, nhà Leo toàn quốc (quy tắc của Long)

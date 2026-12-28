@@ -278,7 +278,8 @@ export default async function handler(req, res) {
 
   // 26/12: app gọi thẳng 1 công cụ CHỈ ĐỌC (không qua Gemini) — ⚡ Gửi nhanh lấy đúng mẫu tin MCP property_message (giờ tàu theo bảng tàu Kanto)
   // 27/12: + followups_due — khối "💬 Cần nhắn hôm nay" trên tab Hôm nay (cùng thứ tự + tin nháp như MCP)
-  const DIRECT_TOOLS = new Set(["property_message", "followups_due"]);
+  // 28/12: + client_fit — dòng "👥 N khách hợp" dưới thẻ căn (giờ tàu tới ga khách theo bảng tàu Kanto)
+  const DIRECT_TOOLS = new Set(["property_message", "followups_due", "client_fit"]);
   if (String(req.query?.tool || "") && DIRECT_TOOLS.has(String(req.query.tool))) {
     try {
       const body = await readLargeJson(req);

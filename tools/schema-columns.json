@@ -1,0 +1,23 @@
+{
+  "_note": "28/12 — ảnh chụp cột thật của Supabase (information_schema, schema public). schema-contract.test.mjs đối chiếu mọi sel(...) trong api/*.mjs với bảng này. Thêm cột bằng migration → thêm vào đây.",
+  "ai_chat_messages": "id,user_id,session_id,client_msg_id,role,text,has_image,tools,is_error,created_at",
+  "ai_keys": "id,user_id,name,key_hash,key_hint,created_at,last_used_at,revoked_at,scopes",
+  "building_intel": "id,user_id,building_key,building_name,mgmt_company,foreigner_status,accepted_visas,guarantor_company,guarantor_rate,pet_policy,notes,verified_count,last_confirmed_at,created_at,updated_at",
+  "channels": "id,user_id,kind,name,url,note,sort,created_at,members,posts_month,rules_limit_ads,pinned,stats_at,category,lang,country,member_status,fb_scanned_at,joined_as,share_blocked,spam_restricted,allow_page_post,allow_agent_post,last_posted_at,group_rules",
+  "clients": "id,user_id,name,channel,contact,need,area,budget,move_in,people,visa,visa_expiry,stage,source,next_action,next_action_at,contract_end,notes,created_at,updated_at,lang,origin,consent_at,ref_code,referred_by,payload,care_done,src,move_in_from,move_in_to,move_in_text,move_in_flexible,move_in_status,stage_changed_at,fb_url,inbox,priority,priority_at,last_contacted_at",
+  "deals": "id,user_id,client_id,property_id,stage,rent,ad_months,ad_expected_yen,ad_received_yen,ad_paid_at,broker_fee_yen,move_in_date,notes,created_at,updated_at",
+  "ext_jobs": "id,user_id,kind,args,status,result,created_at,done_at",
+  "fb_leads": "id,user_id,kind,status,source,name,profile_url,post_url,comment_url,channel_id,group_name,content,area,budget,people,move_in,need,lang,posted_at,found_at,opener,client_id,notes,dedupe_key,status_at,created_at,updated_at,via,fb_uid",
+  "lead_rate": "id,ip_hash,created_at",
+  "lead_rules": "user_id,seek,offer,ask,tour_enabled,tour_groups,updated_at,groups_check",
+  "mcp_audit_logs": "id,user_id,actor,tool_name,idempotency_key,target_table,target_id,input_redacted,before_state,after_state,result_snapshot,rolled_back_at,created_at",
+  "post_log": "id,user_id,platform,channel_id,property_id,created_at,post_url,lang,account_name,status,qualified_dms,scheduled_for",
+  "price_history": "id,user_id,property_id,rent,kanri,old_rent,old_kanri,changed_at",
+  "properties": "id,user_id,title,address,station,walk_min,rent,kanri,shiki,rei,layout,size_m2,built_year,floor,kind,price,foreigner_ok,zero_initial,furnished,pet_ok,photos,hazard_url,notes,source_text,confirmed_at,available,created_at,updated_at,plan_photo,highlights,card_text,web_published,source_url,rented_at,checked_at,check_note,source_title,ad_months,ad_allowed,web_auto,web_optout,thumbs,landlord_zero_plan,broker_fee_rate,monthly_extra,station_roma,lat,lon,foreigner_note,multi_floor,detail_checked_at,pet_detail,lease_type,guarantor_rate,cleaning_upfront_yen,key_exchange_yen,fire_insurance_yen,two_person_ok,room_share_ok,parking,parking_note,conditions",
+  "proposal_events": "id,user_id,proposal_id,property_id,action,created_at,note",
+  "proposals": "id,user_id,client_id,slug,title,message,lang,items,active,expires_at,created_at,origin",
+  "saved_searches": "id,user_id,client_id,name,crit,last_seen_at,created_at,sort_order",
+  "screening_logs": "id,user_id,deal_id,client_id,property_id,nationality,visa_type,monthly_income_yen,guarantor_company,mgmt_company,result,reason,decided_at,created_at",
+  "templates": "id,user_id,title,lang,body,sort,created_at",
+  "web_rules": "user_id,enabled,need_zero,need_foreigner,min_ad_months,need_photos,updated_at"
+}

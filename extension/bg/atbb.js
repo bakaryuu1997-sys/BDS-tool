@@ -425,7 +425,9 @@ async function atbbDetailCheck(limit = 80) {
             if (res.status === 429) return { rateLimit: true, out, errSt: 429 };
             if (res.ok) {
               const j = await res.json();
-              out[id] = { raw: { div: j.BukkenStatusDiv, heya: j.Heya?.BukkenStatus, txt: j.BukkenStatus }, cond: [j.SonotaNyukyoJoken, j.SonotaNyukyoJokenFree, j.KaiinMessage, j.Pet, j.PetJoken, j.PetFuka, j.Biko].filter((x) => x != null), pub: j.PublishSite ?? null };
+              out[id] = { raw: { div: j.BukkenStatusDiv, heya: j.Heya?.BukkenStatus, txt: j.BukkenStatus }, cond: [j.SonotaNyukyoJoken, j.SonotaNyukyoJokenFree, j.KaiinMessage, j.Pet, j.PetJoken, j.PetFuka, j.Biko].filter((x) => x != null), pub: j.PublishSite ?? null,
+                // 28/12: bãi đỗ ô tô — trường của ATBB tên kiểu Chushajo… (駐車場) → lấy mọi trường có tên chusha / parking
+                pk: Object.keys(j || {}).filter((k) => /chusha|parking/i.test(k)).map((k) => j[k]).filter((x) => x != null && x !== "") };
             } else { errSt = res.status; }
           } catch {}
         }
@@ -449,6 +451,9 @@ async function atbbDetailCheck(limit = 80) {
         if (occ.twoOk !== null) v.two_person_ok = occ.twoOk;
         if (occ.shareOk !== null) v.room_share_ok = occ.shareOk;
         if (pt.ok !== null) v.pet_ok = pt.ok;
+        // 28/12: bãi đỗ ô tô (trước đây ATBB 0/16.000 căn có parking → find_homes({ parking: true }) trả 0 căn)
+        const pkT = textOf(d.pk).normalize("NFKC").replace(/\s+/g, " ").trim();
+        if (pkT) { const ps = parkingStatus(pkT); if (ps) { v.parking = ps; v.parking_note = pkT.slice(0, 120); } }
         Object.assign(v, atbbPublishOf(d.pub));
         const statusGone = d.st && d.st !== 2;
         if (fg === "不可" || d.gone || statusGone) {

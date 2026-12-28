@@ -92,6 +92,10 @@
           "value": "same-origin"
         },
         {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()"
+        },
+        {
           "key": "Cache-Control",
           "value": "no-cache"
         }
