@@ -1,7 +1,7 @@
 // BDS Tools — CRM, nhắc việc, tính chi phí, mẫu tin nhắn.
 // Dữ liệu lưu trên Supabase (dự án bds-tools, Tokyo). Mỗi dòng có khoá theo tài khoản (RLS).
 import { sb, $, $$, esc, pad, iso, today, addDays, daysUntil, fmtDate, yen, isLeopalace, toast, copyText, state, downloadCsv, confirmDialog, promptDialog } from "./core.js";
-import { initProps, loadProps, renderCare, renderClientProposals, staleProps, openProp, sourceStalls, stuckExtJobs, findForClient } from "./props.js";
+import { initProps, loadProps, deltaProps, renderCare, renderClientProposals, staleProps, openProp, sourceStalls, stuckExtJobs, findForClient } from "./props.js";
 import { initPosts, loadPosts, renderPosts, setDemoChannels, srcLabel } from "./posts.js";
 import { initAi } from "./ai.js";
 import { initChatWidget, openDetachedChat } from "./chat-ui.js";
@@ -939,7 +939,8 @@ async function pollProps() {
   const { data, error } = await sb.from("properties").select("updated_at").eq("available", true).order("updated_at", { ascending: false }).limit(1);
   if (error || !data?.length) return;
   const stamp = data[0].updated_at;
-  if (propsStamp && stamp !== propsStamp) { lastSync = Date.now(); loadProps(); state.refreshSavedStats?.(); renderSync(); }
+  // 28/12: kho đổi → chỉ tải phần đổi (deltaProps), không tải lại cả ~2.600 căn; > 24 giờ mới tải lại đủ
+  if (propsStamp && stamp !== propsStamp) { lastSync = Date.now(); (Date.now() - (state.propsFullAt || 0) > 24 * 3600e3 ? loadProps({ force: true }) : deltaProps()); state.refreshSavedStats?.(); renderSync(); }
   propsStamp = stamp;
 }
 function startLive() {
@@ -954,7 +955,7 @@ function startLive() {
     .on("postgres_changes", { event: "*", schema: "public", table: "fb_leads" }, () => debounce("l", loadLeads))
     .subscribe((st) => renderSync(st === "SUBSCRIBED" ? "on" : st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED" ? "off" : undefined));
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && (liveT.pDirty || Date.now() - lastSync > 60 * 1000)) { liveT.pDirty = false; lastSync = Date.now(); loadProps(); loadClients(); loadLeads(); renderSync(); }
+    if (document.visibilityState === "visible" && (liveT.pDirty || Date.now() - lastSync > 60 * 1000)) { liveT.pDirty = false; lastSync = Date.now(); (state.properties.length && Date.now() - (state.propsFullAt || 0) < 24 * 3600e3 ? deltaProps() : loadProps({ force: true })); loadClients(); loadLeads(); renderSync(); } // 28/12: mở lại tab → chỉ tải phần đổi
   });
   $("#sync-now")?.addEventListener("click", async () => {
     const b = $("#sync-now"); b.disabled = true; b.textContent = "Đang tải…";

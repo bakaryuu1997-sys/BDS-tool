@@ -83,7 +83,7 @@ async function ensureNearLoaded() {
     const byId = new Map(state.properties.map((p) => [p.id, p]));
     let add = 0;
     for (const p of data || []) if (!byId.has(p.id)) { byId.set(p.id, p); add++; }
-    if (add) { state.properties = [...byId.values()]; renderProps(); state.onPropsChanged?.(); }
+    if (add) { state.properties = [...byId.values()]; renderProps(); state.onPropsChanged?.(); savePropsCache(); }
     return add > 0;
   } finally { nearLoading = false; }
 }
@@ -110,7 +110,7 @@ async function ensureBoxLoaded(b) {
     let add = 0;
     for (const p of data || []) if (!byId.has(p.id)) { byId.set(p.id, p); add++; }
     boxNote = (data || []).length >= 4000 ? "cap" : "";
-    if (add) { state.properties = [...byId.values()]; renderProps(); state.onPropsChanged?.(); }
+    if (add) { state.properties = [...byId.values()]; renderProps(); state.onPropsChanged?.(); savePropsCache(); }
     return add > 0;
   } finally { boxLoading = false; renderBoxNote(); }
 }
@@ -274,6 +274,8 @@ function startSavedRealtime() {
   if (realtimeStarted) return;
   realtimeStarted = true;
   const bump = () => {
+    if (Date.now() - ssStatsAt < 5 * 60e3) return; // 28/12: kho đổi liên tục → tối đa 1 lần đếm / 5 phút
+    ssStatsAt = Date.now();
     clearTimeout(savedStatsTimer);
     savedStatsTimer = setTimeout(() => { if (document.visibilityState === "visible") refreshSavedStats(); }, 3500);
   };
@@ -312,7 +314,7 @@ function startSavedRealtime() {
       })
       .subscribe();
   } catch { /* fallback polling */ }
-  setInterval(() => { if (document.visibilityState === "visible") refreshSavedStats(); }, 45_000);
+  setInterval(() => { if (document.visibilityState === "visible") refreshSavedStats(); }, 5 * 60e3); // 28/12: 45 giây → 5 phút (RPC ~1 giây CPU / lần)
 }
 async function loadSavedSearches({ fromRealtime = false } = {}) {
   const [{ data }, { data: pzs }, { data: intelRows }] = await Promise.all([
@@ -1203,7 +1205,69 @@ async function loadAreaPrices() {
     renderProps();
   } catch { /* không có thì không hiện nhãn 💹 */ }
 }
-export async function loadProps() {
+/* 28/12 (Long: "dùng hoàn toàn free" — egress Supabase 16 GB / 5 GB): trước đây cứ 2 phút có căn nào đổi (tiện ích đổi liên tục)
+   là TẢI LẠI CẢ ~2.600 căn (mọi cột) → vài MB / 2 phút. Giờ:
+   (1) nhớ kho đang xem trên chính thiết bị (IndexedDB) → mở app hiện ngay, không tải lại;
+   (2) mỗi lần kho đổi chỉ hỏi "căn nào đổi" (id + giờ, rất nhẹ) rồi tải lại ĐÚNG căn đang có trên máy bị đổi + căn mới đăng;
+   (3) 24 giờ / lần mới tải lại cả bộ căn nổi bật (để bộ căn không lệch). */
+const PCACHE = { db: "bds-cache", store: "kv", key: "props-light-v1", maxAgeMs: 24 * 3600e3 };
+function idbOpen() {
+  return new Promise((ok, no) => {
+    try {
+      const r = indexedDB.open(PCACHE.db, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(PCACHE.store);
+      r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+    } catch (e) { no(e); }
+  });
+}
+async function idbGet(k) {
+  try { const db = await idbOpen(); return await new Promise((ok) => { const t = db.transaction(PCACHE.store).objectStore(PCACHE.store).get(k); t.onsuccess = () => ok(t.result || null); t.onerror = () => ok(null); }); } catch { return null; }
+}
+async function idbSet(k, v) {
+  try { const db = await idbOpen(); await new Promise((ok) => { const t = db.transaction(PCACHE.store, "readwrite"); t.objectStore(PCACHE.store).put(v, k); t.oncomplete = ok; t.onerror = ok; }); } catch { /* chế độ riêng tư / hết chỗ: bỏ qua */ }
+}
+let pcacheTimer = null;
+function savePropsCache() {
+  if (loadAll) return; // cả kho (60k căn) không nhớ trên máy
+  clearTimeout(pcacheTimer);
+  pcacheTimer = setTimeout(() => {
+    const stamp = state.properties.reduce((m, p) => (String(p.updated_at || "") > m ? String(p.updated_at) : m), "");
+    idbSet(PCACHE.key, { at: state.propsFullAt || Date.now(), stamp, cursor: state.propsCursor || "", boxes: boxLoaded.slice(-30), availTotal: state.availTotal || 0, rows: state.properties });
+  }, 1500);
+}
+let deltaBusy = false;
+export async function deltaProps() {
+  if (deltaBusy || !state.properties.length) return 0;
+  deltaBusy = true;
+  try {
+    // con trỏ riêng: căn ngoài danh sách đang xem cũng đổi (tiện ích) → vẫn tiến lên, không hỏi lại mãi 1 lô
+    const maxLocal = state.properties.reduce((m, p) => (String(p.updated_at || "") > m ? String(p.updated_at) : m), "");
+    const since = String(state.propsCursor || "") > maxLocal ? String(state.propsCursor) : maxLocal;
+    if (!since) return 0;
+    const { data: ch, error } = await sb.from("properties").select("id,updated_at,created_at,available").gt("updated_at", since).order("updated_at", { ascending: true }).limit(1000);
+    if (error || !ch?.length) return 0;
+    state.propsCursor = ch[ch.length - 1].updated_at;
+    const byId = new Map(state.properties.map((p) => [p.id, p]));
+    const refetch = [], gone = new Set();
+    for (const r of ch) {
+      if (byId.has(r.id)) { if (r.available === false && !loadAll) gone.add(r.id); else refetch.push(r.id); }
+      else if (r.available && String(r.created_at || "") > since) refetch.push(r.id); // căn mới đăng
+    }
+    const ids = [...new Set(refetch)].slice(0, 600);
+    const parts = [];
+    for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
+    const rows = (await Promise.all(parts.map((part) => sb.from("properties").select(LEAN_PROP_COLS).in("id", part).then((r) => r.data || [])))).flat();
+    for (const p of rows) { const old = byId.get(p.id); if (old) Object.assign(old, p); else byId.set(p.id, p); }
+    // căn chỉ đổi giờ kiểm (không cần tải lại) vẫn ghi nhận giờ mới để lần sau không hỏi lại
+    for (const r of ch) { const p = byId.get(r.id); if (p && String(r.updated_at) > String(p.updated_at || "")) p.updated_at = r.updated_at; }
+    for (const id of gone) byId.delete(id);
+    state.properties = [...byId.values()];
+    renderProps(); state.onPropsChanged?.();
+    savePropsCache();
+    return rows.length + gone.size;
+  } catch { return 0; } finally { deltaBusy = false; }
+}
+export async function loadProps({ force = false } = {}) {
   // 22/12: Chống lag & ngốn RAM khi kho > 32.000 căn:
   //   - Mặc định (!loadAll): chỉ tải tối đa 800 căn còn trống mới cập nhật + 400 căn đang chạy (đã xác nhận / đăng web) → tải < 0.6s, nhẹ RAM trên cả máy tính lẫn điện thoại.
   //   - Chỉ tải toàn bộ 32k+ căn (8 nhóm song song) khi người dùng bấm "Tải toàn kho" hoặc chip "Tất cả".
@@ -1212,6 +1276,21 @@ export async function loadProps() {
   const HEAVY = "id,source_title";
   const my = ++heavySeq;
 
+  if (!loadAll && !force && !state.properties.length) {
+    // 28/12: có bản nhớ trên máy (< 24 giờ) → hiện ngay, rồi chỉ tải phần đổi
+    const c = await idbGet(PCACHE.key);
+    if (my !== heavySeq) return;
+    if (c?.rows?.length && Date.now() - (c.at || 0) < PCACHE.maxAgeMs) {
+      state.properties = c.rows; state.availTotal = c.availTotal || 0; state.propsFullAt = c.at; state.propsCursor = c.cursor || ""; state.heavyLoaded = true;
+      loadAreaPrices();
+      nearLoaded.clear(); boxLoaded.length = 0; if (Array.isArray(c.boxes)) boxLoaded.push(...c.boxes); // khung bản đồ đã tải: căn đã nằm trong bản nhớ
+      setTimeout(() => { const b = mapOn() ? mapBox() : null; if (b) ensureBoxLoaded(b).catch(() => {}); }, 300);
+      renderProps(); state.onPropsChanged?.();
+      loadPriceDrops();
+      deltaProps();
+      return;
+    }
+  }
   if (!loadAll) {
     try {
       // 26/12: trước lấy 800 căn "updated_at mới nhất" → lượt quét Leo cập nhật 1.500 căn Leo trong 1 giờ là đẩy hết nhà thường ra
@@ -1240,6 +1319,7 @@ export async function loadProps() {
       loadAreaPrices();
       const fastList = [...fastMap.values()].sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
       state.properties = fastList;
+      state.propsFullAt = Date.now(); state.propsCursor = ""; savePropsCache();
       nearLoaded.clear(); boxLoaded.length = 0; // danh sách vừa thay → căn quanh điểm / trong khung bản đồ phải tải lại
       setTimeout(() => { const b = mapOn() ? mapBox() : null; if (b) ensureBoxLoaded(b).catch(() => {}); }, 300);
       state.heavyLoaded = true;
@@ -1274,7 +1354,7 @@ export async function loadProps() {
   data.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
   areaPpm = buildAreaPpm(data.filter((p) => p.available));
   try { localStorage.setItem(AREA_KEY, JSON.stringify({ at: Date.now(), rows: [...areaPpm] })); } catch {}
-  state.properties = data; renderProps(); state.onPropsChanged?.();
+  state.properties = data; state.propsFullAt = Date.now(); renderProps(); state.onPropsChanged?.();
   loadPriceDrops();
   Promise.all(BOUNDS.slice(0, -1).map((lo, i) => bucket(lo, BOUNDS[i + 1], HEAVY))).then((parts) => {
     if (my !== heavySeq) return;
@@ -2579,7 +2659,7 @@ window.__bdsOpenProp = async (id) => {
 export function initProps() {
   initLiveSearch();
   setTimeout(loadSavedSearches, 1500);
-  setTimeout(renderExtHealth, 2500); setInterval(renderExtHealth, 5 * 60e3);
+  setTimeout(renderExtHealth, 2500); setInterval(renderExtHealth, 15 * 60e3); // 28/12: 5 → 15 phút (source_health ~2,7 giây CPU / lần)
   $("#near-box")?.addEventListener("click", (e) => {
     if (e.target.closest("[data-nq-more]")) { nqMoreOpen = !nqMoreOpen; renderProps(); return; }
     const b = e.target.closest("[data-nq]"); if (b) { if (b.dataset.nq === "reset" && activeSavedSearchId) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); } nearQuick(b.dataset.nq, b.dataset.v); }
