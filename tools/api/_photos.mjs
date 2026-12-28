@@ -38,6 +38,70 @@ export function kindFromLabel(label) {
   return "";
 }
 
+/* 28/12 (Long: "gắn nhãn từng ảnh, trả sẵn bộ ảnh gửi khách gồm phòng, bếp, toilet, phòng tắm, mặt ngoài, sơ đồ — không trùng, không thiếu"):
+   nhãn CHI TIẾT trong ảnh phòng, đọc từ tiêu đề ảnh của nguồn (Leo: 居間 / キッチン / バス / トイレ…; SUUMO: 居室・リビング / 風呂…).
+   Lưu ở card_text._photo_parts = { [url]: part }. Ảnh phòng không có tiêu đề → "room" (phòng — chưa rõ góc nào). */
+export const PHOTO_PARTS = ["living", "room", "kitchen", "bath", "toilet", "washroom", "storage", "entrance", "balcony", "view", "equipment", "exterior", "common", "plan"];
+export const PART_LABEL = {
+  living: { vi: "phòng chính", en: "main room", ja: "居室" }, room: { vi: "phòng", en: "room", ja: "室内" },
+  kitchen: { vi: "bếp", en: "kitchen", ja: "キッチン" }, bath: { vi: "phòng tắm", en: "bathroom", ja: "浴室" },
+  toilet: { vi: "toilet", en: "toilet", ja: "トイレ" }, washroom: { vi: "bồn rửa mặt", en: "washbasin", ja: "洗面所" },
+  storage: { vi: "tủ đồ", en: "storage", ja: "収納" }, entrance: { vi: "lối vào", en: "entrance", ja: "玄関" },
+  balcony: { vi: "ban công", en: "balcony", ja: "バルコニー" }, view: { vi: "view", en: "view", ja: "眺望" },
+  equipment: { vi: "thiết bị", en: "equipment", ja: "設備" }, exterior: { vi: "mặt ngoài toà", en: "building", ja: "外観" },
+  common: { vi: "khu chung", en: "shared area", ja: "共用部" }, plan: { vi: "sơ đồ", en: "floor plan", ja: "間取り図" },
+};
+export function partFromLabel(label) {
+  const s = String(label || "").normalize("NFKC").trim();
+  if (!s) return "";
+  if (/間取/.test(s) && !/配置/.test(s)) return "plan";
+  if (/外観|建物|外壁/.test(s) && !/内装|室内/.test(s)) return "exterior";
+  if (/キッチン|台所|コンロ|システムキッチン|kitchen/i.test(s)) return "kitchen";
+  if (/トイレ|便所|温水洗浄|ウォシュレット|toilet/i.test(s)) return "toilet";
+  if (/バス|浴室|風呂|シャワー|bath/i.test(s) && !/バルコニー/.test(s)) return "bath";
+  if (/洗面|脱衣|独立洗面|洗濯機置場|ランドリー/.test(s)) return "washroom";
+  if (/収納|クローゼット|押入|シューズ|下駄箱|物入/.test(s)) return "storage";
+  if (/玄関/.test(s)) return "entrance";
+  if (/バルコニー|ベランダ|庭|テラス/.test(s)) return "balcony";
+  if (/眺望|景色|眺め/.test(s)) return "view";
+  if (/設備|エアコン|冷暖房|照明|インターホン|モニター|家電|冷蔵庫|洗濯機|ロフト/.test(s)) return "equipment";
+  if (/エントランス|ロビー|共有|共用|駐輪|宅配|ゴミ|郵便受|エレベ|オートロック/.test(s)) return "common";
+  if (/リビング|居間|居室|寝室|洋室|和室|室内|内装|LDK|DK|部屋|ワンルーム/i.test(s)) return "living";
+  return "";
+}
+const partsOf = (p) => {
+  const t = p?.card_text && typeof p.card_text === "object" ? p.card_text._photo_parts : null;
+  return t && typeof t === "object" ? t : {};
+};
+export function photoPart(path, p = {}, kind = classifyPhoto(path, p)) {
+  const parts = partsOf(p);
+  const tag = parts[path] || parts[photoKey(path)];
+  if (PHOTO_PARTS.includes(tag)) return kind === "plan" ? "plan" : tag;
+  if (kind === "plan") return "plan";
+  if (kind === "exterior") return "exterior";
+  if (kind === "common" || kind === "other") return "common";
+  return "room";
+}
+/* Bộ ảnh gửi khách (≤ max): phòng chính (≤3) → bếp → phòng tắm → toilet → bồn rửa mặt → ảnh phòng chưa rõ góc → tủ đồ / lối vào / ban công /
+   thiết bị (≤2) → mặt ngoài (1) → sơ đồ CUỐI (1). Không trùng (link + nội dung). missing = phần quan trọng chưa có ảnh (chỉ khi có nhãn). */
+const SET_ORDER = [["living", 3], ["kitchen", 2], ["bath", 1], ["toilet", 1], ["washroom", 1], ["room", 6], ["storage", 1], ["entrance", 1], ["balcony", 1], ["equipment", 1], ["view", 1], ["exterior", 1], ["common", 1]];
+const MUST_PARTS = ["living", "kitchen", "bath", "toilet", "exterior", "plan"];
+export function photoSet(p, { probe = null, max = 10, withPlan = true } = {}) {
+  const r = photoReport(p, { probe });
+  const items = [...r.room, ...r.exterior, ...r.common, ...r.other].map((path) => ({ path, part: photoPart(path, p) }));
+  const plan = withPlan ? r.plan.slice(0, 1).map((path) => ({ path, part: "plan" })) : [];
+  const cap = Math.max(0, max - plan.length), used = new Set(), out = [];
+  for (const [part, n] of SET_ORDER) {
+    for (const it of items.filter((x) => x.part === part && !used.has(x.path)).slice(0, n)) { if (out.length < cap) { out.push(it); used.add(it.path); } }
+  }
+  for (const it of items) if (out.length < cap && !used.has(it.path) && it.part !== "common") { out.push(it); used.add(it.path); } // còn chỗ: ảnh phòng còn lại
+  const all = [...out, ...plan];
+  const labelled = Object.keys(partsOf(p)).length > 0;
+  const has = new Set(all.map((x) => (x.part === "room" ? "living" : x.part)));
+  const missing = MUST_PARTS.filter((k) => !has.has(k) && (labelled || k === "plan" || k === "exterior" || k === "living"));
+  return { photos: all, missing, labelled };
+}
+
 // Khoá so trùng theo link: bỏ ?query/#hash, SUUMO bỏ hậu tố cỡ ảnh (_go / _gw → _g), không phân biệt hoa thường
 export function photoKey(path) {
   let s = String(path || "").trim();
@@ -103,11 +167,9 @@ export function photoReport(p = {}, { probe = null, min = MIN_ROOM_PHOTOS } = {}
 export const roomPhotoCount = (p, opts) => photoReport(p, opts).room_count;
 
 // Thứ tự gửi khách / đăng bài: ảnh phòng → ngoại thất → khu chung → "その他" → sơ đồ CUỐI (1 lần); bỏ placeholder, ảnh quanh nhà, ảnh trùng
+// 28/12: theo nhãn chi tiết (photoSet) — phòng chính → bếp → tắm → toilet → … → mặt ngoài → sơ đồ cuối
 export function orderedPhotos(p, { probe = null, max = 10, withPlan = true } = {}) {
-  const r = photoReport(p, { probe });
-  const plan = withPlan ? r.plan.slice(0, 1) : [];
-  const body = [...r.room, ...r.exterior, ...r.common, ...r.other].slice(0, Math.max(0, max - plan.length));
-  return [...body, ...plan];
+  return photoSet(p, { probe, max, withPlan }).photos.map((x) => x.path);
 }
 
 // Tóm tắt ngắn cho kết quả tool

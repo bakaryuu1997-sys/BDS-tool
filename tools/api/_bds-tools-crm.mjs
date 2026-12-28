@@ -21,7 +21,7 @@ import {
   savedSearchWarnings, buildSavedSearchCrit, matchPropWithSavedCrit,
   asBool, addDaysStr, FAIL_LABEL, propSummary,
 } from "./_bds-meta.mjs";
-import { photoReport, orderedPhotos, probePhotos, photoBrief } from "./_photos.mjs";
+import { photoReport, orderedPhotos, probePhotos, photoBrief, photoSet, PART_LABEL } from "./_photos.mjs";
 import { findSameRoomPhotos, findLeoPhotos, mergeFoundPhotos, LEO_PAGE_RE } from "./_photo-sources.mjs";
 
 /* 28/12: GỬI CĂN PHẢI CÓ ẢNH (Long: "căn nào cũng chỉ 2 ảnh"). Kho chỉ lưu 1–2 ảnh trang danh sách (ATBB 13.471/13.474 căn 0 ảnh,
@@ -30,7 +30,8 @@ import { findSameRoomPhotos, findLeoPhotos, mergeFoundPhotos, LEO_PAGE_RE } from
    lưu vào kho, và nhờ tiện ích lấy ảnh gốc B2B chạy nền. Tối đa ~18 giây / lượt, 4 căn song song. */
 export async function enrichPhotos(key, props, { min = 4, budgetMs = 18000 } = {}) {
   const t0 = Date.now(), notes = {}, queue = [];
-  const need = props.filter((p) => photoReport(p).room_count < min);
+  // 28/12: + căn Leo chưa có nhãn ảnh (phòng / bếp / tắm / toilet…) → đọc lại trang Leo để gắn nhãn (1 trang, nhanh)
+  const need = props.filter((p) => photoReport(p).room_count < min || (LEO_PAGE_RE.test(p.source_url || "") && !p.card_text?._photo_parts));
   for (let i = 0; i < need.length; i += 4) {
     if (Date.now() - t0 > budgetMs) { need.slice(i).forEach((p) => { notes[p.id] = "hết thời gian tìm ảnh — đã nhờ tiện ích lấy"; queue.push(p.id); }); break; }
     await Promise.all(need.slice(i, i + 4).map(async (p) => {
@@ -74,7 +75,8 @@ export function quickCommutes(props, target) {
   for (const p of props) {
     const r = lk.lookup(p, 0);
     if (!r || !(r.train_min > 0)) continue;
-    out.commutes[p.id] = { to: out.to, min: r.wait_min + r.train_min + r.transfer_min, transfers: r.transfers, from: r.nearest_station };
+    // 28/12: min = ride_total_min (cùng 1 công thức với find_homes train_min); door_min = cửa-tới-cửa gồm đi bộ ra ga
+    out.commutes[p.id] = { to: out.to, min: r.ride_total_min, door_min: r.total_min, transfers: r.transfers, from: r.nearest_station };
   }
   return out;
 }
@@ -518,8 +520,13 @@ export const CRM_TOOLS = [
       // 26/12: cùng mẫu tin ngắn với ⚡ Gửi nhanh / property_message (tên toà · tiền nhà + phí = tổng · cọc/lễ · địa chỉ · ga · giờ tàu tới ga khách)
       const target = railTarget(origin_label) || await clientTargetStation(key, client_id);
       const { to: toStation, commutes } = quickCommutes(chosen.map(({ p }) => p), target);
-      const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(chosen.map(({ p }) => p), l, { name: gn, link, commutes })]));
-      const customerMessage = texts[L] || texts.vi;
+      // 28/12: gửi TỪNG căn — tin căn i + ảnh căn i, xong mới căn tiếp; link trang ảnh ở tin cuối
+      const LL = QUICK_LANGS.includes(L) ? L : "vi";
+      const messages = chosen.map(({ p }, i) => slim({
+        step: i + 1, property_id: p.id, title: p.title,
+        text: quickMsgMany([p], LL, { name: i === 0 ? gn : "", link: i === chosen.length - 1 ? link : "", commutes, intro: i === 0 ? "first" : "next", index: i }),
+        photos: [...(bundles[i].photo_urls || []), ...(bundles[i].plan_url ? [bundles[i].plan_url] : [])],
+      }));
 
       return slim({
         created: true,
@@ -529,10 +536,10 @@ export const CRM_TOOLS = [
         lang: L,
         count: chosen.length,
         skipped: skipped.length ? skipped : undefined,
+        send_rule: messages.length > 1 ? "1 TIN = 1 CĂN, GỬI LẦN LƯỢT: messages[0].text + messages[0].photos → xong mới messages[1]… KHÔNG gộp nhiều căn 1 tin, không dồn ảnh các căn vào 1 lần." : "Gửi messages[0].text kèm messages[0].photos.",
+        messages,
         all_photos: allPhotos,
         items: bundles,
-        customer_message: customerMessage,
-        customer_messages: texts,
         to_station: toStation || undefined,
         warning: bundles.some((b) => b.need_check) ? "Có căn chưa xác nhận trong 7 ngày (need_check=true) — nhớ gọi 管理会社 trước khi gửi." : undefined,
         _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz },
@@ -1305,23 +1312,24 @@ export const CRM_TOOLS = [
   {
     name: "property_message",
     title: "Tin gửi khách theo căn (mẫu ngắn EN · VI · JA + ảnh)",
-    description: "type quick (MẶC ĐỊNH — mẫu Long chốt 26/12, giống hệt nút ⚡ Gửi nhanh trong app): mỗi căn vài dòng — tên toà (chữ Nhật), tiền nhà + phí QL = tổng/tháng, cọc/lễ, địa chỉ tới tên khu, ga + phút đi bộ, giờ tàu tới ga khách yêu cầu (lấy từ tìm kiếm đã lưu của client_id: commute_to / ga trung tâm, hoặc truyền to_station). Trả text theo lang (vi/en/ja, mặc định theo khách) + texts đủ 3 ngôn ngữ + photos (link ảnh thật, sơ đồ để cuối). property_ids để gửi nhiều căn trong 1 tin. Kiểu cũ: zalo (tin dài), ja (hỏi 管理会社 tiếng Nhật), fb (bài dài cũ — bài Facebook dùng fb_post_package).",
+    description: "type quick (MẶC ĐỊNH — mẫu Long chốt 26/12, giống hệt nút ⚡ Gửi nhanh trong app): mỗi căn vài dòng — tên toà (chữ Nhật), tiền nhà + phí QL = tổng/tháng, cọc/lễ, địa chỉ tới tên khu, ga + phút đi bộ, giờ tàu tới ga khách yêu cầu (lấy từ tìm kiếm đã lưu của client_id: commute_to / ga trung tâm, hoặc truyền to_station). Trả messages[]: MỖI CĂN 1 TIN riêng + ảnh của đúng căn đó (ảnh phòng trước, sơ đồ cuối) — gửi LẦN LƯỢT theo send_order (tin căn 1 → ảnh căn 1 → tin căn 2 → ảnh căn 2…), không gộp nhiều căn 1 tin. Mỗi tin có initial_man (đầu vào ước tính theo visa + ngày vào của khách — chỉ cho Long xem). Kiểu cũ: zalo (tin dài), ja (hỏi 管理会社 tiếng Nhật), fb (bài dài cũ — bài Facebook dùng fb_post_package).",
     readOnly: true,
     parameters: {
       type: "object",
       properties: {
         property_id: { type: "string" },
-        property_ids: { type: "array", items: { type: "string" }, description: "Nhiều căn trong 1 tin (tối đa 8), chỉ cho type quick" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Nhiều căn (tối đa 8, type quick) → messages[] mỗi căn 1 tin + ảnh riêng, gửi lần lượt" },
         type: { type: "string", enum: ["quick", "zalo", "ja", "fb"], description: "Mặc định quick" },
         client_id: { type: "string", description: "Khách nhận: lấy tên chào, ngôn ngữ, ga khách yêu cầu" },
         client_name: { type: "string" },
         lang: { type: "string", enum: ["vi", "ja", "en"] },
         to_station: { type: "string", description: "Ga khách yêu cầu (đi làm / đi học), VD 'Kamata' hoặc '蒲田'. Bỏ trống = lấy theo tìm kiếm đã lưu của khách" },
+        to_station_2: { type: "string", description: "28/12: ga thứ 2 khách cần đi tới (VD trường + chỗ làm) — tin ghi cả 2 giờ tàu, để khách thấy căn gần nơi này nhưng xa nơi kia" },
         link: { type: "string", description: "Link trang ảnh (baryuu.com/p/…) để gắn dòng cuối" },
         enrich_photos: { type: "boolean", description: "Mặc định true: căn < 4 ảnh phòng → tự lấy ảnh (Leo: trang leopalace21.com; ITANDI/ATBB: cùng phòng trên SUUMO) + nhờ tiện ích lấy ảnh gốc. false = chỉ dùng ảnh đang có (nhanh)" },
       },
     },
-    handler: async (key, { property_id, property_ids, type = "quick", client_id, client_name, lang, to_station, link, enrich_photos = true } = {}) => {
+    handler: async (key, { property_id, property_ids, type = "quick", client_id, client_name, lang, to_station, to_station_2, link, enrich_photos = true, for_app = false } = {}) => {
       if (type !== "quick") {
         if (!property_id) throw Object.assign(new Error("Cần property_id."), { status: 400 });
         const p = await one(key, "properties", property_id);
@@ -1337,35 +1345,54 @@ export const CRM_TOOLS = [
       const asked = railTarget(to_station);
       const target = asked || (client ? await clientTargetStation(key, client.id) : "");
       const { to, commutes } = quickCommutes(props, target);
+      const asked2 = railTarget(to_station_2);
+      const { to: to2, commutes: commutes2 } = asked2 && asked2 !== target ? quickCommutes(props, asked2) : { to: "", commutes: {} };
       const name = client ? greetName(client) : (client_name && client_name !== "bạn" ? client_name : "");
       const L = ["vi", "en", "ja"].includes(lang) ? lang : (client?.lang || "vi");
-      const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(props, l, { name, link, commutes })]));
+      const costOpts = { visa: client?.visa || undefined, move_in: client?.move_in || client?.move_in_from || undefined };
+      const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(props, l, { name, link, commutes, commutes2 })]));
       const enrich = enrich_photos ? await enrichPhotos(key, props) : { notes: {}, queued: 0 };
       // 27/12: ảnh gửi kèm — mỗi căn: ảnh phòng → ngoại thất / khu chung → sơ đồ CUỐI (1 lần); bỏ ảnh trùng link
       // và trùng nội dung (cùng ảnh tải lên 2 link), bỏ ảnh "đang chuẩn bị"; tối đa 10 ảnh / căn
       const probe = await probePhotos(props.flatMap((p) => orderedPhotos(p, { max: 14 })), { toUrl: photoUrl, timeoutMs: 2500 }).catch(() => ({}));
       const reports = new Map(props.map((p) => [p.id, photoReport(p, { probe })]));
-      const perProp = new Map(props.map((p) => [p.id, orderedPhotos(p, { probe, max: 10 }).map(photoUrl)]));
+      // 28/12: bộ ảnh theo mức quan trọng + nhãn từng ảnh (phòng chính → bếp → tắm → toilet → … → mặt ngoài → sơ đồ cuối)
+      const sets = new Map(props.map((p) => [p.id, photoSet(p, { probe, max: 10 })]));
+      const perProp = new Map(props.map((p) => [p.id, sets.get(p.id).photos.map((x) => photoUrl(x.path))]));
       const sendPhotos = [...new Set(props.flatMap((p) => perProp.get(p.id)))];
       // 28/12 (Long: "gửi TỪNG căn, có ảnh đi kèm để khách hiểu rõ hơn"): mỗi căn 1 tin riêng + ảnh của đúng căn đó
       const messages = props.map((p, i) => {
         const r = reports.get(p.id), same = enrich.notes[p.id] === "same_type";
-        const one = quickMsgMany([p], L, { name: i === 0 ? name : "", link: i === props.length - 1 ? link : "", commutes, intro: i === 0 ? "first" : "next", index: i });
-        return slim({ property_id: p.id, title: p.title, text: same ? `${one}
+        const one = quickMsgMany([p], L, { name: i === 0 ? name : "", link: i === props.length - 1 ? link : "", commutes, commutes2, intro: i === 0 ? "first" : "next", index: i });
+        const ic = p.kind === "buy" ? null : detailedInitialCost(p, costOpts);
+        const set = sets.get(p.id);
+        return slim({ step: i + 1, property_id: p.id, title: p.title,
+          photo_set: set.photos.map((x) => ({ url: photoUrl(x.path), part: x.part, label: (PART_LABEL[x.part] || PART_LABEL.room)[L] || PART_LABEL[x.part]?.vi })),
+          missing_photos: set.missing.length ? set.missing.map((k) => PART_LABEL[k]?.vi || k).join(", ") : undefined,
+          initial_man: ic?.total_man, initial_note: ic ? [ic.estimated_parts?.length ? `tạm tính: ${ic.estimated_parts.join(", ")}` : "", ic.optional_note || "", ic.leo_quote_url ? `báo giá Leo: ${ic.leo_quote_url}` : ""].filter(Boolean).join(" · ") || undefined : undefined, text: same ? `${one}
 ${SAME_TYPE_NOTE[L] || SAME_TYPE_NOTE.en}` : one, photos: perProp.get(p.id), room_photos: r.room_count,
           photo_note: enrich.notes[p.id] && enrich.notes[p.id] !== "same_type" ? enrich.notes[p.id] : same ? "ảnh cùng kiểu phòng trong toà (SUUMO không ghi tầng) — đã thêm 1 dòng ghi chú cho khách" : undefined });
       });
+      // 28/12 (Long: "1 tin 1 căn và hình ảnh căn đấy, xong mới tới căn tiếp"): MCP KHÔNG trả bản gộp nhiều căn (AI hay gửi gộp);
+      // bản gộp `text` / `texts` / `photos` chỉ cho nút ⚡ Gửi nhanh trong app (for_app) hoặc khi chỉ có 1 căn.
+      const many = props.length > 1, combined = for_app || !many;
+      const send_order = many ? messages.flatMap((m, i) => [
+        `${i * 2 + 1}. Gửi tin căn ${i + 1}: messages[${i}].text`,
+        `${i * 2 + 2}. Gửi ngay ảnh căn ${i + 1}: messages[${i}].photos (${(m.photos || []).length} ảnh) — xong căn ${i + 1} mới sang căn ${i + 2 > messages.length ? "kế (hết)" : i + 2}`,
+      ]) : undefined;
       return slim({
         lang: L,
-        send_rule: props.length > 1 ? "GỬI TỪNG CĂN: messages[0].text + ảnh của căn đó → đợi khách phản hồi (thích / chê / hỏi) → mới gửi căn tiếp theo. KHÔNG dồn nhiều căn vào 1 tin, không gửi ảnh lẫn giữa các căn. `text` (gộp) chỉ dành cho nút ⚡ Gửi nhanh trong app." : "Gửi messages[0].text kèm ảnh của căn (ảnh phòng trước, sơ đồ cuối).",
+        send_rule: many ? "1 TIN = 1 CĂN, GỬI LẦN LƯỢT: tin căn 1 + ảnh căn 1 → xong mới tin căn 2 + ảnh căn 2 → … KHÔNG gửi hết chữ trước rồi dồn ảnh sau, KHÔNG gộp nhiều căn vào 1 tin, không trộn ảnh giữa các căn. Khách đang trả lời giữa chừng thì đợi khách phản hồi rồi gửi tiếp." : "Gửi messages[0].text kèm ảnh của căn (ảnh phòng trước, sơ đồ cuối).",
+        send_order,
         messages,
         photos_fetched: Object.values(enrich.notes).filter((x) => x === "same_type" || /^ảnh từ/.test(x)).length || undefined,
         photos_queued_to_extension: enrich.queued || undefined,
-        text: texts[L],
-        texts,
+        text: combined ? texts[L] : undefined,
+        texts: combined ? texts : undefined,
         to_station: to || undefined,
+        to_station_2: to2 || undefined,
         to_station_note: to_station && !asked ? `Không tìm thấy ga "${to_station}" trong bảng tàu Kanto${to ? ` — dùng ga trong tìm kiếm đã lưu của khách (${to})` : " — bỏ dòng giờ tàu"}.` : undefined,
-        photos: sendPhotos,
+        photos: combined ? sendPhotos : undefined,
         items: props.map((p) => { const r = reports.get(p.id); return slim({ id: p.id, title: p.title, photos: perProp.get(p.id), plan_url: r.plan[0] ? photoUrl(r.plan[0]) : undefined, room_photos: r.room_count, photo_note: r.enough ? undefined : `ít ảnh phòng: ${photoBrief(r)} — fetch_photos để lấy thêm`, commute: commutes[p.id], block_reason: sendBlockReason(p) || undefined }); }),
         warning: props.some((p) => sendBlockReason(p)) ? "Có căn chưa xác nhận còn 募集中 gần đây / đã ẩn (xem items[].block_reason) — kiểm tra trước khi gửi." : undefined,
       });

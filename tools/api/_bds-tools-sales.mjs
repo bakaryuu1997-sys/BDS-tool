@@ -35,7 +35,7 @@ VÁ LỖI ĐÃ THẤY (đọc lại 67 hội thoại 27/12 — bắt buộc):
    - Khách muốn điều không hợp lý / rủi ro (ngân sách quá thấp cho khu đó, đi làm > 60 phút, tổng tiền nhà > 1/3 thu nhập, vào nhà quá gấp so với thẩm định 3–7 ngày, khu ngập theo hazard map) → nói thẳng 1 lần, lịch sự, kèm con số thật + 1 phương án tốt hơn CÓ THẬT, rồi để khách quyết. Không im lặng chiều theo, không lặp lại để ép.
    - Không khen suông ("Great choice!", "Căn đó ổn đó bạn!", "Perfect!") khi chưa có lý do cụ thể. Không đồng ý điều trái chính sách (khai ít người, thuê < 1 năm, giấu thú cưng).
    - Khách hỏi điều mình chưa chắc → "mình kiểm rồi báo bạn trước HH:MM", không đoán cho vừa lòng.
-20. GỬI TỪNG CĂN (Long 28/12): 1 tin = 1 căn + ảnh của đúng căn đó (property_message → messages[i]) + 1 câu vì sao căn này hợp với khách. Gửi căn hợp nhất trước, ĐỢI khách phản hồi rồi mới gửi căn tiếp (tối đa 3 căn / lượt trừ khi khách xin thêm). Không dồn nhiều căn vào 1 tin, không gửi căn không ảnh khi còn tìm được ảnh.
+20. GỬI TỪNG CĂN (Long 28/12): find_homes ra nhiều căn nhưng gửi LẦN LƯỢT — 1 tin = 1 căn + ảnh của đúng căn đó (property_message → messages[i], theo send_order) + 1 câu vì sao căn này hợp với khách. Xong tin + ảnh căn 1 mới tới căn 2; khách đang trả lời thì đợi phản hồi rồi gửi tiếp (tối đa 3 căn / lượt trừ khi khách xin thêm). Không dồn nhiều căn vào 1 tin, không gửi căn không ảnh khi còn tìm được ảnh.
 21. KHÔNG gửi nguyên văn tin nháp (draft) của công cụ: draft chỉ là khung ý. Viết lại bằng lời của bạn theo ĐÚNG câu khách vừa nói, nhắc 1 chi tiết riêng của khách (ga làm, ngày vào, con số, căn khách vừa xem), câu ngắn như người thật chat, mỗi lần một khác — đọc lại 3 tin gần nhất của mình để không lặp câu.
 18. Trước khi đưa Long gửi: kiểm nháp bằng sales_next_step({ client_id, draft }) — không dòng tiếng Việt / nháp AI / bản dịch dán nhầm, không ký tự rác ("455", "33355"), ≤ 4 dòng (trừ khối thông tin căn), ≤ 2 câu hỏi.`;
 
@@ -339,6 +339,32 @@ export function parseBudgetMan(s) {
   return max > 0 && max <= 60 ? +max.toFixed(1) : null;
 }
 
+// 28/12 (#13): tin khách đổi ngân sách / số người / tháng vào → đề xuất cập nhật hồ sơ (AI gọi save_client sau khi Long xác nhận),
+// không phải nhập tay. Chỉ đọc con số / mốc rõ ràng; không đoán khu vực.
+const MONTHS_EN = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+export function readProfileHints(text, c = {}) {
+  const t = String(text || "").normalize("NFKC");
+  if (!t.trim()) return null;
+  const out = {};
+  const man = t.match(/(\d{1,2}(?:\.\d)?)\s*(?:man\b|万円?|万)/i);
+  const yen = t.match(/[¥￥]\s?(\d{2,3})[,.]?(\d{3})\b|(\d{2,3})[,.](\d{3})\s*(?:yen|円|jpy)/i);
+  const m = man ? +man[1] : yen ? +(`${yen[1] || yen[3]}${yen[2] || yen[4]}`) / 10000 : null;
+  if (m && m >= 2 && m <= 40) out.budget = `≤ ${m} man`;
+  const ppl = t.match(/(\d)\s*(?:people|persons|ppl|người|人)/i);
+  if (ppl && +ppl[1] >= 1 && +ppl[1] <= 6) out.people = +ppl[1];
+  else if (/\b(?:with my (?:wife|husband|girlfriend|boyfriend|partner)|my (?:wife|husband) and I|two of us)\b|vợ chồng|cùng (?:vợ|chồng|người yêu|bạn gái|bạn trai)|夫婦|カップル/i.test(t)) out.people = 2;
+  else if (/\b(?:alone|by myself|just me|only me)\b|một mình|1人暮らし|一人暮らし/i.test(t)) out.people = 1;
+  const en = t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i);
+  const vi = t.match(/tháng\s*(\d{1,2})\b/i), ja = t.match(/(\d{1,2})\s*月/);
+  const mon = en ? MONTHS_EN.indexOf(en[1].toLowerCase()) + 1 : vi ? +vi[1] : ja ? +ja[1] : 0;
+  if (mon >= 1 && mon <= 12 && /move|in|vào|ở|入居|引っ越|from|start|sang|come|arriv|đến|来日/i.test(t)) out.move_in_text = `Tháng ${mon}`;
+  // bỏ điều đã có sẵn đúng như vậy trong hồ sơ
+  if (out.budget && String(c.budget || "").replace(/\s/g, "") === out.budget.replace(/\s/g, "")) delete out.budget;
+  if (out.people && +c.people === out.people) delete out.people;
+  if (out.move_in_text && String(c.move_in_text || "") === out.move_in_text) delete out.move_in_text;
+  return Object.keys(out).length ? out : null;
+}
+
 // Chẩn đoán 1 khách: đang ở bước nào, thiếu gì, đã gửi căn nào, nên làm gì tiếp + tin nháp đúng ngôn ngữ.
 // opts: { last_message, last_from: "client" | "long", last_at, now, draft } — tin cuối trong hội thoại (AI đọc inbox rồi truyền vào).
 export function diagnoseClient(c, homes = {}, opts = {}) {
@@ -392,6 +418,8 @@ export function diagnoseClient(c, homes = {}, opts = {}) {
     awaiting_reply: awaiting || undefined, waiting_days: waitDays ?? undefined, signals, reject_reason: sig.reason,
     holiday: hol && ["apply", "viewing", "proposed", "follow_up"].includes(step) ? hol : undefined,
     action, draft, draft_check: opts.draft != null ? checkDraft(opts.draft, { lang }) : undefined, find_homes_args: find,
+    // 28/12: khách vừa nói đổi ngân sách / số người / tháng vào → đề xuất cập nhật hồ sơ (Long xác nhận rồi AI gọi save_client)
+    profile_updates: (() => { const h = opts.last_from === "long" ? null : readProfileHints(opts.last_message, c); return h ? { ...h, how: `save_client({ id: "${c.id || "<id>"}", ${Object.entries(h).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ")} })` } : undefined; })(),
   });
 }
 

@@ -571,7 +571,7 @@ async function existingForItems(items) {
   }
 }
 // 27/12 (1.9.62): đọc theo bộ lọc (VD chỉ căn ITANDI đang mở) thay vì cả kho — chia trang theo id, 1.000 dòng / lượt, lỗi thì thử lại 1 lần
-async function existingPropsWhere(filters, cols = "id,source_url,source_title,title,ad_months,rent,kanri,kind,furnished,available,checked_at,check_note,confirmed_at,web_published,created_at,photos,lat,foreigner_ok,foreigner_note,two_person_ok,room_share_ok,multi_floor,pet_ok,detail_checked_at,parking,parking_note") {
+async function existingPropsWhere(filters, cols = "id,source_url,source_title,title,ad_months,rent,kanri,kind,furnished,available,checked_at,check_note,confirmed_at,web_published,created_at,photos,lat,foreigner_ok,foreigner_note,two_person_ok,room_share_ok,multi_floor,pet_ok,detail_checked_at,parking,parking_note,conditions") {
   const out = []; let last = null;
   for (let i = 0; i < 60; i++) {
     const q = { op: "select", table: "properties", select: cols, filters: [...filters, ...(last ? [{ col: "id", op: "gt", value: last }] : [])], order: { col: "id", asc: true }, limit: 1000 };

@@ -102,25 +102,129 @@ export function leoCampaign(p) {
   campCache.set(p, { src: p.source_text, v });
   return v;
 }
+// 28/12: kiểu phòng chuẩn — ワンルーム = 1R, chữ toàn góc → thường, "1LDK+S" = 1SLDK, bỏ khoảng trắng. DB có trigger cùng quy tắc.
+export function layoutCode(s) {
+  let t = String(s || "").normalize("NFKC").toUpperCase().replace(/\s+/g, "");
+  if (!t) return "";
+  t = t.replace(/ワンルーム|ONEROOM/g, "1R");
+  const plusS = t.match(/^(\d)(LDK|DK|LK|K|R)\+S$/);
+  if (plusS) t = `${plusS[1]}S${plusS[2]}`;
+  return t;
+}
 export const monthlyRent = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
-export function initialCost(p) {
+/* 28/12: đầu vào tính theo loại nhà (Long: "MCP tính đầu vào thấp quá — báo giá Leo thật ¥321,830").
+   - Ngày vào → tiền nhà NGÀY LẺ tháng vào (日割) + nguyên THÁNG SAU (翌月分). Leo ghi rõ 「ご入居月、及び、翌月の家賃が含まれます」.
+     Chưa biết ngày vào → tạm ½ tháng (ghi "tạm tính").
+   - Bảo lãnh theo visa: Leo 保証委託料 = 利用料の100％～120％ (審査) → visa du học 120%, visa khác 100%; nhà thường 100% nếu nguồn không ghi.
+   - Leo có bảng phí riêng (giống nhau mọi phòng, đọc từ chữ trang Leo nếu có): 環境維持費 550/30日, 鍵交換/Smartlock 16,500,
+     退去時清掃費 52,250 (trả lúc vào), あんしん保険 ~19,890, + mục 任意 (サポート 18,975 · 抗菌 20,900 · internet 3,630) — báo giá Leo
+     mặc định gồm cả mục 任意 → tổng hiện ĐỦ như báo giá Leo, kèm "bỏ mục 任意 được ~X". Kiểm: Amore Kakogawa 106 = ¥307,875 khớp trang 見積 Leo. */
+export const isStudentVisa = (v) => /留学|学生|student|study|du\s*h[oọ]c|ryugaku/i.test(String(v || "").normalize("NFKC"));
+const ymdUtc = (s) => {
+  const m = String(s || "").normalize("NFKC").match(/(20\d{2})\s*[-\/年.]\s*(\d{1,2})\s*[-\/月.]\s*(\d{1,2})/);
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null;
+};
+// Ngày bắt đầu tính tiền: muộn nhất trong (ngày khách vào, ngày căn vào được, hôm nay). Không có ngày khách → null.
+export function costStartDate(p, moveIn) {
+  const want = ymdUtc(moveIn);
+  if (want == null) return null;
+  const src = String(p?.source_text || "").normalize("NFKC");
+  const own = ymdUtc((src.match(/(?:入居可能(?:時期|日)|入居\s*\/\s*引渡|入居時期)[\s:：]*(20\d{2}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日|20\d{2}[\/-]\d{1,2}[\/-]\d{1,2})/) || [])[1]);
+  const t0 = ymdUtc(todayJst());
+  return new Date(Math.max(want, own ?? 0, t0 ?? 0));
+}
+// Tiền ngày lẻ tháng vào: m × số ngày còn lại (tính cả ngày vào) / số ngày của tháng
+export function proratedRent(m, start) {
+  if (!start) return { yen: Math.round(m / 2), days: null, estimated: true, date: null };
+  const y = start.getUTCFullYear(), mo = start.getUTCMonth(), d = start.getUTCDate();
+  const dim = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate(), days = dim - d + 1;
+  return { yen: Math.round((m * days) / dim), days, dim, estimated: false, date: `${y}-${pad(mo + 1)}-${pad(d)}` };
+}
+function guarantorFor(leo, visa) {
+  if (leo) return isStudentVisa(visa) ? { pct: 120, why: "Leo 100–120% theo thẩm định — visa du học tính 120%" } : { pct: 100, why: visa ? "Leo 100–120% theo thẩm định — tạm 100%" : "Leo 100–120% theo thẩm định — tạm 100% (chưa biết visa)" };
+  return { pct: 100, why: "chưa xác nhận (tạm tính ~100% — khách nước ngoài thường 100%)" };
+}
+export const LEO_FEES = { env: 550, key: 16500, cleaning: 52250, insurance: 19890, support: 18975, antibac: 20900, internet: 3630 };
+function leoFees(p) {
+  const src = String(p.source_text || "").normalize("NFKC");
+  const fee = (label, lo, hi) => {
+    const m = src.match(new RegExp(label + "[^\\n\\d]{0,30}\\n?\\s*(?:30日あたり|月額)?\\s*([\\d,]+)\\s*円"));
+    const v = m ? +m[1].replace(/,/g, "") : NaN;
+    return Number.isFinite(v) && v >= lo && v <= hi ? v : null;
+  };
+  const got = {
+    env: fee("環境維持費", 100, 3000), key: fee("鍵交換費", 3000, 60000), cleaning: fee("退去時清掃費", 10000, 200000),
+    support: fee("入居者サポートシステム", 3000, 60000), antibac: fee("抗菌", 3000, 60000), internet: fee("インターネット利用料", 500, 20000),
+  };
+  const out = {}, est = [];
+  for (const k of Object.keys(LEO_FEES)) {
+    if (got[k] != null) out[k] = got[k];
+    else { out[k] = LEO_FEES[k]; if (k !== "insurance") est.push(k); }
+  }
+  if (p.key_exchange_yen != null && p.key_exchange_yen !== "") out.key = Math.round(+p.key_exchange_yen);
+  if (p.cleaning_upfront_yen != null && p.cleaning_upfront_yen !== "") out.cleaning = Math.round(+p.cleaning_upfront_yen);
+  if (p.fire_insurance_yen != null && p.fire_insurance_yen !== "") out.insurance = Math.round(+p.fire_insurance_yen);
+  return { fees: out, from_page: est.length === 0, insurance_estimated: p.fire_insurance_yen == null || p.fire_insurance_yen === "" };
+}
+// Leo: từng khoản như trang 見積 Leo. Trả { items:[{key,label,yen,optional}], total, required_total, … }
+export function leoInitialCost(p, opts = {}) {
+  const r = +p.rent || 0, rk = r + (+p.kanri || 0);
+  const { fees, from_page, insurance_estimated } = leoFees(p);
+  const camp = leoCampaign(p);
+  const freeM = camp.freeMonths || 0;
+  const rei = camp.rei0 ? 0 : Math.round(r * (+p.rei || 0));
+  const shiki = Math.round(r * (+p.shiki || 0));
+  const g = p.guarantor_rate != null && p.guarantor_rate !== "" ? { pct: +p.guarantor_rate, why: "đã xác nhận" } : guarantorFor(true, opts.visa);
+  const usage = rk + fees.env + fees.internet; // 利用料 Leo = tiền nhà + phí QL + 環境維持費 + internet (đúng như báo giá: 63,180 = 59,000+550+3,630)
+  const start = costStartDate(p, opts.move_in);
+  const pr = proratedRent(rk + fees.env, start);
+  const items = [
+    { key: "shiki", label: "Tiền cọc 敷金", yen: shiki },
+    { key: "rei", label: "Tiền lễ 礼金", yen: rei },
+    { key: "next_month", label: freeM ? "Tiền nhà + phí QL tháng sau 翌月分 (miễn — ưu đãi)" : "Tiền nhà + phí QL tháng sau 翌月分", yen: freeM ? 0 : rk },
+    { key: "env", label: "Phí duy trì môi trường tháng sau 環境維持費", yen: fees.env },
+    { key: "prorate", label: pr.estimated ? "Tiền nhà ngày lẻ tháng vào 当月日割 (tạm ~½ tháng — chưa có ngày vào)" : `Tiền nhà ngày lẻ tháng vào 当月日割 (${pr.days}/${pr.dim} ngày từ ${pr.date})`, yen: pr.yen },
+    { key: "guarantor", label: `Bảo lãnh 保証委託料 (${g.pct}% 利用料)`, yen: Math.round((usage * g.pct) / 100) },
+    { key: "insurance", label: "Bảo hiểm 入居者あんしん保険 (2 năm)", yen: fees.insurance },
+    { key: "key", label: "Đổi khoá / Smartlock 鍵交換費", yen: fees.key },
+    { key: "cleaning", label: "Phí vệ sinh khi trả phòng 退去時清掃費 (trả lúc vào)", yen: fees.cleaning },
+    { key: "support", label: "Hỗ trợ 24h 入居者サポートシステムプラス (任意)", yen: fees.support, optional: true },
+    { key: "antibac", label: "Kháng khuẩn + diệt côn trùng 抗菌+害虫防除 (任意)", yen: fees.antibac, optional: true },
+    { key: "internet", label: "Internet LEONET tháng sau (任意)", yen: fees.internet, optional: true },
+  ].filter((i) => i.yen > 0);
+  const total = items.reduce((s, i) => s + i.yen, 0);
+  const optional_total = items.filter((i) => i.optional).reduce((s, i) => s + i.yen, 0);
+  return {
+    items, total, optional_total, required_total: total - optional_total,
+    guarantor_pct: g.pct, guarantor_why: g.why, prorate: pr, free_months: freeM,
+    fees_from_page: from_page, insurance_estimated,
+  };
+}
+export function initialCost(p, opts = {}) {
   const r = +p.rent || 0, m = monthlyRent(p);
   const zero = !!p.zero_initial;
   const plan0 = !!p.landlord_zero_plan; // gói 初期費用定額 0円 của chủ nhà (đã gồm tháng đầu, bảo lãnh đầu, đổi khoá…)
   const leo = isLeopalace(p); // chỉ Leopalace (theo link nguồn / tên toà nhà): 仲介手数料 不要. Nhà có đồ của công ty khác vẫn tính phí môi giới
+  if (leo && !plan0 && p.kind !== "buy") {
+    const q = leoInitialCost(p, opts);
+    return { items: q.items.map((i) => [i.label, i.yen]), total: q.total, required_total: q.required_total, leo: true };
+  }
   const rate = leo ? 0 : (p.broker_fee_rate == null || p.broker_fee_rate === "" ? 1.1 : Math.max(0, +p.broker_fee_rate));
+  const pr = plan0 ? { yen: 0 } : proratedRent(m, costStartDate(p, opts.move_in));
   const items = [
     ["Tiền cọc 敷金", zero || plan0 ? 0 : r * (+p.shiki || 0)],
     ["Tiền lễ 礼金", zero || plan0 ? 0 : r * (+p.rei || 0)],
     ["Phí môi giới 仲介手数料", r * rate],
-    ["Tiền nhà tháng đầu 前家賃", plan0 ? 0 : m],
+    ["Tiền nhà tháng sau 翌月分", plan0 ? 0 : m],
+    [pr.estimated ? "Tiền nhà ngày lẻ tháng vào 日割 (tạm ~½ tháng)" : `Tiền nhà ngày lẻ tháng vào 日割 (${pr.days ?? 0} ngày)`, pr.yen],
     ["Bảo lãnh 保証会社 (~100%)", plan0 ? 0 : m * 1.0], // 25/12: người nước ngoài thường 100% (trước tạm tính 50% → báo khách hụt 2–3 man)
     ["Bảo hiểm + thay khoá", plan0 ? 0 : 40000],
   ].filter((i) => i[1] > 0);
   return { items, total: items.reduce((a, i) => a + i[1], 0) };
 }
-export function detailedInitialCost(p) {
+export function detailedInitialCost(p, opts = {}) {
   if (!p || p.kind === "buy") return null;
+  if (isLeopalace(p) && !p.landlord_zero_plan) return leoDetailedCost(p, opts);
   const r = +p.rent || 0, m = monthlyRent(p);
   const zero = !!p.zero_initial, plan0 = !!p.landlord_zero_plan, leo = isLeopalace(p);
   const src = String(p.source_text || "").normalize("NFKC").replace(/　/g, " ");
@@ -142,6 +246,9 @@ export function detailedInitialCost(p) {
   const camp = leoCampaign(p);
   const freeM = camp.freeMonths || (+((src.match(/フリーレント[\s:：]*([1-9])\s*[ヶヵカケか]?月/) || [])[1] || 0)) || (/フリーレント\s*1/.test(src) ? 1 : 0);
   const first_month_yen = plan0 || freeM >= 1 ? 0 : Math.round(m);
+  // 28/12: + tiền ngày lẻ tháng vào (日割) theo ngày khách vào (chưa có ngày → tạm ½ tháng)
+  const pr = plan0 ? { yen: 0, estimated: false, days: null, date: null } : proratedRent(m, costStartDate(p, opts.move_in));
+  const prorate_yen = pr.yen;
 
   let guarantor_pct = p.guarantor_rate != null && p.guarantor_rate !== "" ? +p.guarantor_rate : null;
   if (guarantor_pct == null) {
@@ -197,7 +304,7 @@ export function detailedInitialCost(p) {
     }
   }
   const other_upfront_yen = other_upfront_items.reduce((s, x) => s + x.yen, 0);
-  const total_yen = shiki_yen + rei_yen + broker_fee_yen + first_month_yen + guarantor_yen + fire_insurance_yen + key_exchange_yen + cleaning_upfront_yen + other_upfront_yen;
+  const total_yen = shiki_yen + rei_yen + broker_fee_yen + first_month_yen + prorate_yen + guarantor_yen + fire_insurance_yen + key_exchange_yen + cleaning_upfront_yen + other_upfront_yen;
 
   const warnings = [];
   if (/定期借家/.test(`${p.notes || ""} ${src}`)) warnings.push("Hợp đồng cố định (定期借家 — không tự gia hạn)");
@@ -210,7 +317,8 @@ export function detailedInitialCost(p) {
     monthly_yen: m,
     monthly_man: +(m / 10000).toFixed(1),
     free_rent_months: freeM || 0,
-    estimated_parts: [guarantor_estimated && "bảo lãnh", fire_estimated && "bảo hiểm", key_estimated && "đổi khoá"].filter(Boolean),
+    estimated_parts: [guarantor_estimated && "bảo lãnh", fire_estimated && "bảo hiểm", key_estimated && "đổi khoá", pr.estimated && "ngày lẻ tháng vào"].filter(Boolean),
+    move_in_date: pr.date || undefined,
     zero_note: plan0
       ? "Gói 0円 đầu vào trọn gói của chủ nhà"
       : zero
@@ -221,6 +329,8 @@ export function detailedInitialCost(p) {
       rei_yen,
       broker_fee_yen,
       first_month_yen,
+      prorate_yen,
+      prorate_days: pr.days ?? null,
       guarantor_yen,
       guarantor_pct: guarantor_pct ?? null,
       guarantor_status: plan0 ? "gồm trong gói 0円" : guarantor_estimated ? "chưa xác nhận (tạm tính ~100% — khách nước ngoài thường 100%)" : "đã xác nhận",
@@ -232,6 +342,53 @@ export function detailedInitialCost(p) {
     other_upfront_items,
     warnings,
   };
+}
+// 28/12: Leo — cùng dạng trả về với detailedInitialCost (breakdown + items từng khoản như trang 見積 Leo)
+function leoDetailedCost(p, opts) {
+  const q = leoInitialCost(p, opts);
+  const by = Object.fromEntries(q.items.map((i) => [i.key, i.yen]));
+  const m = monthlyRent(p) + (by.env || 0);
+  const src = String(p.source_text || "").normalize("NFKC");
+  const warnings = [];
+  if (/定期借家/.test(`${p.notes || ""} ${src}`)) warnings.push("Hợp đồng cố định (定期借家 — không tự gia hạn)");
+  warnings.push("Giá Leo theo bảng phí chuẩn của Leo; bảo lãnh 100–120% tuỳ thẩm định — số chính xác xem trang 見積 Leo");
+  return {
+    total_yen: q.total,
+    total_man: +(q.total / 10000).toFixed(1),
+    required_yen: q.required_total,
+    required_man: +(q.required_total / 10000).toFixed(1),
+    optional_note: q.optional_total ? `Gồm mục 任意 ${Math.round(q.optional_total).toLocaleString("ja-JP")}円 (hỗ trợ 24h · kháng khuẩn · internet) — bỏ được nếu khách không cần` : undefined,
+    monthly_yen: m,
+    monthly_man: +(m / 10000).toFixed(1),
+    free_rent_months: q.free_months || 0,
+    estimated_parts: ["bảo lãnh (100–120%)", q.insurance_estimated && "bảo hiểm (Leo 13,130–26,680)", !q.fees_from_page && "bảng phí Leo chuẩn", q.prorate.estimated && "ngày lẻ tháng vào"].filter(Boolean),
+    move_in_date: q.prorate.date || undefined,
+    leo_quote_url: leoEstimateUrl(p) || undefined,
+    zero_note: undefined,
+    breakdown: {
+      shiki_yen: by.shiki || 0,
+      rei_yen: by.rei || 0,
+      broker_fee_yen: 0,
+      first_month_yen: (by.next_month || 0) + (by.env || 0),
+      prorate_yen: by.prorate || 0,
+      prorate_days: q.prorate.days ?? null,
+      guarantor_yen: by.guarantor || 0,
+      guarantor_pct: q.guarantor_pct,
+      guarantor_status: q.guarantor_why,
+      fire_insurance_yen: by.insurance || 0,
+      key_exchange_yen: by.key || 0,
+      cleaning_upfront_yen: by.cleaning || 0,
+      other_upfront_yen: (by.support || 0) + (by.antibac || 0) + (by.internet || 0),
+    },
+    items: q.items.map(({ label, yen, optional }) => ({ label, yen, optional: optional || undefined })),
+    other_upfront_items: q.items.filter((i) => i.optional).map(({ label, yen }) => ({ label, yen })),
+    warnings,
+  };
+}
+// Trang báo giá chính thức của Leo cho phòng: /estimate/chintai/<AP 10 số><phòng>
+export function leoEstimateUrl(p) {
+  const m = String(p?.source_url || "").match(/leopalace21\.com\/properties\/chintai\/.*?-(\d{3,})\/(\d{3,4})\/?(?:[?#]|$)/i);
+  return m ? `https://www.leopalace21.com/estimate/chintai/${m[1].padStart(10, "0")}${m[2]}` : "";
 }
 // 21/12: Tạo báo giá đầu vào đầy đủ (LUÔN gồm tiền nhà tháng đầu + cảnh báo rõ chi phí phát sinh)
 export function fullQuoteText(p, lang = "en") {
@@ -581,12 +738,12 @@ function commuteLine(c, L) {
   if (L === "ja") return `${to}駅まで電車約${c.min}分${tr ? `（乗換${tr}回）` : "（乗換なし）"}`;
   return `Tới ga ${nm}${roma ? ` (${to})` : ""}: ~${c.min} phút tàu${tr ? ` · đổi tàu ${tr} lần` : " · đi thẳng"}`;
 }
-export function quickMsg(p, lang = "vi", { commute = null } = {}) {
+export function quickMsg(p, lang = "vi", { commute = null, commute2 = null } = {}) {
   const L = QUICK_LANGS.includes(lang) ? lang : "vi";
   const spec = [p.layout, p.size_m2 && `${p.size_m2}${L === "en" ? " m²" : "㎡"}`].filter(Boolean).join(" · ");
   const area = areaOf(p);
   // 27/12: không icon đầu dòng (nhìn như AI gửi) — dòng đầu tên toà, các dòng sau gạch đầu dòng "- "
-  const lines = [priceLine(p, L), depositLine(p, L), area, stationLine(p, L), commuteLine(commute, L)].filter(Boolean).map((x) => `- ${x}`);
+  const lines = [priceLine(p, L), depositLine(p, L), area, stationLine(p, L), commuteLine(commute, L), commuteLine(commute2, L)].filter(Boolean).map((x) => `- ${x}`);
   return [`${quickName(p)}${spec ? ` (${spec})` : ""}`, ...lines].join("\n");
 }
 // Nhiều căn: chào 1 dòng (nếu có tên) + từng khối cách 1 dòng trống + 1 dòng link ảnh/bản đồ (nếu có)
@@ -596,14 +753,15 @@ const NEXT_INTRO = {
   vi: ["Thêm 1 căn nữa nè:", "Căn này cũng hợp với bạn nè:", "Bạn so sánh thêm căn này nhé:", "Còn căn này nữa:"],
   ja: ["もう1件ご紹介します。", "こちらもいかがでしょうか。", "比較用にもう1件です。", "こちらもおすすめです。"],
 };
-export function quickMsgMany(props, lang = "vi", { name = "", link = "", commutes = {}, intro = "first", index = 0 } = {}) {
+// 28/12: commutes2 = giờ tàu tới điểm thứ 2 của khách (trường + chỗ làm) — tin ghi cả 2 dòng
+export function quickMsgMany(props, lang = "vi", { name = "", link = "", commutes = {}, commutes2 = {}, intro = "first", index = 0 } = {}) {
   const L = QUICK_LANGS.includes(lang) ? lang : "vi";
   const many = props.length > 1;
   const hi = intro === "none" ? "" : intro === "next" ? NEXT_INTRO[L][(Math.max(1, index) - 1) % NEXT_INTRO[L].length]
     : L === "en" ? `Hi${name ? ` ${name}` : ""}! ${many ? `Here are ${props.length} homes that fit you:` : "Here's a home that fits you:"}`
     : L === "ja" ? `${name ? `${name}様、` : ""}${many ? `ご希望に近い物件${props.length}件です。` : "ご希望に近い物件です。"}`
     : `Chào ${name || "bạn"}, ${many ? `mình gửi ${props.length} căn hợp điều kiện:` : "mình gửi bạn căn này:"}`;
-  const blocks = props.map((p, i) => (many ? `${i + 1}. ` : "") + quickMsg(p, L, { commute: commutes[p.id] || null }));
+  const blocks = props.map((p, i) => (many ? `${i + 1}. ` : "") + quickMsg(p, L, { commute: commutes[p.id] || null, commute2: commutes2[p.id] || null }));
   const tail = link ? (L === "en" ? `Photos & map: ${link}` : L === "ja" ? `写真・地図：${link}` : `Ảnh + bản đồ: ${link}`) : "";
   return [hi, ...blocks, tail].filter(Boolean).join("\n\n");
 }

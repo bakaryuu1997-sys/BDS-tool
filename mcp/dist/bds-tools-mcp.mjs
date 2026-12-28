@@ -15612,26 +15612,133 @@ function leoCampaign(p) {
   campCache.set(p, { src: p.source_text, v });
   return v;
 }
+function layoutCode(s) {
+  let t = String(s || "").normalize("NFKC").toUpperCase().replace(/\s+/g, "");
+  if (!t) return "";
+  t = t.replace(/ワンルーム|ONEROOM/g, "1R");
+  const plusS = t.match(/^(\d)(LDK|DK|LK|K|R)\+S$/);
+  if (plusS) t = `${plusS[1]}S${plusS[2]}`;
+  return t;
+}
 var monthlyRent = (p) => (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
-function initialCost(p) {
+var isStudentVisa = (v) => /留学|学生|student|study|du\s*h[oọ]c|ryugaku/i.test(String(v || "").normalize("NFKC"));
+var ymdUtc = (s) => {
+  const m = String(s || "").normalize("NFKC").match(/(20\d{2})\s*[-\/年.]\s*(\d{1,2})\s*[-\/月.]\s*(\d{1,2})/);
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null;
+};
+function costStartDate(p, moveIn) {
+  const want = ymdUtc(moveIn);
+  if (want == null) return null;
+  const src = String(p?.source_text || "").normalize("NFKC");
+  const own = ymdUtc((src.match(/(?:入居可能(?:時期|日)|入居\s*\/\s*引渡|入居時期)[\s:：]*(20\d{2}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日|20\d{2}[\/-]\d{1,2}[\/-]\d{1,2})/) || [])[1]);
+  const t0 = ymdUtc(todayJst());
+  return new Date(Math.max(want, own ?? 0, t0 ?? 0));
+}
+function proratedRent(m, start) {
+  if (!start) return { yen: Math.round(m / 2), days: null, estimated: true, date: null };
+  const y = start.getUTCFullYear(), mo = start.getUTCMonth(), d = start.getUTCDate();
+  const dim = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate(), days = dim - d + 1;
+  return { yen: Math.round(m * days / dim), days, dim, estimated: false, date: `${y}-${pad(mo + 1)}-${pad(d)}` };
+}
+function guarantorFor(leo, visa) {
+  if (leo) return isStudentVisa(visa) ? { pct: 120, why: "Leo 100\u2013120% theo th\u1EA9m \u0111\u1ECBnh \u2014 visa du h\u1ECDc t\xEDnh 120%" } : { pct: 100, why: visa ? "Leo 100\u2013120% theo th\u1EA9m \u0111\u1ECBnh \u2014 t\u1EA1m 100%" : "Leo 100\u2013120% theo th\u1EA9m \u0111\u1ECBnh \u2014 t\u1EA1m 100% (ch\u01B0a bi\u1EBFt visa)" };
+  return { pct: 100, why: "ch\u01B0a x\xE1c nh\u1EADn (t\u1EA1m t\xEDnh ~100% \u2014 kh\xE1ch n\u01B0\u1EDBc ngo\xE0i th\u01B0\u1EDDng 100%)" };
+}
+var LEO_FEES = { env: 550, key: 16500, cleaning: 52250, insurance: 19890, support: 18975, antibac: 20900, internet: 3630 };
+function leoFees(p) {
+  const src = String(p.source_text || "").normalize("NFKC");
+  const fee = (label, lo, hi) => {
+    const m = src.match(new RegExp(label + "[^\\n\\d]{0,30}\\n?\\s*(?:30\u65E5\u3042\u305F\u308A|\u6708\u984D)?\\s*([\\d,]+)\\s*\u5186"));
+    const v = m ? +m[1].replace(/,/g, "") : NaN;
+    return Number.isFinite(v) && v >= lo && v <= hi ? v : null;
+  };
+  const got = {
+    env: fee("\u74B0\u5883\u7DAD\u6301\u8CBB", 100, 3e3),
+    key: fee("\u9375\u4EA4\u63DB\u8CBB", 3e3, 6e4),
+    cleaning: fee("\u9000\u53BB\u6642\u6E05\u6383\u8CBB", 1e4, 2e5),
+    support: fee("\u5165\u5C45\u8005\u30B5\u30DD\u30FC\u30C8\u30B7\u30B9\u30C6\u30E0", 3e3, 6e4),
+    antibac: fee("\u6297\u83CC", 3e3, 6e4),
+    internet: fee("\u30A4\u30F3\u30BF\u30FC\u30CD\u30C3\u30C8\u5229\u7528\u6599", 500, 2e4)
+  };
+  const out = {}, est = [];
+  for (const k of Object.keys(LEO_FEES)) {
+    if (got[k] != null) out[k] = got[k];
+    else {
+      out[k] = LEO_FEES[k];
+      if (k !== "insurance") est.push(k);
+    }
+  }
+  if (p.key_exchange_yen != null && p.key_exchange_yen !== "") out.key = Math.round(+p.key_exchange_yen);
+  if (p.cleaning_upfront_yen != null && p.cleaning_upfront_yen !== "") out.cleaning = Math.round(+p.cleaning_upfront_yen);
+  if (p.fire_insurance_yen != null && p.fire_insurance_yen !== "") out.insurance = Math.round(+p.fire_insurance_yen);
+  return { fees: out, from_page: est.length === 0, insurance_estimated: p.fire_insurance_yen == null || p.fire_insurance_yen === "" };
+}
+function leoInitialCost(p, opts = {}) {
+  const r = +p.rent || 0, rk = r + (+p.kanri || 0);
+  const { fees, from_page, insurance_estimated } = leoFees(p);
+  const camp = leoCampaign(p);
+  const freeM = camp.freeMonths || 0;
+  const rei = camp.rei0 ? 0 : Math.round(r * (+p.rei || 0));
+  const shiki = Math.round(r * (+p.shiki || 0));
+  const g = p.guarantor_rate != null && p.guarantor_rate !== "" ? { pct: +p.guarantor_rate, why: "\u0111\xE3 x\xE1c nh\u1EADn" } : guarantorFor(true, opts.visa);
+  const usage = rk + fees.env + fees.internet;
+  const start = costStartDate(p, opts.move_in);
+  const pr = proratedRent(rk + fees.env, start);
+  const items = [
+    { key: "shiki", label: "Ti\u1EC1n c\u1ECDc \u6577\u91D1", yen: shiki },
+    { key: "rei", label: "Ti\u1EC1n l\u1EC5 \u793C\u91D1", yen: rei },
+    { key: "next_month", label: freeM ? "Ti\u1EC1n nh\xE0 + ph\xED QL th\xE1ng sau \u7FCC\u6708\u5206 (mi\u1EC5n \u2014 \u01B0u \u0111\xE3i)" : "Ti\u1EC1n nh\xE0 + ph\xED QL th\xE1ng sau \u7FCC\u6708\u5206", yen: freeM ? 0 : rk },
+    { key: "env", label: "Ph\xED duy tr\xEC m\xF4i tr\u01B0\u1EDDng th\xE1ng sau \u74B0\u5883\u7DAD\u6301\u8CBB", yen: fees.env },
+    { key: "prorate", label: pr.estimated ? "Ti\u1EC1n nh\xE0 ng\xE0y l\u1EBB th\xE1ng v\xE0o \u5F53\u6708\u65E5\u5272 (t\u1EA1m ~\xBD th\xE1ng \u2014 ch\u01B0a c\xF3 ng\xE0y v\xE0o)" : `Ti\u1EC1n nh\xE0 ng\xE0y l\u1EBB th\xE1ng v\xE0o \u5F53\u6708\u65E5\u5272 (${pr.days}/${pr.dim} ng\xE0y t\u1EEB ${pr.date})`, yen: pr.yen },
+    { key: "guarantor", label: `B\u1EA3o l\xE3nh \u4FDD\u8A3C\u59D4\u8A17\u6599 (${g.pct}% \u5229\u7528\u6599)`, yen: Math.round(usage * g.pct / 100) },
+    { key: "insurance", label: "B\u1EA3o hi\u1EC3m \u5165\u5C45\u8005\u3042\u3093\u3057\u3093\u4FDD\u967A (2 n\u0103m)", yen: fees.insurance },
+    { key: "key", label: "\u0110\u1ED5i kho\xE1 / Smartlock \u9375\u4EA4\u63DB\u8CBB", yen: fees.key },
+    { key: "cleaning", label: "Ph\xED v\u1EC7 sinh khi tr\u1EA3 ph\xF2ng \u9000\u53BB\u6642\u6E05\u6383\u8CBB (tr\u1EA3 l\xFAc v\xE0o)", yen: fees.cleaning },
+    { key: "support", label: "H\u1ED7 tr\u1EE3 24h \u5165\u5C45\u8005\u30B5\u30DD\u30FC\u30C8\u30B7\u30B9\u30C6\u30E0\u30D7\u30E9\u30B9 (\u4EFB\u610F)", yen: fees.support, optional: true },
+    { key: "antibac", label: "Kh\xE1ng khu\u1EA9n + di\u1EC7t c\xF4n tr\xF9ng \u6297\u83CC+\u5BB3\u866B\u9632\u9664 (\u4EFB\u610F)", yen: fees.antibac, optional: true },
+    { key: "internet", label: "Internet LEONET th\xE1ng sau (\u4EFB\u610F)", yen: fees.internet, optional: true }
+  ].filter((i) => i.yen > 0);
+  const total = items.reduce((s, i) => s + i.yen, 0);
+  const optional_total = items.filter((i) => i.optional).reduce((s, i) => s + i.yen, 0);
+  return {
+    items,
+    total,
+    optional_total,
+    required_total: total - optional_total,
+    guarantor_pct: g.pct,
+    guarantor_why: g.why,
+    prorate: pr,
+    free_months: freeM,
+    fees_from_page: from_page,
+    insurance_estimated
+  };
+}
+function initialCost(p, opts = {}) {
   const r = +p.rent || 0, m = monthlyRent(p);
   const zero = !!p.zero_initial;
   const plan0 = !!p.landlord_zero_plan;
   const leo = isLeopalace(p);
+  if (leo && !plan0 && p.kind !== "buy") {
+    const q = leoInitialCost(p, opts);
+    return { items: q.items.map((i) => [i.label, i.yen]), total: q.total, required_total: q.required_total, leo: true };
+  }
   const rate = leo ? 0 : p.broker_fee_rate == null || p.broker_fee_rate === "" ? 1.1 : Math.max(0, +p.broker_fee_rate);
+  const pr = plan0 ? { yen: 0 } : proratedRent(m, costStartDate(p, opts.move_in));
   const items = [
     ["Ti\u1EC1n c\u1ECDc \u6577\u91D1", zero || plan0 ? 0 : r * (+p.shiki || 0)],
     ["Ti\u1EC1n l\u1EC5 \u793C\u91D1", zero || plan0 ? 0 : r * (+p.rei || 0)],
     ["Ph\xED m\xF4i gi\u1EDBi \u4EF2\u4ECB\u624B\u6570\u6599", r * rate],
-    ["Ti\u1EC1n nh\xE0 th\xE1ng \u0111\u1EA7u \u524D\u5BB6\u8CC3", plan0 ? 0 : m],
+    ["Ti\u1EC1n nh\xE0 th\xE1ng sau \u7FCC\u6708\u5206", plan0 ? 0 : m],
+    [pr.estimated ? "Ti\u1EC1n nh\xE0 ng\xE0y l\u1EBB th\xE1ng v\xE0o \u65E5\u5272 (t\u1EA1m ~\xBD th\xE1ng)" : `Ti\u1EC1n nh\xE0 ng\xE0y l\u1EBB th\xE1ng v\xE0o \u65E5\u5272 (${pr.days ?? 0} ng\xE0y)`, pr.yen],
     ["B\u1EA3o l\xE3nh \u4FDD\u8A3C\u4F1A\u793E (~100%)", plan0 ? 0 : m * 1],
     // 25/12: người nước ngoài thường 100% (trước tạm tính 50% → báo khách hụt 2–3 man)
     ["B\u1EA3o hi\u1EC3m + thay kho\xE1", plan0 ? 0 : 4e4]
   ].filter((i) => i[1] > 0);
   return { items, total: items.reduce((a, i) => a + i[1], 0) };
 }
-function detailedInitialCost(p) {
+function detailedInitialCost(p, opts = {}) {
   if (!p || p.kind === "buy") return null;
+  if (isLeopalace(p) && !p.landlord_zero_plan) return leoDetailedCost(p, opts);
   const r = +p.rent || 0, m = monthlyRent(p);
   const zero = !!p.zero_initial, plan0 = !!p.landlord_zero_plan, leo = isLeopalace(p);
   const src = String(p.source_text || "").normalize("NFKC").replace(/　/g, " ");
@@ -15651,6 +15758,8 @@ function detailedInitialCost(p) {
   const camp = leoCampaign(p);
   const freeM = camp.freeMonths || +((src.match(/フリーレント[\s:：]*([1-9])\s*[ヶヵカケか]?月/) || [])[1] || 0) || (/フリーレント\s*1/.test(src) ? 1 : 0);
   const first_month_yen = plan0 || freeM >= 1 ? 0 : Math.round(m);
+  const pr = plan0 ? { yen: 0, estimated: false, days: null, date: null } : proratedRent(m, costStartDate(p, opts.move_in));
+  const prorate_yen = pr.yen;
   let guarantor_pct = p.guarantor_rate != null && p.guarantor_rate !== "" ? +p.guarantor_rate : null;
   if (guarantor_pct == null) {
     const gp = src.match(/(?:初回保証料|家賃保証|保証会社|保証委託料)[^\d%％]{0,35}?(\d{2,3})\s*[%％]/);
@@ -15711,7 +15820,7 @@ function detailedInitialCost(p) {
     }
   }
   const other_upfront_yen = other_upfront_items.reduce((s, x) => s + x.yen, 0);
-  const total_yen = shiki_yen + rei_yen + broker_fee_yen + first_month_yen + guarantor_yen + fire_insurance_yen + key_exchange_yen + cleaning_upfront_yen + other_upfront_yen;
+  const total_yen = shiki_yen + rei_yen + broker_fee_yen + first_month_yen + prorate_yen + guarantor_yen + fire_insurance_yen + key_exchange_yen + cleaning_upfront_yen + other_upfront_yen;
   const warnings = [];
   if (/定期借家/.test(`${p.notes || ""} ${src}`)) warnings.push("H\u1EE3p \u0111\u1ED3ng c\u1ED1 \u0111\u1ECBnh (\u5B9A\u671F\u501F\u5BB6 \u2014 kh\xF4ng t\u1EF1 gia h\u1EA1n)");
   if (/短期解約違約金/.test(src)) warnings.push("C\xF3 ph\u1EA1t hu\u1EF7 h\u1EE3p \u0111\u1ED3ng s\u1EDBm (\u77ED\u671F\u89E3\u7D04\u9055\u7D04\u91D1)");
@@ -15722,13 +15831,16 @@ function detailedInitialCost(p) {
     monthly_yen: m,
     monthly_man: +(m / 1e4).toFixed(1),
     free_rent_months: freeM || 0,
-    estimated_parts: [guarantor_estimated && "b\u1EA3o l\xE3nh", fire_estimated && "b\u1EA3o hi\u1EC3m", key_estimated && "\u0111\u1ED5i kho\xE1"].filter(Boolean),
+    estimated_parts: [guarantor_estimated && "b\u1EA3o l\xE3nh", fire_estimated && "b\u1EA3o hi\u1EC3m", key_estimated && "\u0111\u1ED5i kho\xE1", pr.estimated && "ng\xE0y l\u1EBB th\xE1ng v\xE0o"].filter(Boolean),
+    move_in_date: pr.date || void 0,
     zero_note: plan0 ? "G\xF3i 0\u5186 \u0111\u1EA7u v\xE0o tr\u1ECDn g\xF3i c\u1EE7a ch\u1EE7 nh\xE0" : zero ? "0 c\u1ECDc 0 l\u1EC5 (v\u1EABn g\u1ED3m th\xE1ng \u0111\u1EA7u, m\xF4i gi\u1EDBi, b\u1EA3o l\xE3nh, b\u1EA3o hi\u1EC3m, \u0111\u1ED5i kho\xE1)" : void 0,
     breakdown: {
       shiki_yen,
       rei_yen,
       broker_fee_yen,
       first_month_yen,
+      prorate_yen,
+      prorate_days: pr.days ?? null,
       guarantor_yen,
       guarantor_pct: guarantor_pct ?? null,
       guarantor_status: plan0 ? "g\u1ED3m trong g\xF3i 0\u5186" : guarantor_estimated ? "ch\u01B0a x\xE1c nh\u1EADn (t\u1EA1m t\xEDnh ~100% \u2014 kh\xE1ch n\u01B0\u1EDBc ngo\xE0i th\u01B0\u1EDDng 100%)" : "\u0111\xE3 x\xE1c nh\u1EADn",
@@ -15740,6 +15852,51 @@ function detailedInitialCost(p) {
     other_upfront_items,
     warnings
   };
+}
+function leoDetailedCost(p, opts) {
+  const q = leoInitialCost(p, opts);
+  const by = Object.fromEntries(q.items.map((i) => [i.key, i.yen]));
+  const m = monthlyRent(p) + (by.env || 0);
+  const src = String(p.source_text || "").normalize("NFKC");
+  const warnings = [];
+  if (/定期借家/.test(`${p.notes || ""} ${src}`)) warnings.push("H\u1EE3p \u0111\u1ED3ng c\u1ED1 \u0111\u1ECBnh (\u5B9A\u671F\u501F\u5BB6 \u2014 kh\xF4ng t\u1EF1 gia h\u1EA1n)");
+  warnings.push("Gi\xE1 Leo theo b\u1EA3ng ph\xED chu\u1EA9n c\u1EE7a Leo; b\u1EA3o l\xE3nh 100\u2013120% tu\u1EF3 th\u1EA9m \u0111\u1ECBnh \u2014 s\u1ED1 ch\xEDnh x\xE1c xem trang \u898B\u7A4D Leo");
+  return {
+    total_yen: q.total,
+    total_man: +(q.total / 1e4).toFixed(1),
+    required_yen: q.required_total,
+    required_man: +(q.required_total / 1e4).toFixed(1),
+    optional_note: q.optional_total ? `G\u1ED3m m\u1EE5c \u4EFB\u610F ${Math.round(q.optional_total).toLocaleString("ja-JP")}\u5186 (h\u1ED7 tr\u1EE3 24h \xB7 kh\xE1ng khu\u1EA9n \xB7 internet) \u2014 b\u1ECF \u0111\u01B0\u1EE3c n\u1EBFu kh\xE1ch kh\xF4ng c\u1EA7n` : void 0,
+    monthly_yen: m,
+    monthly_man: +(m / 1e4).toFixed(1),
+    free_rent_months: q.free_months || 0,
+    estimated_parts: ["b\u1EA3o l\xE3nh (100\u2013120%)", q.insurance_estimated && "b\u1EA3o hi\u1EC3m (Leo 13,130\u201326,680)", !q.fees_from_page && "b\u1EA3ng ph\xED Leo chu\u1EA9n", q.prorate.estimated && "ng\xE0y l\u1EBB th\xE1ng v\xE0o"].filter(Boolean),
+    move_in_date: q.prorate.date || void 0,
+    leo_quote_url: leoEstimateUrl(p) || void 0,
+    zero_note: void 0,
+    breakdown: {
+      shiki_yen: by.shiki || 0,
+      rei_yen: by.rei || 0,
+      broker_fee_yen: 0,
+      first_month_yen: (by.next_month || 0) + (by.env || 0),
+      prorate_yen: by.prorate || 0,
+      prorate_days: q.prorate.days ?? null,
+      guarantor_yen: by.guarantor || 0,
+      guarantor_pct: q.guarantor_pct,
+      guarantor_status: q.guarantor_why,
+      fire_insurance_yen: by.insurance || 0,
+      key_exchange_yen: by.key || 0,
+      cleaning_upfront_yen: by.cleaning || 0,
+      other_upfront_yen: (by.support || 0) + (by.antibac || 0) + (by.internet || 0)
+    },
+    items: q.items.map(({ label, yen: yen3, optional }) => ({ label, yen: yen3, optional: optional || void 0 })),
+    other_upfront_items: q.items.filter((i) => i.optional).map(({ label, yen: yen3 }) => ({ label, yen: yen3 })),
+    warnings
+  };
+}
+function leoEstimateUrl(p) {
+  const m = String(p?.source_url || "").match(/leopalace21\.com\/properties\/chintai\/.*?-(\d{3,})\/(\d{3,4})\/?(?:[?#]|$)/i);
+  return m ? `https://www.leopalace21.com/estimate/chintai/${m[1].padStart(10, "0")}${m[2]}` : "";
 }
 function dealScore(p) {
   if (!p || p.kind === "buy" || !+p.rent) return { score: -999, tier: "", initial: 0 };
@@ -15970,11 +16127,11 @@ function commuteLine(c, L) {
   if (L === "ja") return `${to}\u99C5\u307E\u3067\u96FB\u8ECA\u7D04${c.min}\u5206${tr ? `\uFF08\u4E57\u63DB${tr}\u56DE\uFF09` : "\uFF08\u4E57\u63DB\u306A\u3057\uFF09"}`;
   return `T\u1EDBi ga ${nm}${roma ? ` (${to})` : ""}: ~${c.min} ph\xFAt t\xE0u${tr ? ` \xB7 \u0111\u1ED5i t\xE0u ${tr} l\u1EA7n` : " \xB7 \u0111i th\u1EB3ng"}`;
 }
-function quickMsg(p, lang = "vi", { commute = null } = {}) {
+function quickMsg(p, lang = "vi", { commute = null, commute2 = null } = {}) {
   const L = QUICK_LANGS.includes(lang) ? lang : "vi";
   const spec = [p.layout, p.size_m2 && `${p.size_m2}${L === "en" ? " m\xB2" : "\u33A1"}`].filter(Boolean).join(" \xB7 ");
   const area = areaOf(p);
-  const lines = [priceLine(p, L), depositLine(p, L), area, stationLine(p, L), commuteLine(commute, L)].filter(Boolean).map((x) => `- ${x}`);
+  const lines = [priceLine(p, L), depositLine(p, L), area, stationLine(p, L), commuteLine(commute, L), commuteLine(commute2, L)].filter(Boolean).map((x) => `- ${x}`);
   return [`${quickName(p)}${spec ? ` (${spec})` : ""}`, ...lines].join("\n");
 }
 var NEXT_INTRO = {
@@ -15982,11 +16139,11 @@ var NEXT_INTRO = {
   vi: ["Th\xEAm 1 c\u0103n n\u1EEFa n\xE8:", "C\u0103n n\xE0y c\u0169ng h\u1EE3p v\u1EDBi b\u1EA1n n\xE8:", "B\u1EA1n so s\xE1nh th\xEAm c\u0103n n\xE0y nh\xE9:", "C\xF2n c\u0103n n\xE0y n\u1EEFa:"],
   ja: ["\u3082\u30461\u4EF6\u3054\u7D39\u4ECB\u3057\u307E\u3059\u3002", "\u3053\u3061\u3089\u3082\u3044\u304B\u304C\u3067\u3057\u3087\u3046\u304B\u3002", "\u6BD4\u8F03\u7528\u306B\u3082\u30461\u4EF6\u3067\u3059\u3002", "\u3053\u3061\u3089\u3082\u304A\u3059\u3059\u3081\u3067\u3059\u3002"]
 };
-function quickMsgMany(props, lang = "vi", { name = "", link = "", commutes = {}, intro = "first", index = 0 } = {}) {
+function quickMsgMany(props, lang = "vi", { name = "", link = "", commutes = {}, commutes2 = {}, intro = "first", index = 0 } = {}) {
   const L = QUICK_LANGS.includes(lang) ? lang : "vi";
   const many = props.length > 1;
   const hi = intro === "none" ? "" : intro === "next" ? NEXT_INTRO[L][(Math.max(1, index) - 1) % NEXT_INTRO[L].length] : L === "en" ? `Hi${name ? ` ${name}` : ""}! ${many ? `Here are ${props.length} homes that fit you:` : "Here's a home that fits you:"}` : L === "ja" ? `${name ? `${name}\u69D8\u3001` : ""}${many ? `\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u7269\u4EF6${props.length}\u4EF6\u3067\u3059\u3002` : "\u3054\u5E0C\u671B\u306B\u8FD1\u3044\u7269\u4EF6\u3067\u3059\u3002"}` : `Ch\xE0o ${name || "b\u1EA1n"}, ${many ? `m\xECnh g\u1EEDi ${props.length} c\u0103n h\u1EE3p \u0111i\u1EC1u ki\u1EC7n:` : "m\xECnh g\u1EEDi b\u1EA1n c\u0103n n\xE0y:"}`;
-  const blocks = props.map((p, i) => (many ? `${i + 1}. ` : "") + quickMsg(p, L, { commute: commutes[p.id] || null }));
+  const blocks = props.map((p, i) => (many ? `${i + 1}. ` : "") + quickMsg(p, L, { commute: commutes[p.id] || null, commute2: commutes2[p.id] || null }));
   const tail = link ? L === "en" ? `Photos & map: ${link}` : L === "ja" ? `\u5199\u771F\u30FB\u5730\u56F3\uFF1A${link}` : `\u1EA2nh + b\u1EA3n \u0111\u1ED3: ${link}` : "";
   return [hi, ...blocks, tail].filter(Boolean).join("\n\n");
 }
@@ -18974,6 +19131,8 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
       return out;
     },
     lookup(prop, finalWalkMin = 4, { access = "walk" } = {}) {
+      const addr = String(prop.address || "").normalize("NFKC").trim();
+      if (/^[^\s\d]{2,3}?[都道府県]/.test(addr) && !/^(?:東京都|神奈川県|埼玉県|千葉県|茨城県|栃木県|群馬県|山梨県|静岡県)/.test(addr)) return null;
       const st = nearestRailStation(prop.lat, prop.lon, prop.station);
       if (!st) return null;
       const route = bestByStation.get(st.name);
@@ -19001,6 +19160,8 @@ function buildTransitLookup(destStationName, { maxTransfers = 2, directOnly = fa
         through_service: route.through ? route.through.map((s) => `${s} (\u76F4\u901A)`).join(", ") : void 0,
         final_walk_min: finalWalk,
         total_min: total,
+        // 28/12: phần TÀU (chờ + tàu + đổi tàu, không gồm đi bộ) — đúng số tin gửi khách ghi "~X phút tàu" (property_message)
+        ride_total_min: waitMin + route.rideMin + route.transferMin,
         summary: route.rideMin > 0 ? `${accessLabel} + ch\u1EDD ${waitMin}p + t\xE0u ${route.rideMin}p (${route.transfers === 0 ? "\u0111i th\u1EB3ng" : `${route.transfers} l\u1EA7n chuy\u1EC3n`}${route.through ? `, ch\u1EA1y th\u1EB3ng li\xEAn th\xF4ng qua ${route.through.join("/")}` : ""}${route.transferMin ? ` +${route.transferMin}p` : ""}) + \u0111i b\u1ED9 cu\u1ED1i ${finalWalk}p = ${total} ph\xFAt` : `${accessLabel} + \u0111i b\u1ED9 cu\u1ED1i ${finalWalk}p = ${total} ph\xFAt`
       };
     }
@@ -19201,7 +19362,8 @@ N\u1ED8I DUNG C\xD4NG KHAI (b\xE0i Facebook / caption TikTok / video) \u2014 M\u
 KH\xC1CH C\xC1 NH\xC2N / PAGE (25/12): kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client inbox "personal"; nh\u1EAFn qua Page (Meta Business Suite) \u2192 inbox "page". App chia T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xE0nh 2 khung \u{1F464} / \u{1F4C4} theo tr\u01B0\u1EDDng n\xE0y; save_search t\u1EF1 l\u1EA5y theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long.
 KH\xC1CH M\u1EDAI (27/12): m\u1ED7i ng\u01B0\u1EDDi nh\u1EAFn h\u1ECFi thu\xEA nh\xE0 (Page / Messenger c\xE1 nh\xE2n, \u0111\xE3 n\xEAu nhu c\u1EA7u ho\u1EB7c tr\u1EA3 l\u1EDDi) \u2192 save_client NGAY (list_clients query t\xEAn tr\u01B0\u1EDBc \u0111\u1EC3 kh\u1ECFi tr\xF9ng), k\xE8m inbox + fb_url + area / budget / people / move_in; save_client({ priority: "hot" | "cold" | "normal" }) = \u2B50 ti\u1EC1m n\u0103ng / \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i. Kh\xF4ng l\u01B0u ng\u01B0\u1EDDi c\u1EA7n thu\xEA < 1 n\u0103m, share house, ng\u01B0\u1EDDi Long nh\u1EAFn ch\u1EE7 \u0111\u1ED9ng ch\u01B0a tr\u1EA3 l\u1EDDi (\u0111\u1EC3 \u1EDF fb_leads).
 C\u0102N C\u1EE6A T\u1EEANG KH\xC1CH (27/12): tr\u01B0\u1EDBc khi t\xECm / g\u1EEDi c\u0103n \u2192 client_homes({ client_id }) xem c\u0103n \u0111\xE3 g\u1EEDi \xB7 \u0111ang xem x\xE9t \xB7 \u0111\xE3 lo\u1EA1i (k\xE8m link) \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng / g\u1EEDi l\u1EA1i c\u0103n kh\xE1ch ch\xEA; sau khi Long g\u1EEDi \u2192 mark_client_homes status "sent"; kh\xE1ch c\xE2n nh\u1EAFc / h\u1EB9n xem \u2192 "considering"; kh\xE1ch ch\xEA / c\u0103n h\u1EBFt \u2192 "rejected" + note l\xFD do.
-G\u1EECI C\u0102N CHO KH\xC1CH (28/12, Long ch\u1ED1t): G\u1EECI T\u1EEANG C\u0102N \u2014 property_message tr\u1EA3 messages[]: 1 tin = 1 c\u0103n + \u1EA3nh c\u1EE7a \u0111\xFAng c\u0103n \u0111\xF3 (t\u1EF1 t\xECm \u1EA3nh n\u1EBFu thi\u1EBFu), c\u0103n h\u1EE3p nh\u1EA5t tr\u01B0\u1EDBc, \u0111\u1EE3i kh\xE1ch ph\u1EA3n h\u1ED3i r\u1ED3i m\u1EDBi g\u1EEDi c\u0103n ti\u1EBFp; KH\xD4NG d\u1ED3n nhi\u1EC1u c\u0103n 1 tin. T\u01AF V\u1EA4N TH\u1EACT, KH\xD4NG CHI\u1EC0U KH\xC1CH: khuy\u1EBFn ngh\u1ECB r\xF5 c\xF3 l\xFD do ("m\xECnh ch\u1ECDn c\u0103n A v\xEC\u2026"), r\u1EE7i ro th\u1EADt (c\u1EA5m 2 ng\u01B0\u1EDDi, \u0111i l\xE0m qu\xE1 xa, v\u01B0\u1EE3t ng\xE2n s\xE1ch, v\xE0o nh\xE0 qu\xE1 g\u1EA5p) th\xEC n\xF3i th\u1EB3ng 1 l\u1EA7n k\xE8m s\u1ED1 li\u1EC7u + ph\u01B0\u01A1ng \xE1n thay th\u1EBF c\xF3 th\u1EADt; kh\xF4ng khen su\xF4ng. KH\xD4NG g\u1EEDi nguy\xEAn v\u0103n draft \u2014 vi\u1EBFt l\u1EA1i theo \u0111\xFAng c\xE2u kh\xE1ch v\u1EEBa n\xF3i, t\u1EF1 nhi\xEAn nh\u01B0 ng\u01B0\u1EDDi th\u1EADt chat.
+KH\xC1CH C\xD3 2 N\u01A0I (tr\u01B0\u1EDDng + ch\u1ED7 l\xE0m, ho\u1EB7c 2 ng\u01B0\u1EDDi): find_homes PH\u1EA2I truy\u1EC1n place + place2 (xem travel_1 / travel_2 / total_commute_min), property_message truy\u1EC1n to_station + to_station_2 \u2014 kh\xF4ng g\u1EEDi c\u0103n g\u1EA7n 1 n\u01A1i m\xE0 c\xE1ch n\u01A1i kia > 60 ph\xFAt khi ch\u01B0a n\xF3i r\xF5. Kh\xE1ch ch\u01B0a cho ng\xE2n s\xE1ch \u2192 h\u1ECFi tr\u01B0\u1EDBc (find_homes b\xE1o budget_note). Kh\xE1ch ch\u1EC9 n\u1EEF / nam / h\u1ECDc sinh \u2192 occupant_gender / student. Tin kh\xE1ch \u0111\u1ED5i ng\xE2n s\xE1ch / s\u1ED1 ng\u01B0\u1EDDi / th\xE1ng v\xE0o \u2192 sales_next_step(last_message) tr\u1EA3 profile_updates + l\u1EC7nh save_client so\u1EA1n s\u1EB5n.
+G\u1EECI C\u0102N CHO KH\xC1CH (28/12, Long ch\u1ED1t): find_homes ra nhi\u1EC1u c\u0103n nh\u01B0ng G\u1EECI L\u1EA6N L\u01AF\u1EE2T \u2014 property_message tr\u1EA3 messages[] + send_order: tin c\u0103n 1 \u2192 \u1EA3nh c\u0103n 1 \u2192 xong m\u1EDBi tin c\u0103n 2 \u2192 \u1EA3nh c\u0103n 2\u2026; 1 tin = 1 c\u0103n + \u1EA3nh c\u1EE7a \u0111\xFAng c\u0103n \u0111\xF3 (t\u1EF1 t\xECm \u1EA3nh n\u1EBFu thi\u1EBFu), c\u0103n h\u1EE3p nh\u1EA5t tr\u01B0\u1EDBc; KH\xD4NG g\u1EEDi h\u1EBFt ch\u1EEF r\u1ED3i d\u1ED3n \u1EA3nh, KH\xD4NG g\u1ED9p nhi\u1EC1u c\u0103n 1 tin. \u0110\u1EA6U V\xC0O: truy\u1EC1n client_id \u0111\u1EC3 t\xEDnh theo visa (Leo du h\u1ECDc 120%) + ng\xE0y v\xE0o (ti\u1EC1n ng\xE0y l\u1EBB); Leo c\xF3 c\xF4ng th\u1EE9c ri\xEAng (\u0111\u1EE7 kho\u1EA3n nh\u01B0 trang \u898B\u7A4D Leo, g\u1ED3m m\u1EE5c \u4EFB\u610F) \u2014 s\u1ED1 "t\u1EA1m t\xEDnh" ph\u1EA3i n\xF3i l\xE0 \u01B0\u1EDBc t\xEDnh. T\u01AF V\u1EA4N TH\u1EACT, KH\xD4NG CHI\u1EC0U KH\xC1CH: khuy\u1EBFn ngh\u1ECB r\xF5 c\xF3 l\xFD do ("m\xECnh ch\u1ECDn c\u0103n A v\xEC\u2026"), r\u1EE7i ro th\u1EADt (c\u1EA5m 2 ng\u01B0\u1EDDi, \u0111i l\xE0m qu\xE1 xa, v\u01B0\u1EE3t ng\xE2n s\xE1ch, v\xE0o nh\xE0 qu\xE1 g\u1EA5p) th\xEC n\xF3i th\u1EB3ng 1 l\u1EA7n k\xE8m s\u1ED1 li\u1EC7u + ph\u01B0\u01A1ng \xE1n thay th\u1EBF c\xF3 th\u1EADt; kh\xF4ng khen su\xF4ng. KH\xD4NG g\u1EEDi nguy\xEAn v\u0103n draft \u2014 vi\u1EBFt l\u1EA1i theo \u0111\xFAng c\xE2u kh\xE1ch v\u1EEBa n\xF3i, t\u1EF1 nhi\xEAn nh\u01B0 ng\u01B0\u1EDDi th\u1EADt chat.
 T\u01AF V\u1EA4N / SALE (27/12): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng cho kh\xE1ch; tr\u01B0\u1EDBc m\u1ED7i tin sales_next_step({ client_id }) (b\u01B0\u1EDBc ph\u1EC5u, thi\u1EBFu g\xEC, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF); m\u1ED7i s\xE1ng followups_due (ai c\u1EA7n nh\u1EAFn l\u1EA1i, nh\u1ECBp 24h / 3 ng\xE0y / 7 ng\xE0y r\u1ED3i \u{1F515} cold). Tin 2\u20134 d\xF2ng, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. C\u1EA4M: g\u1EE3i \xFD \u1EDF gh\xE9p / share house, \u0111\u1EA9y kh\xE1ch sang SUUMO / c\xF4ng ty kh\xE1c, g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh, n\xF3i l\xFD do c\xE1 nh\xE2n, m\u1EDF \u0111\u1EA7u "very difficult / honestly", ch\xEA c\u0103n kh\xE1ch v\u1EEBa n\xF3i th\xEDch; kh\xE1ch ch\xEA \u2192 h\u1ECFi 1 c\xE2u l\xFD do; T\u1EBFt h\u1EB9n ng\xE0y m\u1EDF c\u1EEDa 4/1. sales_next_step nh\u1EADn last_message (t\xEDn hi\u1EC7u mua / ch\xEA / h\u1ECFi gi\u1EA3m ph\xED) v\xE0 draft (ki\u1EC3m nh\xE1p tr\u01B0\u1EDBc khi g\u1EEDi); followups_due x\u1EBFp kh\xE1ch \u0111ang ch\u1EDD tr\u1EA3 l\u1EDDi + kh\xE1ch mu\u1ED1n thu\xEA l\xEAn \u0111\u1EA7u. AI ch\u1EC9 so\u1EA1n nh\xE1p \u2014 Long g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
 M\xC1Y LONG (27/12): ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ki\u1EC3m \u7533\u8FBC / \u1EA3nh / c\u0103n m\u1EDBi) v\xE0 worker video Tanuki ch\u1EA1y tr\xEAn m\xE1y Long. overview / check_connection c\xF3 machine_warnings / warnings (t\u1EAFt > 75 / 20 ph\xFAt, vi\u1EC7c k\u1EB9t) \u2192 b\xE1o Long NGAY, tr\u01B0\u1EDBc m\u1ECDi vi\u1EC7c kh\xE1c; chi ti\u1EBFt worker_health. Vi\u1EC7c 'running' m\u1EA5t nh\u1ECBp tim worker t\u1EF1 x\u1EBFp l\u1EA1i (\u2264 3 l\u1EA7n); mu\u1ED1n l\xE0m ngay: recover_stuck_jobs. Kh\xF4ng t\u1EF1 b\u1EADt / s\u1EEDa d\u1ECBch v\u1EE5 tr\xEAn m\xE1y Long.
 L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12 \u2014 AI k\u1EBFt n\u1ED1i MCP t\u1EF1 l\xE0m, kh\xF4ng c\u1EA7n h\u1ECFi l\u1EA1i t\u1EEBng b\xE0i):
@@ -19213,7 +19375,7 @@ L\u1ECACH \u0110\u0102NG M\u1ED6I NG\xC0Y (Long ch\u1ED1t 25/12 \u2014 AI k\u1EB
 - M\u1ED7i khung = 2 b\xE0i: 1 b\xE0i Facebook c\xE1 nh\xE2n (account_name me) + 1 b\xE0i cho 4 Page (c\u0103n kh\xE1c). Page h\u1EB9n gi\u1EDD \u0111\u01B0\u1EE3c trong Meta Business Suite.
 - 07:30 daily_post_plan({ mode: "prepare" }) \u2192 08:30 daily_post_plan({ mode: "pick" }) \u2192 \u0111\u0103ng NGUY\xCAN V\u0102N text + \u1EA3nh ph\xF2ng th\u1EADt \u0111\xFAng gi\u1EDD \u2192 log_post m\u1ED7i b\xE0i. Khung b\xE1o ready = false th\xEC b\u1ECF, b\xE1o Long. Chi ti\u1EBFt: content_rules.
 G\u1EECI C\u0102N CHO KH\xC1CH (Long ch\u1ED1t 26/12 \u2014 tin ri\xEAng qua Messenger / Zalo, KH\xD4NG ph\u1EA3i b\xE0i \u0111\u0103ng):
-- D\xF9ng property_message({ property_ids, client_id }) (type quick, m\u1EB7c \u0111\u1ECBnh) ho\u1EB7c proposal_package (k\xE8m trang \u1EA3nh baryuu.com/p/\u2026). G\u1EEDi NGUY\xCAN V\u0102N "text" (\u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch; "texts" c\xF3 \u0111\u1EE7 EN \xB7 VI \xB7 JA) \u2014 KH\xD4NG t\u1EF1 vi\u1EBFt d\xE0i.
+- D\xF9ng property_message({ property_ids, client_id }) (type quick, m\u1EB7c \u0111\u1ECBnh) ho\u1EB7c proposal_package (k\xE8m trang \u1EA3nh baryuu.com/p/\u2026). G\u1EEDi NGUY\xCAN V\u0102N messages[i].text (\u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch) k\xE8m messages[i].photos, l\u1EA7n l\u01B0\u1EE3t t\u1EEBng c\u0103n \u2014 KH\xD4NG t\u1EF1 vi\u1EBFt d\xE0i, KH\xD4NG g\u1ED9p.
 - M\u1ED7i c\u0103n v\xE0i d\xF2ng, KH\xD4NG icon \u0111\u1EA7u d\xF2ng (nh\xECn nh\u01B0 AI g\u1EEDi) \u2014 d\xF2ng \u0111\u1EA7u t\xEAn to\xE0 (ch\u1EEF Nh\u1EADt), c\xE1c d\xF2ng sau g\u1EA1ch \u0111\u1EA7u d\xF2ng "- ": ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng/th\xE1ng \xB7 c\u1ECDc / l\u1EC5 ('0 c\u1ECDc 0 l\u1EC5' ho\u1EB7c 'c\u1ECDc 1 th\xE1ng \xB7 l\u1EC5 1 th\xE1ng') \xB7 \u0111\u1ECBa ch\u1EC9 t\u1EDBi t\xEAn khu \xB7 ga + ph\xFAt \u0111i b\u1ED9 \xB7 gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch y\xEAu c\u1EA7u (t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch, ho\u1EB7c to_station). L\u1EDDi ch\xE0o / c\xE2u h\u1ECFi c\u0169ng kh\xF4ng emoji.
 - G\u1EEDi K\xC8M \u1EA2NH: "photos" (\u1EA3nh ph\xF2ng th\u1EADt tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i, \u2264 10 \u1EA3nh) \u2014 g\u1EEDi \u1EA3nh ngay sau ch\u1EEF. C\u0103n ch\u01B0a c\xF3 \u1EA3nh \u2192 fetch_photos / refresh_shortlist tr\u01B0\u1EDBc.
 - Kh\xF4ng AD / hoa h\u1ED3ng / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / "gi\xE1 r\u1EBB"; xem "warning" / items[].block_reason (ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D th\xEC ki\u1EC3m \u7533\u8FBC tr\u01B0\u1EDBc khi g\u1EEDi).`;
@@ -19422,7 +19584,7 @@ var dropLong = (table, row) => {
   if (table === "fb_leads" && typeof r.content === "string" && r.content.length > 300) r.content = r.content.slice(0, 300) + "\u2026";
   return r;
 };
-var SAFE_HOME_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,two_person_ok,room_share_ok,pet_ok,pet_detail,parking,parking_note,lease_type,guarantor_rate,cleaning_upfront_yen,key_exchange_yen,fire_insurance_yen,detail_checked_at,ad_allowed,ad_months,confirmed_at,checked_at,check_note,notes,source_title,source_url,source_text,highlights,photos,plan_photo,lat,lon,created_at,updated_at";
+var SAFE_HOME_COLS = "id,title,kind,available,station,station_roma,walk_min,address,layout,size_m2,built_year,floor,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,foreigner_note,two_person_ok,room_share_ok,pet_ok,pet_detail,parking,parking_note,conditions,lease_type,guarantor_rate,cleaning_upfront_yen,key_exchange_yen,fire_insurance_yen,detail_checked_at,ad_allowed,ad_months,confirmed_at,checked_at,check_note,notes,source_title,source_url,source_text,highlights,photos,plan_photo,lat,lon,created_at,updated_at";
 var HOME_COLS_LITE = SAFE_HOME_COLS.replace(",source_text,", ",");
 var isLeoHome = (p) => p.kind === "leo" || p.kind === "rent" && !!p.furnished;
 
@@ -19616,7 +19778,7 @@ function parseFloorNum(p, src) {
 }
 function parseMoveInInfo(src) {
   const cur = (src.match(/現況[\s:：]*([^\n]{1,40})/) || [])[1]?.trim() || "";
-  const avail = (src.match(/入居可能(?:時期|日)[\s:：]*([^\n]{1,40})/) || [])[1]?.trim() || "";
+  const avail = (src.match(/(?:入居可能(?:時期|日)|入居\s*\/\s*引渡)[\s:：]*([^\n]{1,40})/) || [])[1]?.trim() || "";
   const text = avail || cur || "";
   if (/即時|即入居/.test(text)) return { text: text || "\u5373\u5165\u5C45\u53EF", date: today(), immediate: true };
   const dm = `${avail} ${cur}`.match(/(20\d{2})\s*[年\/\-]\s*(\d{1,2})(?:\s*[月\/\-]\s*(\d{1,2}))?/);
@@ -19694,9 +19856,9 @@ function stationAccessMin(p, access = "walk") {
   if (!w) return null;
   return access === "bike" ? Math.max(1, Math.ceil(w / 3)) : w;
 }
-function extractPropMeta(p, activeDealPropIds) {
+function extractPropMeta(p, activeDealPropIds, costOpts) {
   const src = String(p.source_text || "").normalize("NFKC").replace(/　/g, " ");
-  const txt = `${p.title || ""} ${p.notes || ""} ${p.highlights || ""} ${src}`;
+  const txt = `${p.title || ""} ${p.notes || ""} ${p.highlights || ""} ${String(p.conditions || "").normalize("NFKC")} ${src}`;
   const mosh = isMoshikomiOrGone(p, activeDealPropIds);
   let foreigner = "unknown";
   if (p.foreigner_note === "\u4E0D\u53EF" || p.foreigner_ok === false || /外(?:国[人籍]|籍)(?:の方)?(?:は|:|：|\s)*(?:不可|お断り|NG|ご遠慮)|日本(?:人|国籍)(?:の方)?(?:のみ|限定|必須)/i.test(txt)) foreigner = "ng";
@@ -19712,6 +19874,10 @@ function extractPropMeta(p, activeDealPropIds) {
   let children = "unknown";
   if (/子供不可|子ども不可|お子様不可/.test(txt)) children = "ng";
   else if (/子供可|子ども可|お子様可|ファミリー/.test(txt)) children = "ok";
+  const gender_only = /女性(?:限定|専用|のみ)|レディース(?:マンション|限定|専用)|女性入居者(?:のみ|限定)|女子(?:学生)?(?:限定|専用)/.test(txt) ? "female" : /男性(?:限定|専用|のみ)|男子(?:学生)?(?:限定|専用)/.test(txt) ? "male" : null;
+  let student = "unknown";
+  if (/学生(?:さん)?(?:は|の方)?\s*(?:不可|お断り|NG|ご遠慮)/.test(txt)) student = "ng";
+  else if (/学生(?:可|歓迎|相談|OK)|学生向け|学生限定|学生専用/.test(txt)) student = "ok";
   let pet = "unknown";
   if (p.pet_ok === false || /ペット不可|ペット飼育不可/.test(txt)) pet = "ng";
   else if (p.pet_ok === true || /ペット可|ペット相談|小型犬可|猫可/.test(txt)) pet = "ok";
@@ -19730,7 +19896,7 @@ function extractPropMeta(p, activeDealPropIds) {
   const bt_separate = /バス・?トイレ別|バストイレ別/.test(txt) ? true : /バス・?トイレ同室|ユニットバス|3点ユニット/.test(txt) ? false : null;
   const floor_num = parseFloorNum(p, src);
   const move_in = parseMoveInInfo(src);
-  const ic = detailedInitialCost(p);
+  const ic = detailedInitialCost(p, costOpts || {});
   return {
     moshikomi: mosh.gone,
     moshikomi_reason: mosh.reason || void 0,
@@ -19742,6 +19908,8 @@ function extractPropMeta(p, activeDealPropIds) {
     room_share,
     room_share_label: ROOM_SHARE_LABEL[room_share],
     children,
+    gender_only: gender_only || void 0,
+    student,
     pet,
     pet_detail: p.pet_detail || void 0,
     cat_ok,
@@ -19820,6 +19988,8 @@ function evaluatePropertyFilters(p, meta, opts) {
   }
   if (opts.room_share && meta.room_share === "ng") fails.push("room_share_ng");
   if (opts.children && meta.children === "ng") fails.push("children");
+  if (opts.occupant_gender && meta.gender_only && meta.gender_only !== opts.occupant_gender) fails.push("gender_only");
+  if (opts.student && meta.student === "ng") fails.push("student_ng");
   if (opts.pet) {
     if (meta.pet === "ng") fails.push("pet_ng");
     else if (meta.pet !== "ok") fails.push("pet_unconfirmed");
@@ -19876,6 +20046,8 @@ var FAIL_LABEL = {
   two_people_unconfirmed: "Ch\u01B0a ghi r\xF5 c\xF3 cho \u1EDF 2 ng\u01B0\u1EDDi kh\xF4ng",
   room_share_ng: "Ch\u1EC9 nh\u1EADn v\u1EE3 ch\u1ED3ng / gia \u0111\xECnh \u2014 kh\xF4ng nh\u1EADn b\u1EA1n b\xE8 \u1EDF chung (\u30EB\u30FC\u30E0\u30B7\u30A7\u30A2\u4E0D\u53EF)",
   children: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: kh\xF4ng nh\u1EADn tr\u1EBB em",
+  gender_only: "Nh\xE0 ch\u1EC9 cho n\u1EEF / ch\u1EC9 cho nam (\u5973\u6027\u9650\u5B9A / \u7537\u6027\u9650\u5B9A) \u2014 kh\xF4ng h\u1EE3p ng\u01B0\u1EDDi \u1EDF",
+  student_ng: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: kh\xF4ng nh\u1EADn h\u1ECDc sinh / sinh vi\xEAn (\u5B66\u751F\u4E0D\u53EF)",
   pet_ng: "B\u1ECB c\u1EA5m r\xF5 r\xE0ng: c\u1EA5m th\xFA c\u01B0ng",
   pet_unconfirmed: "Ch\u01B0a ghi nh\u1EADn th\xFA c\u01B0ng",
   pet_cat: "Kh\xF4ng nh\u1EADn m\xE8o",
@@ -20485,6 +20657,79 @@ function kindFromLabel(label) {
   if (/その他/.test(s)) return "other";
   return "";
 }
+var PHOTO_PARTS = ["living", "room", "kitchen", "bath", "toilet", "washroom", "storage", "entrance", "balcony", "view", "equipment", "exterior", "common", "plan"];
+var PART_LABEL = {
+  living: { vi: "ph\xF2ng ch\xEDnh", en: "main room", ja: "\u5C45\u5BA4" },
+  room: { vi: "ph\xF2ng", en: "room", ja: "\u5BA4\u5185" },
+  kitchen: { vi: "b\u1EBFp", en: "kitchen", ja: "\u30AD\u30C3\u30C1\u30F3" },
+  bath: { vi: "ph\xF2ng t\u1EAFm", en: "bathroom", ja: "\u6D74\u5BA4" },
+  toilet: { vi: "toilet", en: "toilet", ja: "\u30C8\u30A4\u30EC" },
+  washroom: { vi: "b\u1ED3n r\u1EEDa m\u1EB7t", en: "washbasin", ja: "\u6D17\u9762\u6240" },
+  storage: { vi: "t\u1EE7 \u0111\u1ED3", en: "storage", ja: "\u53CE\u7D0D" },
+  entrance: { vi: "l\u1ED1i v\xE0o", en: "entrance", ja: "\u7384\u95A2" },
+  balcony: { vi: "ban c\xF4ng", en: "balcony", ja: "\u30D0\u30EB\u30B3\u30CB\u30FC" },
+  view: { vi: "view", en: "view", ja: "\u773A\u671B" },
+  equipment: { vi: "thi\u1EBFt b\u1ECB", en: "equipment", ja: "\u8A2D\u5099" },
+  exterior: { vi: "m\u1EB7t ngo\xE0i to\xE0", en: "building", ja: "\u5916\u89B3" },
+  common: { vi: "khu chung", en: "shared area", ja: "\u5171\u7528\u90E8" },
+  plan: { vi: "s\u01A1 \u0111\u1ED3", en: "floor plan", ja: "\u9593\u53D6\u308A\u56F3" }
+};
+function partFromLabel(label) {
+  const s = String(label || "").normalize("NFKC").trim();
+  if (!s) return "";
+  if (/間取/.test(s) && !/配置/.test(s)) return "plan";
+  if (/外観|建物|外壁/.test(s) && !/内装|室内/.test(s)) return "exterior";
+  if (/キッチン|台所|コンロ|システムキッチン|kitchen/i.test(s)) return "kitchen";
+  if (/トイレ|便所|温水洗浄|ウォシュレット|toilet/i.test(s)) return "toilet";
+  if (/バス|浴室|風呂|シャワー|bath/i.test(s) && !/バルコニー/.test(s)) return "bath";
+  if (/洗面|脱衣|独立洗面|洗濯機置場|ランドリー/.test(s)) return "washroom";
+  if (/収納|クローゼット|押入|シューズ|下駄箱|物入/.test(s)) return "storage";
+  if (/玄関/.test(s)) return "entrance";
+  if (/バルコニー|ベランダ|庭|テラス/.test(s)) return "balcony";
+  if (/眺望|景色|眺め/.test(s)) return "view";
+  if (/設備|エアコン|冷暖房|照明|インターホン|モニター|家電|冷蔵庫|洗濯機|ロフト/.test(s)) return "equipment";
+  if (/エントランス|ロビー|共有|共用|駐輪|宅配|ゴミ|郵便受|エレベ|オートロック/.test(s)) return "common";
+  if (/リビング|居間|居室|寝室|洋室|和室|室内|内装|LDK|DK|部屋|ワンルーム/i.test(s)) return "living";
+  return "";
+}
+var partsOf = (p) => {
+  const t = p?.card_text && typeof p.card_text === "object" ? p.card_text._photo_parts : null;
+  return t && typeof t === "object" ? t : {};
+};
+function photoPart(path, p = {}, kind = classifyPhoto(path, p)) {
+  const parts = partsOf(p);
+  const tag = parts[path] || parts[photoKey(path)];
+  if (PHOTO_PARTS.includes(tag)) return kind === "plan" ? "plan" : tag;
+  if (kind === "plan") return "plan";
+  if (kind === "exterior") return "exterior";
+  if (kind === "common" || kind === "other") return "common";
+  return "room";
+}
+var SET_ORDER = [["living", 3], ["kitchen", 2], ["bath", 1], ["toilet", 1], ["washroom", 1], ["room", 6], ["storage", 1], ["entrance", 1], ["balcony", 1], ["equipment", 1], ["view", 1], ["exterior", 1], ["common", 1]];
+var MUST_PARTS = ["living", "kitchen", "bath", "toilet", "exterior", "plan"];
+function photoSet(p, { probe = null, max = 10, withPlan = true } = {}) {
+  const r = photoReport(p, { probe });
+  const items = [...r.room, ...r.exterior, ...r.common, ...r.other].map((path) => ({ path, part: photoPart(path, p) }));
+  const plan = withPlan ? r.plan.slice(0, 1).map((path) => ({ path, part: "plan" })) : [];
+  const cap2 = Math.max(0, max - plan.length), used = /* @__PURE__ */ new Set(), out = [];
+  for (const [part, n] of SET_ORDER) {
+    for (const it of items.filter((x) => x.part === part && !used.has(x.path)).slice(0, n)) {
+      if (out.length < cap2) {
+        out.push(it);
+        used.add(it.path);
+      }
+    }
+  }
+  for (const it of items) if (out.length < cap2 && !used.has(it.path) && it.part !== "common") {
+    out.push(it);
+    used.add(it.path);
+  }
+  const all = [...out, ...plan];
+  const labelled = Object.keys(partsOf(p)).length > 0;
+  const has = new Set(all.map((x) => x.part === "room" ? "living" : x.part));
+  const missing = MUST_PARTS.filter((k) => !has.has(k) && (labelled || k === "plan" || k === "exterior" || k === "living"));
+  return { photos: all, missing, labelled };
+}
 function photoKey(path) {
   let s = String(path || "").trim();
   if (!s) return "";
@@ -20548,10 +20793,7 @@ function photoReport(p = {}, { probe = null, min = MIN_ROOM_PHOTOS } = {}) {
   };
 }
 function orderedPhotos(p, { probe = null, max = 10, withPlan = true } = {}) {
-  const r = photoReport(p, { probe });
-  const plan = withPlan ? r.plan.slice(0, 1) : [];
-  const body = [...r.room, ...r.exterior, ...r.common, ...r.other].slice(0, Math.max(0, max - plan.length));
-  return [...body, ...plan];
+  return photoSet(p, { probe, max, withPlan }).photos.map((x) => x.path);
 }
 function photoBrief(r) {
   const bits = [`${r.room_count} \u1EA3nh ph\xF2ng`];
@@ -20823,7 +21065,10 @@ async function findLeoPhotos(p, { fetchImpl = globalThis.fetch, timeoutMs = 1e4 
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const all = parseLeoImages(await getHtml(url, fetchImpl, ctl.signal));
-    const room = all.filter((x) => x.kind === "room").slice(0, 10);
+    const roomAll = all.filter((x) => x.kind === "room");
+    const keyParts = ["living", "kitchen", "bath", "toilet", "washroom"];
+    const firstOf = keyParts.map((k) => roomAll.find((x) => partFromLabel(x.label) === k)).filter(Boolean);
+    const room = [...firstOf, ...roomAll.filter((x) => !firstOf.includes(x))].slice(0, 12);
     const plan = all.find((x) => x.kind === "plan" && !/配置/.test(x.label)) || all.find((x) => x.kind === "plan");
     const photos = [...room, ...all.filter((x) => x.kind === "exterior").slice(0, 1), ...plan ? [plan] : []];
     const room_count = room.length;
@@ -20839,14 +21084,30 @@ function mergeFoundPhotos(p, found, { max = 14 } = {}) {
   if (!found?.found || !found.photos?.length) return null;
   const have = new Set([...p.photos || [], ...p.plan_photo ? [p.plan_photo] : []].map(photoKey));
   const add = found.photos.filter((x) => !have.has(photoKey(x.url)));
-  if (!add.some((x) => x.kind === "room")) return null;
-  const ordered = [...add.filter((x) => x.kind === "room"), ...add.filter((x) => x.kind !== "room" && x.kind !== "plan"), ...add.filter((x) => x.kind === "plan")];
-  const photos = [...p.photos || [], ...ordered.map((x) => x.url)].slice(0, max);
-  const kept = new Set(photos);
   const ct = p.card_text && typeof p.card_text === "object" ? { ...p.card_text } : {};
+  const oldParts = ct._photo_parts || {}, parts = { ...oldParts };
+  const partOf = (x) => x.kind === "plan" ? "plan" : partFromLabel(x.label) || (x.kind === "exterior" ? "exterior" : "");
+  const byKey = new Map([...p.photos || [], ...p.plan_photo ? [p.plan_photo] : []].map((u) => [photoKey(u), u]));
+  for (const x of found.photos) {
+    const u = byKey.get(photoKey(x.url));
+    const part = partOf(x);
+    if (u && part && !parts[u]) parts[u] = part;
+  }
+  const relabelled = Object.keys(parts).length !== Object.keys(oldParts).length;
+  if (!add.some((x) => x.kind === "room")) {
+    return relabelled ? { card_text: { ...ct, _photo_parts: parts } } : null;
+  }
+  const ordered = [...add.filter((x) => x.kind === "room"), ...add.filter((x) => x.kind !== "room" && x.kind !== "plan"), ...add.filter((x) => x.kind === "plan")];
+  const photos = [...p.photos || [], ...ordered.map((x) => x.url)].slice(0, Math.max(max, 16));
+  const kept = new Set(photos);
   const kinds = { ...ct._photo_kinds || {} };
   for (const x of ordered) if (kept.has(x.url)) kinds[x.url] = x.kind;
   ct._photo_kinds = kinds;
+  for (const x of ordered) {
+    const part = partOf(x);
+    if (kept.has(x.url) && part) parts[x.url] = part;
+  }
+  if (Object.keys(parts).length) ct._photo_parts = parts;
   if (!ct._photo_src) ct._photo_src = {};
   ct._photo_src = { ...ct._photo_src, [found.site]: found.url };
   const patch = { photos, card_text: ct };
@@ -20854,6 +21115,1684 @@ function mergeFoundPhotos(p, found, { max = 14 } = {}) {
   if (!p.plan_photo && plan) patch.plan_photo = plan.url;
   return patch;
 }
+
+// ../tools/api/_bds-tools-crm.mjs
+async function enrichPhotos(key, props, { min = 4, budgetMs = 18e3 } = {}) {
+  const t0 = Date.now(), notes = {}, queue = [];
+  const need = props.filter((p) => photoReport(p).room_count < min || LEO_PAGE_RE.test(p.source_url || "") && !p.card_text?._photo_parts);
+  for (let i = 0; i < need.length; i += 4) {
+    if (Date.now() - t0 > budgetMs) {
+      need.slice(i).forEach((p) => {
+        notes[p.id] = "h\u1EBFt th\u1EDDi gian t\xECm \u1EA3nh \u2014 \u0111\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y";
+        queue.push(p.id);
+      });
+      break;
+    }
+    await Promise.all(need.slice(i, i + 4).map(async (p) => {
+      const leo = LEO_PAGE_RE.test(p.source_url || "");
+      const found = await (leo ? findLeoPhotos(p, { timeoutMs: 9e3 }) : findSameRoomPhotos(p, { timeoutMs: 12e3, maxDetail: 3 })).catch(() => null);
+      const patch = mergeFoundPhotos(p, found);
+      if (patch && await upd(key, "properties", p.id, patch).then(() => true).catch(() => false)) {
+        Object.assign(p, patch);
+        notes[p.id] = found.same_type ? "same_type" : `\u1EA3nh t\u1EEB ${found.site}`;
+      } else notes[p.id] = found?.reason || "kh\xF4ng t\xECm \u0111\u01B0\u1EE3c \u1EA3nh tr\xEAn trang c\xF4ng khai";
+      if (!leo && photoReport(p).room_count < min) queue.push(p.id);
+    }));
+  }
+  const b2b = queue.filter((id) => !LEO_PAGE_RE.test(props.find((p) => p.id === id)?.source_url || ""));
+  if (b2b.length) await ins(key, "ext_jobs", { kind: "fetch-photos", status: "queued", args: { property_ids: b2b.slice(0, 10), task: "fetch-photos", min_room_photos: min } }).catch(() => null);
+  return { notes, queued: b2b.length };
+}
+var SAME_TYPE_NOTE = { vi: "(\u1EA2nh tham kh\u1EA3o c\xF9ng ki\u1EC3u ph\xF2ng trong to\xE0)", en: "(Photos: same room type in this building)", ja: "\uFF08\u5199\u771F\u306F\u540C\u30BF\u30A4\u30D7\u306E\u304A\u90E8\u5C4B\u3067\u3059\uFF09" };
+var railTarget = (s) => {
+  for (const v of [s, ...String(s || "").split(/[/／・,、]/)]) {
+    const t = String(v || "").replace(/駅$/, "").trim();
+    if (t && resolveRailStation(t)) return t;
+  }
+  return "";
+};
+async function clientTargetStation(key, clientId) {
+  const rows = await sel(key, "saved_searches", { select: "crit,created_at", filters: [{ col: "client_id", op: "eq", value: clientId }], order: { col: "created_at", asc: false }, limit: 5 }).catch(() => []);
+  for (const r of rows) {
+    const c = r.crit || {};
+    for (const s of [c.mcp?.commute_to, c.near?.label]) {
+      const v = railTarget(s);
+      if (v) return v;
+    }
+  }
+  return "";
+}
+function quickCommutes(props, target) {
+  const out = { to: "", commutes: {} };
+  const t = String(target || "").replace(/駅$/, "").trim();
+  if (!t || !resolveRailStation(t)) return out;
+  const lk = buildTransitLookup(t, { maxTransfers: 2 });
+  if (!lk) return out;
+  out.to = lk.destStation.name;
+  for (const p of props) {
+    const r = lk.lookup(p, 0);
+    if (!r || !(r.train_min > 0)) continue;
+    out.commutes[p.id] = { to: out.to, min: r.ride_total_min, door_min: r.total_min, transfers: r.transfers, from: r.nearest_station };
+  }
+  return out;
+}
+var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function normalizeMoveInFields(fields = {}) {
+  const out = {};
+  const hasAny = ["move_in", "move_in_from", "move_in_to", "move_in_text", "move_in_flexible", "move_in_status"].some((k) => k in fields);
+  if (!hasAny) return { hasAny: false, patch: out };
+  const cleanDate = (v) => v === null || v === "" ? null : DATE_RE.test(String(v).trim()) ? String(v).trim() : void 0;
+  if ("move_in" in fields) {
+    const d = cleanDate(fields.move_in);
+    if (d === void 0) throw Object.assign(new Error(`Ng\xE0y move_in kh\xF4ng h\u1EE3p l\u1EC7 ("${fields.move_in}"). D\xF9ng YYYY-MM-DD ho\u1EB7c "" \u0111\u1EC3 xo\xE1.`), { status: 400 });
+    out.move_in = d;
+    if (d === null && !fields.move_in_status && !fields.move_in_text && !fields.move_in_from && !fields.move_in_to) {
+      out.move_in_status = "unknown";
+      out.move_in_from = null;
+      out.move_in_to = null;
+      out.move_in_text = null;
+    } else if (d && !fields.move_in_status) {
+      out.move_in_status = "exact";
+    }
+  }
+  if ("move_in_from" in fields) {
+    const d = cleanDate(fields.move_in_from);
+    if (d === void 0) throw Object.assign(new Error(`move_in_from kh\xF4ng h\u1EE3p l\u1EC7 ("${fields.move_in_from}").`), { status: 400 });
+    out.move_in_from = d;
+  }
+  if ("move_in_to" in fields) {
+    const d = cleanDate(fields.move_in_to);
+    if (d === void 0) throw Object.assign(new Error(`move_in_to kh\xF4ng h\u1EE3p l\u1EC7 ("${fields.move_in_to}").`), { status: 400 });
+    out.move_in_to = d;
+  }
+  if ("move_in_text" in fields) {
+    const t = fields.move_in_text == null ? null : String(fields.move_in_text).trim();
+    out.move_in_text = t || null;
+  }
+  if ("move_in_flexible" in fields) out.move_in_flexible = asBool(fields.move_in_flexible);
+  if ("move_in_status" in fields && fields.move_in_status) {
+    const st = String(fields.move_in_status).trim();
+    if (!["exact", "range", "unknown", "waiting_visa"].includes(st)) throw Object.assign(new Error(`move_in_status kh\xF4ng h\u1EE3p l\u1EC7: ${st}`), { status: 400 });
+    out.move_in_status = st;
+    if (st === "unknown" || st === "waiting_visa") {
+      if (!("move_in" in out)) out.move_in = null;
+    }
+  } else if ((out.move_in_from || out.move_in_to || out.move_in_text) && !out.move_in && !out.move_in_status) {
+    out.move_in_status = "range";
+    out.move_in_flexible = true;
+  }
+  return { hasAny: true, patch: out };
+}
+function formatMoveInDisplay(obj = {}) {
+  const st = obj.move_in_status || (obj.move_in ? "exact" : obj.move_in_from || obj.move_in_to || obj.move_in_text ? "range" : "unknown");
+  if (st === "exact" && obj.move_in) {
+    const diff = daysUntil(obj.move_in);
+    const dm = String(obj.move_in).slice(5).split("-").reverse().join("/");
+    return `${dm}${diff >= 0 && diff <= 90 ? ` (${diff}n)` : ""}`;
+  }
+  if (st === "waiting_visa") return obj.move_in_text || "Ch\u1EDD visa";
+  if (st === "range") {
+    if (obj.move_in_text) return obj.move_in_text;
+    if (obj.move_in_from && obj.move_in_to) return `${obj.move_in_from} ~ ${obj.move_in_to}`;
+    return obj.move_in_from || obj.move_in_to || "Linh ho\u1EA1t";
+  }
+  return "Ch\u01B0a h\u1ECFi";
+}
+function applyMoveInToCritMcp(mcp = {}, movePatch = {}) {
+  const next = { ...mcp };
+  for (const k of ["move_in", "move_in_from", "move_in_to", "move_in_text", "move_in_status", "move_in_flexible"]) {
+    if (!(k in movePatch)) continue;
+    if (movePatch[k] === null || movePatch[k] === "") delete next[k];
+    else next[k] = movePatch[k];
+  }
+  next.move_in_updated_at = (/* @__PURE__ */ new Date()).toISOString();
+  return next;
+}
+async function syncClientMoveInToSearches(key, clientId, movePatch) {
+  if (!clientId || !Object.keys(movePatch).length) return 0;
+  const rows = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], limit: 20 }).catch(() => []);
+  let synced = 0;
+  for (const s of rows) {
+    const crit = JSON.parse(JSON.stringify(s.crit || {}));
+    crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, movePatch);
+    await upd(key, "saved_searches", s.id, { crit }).catch(() => {
+    });
+    synced++;
+  }
+  return synced;
+}
+function normalizeInbox(v) {
+  const t = String(v ?? "").toLowerCase().trim();
+  if (!t || t === "unknown") return "";
+  if (/^(page|fanpage|pages?|business|mbs|meta|page_\w+)$/.test(t) || /page/.test(t)) return "page";
+  if (/^(personal|me|ca_?nhan|cá nhân|ca nhan|profile)$/.test(t)) return "personal";
+  return "";
+}
+async function clientFlagMap(key) {
+  const ss = await sel(key, "saved_searches", { select: "client_id,crit", limit: 1e3 }).catch(() => []);
+  const m = /* @__PURE__ */ new Map();
+  for (const s of ss) {
+    const f = s.crit?.flag;
+    if (!s.client_id || f !== "hot" && f !== "cold") continue;
+    const cur = m.get(s.client_id);
+    if (!cur || String(s.crit.flag_at || "") > String(cur.at || "")) m.set(s.client_id, { flag: f, at: s.crit.flag_at || null });
+  }
+  return m;
+}
+async function syncClientFlagToSearches(key, clientId, flag, at) {
+  const ss = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "id,crit", limit: 50 }).catch(() => []);
+  for (const s of ss) {
+    const crit = { ...s.crit || {} };
+    if (flag) {
+      crit.flag = flag;
+      crit.flag_at = at;
+    } else {
+      delete crit.flag;
+      delete crit.flag_at;
+    }
+    await upd(key, "saved_searches", s.id, { crit }).catch(() => {
+    });
+  }
+  return ss.length;
+}
+var CRM_TOOLS = [
+  {
+    name: "list_clients",
+    title: "Danh s\xE1ch kh\xE1ch",
+    description: "Xem danh s\xE1ch kh\xE1ch trong CRM. stage: active (m\u1EB7c \u0111\u1ECBnh khi kh\xF4ng g\xF5 query), all (m\u1EB7c \u0111\u1ECBnh khi t\xECm theo query \u0111\u1EC3 kh\xF4ng b\u1ECF s\xF3t kh\xE1ch t\u1EA1m d\u1EEBng), ho\u1EB7c m\xE3 b\u01B0\u1EDBc (new, proposed, viewing, applied, screening, contract, moved_in, paused, lost).",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        stage: { type: "string", enum: ["active", "all", "new", "proposed", "viewing", "applied", "screening", "contract", "moved_in", "paused", "lost"], description: "active, all, ho\u1EB7c m\xE3 giai \u0111o\u1EA1n (g\u1ED3m c\u1EA3 paused)" },
+        query: { type: "string", description: "T\xECm theo t\xEAn, khu v\u1EF1c, li\xEAn h\u1EC7, visa (t\u1EF1 t\xECm tr\xEAn m\u1ECDi giai \u0111o\u1EA1n g\u1ED3m c\u1EA3 paused n\u1EBFu kh\xF4ng ch\u1EC9 \u0111\u1ECBnh stage)" },
+        inbox: { type: "string", enum: ["page", "personal"], description: "Ch\u1EC9 khung \u{1F4C4} Page ho\u1EB7c \u{1F464} Facebook c\xE1 nh\xE2n (ch\u01B0a r\xF5 = c\xE1 nh\xE2n)" },
+        sort: { type: "string", enum: ["table", "updated"], description: "table (m\u1EB7c \u0111\u1ECBnh) = \u0111\xFAng th\u1EE9 t\u1EF1 b\u1EA3ng Kh\xE1ch tr\xEAn app: \u2B50 ti\u1EC1m n\u0103ng \u2192 \u{1F525} g\u1EA5p (v\xE0o \u2264 30 ng\xE0y) \u2192 b\xECnh th\u01B0\u1EDDng \u2192 \u{1F553} v\xE0o mu\u1ED9n (> 60 ng\xE0y) \u2192 \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i; updated = m\u1EDBi c\u1EADp nh\u1EADt tr\u01B0\u1EDBc" },
+        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20" }
+      }
+    },
+    handler: async (key, { stage, query, inbox, sort = "table", limit = 20 } = {}) => {
+      const effStage = stage || (query ? "all" : "active");
+      let rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
+      if (inbox) rows = rows.filter((c) => (c.inbox === "page" ? "page" : "personal") === inbox);
+      const pmap = await clientFlagMap(key);
+      const prOf = (c) => c.priority === "hot" || c.priority === "cold" ? c.priority : pmap.get(c.id)?.flag || null;
+      if (effStage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage));
+      else if (effStage !== "all") rows = rows.filter((c) => c.stage === effStage);
+      if (query) {
+        const q = String(query).toLowerCase();
+        rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
+      }
+      if (sort === "table") rows = rows.map((c) => ({ c, r: clientRank(c, prOf(c)) })).sort(cmpClientRank).map((x) => x.c);
+      const lim = Math.min(100, Math.max(1, Number(limit) || 20));
+      return slim({
+        stage_filter: effStage,
+        sort,
+        count: rows.length,
+        rows: rows.slice(0, lim).map((c) => ({
+          priority: prOf(c) || "normal",
+          group: (() => {
+            const r = clientRank(c, prOf(c));
+            return `${CLIENT_RANK[r.rank].icon ? CLIENT_RANK[r.rank].icon + " " : ""}${CLIENT_RANK[r.rank].label}`;
+          })(),
+          fb_url: c.fb_url || void 0,
+          id: c.id,
+          name: c.name,
+          stage: STAGES[c.stage],
+          stage_code: c.stage,
+          need: c.need,
+          area: c.area,
+          budget: c.budget,
+          move_in: c.move_in,
+          move_in_from: c.move_in_from,
+          move_in_to: c.move_in_to,
+          move_in_text: c.move_in_text,
+          move_in_status: c.move_in_status,
+          move_in_display: formatMoveInDisplay(c),
+          people: c.people,
+          visa: c.visa,
+          next_action: c.next_action,
+          next_action_at: c.next_action_at,
+          src: c.src,
+          lang: c.lang,
+          inbox: c.inbox || "unknown"
+        }))
+      });
+    }
+  },
+  {
+    name: "get_client",
+    title: "Chi ti\u1EBFt m\u1ED9t kh\xE1ch",
+    description: "Xem \u0111\u1EA7y \u0111\u1EE7 h\u1ED3 s\u01A1 kh\xE1ch v\xE0 c\xE1c trang \u0111\u1EC1 xu\u1EA5t (/p/...) \u0111\xE3 t\u1EA1o cho kh\xE1ch \u0111\xF3.",
+    readOnly: true,
+    parameters: { type: "object", required: ["id"], properties: { id: { type: "string" } } },
+    handler: async (key, { id }) => {
+      const [c, props] = await Promise.all([
+        one(key, "clients", id),
+        sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: id }] })
+      ]);
+      return slim({
+        ...c,
+        stage_label: STAGES[c.stage],
+        proposals: props.map((p) => ({ title: p.title, link: `${WEB}/p/${p.slug}`, created_at: p.created_at, items: (p.items || []).length }))
+      });
+    }
+  },
+  {
+    name: "save_client",
+    title: "Th\xEAm ho\u1EB7c c\u1EADp nh\u1EADt kh\xE1ch",
+    description: "Kh\xF4ng truy\u1EC1n id = th\xEAm kh\xE1ch m\u1EDBi (b\u1EAFt bu\u1ED9c c\xF3 name). C\xF3 id = ch\u1EC9 c\u1EADp nh\u1EADt c\xE1c tr\u01B0\u1EDDng \u0111\u01B0\u1EE3c g\u1EEDi.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        name: { type: "string" },
+        channel: { type: "string", enum: ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"] },
+        contact: { type: "string" },
+        fb_url: { type: "string", description: "Link Facebook / Messenger c\u1EE7a kh\xE1ch (https://www.facebook.com/\u2026, https://www.messenger.com/\u2026, https://m.me/\u2026) \u2014 hi\u1EC7n n\xFAt \u{1F4AC} tr\xEAn chip T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u" },
+        inbox: { type: "string", enum: ["personal", "page"], description: 'Kh\xE1ch nh\u1EAFn t\u1EDBi qua \u0111\xE2u: "personal" = Facebook / Messenger C\xC1 NH\xC2N c\u1EE7a Long, "page" = Page (Meta Business Suite inbox). App chia T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xE0nh 2 khung \u{1F464} c\xE1 nh\xE2n / \u{1F4C4} Page theo tr\u01B0\u1EDDng n\xE0y \u2014 lu\xF4n truy\u1EC1n khi bi\u1EBFt.' },
+        need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
+        stage: { type: "string", enum: Object.keys(STAGES) },
+        area: { type: "string" },
+        budget: { type: "string" },
+        move_in: { type: "string", description: 'Ng\xE0y v\xE0o ch\xEDnh x\xE1c YYYY-MM-DD (truy\u1EC1n "" \u0111\u1EC3 xo\xE1 ng\xE0y c\u0169)' },
+        move_in_from: { type: "string", description: 'B\u1EAFt \u0111\u1EA7u kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD (truy\u1EC1n "" \u0111\u1EC3 xo\xE1)' },
+        move_in_to: { type: "string", description: 'K\u1EBFt th\xFAc kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD (truy\u1EC1n "" \u0111\u1EC3 xo\xE1)' },
+        move_in_text: { type: "string", description: "M\xF4 t\u1EA3 kho\u1EA3ng linh ho\u1EA1t (VD: 'T2\u2013T3/2027', 'Cu\u1ED1i 12/2026', 'Sau T\u1EBFt', 'Ch\u1EDD visa')" },
+        move_in_flexible: { type: "boolean" },
+        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] },
+        people: { type: "integer" },
+        visa: { type: "string" },
+        visa_expiry: { type: "string" },
+        next_action: { type: "string" },
+        next_action_at: { type: "string", description: "YYYY-MM-DD" },
+        notes: { type: "string" },
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        priority: { type: "string", enum: ["hot", "normal", "cold"], description: "B\u1EA3ng Kh\xE1ch: hot = \u2B50 ti\u1EC1m n\u0103ng (l\xEAn \u0111\u1EA7u), cold = \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i (ch\u1EEF \u0111\u1ECF, xu\u1ED1ng cu\u1ED1i), normal = b\u1ECF d\u1EA5u. T\u1EF1 \u0111\u1ED3ng b\u1ED9 c\u1EDD \u2B50/\u{1F515} tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch" },
+        allow_duplicate: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/contact v\xE0 c\u1EADp nh\u1EADt thay v\xEC t\u1EA1o b\u1EA3n sao)" },
+        contacted: { type: "boolean", description: "true = Long V\u1EEAA NH\u1EAEN kh\xE1ch xong \u2192 ghi last_contacted_at = b\xE2y gi\u1EDD; followups_due t\xEDnh nh\u1ECBp nh\u1EAFc 24h / 3 ng\xE0y / 7 ng\xE0y t\u1EEB l\u1EA7n nh\u1EAFn n\xE0y (s\u1EEDa ghi ch\xFA kh\xF4ng l\xE0m l\u1EC7ch l\u1ECBch nh\u1EAFc)" }
+      }
+    },
+    handler: async (key, { id, allow_duplicate = false, dry_run = false, idempotency_key, contacted, ...fields }) => {
+      const mi = normalizeMoveInFields(fields);
+      const { move_in, move_in_from, move_in_to, move_in_text, move_in_flexible, move_in_status, ...restFields } = fields;
+      const v = { ...clean(restFields), ...mi.hasAny ? mi.patch : {} };
+      if (contacted === true) v.last_contacted_at = (/* @__PURE__ */ new Date()).toISOString();
+      for (const dk of ["visa_expiry", "next_action_at"]) {
+        if (v[dk] === "") v[dk] = null;
+      }
+      if (v.inbox !== void 0) v.inbox = normalizeInbox(v.inbox);
+      const hasPr = v.priority !== void 0;
+      const prFlag = hasPr ? v.priority === "hot" || v.priority === "cold" ? v.priority : null : void 0;
+      const prAt = prFlag ? (/* @__PURE__ */ new Date()).toISOString() : null;
+      if (hasPr) {
+        v.priority = prFlag;
+        v.priority_at = prAt;
+      }
+      let prNote;
+      const safeWrite = async (fn) => {
+        try {
+          return await fn(v);
+        } catch (e2) {
+          if (!hasPr || !/priority/i.test(String(e2.message || e2))) throw e2;
+          const { priority, priority_at, ...rest } = v;
+          prNote = "DB ch\u01B0a c\xF3 c\u1ED9t clients.priority (c\u1EA7n ch\u1EA1y migration 20261227_clients_priority) \u2014 m\u1EDBi l\u01B0u c\u1EDD \u2B50/\u{1F515} tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u.";
+          return fn(rest);
+        }
+      };
+      if (v.channel) {
+        const ch = String(v.channel).toLowerCase().trim();
+        v.channel = ch === "fb" ? "facebook" : ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other";
+      }
+      const brief = (c, extra = {}) => ({
+        id: c.id,
+        name: c.name,
+        stage: STAGES[c.stage],
+        need: c.need,
+        area: c.area,
+        budget: c.budget,
+        move_in: c.move_in,
+        move_in_from: c.move_in_from,
+        move_in_to: c.move_in_to,
+        move_in_text: c.move_in_text,
+        move_in_status: c.move_in_status,
+        move_in_display: formatMoveInDisplay(c),
+        deadline_warnings: moveInDeadlineWarnings(c.move_in || c.move_in_from, c.move_in_status),
+        people: c.people,
+        lang: c.lang,
+        inbox: c.inbox || "unknown",
+        next_action: c.next_action,
+        next_action_at: c.next_action_at,
+        ...extra
+      });
+      if (id) {
+        const before = await one(key, "clients", id);
+        if (dry_run) return slim({ dry_run: true, action: "update", target_table: "clients", diff: { before: brief(before), after: brief({ ...before, ...v }) } });
+        const updated = await safeWrite((vals) => upd(key, "clients", id, vals));
+        const synced = mi.hasAny ? await syncClientMoveInToSearches(key, id, mi.patch) : 0;
+        const flagged = hasPr ? await syncClientFlagToSearches(key, id, prFlag, prAt) : 0;
+        return {
+          ...slim(brief(updated, { ...synced ? { synced_saved_searches: synced } : {}, ...hasPr ? { priority: prFlag || "normal", flag_synced_searches: flagged || void 0 } : {}, ...prNote ? { warning: prNote } : {} })),
+          _audit: { table: "clients", id, before, after: updated }
+        };
+      }
+      if (!v.name) throw Object.assign(new Error("C\u1EA7n name khi th\xEAm kh\xE1ch m\u1EDBi."), { status: 400 });
+      if (!allow_duplicate) {
+        const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+        const wantName = normKey(v.name);
+        const wantContact = normKey(v.contact);
+        const existingList = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 200 }).catch(() => []);
+        const dup = existingList.find((c) => wantName && normKey(c.name) === wantName || wantContact && wantContact.length >= 5 && normKey(c.contact) === wantContact);
+        if (dup) {
+          if (dry_run) return slim({ dry_run: true, action: "dedup_update", target_table: "clients", diff: { before: brief(dup), after: brief({ ...dup, ...v }) } });
+          const updated = await safeWrite((vals) => upd(key, "clients", dup.id, vals));
+          const synced = mi.hasAny ? await syncClientMoveInToSearches(key, dup.id, mi.patch) : 0;
+          if (hasPr) await syncClientFlagToSearches(key, dup.id, prFlag, prAt);
+          return {
+            ...slim(brief(updated || dup, { deduped: true, ...synced ? { synced_saved_searches: synced } : {}, note: "\u0110\xE3 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/li\xEAn h\u1EC7 \u2192 t\u1EF1 c\u1EADp nh\u1EADt h\u1ED3 s\u01A1 c\xF3 s\u1EB5n thay v\xEC t\u1EA1o b\u1EA3n sao." })),
+            _audit: { table: "clients", id: dup.id, before: dup, after: updated || dup }
+          };
+        }
+      }
+      const insertRow = { need: "rent", stage: "new", next_action_at: today(), ...v };
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "clients", diff: { before: null, after: insertRow } });
+      const [created] = await safeWrite((vals) => ins(key, "clients", { need: "rent", stage: "new", next_action_at: today(), ...vals }));
+      return {
+        ...slim(brief(created)),
+        _audit: { table: "clients", id: created.id, before: { id: created.id, __created_only: true }, after: created }
+      };
+    }
+  },
+  {
+    name: "create_proposal",
+    title: "T\u1EA1o trang \u0111\u1EC1 xu\u1EA5t nh\xE0 (/p/...)",
+    description: "T\u1EA1o link \u0111\u1EC1 xu\u1EA5t c\xF4ng khai baryuu.com/p/<slug> g\u1ED3m c\xE1c c\u0103n \u0111\xE3 ch\u1ECDn cho kh\xE1ch. T\u1EF1 b\u1ECF c\u0103n \u0111\xE3 \u1EA9n / \u7533\u8FBC v\xE0 c\u0103n ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D trong 24 gi\u1EDD (Leo 48 gi\u1EDD) \u2014 tr\u1EA3 v\u1EC1 danh s\xE1ch skipped; ch\u1EC9 truy\u1EC1n allow_unverified=true khi Long \u0111\xE3 t\u1EF1 g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["client_id", "property_ids"],
+      properties: {
+        client_id: { type: "string" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch UUID c\xE1c c\u0103n" },
+        title: { type: "string" },
+        message: { type: "string" },
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        mark_sent: { type: "boolean", description: "true \u0111\u1EC3 chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0 ngay" },
+        allow_unverified: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false. true = v\u1EABn \u0111\u01B0a c\u0103n ch\u01B0a ki\u1EC3m \u7533\u8FBC trong 24 gi\u1EDD (ch\u1EC9 khi Long \u0111\xE3 g\u1ECDi x\xE1c nh\u1EADn)" }
+      }
+    },
+    handler: async (key, { client_id, property_ids, title, message, lang, mark_sent = false, allow_unverified = false, dry_run = false }) => {
+      if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("C\u1EA7n \xEDt nh\u1EA5t 1 property_id."), { status: 400 });
+      const c = await one(key, "clients", client_id);
+      const wantIds = [...new Set(property_ids.filter(Boolean))];
+      const rows = await sel(key, "properties", { select: "id,title,available,rented_at,check_note,checked_at,detail_checked_at,confirmed_at,created_at,source_url", filters: [{ col: "id", op: "in", value: wantIds }], limit: 50 });
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const skipped = [];
+      property_ids = wantIds.filter((pid) => {
+        const why = sendBlockReason(byId.get(pid));
+        if (!why || allow_unverified && /chưa xác nhận còn 募集中/.test(why)) return true;
+        skipped.push({ id: pid, title: byId.get(pid)?.title, reason: why });
+        return false;
+      });
+      if (!property_ids.length) return slim({ created: false, client_name: c.name, skipped, error: "Kh\xF4ng c\xF2n c\u0103n n\xE0o g\u1EEDi \u0111\u01B0\u1EE3c: c\u0103n \u0111\xE3 \u7533\u8FBC / \u1EA9n ho\u1EB7c ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D trong 24 gi\u1EDD. Ch\u1EA1y verify_property / trigger_ext_scan (ti\u1EC7n \xEDch ph\u1EA3i \u0111ang ch\u1EA1y) ho\u1EB7c nh\u1EDD Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E r\u1ED3i g\u1ECDi l\u1EA1i v\u1EDBi allow_unverified=true." });
+      const L = lang || c.lang || "vi";
+      const gn = greetName(c);
+      const payload = {
+        client_id,
+        lang: L,
+        items: property_ids.map((pid) => ({ property_id: pid, note: "" })),
+        title: title || (L === "ja" ? gn ? `${gn}\u69D8\u3078\u306E\u3054\u63D0\u6848` : "\u3054\u63D0\u6848\u7269\u4EF6" : L === "en" ? gn ? `Homes for ${gn}` : "Selected homes for you" : gn ? `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${gn}` : "Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho b\u1EA1n"),
+        message: message || (L === "en" ? `Hi${gn ? ` ${gn}` : ""}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${gn ? `${gn}\u69D8\u3001` : ""}\u3054\u5E0C\u671B\u306B\u5408\u3046\u7269\u4EF6\u3092\u307E\u3068\u3081\u307E\u3057\u305F\u3002` : `Ch\xE0o ${gn || "b\u1EA1n"}, \u0111\xE2y l\xE0 c\xE1c c\u0103n m\xECnh ch\u1ECDn theo \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n th\xEDch th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`)
+      };
+      if (dry_run) return slim({ dry_run: true, target_table: "proposals", client_name: c.name, count: property_ids.length, skipped: skipped.length ? skipped : void 0, diff: { before: null, after: payload } });
+      const [pz] = await ins(key, "proposals", payload);
+      if (mark_sent && c.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
+      return {
+        link: `${WEB}/p/${pz.slug}`,
+        proposal_id: pz.id,
+        client_name: c.name,
+        count: property_ids.length,
+        skipped: skipped.length ? skipped : void 0,
+        _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz }
+      };
+    }
+  },
+  {
+    name: "proposal_package",
+    title: "T\u1EA1o g\xF3i \u0111\u1EC1 xu\u1EA5t tr\u1ECDn b\u1ED9 g\u1EEDi kh\xE1ch (link + \u1EA3nh + \u0111\u1EA7u v\xE0o t\xE1ch kho\u1EA3n + tin nh\u1EAFn)",
+    description: "T\u1EA1o trang \u0111\u1EC1 xu\u1EA5t /p/<slug> cho kh\xE1ch, t\u1EF1 ki\u1EC3m tra tr\xF9ng c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 & c\u0103n nghi \u7533\u8FBC, gom to\xE0n b\u1ED9 link \u1EA3nh + s\u01A1 \u0111\u1ED3, b\u1EA3ng \u0111\u1EA7u v\xE0o t\xE1ch t\u1EEBng kho\u1EA3n v\xE0 so\u1EA1n s\u1EB5n tin nh\u1EAFn ng\u1EAFn theo ng\xF4n ng\u1EEF kh\xE1ch (vi/en/ja, kh\xF4ng l\u1ED9 AD).",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["client_id", "property_ids"],
+      properties: {
+        client_id: { type: "string", description: "UUID kh\xE1ch h\xE0ng" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch UUID c\xE1c c\u0103n mu\u1ED1n g\u1EEDi" },
+        lang: { type: "string", enum: ["vi", "en", "ja"], description: "Ng\xF4n ng\u1EEF tin nh\u1EAFn & trang \u0111\u1EC1 xu\u1EA5t (m\u1EB7c \u0111\u1ECBnh theo kh\xE1ch)" },
+        origin_label: { type: "string", description: "T\xEAn ga / n\u01A1i l\xE0m c\u1EE7a kh\xE1ch \u0111\u1EC3 ghi ch\xFA tr\xEAn trang \u0111\u1EC1 xu\u1EA5t" },
+        mark_sent: { type: "boolean", description: "true \u0111\u1EC3 chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0" },
+        allow_duplicate: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 cho kh\xE1ch n\xE0y)" },
+        allow_unverified: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 lo\u1EA1i c\u0103n ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D trong 24 gi\u1EDD). true ch\u1EC9 khi Long \u0111\xE3 g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn." }
+      }
+    },
+    handler: async (key, { client_id, property_ids, lang, origin_label, mark_sent = true, allow_duplicate = false, allow_unverified = false, dry_run = false } = {}) => {
+      if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("C\u1EA7n \xEDt nh\u1EA5t 1 property_id."), { status: 400 });
+      const uniqueIds = [...new Set(property_ids.filter(Boolean))].slice(0, 10);
+      const [{ client, sentSet }, props] = await Promise.all([
+        getClientSentAndSkipped(key, client_id),
+        sel(key, "properties", { filters: [{ col: "id", op: "in", value: uniqueIds }], limit: 10 })
+      ]);
+      if (!client) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y kh\xE1ch ${client_id}`), { status: 404 });
+      const byId = new Map(props.map((p) => [p.id, p]));
+      const skipped = [];
+      const chosen = [];
+      for (const pid of uniqueIds) {
+        const p = byId.get(pid);
+        if (!p) {
+          skipped.push({ id: pid, reason: "Kh\xF4ng t\xECm th\u1EA5y c\u0103n" });
+          continue;
+        }
+        const meta = extractPropMeta(p);
+        if (meta.moshikomi) {
+          skipped.push({ id: pid, title: p.title, reason: meta.moshikomi_reason || "Nghi \u7533\u8FBC / h\u1EBFt ph\xF2ng" });
+          continue;
+        }
+        const why = sendBlockReason(p);
+        if (why && !(allow_unverified && /chưa xác nhận còn 募集中/.test(why))) {
+          skipped.push({ id: pid, title: p.title, reason: why });
+          continue;
+        }
+        if (!allow_duplicate && sentSet.has(pid)) {
+          skipped.push({ id: pid, title: p.title, reason: "\u0110\xE3 g\u1EEDi cho kh\xE1ch n\xE0y tr\u01B0\u1EDBc \u0111\xF3" });
+          continue;
+        }
+        chosen.push({ p, meta });
+      }
+      if (!chosen.length) {
+        return slim({
+          created: false,
+          client_name: client.name,
+          skipped,
+          error: "Kh\xF4ng c\xF2n c\u0103n h\u1EE3p l\u1EC7 n\xE0o \u0111\u1EC3 t\u1EA1o g\xF3i (t\u1EA5t c\u1EA3 \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 ho\u1EB7c nghi \u7533\u8FBC)."
+        });
+      }
+      const L = lang || client.lang || "vi";
+      const gn = greetName(client);
+      let origin = null;
+      if (origin_label) origin = await geocodeText(origin_label).catch(() => null);
+      const pzPayload = {
+        client_id,
+        lang: L,
+        ...origin ? { origin: { lat: origin.lat, lon: origin.lon, label: origin.label } } : {},
+        items: chosen.map(({ p }) => ({ property_id: p.id, note: "" })),
+        title: L === "ja" ? gn ? `${gn}\u69D8\u3078\u306E\u3054\u63D0\u6848` : "\u3054\u63D0\u6848\u7269\u4EF6" : L === "en" ? gn ? `Homes for ${gn}` : "Selected homes for you" : gn ? `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${gn}` : "Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho b\u1EA1n",
+        message: L === "en" ? `Hi${gn ? ` ${gn}` : ""}, here are ${chosen.length} selected homes matching your criteria. Tap "I'd like to view" on any you like.` : L === "ja" ? `${gn ? `${gn}\u69D8\u3001` : ""}\u6761\u4EF6\u306B\u5408\u3046\u7269\u4EF6\u3092${chosen.length}\u4EF6\u307E\u3068\u3081\u307E\u3057\u305F\u3002\u5185\u898B\u3057\u305F\u3044\u7269\u4EF6\u304C\u3042\u308A\u307E\u3057\u305F\u3089\u304A\u77E5\u3089\u305B\u304F\u3060\u3055\u3044\u3002` : `Ch\xE0o ${gn || "b\u1EA1n"}, \u0111\xE2y l\xE0 ${chosen.length} c\u0103n ph\xF9 h\u1EE3p \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n \u01B0ng th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`
+      };
+      if (dry_run) {
+        return slim({ dry_run: true, target_table: "proposals", client_name: client.name, count: chosen.length, skipped: skipped.length ? skipped : void 0, diff: { before: null, after: pzPayload } });
+      }
+      const [pz] = await ins(key, "proposals", pzPayload);
+      if (mark_sent && client.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
+      const link = `${WEB}/p/${pz.slug}`;
+      const bundles = chosen.map(({ p, meta }) => {
+        const rep = photoReport(p);
+        const photos = orderedPhotos(p, { withPlan: false, max: 12 }).map(photoUrl);
+        const plan = rep.plan[0] ? photoUrl(rep.plan[0]) : null;
+        return slim({
+          id: p.id,
+          title: p.title,
+          station: p.station ? `${p.station}${p.walk_min ? ` (${p.walk_min}p)` : ""}` : void 0,
+          monthly_yen: monthlyRent(p),
+          initial_breakdown: meta.ic,
+          photo_urls: photos,
+          plan_url: plan || void 0,
+          photos_count: photos.length,
+          room_code: meta.room_code,
+          deep_link: p.source_url || void 0,
+          need_check: isStale(p) || void 0
+        });
+      });
+      const allPhotos = [...new Set(bundles.flatMap((b) => [...b.photo_urls || [], ...b.plan_url ? [b.plan_url] : []]))];
+      const target = railTarget(origin_label) || await clientTargetStation(key, client_id);
+      const { to: toStation, commutes } = quickCommutes(chosen.map(({ p }) => p), target);
+      const LL = QUICK_LANGS.includes(L) ? L : "vi";
+      const messages = chosen.map(({ p }, i) => slim({
+        step: i + 1,
+        property_id: p.id,
+        title: p.title,
+        text: quickMsgMany([p], LL, { name: i === 0 ? gn : "", link: i === chosen.length - 1 ? link : "", commutes, intro: i === 0 ? "first" : "next", index: i }),
+        photos: [...bundles[i].photo_urls || [], ...bundles[i].plan_url ? [bundles[i].plan_url] : []]
+      }));
+      return slim({
+        created: true,
+        proposal_link: link,
+        proposal_id: pz.id,
+        client_name: client.name,
+        lang: L,
+        count: chosen.length,
+        skipped: skipped.length ? skipped : void 0,
+        send_rule: messages.length > 1 ? "1 TIN = 1 C\u0102N, G\u1EECI L\u1EA6N L\u01AF\u1EE2T: messages[0].text + messages[0].photos \u2192 xong m\u1EDBi messages[1]\u2026 KH\xD4NG g\u1ED9p nhi\u1EC1u c\u0103n 1 tin, kh\xF4ng d\u1ED3n \u1EA3nh c\xE1c c\u0103n v\xE0o 1 l\u1EA7n." : "G\u1EEDi messages[0].text k\xE8m messages[0].photos.",
+        messages,
+        all_photos: allPhotos,
+        items: bundles,
+        to_station: toStation || void 0,
+        warning: bundles.some((b) => b.need_check) ? "C\xF3 c\u0103n ch\u01B0a x\xE1c nh\u1EADn trong 7 ng\xE0y (need_check=true) \u2014 nh\u1EDB g\u1ECDi \u7BA1\u7406\u4F1A\u793E tr\u01B0\u1EDBc khi g\u1EEDi." : void 0,
+        _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz }
+      });
+    }
+  },
+  {
+    name: "save_search",
+    title: "L\u01B0u / c\u1EADp nh\u1EADt T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (hi\u1EC7n chip \u{1F4BE} tr\xEAn app.baryuu.com)",
+    description: "T\u1EA1o m\u1EDBi ho\u1EB7c c\u1EADp nh\u1EADt b\u1ED9 l\u1ECDc c\xF3 c\u1EA5u tr\xFAc v\xE0o b\u1EA3ng saved_searches d\xF9ng chung 100% v\u1EDBi giao di\u1EC7n app.baryuu.com (chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u). H\u1ED7 tr\u1EE3 ga/tuy\u1EBFn/nhi\u1EC1u ga, layout chu\u1EA9n (1ldk/2ldk...), di\u1EC7n t\xEDch, \u0111i b\u1ED9, AD, ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, 2 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, 1 t\u1EA7ng, tr\u1EA7n \u0111\u1EA7u v\xE0o v\xE0 g\u1EAFn v\u1EDBi client_id.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EA7n c\u1EADp nh\u1EADt (b\u1ECF tr\u1ED1ng = t\u1EA1o m\u1EDBi)" },
+        name: { type: "string", description: "T\xEAn chip hi\u1EC3n th\u1ECB tr\xEAn app.baryuu.com (VD: 'Cl\xE9ment \xB7 \u6238\u7530\u516C\u5712/\u6238\u7530 \u22649 man')" },
+        client_id: { type: "string", description: "UUID kh\xE1ch trong CRM \u0111\u1EC3 li\xEAn k\u1EBFt v\xE0 qu\xE9t c\u0103n m\u1EDBi t\u1EF1 \u0111\u1ED9ng" },
+        inbox: { type: "string", enum: ["personal", "page"], description: '\u0110\u01B0a d\xF2ng v\xE0o khung n\xE0o tr\xEAn app: "personal" = \u{1F464} Facebook c\xE1 nh\xE2n, "page" = \u{1F4C4} Page. B\u1ECF tr\u1ED1ng = l\u1EA5y theo kh\xE1ch (clients.inbox); c\xF3 client_id th\xEC c\u0169ng ghi lu\xF4n v\xE0o h\u1ED3 s\u01A1 kh\xE1ch.' },
+        place: { type: "string", description: "Ga / khu v\u1EF1c trung t\xE2m (VD: 'Toda-Koen', 'Ogikubo')" },
+        commute_to: { type: "string", description: "Ga \u0111\xEDch \u0111i l\xE0m (n\u1EBFu l\u1ECDc theo th\u1EDDi gian t\xE0u)" },
+        max_minutes: { type: "integer", description: "Th\u1EDDi gian di chuy\u1EC3n t\u1ED1i \u0111a (ph\xFAt)" },
+        direct_only: { type: "boolean", description: "Ch\u1EC9 \u0111i t\xE0u th\u1EB3ng" },
+        max_transfers: { type: "integer", description: "S\u1ED1 l\u1EA7n chuy\u1EC3n t\xE0u t\u1ED1i \u0111a" },
+        line: { type: "string", description: "Tuy\u1EBFn t\xE0u (VD: 'Chuo', 'Saikyo')" },
+        station_from: { type: "string", description: "Ga b\u1EAFt \u0111\u1EA7u tr\xEAn tuy\u1EBFn" },
+        station_to: { type: "string", description: "Ga k\u1EBFt th\xFAc tr\xEAn tuy\u1EBFn" },
+        stations: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch nhi\u1EC1u ga ch\u1EA5p nh\u1EADn c\xF9ng l\xFAc" },
+        km: { type: "number", description: "B\xE1n k\xEDnh quanh place (km, m\u1EB7c \u0111\u1ECBnh 3)" },
+        budget_man: { type: "number", description: "Ng\xE2n s\xE1ch t\u1ED1i \u0111a m\u1ED7i th\xE1ng g\u1ED3m ph\xED (man)" },
+        layout: { type: "string", enum: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1ldk_2ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"] },
+        layouts: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch s\u01A1 \u0111\u1ED3 ch\u1EA5p nh\u1EADn (VD: ['1LDK','2LDK'])" },
+        size_min: { type: "number", description: "Di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u (\u33A1)" },
+        size_max: { type: "number", description: "Di\u1EC7n t\xEDch t\u1ED1i \u0111a (\u33A1)" },
+        walk_max: { type: "integer", description: "\u0110i b\u1ED9 t\u1ED1i \u0111a ra ga (ph\xFAt)" },
+        ad_min: { type: "number", description: "AD t\u1ED1i thi\u1EC3u (th\xE1ng, VD 1 = 100%, 2 = 200%, 3 = 300%)" },
+        kind: { type: "string", enum: ["any", "rent", "leo"] },
+        src: { type: "string", enum: ["itandi", "atbb", "leo"] },
+        zero_initial: { type: "boolean" },
+        foreigner_strict: { type: "boolean" },
+        two_people: { type: "boolean" },
+        people: { type: "integer" },
+        children: { type: "boolean" },
+        pet: { type: "boolean" },
+        pet_type: { type: "string", enum: ["any", "cat", "dog"] },
+        one_floor: { type: "boolean", description: "Ch\u1EC9 nh\xE0 1 t\u1EA7ng (lo\u1EA1i maisonette/loft)" },
+        parking: { type: "boolean" },
+        washlet: { type: "boolean" },
+        bath_toilet_separate: { type: "boolean" },
+        built_year_min: { type: "integer" },
+        floor_min: { type: "integer" },
+        max_initial_man: { type: "number", description: "Tr\u1EA7n t\u1ED5ng \u0111\u1EA7u v\xE0o (man)" },
+        move_in: { type: "string", description: 'Ng\xE0y v\xE0o \u1EDF YYYY-MM-DD (truy\u1EC1n "" \u0111\u1EC3 xo\xE1)' },
+        move_in_from: { type: "string", description: "B\u1EAFt \u0111\u1EA7u kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD" },
+        move_in_to: { type: "string", description: "K\u1EBFt th\xFAc kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD" },
+        move_in_text: { type: "string", description: "Kho\u1EA3ng th\u1EDDi gian t\u1EF1 do (VD: 'T2\u2013T3/2027', 'Cu\u1ED1i 12/2026', 'Ch\u1EDD visa')" },
+        move_in_flexible: { type: "boolean" },
+        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] }
+      }
+    },
+    handler: async (key, args = {}) => {
+      const { id, name, client_id, inbox: inboxArg, dry_run = false, idempotency_key, ...cond } = args;
+      const inbox = inboxArg !== void 0 ? normalizeInbox(inboxArg) : void 0;
+      const mi = normalizeMoveInFields(cond);
+      const hasCond = Object.values(cond).some((v) => v !== void 0 && v !== null && v !== "" && !(Array.isArray(v) && !v.length));
+      if (!id && !name) throw Object.assign(new Error("C\u1EA7n name khi t\u1EA1o T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u m\u1EDBi."), { status: 400 });
+      const MOVE_KEYS = ["move_in", "move_in_from", "move_in_to", "move_in_text", "move_in_flexible", "move_in_status"];
+      const LOC_KEYS = ["place", "commute_to", "max_minutes", "line", "station_from", "station_to", "stations", "km"];
+      const given = Object.keys(cond).filter((k) => cond[k] !== void 0 && !(Array.isArray(cond[k]) && !cond[k].length) && (cond[k] !== null && cond[k] !== "" || MOVE_KEYS.includes(k)));
+      const onlyMoveIn = given.length > 0 && given.every((k) => MOVE_KEYS.includes(k));
+      let crit = hasCond && !(id && onlyMoveIn) ? await buildSavedSearchCrit(cond) : void 0;
+      if (crit && mi.hasAny) crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, mi.patch);
+      if (id) {
+        const before = await one(key, "saved_searches", id);
+        const old = before?.crit || {};
+        if (onlyMoveIn && mi.hasAny) {
+          crit = { ...old, mcp: applyMoveInToCritMcp(old.mcp || {}, mi.patch) };
+        } else if (crit) {
+          if (!given.some((k) => LOC_KEYS.includes(k))) {
+            for (const k of ["near", "poly", "b"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
+            if (Array.isArray(old.mcp?.stations) && old.mcp.stations.length && !crit.mcp?.stations) crit.mcp = { ...crit.mcp || {}, stations: old.mcp.stations };
+          }
+          for (const k of ["excluded_ids", "sent_ids", "considering_ids"]) if (Array.isArray(old[k]) && !crit[k]) crit[k] = old[k];
+          if (old.home_notes && !crit.home_notes) crit.home_notes = old.home_notes;
+          for (const k of ["flag", "flag_at", "inbox"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
+          if (!given.some((k) => MOVE_KEYS.includes(k)) && old.mcp) {
+            const keep = Object.fromEntries(Object.entries(old.mcp).filter(([k, v]) => /^move_in/.test(k) && v != null));
+            if (Object.keys(keep).length) crit.mcp = { ...crit.mcp || {}, ...keep };
+            if (old.move_in && crit.move_in == null) crit.move_in = old.move_in;
+          }
+        }
+        if (inbox) crit = { ...crit || old, inbox };
+        const patch = clean({
+          name: name ? String(name).trim() : void 0,
+          client_id: client_id !== void 0 ? client_id || null : void 0,
+          crit
+        });
+        if (dry_run) return slim({ dry_run: true, action: "update", target_table: "saved_searches", diff: { before, after: { ...before, ...patch } } });
+        const updated = await upd(key, "saved_searches", id, patch);
+        const cid = updated?.client_id || before.client_id;
+        if (cid && mi.hasAny) await upd(key, "clients", cid, mi.patch).catch(() => {
+        });
+        if (cid && inbox) await upd(key, "clients", cid, { inbox }).catch(() => {
+        });
+        const warnings2 = savedSearchWarnings(updated?.crit || crit, updated?.name || name);
+        return {
+          ...slim({
+            saved: true,
+            action: "updated",
+            id: updated?.id || id,
+            name: updated?.name || name,
+            client_id: updated?.client_id || null,
+            crit: updated?.crit || crit,
+            warnings: warnings2.length ? warnings2 : void 0,
+            note: "\u0110\xE3 c\u1EADp nh\u1EADt chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u \u2014 b\u1EA5m F5 tr\xEAn app.baryuu.com s\u1EBD hi\u1EC7n ngay."
+          }),
+          _audit: { table: "saved_searches", id, before, after: updated }
+        };
+      }
+      const row = {
+        name: String(name).trim(),
+        client_id: client_id || null,
+        crit: crit || { near: null, b: null, poly: null, f: { price: "", lay: "", size: "", walk: "", src: "", kind: "", feats: [] }, mcp: {} },
+        last_seen_at: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      const cl = client_id ? await one(key, "clients", client_id).catch(() => null) : null;
+      const rowInbox = inbox || normalizeInbox(cl?.inbox);
+      if (rowInbox) row.crit = { ...row.crit, inbox: rowInbox };
+      const warnings = savedSearchWarnings(row.crit, row.name);
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "saved_searches", warnings: warnings.length ? warnings : void 0, diff: { before: null, after: row } });
+      const [created] = await ins(key, "saved_searches", row);
+      if (created.client_id && mi.hasAny) await upd(key, "clients", created.client_id, mi.patch).catch(() => {
+      });
+      if (created.client_id && inbox && cl?.inbox !== inbox) await upd(key, "clients", created.client_id, { inbox }).catch(() => {
+      });
+      return {
+        ...slim({
+          saved: true,
+          action: "created",
+          id: created.id,
+          name: created.name,
+          client_id: created.client_id || null,
+          inbox: created.crit?.inbox || "unknown",
+          crit: created.crit,
+          warnings: warnings.length ? warnings : void 0,
+          note: created.crit?.inbox ? `\u0110\xE3 t\u1EA1o chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u trong khung ${created.crit.inbox === "page" ? "\u{1F4C4} Page" : "\u{1F464} Facebook c\xE1 nh\xE2n"}.` : "\u0110\xE3 t\u1EA1o chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (ch\u01B0a r\xF5 kh\xE1ch nh\u1EAFn qua c\xE1 nh\xE2n hay Page \u2192 t\u1EA1m v\xE0o khung \u{1F464}; truy\u1EC1n inbox \u0111\u1EC3 x\u1EBFp \u0111\xFAng khung)."
+        }),
+        _audit: { table: "saved_searches", id: created.id, before: { id: created.id, __created_only: true }, after: created }
+      };
+    }
+  },
+  {
+    name: "list_saved_searches",
+    title: "Danh s\xE1ch T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (chip \u{1F4BE} tr\xEAn app.baryuu.com)",
+    description: "Xem to\xE0n b\u1ED9 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u trong b\u1EA3ng saved_searches (c\xF3 th\u1EC3 l\u1ECDc theo client_id), g\u1ED3m \u0111i\u1EC1u ki\u1EC7n c\xF3 c\u1EA5u tr\xFAc, tr\u1EA1ng th\xE1i ng\xE0y v\xE0o \u1EDF (exact/range/waiting_visa/unknown) v\xE0 c\u1EA3nh b\xE1o v\xF9ng ph\u1EE7.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        client_id: { type: "string", description: "L\u1ECDc theo UUID kh\xE1ch c\u1EE5 th\u1EC3 (tu\u1EF3 ch\u1ECDn)" },
+        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 50" }
+      }
+    },
+    handler: async (key, { client_id, limit = 50 } = {}) => {
+      const filters = client_id ? [{ col: "client_id", op: "eq", value: client_id }] : [];
+      const rows = await sel(key, "saved_searches", {
+        filters,
+        order: { col: "created_at", asc: false },
+        limit: Math.min(200, Math.max(1, Number(limit) || 50))
+      });
+      const clientInbox = new Map((await sel(key, "clients", { select: "id,inbox", limit: 1e3 }).catch(() => [])).map((c) => [c.id, c.inbox]));
+      return slim({
+        count: rows.length,
+        saved_searches: rows.map((s) => {
+          const warnings = savedSearchWarnings(s.crit, s.name);
+          const mcp = s.crit?.mcp || {};
+          const miStatus = mcp.move_in_status || (mcp.move_in ? "exact" : mcp.move_in_from || mcp.move_in_to || mcp.move_in_text ? "range" : "unknown");
+          const dlWarns = moveInDeadlineWarnings(mcp.move_in || mcp.move_in_from, miStatus);
+          return slim({
+            id: s.id,
+            name: s.name,
+            client_id: s.client_id || void 0,
+            // 25/12: khung trên app — personal = 👤 Facebook cá nhân, page = 📄 Page, unknown = chưa rõ (hiện ở khung 👤)
+            inbox: normalizeInbox(s.crit?.inbox) || normalizeInbox(clientInbox.get(s.client_id)) || "unknown",
+            near: s.crit?.near || void 0,
+            filters: s.crit?.f || void 0,
+            mcp,
+            move_in_status: miStatus,
+            move_in_display: formatMoveInDisplay(mcp),
+            missing_move_in_prompt: miStatus === "unknown" ? "Ch\u01B0a r\xF5 ng\xE0y v\xE0o \u1EDF \u2014 h\u1ECFi kh\xE1ch kho\u1EA3ng th\xE1ng/tu\u1EA7n d\u1EF1 ki\u1EBFn d\u1ECDn v\xE0o" : void 0,
+            deadline_warnings: dlWarns.length ? dlWarns : void 0,
+            warnings: warnings.length ? warnings : void 0,
+            // 24/12: Long đánh dấu trên app — hot = ⭐ Đáng chú ý (ưu tiên), cold = 🔕 Khách không phản hồi (đừng gửi dồn)
+            flag: s.crit?.flag === "hot" || s.crit?.flag === "cold" ? s.crit.flag : void 0,
+            flag_note: s.crit?.flag === "hot" ? "\u2B50 \u0110\xE1ng ch\xFA \xFD \u2014 \u01B0u ti\xEAn t\xECm & g\u1EEDi c\u0103n" : s.crit?.flag === "cold" ? `\u{1F515} Kh\xE1ch kh\xF4ng ph\u1EA3n h\u1ED3i${s.crit.flag_at ? ` t\u1EEB ${String(s.crit.flag_at).slice(0, 10)}` : ""} \u2014 \u0111\u1EEBng g\u1EEDi d\u1ED3n, ch\u1EC9 nh\u1EAFn l\u1EA1i khi c\xF3 c\u0103n th\u1EADt s\u1EF1 t\u1ED1t` : void 0,
+            last_seen_at: s.last_seen_at,
+            created_at: s.created_at
+          });
+        })
+      });
+    }
+  },
+  {
+    name: "delete_saved_search",
+    title: "Xo\xE1 1 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u",
+    description: "Xo\xE1 m\u1ED9t chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u kh\u1ECFi b\u1EA3ng saved_searches theo id.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["id"],
+      properties: {
+        id: { type: "string", description: "UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EA7n xo\xE1" }
+      }
+    },
+    handler: async (key, { id, dry_run = false }) => {
+      const before = await one(key, "saved_searches", id);
+      if (dry_run) return slim({ dry_run: true, target_table: "saved_searches", diff: { before: { id: before.id, name: before.name, client_id: before.client_id }, after: null } });
+      const n = await del(key, "saved_searches", id);
+      return { deleted: n > 0, count: n, id, _audit: { table: "saved_searches", id, before, after: null } };
+    }
+  },
+  {
+    name: "update_saved_search_items",
+    title: "\u0110\xE1nh d\u1EA5u \u0110\xE3 g\u1EEDi / Lo\u1EA1i c\u0103n / Ho\xE0n t\xE1c / Ng\xE0y v\xE0o nh\xE0 tr\xEAn chip T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u",
+    description: "C\u1EADp nh\u1EADt nhanh danh s\xE1ch c\u0103n \u0111\xE3 lo\u1EA1i (excluded_ids), \u0111\xE3 g\u1EEDi (sent_ids) ho\u1EB7c ng\xE0y d\u1EF1 ki\u1EBFn v\xE0o nh\xE0 (move_in) ngay tr\xEAn 1 chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u m\xE0 kh\xF4ng \u1EA3nh h\u01B0\u1EDFng b\u1ED9 l\u1ECDc kh\xE1c. \u0110\u1ED3ng b\u1ED9 tr\u1EF1c ti\u1EBFp v\u1EDBi giao di\u1EC7n app.baryuu.com.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        saved_search_id: { type: "string", description: "UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (ho\u1EB7c truy\u1EC1n client_id \u0111\u1EC3 l\u1EA5y chip c\u1EE7a kh\xE1ch)" },
+        client_id: { type: "string", description: "UUID kh\xE1ch (d\xF9ng khi kh\xF4ng bi\u1EBFt saved_search_id)" },
+        exclude_ids: { type: "array", items: { type: "string" }, description: "Th\xEAm c\xE1c UUID c\u0103n kh\xE1ch ch\xEA v\xE0o danh s\xE1ch lo\u1EA1i b\u1ECF" },
+        unexclude_ids: { type: "array", items: { type: "string" }, description: "Ho\xE0n t\xE1c b\u1ECF kh\u1ECFi danh s\xE1ch lo\u1EA1i b\u1ECF" },
+        mark_sent_ids: { type: "array", items: { type: "string" }, description: "\u0110\xE1nh d\u1EA5u c\xE1c UUID c\u0103n l\xE0 \u0110\xE3 g\u1EEDi" },
+        unmark_sent_ids: { type: "array", items: { type: "string" }, description: "B\u1ECF \u0111\xE1nh d\u1EA5u \u0110\xE3 g\u1EEDi" },
+        move_in: { type: "string", description: 'C\u1EADp nh\u1EADt ng\xE0y d\u1EF1 ki\u1EBFn v\xE0o nh\xE0 (YYYY-MM-DD ho\u1EB7c "" \u0111\u1EC3 xo\xE1)' },
+        move_in_from: { type: "string", description: "B\u1EAFt \u0111\u1EA7u kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD" },
+        move_in_to: { type: "string", description: "K\u1EBFt th\xFAc kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD" },
+        move_in_text: { type: "string", description: "M\xF4 t\u1EA3 kho\u1EA3ng linh ho\u1EA1t (VD: 'T2\u2013T3/2027', 'Ch\u1EDD visa')" },
+        move_in_flexible: { type: "boolean" },
+        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] }
+      }
+    },
+    handler: async (key, { saved_search_id, client_id, exclude_ids, unexclude_ids, mark_sent_ids, unmark_sent_ids, dry_run = false, idempotency_key, ...rest } = {}) => {
+      let row = null;
+      if (saved_search_id) {
+        row = await one(key, "saved_searches", saved_search_id);
+      } else if (client_id) {
+        const list = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: client_id }], order: { col: "created_at", asc: false }, limit: 1 });
+        row = list[0] || null;
+      }
+      if (!row) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (c\u1EA7n saved_search_id ho\u1EB7c client_id)."), { status: 404 });
+      const crit = JSON.parse(JSON.stringify(row.crit || {}));
+      const excl = new Set(Array.isArray(crit.excluded_ids) ? crit.excluded_ids : []);
+      const sent = new Set(Array.isArray(crit.sent_ids) ? crit.sent_ids : []);
+      for (const id of exclude_ids || []) if (id) excl.add(id);
+      for (const id of unexclude_ids || []) if (id) excl.delete(id);
+      for (const id of mark_sent_ids || []) if (id) sent.add(id);
+      for (const id of unmark_sent_ids || []) if (id) sent.delete(id);
+      crit.excluded_ids = [...excl];
+      crit.sent_ids = [...sent];
+      const mi = normalizeMoveInFields(rest);
+      if (mi.hasAny) crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, mi.patch);
+      if (dry_run) {
+        return slim({
+          dry_run: true,
+          target_table: "saved_searches",
+          diff: {
+            before: { excluded_count: (row.crit?.excluded_ids || []).length, sent_count: (row.crit?.sent_ids || []).length, move_in_display: formatMoveInDisplay(row.crit?.mcp || {}) },
+            after: { excluded_count: crit.excluded_ids.length, sent_count: crit.sent_ids.length, move_in_display: formatMoveInDisplay(crit.mcp || {}) }
+          }
+        });
+      }
+      const updated = await upd(key, "saved_searches", row.id, { crit });
+      let syncedClient = false;
+      if (mi.hasAny && (row.client_id || client_id)) {
+        await upd(key, "clients", row.client_id || client_id, mi.patch).then(() => {
+          syncedClient = true;
+        }, () => {
+        });
+      }
+      return {
+        ...slim({
+          ok: true,
+          saved_search_id: updated.id,
+          name: updated.name,
+          excluded_count: crit.excluded_ids.length,
+          sent_count: crit.sent_ids.length,
+          move_in: crit.mcp?.move_in,
+          move_in_status: crit.mcp?.move_in_status,
+          move_in_display: formatMoveInDisplay(crit.mcp || {}),
+          synced_client: syncedClient || void 0
+        }),
+        _audit: { table: "saved_searches", id: row.id, before: row, after: updated }
+      };
+    }
+  },
+  {
+    // 27/12: AI biết căn nào đã gửi / khách đang xem xét / đã loại của TỪNG khách (kèm link) — 1 nơi lưu là Tìm kiếm đã lưu
+    // của khách (crit.sent_ids · crit.considering_ids · crit.excluded_ids · crit.home_notes) + trang đề xuất /p/ đã tạo.
+    name: "client_homes",
+    title: "C\u0103n c\u1EE7a 1 kh\xE1ch: \u0111\xE3 g\u1EEDi \xB7 \u0111ang xem x\xE9t \xB7 \u0111\xE3 lo\u1EA1i",
+    description: "Xem m\u1ECDi c\u0103n \u0111\xE3 g\u1EEDi cho kh\xE1ch (k\u1EC3 c\u1EA3 qua trang \u0111\u1EC1 xu\u1EA5t /p/), c\u0103n kh\xE1ch \u0111ang xem x\xE9t v\xE0 c\u0103n \u0111\xE3 lo\u1EA1i (k\xE8m l\xFD do), m\u1ED7i c\u0103n c\xF3 link g\u1ED1c, link app, link \u0111\u1EC1 xu\u1EA5t, gi\xE1 th\xE1ng, ga, c\xF2n tr\u1ED1ng hay \u0111\xE3 h\u1EBFt. G\u1ECDi TR\u01AF\u1EDAC khi t\xECm / g\u1EEDi c\u0103n m\u1EDBi cho kh\xE1ch \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng v\xE0 kh\xF4ng g\u1EEDi l\u1EA1i c\u0103n kh\xE1ch \u0111\xE3 ch\xEA.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        client_id: { type: "string", description: "UUID kh\xE1ch (l\u1EA5y t\u1EEB list_clients)" },
+        query: { type: "string", description: "Ho\u1EB7c t\xEAn kh\xE1ch (t\xECm g\u1EA7n \u0111\xFAng) n\u1EBFu ch\u01B0a c\xF3 client_id" }
+      }
+    },
+    handler: async (key, { client_id, query } = {}) => {
+      let client = null;
+      if (client_id) client = await one(key, "clients", client_id);
+      else if (query) {
+        const q = String(query).toLowerCase().normalize("NFKC");
+        const rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
+        client = rows.find((c) => String(c.name || "").toLowerCase().normalize("NFKC") === q) || rows.find((c) => String(c.name || "").toLowerCase().normalize("NFKC").includes(q)) || null;
+      }
+      if (!client) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y kh\xE1ch (truy\u1EC1n client_id ho\u1EB7c query = t\xEAn kh\xE1ch)."), { status: 404 });
+      const [searches, proposals] = await Promise.all([
+        sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: client.id }], limit: 20 }).catch(() => []),
+        sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: client.id }], limit: 100 }).catch(() => [])
+      ]);
+      const sent = /* @__PURE__ */ new Map(), considering = /* @__PURE__ */ new Map(), rejected = /* @__PURE__ */ new Map(), notes = {};
+      for (const s of searches) {
+        const c = s.crit || {};
+        for (const id of c.sent_ids || []) if (id && !sent.has(id)) sent.set(id, { via: `T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u \u201C${s.name}\u201D` });
+        for (const id of c.considering_ids || []) if (id) considering.set(id, {});
+        for (const id of c.excluded_ids || []) if (id) rejected.set(id, {});
+        Object.assign(notes, c.home_notes || {});
+      }
+      for (const pz of proposals) {
+        for (const it of pz.items || []) {
+          if (!it?.property_id) continue;
+          const prev = sent.get(it.property_id) || {};
+          sent.set(it.property_id, { ...prev, via: `Trang \u0111\u1EC1 xu\u1EA5t \u201C${pz.title || pz.slug}\u201D`, proposal_link: `${WEB}/p/${pz.slug}`, sent_at: String(pz.created_at || "").slice(0, 10) || void 0 });
+        }
+      }
+      const ids = [.../* @__PURE__ */ new Set([...sent.keys(), ...considering.keys(), ...rejected.keys()])];
+      const props = ids.length ? await sel(key, "properties", { select: "id,title,station,walk_min,rent,kanri,monthly_extra,layout,size_m2,available,confirmed_at,source_url,kind", filters: [{ col: "id", op: "in", value: ids.slice(0, 300) }], limit: 300 }).catch(() => []) : [];
+      const byId = new Map(props.map((p) => [p.id, p]));
+      const row = (id, extra) => {
+        const p = byId.get(id);
+        return slim({
+          id,
+          title: p?.title || "(c\u0103n \u0111\xE3 xo\xE1 kh\u1ECFi kho)",
+          layout: p?.layout,
+          m2: p?.size_m2,
+          monthly_man: p ? +(monthlyRent(p) / 1e4).toFixed(1) : void 0,
+          station: p?.station ? `${p.station}${p.walk_min ? ` \u5F92\u6B69${p.walk_min}\u5206` : ""}` : void 0,
+          available: p ? p.available ? isStale(p) ? "c\xF2n (c\u1EA7n g\u1ECDi x\xE1c nh\u1EADn l\u1EA1i)" : "c\xF2n tr\u1ED1ng" : "\u0111\xE3 h\u1EBFt / \u0111\xE3 \u1EA9n" : "kh\xF4ng c\xF2n trong kho",
+          link: p?.source_url || void 0,
+          app_link: `${APP_URL}/?go=prop&id=${id}`,
+          note: notes[id] || void 0,
+          ...extra
+        });
+      };
+      return slim({
+        client: { id: client.id, name: client.name, inbox: client.inbox || "unknown", area: client.area, budget: client.budget },
+        saved_searches: searches.map((s) => ({ id: s.id, name: s.name })),
+        counts: { sent: sent.size, considering: considering.size, rejected: rejected.size },
+        considering: [...considering.keys()].map((id) => row(id, { sent: sent.has(id) || void 0 })),
+        sent: [...sent].filter(([id]) => !rejected.has(id)).map(([id, x]) => row(id, x)),
+        rejected: [...rejected.keys()].map((id) => row(id, { sent: sent.has(id) || void 0 })),
+        hint: !searches.length ? "Kh\xE1ch ch\u01B0a c\xF3 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u \u2014 mark_client_homes s\u1EBD t\u1EF1 t\u1EA1o 1 d\xF2ng cho kh\xE1ch \u0111\u1EC3 l\u01B0u tr\u1EA1ng th\xE1i c\u0103n." : void 0
+      });
+    }
+  },
+  {
+    name: "mark_client_homes",
+    title: "Ghi tr\u1EA1ng th\xE1i c\u0103n c\u1EE7a kh\xE1ch (\u0111\xE3 g\u1EEDi / \u0111ang xem x\xE9t / \u0111\xE3 lo\u1EA1i)",
+    description: "Sau khi Long g\u1EEDi c\u0103n cho kh\xE1ch \u2192 status sent; kh\xE1ch n\xF3i \u0111ang c\xE2n nh\u1EAFc / mu\u1ED1n xem \u2192 considering; kh\xE1ch ch\xEA / c\u0103n h\u1EBFt / kh\xF4ng h\u1EE3p \u2192 rejected (ghi note l\xFD do, VD 'xa ga', '\u0111\xE3 c\xF3 ng\u01B0\u1EDDi'); clear = b\u1ECF m\u1ECDi tr\u1EA1ng th\xE1i. Ghi v\xE0o T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch n\xEAn app (\u0110\xE3 g\u1EEDi / \u0110\xE3 lo\u1EA1i) v\xE0 m\u1ECDi AI c\xF9ng th\u1EA5y; kh\xE1ch ch\u01B0a c\xF3 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xEC t\u1EF1 t\u1EA1o 1 d\xF2ng mang t\xEAn kh\xE1ch.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["client_id", "property_ids", "status"],
+      properties: {
+        client_id: { type: "string" },
+        property_ids: { type: "array", items: { type: "string" }, description: "UUID c\xE1c c\u0103n" },
+        status: { type: "string", enum: ["sent", "considering", "rejected", "clear"] },
+        note: { type: "string", description: "L\xFD do / ghi ch\xFA ng\u1EAFn (VD 'kh\xE1ch ch\xEA xa ga', '\u0111\xE3 c\xF3 ng\u01B0\u1EDDi \u7533\u8FBC', 'mu\u1ED1n \u0111i xem th\u1EE9 7')" }
+      }
+    },
+    handler: async (key, { client_id, property_ids = [], status, note, dry_run = false } = {}) => {
+      const ids = [...new Set((property_ids || []).filter(Boolean))];
+      if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_ids."), { status: 400 });
+      if (!["sent", "considering", "rejected", "clear"].includes(status)) throw Object.assign(new Error("status ph\u1EA3i l\xE0 sent / considering / rejected / clear."), { status: 400 });
+      const client = await one(key, "clients", client_id);
+      let searches = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: client.id }], limit: 20 }).catch(() => []);
+      let created = false;
+      if (!searches.length && status !== "clear") {
+        const crit = { f: {}, mcp: {}, ...client.inbox ? { inbox: client.inbox } : {} };
+        if (dry_run) return slim({ dry_run: true, would_create_saved_search: client.name, status, property_ids: ids });
+        const [row] = await ins(key, "saved_searches", { name: client.name, client_id: client.id, crit });
+        searches = row ? [row] : [];
+        created = !!row;
+      }
+      if (dry_run) return slim({ dry_run: true, saved_searches: searches.map((s) => s.name), status, property_ids: ids });
+      const at = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+      for (const s of searches) {
+        const crit = JSON.parse(JSON.stringify(s.crit || {}));
+        const sets = { sent: new Set(crit.sent_ids || []), considering: new Set(crit.considering_ids || []), rejected: new Set(crit.excluded_ids || []) };
+        crit.home_notes = { ...crit.home_notes || {} };
+        for (const id of ids) {
+          if (status === "clear") {
+            sets.sent.delete(id);
+            sets.considering.delete(id);
+            sets.rejected.delete(id);
+            delete crit.home_notes[id];
+            continue;
+          }
+          if (status === "sent") sets.sent.add(id);
+          if (status === "considering") {
+            sets.considering.add(id);
+            sets.rejected.delete(id);
+          }
+          if (status === "rejected") {
+            sets.rejected.add(id);
+            sets.considering.delete(id);
+          }
+          if (note) crit.home_notes[id] = `${at}: ${String(note).slice(0, 160)}`;
+        }
+        crit.sent_ids = [...sets.sent];
+        crit.considering_ids = [...sets.considering];
+        crit.excluded_ids = [...sets.rejected];
+        await upd(key, "saved_searches", s.id, { crit });
+        s.crit = crit;
+      }
+      const c0 = searches[0]?.crit || {};
+      return slim({
+        ok: true,
+        client: client.name,
+        status,
+        updated_saved_searches: searches.map((s) => s.name),
+        created_saved_search: created ? client.name : void 0,
+        counts: { sent: (c0.sent_ids || []).length, considering: (c0.considering_ids || []).length, rejected: (c0.excluded_ids || []).length }
+      });
+    }
+  },
+  {
+    name: "save_deal",
+    title: "Th\xEAm ho\u1EB7c c\u1EADp nh\u1EADt h\u1ED3 s\u01A1 giao d\u1ECBch ch\u1ED1t c\u0103n (deals)",
+    description: "Qu\u1EA3n l\xFD ti\u1EBFn \u0111\u1ED9 ch\u1ED1t c\u0103n c\u1EE7a kh\xE1ch theo t\u1EEBng giai \u0111o\u1EA1n: sent \u2192 viewing \u2192 applied \u2192 screening \u2192 approved \u2192 contracted \u2192 moved_in \u2192 cancelled. T\u1EF1 t\xEDnh d\u1EF1 ki\u1EBFn AD (ad_expected_yen) v\xE0 t\u1EF1 \u0111\u1ED3ng b\u1ED9 tr\u1EA1ng th\xE1i kh\xE1ch n\u1EBFu ph\xF9 h\u1EE3p.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "UUID deal c\u1EA7n c\u1EADp nh\u1EADt (b\u1ECF tr\u1ED1ng s\u1EBD t\u1EF1 g\u1ED9p theo client_id + property_id ho\u1EB7c t\u1EA1o m\u1EDBi)" },
+        client_id: { type: "string", description: "UUID kh\xE1ch h\xE0ng" },
+        property_id: { type: "string", description: "UUID c\u0103n nh\xE0" },
+        stage: { type: "string", enum: ["sent", "viewing", "applied", "screening", "approved", "contracted", "moved_in", "cancelled"] },
+        rent: { type: "integer", description: "Ti\u1EC1n nh\xE0 (y\xEAn/th\xE1ng)" },
+        ad_months: { type: "number", description: "S\u1ED1 th\xE1ng AD (VD 1, 2, 3)" },
+        ad_expected_yen: { type: "integer" },
+        ad_received_yen: { type: "integer" },
+        ad_paid_at: { type: "string", description: "YYYY-MM-DD" },
+        broker_fee_yen: { type: "integer" },
+        move_in_date: { type: "string", description: "YYYY-MM-DD" },
+        notes: { type: "string" }
+      }
+    },
+    handler: async (key, { id, dry_run = false, idempotency_key, ...fields } = {}) => {
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const v = clean(fields);
+      if (v.rent != null && v.ad_months != null && v.ad_expected_yen == null) {
+        v.ad_expected_yen = Math.round(Number(v.rent) * Number(v.ad_months));
+      }
+      let targetId = id;
+      let before = null;
+      if (targetId) {
+        before = await one(key, "deals", targetId).catch(() => null);
+      } else if (v.client_id && v.property_id) {
+        const existing = await sel(key, "deals", {
+          filters: [{ col: "client_id", op: "eq", value: v.client_id }, { col: "property_id", op: "eq", value: v.property_id }],
+          limit: 1
+        }).catch(() => []);
+        if (existing[0]) {
+          targetId = existing[0].id;
+          before = existing[0];
+        }
+      }
+      if (dry_run) {
+        return slim({ dry_run: true, action: targetId ? "update" : "create", target_table: "deals", diff: { before, after: before ? { ...before, ...v } : { stage: "viewing", ...v } } });
+      }
+      let saved;
+      let action;
+      if (targetId) {
+        v.updated_at = nowIso;
+        saved = await upd(key, "deals", targetId, v);
+        action = "updated";
+      } else {
+        if (!v.client_id) throw Object.assign(new Error("C\u1EA7n client_id khi t\u1EA1o deal m\u1EDBi."), { status: 400 });
+        const [created] = await ins(key, "deals", { stage: "viewing", ...v });
+        saved = created;
+        action = "created";
+      }
+      const clientStageMap = { viewing: "viewing", applied: "applied", screening: "screening", approved: "contract", contracted: "contract", moved_in: "moved_in" };
+      if (saved?.client_id && clientStageMap[saved.stage]) {
+        await upd(key, "clients", saved.client_id, { stage: clientStageMap[saved.stage] }).catch(() => {
+        });
+      }
+      return {
+        ...slim({ saved: true, action, deal: saved }),
+        _audit: { table: "deals", id: saved.id, before: before || { id: saved.id, __created_only: true }, after: saved }
+      };
+    }
+  },
+  {
+    name: "save_screening_log",
+    title: "L\u01B0u l\u1ECBch s\u1EED th\u1EA9m \u0111\u1ECBnh h\u1ED3 s\u01A1 (screening_logs) & t\u1EF1 \u0111\u1ED3ng b\u1ED9 Tr\xED nh\u1EDB t\xF2a nh\xE0",
+    description: "Ghi l\u1EA1i k\u1EBFt qu\u1EA3 th\u1EA9m \u0111\u1ECBnh thu\xEA nh\xE0 (\u5165\u5C45\u5BE9\u67FB) theo kh\xE1ch, visa, c\xF4ng ty b\u1EA3o l\xE3nh & c\xF4ng ty qu\u1EA3n l\xFD (result: pending / ok / conditional / ng). M\u1EB7c \u0111\u1ECBnh khi c\xF3 k\u1EBFt qu\u1EA3 ok/conditional/ng s\u1EBD t\u1EF1 b\u1ED3i \u0111\u1EAFp v\xE0o building_intel.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["result"],
+      properties: {
+        deal_id: { type: "string" },
+        client_id: { type: "string" },
+        property_id: { type: "string" },
+        nationality: { type: "string", description: "Qu\u1ED1c t\u1ECBch (VD: 'Vietnam', 'France', 'Nepal')" },
+        visa_type: { type: "string", description: "Lo\u1EA1i visa (VD: '\u6280\u4EBA\u56FD', '\u7279\u5B9A\u6280\u80FD', '\u7559\u5B66', '\u6C38\u4F4F\u8005')" },
+        monthly_income_yen: { type: "integer" },
+        guarantor_company: { type: "string", description: "C\xF4ng ty b\u1EA3o l\xE3nh (VD: 'GTN', 'Casa', 'JID')" },
+        mgmt_company: { type: "string", description: "T\xEAn c\xF4ng ty qu\u1EA3n l\xFD (\u7BA1\u7406\u4F1A\u793E)" },
+        result: { type: "string", enum: ["pending", "ok", "conditional", "ng", "approved", "rejected"] },
+        reason: { type: "string", description: "L\xFD do \u0111\u1EADu/tr\u01B0\u1EE3t ho\u1EB7c \u0111i\u1EC1u ki\u1EC7n k\xE8m theo" },
+        decided_at: { type: "string", description: "YYYY-MM-DD (m\u1EB7c \u0111\u1ECBnh h\xF4m nay)" },
+        sync_building_intel: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh true: t\u1EF1 l\u01B0u kinh nghi\u1EC7m v\xE0o building_intel n\u1EBFu c\xF3 property_id" }
+      }
+    },
+    handler: async (key, { sync_building_intel = true, result, dry_run = false, idempotency_key, ...fields } = {}) => {
+      const normRes = result === "approved" ? "ok" : result === "rejected" ? "ng" : result;
+      if (!["pending", "ok", "conditional", "ng"].includes(normRes)) {
+        throw Object.assign(new Error(`result kh\xF4ng h\u1EE3p l\u1EC7: ${result}`), { status: 400 });
+      }
+      const v = clean({ ...fields, result: normRes, decided_at: fields.decided_at || today() });
+      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "screening_logs", diff: { before: null, after: v }, will_sync_building_intel: !!(sync_building_intel && v.property_id && normRes !== "pending") });
+      const [created] = await ins(key, "screening_logs", v);
+      let syncedIntel = false;
+      if (sync_building_intel && v.property_id && normRes !== "pending") {
+        try {
+          const p = await one(key, "properties", v.property_id);
+          const meta = extractPropMeta(p);
+          const bKey = buildingKeyOf(p);
+          const bName = normBuildingTitle(p) || cleanTitle(p);
+          const fgStatus = normRes === "ok" ? "ok" : normRes === "conditional" ? "negotiable" : "ng";
+          const existing = await sel(key, "building_intel", { filters: [{ col: "building_key", op: "eq", value: bKey }], limit: 1 }).catch(() => []);
+          const visas = v.visa_type ? [v.visa_type] : [];
+          if (existing.length) {
+            const prev = existing[0];
+            await upd(key, "building_intel", prev.id, clean({
+              mgmt_company: v.mgmt_company || meta.mgmt_company?.name || prev.mgmt_company,
+              foreigner_status: fgStatus,
+              accepted_visas: normRes !== "ng" ? [.../* @__PURE__ */ new Set([...prev.accepted_visas || [], ...visas])] : prev.accepted_visas,
+              guarantor_company: v.guarantor_company || prev.guarantor_company,
+              notes: v.reason ? `${prev.notes ? prev.notes + " | " : ""}\u5BE9\u67FB(${normRes}): ${v.reason}` : prev.notes,
+              verified_count: (Number(prev.verified_count) || 1) + 1,
+              last_confirmed_at: today(),
+              updated_at: (/* @__PURE__ */ new Date()).toISOString()
+            }));
+          } else {
+            await ins(key, "building_intel", clean({
+              building_key: bKey,
+              building_name: bName,
+              mgmt_company: v.mgmt_company || meta.mgmt_company?.name,
+              foreigner_status: fgStatus,
+              accepted_visas: normRes !== "ng" ? visas : [],
+              guarantor_company: v.guarantor_company,
+              notes: v.reason ? `\u5BE9\u67FB(${normRes}): ${v.reason}` : void 0,
+              verified_count: 1,
+              last_confirmed_at: today(),
+              updated_at: (/* @__PURE__ */ new Date()).toISOString()
+            }));
+          }
+          syncedIntel = true;
+        } catch {
+        }
+      }
+      return {
+        ...slim({ saved: true, screening_log: created, synced_building_intel: syncedIntel }),
+        _audit: { table: "screening_logs", id: created.id, before: { id: created.id, __created_only: true }, after: created }
+      };
+    }
+  },
+  {
+    name: "check_new_matches",
+    title: "Theo d\xF5i kh\xE1ch: t\xECm c\u0103n m\u1EDBi kh\u1EDBp kibo / T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (kh\xF4ng tr\xF9ng c\u0103n \u0111\xE3 g\u1EEDi)",
+    description: "Qu\xE9t c\xE1c c\u0103n m\u1EDBi c\u1EADp nh\u1EADt trong N ng\xE0y g\u1EA7n \u0111\xE2y kh\u1EDBp \u0111i\u1EC1u ki\u1EC7n c\xF3 c\u1EA5u tr\xFAc t\u1EEB T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (saved_searches) v\xE0 h\u1ED3 s\u01A1 kh\xE1ch \u0111ang active, t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 ho\u1EB7c nghi \u7533\u8FBC.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        client_id: { type: "string", description: "UUID 1 kh\xE1ch c\u1EE5 th\u1EC3 (b\u1ECF tr\u1ED1ng = ki\u1EC3m tra t\u1EA5t c\u1EA3 kh\xE1ch \u0111ang active + t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u)" },
+        saved_search_id: { type: "string", description: "UUID 1 t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE5 th\u1EC3 (tu\u1EF3 ch\u1ECDn)" },
+        days: { type: "integer", description: "S\u1ED1 ng\xE0y g\u1EA7n \u0111\xE2y coi l\xE0 c\u0103n m\u1EDBi (m\u1EB7c \u0111\u1ECBnh 3)" },
+        limit_per_client: { type: "integer", description: "S\u1ED1 c\u0103n t\u1ED1i \u0111a m\u1ED7i kh\xE1ch / m\u1ED7i t\xECm ki\u1EBFm (m\u1EB7c \u0111\u1ECBnh 5)" }
+      }
+    },
+    handler: async (key, { client_id, saved_search_id, days = 3, limit_per_client = 5 } = {}) => {
+      const since = new Date(Date.now() - Math.max(1, Math.min(14, Number(days) || 3)) * 864e5).toISOString();
+      const lim = Math.min(15, Math.max(1, Number(limit_per_client) || 5));
+      const [clients, recentProps, proposals, savedSearches] = await Promise.all([
+        client_id ? one(key, "clients", client_id).then((c) => [c]) : sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 150 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
+        sel(key, "properties", {
+          select: SAFE_HOME_COLS,
+          filters: [{ col: "available", op: "eq", value: true }, { col: "updated_at", op: "gte", value: since }],
+          order: { col: "updated_at", asc: false },
+          limit: 500
+        }),
+        sel(key, "proposals", { limit: 300 }),
+        sel(key, "saved_searches", {
+          filters: saved_search_id ? [{ col: "id", op: "eq", value: saved_search_id }] : client_id ? [{ col: "client_id", op: "eq", value: client_id }] : [],
+          order: { col: "created_at", asc: false },
+          limit: 100
+        }).catch(() => [])
+      ]);
+      const sentByClient = /* @__PURE__ */ new Map();
+      for (const pz of proposals) {
+        if (!pz.client_id) continue;
+        if (!sentByClient.has(pz.client_id)) sentByClient.set(pz.client_id, /* @__PURE__ */ new Set());
+        for (const it of pz.items || []) if (it?.property_id) sentByClient.get(pz.client_id).add(it.property_id);
+      }
+      const ssByClient = /* @__PURE__ */ new Map();
+      const standaloneSearches = [];
+      const activeClientIds = new Set(clients.map((c) => c.id));
+      for (const s of savedSearches) {
+        if (s.client_id && activeClientIds.has(s.client_id)) {
+          if (!ssByClient.has(s.client_id)) ssByClient.set(s.client_id, []);
+          ssByClient.get(s.client_id).push(s);
+        } else if (!client_id || s.id === saved_search_id) {
+          standaloneSearches.push(s);
+        }
+      }
+      const cleanProps = recentProps.map((p) => ({ p, meta: extractPropMeta(p) })).filter(({ p, meta }) => p.kind !== "buy" && !meta.moshikomi && meta.foreigner !== "ng");
+      const transitCache = /* @__PURE__ */ new Map();
+      const isBetterMatch = (cand, cur) => {
+        const cit = /itandibb\.com/i.test(cand.p.source_url || "") ? 1 : 0;
+        const oit = /itandibb\.com/i.test(cur.p.source_url || "") ? 1 : 0;
+        if (cit !== oit) return cit > oit;
+        const cp = (cand.p.photos || []).length > 0 ? 1 : 0, op = (cur.p.photos || []).length > 0 ? 1 : 0;
+        if (cp !== op) return cp > op;
+        const cf = isStale(cand.p) ? 0 : 1, of = isStale(cur.p) ? 0 : 1;
+        if (cf !== of) return cf > of;
+        if ((+cand.p.ad_months || 0) !== (+cur.p.ad_months || 0)) return (+cand.p.ad_months || 0) > (+cur.p.ad_months || 0);
+        return String(cand.p.confirmed_at || "") > String(cur.p.confirmed_at || "");
+      };
+      const dedupMatches = (arr) => {
+        const out = [];
+        const keyMap = /* @__PURE__ */ new Map();
+        for (const item of arr) {
+          const keys = roomDedupKeys(item.p);
+          const idx = keys.map((k) => keyMap.get(k)).find((i) => i !== void 0);
+          if (idx !== void 0) {
+            if (isBetterMatch(item, out[idx])) {
+              out[idx] = item;
+              for (const k of keys) keyMap.set(k, idx);
+            }
+            continue;
+          }
+          const ni = out.length;
+          out.push(item);
+          for (const k of keys) keyMap.set(k, ni);
+        }
+        return out;
+      };
+      const toHit = ({ p, meta }) => slim({
+        id: p.id,
+        title: cleanTitle(p),
+        station: cleanStationLabel(p),
+        layout: p.layout,
+        m2: p.size_m2,
+        monthly_man: +(monthlyRent(p) / 1e4).toFixed(1),
+        initial_man: meta.ic?.total_man,
+        ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
+        foreigner: meta.foreigner,
+        is_stale: isStale(p),
+        photos_count: (p.photos || []).length,
+        deep_link: p.source_url || void 0
+      });
+      const normTxt = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[\s\-_.,、・]/g, "");
+      const parseBudget = (b) => {
+        if (!b) return null;
+        const m = String(b).replace(",", ".").match(/(\d+(?:\.\d+)?)/);
+        if (!m) return null;
+        const v = +m[1];
+        return /man|万|m/i.test(String(b)) || v < 1e3 ? v * 1e4 : v;
+      };
+      const matchesByClient = [];
+      if (!saved_search_id) {
+        for (const c of clients) {
+          if (c.need === "buy" || c.need === "stay") continue;
+          const sentSet = sentByClient.get(c.id) || /* @__PURE__ */ new Set();
+          const clientSearches = ssByClient.get(c.id) || [];
+          const rawHits = [];
+          if (clientSearches.length) {
+            for (const item of cleanProps) {
+              if (sentSet.has(item.p.id)) continue;
+              if (clientSearches.some((s) => matchPropWithSavedCrit(item.p, item.meta, s.crit, transitCache))) {
+                rawHits.push(item);
+              }
+            }
+          } else {
+            const budget = parseBudget(c.budget);
+            const notes = `${c.area || ""} ${c.notes || ""}`;
+            const needPet = /(mèo|cat|chó|dog|pet|猫|犬|ペット)/i.test(notes) && !/không.*(?:mèo|chó|pet)/i.test(notes);
+            const sizeM = notes.match(/(?:≥|>=|từ|trên)\s*(\d{2,3})\s*(?:㎡|m2|m²)/i);
+            const minSize = sizeM ? +sizeM[1] : 0;
+            const areaTerms = String(c.area || "").split(/[,/、;]+/).map((t) => normTxt(t.replace(/ga|station|駅|khu|vực|quanh|near/gi, ""))).filter((t) => t.length >= 2).flatMap((t) => [t, ...STATIONS[t] ? [STATIONS[t]] : [], ...placeAlias(t)]);
+            for (const item of cleanProps) {
+              const { p, meta } = item;
+              if (sentSet.has(p.id)) continue;
+              if (c.need === "leo" && !isLeoHome(p)) continue;
+              const m = monthlyRent(p);
+              if (budget && (!m || m > budget)) continue;
+              if (minSize && (+p.size_m2 || 0) < minSize) continue;
+              if (needPet && meta.pet !== "ok") continue;
+              if ((+c.people || 0) >= 2 && meta.two_people === "ng") continue;
+              if (areaTerms.length) {
+                const hay = normTxt(`${p.station || ""} ${p.address || ""} ${p.title || ""}`);
+                if (!areaTerms.some((t) => t && hay.includes(normTxt(t)))) continue;
+              }
+              rawHits.push(item);
+            }
+          }
+          const hits = dedupMatches(rawHits).slice(0, lim).map(toHit);
+          if (hits.length) {
+            matchesByClient.push(slim({
+              client_id: c.id,
+              client_name: c.name,
+              matched_by: clientSearches.length ? "saved_search" : "crm_text",
+              saved_searches: clientSearches.length ? clientSearches.map((s) => s.name) : void 0,
+              area: c.area,
+              budget: c.budget,
+              already_sent_count: sentSet.size,
+              new_matches: hits
+            }));
+          }
+        }
+      }
+      const matchesBySavedSearch = [];
+      for (const s of standaloneSearches) {
+        const sentSet = s.client_id ? sentByClient.get(s.client_id) || /* @__PURE__ */ new Set() : /* @__PURE__ */ new Set();
+        const rawHits = [];
+        for (const item of cleanProps) {
+          if (sentSet.has(item.p.id)) continue;
+          if (matchPropWithSavedCrit(item.p, item.meta, s.crit, transitCache)) {
+            rawHits.push(item);
+          }
+        }
+        const hits = dedupMatches(rawHits).slice(0, lim).map(toHit);
+        if (hits.length) {
+          matchesBySavedSearch.push(slim({
+            saved_search_id: s.id,
+            name: s.name,
+            client_id: s.client_id || void 0,
+            new_matches: hits
+          }));
+        }
+      }
+      return slim({
+        since_days: days,
+        recent_pool: cleanProps.length,
+        saved_searches_checked: savedSearches.length,
+        clients_with_new_matches: matchesByClient.length,
+        matches_by_client: matchesByClient,
+        matches_by_saved_search: matchesBySavedSearch.length ? matchesBySavedSearch : void 0
+      });
+    }
+  },
+  {
+    name: "property_message",
+    title: "Tin g\u1EEDi kh\xE1ch theo c\u0103n (m\u1EABu ng\u1EAFn EN \xB7 VI \xB7 JA + \u1EA3nh)",
+    description: "type quick (M\u1EB6C \u0110\u1ECANH \u2014 m\u1EABu Long ch\u1ED1t 26/12, gi\u1ED1ng h\u1EC7t n\xFAt \u26A1 G\u1EEDi nhanh trong app): m\u1ED7i c\u0103n v\xE0i d\xF2ng \u2014 t\xEAn to\xE0 (ch\u1EEF Nh\u1EADt), ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng/th\xE1ng, c\u1ECDc/l\u1EC5, \u0111\u1ECBa ch\u1EC9 t\u1EDBi t\xEAn khu, ga + ph\xFAt \u0111i b\u1ED9, gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch y\xEAu c\u1EA7u (l\u1EA5y t\u1EEB t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a client_id: commute_to / ga trung t\xE2m, ho\u1EB7c truy\u1EC1n to_station). Tr\u1EA3 messages[]: M\u1ED6I C\u0102N 1 TIN ri\xEAng + \u1EA3nh c\u1EE7a \u0111\xFAng c\u0103n \u0111\xF3 (\u1EA3nh ph\xF2ng tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i) \u2014 g\u1EEDi L\u1EA6N L\u01AF\u1EE2T theo send_order (tin c\u0103n 1 \u2192 \u1EA3nh c\u0103n 1 \u2192 tin c\u0103n 2 \u2192 \u1EA3nh c\u0103n 2\u2026), kh\xF4ng g\u1ED9p nhi\u1EC1u c\u0103n 1 tin. M\u1ED7i tin c\xF3 initial_man (\u0111\u1EA7u v\xE0o \u01B0\u1EDBc t\xEDnh theo visa + ng\xE0y v\xE0o c\u1EE7a kh\xE1ch \u2014 ch\u1EC9 cho Long xem). Ki\u1EC3u c\u0169: zalo (tin d\xE0i), ja (h\u1ECFi \u7BA1\u7406\u4F1A\u793E ti\u1EBFng Nh\u1EADt), fb (b\xE0i d\xE0i c\u0169 \u2014 b\xE0i Facebook d\xF9ng fb_post_package).",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        property_id: { type: "string" },
+        property_ids: { type: "array", items: { type: "string" }, description: "Nhi\u1EC1u c\u0103n (t\u1ED1i \u0111a 8, type quick) \u2192 messages[] m\u1ED7i c\u0103n 1 tin + \u1EA3nh ri\xEAng, g\u1EEDi l\u1EA7n l\u01B0\u1EE3t" },
+        type: { type: "string", enum: ["quick", "zalo", "ja", "fb"], description: "M\u1EB7c \u0111\u1ECBnh quick" },
+        client_id: { type: "string", description: "Kh\xE1ch nh\u1EADn: l\u1EA5y t\xEAn ch\xE0o, ng\xF4n ng\u1EEF, ga kh\xE1ch y\xEAu c\u1EA7u" },
+        client_name: { type: "string" },
+        lang: { type: "string", enum: ["vi", "ja", "en"] },
+        to_station: { type: "string", description: "Ga kh\xE1ch y\xEAu c\u1EA7u (\u0111i l\xE0m / \u0111i h\u1ECDc), VD 'Kamata' ho\u1EB7c '\u84B2\u7530'. B\u1ECF tr\u1ED1ng = l\u1EA5y theo t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch" },
+        to_station_2: { type: "string", description: "28/12: ga th\u1EE9 2 kh\xE1ch c\u1EA7n \u0111i t\u1EDBi (VD tr\u01B0\u1EDDng + ch\u1ED7 l\xE0m) \u2014 tin ghi c\u1EA3 2 gi\u1EDD t\xE0u, \u0111\u1EC3 kh\xE1ch th\u1EA5y c\u0103n g\u1EA7n n\u01A1i n\xE0y nh\u01B0ng xa n\u01A1i kia" },
+        link: { type: "string", description: "Link trang \u1EA3nh (baryuu.com/p/\u2026) \u0111\u1EC3 g\u1EAFn d\xF2ng cu\u1ED1i" },
+        enrich_photos: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh true: c\u0103n < 4 \u1EA3nh ph\xF2ng \u2192 t\u1EF1 l\u1EA5y \u1EA3nh (Leo: trang leopalace21.com; ITANDI/ATBB: c\xF9ng ph\xF2ng tr\xEAn SUUMO) + nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u1EA3nh g\u1ED1c. false = ch\u1EC9 d\xF9ng \u1EA3nh \u0111ang c\xF3 (nhanh)" }
+      }
+    },
+    handler: async (key, { property_id, property_ids, type = "quick", client_id, client_name, lang, to_station, to_station_2, link, enrich_photos = true, for_app = false } = {}) => {
+      if (type !== "quick") {
+        if (!property_id) throw Object.assign(new Error("C\u1EA7n property_id."), { status: 400 });
+        const p = await one(key, "properties", property_id);
+        return { property_id: p.id, title: p.title, text: contentFor(p, type, client_name || "b\u1EA1n", lang || "vi") };
+      }
+      const ids = [...new Set([...property_ids || [], ...property_id ? [property_id] : []].filter(Boolean))].slice(0, 8);
+      if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
+      const rows = await sel(key, "properties", { filters: [{ col: "id", op: "in", value: ids }], limit: 8 });
+      const byId = new Map(rows.map((p) => [p.id, p]));
+      const props = ids.map((id) => byId.get(id)).filter(Boolean);
+      if (!props.length) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y c\u0103n."), { status: 404 });
+      const client = client_id ? await one(key, "clients", client_id).catch(() => null) : null;
+      const asked = railTarget(to_station);
+      const target = asked || (client ? await clientTargetStation(key, client.id) : "");
+      const { to, commutes } = quickCommutes(props, target);
+      const asked2 = railTarget(to_station_2);
+      const { to: to2, commutes: commutes2 } = asked2 && asked2 !== target ? quickCommutes(props, asked2) : { to: "", commutes: {} };
+      const name = client ? greetName(client) : client_name && client_name !== "b\u1EA1n" ? client_name : "";
+      const L = ["vi", "en", "ja"].includes(lang) ? lang : client?.lang || "vi";
+      const costOpts = { visa: client?.visa || void 0, move_in: client?.move_in || client?.move_in_from || void 0 };
+      const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(props, l, { name, link, commutes, commutes2 })]));
+      const enrich = enrich_photos ? await enrichPhotos(key, props) : { notes: {}, queued: 0 };
+      const probe = await probePhotos(props.flatMap((p) => orderedPhotos(p, { max: 14 })), { toUrl: photoUrl, timeoutMs: 2500 }).catch(() => ({}));
+      const reports = new Map(props.map((p) => [p.id, photoReport(p, { probe })]));
+      const sets = new Map(props.map((p) => [p.id, photoSet(p, { probe, max: 10 })]));
+      const perProp = new Map(props.map((p) => [p.id, sets.get(p.id).photos.map((x) => photoUrl(x.path))]));
+      const sendPhotos = [...new Set(props.flatMap((p) => perProp.get(p.id)))];
+      const messages = props.map((p, i) => {
+        const r = reports.get(p.id), same = enrich.notes[p.id] === "same_type";
+        const one3 = quickMsgMany([p], L, { name: i === 0 ? name : "", link: i === props.length - 1 ? link : "", commutes, commutes2, intro: i === 0 ? "first" : "next", index: i });
+        const ic = p.kind === "buy" ? null : detailedInitialCost(p, costOpts);
+        const set = sets.get(p.id);
+        return slim({
+          step: i + 1,
+          property_id: p.id,
+          title: p.title,
+          photo_set: set.photos.map((x) => ({ url: photoUrl(x.path), part: x.part, label: (PART_LABEL[x.part] || PART_LABEL.room)[L] || PART_LABEL[x.part]?.vi })),
+          missing_photos: set.missing.length ? set.missing.map((k) => PART_LABEL[k]?.vi || k).join(", ") : void 0,
+          initial_man: ic?.total_man,
+          initial_note: ic ? [ic.estimated_parts?.length ? `t\u1EA1m t\xEDnh: ${ic.estimated_parts.join(", ")}` : "", ic.optional_note || "", ic.leo_quote_url ? `b\xE1o gi\xE1 Leo: ${ic.leo_quote_url}` : ""].filter(Boolean).join(" \xB7 ") || void 0 : void 0,
+          text: same ? `${one3}
+${SAME_TYPE_NOTE[L] || SAME_TYPE_NOTE.en}` : one3,
+          photos: perProp.get(p.id),
+          room_photos: r.room_count,
+          photo_note: enrich.notes[p.id] && enrich.notes[p.id] !== "same_type" ? enrich.notes[p.id] : same ? "\u1EA3nh c\xF9ng ki\u1EC3u ph\xF2ng trong to\xE0 (SUUMO kh\xF4ng ghi t\u1EA7ng) \u2014 \u0111\xE3 th\xEAm 1 d\xF2ng ghi ch\xFA cho kh\xE1ch" : void 0
+        });
+      });
+      const many = props.length > 1, combined = for_app || !many;
+      const send_order = many ? messages.flatMap((m, i) => [
+        `${i * 2 + 1}. G\u1EEDi tin c\u0103n ${i + 1}: messages[${i}].text`,
+        `${i * 2 + 2}. G\u1EEDi ngay \u1EA3nh c\u0103n ${i + 1}: messages[${i}].photos (${(m.photos || []).length} \u1EA3nh) \u2014 xong c\u0103n ${i + 1} m\u1EDBi sang c\u0103n ${i + 2 > messages.length ? "k\u1EBF (h\u1EBFt)" : i + 2}`
+      ]) : void 0;
+      return slim({
+        lang: L,
+        send_rule: many ? "1 TIN = 1 C\u0102N, G\u1EECI L\u1EA6N L\u01AF\u1EE2T: tin c\u0103n 1 + \u1EA3nh c\u0103n 1 \u2192 xong m\u1EDBi tin c\u0103n 2 + \u1EA3nh c\u0103n 2 \u2192 \u2026 KH\xD4NG g\u1EEDi h\u1EBFt ch\u1EEF tr\u01B0\u1EDBc r\u1ED3i d\u1ED3n \u1EA3nh sau, KH\xD4NG g\u1ED9p nhi\u1EC1u c\u0103n v\xE0o 1 tin, kh\xF4ng tr\u1ED9n \u1EA3nh gi\u1EEFa c\xE1c c\u0103n. Kh\xE1ch \u0111ang tr\u1EA3 l\u1EDDi gi\u1EEFa ch\u1EEBng th\xEC \u0111\u1EE3i kh\xE1ch ph\u1EA3n h\u1ED3i r\u1ED3i g\u1EEDi ti\u1EBFp." : "G\u1EEDi messages[0].text k\xE8m \u1EA3nh c\u1EE7a c\u0103n (\u1EA3nh ph\xF2ng tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i).",
+        send_order,
+        messages,
+        photos_fetched: Object.values(enrich.notes).filter((x) => x === "same_type" || /^ảnh từ/.test(x)).length || void 0,
+        photos_queued_to_extension: enrich.queued || void 0,
+        text: combined ? texts[L] : void 0,
+        texts: combined ? texts : void 0,
+        to_station: to || void 0,
+        to_station_2: to2 || void 0,
+        to_station_note: to_station && !asked ? `Kh\xF4ng t\xECm th\u1EA5y ga "${to_station}" trong b\u1EA3ng t\xE0u Kanto${to ? ` \u2014 d\xF9ng ga trong t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch (${to})` : " \u2014 b\u1ECF d\xF2ng gi\u1EDD t\xE0u"}.` : void 0,
+        photos: combined ? sendPhotos : void 0,
+        items: props.map((p) => {
+          const r = reports.get(p.id);
+          return slim({ id: p.id, title: p.title, photos: perProp.get(p.id), plan_url: r.plan[0] ? photoUrl(r.plan[0]) : void 0, room_photos: r.room_count, photo_note: r.enough ? void 0 : `\xEDt \u1EA3nh ph\xF2ng: ${photoBrief(r)} \u2014 fetch_photos \u0111\u1EC3 l\u1EA5y th\xEAm`, commute: commutes[p.id], block_reason: sendBlockReason(p) || void 0 });
+        }),
+        warning: props.some((p) => sendBlockReason(p)) ? "C\xF3 c\u0103n ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D g\u1EA7n \u0111\xE2y / \u0111\xE3 \u1EA9n (xem items[].block_reason) \u2014 ki\u1EC3m tra tr\u01B0\u1EDBc khi g\u1EEDi." : void 0
+      });
+    }
+  },
+  {
+    name: "list_fb_leads",
+    title: "Ng\u01B0\u1EDDi t\xECm nh\xE0 tr\xEAn Facebook",
+    description: "Xem danh s\xE1ch ng\u01B0\u1EDDi \u0111ang t\xECm nh\xE0 tr\xEAn Facebook (tab T\xECm kh\xE1ch). status: new (m\u1EB7c \u0111\u1ECBnh), messaged, replied, unfit, converted, all.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        status: { type: "string", enum: ["new", "messaged", "replied", "unfit", "converted", "all"] },
+        kind: { type: "string", enum: LEAD_KINDS.map(([k]) => k) },
+        days: { type: "integer", description: "Ch\u1EC9 l\u1EA5y trong N ng\xE0y g\u1EA7n \u0111\xE2y" },
+        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20" }
+      }
+    },
+    handler: async (key, { status = "new", kind, days, limit = 20 } = {}) => {
+      const filters = [];
+      if (status !== "all") filters.push({ col: "status", op: "eq", value: status });
+      if (kind) filters.push({ col: "kind", op: "eq", value: kind });
+      if (days) filters.push({ col: "found_at", op: "gte", value: new Date(Date.now() - Number(days) * 864e5).toISOString() });
+      const rows = await sel(key, "fb_leads", { filters, order: { col: "found_at", asc: false }, limit: Math.min(100, Math.max(1, Number(limit) || 20)) });
+      return slim({
+        count: rows.length,
+        rows: rows.map((l) => ({
+          id: l.id,
+          name: l.name,
+          kind: LEAD_KIND[l.kind],
+          status: LEAD_STATUS[l.status],
+          via: LEAD_VIA[l.via],
+          group: l.group_name,
+          area: l.area,
+          budget: l.budget,
+          people: l.people,
+          move_in: l.move_in,
+          posted_at: l.posted_at,
+          found_at: l.found_at,
+          profile_url: l.profile_url,
+          post_url: l.comment_url || l.post_url,
+          messenger: messengerUrl(l.profile_url),
+          opener: l.opener,
+          comment: commentFor(l),
+          content: String(l.content || "").length > 300 ? `${String(l.content).slice(0, 300)}\u2026` : l.content
+        }))
+      });
+    }
+  },
+  {
+    name: "update_fb_lead",
+    title: "C\u1EADp nh\u1EADt tr\u1EA1ng th\xE1i ng\u01B0\u1EDDi t\xECm nh\xE0 FB",
+    description: "\u0110\u1ED5i tr\u1EA1ng th\xE1i (new/messaged/replied/unfit/converted), lo\u1EA1i nhu c\u1EA7u, ghi ch\xFA ho\u1EB7c tin m\u1EDF \u0111\u1EA7u cho fb_lead.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["id"],
+      properties: {
+        id: { type: "string" },
+        status: { type: "string", enum: ["new", "messaged", "replied", "unfit", "converted"] },
+        kind: { type: "string", enum: LEAD_KINDS.map(([k]) => k) },
+        notes: { type: "string" },
+        opener: { type: "string" }
+      }
+    },
+    handler: async (key, { id, dry_run = false, ...fields }) => {
+      const v = clean(fields);
+      if (v.status) v.status_at = (/* @__PURE__ */ new Date()).toISOString();
+      const before = await one(key, "fb_leads", id);
+      if (dry_run) return slim({ dry_run: true, target_table: "fb_leads", diff: { before: { id: before.id, status: before.status, kind: before.kind }, after: { id: before.id, ...v } } });
+      const r = await upd(key, "fb_leads", id, v);
+      return {
+        ...slim({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id }),
+        _audit: { table: "fb_leads", id, before, after: r }
+      };
+    }
+  },
+  {
+    name: "queue_inbox_lead",
+    title: "\u0110\u01B0a kh\xE1ch t\u1EEB Page inbox / Messenger v\xE0o h\xE0ng ch\u1EDD duy\u1EC7t (ch\u1ED1ng tr\xF9ng, kh\xF4ng t\u1EF1 nh\u1EAFn)",
+    description: "Nh\u1EADp c\xF3 ki\u1EC3m so\xE1t tin nh\u1EAFn kh\xE1ch m\u1EDBi t\u1EEB Page inbox / Messenger c\xE1 nh\xE2n v\xE0o h\xE0ng ch\u1EDD fb_leads (status='new') \u0111\u1EC3 Long duy\u1EC7t tr\u01B0\u1EDBc khi chuy\u1EC3n v\xE0o CRM ch\xEDnh. T\u1EF1 ch\u1ED1ng tr\xF9ng theo t\xEAn/contact/profile_url tr\xEAn c\u1EA3 clients v\xE0 fb_leads, t\u1EF1 ki\u1EC3m tra checklist tr\u01B0\u1EDDng c\xF2n thi\u1EBFu (th\u1EDDi h\u1EA1n \u1EDF \u22651 n\u0103m, visa, ng\xE0y v\xE0o \u1EDF, layout, ng\xE2n s\xE1ch, s\u1ED1 ng\u01B0\u1EDDi), TUY\u1EC6T \u0110\u1ED0I kh\xF4ng t\u1EF1 nh\u1EAFn kh\xE1ch.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["name", "content"],
+      properties: {
+        name: { type: "string", description: "T\xEAn hi\u1EC3n th\u1ECB c\u1EE7a kh\xE1ch tr\xEAn Facebook / Messenger" },
+        source: { type: "string", enum: ["page_inbox", "messenger"], description: "Ngu\u1ED3n tin nh\u1EAFn (m\u1EB7c \u0111\u1ECBnh page_inbox)" },
+        profile_url: { type: "string", description: "Link trang c\xE1 nh\xE2n / Messenger thread" },
+        content: { type: "string", description: "N\u1ED9i dung tin nh\u1EAFn kh\xE1ch g\u1EEDi" },
+        area: { type: "string" },
+        budget: { type: "string" },
+        people: { type: "integer" },
+        move_in: { type: "string", description: "Ng\xE0y ho\u1EB7c kho\u1EA3ng d\u1EF1 ki\u1EBFn v\xE0o \u1EDF (VD: '2027-02-01', 'T2\u2013T3/2027', 'Ch\u1EDD visa')" },
+        visa: { type: "string" },
+        stay_months: { type: "integer", description: "Th\u1EDDi gian d\u1EF1 ki\u1EBFn thu\xEA (th\xE1ng \u2014 <12 th\xE1ng s\u1EBD c\u1EA3nh b\xE1o thu\xEA ng\u1EAFn h\u1EA1n)" },
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        opener: { type: "string", description: "Tin nh\u1EAFn nh\xE1p g\u1EE3i \xFD cho Long duy\u1EC7t (ch\u1EC9 l\u01B0u nh\xE1p, KH\xD4NG t\u1EF1 g\u1EEDi)" },
+        notes: { type: "string" }
+      }
+    },
+    handler: async (key, { name, source = "page_inbox", profile_url, content, area, budget, people, move_in, visa, stay_months, lang = "en", opener, notes, dry_run = false } = {}) => {
+      const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+      const wantName = normKey(name);
+      const wantProf = normKey(profile_url);
+      const [clients, leads] = await Promise.all([
+        sel(key, "clients", { select: "id,name,contact,stage", order: { col: "updated_at", asc: false }, limit: 300 }).catch(() => []),
+        sel(key, "fb_leads", { select: "id,name,profile_url,status,client_id", order: { col: "found_at", asc: false }, limit: 300 }).catch(() => [])
+      ]);
+      const dupClient = clients.find((c) => wantName && normKey(c.name) === wantName || wantProf && wantProf.length >= 10 && normKey(c.contact) === wantProf);
+      if (dupClient) {
+        return slim({ queued: false, duplicate_in: "clients", existing_client: dupClient, note: `Kh\xE1ch "${dupClient.name}" \u0111\xE3 c\xF3 trong CRM (stage: ${STAGES[dupClient.stage] || dupClient.stage}) \u2014 kh\xF4ng t\u1EA1o b\u1EA3n sao.` });
+      }
+      const dupLead = leads.find((l) => wantName && normKey(l.name) === wantName || wantProf && wantProf.length >= 10 && normKey(l.profile_url) === wantProf);
+      if (dupLead) {
+        return slim({ queued: false, duplicate_in: "fb_leads", existing_lead: dupLead, note: `Kh\xE1ch "${dupLead.name}" \u0111\xE3 n\u1EB1m trong h\xE0ng ch\u1EDD duy\u1EC7t (status: ${dupLead.status}).` });
+      }
+      const missing = [];
+      if (!area) missing.push("khu_v\u1EF1c");
+      if (!budget) missing.push("ng\xE2n_s\xE1ch");
+      if (!visa) missing.push("visa");
+      if (!people) missing.push("s\u1ED1_ng\u01B0\u1EDDi");
+      if (!move_in) missing.push("ng\xE0y_v\xE0o_\u1EDF");
+      if (stay_months == null) missing.push("th\u1EDDi_h\u1EA1n_thu\xEA_>=1_n\u0103m");
+      if (!/(?:1R|1K|1DK|1LDK|2K|2DK|2LDK|3DK|3LDK)/i.test(`${content || ""} ${notes || ""}`)) missing.push("layout");
+      const shortTermWarn = stay_months != null && Number(stay_months) < 12 ? `\u26A0 Kh\xE1ch thu\xEA ng\u1EAFn h\u1EA1n (${stay_months} th\xE1ng < 1 n\u0103m) \u2014 c\u1EA7n c\xE2n nh\u1EAFc l\u1ECDc tr\u01B0\u1EDBc khi nh\u1EADn.` : void 0;
+      const dedupeKey = `inbox:${wantProf || wantName}:${today()}`;
+      const row = clean({
+        kind: "rent",
+        status: "new",
+        source,
+        via: "inbox",
+        name: String(name).trim(),
+        profile_url: profile_url || void 0,
+        group_name: source === "page_inbox" ? "Page Japan Home Support Inbox" : "Messenger c\xE1 nh\xE2n",
+        content: String(content).slice(0, 2e3),
+        area,
+        budget,
+        people: people != null ? Math.min(20, Math.max(1, Math.round(Number(people)))) : void 0,
+        move_in: move_in || void 0,
+        need: "rent",
+        lang,
+        opener: opener || void 0,
+        notes: [notes, visa ? `Visa: ${visa}` : "", stay_months != null ? `Th\u1EDDi h\u1EA1n thu\xEA: ${stay_months} th\xE1ng` : ""].filter(Boolean).join(" \xB7 ") || void 0,
+        dedupe_key: dedupeKey,
+        posted_at: (/* @__PURE__ */ new Date()).toISOString(),
+        found_at: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      if (dry_run) return slim({ dry_run: true, target_table: "fb_leads", diff: { before: null, after: row }, missing_fields: missing, short_term_warning: shortTermWarn });
+      const [created] = await ins(key, "fb_leads", row);
+      return {
+        ...slim({
+          queued: true,
+          lead_id: created.id,
+          name: created.name,
+          status: "new (ch\u1EDD duy\u1EC7t)",
+          missing_fields: missing.length ? missing : void 0,
+          short_term_warning: shortTermWarn,
+          note: "\u0110\xE3 \u0111\u01B0a v\xE0o h\xE0ng ch\u1EDD duy\u1EC7t (KH\xD4NG t\u1EF1 nh\u1EAFn kh\xE1ch). G\u1ECDi approve_inbox_lead({ lead_id }) khi Long x\xE1c nh\u1EADn chuy\u1EC3n th\xE0nh kh\xE1ch CRM."
+        }),
+        _audit: { table: "fb_leads", id: created.id, before: { id: created.id, __created_only: true }, after: created }
+      };
+    }
+  },
+  {
+    name: "approve_inbox_lead",
+    title: "Duy\u1EC7t kh\xE1ch t\u1EEB h\xE0ng ch\u1EDD (fb_leads) \u2192 t\u1EA1o h\u1ED3 s\u01A1 CRM + tu\u1EF3 ch\u1ECDn t\u1EA1o chip t\xECm ki\u1EBFm",
+    description: "Sau khi Long duy\u1EC7t 1 lead trong h\xE0ng ch\u1EDD fb_leads, chuy\u1EC3n th\xE0nh h\u1ED3 s\u01A1 kh\xE1ch trong b\u1EA3ng clients (h\u1ED7 tr\u1EE3 ng\xE0y v\xE0o \u1EDF d\u1EA1ng kho\u1EA3ng), g\u1EAFn fb_leads.status='converted', v\xE0 tu\u1EF3 ch\u1ECDn t\u1EA1o lu\xF4n chip saved_searches n\u1EBFu truy\u1EC1n create_search=true.",
+    readOnly: false,
+    parameters: {
+      type: "object",
+      required: ["lead_id"],
+      properties: {
+        lead_id: { type: "string", description: "UUID lead trong fb_leads" },
+        need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
+        visa: { type: "string" },
+        area: { type: "string" },
+        budget: { type: "string" },
+        people: { type: "integer" },
+        move_in: { type: "string", description: "YYYY-MM-DD (n\u1EBFu \u0111\xE3 r\xF5 ng\xE0y ch\xEDnh x\xE1c)" },
+        move_in_from: { type: "string" },
+        move_in_to: { type: "string" },
+        move_in_text: { type: "string", description: "VD: 'T2\u2013T3/2027', 'Ch\u1EDD visa'" },
+        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] },
+        lang: { type: "string", enum: ["vi", "en", "ja"] },
+        notes: { type: "string" },
+        create_search: { type: "boolean", description: "true = t\u1EA1o lu\xF4n chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u khi \u0111\xE3 \u0111\u1EE7 place/budget_man" },
+        search_place: { type: "string" },
+        search_budget_man: { type: "number" },
+        search_layouts: { type: "array", items: { type: "string" } },
+        search_kind: { type: "string", enum: ["any", "rent", "leo"] }
+      }
+    },
+    handler: async (key, { lead_id, create_search = false, search_place, search_budget_man, search_layouts, search_kind, dry_run = false, idempotency_key, ...ov } = {}) => {
+      const lead = await one(key, "fb_leads", lead_id);
+      if (lead.status === "converted" && lead.client_id) {
+        return slim({ approved: false, already_converted: true, client_id: lead.client_id, note: "Lead n\xE0y \u0111\xE3 \u0111\u01B0\u1EE3c duy\u1EC7t chuy\u1EC3n th\xE0nh kh\xE1ch CRM tr\u01B0\u1EDBc \u0111\xF3." });
+      }
+      const miInput = { ...ov };
+      if (!("move_in" in miInput) && !("move_in_text" in miInput) && lead.move_in) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(String(lead.move_in).trim())) miInput.move_in = String(lead.move_in).trim();
+        else {
+          miInput.move_in_text = String(lead.move_in).trim();
+          miInput.move_in_status = /visa|coe/i.test(lead.move_in) ? "waiting_visa" : "range";
+          miInput.move_in_flexible = true;
+        }
+      }
+      const mi = normalizeMoveInFields(miInput);
+      const clientRow = clean({
+        name: lead.name,
+        channel: lead.source === "messenger" ? "messenger" : "facebook",
+        contact: lead.profile_url || void 0,
+        need: ov.need || lead.need || "rent",
+        stage: "new",
+        area: ov.area || lead.area || void 0,
+        budget: ov.budget || lead.budget || void 0,
+        people: ov.people ?? lead.people ?? void 0,
+        visa: ov.visa || void 0,
+        lang: ov.lang || lead.lang || "en",
+        next_action_at: today(),
+        notes: [ov.notes, lead.notes, lead.content ? `[Inbox] ${String(lead.content).slice(0, 300)}` : ""].filter(Boolean).join("\n") || void 0,
+        ...mi.hasAny ? mi.patch : {}
+      });
+      if (dry_run) return slim({ dry_run: true, target_table: "clients", diff: { before: null, after: clientRow }, will_create_search: !!create_search });
+      const [createdClient] = await ins(key, "clients", clientRow);
+      await upd(key, "fb_leads", lead.id, { status: "converted", client_id: createdClient.id, status_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => {
+      });
+      let createdSearch = null;
+      if (create_search && (search_place || clientRow.area)) {
+        const place = search_place || clientRow.area;
+        const crit = await buildSavedSearchCrit({
+          place,
+          budget_man: search_budget_man,
+          layouts: search_layouts,
+          kind: search_kind,
+          ...mi.hasAny ? mi.patch : {}
+        }).catch(() => null);
+        if (crit) {
+          const sName = `${createdClient.name.split(" ")[0]} \xB7 ${place}${search_budget_man ? ` \u2264${search_budget_man} man` : ""}`;
+          const [ss] = await ins(key, "saved_searches", { name: sName, client_id: createdClient.id, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => []);
+          createdSearch = ss || null;
+        }
+      }
+      return {
+        ...slim({
+          approved: true,
+          lead_id: lead.id,
+          client_id: createdClient.id,
+          client_name: createdClient.name,
+          move_in_display: formatMoveInDisplay(createdClient),
+          saved_search_id: createdSearch?.id,
+          saved_search_name: createdSearch?.name
+        }),
+        _audit: { table: "clients", id: createdClient.id, before: { id: createdClient.id, __created_only: true }, after: createdClient }
+      };
+    }
+  }
+];
 
 // ../tools/api/_bds-tools-search.mjs
 var PHOTO_COLS = "id,title,kind,station,walk_min,address,layout,size_m2,rent,floor,source_url,source_title,photos,plan_photo,card_text";
@@ -20940,7 +22879,7 @@ var LAYOUT_VALUES = [
   "5SLDK",
   "6LDK"
 ];
-var HARD_FAILS = /* @__PURE__ */ new Set(["two_people_ng", "foreigner_ng", "children", "pet_ng", "pet_cat", "room_share_ng", "share_house", "already_sent", "moshikomi", "parking_ng"]);
+var HARD_FAILS = /* @__PURE__ */ new Set(["two_people_ng", "foreigner_ng", "children", "pet_ng", "pet_cat", "room_share_ng", "share_house", "already_sent", "moshikomi", "parking_ng", "gender_only", "student_ng"]);
 var DRIVE_ROAD_FACTOR = 1.35;
 var DRIVE_KMH = 24;
 var DRIVE_PARK_MIN = 4;
@@ -21062,7 +23001,7 @@ var SEARCH_TOOLS = [
       type: "object",
       properties: {
         place: { type: "string", description: "Ga / \u0111\u1ECBa ch\u1EC9 / t\xEAn tr\u01B0\u1EDDng / m\xE3 b\u01B0u \u0111i\u1EC7n \u0111i\u1EC3m 1 (VD: 'Toda-Koen', 'Ogikubo', '\u65E9\u7A32\u7530\u5927\u5B66')" },
-        place2: { type: "string", description: "\u0110i\u1EC3m \u0111i l\xE0m/h\u1ECDc th\u1EE9 2 (v\u1EE3/ch\u1ED3ng) \u0111\u1EC3 t\xEDnh t\u1ED5ng ph\xFAt \u0111i l\xE0m c\u1EE7a c\u1EA3 2 ng\u01B0\u1EDDi" },
+        place2: { type: "string", description: "\u0110i\u1EC3m th\u1EE9 2 kh\xE1ch c\u1EA7n \u0111i t\u1EDBi (28/12: KH\xC1CH C\xD3 2 N\u01A0I \u2014 tr\u01B0\u1EDDng + ch\u1ED7 l\xE0m, ho\u1EB7c 2 ng\u01B0\u1EDDi \u2014 PH\u1EA2I truy\u1EC1n place + place2): m\u1ED7i c\u0103n c\xF3 travel_1 / travel_2 / total_commute_min; d\xF9ng max_min / max_min_2 \u0111\u1EC3 lo\u1EA1i c\u0103n qu\xE1 xa 1 trong 2 n\u01A1i. Ch\u1EC9 truy\u1EC1n 1 \u0111i\u1EC3m th\xEC kh\xF4ng th\u1EA5y \u0111\u01B0\u1EE3c c\u0103n g\u1EA7n tr\u01B0\u1EDDng nh\u01B0ng c\xE1ch ch\u1ED7 l\xE0m 1 ti\u1EBFng" },
         commute_to: { type: "string", description: "Ga/\u0111\u1ECBa \u0111i\u1EC3m \u0111\xEDch \u0111\u1EC3 t\xEDnh th\u1EDDi gian \u0111i l\xE0m c\u1EEDa-t\u1EDBi-c\u1EEDa b\u1EB1ng m\u1EA1ng l\u01B0\u1EDBi t\xE0u th\u1EADt (VD: 'Takadanobaba')" },
         max_minutes: { type: "integer", description: "T\u1ED5ng th\u1EDDi gian c\u1EEDa-t\u1EDBi-c\u1EEDa t\u1ED1i \u0111a (ph\xFAt: \u0111i b\u1ED9 + ch\u1EDD + t\xE0u + chuy\u1EC3n tuy\u1EBFn + \u0111i b\u1ED9 cu\u1ED1i)" },
         direct_only: { type: "boolean", description: "true = ch\u1EC9 l\u1EA5y c\u0103n \u0111i t\xE0u th\u1EB3ng t\u1EDBi commute_to (0 l\u1EA7n chuy\u1EC3n tuy\u1EBFn)" },
@@ -21092,9 +23031,12 @@ var SEARCH_TOOLS = [
         strict_two_people: { type: "boolean", description: "true = ch\u1EC9 gi\u1EEF c\u0103n OK (\u4E8C\u4EBA\u5165\u5C45\u53EF) + c\xF3 kh\u1EA3 n\u0103ng (2 ph\xF2ng+ / \u226525\u33A1), b\u1ECF nh\xF3m 'c\u1EA7n h\u1ECFi'" },
         room_share: { type: "boolean", description: "true = kh\xE1ch l\xE0 B\u1EA0N B\xC8 \u1EDF chung (kh\xF4ng ph\u1EA3i v\u1EE3 ch\u1ED3ng/ng\u01B0\u1EDDi y\xEAu): lo\u1EA1i c\u0103n ch\u1EC9 nh\u1EADn v\u1EE3 ch\u1ED3ng/gia \u0111\xECnh (\u30EB\u30FC\u30E0\u30B7\u30A7\u30A2\u4E0D\u53EF, \u3054\u592B\u5A66\u306E\u307F), x\u1EBFp c\u0103n \u30EB\u30FC\u30E0\u30B7\u30A7\u30A2\u53EF l\xEAn \u0111\u1EA7u; m\u1ED7i c\u0103n c\xF3 room_share_label. T\u1EF1 b\u1EADt ch\u1EBF \u0111\u1ED9 2 ng\u01B0\u1EDDi." },
         children: { type: "boolean", description: "true = c\u1EA7n nh\u1EADn tr\u1EBB em (lo\u1EA1i \u5B50\u4F9B\u4E0D\u53EF)" },
+        occupant_gender: { type: "string", enum: ["female", "male", "mixed"], description: "Gi\u1EDBi ng\u01B0\u1EDDi \u1EDF (28/12): female = ch\u1EC9 n\u1EEF, male = ch\u1EC9 nam, mixed = nam + n\u1EEF \u1EDF chung. Lo\u1EA1i c\u0103n \u5973\u6027\u9650\u5B9A / \u7537\u6027\u9650\u5B9A kh\xF4ng h\u1EE3p. B\u1ECF tr\u1ED1ng th\xEC kh\xF4ng l\u1ECDc nh\u01B0ng c\u0103n v\u1EABn c\xF3 c\u1EDD gender_only" },
+        student: { type: "boolean", description: "true = kh\xE1ch l\xE0 h\u1ECDc sinh / sinh vi\xEAn / du h\u1ECDc sinh \u2192 lo\u1EA1i c\u0103n \u5B66\u751F\u4E0D\u53EF" },
         pet: { type: "boolean", description: "true = ch\u1EC9 c\u0103n nh\u1EADn th\xFA c\u01B0ng" },
         pet_type: { type: "string", enum: ["any", "cat", "dog"], description: "cat = c\u1EA7n nh\u1EADn m\xE8o (lo\u1EA1i \u732B\u4E0D\u53EF/\u72AC\u306E\u307F)" },
-        move_in: { type: "string", description: "Ng\xE0y mu\u1ED1n v\xE0o \u1EDF YYYY-MM-DD (lo\u1EA1i c\u0103n c\xF3 ng\xE0y tr\u1ED1ng mu\u1ED9n h\u01A1n)" },
+        move_in: { type: "string", description: "Ng\xE0y mu\u1ED1n v\xE0o \u1EDF YYYY-MM-DD (lo\u1EA1i c\u0103n c\xF3 ng\xE0y tr\u1ED1ng mu\u1ED9n h\u01A1n; t\xEDnh ti\u1EC1n ng\xE0y l\u1EBB th\xE1ng v\xE0o). B\u1ECF tr\u1ED1ng = l\u1EA5y theo client_id" },
+        visa: { type: "string", description: "28/12: visa kh\xE1ch (\u7559\u5B66 / du h\u1ECDc / \u6280\u4EBA\u56FD / \u6C38\u4F4F\u2026) \u2014 Leo du h\u1ECDc t\xEDnh b\u1EA3o l\xE3nh 120%. B\u1ECF tr\u1ED1ng = l\u1EA5y theo client_id" },
         drive_max_min: { type: "integer", description: "Kh\xE1ch \u0111i l\xE0m b\u1EB1ng \xD4 T\xD4: s\u1ED1 ph\xFAt l\xE1i xe t\u1ED1i \u0111a t\u1EEB place (\u01B0\u1EDBc t\xEDnh \u0111\u01B0\u1EDDng th\u1EB3ng \xD7 1.35, 24 km/h + 4 ph\xFAt g\u1EEDi xe \u2014 30 ph\xFAt \u2248 7 km th\u1EB3ng). M\u1ED7i c\u0103n c\xF3 drive_min_est; n\xEAn k\xE8m parking: true" },
         parking: { type: "boolean", description: "true = c\u1EA7n b\xE3i \u0111\u1ED7 \xF4 t\xF4: ch\u1EC9 l\u1EA5y c\u0103n ghi r\xF5 c\xF2n ch\u1ED7 (ITANDI car_parking, ti\u1EC7n \xEDch \u0111\u1ECDc khi ki\u1EC3m tra ph\xF2ng) ho\u1EB7c to\xE0 Leo c\xF3 \u99D0\u8ECA\u5834; m\u1ED7i c\u0103n c\xF3 parking_note (VD \u7A7A\u304D\u3042\u308A 1\u53F0 16,500\u5186)" },
         washlet: { type: "boolean", description: "true = c\u1EA7n c\xF3 b\u1ED3n c\u1EA7u x\u1ECBt r\u1EEDa (\u6E29\u6C34\u6D17\u6D44\u4FBF\u5EA7)" },
@@ -21178,10 +23120,21 @@ var SEARCH_TOOLS = [
       const origin2St = origin2 ? origin2.stationName || nearestRailStation(origin2.lat, origin2.lon)?.name : null;
       const transit1 = transitLookup && destCommute === origin ? transitLookup : origin1St ? buildTransitLookup(origin1St, { maxTransfers: 2 }) : null;
       const transit2 = origin2St ? buildTransitLookup(origin2St, { maxTransfers: 2 }) : null;
-      const budget = Math.min(25, Number(args.budget_man) || origin?.budgetMan || 25) * 1e4;
+      let clientBudgetMan = null;
+      const cRow = args.client_id ? await one(key, "clients", args.client_id).catch(() => null) : null;
+      const costOpts = { visa: args.visa || cRow?.visa || void 0, move_in: args.move_in || cRow?.move_in || cRow?.move_in_from || void 0 };
+      if (!(Number(args.budget_man) > 0) && !origin?.budgetMan && cRow) {
+        const nums = [...String(cRow?.budget || "").normalize("NFKC").replace(/,/g, "").matchAll(/\d+(?:\.\d+)?/g)].map((m) => +m[0]).filter((x) => x > 0);
+        const big = nums.filter((x) => x >= 1e3);
+        const man2 = big.length ? Math.max(...big) / 1e4 : nums.length ? Math.max(...nums) : null;
+        if (man2 > 0 && man2 <= 60) clientBudgetMan = +man2.toFixed(1);
+      }
+      const budgetMissing = !(Number(args.budget_man) > 0) && !origin?.budgetMan && !clientBudgetMan;
+      const budget = Math.min(25, Number(args.budget_man) || origin?.budgetMan || clientBudgetMan || 25) * 1e4;
       const ppl = Number(args.people) || origin?.people || null;
       const lay = Array.isArray(args.layouts) && args.layouts.length ? args.layouts : args.layout || (ppl >= 3 ? "2" : null);
-      const adMin = args.ad_min ?? 0.5;
+      const adRaw = args.ad_min ?? 0.5;
+      const adMin = Number(adRaw) >= 10 ? Number(adRaw) / 100 : Number(adRaw) || 0;
       const kind = args.kind || "any";
       const explicitKm = args.km != null && args.km !== "";
       const requestedKm = explicitKm ? Math.min(25, Math.max(0.5, Number(args.km))) : 3;
@@ -21416,6 +23369,8 @@ var SEARCH_TOOLS = [
         strict_two_people: strictTwoPeople,
         room_share: roomShare,
         children: childrenFlag,
+        occupant_gender: ["female", "male", "mixed"].includes(args.occupant_gender) ? args.occupant_gender : void 0,
+        student: asBool(args.student) || void 0,
         pet: asBool(args.pet) || args.pet_type && args.pet_type !== "any",
         pet_type: args.pet_type,
         move_in: args.move_in,
@@ -21454,7 +23409,7 @@ var SEARCH_TOOLS = [
       }
       if (targetStations.length && (args.station_radius_km == null || args.station_radius_km === "") && !walkMaxEff && stationRadiusKm < 2.5) {
         const okCount = hits.filter((p) => {
-          const f = evaluatePropertyFilters(p, extractPropMeta(p, activeDealPropIds), filterOpts);
+          const f = evaluatePropertyFilters(p, extractPropMeta(p, activeDealPropIds, costOpts), filterOpts);
           return !f.length || f.length === 1 && f[0] === "stale";
         }).length;
         if (okCount < 5) {
@@ -21497,7 +23452,7 @@ var SEARCH_TOOLS = [
         for (const k of keys) kMap.set(k, newIdx);
       };
       for (const p of hits) {
-        const meta = extractPropMeta(p, activeDealPropIds);
+        const meta = extractPropMeta(p, activeDealPropIds, costOpts);
         const fails = evaluatePropertyFilters(p, meta, filterOpts);
         if (fails.includes("moshikomi")) excludedMoshikomi++;
         if (fails.includes("stale")) excludedStale++;
@@ -21558,7 +23513,9 @@ var SEARCH_TOOLS = [
           }
           bldCounts.set(bk, c + 1);
           const others = (totalByBld.get(bk) || 1) - 1;
-          out.push({ ...item, otherRoomsInBuilding: maxPerBuilding === 1 && others > 0 ? others : void 0 });
+          const lay0 = layoutCode(item.p.layout);
+          const conflict = lay0 ? [...new Set((byBld.get(bk) || []).filter((o) => o !== item && +o.p.rent === +item.p.rent && Math.abs((+o.p.size_m2 || 0) - (+item.p.size_m2 || 0)) <= 0.5 && layoutCode(o.p.layout) && layoutCode(o.p.layout) !== lay0).map((o) => layoutCode(o.p.layout)))] : [];
+          out.push({ ...item, otherRoomsInBuilding: maxPerBuilding === 1 && others > 0 ? others : void 0, layoutConflict: conflict.length ? conflict : void 0 });
         }
         out.sort(cmpItems);
         return { out, deduped };
@@ -21580,9 +23537,9 @@ var SEARCH_TOOLS = [
             { budget: 25e4, ad_min: 0, kind: "any", layout: null, size_min: null, zero: false, walk_max: null, limit: 200 },
             { includeStale: true }
           );
-          widePool = attachGeo(wideRaw).map((p) => ({ p, meta: extractPropMeta(p, activeDealPropIds) })).filter(({ meta }) => !excludeMoshikomi || !meta.moshikomi);
+          widePool = attachGeo(wideRaw).map((p) => ({ p, meta: extractPropMeta(p, activeDealPropIds, costOpts) })).filter(({ meta }) => !excludeMoshikomi || !meta.moshikomi);
         } else {
-          widePool = hits.map((p) => ({ p, meta: extractPropMeta(p, activeDealPropIds) })).filter(({ meta }) => !excludeMoshikomi || !meta.moshikomi);
+          widePool = hits.map((p) => ({ p, meta: extractPropMeta(p, activeDealPropIds, costOpts) })).filter(({ meta }) => !excludeMoshikomi || !meta.moshikomi);
         }
         const onTarget = targetStations.length ? widePool.filter(({ p }) => !!p._matchedStation) : [];
         const inRadius = targetStations.length ? onTarget.length ? onTarget : widePool : widePool.filter(({ p }) => searchOrigin && !origin2 && !transitLookup ? (p._d1 ?? 999) <= (explicitKm ? requestedKm : radius) : true);
@@ -21698,7 +23655,7 @@ var SEARCH_TOOLS = [
               const stxt = srcById.get(item.p.id);
               if (stxt) {
                 item.p.source_text = stxt;
-                item.meta = extractPropMeta(item.p, activeDealPropIds);
+                item.meta = extractPropMeta(item.p, activeDealPropIds, costOpts);
                 if (evaluatePropertyFilters(item.p, item.meta, opts).length > 0) continue;
               }
               out.push(item);
@@ -21710,7 +23667,7 @@ var SEARCH_TOOLS = [
         }
       }
       const intelIdx = await intelPromise;
-      const formatHomeItem = ({ p, meta, otherRoomsInBuilding }, isRecheckGroup = false) => {
+      const formatHomeItem = ({ p, meta, otherRoomsInBuilding, layoutConflict }, isRecheckGroup = false) => {
         const dual = !!(origin && origin2);
         const effCommute = p._commute || (p._t1?.detail || null);
         const t1Text = effCommute ? effCommute.summary : p._t1 && searchOrigin ? `${p._t1.mode === "walk" ? "\u0111i b\u1ED9" : "t\xE0u"} \u2248 ${p._t1.min} ph\xFAt` : void 0;
@@ -21731,6 +23688,9 @@ var SEARCH_TOOLS = [
           commute_line: effCommute?.line || lineInfo?.line || void 0,
           transfers: effCommute?.transfers,
           commute_min: !dual ? effCommute?.total_min ?? p._t1?.min : void 0,
+          train_min: !dual ? effCommute?.ride_total_min : void 0,
+          // 28/12: chỉ phần tàu = số tin khách ghi
+          layout_note: layoutConflict ? `C\xF9ng ph\xF2ng \u1EDF ngu\u1ED3n kh\xE1c ghi ${layoutConflict.join(" / ")} \u2014 xem s\u01A1 \u0111\u1ED3 tr\u01B0\u1EDBc khi b\xE1o kh\xE1ch` : void 0,
           commute_detail: !dual ? effCommute?.summary : void 0,
           foreigner: meta.foreigner,
           two_people: meta.two_people,
@@ -21743,6 +23703,9 @@ var SEARCH_TOOLS = [
           small_for_two: twoPeopleMode && meta.small_for_two ? `Ch\u1EC9 ${p.size_m2}\u33A1 \u2014 ch\u1EADt cho 2 ng\u01B0\u1EDDi, x\u1EBFp cu\u1ED1i` : void 0,
           bike_min: stationAccess === "bike" ? stationAccessMin(p, "bike") ?? void 0 : void 0,
           children: meta.children !== "unknown" ? meta.children : void 0,
+          gender_only: meta.gender_only,
+          // "female" = 女性限定 · "male" = 男性限定 — KHÔNG gửi cho khách khác giới
+          student: meta.student !== "unknown" ? meta.student : void 0,
           pet_ok: meta.pet === "ok" ? true : void 0,
           pet_detail: meta.pet_detail,
           parking: meta.parking !== "unknown" ? meta.parking : void 0,
@@ -21794,6 +23757,18 @@ var SEARCH_TOOLS = [
           } : {}
         });
       };
+      const leoNeed = finalPassed.slice(0, Math.min(limit, 6)).map((x) => x.p).filter((p) => LEO_PAGE_RE.test(p.source_url || "") && (photoReport(p).room_count < MIN_ROOM_PHOTOS || !p.card_text?._photo_parts));
+      if (leoNeed.length && !args.dry_run) {
+        const full = await sel(key, "properties", { select: "id,source_url,photos,plan_photo,card_text", filters: [{ col: "id", op: "in", value: leoNeed.map((p) => p.id) }], limit: 6 }).catch(() => []);
+        if (full.length) {
+          await enrichPhotos(key, full, { budgetMs: 8e3 }).catch(() => null);
+          const byId = new Map(full.map((r) => [r.id, r]));
+          for (const p of leoNeed) {
+            const r = byId.get(p.id);
+            if (r) Object.assign(p, { photos: r.photos, plan_photo: r.plan_photo, card_text: r.card_text });
+          }
+        }
+      }
       const items = finalPassed.slice(0, limit).map((x) => formatHomeItem(x, false));
       const recheckItems = !includeStale ? finalStale.slice(0, recheckLimit).map((x) => formatHomeItem(x, true)) : [];
       const coverageWarnings = savedSearchWarnings(
@@ -21806,6 +23781,8 @@ var SEARCH_TOOLS = [
       return slim({
         origin: origin?.label || (destCommute ? destCommute.label : void 0),
         origin_2: origin2?.label || void 0,
+        // 28/12: không dùng trần 25 man âm thầm — báo rõ ngân sách lấy từ đâu
+        budget_note: budgetMissing ? "\u26A0 Ch\u01B0a c\xF3 ng\xE2n s\xE1ch kh\xE1ch \u2014 \u0111ang l\u1EA5y tr\u1EA7n 25 man/th\xE1ng, c\u0103n c\xF3 th\u1EC3 v\u01B0\u1EE3t kh\u1EA3 n\u0103ng kh\xE1ch. H\u1ECFi ng\xE2n s\xE1ch (g\u1ED3m ph\xED) tr\u01B0\u1EDBc khi g\u1EEDi, ho\u1EB7c truy\u1EC1n budget_man / client_id." : clientBudgetMan && !(Number(args.budget_man) > 0) ? `Ng\xE2n s\xE1ch l\u1EA5y t\u1EEB h\u1ED3 s\u01A1 kh\xE1ch: ${clientBudgetMan} man/th\xE1ng.` : void 0,
         line: lineInfo?.line || void 0,
         stations_checked: targetStations.length ? targetStations.map((s) => s.name) : void 0,
         coverage_warnings: coverageWarnings.length ? coverageWarnings : void 0,
@@ -21818,6 +23795,8 @@ var SEARCH_TOOLS = [
         station_radius_expanded: stationRadiusExpanded ? "\xCDt c\u0103n trong 1.5 km quanh c\xE1c ga \u2192 \u0111\xE3 t\u1EF1 n\u1EDBi l\xEAn 2.5 km (c\u0103n xa ga h\u01A1n: xem walk / bus_info t\u1EEBng c\u0103n)" : void 0,
         budget_man: budget / 1e4,
         sort_by: sortBy,
+        commute_note: transitLookup || origin ? "commute_min = c\u1EEDa-t\u1EDBi-c\u1EEDa (\u0111i b\u1ED9 ra ga + ch\u1EDD + t\xE0u + \u0111\u1ED5i t\xE0u + \u0111i b\u1ED9 cu\u1ED1i); train_min = ch\u1EC9 ph\u1EA7n t\xE0u (ch\u1EDD + t\xE0u + \u0111\u1ED5i t\xE0u) \u2014 \u0111\xFAng s\u1ED1 property_message ghi trong tin kh\xE1ch." : void 0,
+        send_rule: items.length > 1 ? "G\u1EEDi kh\xE1ch: ch\u1ECDn 2\u20133 c\u0103n \u2192 property_message({ property_ids, client_id }) \u2192 g\u1EEDi L\u1EA6N L\u01AF\u1EE2T: tin c\u0103n 1 + \u1EA3nh c\u0103n 1, xong m\u1EDBi tin c\u0103n 2 + \u1EA3nh c\u0103n 2\u2026 (1 tin = 1 c\u0103n, kh\xF4ng g\u1ED9p)." : void 0,
         station_access: stationAccess === "bike" ? `bike (\u2264 ${bikeMax} ph\xFAt xe \u2248 \u0111i b\u1ED9 ${bikeMax * 3} ph\xFAt)` : void 0,
         two_people_order: twoPeopleMode ? `${roomShare ? "\u30EB\u30FC\u30E0\u30B7\u30A7\u30A2\u53EF (b\u1EA1n b\xE8 \u1EDF chung) tr\u01B0\u1EDBc \u2192 " : ""}OK (\u4E8C\u4EBA\u5165\u5C45\u53EF) \u2192 c\xF3 kh\u1EA3 n\u0103ng (2 ph\xF2ng+ / \u226525\u33A1) \u2192 c\u1EA7n h\u1ECFi; c\u0103n < 18\u33A1 x\u1EBFp cu\u1ED1i` : void 0,
         shared_line_stations: dualStationValues.length ? dualStationValues.filter((x) => !x.endsWith("\u99C5")).length : void 0,
@@ -22631,1659 +24610,6 @@ var SEARCH_TOOLS = [
           note: applied.some((a) => a.action === "requeue") ? "\u0110\xE3 x\u1EBFp l\u1EA1i h\xE0ng \u2014 worker / ti\u1EC7n \xEDch s\u1EBD ch\u1EA1y l\u1EA1i khi m\xE1y Long b\u1EADt (worker_health \u0111\u1EC3 xem m\xE1y c\xF3 \u0111ang ch\u1EA1y kh\xF4ng)." : void 0
         }),
         _audit: { table: "ext_jobs", id: applied[0]?.id, before: null, after: applied }
-      };
-    }
-  }
-];
-
-// ../tools/api/_bds-tools-crm.mjs
-async function enrichPhotos(key, props, { min = 4, budgetMs = 18e3 } = {}) {
-  const t0 = Date.now(), notes = {}, queue = [];
-  const need = props.filter((p) => photoReport(p).room_count < min);
-  for (let i = 0; i < need.length; i += 4) {
-    if (Date.now() - t0 > budgetMs) {
-      need.slice(i).forEach((p) => {
-        notes[p.id] = "h\u1EBFt th\u1EDDi gian t\xECm \u1EA3nh \u2014 \u0111\xE3 nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y";
-        queue.push(p.id);
-      });
-      break;
-    }
-    await Promise.all(need.slice(i, i + 4).map(async (p) => {
-      const leo = LEO_PAGE_RE.test(p.source_url || "");
-      const found = await (leo ? findLeoPhotos(p, { timeoutMs: 9e3 }) : findSameRoomPhotos(p, { timeoutMs: 12e3, maxDetail: 3 })).catch(() => null);
-      const patch = mergeFoundPhotos(p, found);
-      if (patch && await upd(key, "properties", p.id, patch).then(() => true).catch(() => false)) {
-        Object.assign(p, patch);
-        notes[p.id] = found.same_type ? "same_type" : `\u1EA3nh t\u1EEB ${found.site}`;
-      } else notes[p.id] = found?.reason || "kh\xF4ng t\xECm \u0111\u01B0\u1EE3c \u1EA3nh tr\xEAn trang c\xF4ng khai";
-      if (!leo && photoReport(p).room_count < min) queue.push(p.id);
-    }));
-  }
-  const b2b = queue.filter((id) => !LEO_PAGE_RE.test(props.find((p) => p.id === id)?.source_url || ""));
-  if (b2b.length) await ins(key, "ext_jobs", { kind: "fetch-photos", status: "queued", args: { property_ids: b2b.slice(0, 10), task: "fetch-photos", min_room_photos: min } }).catch(() => null);
-  return { notes, queued: b2b.length };
-}
-var SAME_TYPE_NOTE = { vi: "(\u1EA2nh tham kh\u1EA3o c\xF9ng ki\u1EC3u ph\xF2ng trong to\xE0)", en: "(Photos: same room type in this building)", ja: "\uFF08\u5199\u771F\u306F\u540C\u30BF\u30A4\u30D7\u306E\u304A\u90E8\u5C4B\u3067\u3059\uFF09" };
-var railTarget = (s) => {
-  for (const v of [s, ...String(s || "").split(/[/／・,、]/)]) {
-    const t = String(v || "").replace(/駅$/, "").trim();
-    if (t && resolveRailStation(t)) return t;
-  }
-  return "";
-};
-async function clientTargetStation(key, clientId) {
-  const rows = await sel(key, "saved_searches", { select: "crit,created_at", filters: [{ col: "client_id", op: "eq", value: clientId }], order: { col: "created_at", asc: false }, limit: 5 }).catch(() => []);
-  for (const r of rows) {
-    const c = r.crit || {};
-    for (const s of [c.mcp?.commute_to, c.near?.label]) {
-      const v = railTarget(s);
-      if (v) return v;
-    }
-  }
-  return "";
-}
-function quickCommutes(props, target) {
-  const out = { to: "", commutes: {} };
-  const t = String(target || "").replace(/駅$/, "").trim();
-  if (!t || !resolveRailStation(t)) return out;
-  const lk = buildTransitLookup(t, { maxTransfers: 2 });
-  if (!lk) return out;
-  out.to = lk.destStation.name;
-  for (const p of props) {
-    const r = lk.lookup(p, 0);
-    if (!r || !(r.train_min > 0)) continue;
-    out.commutes[p.id] = { to: out.to, min: r.wait_min + r.train_min + r.transfer_min, transfers: r.transfers, from: r.nearest_station };
-  }
-  return out;
-}
-var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-function normalizeMoveInFields(fields = {}) {
-  const out = {};
-  const hasAny = ["move_in", "move_in_from", "move_in_to", "move_in_text", "move_in_flexible", "move_in_status"].some((k) => k in fields);
-  if (!hasAny) return { hasAny: false, patch: out };
-  const cleanDate = (v) => v === null || v === "" ? null : DATE_RE.test(String(v).trim()) ? String(v).trim() : void 0;
-  if ("move_in" in fields) {
-    const d = cleanDate(fields.move_in);
-    if (d === void 0) throw Object.assign(new Error(`Ng\xE0y move_in kh\xF4ng h\u1EE3p l\u1EC7 ("${fields.move_in}"). D\xF9ng YYYY-MM-DD ho\u1EB7c "" \u0111\u1EC3 xo\xE1.`), { status: 400 });
-    out.move_in = d;
-    if (d === null && !fields.move_in_status && !fields.move_in_text && !fields.move_in_from && !fields.move_in_to) {
-      out.move_in_status = "unknown";
-      out.move_in_from = null;
-      out.move_in_to = null;
-      out.move_in_text = null;
-    } else if (d && !fields.move_in_status) {
-      out.move_in_status = "exact";
-    }
-  }
-  if ("move_in_from" in fields) {
-    const d = cleanDate(fields.move_in_from);
-    if (d === void 0) throw Object.assign(new Error(`move_in_from kh\xF4ng h\u1EE3p l\u1EC7 ("${fields.move_in_from}").`), { status: 400 });
-    out.move_in_from = d;
-  }
-  if ("move_in_to" in fields) {
-    const d = cleanDate(fields.move_in_to);
-    if (d === void 0) throw Object.assign(new Error(`move_in_to kh\xF4ng h\u1EE3p l\u1EC7 ("${fields.move_in_to}").`), { status: 400 });
-    out.move_in_to = d;
-  }
-  if ("move_in_text" in fields) {
-    const t = fields.move_in_text == null ? null : String(fields.move_in_text).trim();
-    out.move_in_text = t || null;
-  }
-  if ("move_in_flexible" in fields) out.move_in_flexible = asBool(fields.move_in_flexible);
-  if ("move_in_status" in fields && fields.move_in_status) {
-    const st = String(fields.move_in_status).trim();
-    if (!["exact", "range", "unknown", "waiting_visa"].includes(st)) throw Object.assign(new Error(`move_in_status kh\xF4ng h\u1EE3p l\u1EC7: ${st}`), { status: 400 });
-    out.move_in_status = st;
-    if (st === "unknown" || st === "waiting_visa") {
-      if (!("move_in" in out)) out.move_in = null;
-    }
-  } else if ((out.move_in_from || out.move_in_to || out.move_in_text) && !out.move_in && !out.move_in_status) {
-    out.move_in_status = "range";
-    out.move_in_flexible = true;
-  }
-  return { hasAny: true, patch: out };
-}
-function formatMoveInDisplay(obj = {}) {
-  const st = obj.move_in_status || (obj.move_in ? "exact" : obj.move_in_from || obj.move_in_to || obj.move_in_text ? "range" : "unknown");
-  if (st === "exact" && obj.move_in) {
-    const diff = daysUntil(obj.move_in);
-    const dm = String(obj.move_in).slice(5).split("-").reverse().join("/");
-    return `${dm}${diff >= 0 && diff <= 90 ? ` (${diff}n)` : ""}`;
-  }
-  if (st === "waiting_visa") return obj.move_in_text || "Ch\u1EDD visa";
-  if (st === "range") {
-    if (obj.move_in_text) return obj.move_in_text;
-    if (obj.move_in_from && obj.move_in_to) return `${obj.move_in_from} ~ ${obj.move_in_to}`;
-    return obj.move_in_from || obj.move_in_to || "Linh ho\u1EA1t";
-  }
-  return "Ch\u01B0a h\u1ECFi";
-}
-function applyMoveInToCritMcp(mcp = {}, movePatch = {}) {
-  const next = { ...mcp };
-  for (const k of ["move_in", "move_in_from", "move_in_to", "move_in_text", "move_in_status", "move_in_flexible"]) {
-    if (!(k in movePatch)) continue;
-    if (movePatch[k] === null || movePatch[k] === "") delete next[k];
-    else next[k] = movePatch[k];
-  }
-  next.move_in_updated_at = (/* @__PURE__ */ new Date()).toISOString();
-  return next;
-}
-async function syncClientMoveInToSearches(key, clientId, movePatch) {
-  if (!clientId || !Object.keys(movePatch).length) return 0;
-  const rows = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], limit: 20 }).catch(() => []);
-  let synced = 0;
-  for (const s of rows) {
-    const crit = JSON.parse(JSON.stringify(s.crit || {}));
-    crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, movePatch);
-    await upd(key, "saved_searches", s.id, { crit }).catch(() => {
-    });
-    synced++;
-  }
-  return synced;
-}
-function normalizeInbox(v) {
-  const t = String(v ?? "").toLowerCase().trim();
-  if (!t || t === "unknown") return "";
-  if (/^(page|fanpage|pages?|business|mbs|meta|page_\w+)$/.test(t) || /page/.test(t)) return "page";
-  if (/^(personal|me|ca_?nhan|cá nhân|ca nhan|profile)$/.test(t)) return "personal";
-  return "";
-}
-async function clientFlagMap(key) {
-  const ss = await sel(key, "saved_searches", { select: "client_id,crit", limit: 1e3 }).catch(() => []);
-  const m = /* @__PURE__ */ new Map();
-  for (const s of ss) {
-    const f = s.crit?.flag;
-    if (!s.client_id || f !== "hot" && f !== "cold") continue;
-    const cur = m.get(s.client_id);
-    if (!cur || String(s.crit.flag_at || "") > String(cur.at || "")) m.set(s.client_id, { flag: f, at: s.crit.flag_at || null });
-  }
-  return m;
-}
-async function syncClientFlagToSearches(key, clientId, flag, at) {
-  const ss = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "id,crit", limit: 50 }).catch(() => []);
-  for (const s of ss) {
-    const crit = { ...s.crit || {} };
-    if (flag) {
-      crit.flag = flag;
-      crit.flag_at = at;
-    } else {
-      delete crit.flag;
-      delete crit.flag_at;
-    }
-    await upd(key, "saved_searches", s.id, { crit }).catch(() => {
-    });
-  }
-  return ss.length;
-}
-var CRM_TOOLS = [
-  {
-    name: "list_clients",
-    title: "Danh s\xE1ch kh\xE1ch",
-    description: "Xem danh s\xE1ch kh\xE1ch trong CRM. stage: active (m\u1EB7c \u0111\u1ECBnh khi kh\xF4ng g\xF5 query), all (m\u1EB7c \u0111\u1ECBnh khi t\xECm theo query \u0111\u1EC3 kh\xF4ng b\u1ECF s\xF3t kh\xE1ch t\u1EA1m d\u1EEBng), ho\u1EB7c m\xE3 b\u01B0\u1EDBc (new, proposed, viewing, applied, screening, contract, moved_in, paused, lost).",
-    readOnly: true,
-    parameters: {
-      type: "object",
-      properties: {
-        stage: { type: "string", enum: ["active", "all", "new", "proposed", "viewing", "applied", "screening", "contract", "moved_in", "paused", "lost"], description: "active, all, ho\u1EB7c m\xE3 giai \u0111o\u1EA1n (g\u1ED3m c\u1EA3 paused)" },
-        query: { type: "string", description: "T\xECm theo t\xEAn, khu v\u1EF1c, li\xEAn h\u1EC7, visa (t\u1EF1 t\xECm tr\xEAn m\u1ECDi giai \u0111o\u1EA1n g\u1ED3m c\u1EA3 paused n\u1EBFu kh\xF4ng ch\u1EC9 \u0111\u1ECBnh stage)" },
-        inbox: { type: "string", enum: ["page", "personal"], description: "Ch\u1EC9 khung \u{1F4C4} Page ho\u1EB7c \u{1F464} Facebook c\xE1 nh\xE2n (ch\u01B0a r\xF5 = c\xE1 nh\xE2n)" },
-        sort: { type: "string", enum: ["table", "updated"], description: "table (m\u1EB7c \u0111\u1ECBnh) = \u0111\xFAng th\u1EE9 t\u1EF1 b\u1EA3ng Kh\xE1ch tr\xEAn app: \u2B50 ti\u1EC1m n\u0103ng \u2192 \u{1F525} g\u1EA5p (v\xE0o \u2264 30 ng\xE0y) \u2192 b\xECnh th\u01B0\u1EDDng \u2192 \u{1F553} v\xE0o mu\u1ED9n (> 60 ng\xE0y) \u2192 \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i; updated = m\u1EDBi c\u1EADp nh\u1EADt tr\u01B0\u1EDBc" },
-        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20" }
-      }
-    },
-    handler: async (key, { stage, query, inbox, sort = "table", limit = 20 } = {}) => {
-      const effStage = stage || (query ? "all" : "active");
-      let rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
-      if (inbox) rows = rows.filter((c) => (c.inbox === "page" ? "page" : "personal") === inbox);
-      const pmap = await clientFlagMap(key);
-      const prOf = (c) => c.priority === "hot" || c.priority === "cold" ? c.priority : pmap.get(c.id)?.flag || null;
-      if (effStage === "active") rows = rows.filter((c) => ACTIVE.includes(c.stage));
-      else if (effStage !== "all") rows = rows.filter((c) => c.stage === effStage);
-      if (query) {
-        const q = String(query).toLowerCase();
-        rows = rows.filter((c) => [c.name, c.area, c.notes, c.contact, c.visa].join(" ").toLowerCase().includes(q));
-      }
-      if (sort === "table") rows = rows.map((c) => ({ c, r: clientRank(c, prOf(c)) })).sort(cmpClientRank).map((x) => x.c);
-      const lim = Math.min(100, Math.max(1, Number(limit) || 20));
-      return slim({
-        stage_filter: effStage,
-        sort,
-        count: rows.length,
-        rows: rows.slice(0, lim).map((c) => ({
-          priority: prOf(c) || "normal",
-          group: (() => {
-            const r = clientRank(c, prOf(c));
-            return `${CLIENT_RANK[r.rank].icon ? CLIENT_RANK[r.rank].icon + " " : ""}${CLIENT_RANK[r.rank].label}`;
-          })(),
-          fb_url: c.fb_url || void 0,
-          id: c.id,
-          name: c.name,
-          stage: STAGES[c.stage],
-          stage_code: c.stage,
-          need: c.need,
-          area: c.area,
-          budget: c.budget,
-          move_in: c.move_in,
-          move_in_from: c.move_in_from,
-          move_in_to: c.move_in_to,
-          move_in_text: c.move_in_text,
-          move_in_status: c.move_in_status,
-          move_in_display: formatMoveInDisplay(c),
-          people: c.people,
-          visa: c.visa,
-          next_action: c.next_action,
-          next_action_at: c.next_action_at,
-          src: c.src,
-          lang: c.lang,
-          inbox: c.inbox || "unknown"
-        }))
-      });
-    }
-  },
-  {
-    name: "get_client",
-    title: "Chi ti\u1EBFt m\u1ED9t kh\xE1ch",
-    description: "Xem \u0111\u1EA7y \u0111\u1EE7 h\u1ED3 s\u01A1 kh\xE1ch v\xE0 c\xE1c trang \u0111\u1EC1 xu\u1EA5t (/p/...) \u0111\xE3 t\u1EA1o cho kh\xE1ch \u0111\xF3.",
-    readOnly: true,
-    parameters: { type: "object", required: ["id"], properties: { id: { type: "string" } } },
-    handler: async (key, { id }) => {
-      const [c, props] = await Promise.all([
-        one(key, "clients", id),
-        sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: id }] })
-      ]);
-      return slim({
-        ...c,
-        stage_label: STAGES[c.stage],
-        proposals: props.map((p) => ({ title: p.title, link: `${WEB}/p/${p.slug}`, created_at: p.created_at, items: (p.items || []).length }))
-      });
-    }
-  },
-  {
-    name: "save_client",
-    title: "Th\xEAm ho\u1EB7c c\u1EADp nh\u1EADt kh\xE1ch",
-    description: "Kh\xF4ng truy\u1EC1n id = th\xEAm kh\xE1ch m\u1EDBi (b\u1EAFt bu\u1ED9c c\xF3 name). C\xF3 id = ch\u1EC9 c\u1EADp nh\u1EADt c\xE1c tr\u01B0\u1EDDng \u0111\u01B0\u1EE3c g\u1EEDi.",
-    readOnly: false,
-    parameters: {
-      type: "object",
-      properties: {
-        id: { type: "string" },
-        name: { type: "string" },
-        channel: { type: "string", enum: ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"] },
-        contact: { type: "string" },
-        fb_url: { type: "string", description: "Link Facebook / Messenger c\u1EE7a kh\xE1ch (https://www.facebook.com/\u2026, https://www.messenger.com/\u2026, https://m.me/\u2026) \u2014 hi\u1EC7n n\xFAt \u{1F4AC} tr\xEAn chip T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u" },
-        inbox: { type: "string", enum: ["personal", "page"], description: 'Kh\xE1ch nh\u1EAFn t\u1EDBi qua \u0111\xE2u: "personal" = Facebook / Messenger C\xC1 NH\xC2N c\u1EE7a Long, "page" = Page (Meta Business Suite inbox). App chia T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xE0nh 2 khung \u{1F464} c\xE1 nh\xE2n / \u{1F4C4} Page theo tr\u01B0\u1EDDng n\xE0y \u2014 lu\xF4n truy\u1EC1n khi bi\u1EBFt.' },
-        need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
-        stage: { type: "string", enum: Object.keys(STAGES) },
-        area: { type: "string" },
-        budget: { type: "string" },
-        move_in: { type: "string", description: 'Ng\xE0y v\xE0o ch\xEDnh x\xE1c YYYY-MM-DD (truy\u1EC1n "" \u0111\u1EC3 xo\xE1 ng\xE0y c\u0169)' },
-        move_in_from: { type: "string", description: 'B\u1EAFt \u0111\u1EA7u kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD (truy\u1EC1n "" \u0111\u1EC3 xo\xE1)' },
-        move_in_to: { type: "string", description: 'K\u1EBFt th\xFAc kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD (truy\u1EC1n "" \u0111\u1EC3 xo\xE1)' },
-        move_in_text: { type: "string", description: "M\xF4 t\u1EA3 kho\u1EA3ng linh ho\u1EA1t (VD: 'T2\u2013T3/2027', 'Cu\u1ED1i 12/2026', 'Sau T\u1EBFt', 'Ch\u1EDD visa')" },
-        move_in_flexible: { type: "boolean" },
-        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] },
-        people: { type: "integer" },
-        visa: { type: "string" },
-        visa_expiry: { type: "string" },
-        next_action: { type: "string" },
-        next_action_at: { type: "string", description: "YYYY-MM-DD" },
-        notes: { type: "string" },
-        lang: { type: "string", enum: ["vi", "en", "ja"] },
-        priority: { type: "string", enum: ["hot", "normal", "cold"], description: "B\u1EA3ng Kh\xE1ch: hot = \u2B50 ti\u1EC1m n\u0103ng (l\xEAn \u0111\u1EA7u), cold = \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i (ch\u1EEF \u0111\u1ECF, xu\u1ED1ng cu\u1ED1i), normal = b\u1ECF d\u1EA5u. T\u1EF1 \u0111\u1ED3ng b\u1ED9 c\u1EDD \u2B50/\u{1F515} tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch" },
-        allow_duplicate: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/contact v\xE0 c\u1EADp nh\u1EADt thay v\xEC t\u1EA1o b\u1EA3n sao)" },
-        contacted: { type: "boolean", description: "true = Long V\u1EEAA NH\u1EAEN kh\xE1ch xong \u2192 ghi last_contacted_at = b\xE2y gi\u1EDD; followups_due t\xEDnh nh\u1ECBp nh\u1EAFc 24h / 3 ng\xE0y / 7 ng\xE0y t\u1EEB l\u1EA7n nh\u1EAFn n\xE0y (s\u1EEDa ghi ch\xFA kh\xF4ng l\xE0m l\u1EC7ch l\u1ECBch nh\u1EAFc)" }
-      }
-    },
-    handler: async (key, { id, allow_duplicate = false, dry_run = false, idempotency_key, contacted, ...fields }) => {
-      const mi = normalizeMoveInFields(fields);
-      const { move_in, move_in_from, move_in_to, move_in_text, move_in_flexible, move_in_status, ...restFields } = fields;
-      const v = { ...clean(restFields), ...mi.hasAny ? mi.patch : {} };
-      if (contacted === true) v.last_contacted_at = (/* @__PURE__ */ new Date()).toISOString();
-      for (const dk of ["visa_expiry", "next_action_at"]) {
-        if (v[dk] === "") v[dk] = null;
-      }
-      if (v.inbox !== void 0) v.inbox = normalizeInbox(v.inbox);
-      const hasPr = v.priority !== void 0;
-      const prFlag = hasPr ? v.priority === "hot" || v.priority === "cold" ? v.priority : null : void 0;
-      const prAt = prFlag ? (/* @__PURE__ */ new Date()).toISOString() : null;
-      if (hasPr) {
-        v.priority = prFlag;
-        v.priority_at = prAt;
-      }
-      let prNote;
-      const safeWrite = async (fn) => {
-        try {
-          return await fn(v);
-        } catch (e2) {
-          if (!hasPr || !/priority/i.test(String(e2.message || e2))) throw e2;
-          const { priority, priority_at, ...rest } = v;
-          prNote = "DB ch\u01B0a c\xF3 c\u1ED9t clients.priority (c\u1EA7n ch\u1EA1y migration 20261227_clients_priority) \u2014 m\u1EDBi l\u01B0u c\u1EDD \u2B50/\u{1F515} tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u.";
-          return fn(rest);
-        }
-      };
-      if (v.channel) {
-        const ch = String(v.channel).toLowerCase().trim();
-        v.channel = ch === "fb" ? "facebook" : ["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other";
-      }
-      const brief = (c, extra = {}) => ({
-        id: c.id,
-        name: c.name,
-        stage: STAGES[c.stage],
-        need: c.need,
-        area: c.area,
-        budget: c.budget,
-        move_in: c.move_in,
-        move_in_from: c.move_in_from,
-        move_in_to: c.move_in_to,
-        move_in_text: c.move_in_text,
-        move_in_status: c.move_in_status,
-        move_in_display: formatMoveInDisplay(c),
-        deadline_warnings: moveInDeadlineWarnings(c.move_in || c.move_in_from, c.move_in_status),
-        people: c.people,
-        lang: c.lang,
-        inbox: c.inbox || "unknown",
-        next_action: c.next_action,
-        next_action_at: c.next_action_at,
-        ...extra
-      });
-      if (id) {
-        const before = await one(key, "clients", id);
-        if (dry_run) return slim({ dry_run: true, action: "update", target_table: "clients", diff: { before: brief(before), after: brief({ ...before, ...v }) } });
-        const updated = await safeWrite((vals) => upd(key, "clients", id, vals));
-        const synced = mi.hasAny ? await syncClientMoveInToSearches(key, id, mi.patch) : 0;
-        const flagged = hasPr ? await syncClientFlagToSearches(key, id, prFlag, prAt) : 0;
-        return {
-          ...slim(brief(updated, { ...synced ? { synced_saved_searches: synced } : {}, ...hasPr ? { priority: prFlag || "normal", flag_synced_searches: flagged || void 0 } : {}, ...prNote ? { warning: prNote } : {} })),
-          _audit: { table: "clients", id, before, after: updated }
-        };
-      }
-      if (!v.name) throw Object.assign(new Error("C\u1EA7n name khi th\xEAm kh\xE1ch m\u1EDBi."), { status: 400 });
-      if (!allow_duplicate) {
-        const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
-        const wantName = normKey(v.name);
-        const wantContact = normKey(v.contact);
-        const existingList = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 200 }).catch(() => []);
-        const dup = existingList.find((c) => wantName && normKey(c.name) === wantName || wantContact && wantContact.length >= 5 && normKey(c.contact) === wantContact);
-        if (dup) {
-          if (dry_run) return slim({ dry_run: true, action: "dedup_update", target_table: "clients", diff: { before: brief(dup), after: brief({ ...dup, ...v }) } });
-          const updated = await safeWrite((vals) => upd(key, "clients", dup.id, vals));
-          const synced = mi.hasAny ? await syncClientMoveInToSearches(key, dup.id, mi.patch) : 0;
-          if (hasPr) await syncClientFlagToSearches(key, dup.id, prFlag, prAt);
-          return {
-            ...slim(brief(updated || dup, { deduped: true, ...synced ? { synced_saved_searches: synced } : {}, note: "\u0110\xE3 ph\xE1t hi\u1EC7n kh\xE1ch tr\xF9ng t\xEAn/li\xEAn h\u1EC7 \u2192 t\u1EF1 c\u1EADp nh\u1EADt h\u1ED3 s\u01A1 c\xF3 s\u1EB5n thay v\xEC t\u1EA1o b\u1EA3n sao." })),
-            _audit: { table: "clients", id: dup.id, before: dup, after: updated || dup }
-          };
-        }
-      }
-      const insertRow = { need: "rent", stage: "new", next_action_at: today(), ...v };
-      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "clients", diff: { before: null, after: insertRow } });
-      const [created] = await safeWrite((vals) => ins(key, "clients", { need: "rent", stage: "new", next_action_at: today(), ...vals }));
-      return {
-        ...slim(brief(created)),
-        _audit: { table: "clients", id: created.id, before: { id: created.id, __created_only: true }, after: created }
-      };
-    }
-  },
-  {
-    name: "create_proposal",
-    title: "T\u1EA1o trang \u0111\u1EC1 xu\u1EA5t nh\xE0 (/p/...)",
-    description: "T\u1EA1o link \u0111\u1EC1 xu\u1EA5t c\xF4ng khai baryuu.com/p/<slug> g\u1ED3m c\xE1c c\u0103n \u0111\xE3 ch\u1ECDn cho kh\xE1ch. T\u1EF1 b\u1ECF c\u0103n \u0111\xE3 \u1EA9n / \u7533\u8FBC v\xE0 c\u0103n ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D trong 24 gi\u1EDD (Leo 48 gi\u1EDD) \u2014 tr\u1EA3 v\u1EC1 danh s\xE1ch skipped; ch\u1EC9 truy\u1EC1n allow_unverified=true khi Long \u0111\xE3 t\u1EF1 g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn.",
-    readOnly: false,
-    parameters: {
-      type: "object",
-      required: ["client_id", "property_ids"],
-      properties: {
-        client_id: { type: "string" },
-        property_ids: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch UUID c\xE1c c\u0103n" },
-        title: { type: "string" },
-        message: { type: "string" },
-        lang: { type: "string", enum: ["vi", "en", "ja"] },
-        mark_sent: { type: "boolean", description: "true \u0111\u1EC3 chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0 ngay" },
-        allow_unverified: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false. true = v\u1EABn \u0111\u01B0a c\u0103n ch\u01B0a ki\u1EC3m \u7533\u8FBC trong 24 gi\u1EDD (ch\u1EC9 khi Long \u0111\xE3 g\u1ECDi x\xE1c nh\u1EADn)" }
-      }
-    },
-    handler: async (key, { client_id, property_ids, title, message, lang, mark_sent = false, allow_unverified = false, dry_run = false }) => {
-      if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("C\u1EA7n \xEDt nh\u1EA5t 1 property_id."), { status: 400 });
-      const c = await one(key, "clients", client_id);
-      const wantIds = [...new Set(property_ids.filter(Boolean))];
-      const rows = await sel(key, "properties", { select: "id,title,available,rented_at,check_note,checked_at,detail_checked_at,confirmed_at,created_at,source_url", filters: [{ col: "id", op: "in", value: wantIds }], limit: 50 });
-      const byId = new Map(rows.map((r) => [r.id, r]));
-      const skipped = [];
-      property_ids = wantIds.filter((pid) => {
-        const why = sendBlockReason(byId.get(pid));
-        if (!why || allow_unverified && /chưa xác nhận còn 募集中/.test(why)) return true;
-        skipped.push({ id: pid, title: byId.get(pid)?.title, reason: why });
-        return false;
-      });
-      if (!property_ids.length) return slim({ created: false, client_name: c.name, skipped, error: "Kh\xF4ng c\xF2n c\u0103n n\xE0o g\u1EEDi \u0111\u01B0\u1EE3c: c\u0103n \u0111\xE3 \u7533\u8FBC / \u1EA9n ho\u1EB7c ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D trong 24 gi\u1EDD. Ch\u1EA1y verify_property / trigger_ext_scan (ti\u1EC7n \xEDch ph\u1EA3i \u0111ang ch\u1EA1y) ho\u1EB7c nh\u1EDD Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E r\u1ED3i g\u1ECDi l\u1EA1i v\u1EDBi allow_unverified=true." });
-      const L = lang || c.lang || "vi";
-      const gn = greetName(c);
-      const payload = {
-        client_id,
-        lang: L,
-        items: property_ids.map((pid) => ({ property_id: pid, note: "" })),
-        title: title || (L === "ja" ? gn ? `${gn}\u69D8\u3078\u306E\u3054\u63D0\u6848` : "\u3054\u63D0\u6848\u7269\u4EF6" : L === "en" ? gn ? `Homes for ${gn}` : "Selected homes for you" : gn ? `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${gn}` : "Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho b\u1EA1n"),
-        message: message || (L === "en" ? `Hi${gn ? ` ${gn}` : ""}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${gn ? `${gn}\u69D8\u3001` : ""}\u3054\u5E0C\u671B\u306B\u5408\u3046\u7269\u4EF6\u3092\u307E\u3068\u3081\u307E\u3057\u305F\u3002` : `Ch\xE0o ${gn || "b\u1EA1n"}, \u0111\xE2y l\xE0 c\xE1c c\u0103n m\xECnh ch\u1ECDn theo \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n th\xEDch th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`)
-      };
-      if (dry_run) return slim({ dry_run: true, target_table: "proposals", client_name: c.name, count: property_ids.length, skipped: skipped.length ? skipped : void 0, diff: { before: null, after: payload } });
-      const [pz] = await ins(key, "proposals", payload);
-      if (mark_sent && c.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
-      return {
-        link: `${WEB}/p/${pz.slug}`,
-        proposal_id: pz.id,
-        client_name: c.name,
-        count: property_ids.length,
-        skipped: skipped.length ? skipped : void 0,
-        _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz }
-      };
-    }
-  },
-  {
-    name: "proposal_package",
-    title: "T\u1EA1o g\xF3i \u0111\u1EC1 xu\u1EA5t tr\u1ECDn b\u1ED9 g\u1EEDi kh\xE1ch (link + \u1EA3nh + \u0111\u1EA7u v\xE0o t\xE1ch kho\u1EA3n + tin nh\u1EAFn)",
-    description: "T\u1EA1o trang \u0111\u1EC1 xu\u1EA5t /p/<slug> cho kh\xE1ch, t\u1EF1 ki\u1EC3m tra tr\xF9ng c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 & c\u0103n nghi \u7533\u8FBC, gom to\xE0n b\u1ED9 link \u1EA3nh + s\u01A1 \u0111\u1ED3, b\u1EA3ng \u0111\u1EA7u v\xE0o t\xE1ch t\u1EEBng kho\u1EA3n v\xE0 so\u1EA1n s\u1EB5n tin nh\u1EAFn ng\u1EAFn theo ng\xF4n ng\u1EEF kh\xE1ch (vi/en/ja, kh\xF4ng l\u1ED9 AD).",
-    readOnly: false,
-    parameters: {
-      type: "object",
-      required: ["client_id", "property_ids"],
-      properties: {
-        client_id: { type: "string", description: "UUID kh\xE1ch h\xE0ng" },
-        property_ids: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch UUID c\xE1c c\u0103n mu\u1ED1n g\u1EEDi" },
-        lang: { type: "string", enum: ["vi", "en", "ja"], description: "Ng\xF4n ng\u1EEF tin nh\u1EAFn & trang \u0111\u1EC1 xu\u1EA5t (m\u1EB7c \u0111\u1ECBnh theo kh\xE1ch)" },
-        origin_label: { type: "string", description: "T\xEAn ga / n\u01A1i l\xE0m c\u1EE7a kh\xE1ch \u0111\u1EC3 ghi ch\xFA tr\xEAn trang \u0111\u1EC1 xu\u1EA5t" },
-        mark_sent: { type: "boolean", description: "true \u0111\u1EC3 chuy\u1EC3n kh\xE1ch t\u1EEB M\u1EDBi sang \u0110\xE3 g\u1EEDi nh\xE0" },
-        allow_duplicate: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 cho kh\xE1ch n\xE0y)" },
-        allow_unverified: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh false (t\u1EF1 lo\u1EA1i c\u0103n ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D trong 24 gi\u1EDD). true ch\u1EC9 khi Long \u0111\xE3 g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn." }
-      }
-    },
-    handler: async (key, { client_id, property_ids, lang, origin_label, mark_sent = true, allow_duplicate = false, allow_unverified = false, dry_run = false } = {}) => {
-      if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("C\u1EA7n \xEDt nh\u1EA5t 1 property_id."), { status: 400 });
-      const uniqueIds = [...new Set(property_ids.filter(Boolean))].slice(0, 10);
-      const [{ client, sentSet }, props] = await Promise.all([
-        getClientSentAndSkipped(key, client_id),
-        sel(key, "properties", { filters: [{ col: "id", op: "in", value: uniqueIds }], limit: 10 })
-      ]);
-      if (!client) throw Object.assign(new Error(`Kh\xF4ng t\xECm th\u1EA5y kh\xE1ch ${client_id}`), { status: 404 });
-      const byId = new Map(props.map((p) => [p.id, p]));
-      const skipped = [];
-      const chosen = [];
-      for (const pid of uniqueIds) {
-        const p = byId.get(pid);
-        if (!p) {
-          skipped.push({ id: pid, reason: "Kh\xF4ng t\xECm th\u1EA5y c\u0103n" });
-          continue;
-        }
-        const meta = extractPropMeta(p);
-        if (meta.moshikomi) {
-          skipped.push({ id: pid, title: p.title, reason: meta.moshikomi_reason || "Nghi \u7533\u8FBC / h\u1EBFt ph\xF2ng" });
-          continue;
-        }
-        const why = sendBlockReason(p);
-        if (why && !(allow_unverified && /chưa xác nhận còn 募集中/.test(why))) {
-          skipped.push({ id: pid, title: p.title, reason: why });
-          continue;
-        }
-        if (!allow_duplicate && sentSet.has(pid)) {
-          skipped.push({ id: pid, title: p.title, reason: "\u0110\xE3 g\u1EEDi cho kh\xE1ch n\xE0y tr\u01B0\u1EDBc \u0111\xF3" });
-          continue;
-        }
-        chosen.push({ p, meta });
-      }
-      if (!chosen.length) {
-        return slim({
-          created: false,
-          client_name: client.name,
-          skipped,
-          error: "Kh\xF4ng c\xF2n c\u0103n h\u1EE3p l\u1EC7 n\xE0o \u0111\u1EC3 t\u1EA1o g\xF3i (t\u1EA5t c\u1EA3 \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 ho\u1EB7c nghi \u7533\u8FBC)."
-        });
-      }
-      const L = lang || client.lang || "vi";
-      const gn = greetName(client);
-      let origin = null;
-      if (origin_label) origin = await geocodeText(origin_label).catch(() => null);
-      const pzPayload = {
-        client_id,
-        lang: L,
-        ...origin ? { origin: { lat: origin.lat, lon: origin.lon, label: origin.label } } : {},
-        items: chosen.map(({ p }) => ({ property_id: p.id, note: "" })),
-        title: L === "ja" ? gn ? `${gn}\u69D8\u3078\u306E\u3054\u63D0\u6848` : "\u3054\u63D0\u6848\u7269\u4EF6" : L === "en" ? gn ? `Homes for ${gn}` : "Selected homes for you" : gn ? `Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho ${gn}` : "Nh\xE0 \u0111\u1EC1 xu\u1EA5t cho b\u1EA1n",
-        message: L === "en" ? `Hi${gn ? ` ${gn}` : ""}, here are ${chosen.length} selected homes matching your criteria. Tap "I'd like to view" on any you like.` : L === "ja" ? `${gn ? `${gn}\u69D8\u3001` : ""}\u6761\u4EF6\u306B\u5408\u3046\u7269\u4EF6\u3092${chosen.length}\u4EF6\u307E\u3068\u3081\u307E\u3057\u305F\u3002\u5185\u898B\u3057\u305F\u3044\u7269\u4EF6\u304C\u3042\u308A\u307E\u3057\u305F\u3089\u304A\u77E5\u3089\u305B\u304F\u3060\u3055\u3044\u3002` : `Ch\xE0o ${gn || "b\u1EA1n"}, \u0111\xE2y l\xE0 ${chosen.length} c\u0103n ph\xF9 h\u1EE3p \u0111i\u1EC1u ki\u1EC7n c\u1EE7a b\u1EA1n. C\u0103n n\xE0o b\u1EA1n \u01B0ng th\xEC b\u1EA5m "Mu\u1ED1n \u0111i xem" nh\xE9.`
-      };
-      if (dry_run) {
-        return slim({ dry_run: true, target_table: "proposals", client_name: client.name, count: chosen.length, skipped: skipped.length ? skipped : void 0, diff: { before: null, after: pzPayload } });
-      }
-      const [pz] = await ins(key, "proposals", pzPayload);
-      if (mark_sent && client.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
-      const link = `${WEB}/p/${pz.slug}`;
-      const bundles = chosen.map(({ p, meta }) => {
-        const rep = photoReport(p);
-        const photos = orderedPhotos(p, { withPlan: false, max: 12 }).map(photoUrl);
-        const plan = rep.plan[0] ? photoUrl(rep.plan[0]) : null;
-        return slim({
-          id: p.id,
-          title: p.title,
-          station: p.station ? `${p.station}${p.walk_min ? ` (${p.walk_min}p)` : ""}` : void 0,
-          monthly_yen: monthlyRent(p),
-          initial_breakdown: meta.ic,
-          photo_urls: photos,
-          plan_url: plan || void 0,
-          photos_count: photos.length,
-          room_code: meta.room_code,
-          deep_link: p.source_url || void 0,
-          need_check: isStale(p) || void 0
-        });
-      });
-      const allPhotos = [...new Set(bundles.flatMap((b) => [...b.photo_urls || [], ...b.plan_url ? [b.plan_url] : []]))];
-      const target = railTarget(origin_label) || await clientTargetStation(key, client_id);
-      const { to: toStation, commutes } = quickCommutes(chosen.map(({ p }) => p), target);
-      const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(chosen.map(({ p }) => p), l, { name: gn, link, commutes })]));
-      const customerMessage = texts[L] || texts.vi;
-      return slim({
-        created: true,
-        proposal_link: link,
-        proposal_id: pz.id,
-        client_name: client.name,
-        lang: L,
-        count: chosen.length,
-        skipped: skipped.length ? skipped : void 0,
-        all_photos: allPhotos,
-        items: bundles,
-        customer_message: customerMessage,
-        customer_messages: texts,
-        to_station: toStation || void 0,
-        warning: bundles.some((b) => b.need_check) ? "C\xF3 c\u0103n ch\u01B0a x\xE1c nh\u1EADn trong 7 ng\xE0y (need_check=true) \u2014 nh\u1EDB g\u1ECDi \u7BA1\u7406\u4F1A\u793E tr\u01B0\u1EDBc khi g\u1EEDi." : void 0,
-        _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz }
-      });
-    }
-  },
-  {
-    name: "save_search",
-    title: "L\u01B0u / c\u1EADp nh\u1EADt T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (hi\u1EC7n chip \u{1F4BE} tr\xEAn app.baryuu.com)",
-    description: "T\u1EA1o m\u1EDBi ho\u1EB7c c\u1EADp nh\u1EADt b\u1ED9 l\u1ECDc c\xF3 c\u1EA5u tr\xFAc v\xE0o b\u1EA3ng saved_searches d\xF9ng chung 100% v\u1EDBi giao di\u1EC7n app.baryuu.com (chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u). H\u1ED7 tr\u1EE3 ga/tuy\u1EBFn/nhi\u1EC1u ga, layout chu\u1EA9n (1ldk/2ldk...), di\u1EC7n t\xEDch, \u0111i b\u1ED9, AD, ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, 2 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, 1 t\u1EA7ng, tr\u1EA7n \u0111\u1EA7u v\xE0o v\xE0 g\u1EAFn v\u1EDBi client_id.",
-    readOnly: false,
-    parameters: {
-      type: "object",
-      properties: {
-        id: { type: "string", description: "UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EA7n c\u1EADp nh\u1EADt (b\u1ECF tr\u1ED1ng = t\u1EA1o m\u1EDBi)" },
-        name: { type: "string", description: "T\xEAn chip hi\u1EC3n th\u1ECB tr\xEAn app.baryuu.com (VD: 'Cl\xE9ment \xB7 \u6238\u7530\u516C\u5712/\u6238\u7530 \u22649 man')" },
-        client_id: { type: "string", description: "UUID kh\xE1ch trong CRM \u0111\u1EC3 li\xEAn k\u1EBFt v\xE0 qu\xE9t c\u0103n m\u1EDBi t\u1EF1 \u0111\u1ED9ng" },
-        inbox: { type: "string", enum: ["personal", "page"], description: '\u0110\u01B0a d\xF2ng v\xE0o khung n\xE0o tr\xEAn app: "personal" = \u{1F464} Facebook c\xE1 nh\xE2n, "page" = \u{1F4C4} Page. B\u1ECF tr\u1ED1ng = l\u1EA5y theo kh\xE1ch (clients.inbox); c\xF3 client_id th\xEC c\u0169ng ghi lu\xF4n v\xE0o h\u1ED3 s\u01A1 kh\xE1ch.' },
-        place: { type: "string", description: "Ga / khu v\u1EF1c trung t\xE2m (VD: 'Toda-Koen', 'Ogikubo')" },
-        commute_to: { type: "string", description: "Ga \u0111\xEDch \u0111i l\xE0m (n\u1EBFu l\u1ECDc theo th\u1EDDi gian t\xE0u)" },
-        max_minutes: { type: "integer", description: "Th\u1EDDi gian di chuy\u1EC3n t\u1ED1i \u0111a (ph\xFAt)" },
-        direct_only: { type: "boolean", description: "Ch\u1EC9 \u0111i t\xE0u th\u1EB3ng" },
-        max_transfers: { type: "integer", description: "S\u1ED1 l\u1EA7n chuy\u1EC3n t\xE0u t\u1ED1i \u0111a" },
-        line: { type: "string", description: "Tuy\u1EBFn t\xE0u (VD: 'Chuo', 'Saikyo')" },
-        station_from: { type: "string", description: "Ga b\u1EAFt \u0111\u1EA7u tr\xEAn tuy\u1EBFn" },
-        station_to: { type: "string", description: "Ga k\u1EBFt th\xFAc tr\xEAn tuy\u1EBFn" },
-        stations: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch nhi\u1EC1u ga ch\u1EA5p nh\u1EADn c\xF9ng l\xFAc" },
-        km: { type: "number", description: "B\xE1n k\xEDnh quanh place (km, m\u1EB7c \u0111\u1ECBnh 3)" },
-        budget_man: { type: "number", description: "Ng\xE2n s\xE1ch t\u1ED1i \u0111a m\u1ED7i th\xE1ng g\u1ED3m ph\xED (man)" },
-        layout: { type: "string", enum: ["1r", "1k", "1k_only", "1dk", "1dk_only", "1ldk", "1ldk_2ldk", "1dk_1ldk", "2k", "2dk", "2ldk", "3dk", "3ldk", "2"] },
-        layouts: { type: "array", items: { type: "string" }, description: "Danh s\xE1ch s\u01A1 \u0111\u1ED3 ch\u1EA5p nh\u1EADn (VD: ['1LDK','2LDK'])" },
-        size_min: { type: "number", description: "Di\u1EC7n t\xEDch t\u1ED1i thi\u1EC3u (\u33A1)" },
-        size_max: { type: "number", description: "Di\u1EC7n t\xEDch t\u1ED1i \u0111a (\u33A1)" },
-        walk_max: { type: "integer", description: "\u0110i b\u1ED9 t\u1ED1i \u0111a ra ga (ph\xFAt)" },
-        ad_min: { type: "number", description: "AD t\u1ED1i thi\u1EC3u (th\xE1ng, VD 1 = 100%, 2 = 200%, 3 = 300%)" },
-        kind: { type: "string", enum: ["any", "rent", "leo"] },
-        src: { type: "string", enum: ["itandi", "atbb", "leo"] },
-        zero_initial: { type: "boolean" },
-        foreigner_strict: { type: "boolean" },
-        two_people: { type: "boolean" },
-        people: { type: "integer" },
-        children: { type: "boolean" },
-        pet: { type: "boolean" },
-        pet_type: { type: "string", enum: ["any", "cat", "dog"] },
-        one_floor: { type: "boolean", description: "Ch\u1EC9 nh\xE0 1 t\u1EA7ng (lo\u1EA1i maisonette/loft)" },
-        parking: { type: "boolean" },
-        washlet: { type: "boolean" },
-        bath_toilet_separate: { type: "boolean" },
-        built_year_min: { type: "integer" },
-        floor_min: { type: "integer" },
-        max_initial_man: { type: "number", description: "Tr\u1EA7n t\u1ED5ng \u0111\u1EA7u v\xE0o (man)" },
-        move_in: { type: "string", description: 'Ng\xE0y v\xE0o \u1EDF YYYY-MM-DD (truy\u1EC1n "" \u0111\u1EC3 xo\xE1)' },
-        move_in_from: { type: "string", description: "B\u1EAFt \u0111\u1EA7u kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD" },
-        move_in_to: { type: "string", description: "K\u1EBFt th\xFAc kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD" },
-        move_in_text: { type: "string", description: "Kho\u1EA3ng th\u1EDDi gian t\u1EF1 do (VD: 'T2\u2013T3/2027', 'Cu\u1ED1i 12/2026', 'Ch\u1EDD visa')" },
-        move_in_flexible: { type: "boolean" },
-        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] }
-      }
-    },
-    handler: async (key, args = {}) => {
-      const { id, name, client_id, inbox: inboxArg, dry_run = false, idempotency_key, ...cond } = args;
-      const inbox = inboxArg !== void 0 ? normalizeInbox(inboxArg) : void 0;
-      const mi = normalizeMoveInFields(cond);
-      const hasCond = Object.values(cond).some((v) => v !== void 0 && v !== null && v !== "" && !(Array.isArray(v) && !v.length));
-      if (!id && !name) throw Object.assign(new Error("C\u1EA7n name khi t\u1EA1o T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u m\u1EDBi."), { status: 400 });
-      const MOVE_KEYS = ["move_in", "move_in_from", "move_in_to", "move_in_text", "move_in_flexible", "move_in_status"];
-      const LOC_KEYS = ["place", "commute_to", "max_minutes", "line", "station_from", "station_to", "stations", "km"];
-      const given = Object.keys(cond).filter((k) => cond[k] !== void 0 && !(Array.isArray(cond[k]) && !cond[k].length) && (cond[k] !== null && cond[k] !== "" || MOVE_KEYS.includes(k)));
-      const onlyMoveIn = given.length > 0 && given.every((k) => MOVE_KEYS.includes(k));
-      let crit = hasCond && !(id && onlyMoveIn) ? await buildSavedSearchCrit(cond) : void 0;
-      if (crit && mi.hasAny) crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, mi.patch);
-      if (id) {
-        const before = await one(key, "saved_searches", id);
-        const old = before?.crit || {};
-        if (onlyMoveIn && mi.hasAny) {
-          crit = { ...old, mcp: applyMoveInToCritMcp(old.mcp || {}, mi.patch) };
-        } else if (crit) {
-          if (!given.some((k) => LOC_KEYS.includes(k))) {
-            for (const k of ["near", "poly", "b"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
-            if (Array.isArray(old.mcp?.stations) && old.mcp.stations.length && !crit.mcp?.stations) crit.mcp = { ...crit.mcp || {}, stations: old.mcp.stations };
-          }
-          for (const k of ["excluded_ids", "sent_ids", "considering_ids"]) if (Array.isArray(old[k]) && !crit[k]) crit[k] = old[k];
-          if (old.home_notes && !crit.home_notes) crit.home_notes = old.home_notes;
-          for (const k of ["flag", "flag_at", "inbox"]) if (old[k] != null && crit[k] == null) crit[k] = old[k];
-          if (!given.some((k) => MOVE_KEYS.includes(k)) && old.mcp) {
-            const keep = Object.fromEntries(Object.entries(old.mcp).filter(([k, v]) => /^move_in/.test(k) && v != null));
-            if (Object.keys(keep).length) crit.mcp = { ...crit.mcp || {}, ...keep };
-            if (old.move_in && crit.move_in == null) crit.move_in = old.move_in;
-          }
-        }
-        if (inbox) crit = { ...crit || old, inbox };
-        const patch = clean({
-          name: name ? String(name).trim() : void 0,
-          client_id: client_id !== void 0 ? client_id || null : void 0,
-          crit
-        });
-        if (dry_run) return slim({ dry_run: true, action: "update", target_table: "saved_searches", diff: { before, after: { ...before, ...patch } } });
-        const updated = await upd(key, "saved_searches", id, patch);
-        const cid = updated?.client_id || before.client_id;
-        if (cid && mi.hasAny) await upd(key, "clients", cid, mi.patch).catch(() => {
-        });
-        if (cid && inbox) await upd(key, "clients", cid, { inbox }).catch(() => {
-        });
-        const warnings2 = savedSearchWarnings(updated?.crit || crit, updated?.name || name);
-        return {
-          ...slim({
-            saved: true,
-            action: "updated",
-            id: updated?.id || id,
-            name: updated?.name || name,
-            client_id: updated?.client_id || null,
-            crit: updated?.crit || crit,
-            warnings: warnings2.length ? warnings2 : void 0,
-            note: "\u0110\xE3 c\u1EADp nh\u1EADt chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u \u2014 b\u1EA5m F5 tr\xEAn app.baryuu.com s\u1EBD hi\u1EC7n ngay."
-          }),
-          _audit: { table: "saved_searches", id, before, after: updated }
-        };
-      }
-      const row = {
-        name: String(name).trim(),
-        client_id: client_id || null,
-        crit: crit || { near: null, b: null, poly: null, f: { price: "", lay: "", size: "", walk: "", src: "", kind: "", feats: [] }, mcp: {} },
-        last_seen_at: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      const cl = client_id ? await one(key, "clients", client_id).catch(() => null) : null;
-      const rowInbox = inbox || normalizeInbox(cl?.inbox);
-      if (rowInbox) row.crit = { ...row.crit, inbox: rowInbox };
-      const warnings = savedSearchWarnings(row.crit, row.name);
-      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "saved_searches", warnings: warnings.length ? warnings : void 0, diff: { before: null, after: row } });
-      const [created] = await ins(key, "saved_searches", row);
-      if (created.client_id && mi.hasAny) await upd(key, "clients", created.client_id, mi.patch).catch(() => {
-      });
-      if (created.client_id && inbox && cl?.inbox !== inbox) await upd(key, "clients", created.client_id, { inbox }).catch(() => {
-      });
-      return {
-        ...slim({
-          saved: true,
-          action: "created",
-          id: created.id,
-          name: created.name,
-          client_id: created.client_id || null,
-          inbox: created.crit?.inbox || "unknown",
-          crit: created.crit,
-          warnings: warnings.length ? warnings : void 0,
-          note: created.crit?.inbox ? `\u0110\xE3 t\u1EA1o chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u trong khung ${created.crit.inbox === "page" ? "\u{1F4C4} Page" : "\u{1F464} Facebook c\xE1 nh\xE2n"}.` : "\u0110\xE3 t\u1EA1o chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (ch\u01B0a r\xF5 kh\xE1ch nh\u1EAFn qua c\xE1 nh\xE2n hay Page \u2192 t\u1EA1m v\xE0o khung \u{1F464}; truy\u1EC1n inbox \u0111\u1EC3 x\u1EBFp \u0111\xFAng khung)."
-        }),
-        _audit: { table: "saved_searches", id: created.id, before: { id: created.id, __created_only: true }, after: created }
-      };
-    }
-  },
-  {
-    name: "list_saved_searches",
-    title: "Danh s\xE1ch T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (chip \u{1F4BE} tr\xEAn app.baryuu.com)",
-    description: "Xem to\xE0n b\u1ED9 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u trong b\u1EA3ng saved_searches (c\xF3 th\u1EC3 l\u1ECDc theo client_id), g\u1ED3m \u0111i\u1EC1u ki\u1EC7n c\xF3 c\u1EA5u tr\xFAc, tr\u1EA1ng th\xE1i ng\xE0y v\xE0o \u1EDF (exact/range/waiting_visa/unknown) v\xE0 c\u1EA3nh b\xE1o v\xF9ng ph\u1EE7.",
-    readOnly: true,
-    parameters: {
-      type: "object",
-      properties: {
-        client_id: { type: "string", description: "L\u1ECDc theo UUID kh\xE1ch c\u1EE5 th\u1EC3 (tu\u1EF3 ch\u1ECDn)" },
-        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 50" }
-      }
-    },
-    handler: async (key, { client_id, limit = 50 } = {}) => {
-      const filters = client_id ? [{ col: "client_id", op: "eq", value: client_id }] : [];
-      const rows = await sel(key, "saved_searches", {
-        filters,
-        order: { col: "created_at", asc: false },
-        limit: Math.min(200, Math.max(1, Number(limit) || 50))
-      });
-      const clientInbox = new Map((await sel(key, "clients", { select: "id,inbox", limit: 1e3 }).catch(() => [])).map((c) => [c.id, c.inbox]));
-      return slim({
-        count: rows.length,
-        saved_searches: rows.map((s) => {
-          const warnings = savedSearchWarnings(s.crit, s.name);
-          const mcp = s.crit?.mcp || {};
-          const miStatus = mcp.move_in_status || (mcp.move_in ? "exact" : mcp.move_in_from || mcp.move_in_to || mcp.move_in_text ? "range" : "unknown");
-          const dlWarns = moveInDeadlineWarnings(mcp.move_in || mcp.move_in_from, miStatus);
-          return slim({
-            id: s.id,
-            name: s.name,
-            client_id: s.client_id || void 0,
-            // 25/12: khung trên app — personal = 👤 Facebook cá nhân, page = 📄 Page, unknown = chưa rõ (hiện ở khung 👤)
-            inbox: normalizeInbox(s.crit?.inbox) || normalizeInbox(clientInbox.get(s.client_id)) || "unknown",
-            near: s.crit?.near || void 0,
-            filters: s.crit?.f || void 0,
-            mcp,
-            move_in_status: miStatus,
-            move_in_display: formatMoveInDisplay(mcp),
-            missing_move_in_prompt: miStatus === "unknown" ? "Ch\u01B0a r\xF5 ng\xE0y v\xE0o \u1EDF \u2014 h\u1ECFi kh\xE1ch kho\u1EA3ng th\xE1ng/tu\u1EA7n d\u1EF1 ki\u1EBFn d\u1ECDn v\xE0o" : void 0,
-            deadline_warnings: dlWarns.length ? dlWarns : void 0,
-            warnings: warnings.length ? warnings : void 0,
-            // 24/12: Long đánh dấu trên app — hot = ⭐ Đáng chú ý (ưu tiên), cold = 🔕 Khách không phản hồi (đừng gửi dồn)
-            flag: s.crit?.flag === "hot" || s.crit?.flag === "cold" ? s.crit.flag : void 0,
-            flag_note: s.crit?.flag === "hot" ? "\u2B50 \u0110\xE1ng ch\xFA \xFD \u2014 \u01B0u ti\xEAn t\xECm & g\u1EEDi c\u0103n" : s.crit?.flag === "cold" ? `\u{1F515} Kh\xE1ch kh\xF4ng ph\u1EA3n h\u1ED3i${s.crit.flag_at ? ` t\u1EEB ${String(s.crit.flag_at).slice(0, 10)}` : ""} \u2014 \u0111\u1EEBng g\u1EEDi d\u1ED3n, ch\u1EC9 nh\u1EAFn l\u1EA1i khi c\xF3 c\u0103n th\u1EADt s\u1EF1 t\u1ED1t` : void 0,
-            last_seen_at: s.last_seen_at,
-            created_at: s.created_at
-          });
-        })
-      });
-    }
-  },
-  {
-    name: "delete_saved_search",
-    title: "Xo\xE1 1 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u",
-    description: "Xo\xE1 m\u1ED9t chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u kh\u1ECFi b\u1EA3ng saved_searches theo id.",
-    readOnly: false,
-    parameters: {
-      type: "object",
-      required: ["id"],
-      properties: {
-        id: { type: "string", description: "UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EA7n xo\xE1" }
-      }
-    },
-    handler: async (key, { id, dry_run = false }) => {
-      const before = await one(key, "saved_searches", id);
-      if (dry_run) return slim({ dry_run: true, target_table: "saved_searches", diff: { before: { id: before.id, name: before.name, client_id: before.client_id }, after: null } });
-      const n = await del(key, "saved_searches", id);
-      return { deleted: n > 0, count: n, id, _audit: { table: "saved_searches", id, before, after: null } };
-    }
-  },
-  {
-    name: "update_saved_search_items",
-    title: "\u0110\xE1nh d\u1EA5u \u0110\xE3 g\u1EEDi / Lo\u1EA1i c\u0103n / Ho\xE0n t\xE1c / Ng\xE0y v\xE0o nh\xE0 tr\xEAn chip T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u",
-    description: "C\u1EADp nh\u1EADt nhanh danh s\xE1ch c\u0103n \u0111\xE3 lo\u1EA1i (excluded_ids), \u0111\xE3 g\u1EEDi (sent_ids) ho\u1EB7c ng\xE0y d\u1EF1 ki\u1EBFn v\xE0o nh\xE0 (move_in) ngay tr\xEAn 1 chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u m\xE0 kh\xF4ng \u1EA3nh h\u01B0\u1EDFng b\u1ED9 l\u1ECDc kh\xE1c. \u0110\u1ED3ng b\u1ED9 tr\u1EF1c ti\u1EBFp v\u1EDBi giao di\u1EC7n app.baryuu.com.",
-    readOnly: false,
-    parameters: {
-      type: "object",
-      properties: {
-        saved_search_id: { type: "string", description: "UUID t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (ho\u1EB7c truy\u1EC1n client_id \u0111\u1EC3 l\u1EA5y chip c\u1EE7a kh\xE1ch)" },
-        client_id: { type: "string", description: "UUID kh\xE1ch (d\xF9ng khi kh\xF4ng bi\u1EBFt saved_search_id)" },
-        exclude_ids: { type: "array", items: { type: "string" }, description: "Th\xEAm c\xE1c UUID c\u0103n kh\xE1ch ch\xEA v\xE0o danh s\xE1ch lo\u1EA1i b\u1ECF" },
-        unexclude_ids: { type: "array", items: { type: "string" }, description: "Ho\xE0n t\xE1c b\u1ECF kh\u1ECFi danh s\xE1ch lo\u1EA1i b\u1ECF" },
-        mark_sent_ids: { type: "array", items: { type: "string" }, description: "\u0110\xE1nh d\u1EA5u c\xE1c UUID c\u0103n l\xE0 \u0110\xE3 g\u1EEDi" },
-        unmark_sent_ids: { type: "array", items: { type: "string" }, description: "B\u1ECF \u0111\xE1nh d\u1EA5u \u0110\xE3 g\u1EEDi" },
-        move_in: { type: "string", description: 'C\u1EADp nh\u1EADt ng\xE0y d\u1EF1 ki\u1EBFn v\xE0o nh\xE0 (YYYY-MM-DD ho\u1EB7c "" \u0111\u1EC3 xo\xE1)' },
-        move_in_from: { type: "string", description: "B\u1EAFt \u0111\u1EA7u kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD" },
-        move_in_to: { type: "string", description: "K\u1EBFt th\xFAc kho\u1EA3ng ng\xE0y v\xE0o YYYY-MM-DD" },
-        move_in_text: { type: "string", description: "M\xF4 t\u1EA3 kho\u1EA3ng linh ho\u1EA1t (VD: 'T2\u2013T3/2027', 'Ch\u1EDD visa')" },
-        move_in_flexible: { type: "boolean" },
-        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] }
-      }
-    },
-    handler: async (key, { saved_search_id, client_id, exclude_ids, unexclude_ids, mark_sent_ids, unmark_sent_ids, dry_run = false, idempotency_key, ...rest } = {}) => {
-      let row = null;
-      if (saved_search_id) {
-        row = await one(key, "saved_searches", saved_search_id);
-      } else if (client_id) {
-        const list = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: client_id }], order: { col: "created_at", asc: false }, limit: 1 });
-        row = list[0] || null;
-      }
-      if (!row) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (c\u1EA7n saved_search_id ho\u1EB7c client_id)."), { status: 404 });
-      const crit = JSON.parse(JSON.stringify(row.crit || {}));
-      const excl = new Set(Array.isArray(crit.excluded_ids) ? crit.excluded_ids : []);
-      const sent = new Set(Array.isArray(crit.sent_ids) ? crit.sent_ids : []);
-      for (const id of exclude_ids || []) if (id) excl.add(id);
-      for (const id of unexclude_ids || []) if (id) excl.delete(id);
-      for (const id of mark_sent_ids || []) if (id) sent.add(id);
-      for (const id of unmark_sent_ids || []) if (id) sent.delete(id);
-      crit.excluded_ids = [...excl];
-      crit.sent_ids = [...sent];
-      const mi = normalizeMoveInFields(rest);
-      if (mi.hasAny) crit.mcp = applyMoveInToCritMcp(crit.mcp || {}, mi.patch);
-      if (dry_run) {
-        return slim({
-          dry_run: true,
-          target_table: "saved_searches",
-          diff: {
-            before: { excluded_count: (row.crit?.excluded_ids || []).length, sent_count: (row.crit?.sent_ids || []).length, move_in_display: formatMoveInDisplay(row.crit?.mcp || {}) },
-            after: { excluded_count: crit.excluded_ids.length, sent_count: crit.sent_ids.length, move_in_display: formatMoveInDisplay(crit.mcp || {}) }
-          }
-        });
-      }
-      const updated = await upd(key, "saved_searches", row.id, { crit });
-      let syncedClient = false;
-      if (mi.hasAny && (row.client_id || client_id)) {
-        await upd(key, "clients", row.client_id || client_id, mi.patch).then(() => {
-          syncedClient = true;
-        }, () => {
-        });
-      }
-      return {
-        ...slim({
-          ok: true,
-          saved_search_id: updated.id,
-          name: updated.name,
-          excluded_count: crit.excluded_ids.length,
-          sent_count: crit.sent_ids.length,
-          move_in: crit.mcp?.move_in,
-          move_in_status: crit.mcp?.move_in_status,
-          move_in_display: formatMoveInDisplay(crit.mcp || {}),
-          synced_client: syncedClient || void 0
-        }),
-        _audit: { table: "saved_searches", id: row.id, before: row, after: updated }
-      };
-    }
-  },
-  {
-    // 27/12: AI biết căn nào đã gửi / khách đang xem xét / đã loại của TỪNG khách (kèm link) — 1 nơi lưu là Tìm kiếm đã lưu
-    // của khách (crit.sent_ids · crit.considering_ids · crit.excluded_ids · crit.home_notes) + trang đề xuất /p/ đã tạo.
-    name: "client_homes",
-    title: "C\u0103n c\u1EE7a 1 kh\xE1ch: \u0111\xE3 g\u1EEDi \xB7 \u0111ang xem x\xE9t \xB7 \u0111\xE3 lo\u1EA1i",
-    description: "Xem m\u1ECDi c\u0103n \u0111\xE3 g\u1EEDi cho kh\xE1ch (k\u1EC3 c\u1EA3 qua trang \u0111\u1EC1 xu\u1EA5t /p/), c\u0103n kh\xE1ch \u0111ang xem x\xE9t v\xE0 c\u0103n \u0111\xE3 lo\u1EA1i (k\xE8m l\xFD do), m\u1ED7i c\u0103n c\xF3 link g\u1ED1c, link app, link \u0111\u1EC1 xu\u1EA5t, gi\xE1 th\xE1ng, ga, c\xF2n tr\u1ED1ng hay \u0111\xE3 h\u1EBFt. G\u1ECDi TR\u01AF\u1EDAC khi t\xECm / g\u1EEDi c\u0103n m\u1EDBi cho kh\xE1ch \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng v\xE0 kh\xF4ng g\u1EEDi l\u1EA1i c\u0103n kh\xE1ch \u0111\xE3 ch\xEA.",
-    readOnly: true,
-    parameters: {
-      type: "object",
-      properties: {
-        client_id: { type: "string", description: "UUID kh\xE1ch (l\u1EA5y t\u1EEB list_clients)" },
-        query: { type: "string", description: "Ho\u1EB7c t\xEAn kh\xE1ch (t\xECm g\u1EA7n \u0111\xFAng) n\u1EBFu ch\u01B0a c\xF3 client_id" }
-      }
-    },
-    handler: async (key, { client_id, query } = {}) => {
-      let client = null;
-      if (client_id) client = await one(key, "clients", client_id);
-      else if (query) {
-        const q = String(query).toLowerCase().normalize("NFKC");
-        const rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1e3 });
-        client = rows.find((c) => String(c.name || "").toLowerCase().normalize("NFKC") === q) || rows.find((c) => String(c.name || "").toLowerCase().normalize("NFKC").includes(q)) || null;
-      }
-      if (!client) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y kh\xE1ch (truy\u1EC1n client_id ho\u1EB7c query = t\xEAn kh\xE1ch)."), { status: 404 });
-      const [searches, proposals] = await Promise.all([
-        sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: client.id }], limit: 20 }).catch(() => []),
-        sel(key, "proposals", { filters: [{ col: "client_id", op: "eq", value: client.id }], limit: 100 }).catch(() => [])
-      ]);
-      const sent = /* @__PURE__ */ new Map(), considering = /* @__PURE__ */ new Map(), rejected = /* @__PURE__ */ new Map(), notes = {};
-      for (const s of searches) {
-        const c = s.crit || {};
-        for (const id of c.sent_ids || []) if (id && !sent.has(id)) sent.set(id, { via: `T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u \u201C${s.name}\u201D` });
-        for (const id of c.considering_ids || []) if (id) considering.set(id, {});
-        for (const id of c.excluded_ids || []) if (id) rejected.set(id, {});
-        Object.assign(notes, c.home_notes || {});
-      }
-      for (const pz of proposals) {
-        for (const it of pz.items || []) {
-          if (!it?.property_id) continue;
-          const prev = sent.get(it.property_id) || {};
-          sent.set(it.property_id, { ...prev, via: `Trang \u0111\u1EC1 xu\u1EA5t \u201C${pz.title || pz.slug}\u201D`, proposal_link: `${WEB}/p/${pz.slug}`, sent_at: String(pz.created_at || "").slice(0, 10) || void 0 });
-        }
-      }
-      const ids = [.../* @__PURE__ */ new Set([...sent.keys(), ...considering.keys(), ...rejected.keys()])];
-      const props = ids.length ? await sel(key, "properties", { select: "id,title,station,walk_min,rent,kanri,monthly_extra,layout,size_m2,available,confirmed_at,source_url,kind", filters: [{ col: "id", op: "in", value: ids.slice(0, 300) }], limit: 300 }).catch(() => []) : [];
-      const byId = new Map(props.map((p) => [p.id, p]));
-      const row = (id, extra) => {
-        const p = byId.get(id);
-        return slim({
-          id,
-          title: p?.title || "(c\u0103n \u0111\xE3 xo\xE1 kh\u1ECFi kho)",
-          layout: p?.layout,
-          m2: p?.size_m2,
-          monthly_man: p ? +(monthlyRent(p) / 1e4).toFixed(1) : void 0,
-          station: p?.station ? `${p.station}${p.walk_min ? ` \u5F92\u6B69${p.walk_min}\u5206` : ""}` : void 0,
-          available: p ? p.available ? isStale(p) ? "c\xF2n (c\u1EA7n g\u1ECDi x\xE1c nh\u1EADn l\u1EA1i)" : "c\xF2n tr\u1ED1ng" : "\u0111\xE3 h\u1EBFt / \u0111\xE3 \u1EA9n" : "kh\xF4ng c\xF2n trong kho",
-          link: p?.source_url || void 0,
-          app_link: `${APP_URL}/?go=prop&id=${id}`,
-          note: notes[id] || void 0,
-          ...extra
-        });
-      };
-      return slim({
-        client: { id: client.id, name: client.name, inbox: client.inbox || "unknown", area: client.area, budget: client.budget },
-        saved_searches: searches.map((s) => ({ id: s.id, name: s.name })),
-        counts: { sent: sent.size, considering: considering.size, rejected: rejected.size },
-        considering: [...considering.keys()].map((id) => row(id, { sent: sent.has(id) || void 0 })),
-        sent: [...sent].filter(([id]) => !rejected.has(id)).map(([id, x]) => row(id, x)),
-        rejected: [...rejected.keys()].map((id) => row(id, { sent: sent.has(id) || void 0 })),
-        hint: !searches.length ? "Kh\xE1ch ch\u01B0a c\xF3 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u \u2014 mark_client_homes s\u1EBD t\u1EF1 t\u1EA1o 1 d\xF2ng cho kh\xE1ch \u0111\u1EC3 l\u01B0u tr\u1EA1ng th\xE1i c\u0103n." : void 0
-      });
-    }
-  },
-  {
-    name: "mark_client_homes",
-    title: "Ghi tr\u1EA1ng th\xE1i c\u0103n c\u1EE7a kh\xE1ch (\u0111\xE3 g\u1EEDi / \u0111ang xem x\xE9t / \u0111\xE3 lo\u1EA1i)",
-    description: "Sau khi Long g\u1EEDi c\u0103n cho kh\xE1ch \u2192 status sent; kh\xE1ch n\xF3i \u0111ang c\xE2n nh\u1EAFc / mu\u1ED1n xem \u2192 considering; kh\xE1ch ch\xEA / c\u0103n h\u1EBFt / kh\xF4ng h\u1EE3p \u2192 rejected (ghi note l\xFD do, VD 'xa ga', '\u0111\xE3 c\xF3 ng\u01B0\u1EDDi'); clear = b\u1ECF m\u1ECDi tr\u1EA1ng th\xE1i. Ghi v\xE0o T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch n\xEAn app (\u0110\xE3 g\u1EEDi / \u0110\xE3 lo\u1EA1i) v\xE0 m\u1ECDi AI c\xF9ng th\u1EA5y; kh\xE1ch ch\u01B0a c\xF3 T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xEC t\u1EF1 t\u1EA1o 1 d\xF2ng mang t\xEAn kh\xE1ch.",
-    readOnly: false,
-    parameters: {
-      type: "object",
-      required: ["client_id", "property_ids", "status"],
-      properties: {
-        client_id: { type: "string" },
-        property_ids: { type: "array", items: { type: "string" }, description: "UUID c\xE1c c\u0103n" },
-        status: { type: "string", enum: ["sent", "considering", "rejected", "clear"] },
-        note: { type: "string", description: "L\xFD do / ghi ch\xFA ng\u1EAFn (VD 'kh\xE1ch ch\xEA xa ga', '\u0111\xE3 c\xF3 ng\u01B0\u1EDDi \u7533\u8FBC', 'mu\u1ED1n \u0111i xem th\u1EE9 7')" }
-      }
-    },
-    handler: async (key, { client_id, property_ids = [], status, note, dry_run = false } = {}) => {
-      const ids = [...new Set((property_ids || []).filter(Boolean))];
-      if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_ids."), { status: 400 });
-      if (!["sent", "considering", "rejected", "clear"].includes(status)) throw Object.assign(new Error("status ph\u1EA3i l\xE0 sent / considering / rejected / clear."), { status: 400 });
-      const client = await one(key, "clients", client_id);
-      let searches = await sel(key, "saved_searches", { filters: [{ col: "client_id", op: "eq", value: client.id }], limit: 20 }).catch(() => []);
-      let created = false;
-      if (!searches.length && status !== "clear") {
-        const crit = { f: {}, mcp: {}, ...client.inbox ? { inbox: client.inbox } : {} };
-        if (dry_run) return slim({ dry_run: true, would_create_saved_search: client.name, status, property_ids: ids });
-        const [row] = await ins(key, "saved_searches", { name: client.name, client_id: client.id, crit });
-        searches = row ? [row] : [];
-        created = !!row;
-      }
-      if (dry_run) return slim({ dry_run: true, saved_searches: searches.map((s) => s.name), status, property_ids: ids });
-      const at = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-      for (const s of searches) {
-        const crit = JSON.parse(JSON.stringify(s.crit || {}));
-        const sets = { sent: new Set(crit.sent_ids || []), considering: new Set(crit.considering_ids || []), rejected: new Set(crit.excluded_ids || []) };
-        crit.home_notes = { ...crit.home_notes || {} };
-        for (const id of ids) {
-          if (status === "clear") {
-            sets.sent.delete(id);
-            sets.considering.delete(id);
-            sets.rejected.delete(id);
-            delete crit.home_notes[id];
-            continue;
-          }
-          if (status === "sent") sets.sent.add(id);
-          if (status === "considering") {
-            sets.considering.add(id);
-            sets.rejected.delete(id);
-          }
-          if (status === "rejected") {
-            sets.rejected.add(id);
-            sets.considering.delete(id);
-          }
-          if (note) crit.home_notes[id] = `${at}: ${String(note).slice(0, 160)}`;
-        }
-        crit.sent_ids = [...sets.sent];
-        crit.considering_ids = [...sets.considering];
-        crit.excluded_ids = [...sets.rejected];
-        await upd(key, "saved_searches", s.id, { crit });
-        s.crit = crit;
-      }
-      const c0 = searches[0]?.crit || {};
-      return slim({
-        ok: true,
-        client: client.name,
-        status,
-        updated_saved_searches: searches.map((s) => s.name),
-        created_saved_search: created ? client.name : void 0,
-        counts: { sent: (c0.sent_ids || []).length, considering: (c0.considering_ids || []).length, rejected: (c0.excluded_ids || []).length }
-      });
-    }
-  },
-  {
-    name: "save_deal",
-    title: "Th\xEAm ho\u1EB7c c\u1EADp nh\u1EADt h\u1ED3 s\u01A1 giao d\u1ECBch ch\u1ED1t c\u0103n (deals)",
-    description: "Qu\u1EA3n l\xFD ti\u1EBFn \u0111\u1ED9 ch\u1ED1t c\u0103n c\u1EE7a kh\xE1ch theo t\u1EEBng giai \u0111o\u1EA1n: sent \u2192 viewing \u2192 applied \u2192 screening \u2192 approved \u2192 contracted \u2192 moved_in \u2192 cancelled. T\u1EF1 t\xEDnh d\u1EF1 ki\u1EBFn AD (ad_expected_yen) v\xE0 t\u1EF1 \u0111\u1ED3ng b\u1ED9 tr\u1EA1ng th\xE1i kh\xE1ch n\u1EBFu ph\xF9 h\u1EE3p.",
-    readOnly: false,
-    parameters: {
-      type: "object",
-      properties: {
-        id: { type: "string", description: "UUID deal c\u1EA7n c\u1EADp nh\u1EADt (b\u1ECF tr\u1ED1ng s\u1EBD t\u1EF1 g\u1ED9p theo client_id + property_id ho\u1EB7c t\u1EA1o m\u1EDBi)" },
-        client_id: { type: "string", description: "UUID kh\xE1ch h\xE0ng" },
-        property_id: { type: "string", description: "UUID c\u0103n nh\xE0" },
-        stage: { type: "string", enum: ["sent", "viewing", "applied", "screening", "approved", "contracted", "moved_in", "cancelled"] },
-        rent: { type: "integer", description: "Ti\u1EC1n nh\xE0 (y\xEAn/th\xE1ng)" },
-        ad_months: { type: "number", description: "S\u1ED1 th\xE1ng AD (VD 1, 2, 3)" },
-        ad_expected_yen: { type: "integer" },
-        ad_received_yen: { type: "integer" },
-        ad_paid_at: { type: "string", description: "YYYY-MM-DD" },
-        broker_fee_yen: { type: "integer" },
-        move_in_date: { type: "string", description: "YYYY-MM-DD" },
-        notes: { type: "string" }
-      }
-    },
-    handler: async (key, { id, dry_run = false, idempotency_key, ...fields } = {}) => {
-      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-      const v = clean(fields);
-      if (v.rent != null && v.ad_months != null && v.ad_expected_yen == null) {
-        v.ad_expected_yen = Math.round(Number(v.rent) * Number(v.ad_months));
-      }
-      let targetId = id;
-      let before = null;
-      if (targetId) {
-        before = await one(key, "deals", targetId).catch(() => null);
-      } else if (v.client_id && v.property_id) {
-        const existing = await sel(key, "deals", {
-          filters: [{ col: "client_id", op: "eq", value: v.client_id }, { col: "property_id", op: "eq", value: v.property_id }],
-          limit: 1
-        }).catch(() => []);
-        if (existing[0]) {
-          targetId = existing[0].id;
-          before = existing[0];
-        }
-      }
-      if (dry_run) {
-        return slim({ dry_run: true, action: targetId ? "update" : "create", target_table: "deals", diff: { before, after: before ? { ...before, ...v } : { stage: "viewing", ...v } } });
-      }
-      let saved;
-      let action;
-      if (targetId) {
-        v.updated_at = nowIso;
-        saved = await upd(key, "deals", targetId, v);
-        action = "updated";
-      } else {
-        if (!v.client_id) throw Object.assign(new Error("C\u1EA7n client_id khi t\u1EA1o deal m\u1EDBi."), { status: 400 });
-        const [created] = await ins(key, "deals", { stage: "viewing", ...v });
-        saved = created;
-        action = "created";
-      }
-      const clientStageMap = { viewing: "viewing", applied: "applied", screening: "screening", approved: "contract", contracted: "contract", moved_in: "moved_in" };
-      if (saved?.client_id && clientStageMap[saved.stage]) {
-        await upd(key, "clients", saved.client_id, { stage: clientStageMap[saved.stage] }).catch(() => {
-        });
-      }
-      return {
-        ...slim({ saved: true, action, deal: saved }),
-        _audit: { table: "deals", id: saved.id, before: before || { id: saved.id, __created_only: true }, after: saved }
-      };
-    }
-  },
-  {
-    name: "save_screening_log",
-    title: "L\u01B0u l\u1ECBch s\u1EED th\u1EA9m \u0111\u1ECBnh h\u1ED3 s\u01A1 (screening_logs) & t\u1EF1 \u0111\u1ED3ng b\u1ED9 Tr\xED nh\u1EDB t\xF2a nh\xE0",
-    description: "Ghi l\u1EA1i k\u1EBFt qu\u1EA3 th\u1EA9m \u0111\u1ECBnh thu\xEA nh\xE0 (\u5165\u5C45\u5BE9\u67FB) theo kh\xE1ch, visa, c\xF4ng ty b\u1EA3o l\xE3nh & c\xF4ng ty qu\u1EA3n l\xFD (result: pending / ok / conditional / ng). M\u1EB7c \u0111\u1ECBnh khi c\xF3 k\u1EBFt qu\u1EA3 ok/conditional/ng s\u1EBD t\u1EF1 b\u1ED3i \u0111\u1EAFp v\xE0o building_intel.",
-    readOnly: false,
-    parameters: {
-      type: "object",
-      required: ["result"],
-      properties: {
-        deal_id: { type: "string" },
-        client_id: { type: "string" },
-        property_id: { type: "string" },
-        nationality: { type: "string", description: "Qu\u1ED1c t\u1ECBch (VD: 'Vietnam', 'France', 'Nepal')" },
-        visa_type: { type: "string", description: "Lo\u1EA1i visa (VD: '\u6280\u4EBA\u56FD', '\u7279\u5B9A\u6280\u80FD', '\u7559\u5B66', '\u6C38\u4F4F\u8005')" },
-        monthly_income_yen: { type: "integer" },
-        guarantor_company: { type: "string", description: "C\xF4ng ty b\u1EA3o l\xE3nh (VD: 'GTN', 'Casa', 'JID')" },
-        mgmt_company: { type: "string", description: "T\xEAn c\xF4ng ty qu\u1EA3n l\xFD (\u7BA1\u7406\u4F1A\u793E)" },
-        result: { type: "string", enum: ["pending", "ok", "conditional", "ng", "approved", "rejected"] },
-        reason: { type: "string", description: "L\xFD do \u0111\u1EADu/tr\u01B0\u1EE3t ho\u1EB7c \u0111i\u1EC1u ki\u1EC7n k\xE8m theo" },
-        decided_at: { type: "string", description: "YYYY-MM-DD (m\u1EB7c \u0111\u1ECBnh h\xF4m nay)" },
-        sync_building_intel: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh true: t\u1EF1 l\u01B0u kinh nghi\u1EC7m v\xE0o building_intel n\u1EBFu c\xF3 property_id" }
-      }
-    },
-    handler: async (key, { sync_building_intel = true, result, dry_run = false, idempotency_key, ...fields } = {}) => {
-      const normRes = result === "approved" ? "ok" : result === "rejected" ? "ng" : result;
-      if (!["pending", "ok", "conditional", "ng"].includes(normRes)) {
-        throw Object.assign(new Error(`result kh\xF4ng h\u1EE3p l\u1EC7: ${result}`), { status: 400 });
-      }
-      const v = clean({ ...fields, result: normRes, decided_at: fields.decided_at || today() });
-      if (dry_run) return slim({ dry_run: true, action: "create", target_table: "screening_logs", diff: { before: null, after: v }, will_sync_building_intel: !!(sync_building_intel && v.property_id && normRes !== "pending") });
-      const [created] = await ins(key, "screening_logs", v);
-      let syncedIntel = false;
-      if (sync_building_intel && v.property_id && normRes !== "pending") {
-        try {
-          const p = await one(key, "properties", v.property_id);
-          const meta = extractPropMeta(p);
-          const bKey = buildingKeyOf(p);
-          const bName = normBuildingTitle(p) || cleanTitle(p);
-          const fgStatus = normRes === "ok" ? "ok" : normRes === "conditional" ? "negotiable" : "ng";
-          const existing = await sel(key, "building_intel", { filters: [{ col: "building_key", op: "eq", value: bKey }], limit: 1 }).catch(() => []);
-          const visas = v.visa_type ? [v.visa_type] : [];
-          if (existing.length) {
-            const prev = existing[0];
-            await upd(key, "building_intel", prev.id, clean({
-              mgmt_company: v.mgmt_company || meta.mgmt_company?.name || prev.mgmt_company,
-              foreigner_status: fgStatus,
-              accepted_visas: normRes !== "ng" ? [.../* @__PURE__ */ new Set([...prev.accepted_visas || [], ...visas])] : prev.accepted_visas,
-              guarantor_company: v.guarantor_company || prev.guarantor_company,
-              notes: v.reason ? `${prev.notes ? prev.notes + " | " : ""}\u5BE9\u67FB(${normRes}): ${v.reason}` : prev.notes,
-              verified_count: (Number(prev.verified_count) || 1) + 1,
-              last_confirmed_at: today(),
-              updated_at: (/* @__PURE__ */ new Date()).toISOString()
-            }));
-          } else {
-            await ins(key, "building_intel", clean({
-              building_key: bKey,
-              building_name: bName,
-              mgmt_company: v.mgmt_company || meta.mgmt_company?.name,
-              foreigner_status: fgStatus,
-              accepted_visas: normRes !== "ng" ? visas : [],
-              guarantor_company: v.guarantor_company,
-              notes: v.reason ? `\u5BE9\u67FB(${normRes}): ${v.reason}` : void 0,
-              verified_count: 1,
-              last_confirmed_at: today(),
-              updated_at: (/* @__PURE__ */ new Date()).toISOString()
-            }));
-          }
-          syncedIntel = true;
-        } catch {
-        }
-      }
-      return {
-        ...slim({ saved: true, screening_log: created, synced_building_intel: syncedIntel }),
-        _audit: { table: "screening_logs", id: created.id, before: { id: created.id, __created_only: true }, after: created }
-      };
-    }
-  },
-  {
-    name: "check_new_matches",
-    title: "Theo d\xF5i kh\xE1ch: t\xECm c\u0103n m\u1EDBi kh\u1EDBp kibo / T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (kh\xF4ng tr\xF9ng c\u0103n \u0111\xE3 g\u1EEDi)",
-    description: "Qu\xE9t c\xE1c c\u0103n m\u1EDBi c\u1EADp nh\u1EADt trong N ng\xE0y g\u1EA7n \u0111\xE2y kh\u1EDBp \u0111i\u1EC1u ki\u1EC7n c\xF3 c\u1EA5u tr\xFAc t\u1EEB T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (saved_searches) v\xE0 h\u1ED3 s\u01A1 kh\xE1ch \u0111ang active, t\u1EF1 lo\u1EA1i c\u0103n \u0111\xE3 g\u1EEDi tr\u01B0\u1EDBc \u0111\xF3 ho\u1EB7c nghi \u7533\u8FBC.",
-    readOnly: true,
-    parameters: {
-      type: "object",
-      properties: {
-        client_id: { type: "string", description: "UUID 1 kh\xE1ch c\u1EE5 th\u1EC3 (b\u1ECF tr\u1ED1ng = ki\u1EC3m tra t\u1EA5t c\u1EA3 kh\xE1ch \u0111ang active + t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u)" },
-        saved_search_id: { type: "string", description: "UUID 1 t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE5 th\u1EC3 (tu\u1EF3 ch\u1ECDn)" },
-        days: { type: "integer", description: "S\u1ED1 ng\xE0y g\u1EA7n \u0111\xE2y coi l\xE0 c\u0103n m\u1EDBi (m\u1EB7c \u0111\u1ECBnh 3)" },
-        limit_per_client: { type: "integer", description: "S\u1ED1 c\u0103n t\u1ED1i \u0111a m\u1ED7i kh\xE1ch / m\u1ED7i t\xECm ki\u1EBFm (m\u1EB7c \u0111\u1ECBnh 5)" }
-      }
-    },
-    handler: async (key, { client_id, saved_search_id, days = 3, limit_per_client = 5 } = {}) => {
-      const since = new Date(Date.now() - Math.max(1, Math.min(14, Number(days) || 3)) * 864e5).toISOString();
-      const lim = Math.min(15, Math.max(1, Number(limit_per_client) || 5));
-      const [clients, recentProps, proposals, savedSearches] = await Promise.all([
-        client_id ? one(key, "clients", client_id).then((c) => [c]) : sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 150 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
-        sel(key, "properties", {
-          select: SAFE_HOME_COLS,
-          filters: [{ col: "available", op: "eq", value: true }, { col: "updated_at", op: "gte", value: since }],
-          order: { col: "updated_at", asc: false },
-          limit: 500
-        }),
-        sel(key, "proposals", { limit: 300 }),
-        sel(key, "saved_searches", {
-          filters: saved_search_id ? [{ col: "id", op: "eq", value: saved_search_id }] : client_id ? [{ col: "client_id", op: "eq", value: client_id }] : [],
-          order: { col: "created_at", asc: false },
-          limit: 100
-        }).catch(() => [])
-      ]);
-      const sentByClient = /* @__PURE__ */ new Map();
-      for (const pz of proposals) {
-        if (!pz.client_id) continue;
-        if (!sentByClient.has(pz.client_id)) sentByClient.set(pz.client_id, /* @__PURE__ */ new Set());
-        for (const it of pz.items || []) if (it?.property_id) sentByClient.get(pz.client_id).add(it.property_id);
-      }
-      const ssByClient = /* @__PURE__ */ new Map();
-      const standaloneSearches = [];
-      const activeClientIds = new Set(clients.map((c) => c.id));
-      for (const s of savedSearches) {
-        if (s.client_id && activeClientIds.has(s.client_id)) {
-          if (!ssByClient.has(s.client_id)) ssByClient.set(s.client_id, []);
-          ssByClient.get(s.client_id).push(s);
-        } else if (!client_id || s.id === saved_search_id) {
-          standaloneSearches.push(s);
-        }
-      }
-      const cleanProps = recentProps.map((p) => ({ p, meta: extractPropMeta(p) })).filter(({ p, meta }) => p.kind !== "buy" && !meta.moshikomi && meta.foreigner !== "ng");
-      const transitCache = /* @__PURE__ */ new Map();
-      const isBetterMatch = (cand, cur) => {
-        const cit = /itandibb\.com/i.test(cand.p.source_url || "") ? 1 : 0;
-        const oit = /itandibb\.com/i.test(cur.p.source_url || "") ? 1 : 0;
-        if (cit !== oit) return cit > oit;
-        const cp = (cand.p.photos || []).length > 0 ? 1 : 0, op = (cur.p.photos || []).length > 0 ? 1 : 0;
-        if (cp !== op) return cp > op;
-        const cf = isStale(cand.p) ? 0 : 1, of = isStale(cur.p) ? 0 : 1;
-        if (cf !== of) return cf > of;
-        if ((+cand.p.ad_months || 0) !== (+cur.p.ad_months || 0)) return (+cand.p.ad_months || 0) > (+cur.p.ad_months || 0);
-        return String(cand.p.confirmed_at || "") > String(cur.p.confirmed_at || "");
-      };
-      const dedupMatches = (arr) => {
-        const out = [];
-        const keyMap = /* @__PURE__ */ new Map();
-        for (const item of arr) {
-          const keys = roomDedupKeys(item.p);
-          const idx = keys.map((k) => keyMap.get(k)).find((i) => i !== void 0);
-          if (idx !== void 0) {
-            if (isBetterMatch(item, out[idx])) {
-              out[idx] = item;
-              for (const k of keys) keyMap.set(k, idx);
-            }
-            continue;
-          }
-          const ni = out.length;
-          out.push(item);
-          for (const k of keys) keyMap.set(k, ni);
-        }
-        return out;
-      };
-      const toHit = ({ p, meta }) => slim({
-        id: p.id,
-        title: cleanTitle(p),
-        station: cleanStationLabel(p),
-        layout: p.layout,
-        m2: p.size_m2,
-        monthly_man: +(monthlyRent(p) / 1e4).toFixed(1),
-        initial_man: meta.ic?.total_man,
-        ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
-        foreigner: meta.foreigner,
-        is_stale: isStale(p),
-        photos_count: (p.photos || []).length,
-        deep_link: p.source_url || void 0
-      });
-      const normTxt = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[\s\-_.,、・]/g, "");
-      const parseBudget = (b) => {
-        if (!b) return null;
-        const m = String(b).replace(",", ".").match(/(\d+(?:\.\d+)?)/);
-        if (!m) return null;
-        const v = +m[1];
-        return /man|万|m/i.test(String(b)) || v < 1e3 ? v * 1e4 : v;
-      };
-      const matchesByClient = [];
-      if (!saved_search_id) {
-        for (const c of clients) {
-          if (c.need === "buy" || c.need === "stay") continue;
-          const sentSet = sentByClient.get(c.id) || /* @__PURE__ */ new Set();
-          const clientSearches = ssByClient.get(c.id) || [];
-          const rawHits = [];
-          if (clientSearches.length) {
-            for (const item of cleanProps) {
-              if (sentSet.has(item.p.id)) continue;
-              if (clientSearches.some((s) => matchPropWithSavedCrit(item.p, item.meta, s.crit, transitCache))) {
-                rawHits.push(item);
-              }
-            }
-          } else {
-            const budget = parseBudget(c.budget);
-            const notes = `${c.area || ""} ${c.notes || ""}`;
-            const needPet = /(mèo|cat|chó|dog|pet|猫|犬|ペット)/i.test(notes) && !/không.*(?:mèo|chó|pet)/i.test(notes);
-            const sizeM = notes.match(/(?:≥|>=|từ|trên)\s*(\d{2,3})\s*(?:㎡|m2|m²)/i);
-            const minSize = sizeM ? +sizeM[1] : 0;
-            const areaTerms = String(c.area || "").split(/[,/、;]+/).map((t) => normTxt(t.replace(/ga|station|駅|khu|vực|quanh|near/gi, ""))).filter((t) => t.length >= 2).flatMap((t) => [t, ...STATIONS[t] ? [STATIONS[t]] : [], ...placeAlias(t)]);
-            for (const item of cleanProps) {
-              const { p, meta } = item;
-              if (sentSet.has(p.id)) continue;
-              if (c.need === "leo" && !isLeoHome(p)) continue;
-              const m = monthlyRent(p);
-              if (budget && (!m || m > budget)) continue;
-              if (minSize && (+p.size_m2 || 0) < minSize) continue;
-              if (needPet && meta.pet !== "ok") continue;
-              if ((+c.people || 0) >= 2 && meta.two_people === "ng") continue;
-              if (areaTerms.length) {
-                const hay = normTxt(`${p.station || ""} ${p.address || ""} ${p.title || ""}`);
-                if (!areaTerms.some((t) => t && hay.includes(normTxt(t)))) continue;
-              }
-              rawHits.push(item);
-            }
-          }
-          const hits = dedupMatches(rawHits).slice(0, lim).map(toHit);
-          if (hits.length) {
-            matchesByClient.push(slim({
-              client_id: c.id,
-              client_name: c.name,
-              matched_by: clientSearches.length ? "saved_search" : "crm_text",
-              saved_searches: clientSearches.length ? clientSearches.map((s) => s.name) : void 0,
-              area: c.area,
-              budget: c.budget,
-              already_sent_count: sentSet.size,
-              new_matches: hits
-            }));
-          }
-        }
-      }
-      const matchesBySavedSearch = [];
-      for (const s of standaloneSearches) {
-        const sentSet = s.client_id ? sentByClient.get(s.client_id) || /* @__PURE__ */ new Set() : /* @__PURE__ */ new Set();
-        const rawHits = [];
-        for (const item of cleanProps) {
-          if (sentSet.has(item.p.id)) continue;
-          if (matchPropWithSavedCrit(item.p, item.meta, s.crit, transitCache)) {
-            rawHits.push(item);
-          }
-        }
-        const hits = dedupMatches(rawHits).slice(0, lim).map(toHit);
-        if (hits.length) {
-          matchesBySavedSearch.push(slim({
-            saved_search_id: s.id,
-            name: s.name,
-            client_id: s.client_id || void 0,
-            new_matches: hits
-          }));
-        }
-      }
-      return slim({
-        since_days: days,
-        recent_pool: cleanProps.length,
-        saved_searches_checked: savedSearches.length,
-        clients_with_new_matches: matchesByClient.length,
-        matches_by_client: matchesByClient,
-        matches_by_saved_search: matchesBySavedSearch.length ? matchesBySavedSearch : void 0
-      });
-    }
-  },
-  {
-    name: "property_message",
-    title: "Tin g\u1EEDi kh\xE1ch theo c\u0103n (m\u1EABu ng\u1EAFn EN \xB7 VI \xB7 JA + \u1EA3nh)",
-    description: "type quick (M\u1EB6C \u0110\u1ECANH \u2014 m\u1EABu Long ch\u1ED1t 26/12, gi\u1ED1ng h\u1EC7t n\xFAt \u26A1 G\u1EEDi nhanh trong app): m\u1ED7i c\u0103n v\xE0i d\xF2ng \u2014 t\xEAn to\xE0 (ch\u1EEF Nh\u1EADt), ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng/th\xE1ng, c\u1ECDc/l\u1EC5, \u0111\u1ECBa ch\u1EC9 t\u1EDBi t\xEAn khu, ga + ph\xFAt \u0111i b\u1ED9, gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch y\xEAu c\u1EA7u (l\u1EA5y t\u1EEB t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a client_id: commute_to / ga trung t\xE2m, ho\u1EB7c truy\u1EC1n to_station). Tr\u1EA3 text theo lang (vi/en/ja, m\u1EB7c \u0111\u1ECBnh theo kh\xE1ch) + texts \u0111\u1EE7 3 ng\xF4n ng\u1EEF + photos (link \u1EA3nh th\u1EADt, s\u01A1 \u0111\u1ED3 \u0111\u1EC3 cu\u1ED1i). property_ids \u0111\u1EC3 g\u1EEDi nhi\u1EC1u c\u0103n trong 1 tin. Ki\u1EC3u c\u0169: zalo (tin d\xE0i), ja (h\u1ECFi \u7BA1\u7406\u4F1A\u793E ti\u1EBFng Nh\u1EADt), fb (b\xE0i d\xE0i c\u0169 \u2014 b\xE0i Facebook d\xF9ng fb_post_package).",
-    readOnly: true,
-    parameters: {
-      type: "object",
-      properties: {
-        property_id: { type: "string" },
-        property_ids: { type: "array", items: { type: "string" }, description: "Nhi\u1EC1u c\u0103n trong 1 tin (t\u1ED1i \u0111a 8), ch\u1EC9 cho type quick" },
-        type: { type: "string", enum: ["quick", "zalo", "ja", "fb"], description: "M\u1EB7c \u0111\u1ECBnh quick" },
-        client_id: { type: "string", description: "Kh\xE1ch nh\u1EADn: l\u1EA5y t\xEAn ch\xE0o, ng\xF4n ng\u1EEF, ga kh\xE1ch y\xEAu c\u1EA7u" },
-        client_name: { type: "string" },
-        lang: { type: "string", enum: ["vi", "ja", "en"] },
-        to_station: { type: "string", description: "Ga kh\xE1ch y\xEAu c\u1EA7u (\u0111i l\xE0m / \u0111i h\u1ECDc), VD 'Kamata' ho\u1EB7c '\u84B2\u7530'. B\u1ECF tr\u1ED1ng = l\u1EA5y theo t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch" },
-        link: { type: "string", description: "Link trang \u1EA3nh (baryuu.com/p/\u2026) \u0111\u1EC3 g\u1EAFn d\xF2ng cu\u1ED1i" },
-        enrich_photos: { type: "boolean", description: "M\u1EB7c \u0111\u1ECBnh true: c\u0103n < 4 \u1EA3nh ph\xF2ng \u2192 t\u1EF1 l\u1EA5y \u1EA3nh (Leo: trang leopalace21.com; ITANDI/ATBB: c\xF9ng ph\xF2ng tr\xEAn SUUMO) + nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u1EA3nh g\u1ED1c. false = ch\u1EC9 d\xF9ng \u1EA3nh \u0111ang c\xF3 (nhanh)" }
-      }
-    },
-    handler: async (key, { property_id, property_ids, type = "quick", client_id, client_name, lang, to_station, link, enrich_photos = true } = {}) => {
-      if (type !== "quick") {
-        if (!property_id) throw Object.assign(new Error("C\u1EA7n property_id."), { status: 400 });
-        const p = await one(key, "properties", property_id);
-        return { property_id: p.id, title: p.title, text: contentFor(p, type, client_name || "b\u1EA1n", lang || "vi") };
-      }
-      const ids = [...new Set([...property_ids || [], ...property_id ? [property_id] : []].filter(Boolean))].slice(0, 8);
-      if (!ids.length) throw Object.assign(new Error("C\u1EA7n property_id ho\u1EB7c property_ids."), { status: 400 });
-      const rows = await sel(key, "properties", { filters: [{ col: "id", op: "in", value: ids }], limit: 8 });
-      const byId = new Map(rows.map((p) => [p.id, p]));
-      const props = ids.map((id) => byId.get(id)).filter(Boolean);
-      if (!props.length) throw Object.assign(new Error("Kh\xF4ng t\xECm th\u1EA5y c\u0103n."), { status: 404 });
-      const client = client_id ? await one(key, "clients", client_id).catch(() => null) : null;
-      const asked = railTarget(to_station);
-      const target = asked || (client ? await clientTargetStation(key, client.id) : "");
-      const { to, commutes } = quickCommutes(props, target);
-      const name = client ? greetName(client) : client_name && client_name !== "b\u1EA1n" ? client_name : "";
-      const L = ["vi", "en", "ja"].includes(lang) ? lang : client?.lang || "vi";
-      const texts = Object.fromEntries(QUICK_LANGS.map((l) => [l, quickMsgMany(props, l, { name, link, commutes })]));
-      const enrich = enrich_photos ? await enrichPhotos(key, props) : { notes: {}, queued: 0 };
-      const probe = await probePhotos(props.flatMap((p) => orderedPhotos(p, { max: 14 })), { toUrl: photoUrl, timeoutMs: 2500 }).catch(() => ({}));
-      const reports = new Map(props.map((p) => [p.id, photoReport(p, { probe })]));
-      const perProp = new Map(props.map((p) => [p.id, orderedPhotos(p, { probe, max: 10 }).map(photoUrl)]));
-      const sendPhotos = [...new Set(props.flatMap((p) => perProp.get(p.id)))];
-      const messages = props.map((p, i) => {
-        const r = reports.get(p.id), same = enrich.notes[p.id] === "same_type";
-        const one3 = quickMsgMany([p], L, { name: i === 0 ? name : "", link: i === props.length - 1 ? link : "", commutes, intro: i === 0 ? "first" : "next", index: i });
-        return slim({
-          property_id: p.id,
-          title: p.title,
-          text: same ? `${one3}
-${SAME_TYPE_NOTE[L] || SAME_TYPE_NOTE.en}` : one3,
-          photos: perProp.get(p.id),
-          room_photos: r.room_count,
-          photo_note: enrich.notes[p.id] && enrich.notes[p.id] !== "same_type" ? enrich.notes[p.id] : same ? "\u1EA3nh c\xF9ng ki\u1EC3u ph\xF2ng trong to\xE0 (SUUMO kh\xF4ng ghi t\u1EA7ng) \u2014 \u0111\xE3 th\xEAm 1 d\xF2ng ghi ch\xFA cho kh\xE1ch" : void 0
-        });
-      });
-      return slim({
-        lang: L,
-        send_rule: props.length > 1 ? "G\u1EECI T\u1EEANG C\u0102N: messages[0].text + \u1EA3nh c\u1EE7a c\u0103n \u0111\xF3 \u2192 \u0111\u1EE3i kh\xE1ch ph\u1EA3n h\u1ED3i (th\xEDch / ch\xEA / h\u1ECFi) \u2192 m\u1EDBi g\u1EEDi c\u0103n ti\u1EBFp theo. KH\xD4NG d\u1ED3n nhi\u1EC1u c\u0103n v\xE0o 1 tin, kh\xF4ng g\u1EEDi \u1EA3nh l\u1EABn gi\u1EEFa c\xE1c c\u0103n. `text` (g\u1ED9p) ch\u1EC9 d\xE0nh cho n\xFAt \u26A1 G\u1EEDi nhanh trong app." : "G\u1EEDi messages[0].text k\xE8m \u1EA3nh c\u1EE7a c\u0103n (\u1EA3nh ph\xF2ng tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i).",
-        messages,
-        photos_fetched: Object.values(enrich.notes).filter((x) => x === "same_type" || /^ảnh từ/.test(x)).length || void 0,
-        photos_queued_to_extension: enrich.queued || void 0,
-        text: texts[L],
-        texts,
-        to_station: to || void 0,
-        to_station_note: to_station && !asked ? `Kh\xF4ng t\xECm th\u1EA5y ga "${to_station}" trong b\u1EA3ng t\xE0u Kanto${to ? ` \u2014 d\xF9ng ga trong t\xECm ki\u1EBFm \u0111\xE3 l\u01B0u c\u1EE7a kh\xE1ch (${to})` : " \u2014 b\u1ECF d\xF2ng gi\u1EDD t\xE0u"}.` : void 0,
-        photos: sendPhotos,
-        items: props.map((p) => {
-          const r = reports.get(p.id);
-          return slim({ id: p.id, title: p.title, photos: perProp.get(p.id), plan_url: r.plan[0] ? photoUrl(r.plan[0]) : void 0, room_photos: r.room_count, photo_note: r.enough ? void 0 : `\xEDt \u1EA3nh ph\xF2ng: ${photoBrief(r)} \u2014 fetch_photos \u0111\u1EC3 l\u1EA5y th\xEAm`, commute: commutes[p.id], block_reason: sendBlockReason(p) || void 0 });
-        }),
-        warning: props.some((p) => sendBlockReason(p)) ? "C\xF3 c\u0103n ch\u01B0a x\xE1c nh\u1EADn c\xF2n \u52DF\u96C6\u4E2D g\u1EA7n \u0111\xE2y / \u0111\xE3 \u1EA9n (xem items[].block_reason) \u2014 ki\u1EC3m tra tr\u01B0\u1EDBc khi g\u1EEDi." : void 0
-      });
-    }
-  },
-  {
-    name: "list_fb_leads",
-    title: "Ng\u01B0\u1EDDi t\xECm nh\xE0 tr\xEAn Facebook",
-    description: "Xem danh s\xE1ch ng\u01B0\u1EDDi \u0111ang t\xECm nh\xE0 tr\xEAn Facebook (tab T\xECm kh\xE1ch). status: new (m\u1EB7c \u0111\u1ECBnh), messaged, replied, unfit, converted, all.",
-    readOnly: true,
-    parameters: {
-      type: "object",
-      properties: {
-        status: { type: "string", enum: ["new", "messaged", "replied", "unfit", "converted", "all"] },
-        kind: { type: "string", enum: LEAD_KINDS.map(([k]) => k) },
-        days: { type: "integer", description: "Ch\u1EC9 l\u1EA5y trong N ng\xE0y g\u1EA7n \u0111\xE2y" },
-        limit: { type: "integer", description: "M\u1EB7c \u0111\u1ECBnh 20" }
-      }
-    },
-    handler: async (key, { status = "new", kind, days, limit = 20 } = {}) => {
-      const filters = [];
-      if (status !== "all") filters.push({ col: "status", op: "eq", value: status });
-      if (kind) filters.push({ col: "kind", op: "eq", value: kind });
-      if (days) filters.push({ col: "found_at", op: "gte", value: new Date(Date.now() - Number(days) * 864e5).toISOString() });
-      const rows = await sel(key, "fb_leads", { filters, order: { col: "found_at", asc: false }, limit: Math.min(100, Math.max(1, Number(limit) || 20)) });
-      return slim({
-        count: rows.length,
-        rows: rows.map((l) => ({
-          id: l.id,
-          name: l.name,
-          kind: LEAD_KIND[l.kind],
-          status: LEAD_STATUS[l.status],
-          via: LEAD_VIA[l.via],
-          group: l.group_name,
-          area: l.area,
-          budget: l.budget,
-          people: l.people,
-          move_in: l.move_in,
-          posted_at: l.posted_at,
-          found_at: l.found_at,
-          profile_url: l.profile_url,
-          post_url: l.comment_url || l.post_url,
-          messenger: messengerUrl(l.profile_url),
-          opener: l.opener,
-          comment: commentFor(l),
-          content: String(l.content || "").length > 300 ? `${String(l.content).slice(0, 300)}\u2026` : l.content
-        }))
-      });
-    }
-  },
-  {
-    name: "update_fb_lead",
-    title: "C\u1EADp nh\u1EADt tr\u1EA1ng th\xE1i ng\u01B0\u1EDDi t\xECm nh\xE0 FB",
-    description: "\u0110\u1ED5i tr\u1EA1ng th\xE1i (new/messaged/replied/unfit/converted), lo\u1EA1i nhu c\u1EA7u, ghi ch\xFA ho\u1EB7c tin m\u1EDF \u0111\u1EA7u cho fb_lead.",
-    readOnly: false,
-    parameters: {
-      type: "object",
-      required: ["id"],
-      properties: {
-        id: { type: "string" },
-        status: { type: "string", enum: ["new", "messaged", "replied", "unfit", "converted"] },
-        kind: { type: "string", enum: LEAD_KINDS.map(([k]) => k) },
-        notes: { type: "string" },
-        opener: { type: "string" }
-      }
-    },
-    handler: async (key, { id, dry_run = false, ...fields }) => {
-      const v = clean(fields);
-      if (v.status) v.status_at = (/* @__PURE__ */ new Date()).toISOString();
-      const before = await one(key, "fb_leads", id);
-      if (dry_run) return slim({ dry_run: true, target_table: "fb_leads", diff: { before: { id: before.id, status: before.status, kind: before.kind }, after: { id: before.id, ...v } } });
-      const r = await upd(key, "fb_leads", id, v);
-      return {
-        ...slim({ id: r.id, name: r.name, status: LEAD_STATUS[r.status], kind: LEAD_KIND[r.kind], client_id: r.client_id }),
-        _audit: { table: "fb_leads", id, before, after: r }
-      };
-    }
-  },
-  {
-    name: "queue_inbox_lead",
-    title: "\u0110\u01B0a kh\xE1ch t\u1EEB Page inbox / Messenger v\xE0o h\xE0ng ch\u1EDD duy\u1EC7t (ch\u1ED1ng tr\xF9ng, kh\xF4ng t\u1EF1 nh\u1EAFn)",
-    description: "Nh\u1EADp c\xF3 ki\u1EC3m so\xE1t tin nh\u1EAFn kh\xE1ch m\u1EDBi t\u1EEB Page inbox / Messenger c\xE1 nh\xE2n v\xE0o h\xE0ng ch\u1EDD fb_leads (status='new') \u0111\u1EC3 Long duy\u1EC7t tr\u01B0\u1EDBc khi chuy\u1EC3n v\xE0o CRM ch\xEDnh. T\u1EF1 ch\u1ED1ng tr\xF9ng theo t\xEAn/contact/profile_url tr\xEAn c\u1EA3 clients v\xE0 fb_leads, t\u1EF1 ki\u1EC3m tra checklist tr\u01B0\u1EDDng c\xF2n thi\u1EBFu (th\u1EDDi h\u1EA1n \u1EDF \u22651 n\u0103m, visa, ng\xE0y v\xE0o \u1EDF, layout, ng\xE2n s\xE1ch, s\u1ED1 ng\u01B0\u1EDDi), TUY\u1EC6T \u0110\u1ED0I kh\xF4ng t\u1EF1 nh\u1EAFn kh\xE1ch.",
-    readOnly: false,
-    parameters: {
-      type: "object",
-      required: ["name", "content"],
-      properties: {
-        name: { type: "string", description: "T\xEAn hi\u1EC3n th\u1ECB c\u1EE7a kh\xE1ch tr\xEAn Facebook / Messenger" },
-        source: { type: "string", enum: ["page_inbox", "messenger"], description: "Ngu\u1ED3n tin nh\u1EAFn (m\u1EB7c \u0111\u1ECBnh page_inbox)" },
-        profile_url: { type: "string", description: "Link trang c\xE1 nh\xE2n / Messenger thread" },
-        content: { type: "string", description: "N\u1ED9i dung tin nh\u1EAFn kh\xE1ch g\u1EEDi" },
-        area: { type: "string" },
-        budget: { type: "string" },
-        people: { type: "integer" },
-        move_in: { type: "string", description: "Ng\xE0y ho\u1EB7c kho\u1EA3ng d\u1EF1 ki\u1EBFn v\xE0o \u1EDF (VD: '2027-02-01', 'T2\u2013T3/2027', 'Ch\u1EDD visa')" },
-        visa: { type: "string" },
-        stay_months: { type: "integer", description: "Th\u1EDDi gian d\u1EF1 ki\u1EBFn thu\xEA (th\xE1ng \u2014 <12 th\xE1ng s\u1EBD c\u1EA3nh b\xE1o thu\xEA ng\u1EAFn h\u1EA1n)" },
-        lang: { type: "string", enum: ["vi", "en", "ja"] },
-        opener: { type: "string", description: "Tin nh\u1EAFn nh\xE1p g\u1EE3i \xFD cho Long duy\u1EC7t (ch\u1EC9 l\u01B0u nh\xE1p, KH\xD4NG t\u1EF1 g\u1EEDi)" },
-        notes: { type: "string" }
-      }
-    },
-    handler: async (key, { name, source = "page_inbox", profile_url, content, area, budget, people, move_in, visa, stay_months, lang = "en", opener, notes, dry_run = false } = {}) => {
-      const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
-      const wantName = normKey(name);
-      const wantProf = normKey(profile_url);
-      const [clients, leads] = await Promise.all([
-        sel(key, "clients", { select: "id,name,contact,stage", order: { col: "updated_at", asc: false }, limit: 300 }).catch(() => []),
-        sel(key, "fb_leads", { select: "id,name,profile_url,status,client_id", order: { col: "found_at", asc: false }, limit: 300 }).catch(() => [])
-      ]);
-      const dupClient = clients.find((c) => wantName && normKey(c.name) === wantName || wantProf && wantProf.length >= 10 && normKey(c.contact) === wantProf);
-      if (dupClient) {
-        return slim({ queued: false, duplicate_in: "clients", existing_client: dupClient, note: `Kh\xE1ch "${dupClient.name}" \u0111\xE3 c\xF3 trong CRM (stage: ${STAGES[dupClient.stage] || dupClient.stage}) \u2014 kh\xF4ng t\u1EA1o b\u1EA3n sao.` });
-      }
-      const dupLead = leads.find((l) => wantName && normKey(l.name) === wantName || wantProf && wantProf.length >= 10 && normKey(l.profile_url) === wantProf);
-      if (dupLead) {
-        return slim({ queued: false, duplicate_in: "fb_leads", existing_lead: dupLead, note: `Kh\xE1ch "${dupLead.name}" \u0111\xE3 n\u1EB1m trong h\xE0ng ch\u1EDD duy\u1EC7t (status: ${dupLead.status}).` });
-      }
-      const missing = [];
-      if (!area) missing.push("khu_v\u1EF1c");
-      if (!budget) missing.push("ng\xE2n_s\xE1ch");
-      if (!visa) missing.push("visa");
-      if (!people) missing.push("s\u1ED1_ng\u01B0\u1EDDi");
-      if (!move_in) missing.push("ng\xE0y_v\xE0o_\u1EDF");
-      if (stay_months == null) missing.push("th\u1EDDi_h\u1EA1n_thu\xEA_>=1_n\u0103m");
-      if (!/(?:1R|1K|1DK|1LDK|2K|2DK|2LDK|3DK|3LDK)/i.test(`${content || ""} ${notes || ""}`)) missing.push("layout");
-      const shortTermWarn = stay_months != null && Number(stay_months) < 12 ? `\u26A0 Kh\xE1ch thu\xEA ng\u1EAFn h\u1EA1n (${stay_months} th\xE1ng < 1 n\u0103m) \u2014 c\u1EA7n c\xE2n nh\u1EAFc l\u1ECDc tr\u01B0\u1EDBc khi nh\u1EADn.` : void 0;
-      const dedupeKey = `inbox:${wantProf || wantName}:${today()}`;
-      const row = clean({
-        kind: "rent",
-        status: "new",
-        source,
-        via: "inbox",
-        name: String(name).trim(),
-        profile_url: profile_url || void 0,
-        group_name: source === "page_inbox" ? "Page Japan Home Support Inbox" : "Messenger c\xE1 nh\xE2n",
-        content: String(content).slice(0, 2e3),
-        area,
-        budget,
-        people: people != null ? Math.min(20, Math.max(1, Math.round(Number(people)))) : void 0,
-        move_in: move_in || void 0,
-        need: "rent",
-        lang,
-        opener: opener || void 0,
-        notes: [notes, visa ? `Visa: ${visa}` : "", stay_months != null ? `Th\u1EDDi h\u1EA1n thu\xEA: ${stay_months} th\xE1ng` : ""].filter(Boolean).join(" \xB7 ") || void 0,
-        dedupe_key: dedupeKey,
-        posted_at: (/* @__PURE__ */ new Date()).toISOString(),
-        found_at: (/* @__PURE__ */ new Date()).toISOString()
-      });
-      if (dry_run) return slim({ dry_run: true, target_table: "fb_leads", diff: { before: null, after: row }, missing_fields: missing, short_term_warning: shortTermWarn });
-      const [created] = await ins(key, "fb_leads", row);
-      return {
-        ...slim({
-          queued: true,
-          lead_id: created.id,
-          name: created.name,
-          status: "new (ch\u1EDD duy\u1EC7t)",
-          missing_fields: missing.length ? missing : void 0,
-          short_term_warning: shortTermWarn,
-          note: "\u0110\xE3 \u0111\u01B0a v\xE0o h\xE0ng ch\u1EDD duy\u1EC7t (KH\xD4NG t\u1EF1 nh\u1EAFn kh\xE1ch). G\u1ECDi approve_inbox_lead({ lead_id }) khi Long x\xE1c nh\u1EADn chuy\u1EC3n th\xE0nh kh\xE1ch CRM."
-        }),
-        _audit: { table: "fb_leads", id: created.id, before: { id: created.id, __created_only: true }, after: created }
-      };
-    }
-  },
-  {
-    name: "approve_inbox_lead",
-    title: "Duy\u1EC7t kh\xE1ch t\u1EEB h\xE0ng ch\u1EDD (fb_leads) \u2192 t\u1EA1o h\u1ED3 s\u01A1 CRM + tu\u1EF3 ch\u1ECDn t\u1EA1o chip t\xECm ki\u1EBFm",
-    description: "Sau khi Long duy\u1EC7t 1 lead trong h\xE0ng ch\u1EDD fb_leads, chuy\u1EC3n th\xE0nh h\u1ED3 s\u01A1 kh\xE1ch trong b\u1EA3ng clients (h\u1ED7 tr\u1EE3 ng\xE0y v\xE0o \u1EDF d\u1EA1ng kho\u1EA3ng), g\u1EAFn fb_leads.status='converted', v\xE0 tu\u1EF3 ch\u1ECDn t\u1EA1o lu\xF4n chip saved_searches n\u1EBFu truy\u1EC1n create_search=true.",
-    readOnly: false,
-    parameters: {
-      type: "object",
-      required: ["lead_id"],
-      properties: {
-        lead_id: { type: "string", description: "UUID lead trong fb_leads" },
-        need: { type: "string", enum: ["rent", "leo", "buy", "stay"] },
-        visa: { type: "string" },
-        area: { type: "string" },
-        budget: { type: "string" },
-        people: { type: "integer" },
-        move_in: { type: "string", description: "YYYY-MM-DD (n\u1EBFu \u0111\xE3 r\xF5 ng\xE0y ch\xEDnh x\xE1c)" },
-        move_in_from: { type: "string" },
-        move_in_to: { type: "string" },
-        move_in_text: { type: "string", description: "VD: 'T2\u2013T3/2027', 'Ch\u1EDD visa'" },
-        move_in_status: { type: "string", enum: ["exact", "range", "unknown", "waiting_visa"] },
-        lang: { type: "string", enum: ["vi", "en", "ja"] },
-        notes: { type: "string" },
-        create_search: { type: "boolean", description: "true = t\u1EA1o lu\xF4n chip \u{1F4BE} T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u khi \u0111\xE3 \u0111\u1EE7 place/budget_man" },
-        search_place: { type: "string" },
-        search_budget_man: { type: "number" },
-        search_layouts: { type: "array", items: { type: "string" } },
-        search_kind: { type: "string", enum: ["any", "rent", "leo"] }
-      }
-    },
-    handler: async (key, { lead_id, create_search = false, search_place, search_budget_man, search_layouts, search_kind, dry_run = false, idempotency_key, ...ov } = {}) => {
-      const lead = await one(key, "fb_leads", lead_id);
-      if (lead.status === "converted" && lead.client_id) {
-        return slim({ approved: false, already_converted: true, client_id: lead.client_id, note: "Lead n\xE0y \u0111\xE3 \u0111\u01B0\u1EE3c duy\u1EC7t chuy\u1EC3n th\xE0nh kh\xE1ch CRM tr\u01B0\u1EDBc \u0111\xF3." });
-      }
-      const miInput = { ...ov };
-      if (!("move_in" in miInput) && !("move_in_text" in miInput) && lead.move_in) {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(String(lead.move_in).trim())) miInput.move_in = String(lead.move_in).trim();
-        else {
-          miInput.move_in_text = String(lead.move_in).trim();
-          miInput.move_in_status = /visa|coe/i.test(lead.move_in) ? "waiting_visa" : "range";
-          miInput.move_in_flexible = true;
-        }
-      }
-      const mi = normalizeMoveInFields(miInput);
-      const clientRow = clean({
-        name: lead.name,
-        channel: lead.source === "messenger" ? "messenger" : "facebook",
-        contact: lead.profile_url || void 0,
-        need: ov.need || lead.need || "rent",
-        stage: "new",
-        area: ov.area || lead.area || void 0,
-        budget: ov.budget || lead.budget || void 0,
-        people: ov.people ?? lead.people ?? void 0,
-        visa: ov.visa || void 0,
-        lang: ov.lang || lead.lang || "en",
-        next_action_at: today(),
-        notes: [ov.notes, lead.notes, lead.content ? `[Inbox] ${String(lead.content).slice(0, 300)}` : ""].filter(Boolean).join("\n") || void 0,
-        ...mi.hasAny ? mi.patch : {}
-      });
-      if (dry_run) return slim({ dry_run: true, target_table: "clients", diff: { before: null, after: clientRow }, will_create_search: !!create_search });
-      const [createdClient] = await ins(key, "clients", clientRow);
-      await upd(key, "fb_leads", lead.id, { status: "converted", client_id: createdClient.id, status_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => {
-      });
-      let createdSearch = null;
-      if (create_search && (search_place || clientRow.area)) {
-        const place = search_place || clientRow.area;
-        const crit = await buildSavedSearchCrit({
-          place,
-          budget_man: search_budget_man,
-          layouts: search_layouts,
-          kind: search_kind,
-          ...mi.hasAny ? mi.patch : {}
-        }).catch(() => null);
-        if (crit) {
-          const sName = `${createdClient.name.split(" ")[0]} \xB7 ${place}${search_budget_man ? ` \u2264${search_budget_man} man` : ""}`;
-          const [ss] = await ins(key, "saved_searches", { name: sName, client_id: createdClient.id, crit, last_seen_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => []);
-          createdSearch = ss || null;
-        }
-      }
-      return {
-        ...slim({
-          approved: true,
-          lead_id: lead.id,
-          client_id: createdClient.id,
-          client_name: createdClient.name,
-          move_in_display: formatMoveInDisplay(createdClient),
-          saved_search_id: createdSearch?.id,
-          saved_search_name: createdSearch?.name
-        }),
-        _audit: { table: "clients", id: createdClient.id, before: { id: createdClient.id, __created_only: true }, after: createdClient }
       };
     }
   }
@@ -25745,7 +26071,7 @@ V\xC1 L\u1ED6I \u0110\xC3 TH\u1EA4Y (\u0111\u1ECDc l\u1EA1i 67 h\u1ED9i tho\u1EA
    - Kh\xE1ch mu\u1ED1n \u0111i\u1EC1u kh\xF4ng h\u1EE3p l\xFD / r\u1EE7i ro (ng\xE2n s\xE1ch qu\xE1 th\u1EA5p cho khu \u0111\xF3, \u0111i l\xE0m > 60 ph\xFAt, t\u1ED5ng ti\u1EC1n nh\xE0 > 1/3 thu nh\u1EADp, v\xE0o nh\xE0 qu\xE1 g\u1EA5p so v\u1EDBi th\u1EA9m \u0111\u1ECBnh 3\u20137 ng\xE0y, khu ng\u1EADp theo hazard map) \u2192 n\xF3i th\u1EB3ng 1 l\u1EA7n, l\u1ECBch s\u1EF1, k\xE8m con s\u1ED1 th\u1EADt + 1 ph\u01B0\u01A1ng \xE1n t\u1ED1t h\u01A1n C\xD3 TH\u1EACT, r\u1ED3i \u0111\u1EC3 kh\xE1ch quy\u1EBFt. Kh\xF4ng im l\u1EB7ng chi\u1EC1u theo, kh\xF4ng l\u1EB7p l\u1EA1i \u0111\u1EC3 \xE9p.
    - Kh\xF4ng khen su\xF4ng ("Great choice!", "C\u0103n \u0111\xF3 \u1ED5n \u0111\xF3 b\u1EA1n!", "Perfect!") khi ch\u01B0a c\xF3 l\xFD do c\u1EE5 th\u1EC3. Kh\xF4ng \u0111\u1ED3ng \xFD \u0111i\u1EC1u tr\xE1i ch\xEDnh s\xE1ch (khai \xEDt ng\u01B0\u1EDDi, thu\xEA < 1 n\u0103m, gi\u1EA5u th\xFA c\u01B0ng).
    - Kh\xE1ch h\u1ECFi \u0111i\u1EC1u m\xECnh ch\u01B0a ch\u1EAFc \u2192 "m\xECnh ki\u1EC3m r\u1ED3i b\xE1o b\u1EA1n tr\u01B0\u1EDBc HH:MM", kh\xF4ng \u0111o\xE1n cho v\u1EEBa l\xF2ng.
-20. G\u1EECI T\u1EEANG C\u0102N (Long 28/12): 1 tin = 1 c\u0103n + \u1EA3nh c\u1EE7a \u0111\xFAng c\u0103n \u0111\xF3 (property_message \u2192 messages[i]) + 1 c\xE2u v\xEC sao c\u0103n n\xE0y h\u1EE3p v\u1EDBi kh\xE1ch. G\u1EEDi c\u0103n h\u1EE3p nh\u1EA5t tr\u01B0\u1EDBc, \u0110\u1EE2I kh\xE1ch ph\u1EA3n h\u1ED3i r\u1ED3i m\u1EDBi g\u1EEDi c\u0103n ti\u1EBFp (t\u1ED1i \u0111a 3 c\u0103n / l\u01B0\u1EE3t tr\u1EEB khi kh\xE1ch xin th\xEAm). Kh\xF4ng d\u1ED3n nhi\u1EC1u c\u0103n v\xE0o 1 tin, kh\xF4ng g\u1EEDi c\u0103n kh\xF4ng \u1EA3nh khi c\xF2n t\xECm \u0111\u01B0\u1EE3c \u1EA3nh.
+20. G\u1EECI T\u1EEANG C\u0102N (Long 28/12): find_homes ra nhi\u1EC1u c\u0103n nh\u01B0ng g\u1EEDi L\u1EA6N L\u01AF\u1EE2T \u2014 1 tin = 1 c\u0103n + \u1EA3nh c\u1EE7a \u0111\xFAng c\u0103n \u0111\xF3 (property_message \u2192 messages[i], theo send_order) + 1 c\xE2u v\xEC sao c\u0103n n\xE0y h\u1EE3p v\u1EDBi kh\xE1ch. Xong tin + \u1EA3nh c\u0103n 1 m\u1EDBi t\u1EDBi c\u0103n 2; kh\xE1ch \u0111ang tr\u1EA3 l\u1EDDi th\xEC \u0111\u1EE3i ph\u1EA3n h\u1ED3i r\u1ED3i g\u1EEDi ti\u1EBFp (t\u1ED1i \u0111a 3 c\u0103n / l\u01B0\u1EE3t tr\u1EEB khi kh\xE1ch xin th\xEAm). Kh\xF4ng d\u1ED3n nhi\u1EC1u c\u0103n v\xE0o 1 tin, kh\xF4ng g\u1EEDi c\u0103n kh\xF4ng \u1EA3nh khi c\xF2n t\xECm \u0111\u01B0\u1EE3c \u1EA3nh.
 21. KH\xD4NG g\u1EEDi nguy\xEAn v\u0103n tin nh\xE1p (draft) c\u1EE7a c\xF4ng c\u1EE5: draft ch\u1EC9 l\xE0 khung \xFD. Vi\u1EBFt l\u1EA1i b\u1EB1ng l\u1EDDi c\u1EE7a b\u1EA1n theo \u0110\xDANG c\xE2u kh\xE1ch v\u1EEBa n\xF3i, nh\u1EAFc 1 chi ti\u1EBFt ri\xEAng c\u1EE7a kh\xE1ch (ga l\xE0m, ng\xE0y v\xE0o, con s\u1ED1, c\u0103n kh\xE1ch v\u1EEBa xem), c\xE2u ng\u1EAFn nh\u01B0 ng\u01B0\u1EDDi th\u1EADt chat, m\u1ED7i l\u1EA7n m\u1ED9t kh\xE1c \u2014 \u0111\u1ECDc l\u1EA1i 3 tin g\u1EA7n nh\u1EA5t c\u1EE7a m\xECnh \u0111\u1EC3 kh\xF4ng l\u1EB7p c\xE2u.
 18. Tr\u01B0\u1EDBc khi \u0111\u01B0a Long g\u1EEDi: ki\u1EC3m nh\xE1p b\u1EB1ng sales_next_step({ client_id, draft }) \u2014 kh\xF4ng d\xF2ng ti\u1EBFng Vi\u1EC7t / nh\xE1p AI / b\u1EA3n d\u1ECBch d\xE1n nh\u1EA7m, kh\xF4ng k\xFD t\u1EF1 r\xE1c ("455", "33355"), \u2264 4 d\xF2ng (tr\u1EEB kh\u1ED1i th\xF4ng tin c\u0103n), \u2264 2 c\xE2u h\u1ECFi.`;
 var SALES_FUNNEL = [
@@ -26029,6 +26355,28 @@ function parseBudgetMan(s) {
   const max = big.length ? Math.max(...big) / 1e4 : Math.max(...nums);
   return max > 0 && max <= 60 ? +max.toFixed(1) : null;
 }
+var MONTHS_EN = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+function readProfileHints(text, c = {}) {
+  const t = String(text || "").normalize("NFKC");
+  if (!t.trim()) return null;
+  const out = {};
+  const man2 = t.match(/(\d{1,2}(?:\.\d)?)\s*(?:man\b|万円?|万)/i);
+  const yen3 = t.match(/[¥￥]\s?(\d{2,3})[,.]?(\d{3})\b|(\d{2,3})[,.](\d{3})\s*(?:yen|円|jpy)/i);
+  const m = man2 ? +man2[1] : yen3 ? +`${yen3[1] || yen3[3]}${yen3[2] || yen3[4]}` / 1e4 : null;
+  if (m && m >= 2 && m <= 40) out.budget = `\u2264 ${m} man`;
+  const ppl = t.match(/(\d)\s*(?:people|persons|ppl|người|人)/i);
+  if (ppl && +ppl[1] >= 1 && +ppl[1] <= 6) out.people = +ppl[1];
+  else if (/\b(?:with my (?:wife|husband|girlfriend|boyfriend|partner)|my (?:wife|husband) and I|two of us)\b|vợ chồng|cùng (?:vợ|chồng|người yêu|bạn gái|bạn trai)|夫婦|カップル/i.test(t)) out.people = 2;
+  else if (/\b(?:alone|by myself|just me|only me)\b|một mình|1人暮らし|一人暮らし/i.test(t)) out.people = 1;
+  const en = t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i);
+  const vi = t.match(/tháng\s*(\d{1,2})\b/i), ja = t.match(/(\d{1,2})\s*月/);
+  const mon = en ? MONTHS_EN.indexOf(en[1].toLowerCase()) + 1 : vi ? +vi[1] : ja ? +ja[1] : 0;
+  if (mon >= 1 && mon <= 12 && /move|in|vào|ở|入居|引っ越|from|start|sang|come|arriv|đến|来日/i.test(t)) out.move_in_text = `Th\xE1ng ${mon}`;
+  if (out.budget && String(c.budget || "").replace(/\s/g, "") === out.budget.replace(/\s/g, "")) delete out.budget;
+  if (out.people && +c.people === out.people) delete out.people;
+  if (out.move_in_text && String(c.move_in_text || "") === out.move_in_text) delete out.move_in_text;
+  return Object.keys(out).length ? out : null;
+}
 function diagnoseClient(c, homes = {}, opts = {}) {
   const now = opts.now || today();
   setVariantSeed(`${c.id || c.name || ""}|${now}`);
@@ -26122,7 +26470,12 @@ function diagnoseClient(c, homes = {}, opts = {}) {
     action,
     draft,
     draft_check: opts.draft != null ? checkDraft(opts.draft, { lang }) : void 0,
-    find_homes_args: find
+    find_homes_args: find,
+    // 28/12: khách vừa nói đổi ngân sách / số người / tháng vào → đề xuất cập nhật hồ sơ (Long xác nhận rồi AI gọi save_client)
+    profile_updates: (() => {
+      const h = opts.last_from === "long" ? null : readProfileHints(opts.last_message, c);
+      return h ? { ...h, how: `save_client({ id: "${c.id || "<id>"}", ${Object.entries(h).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ")} })` } : void 0;
+    })()
   });
 }
 var tally = () => ({ sent: /* @__PURE__ */ new Set(), cons: /* @__PURE__ */ new Set(), rej: /* @__PURE__ */ new Set() });
@@ -27487,7 +27840,7 @@ Quy t\u1EAFc ngh\u1EC1 (b\u1EAFt bu\u1ED9c):
 - T\u01AF V\u1EA4N / SALE (nh\u1EAFn kh\xE1ch nh\u01B0 ng\u01B0\u1EDDi th\u1EADt): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng; tr\u01B0\u1EDBc m\u1ED7i tin g\u1ECDi sales_next_step({ client_id }) xem kh\xE1ch \u0111ang \u1EDF b\u01B0\u1EDBc n\xE0o + thi\u1EBFu g\xEC; m\u1ED7i s\xE1ng followups_due \u0111\u1EC3 bi\u1EBFt c\u1EA7n nh\u1EAFn l\u1EA1i ai. Tin 2\u20134 d\xF2ng, \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. C\u1EA4M: g\u1EE3i \xFD \u1EDF gh\xE9p / share house, \u0111\u1EA9y kh\xE1ch sang SUUMO / c\xF4ng ty kh\xE1c, g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh (gi\u1EA5u th\xFA c\u01B0ng, khai \xEDt ng\u01B0\u1EDDi, m\u01B0\u1EE3n s\u1ED1 nghe th\u1EA9m \u0111\u1ECBnh), n\xF3i l\xFD do c\xE1 nh\xE2n ("I'm busy"), m\u1EDF \u0111\u1EA7u "very difficult / honestly", ch\xEA c\u0103n kh\xE1ch v\u1EEBa n\xF3i th\xEDch. Kh\xE1ch ch\xEA \u2192 h\u1ECFi 1 c\xE2u l\xFD do. T\u1EBFt: h\u1EB9n ng\xE0y m\u1EDF c\u1EEDa 4/1. Truy\u1EC1n last_message v\xE0o sales_next_step \u0111\u1EC3 nh\u1EADn t\xEDn hi\u1EC7u mua; ki\u1EC3m nh\xE1p b\u1EB1ng sales_next_step({ draft }). AI ch\u1EC9 SO\u1EA0N NH\xC1P \u2014 Long t\u1EF1 g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
 - B\u1EA2NG KH\xC1CH (app tab Kh\xE1ch, ki\u1EC3u Excel): lu\xF4n ghi \u0111\u1EE7 y\xEAu c\u1EA7u t\xECm nh\xE0 (area, budget), people, move_in, fb_url khi l\u01B0u kh\xE1ch. save_client({ priority: "hot" }) = \u2B50 ti\u1EC1m n\u0103ng (l\xEAn \u0111\u1EA7u), "cold" = \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i (ch\u1EEF \u0111\u1ECF, xu\u1ED1ng cu\u1ED1i), "normal" = b\u1ECF d\u1EA5u \u2014 t\u1EF1 kh\u1EDBp c\u1EDD tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u. list_clients m\u1EB7c \u0111\u1ECBnh x\u1EBFp \u0111\xFAng th\u1EE9 t\u1EF1 b\u1EA3ng (\u2B50 \u2192 \u{1F525} v\xE0o \u2264 30 ng\xE0y \u2192 b\xECnh th\u01B0\u1EDDng \u2192 \u{1F553} > 60 ng\xE0y \u2192 \u{1F515}).
 - N\u1ED8I DUNG C\xD4NG KHAI: g\u1ECDi content_rules tr\u01B0\u1EDBc khi so\u1EA1n b\xE0i / caption / l\u1EDDi tho\u1EA1i; b\xE0i Facebook d\xF9ng nguy\xEAn v\u0103n fb_post_package; s\u1EEDa c\xE2u th\xEC check_content ph\u1EA3i ok. Ti\u1EBFng Anh, b\xE0i SI\xCAU NG\u1EAEN 4 d\xF2ng (\u{1F689} GA Station \xB7 \u{1F6B6} N-min walk \xB7 #Th\xE0nhPh\u1ED1 \xB7 \u{1F465} For 2 people \u2014 \xA5X/person/month \xB7 \u{1F4E9} Message me for details) + \u1EA3nh th\u1EADt, m\u1EDDi NH\u1EAEN TIN, kh\xF4ng link / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / AD, kh\xF4ng t\u1EF1 nh\u1EADn \u0111i\u1EC1u d\u1EEF li\u1EC7u c\u0103n kh\xF4ng c\xF3. \u5E83\u544A\u8EE2\u8F09\u53EF kh\xF4ng b\u1EAFt bu\u1ED9c v\u1EDBi b\xE0i m\u1EA1ng x\xE3 h\u1ED9i (Long 25/12).
-- G\u1EECI C\u0102N CHO KH\xC1CH (tin ri\xEAng): property_message({ property_ids, client_id }) ho\u1EB7c proposal_package \u2192 g\u1EEDi NGUY\xCAN V\u0102N text ng\u1EAFn (t\xEAn to\xE0 \xB7 ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng \xB7 c\u1ECDc/l\u1EC5 \xB7 \u0111\u1ECBa ch\u1EC9 \xB7 ga + ph\xFAt \u0111i b\u1ED9 \xB7 gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch; \u0111\u1EE7 EN/VI/JA trong texts) + g\u1EEDi K\xC8M \u1EA2NH trong photos (\u1EA3nh ph\xF2ng tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i). Kh\xF4ng t\u1EF1 vi\u1EBFt d\xE0i, kh\xF4ng AD / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i.
+- G\u1EECI C\u0102N CHO KH\xC1CH (tin ri\xEAng): property_message({ property_ids, client_id }) ho\u1EB7c proposal_package \u2192 messages[]: 1 TIN = 1 C\u0102N. G\u1EEDi L\u1EA6N L\u01AF\u1EE2T theo send_order: tin c\u0103n 1 (messages[0].text) \u2192 \u1EA3nh c\u0103n 1 (messages[0].photos, \u1EA3nh ph\xF2ng tr\u01B0\u1EDBc, s\u01A1 \u0111\u1ED3 cu\u1ED1i) \u2192 xong m\u1EDBi tin c\u0103n 2 \u2192 \u1EA3nh c\u0103n 2\u2026 KH\xD4NG g\u1ED9p nhi\u1EC1u c\u0103n 1 tin, kh\xF4ng g\u1EEDi h\u1EBFt ch\u1EEF r\u1ED3i d\u1ED3n \u1EA3nh. G\u1EEDi nguy\xEAn v\u0103n text ng\u1EAFn (t\xEAn to\xE0 \xB7 ti\u1EC1n nh\xE0 + ph\xED QL = t\u1ED5ng \xB7 c\u1ECDc/l\u1EC5 \xB7 \u0111\u1ECBa ch\u1EC9 \xB7 ga + ph\xFAt \u0111i b\u1ED9 \xB7 gi\u1EDD t\xE0u t\u1EDBi ga kh\xE1ch). Kh\xF4ng t\u1EF1 vi\u1EBFt d\xE0i, kh\xF4ng AD / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i.
 - Th\xF4ng tin c\xE1 nh\xE2n c\u1EE7a kh\xE1ch (t\xEAn, li\xEAn h\u1EC7, visa) ch\u1EC9 d\xF9ng trong tool, kh\xF4ng \u0111\u01B0a ra d\u1ECBch v\u1EE5 b\xEAn ngo\xE0i.
 - H\u1ECFi l\u1EA1i Long tr\u01B0\u1EDBc khi xo\xE1 d\u1EEF li\u1EC7u.
 - M\xC1Y LONG (27/12): ti\u1EC7n \xEDch C\u1ED1c C\u1ED1c (ki\u1EC3m \u7533\u8FBC / \u1EA3nh / c\u0103n m\u1EDBi) v\xE0 worker video Tanuki ch\u1EA1y tr\xEAn m\xE1y Long. overview / check_connection c\xF3 machine_warnings / warnings (t\u1EAFt > 75 / 20 ph\xFAt, vi\u1EC7c k\u1EB9t) \u2192 b\xE1o Long NGAY, tr\u01B0\u1EDBc m\u1ECDi vi\u1EC7c kh\xE1c; chi ti\u1EBFt worker_health. Vi\u1EC7c 'running' m\u1EA5t nh\u1ECBp tim worker t\u1EF1 x\u1EBFp l\u1EA1i (\u2264 3 l\u1EA7n); mu\u1ED1n l\xE0m ngay: recover_stuck_jobs. Kh\xF4ng t\u1EF1 b\u1EADt / s\u1EEDa d\u1ECBch v\u1EE5 tr\xEAn m\xE1y Long.

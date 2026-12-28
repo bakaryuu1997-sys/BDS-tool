@@ -441,6 +441,9 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
       return out;
     },
     lookup(prop, finalWalkMin = 4, { access = "walk" } = {}) {
+      // 28/12: bảng tàu chỉ có Kanto — căn ghi địa chỉ tỉnh khác (VD 愛知県 bị gán nhầm toạ độ Tokyo) không được nhận giờ tàu Kanto
+      const addr = String(prop.address || "").normalize("NFKC").trim();
+      if (/^[^\s\d]{2,3}?[都道府県]/.test(addr) && !/^(?:東京都|神奈川県|埼玉県|千葉県|茨城県|栃木県|群馬県|山梨県|静岡県)/.test(addr)) return null;
       const st = nearestRailStation(prop.lat, prop.lon, prop.station);
       if (!st) return null;
       const route = bestByStation.get(st.name);
@@ -473,6 +476,8 @@ export function buildTransitLookup(destStationName, { maxTransfers = 2, directOn
         through_service: route.through ? route.through.map((s) => `${s} (直通)`).join(", ") : undefined,
         final_walk_min: finalWalk,
         total_min: total,
+        // 28/12: phần TÀU (chờ + tàu + đổi tàu, không gồm đi bộ) — đúng số tin gửi khách ghi "~X phút tàu" (property_message)
+        ride_total_min: waitMin + route.rideMin + route.transferMin,
         summary: route.rideMin > 0
           ? `${accessLabel} + chờ ${waitMin}p + tàu ${route.rideMin}p (${route.transfers === 0 ? "đi thẳng" : `${route.transfers} lần chuyển`}${route.through ? `, chạy thẳng liên thông qua ${route.through.join("/")}` : ""}${route.transferMin ? ` +${route.transferMin}p` : ""}) + đi bộ cuối ${finalWalk}p = ${total} phút`
           : `${accessLabel} + đi bộ cuối ${finalWalk}p = ${total} phút`,

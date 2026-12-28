@@ -286,3 +286,28 @@ test("Leo: findLeoPhotos giữ ảnh phòng + 1 ngoại thất + sơ đồ phòn
   assert.equal(rep.exterior.length, 1);
   assert.equal((await findLeoPhotos({ source_url: "https://itandibb.com/rent_rooms/1" }, { fetchImpl })).found, false);
 });
+
+/* ─── 28/12: nhãn chi tiết từng ảnh + bộ ảnh gửi khách theo mức quan trọng ─── */
+test("photoSet: phòng chính → bếp → tắm → toilet → mặt ngoài → sơ đồ cuối; không trùng; báo thiếu", async () => {
+  const { partFromLabel, photoSet } = await import("./api/_photos.mjs");
+  assert.equal(partFromLabel("居間"), "living");
+  assert.equal(partFromLabel("キッチン"), "kitchen");
+  assert.equal(partFromLabel("バス"), "bath");
+  assert.equal(partFromLabel("トイレ"), "toilet");
+  assert.equal(partFromLabel("洗面所"), "washroom");
+  assert.equal(partFromLabel("外観"), "exterior");
+  assert.equal(partFromLabel("間取り"), "plan");
+  assert.equal(partFromLabel("バルコニー"), "balcony");
+  const u = (n) => `https://x.imagewave.pictures/${n}.jpg`;
+  const p = {
+    photos: [u("ext"), u("toilet"), u("kit"), u("liv1"), u("bath"), u("liv2"), u("liv1")],
+    plan_photo: u("plan"),
+    card_text: { _photo_kinds: { [u("ext")]: "exterior" }, _photo_parts: { [u("ext")]: "exterior", [u("toilet")]: "toilet", [u("kit")]: "kitchen", [u("liv1")]: "living", [u("liv2")]: "living", [u("bath")]: "bath", [u("plan")]: "plan" } },
+  };
+  const s = photoSet(p);
+  assert.deepEqual(s.photos.map((x) => x.part), ["living", "living", "kitchen", "bath", "toilet", "exterior", "plan"]);
+  assert.equal(new Set(s.photos.map((x) => x.path)).size, s.photos.length);
+  assert.deepEqual(s.missing, []);
+  const s2 = photoSet({ photos: [u("a")], card_text: { _photo_parts: { [u("a")]: "living" } } });
+  assert.deepEqual(s2.missing, ["kitchen", "bath", "toilet", "exterior", "plan"]);
+});

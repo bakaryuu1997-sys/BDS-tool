@@ -3,7 +3,7 @@
 // + (nếu biết) cùng tầng (từ số phòng 1403 → 14 階) / cùng số phòng. Không chắc → không lấy.
 // Nguồn đã thử 27/12 từ server: SUUMO (tìm theo tên toà fw2 — chạy được, ảnh có nhãn リビング / 間取り図 / 外観…).
 // HOME'S bỏ qua từ khoá (trả cả Tokyo), Housecom 404, Able 403 → chưa dùng; thêm vào SOURCES khi có đường ổn định.
-import { kindFromLabel, photoKey } from "./_photos.mjs";
+import { kindFromLabel, photoKey, partFromLabel } from "./_photos.mjs";
 import { normBuildingTitle, extractRoomNum } from "./_bds-meta.mjs";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36";
@@ -209,8 +209,11 @@ export async function findLeoPhotos(p, { fetchImpl = globalThis.fetch, timeoutMs
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const all = parseLeoImages(await getHtml(url, fetchImpl, ctl.signal));
-    // giữ: ≤ 10 ảnh phòng + 1 ngoại thất + 1 sơ đồ phòng (間取り, không lấy 間取り配置図 = sơ đồ cả toà); bỏ khu chung / bãi xe / "その他"
-    const room = all.filter((x) => x.kind === "room").slice(0, 10);
+    // giữ: ≤ 12 ảnh phòng (ưu tiên đủ phòng chính · bếp · tắm · toilet · rửa mặt) + 1 ngoại thất + 1 sơ đồ phòng (間取り, không lấy 間取り配置図); bỏ khu chung / bãi xe / "その他"
+    const roomAll = all.filter((x) => x.kind === "room");
+    const keyParts = ["living", "kitchen", "bath", "toilet", "washroom"];
+    const firstOf = keyParts.map((k) => roomAll.find((x) => partFromLabel(x.label) === k)).filter(Boolean);
+    const room = [...firstOf, ...roomAll.filter((x) => !firstOf.includes(x))].slice(0, 12);
     const plan = all.find((x) => x.kind === "plan" && !/配置/.test(x.label)) || all.find((x) => x.kind === "plan");
     const photos = [...room, ...all.filter((x) => x.kind === "exterior").slice(0, 1), ...(plan ? [plan] : [])];
     const room_count = room.length;
@@ -229,14 +232,24 @@ export function mergeFoundPhotos(p, found, { max = 14 } = {}) {
   if (!found?.found || !found.photos?.length) return null;
   const have = new Set([...(p.photos || []), ...(p.plan_photo ? [p.plan_photo] : [])].map(photoKey));
   const add = found.photos.filter((x) => !have.has(photoKey(x.url)));
-  if (!add.some((x) => x.kind === "room")) return null;
-  const ordered = [...add.filter((x) => x.kind === "room"), ...add.filter((x) => x.kind !== "room" && x.kind !== "plan"), ...add.filter((x) => x.kind === "plan")];
-  const photos = [...(p.photos || []), ...ordered.map((x) => x.url)].slice(0, max);
-  const kept = new Set(photos);
   const ct = p.card_text && typeof p.card_text === "object" ? { ...p.card_text } : {};
+  // 28/12: nhãn chi tiết (phòng chính / bếp / tắm / toilet / mặt ngoài / sơ đồ…) từ tiêu đề ảnh nguồn — gắn cả cho ảnh đã có sẵn
+  const oldParts = ct._photo_parts || {}, parts = { ...oldParts };
+  const partOf = (x) => (x.kind === "plan" ? "plan" : partFromLabel(x.label) || (x.kind === "exterior" ? "exterior" : ""));
+  const byKey = new Map([...(p.photos || []), ...(p.plan_photo ? [p.plan_photo] : [])].map((u) => [photoKey(u), u]));
+  for (const x of found.photos) { const u = byKey.get(photoKey(x.url)); const part = partOf(x); if (u && part && !parts[u]) parts[u] = part; }
+  const relabelled = Object.keys(parts).length !== Object.keys(oldParts).length;
+  if (!add.some((x) => x.kind === "room")) {
+    return relabelled ? { card_text: { ...ct, _photo_parts: parts } } : null;
+  }
+  const ordered = [...add.filter((x) => x.kind === "room"), ...add.filter((x) => x.kind !== "room" && x.kind !== "plan"), ...add.filter((x) => x.kind === "plan")];
+  const photos = [...(p.photos || []), ...ordered.map((x) => x.url)].slice(0, Math.max(max, 16));
+  const kept = new Set(photos);
   const kinds = { ...(ct._photo_kinds || {}) };
   for (const x of ordered) if (kept.has(x.url)) kinds[x.url] = x.kind;
   ct._photo_kinds = kinds;
+  for (const x of ordered) { const part = partOf(x); if (kept.has(x.url) && part) parts[x.url] = part; }
+  if (Object.keys(parts).length) ct._photo_parts = parts;
   if (!ct._photo_src) ct._photo_src = {};
   ct._photo_src = { ...ct._photo_src, [found.site]: found.url };
   const patch = { photos, card_text: ct };

@@ -1541,8 +1541,28 @@ test("Bảo lãnh 25/12: chưa ghi → 100%, có ghi % → đúng %, Leo 「保�
   assert.equal(detailedInitialCost(base).breakdown.guarantor_yen, 55000);
   assert.equal(detailedInitialCost({ ...base, guarantor_rate: 50 }).breakdown.guarantor_yen, 27500);
   const leo = detailedInitialCost({ ...base, kind: "leo", source_url: "https://www.leopalace21.com/x", source_text: "保証委託料（個人契約のみ）\n利用料の100％～120％（契約時）" });
-  assert.equal(leo.breakdown.guarantor_yen, 55000);
-  assert.equal(leo.breakdown.guarantor_status, "đã xác nhận");
+  // 28/12: Leo 保証委託料 = % × 利用料 (tiền nhà + phí QL + 環境維持費 550 + internet 3,630) — như trang 見積 Leo
+  assert.equal(leo.breakdown.guarantor_yen, 59180);
+  assert.match(leo.breakdown.guarantor_status, /Leo 100–120%/);
+});
+
+test("Đầu vào Leo 28/12: khớp trang 見積 Leo (Amore Kakogawa 106 = ¥307,875 + ngày lẻ), du học 120%, ngày vào → 日割", () => {
+  const p = { kind: "leo", source_url: "https://www.leopalace21.com/properties/chintai/hyogo/kakogawa-shi-28210/amore-kakogawa-37845/106", rent: 53000, kanri: 6000, rei: 1, shiki: 0, source_text: "" };
+  const a = detailedInitialCost(p, { move_in: "2099-01-01" }); // ngày 1 → nguyên tháng vào
+  assert.equal(a.breakdown.prorate_yen, 59550);
+  assert.equal(a.total_yen - a.breakdown.prorate_yen, 307875);
+  assert.equal(a.leo_quote_url, "https://www.leopalace21.com/estimate/chintai/0000037845106");
+  assert.ok(a.required_yen < a.total_yen && a.optional_note);
+  const s = detailedInitialCost(p, { visa: "留学", move_in: "2099-01-20" });
+  assert.equal(s.breakdown.guarantor_pct, 120);
+  assert.equal(s.breakdown.guarantor_yen, Math.round(63180 * 1.2));
+  assert.equal(s.breakdown.prorate_days, 12);
+  const none = detailedInitialCost(p);
+  assert.ok(none.estimated_parts.includes("ngày lẻ tháng vào"));
+  // nhà thường: + 日割 tháng vào
+  const n = detailedInitialCost({ rent: 62000, kanri: 0, shiki: 0, rei: 0, source_text: "" }, { move_in: "2099-04-16" });
+  assert.equal(n.breakdown.prorate_days, 15);
+  assert.equal(n.breakdown.prorate_yen, 31000);
 });
 
 test("Luật đăng bài 25/12: fb_post_package trả bài đúng mẫu + nhóm theo Page; check_content bắt bài AI tự viết; log_post từ chối bài sai luật / nhóm cấm / vượt 4 nhóm mỗi Page", async () => {

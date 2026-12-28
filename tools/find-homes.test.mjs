@@ -394,3 +394,18 @@ test("parking: căn ghi rõ không có bãi xe = parking_ng (không gợi ý), c
   assert.deepEqual(evalF27({}, { parking: "unknown" }, { parking: true }).filter((f) => /parking/.test(f)), ["parking"]);
   assert.deepEqual(evalF27({}, { parking: "ok" }, { parking: true }).filter((f) => /parking/.test(f)), []);
 });
+
+// ─── 28/12: nhà chỉ cho nữ / nam, không nhận học sinh (đọc cả cột conditions từ ITANDI) ───
+import { extractPropMeta as meta28 } from "./api/_bds-meta.mjs";
+test("gender_only / student: 女性限定 → chỉ nữ (loại khi khách nam / nam nữ ở chung), 学生不可 → loại khi khách là học sinh", () => {
+  const w = meta28({ title: "1K · 池袋駅 · Aハイツ 101", conditions: "入居条件: 女性限定 外国籍可" });
+  assert.equal(w.gender_only, "female");
+  assert.ok(evalF27({}, w, { occupant_gender: "male" }).includes("gender_only"));
+  assert.ok(evalF27({}, w, { occupant_gender: "mixed" }).includes("gender_only"));
+  assert.ok(!evalF27({}, w, { occupant_gender: "female" }).includes("gender_only"));
+  assert.equal(meta28({ title: "x", notes: "男性限定" }).gender_only, "male");
+  const s = meta28({ title: "x", conditions: "学生不可、楽器不可" });
+  assert.equal(s.student, "ng");
+  assert.ok(evalF27({}, s, { student: true }).includes("student_ng"));
+  assert.equal(meta28({ title: "x", notes: "外国籍可" }).gender_only, undefined);
+});

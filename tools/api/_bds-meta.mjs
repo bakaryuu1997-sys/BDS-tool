@@ -245,7 +245,7 @@ export function parseFloorNum(p, src) {
 
 export function parseMoveInInfo(src) {
   const cur = (src.match(/現況[\s:：]*([^\n]{1,40})/) || [])[1]?.trim() || "";
-  const avail = (src.match(/入居可能(?:時期|日)[\s:：]*([^\n]{1,40})/) || [])[1]?.trim() || "";
+  const avail = (src.match(/(?:入居可能(?:時期|日)|入居\s*\/\s*引渡)[\s:：]*([^\n]{1,40})/) || [])[1]?.trim() || ""; // 28/12: + Leo 「入居/引渡」
   const text = avail || cur || "";
   if (/即時|即入居/.test(text)) return { text: text || "即入居可", date: today(), immediate: true };
   const dm = `${avail} ${cur}`.match(/(20\d{2})\s*[年\/\-]\s*(\d{1,2})(?:\s*[月\/\-]\s*(\d{1,2}))?/);
@@ -339,9 +339,10 @@ export function stationAccessMin(p, access = "walk") {
   return access === "bike" ? Math.max(1, Math.ceil(w / 3)) : w;
 }
 
-export function extractPropMeta(p, activeDealPropIds) {
+export function extractPropMeta(p, activeDealPropIds, costOpts) {
   const src = String(p.source_text || "").normalize("NFKC").replace(/　/g, " ");
-  const txt = `${p.title || ""} ${p.notes || ""} ${p.highlights || ""} ${src}`;
+  // 28/12: + conditions (điều kiện vào ở ITANDI: 女性限定 / 学生不可 / 子供不可…)
+  const txt = `${p.title || ""} ${p.notes || ""} ${p.highlights || ""} ${String(p.conditions || "").normalize("NFKC")} ${src}`;
   const mosh = isMoshikomiOrGone(p, activeDealPropIds);
 
   let foreigner = "unknown";
@@ -365,6 +366,13 @@ export function extractPropMeta(p, activeDealPropIds) {
   if (/子供不可|子ども不可|お子様不可/.test(txt)) children = "ng";
   else if (/子供可|子ども可|お子様可|ファミリー/.test(txt)) children = "ok";
 
+  // 28/12: nhà chỉ cho nữ / chỉ cho nam, không nhận học sinh — trước không đọc → căn 女性限定 vẫn gợi ý cho khách nam
+  const gender_only = /女性(?:限定|専用|のみ)|レディース(?:マンション|限定|専用)|女性入居者(?:のみ|限定)|女子(?:学生)?(?:限定|専用)/.test(txt) ? "female"
+    : /男性(?:限定|専用|のみ)|男子(?:学生)?(?:限定|専用)/.test(txt) ? "male" : null;
+  let student = "unknown";
+  if (/学生(?:さん)?(?:は|の方)?\s*(?:不可|お断り|NG|ご遠慮)/.test(txt)) student = "ng";
+  else if (/学生(?:可|歓迎|相談|OK)|学生向け|学生限定|学生専用/.test(txt)) student = "ok";
+
   let pet = "unknown";
   if (p.pet_ok === false || /ペット不可|ペット飼育不可/.test(txt)) pet = "ng";
   else if (p.pet_ok === true || /ペット可|ペット相談|小型犬可|猫可/.test(txt)) pet = "ok";
@@ -386,7 +394,7 @@ export function extractPropMeta(p, activeDealPropIds) {
   const bt_separate = /バス・?トイレ別|バストイレ別/.test(txt) ? true : /バス・?トイレ同室|ユニットバス|3点ユニット/.test(txt) ? false : null;
   const floor_num = parseFloorNum(p, src);
   const move_in = parseMoveInInfo(src);
-  const ic = detailedInitialCost(p);
+  const ic = detailedInitialCost(p, costOpts || {}); // 28/12: { visa, move_in } của khách → bảo lãnh theo visa + tiền ngày lẻ
 
   return {
     moshikomi: mosh.gone,
@@ -399,6 +407,8 @@ export function extractPropMeta(p, activeDealPropIds) {
     room_share,
     room_share_label: ROOM_SHARE_LABEL[room_share],
     children,
+    gender_only: gender_only || undefined,
+    student,
     pet,
     pet_detail: p.pet_detail || undefined,
     cat_ok,
@@ -481,6 +491,9 @@ export function evaluatePropertyFilters(p, meta, opts) {
   }
   if (opts.room_share && meta.room_share === "ng") fails.push("room_share_ng");
   if (opts.children && meta.children === "ng") fails.push("children");
+  // 28/12: occupant_gender "female" | "male" | "mixed" (nam + nữ ở chung) — nhà chỉ cho 1 giới khác → loại hẳn
+  if (opts.occupant_gender && meta.gender_only && meta.gender_only !== opts.occupant_gender) fails.push("gender_only");
+  if (opts.student && meta.student === "ng") fails.push("student_ng");
   if (opts.pet) {
     if (meta.pet === "ng") fails.push("pet_ng");
     else if (meta.pet !== "ok") fails.push("pet_unconfirmed");
@@ -539,6 +552,8 @@ export const FAIL_LABEL = {
   two_people_unconfirmed: "Chưa ghi rõ có cho ở 2 người không",
   room_share_ng: "Chỉ nhận vợ chồng / gia đình — không nhận bạn bè ở chung (ルームシェア不可)",
   children: "Bị cấm rõ ràng: không nhận trẻ em",
+  gender_only: "Nhà chỉ cho nữ / chỉ cho nam (女性限定 / 男性限定) — không hợp người ở",
+  student_ng: "Bị cấm rõ ràng: không nhận học sinh / sinh viên (学生不可)",
   pet_ng: "Bị cấm rõ ràng: cấm thú cưng",
   pet_unconfirmed: "Chưa ghi nhận thú cưng",
   pet_cat: "Không nhận mèo",

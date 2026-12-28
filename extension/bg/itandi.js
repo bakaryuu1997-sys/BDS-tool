@@ -127,7 +127,7 @@ async function runItandiWatch(force = false) {
       });
       if (r?.result?.login) { sessionAlert("itandi"); throw new Error("ITANDI BB chưa đăng nhập trên trình duyệt này."); }
       const st = r?.result?.out || {};
-      const hide = {}, seen = [], fgUpd = {}, mzUpd = {}, ptUpd = {}, twoUpd = {}, shUpd = {}, pkUpd = {};
+      const hide = {}, seen = [], fgUpd = {}, mzUpd = {}, ptUpd = {}, twoUpd = {}, shUpd = {}, pkUpd = {}, condUpd = {};
       let lastDone = 0;
       for (const id of batch) {
         const v = st[id];
@@ -148,6 +148,9 @@ async function runItandiWatch(force = false) {
           const fv = r?.result?.fg?.[id];
           if (fv !== undefined && (fv || null) !== (p.foreigner_note || null)) { (fgUpd[fv || "none"] ||= []).push(p.id); p.foreigner_note = fv || null; }
           const ov = parseOccupancy(r?.result?.occ?.[id] || "");
+          // 1.9.64 (28/12): lưu đoạn điều kiện vào ở khi có từ khoá đáng chú ý (女性限定 / 学生不可 / 子供不可…) — app + MCP đọc được
+          const cv = condSnippet(r?.result?.occ?.[id] || "");
+          if (cv !== null && cv !== (p.conditions ?? null)) { condUpd[p.id] = cv; p.conditions = cv; }
           if (ov.twoOk !== null && ov.twoOk !== p.two_person_ok) { (twoUpd[ov.twoOk ? "y" : "n"] ||= []).push(p.id); p.two_person_ok = ov.twoOk; }
           if (ov.shareOk !== null && ov.shareOk !== p.room_share_ok) { (shUpd[ov.shareOk ? "y" : "n"] ||= []).push(p.id); p.room_share_ok = ov.shareOk; }
           const pkRaw = r?.result?.pk?.[id];
@@ -169,6 +172,8 @@ async function runItandiWatch(force = false) {
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { two_person_ok: tv === "y" } }).catch(() => {});
       for (const [sv, pids] of Object.entries(shUpd))
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { room_share_ok: sv === "y" } }).catch(() => {});
+      for (const [pid, cv] of Object.entries(condUpd))
+        await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: pid }], values: { conditions: cv } }).catch(() => {});
       for (const [k, pids] of Object.entries(pkUpd)) { // 27/12: bãi đỗ ô tô (gom theo cùng giá trị)
         const [ps, pn] = JSON.parse(k);
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: pids }], values: { parking: ps, parking_note: pn } }).catch(() => {});
@@ -311,6 +316,12 @@ function itandiStation(st) {
   if (!m || /^バス|分$/.test(m[1])) return { station: null, walk: null, bus: bus ? `バス${bus[2]}分` : null, label: null };
   const station = `${m[1].replace(/駅$/, "")}駅`, walk = +m[2];
   return { station, walk, bus: null, label: `${station} 徒歩${walk}分` };
+}
+// 1.9.64 (28/12): đoạn điều kiện vào ở đáng lưu — chỉ khi có từ khoá về giới / học sinh / trẻ em / số người / nhạc cụ / người cao tuổi…
+const COND_KEY_RE = /女性|男性|レディース|学生|子供|子ども|お子様|ルームシェア|二人入居|2人入居|単身|楽器|高齢|生活保護|水商売|法人|事務所/;
+function condSnippet(text) {
+  const t = String(text || "").normalize("NFKC").replace(/\s+/g, " ").trim();
+  return t && COND_KEY_RE.test(t) ? t.slice(0, 500) : null;
 }
 // 27/12: bãi đỗ ô tô từ API chi tiết phòng ITANDI (car_parking.text): "空きあり 1台 敷地内 16,500円(内税)" / "なし" / "不明" / null
 // → ok = còn chỗ đỗ · ng = không có / hết chỗ · null = chưa rõ. Danh sách tìm kiếm của ITANDI không có trường này.
@@ -624,6 +635,7 @@ async function itandiCheckIds(rows) {
         if (occ.twoOk !== null) patch.two_person_ok = occ.twoOk;
         if (occ.shareOk !== null) patch.room_share_ok = occ.shareOk;
         if (m.pk !== undefined) { patch.parking = parkingStatus(m.pk); patch.parking_note = m.pk ? m.pk.slice(0, 120) : null; }
+        const cv = condSnippet(m.condText || ""); if (cv !== null) patch.conditions = cv; // 1.9.64
         if (Object.keys(patch).length) enrich.push({ id: x.id, patch });
       } else if (LABEL[v]) (hide[v] ||= []).push(x.id);
     }

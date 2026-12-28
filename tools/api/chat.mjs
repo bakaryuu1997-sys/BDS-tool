@@ -282,7 +282,9 @@ export default async function handler(req, res) {
   if (String(req.query?.tool || "") && DIRECT_TOOLS.has(String(req.query.tool))) {
     try {
       const body = await readLargeJson(req);
-      res.status(200).json({ ok: true, result: await runTool(auth, String(req.query.tool), body?.args || {}) });
+      const tool = String(req.query.tool), args = body?.args || {};
+      // 28/12: MCP không trả bản gộp nhiều căn nữa — app (⚡ Gửi nhanh) vẫn cần → for_app
+      res.status(200).json({ ok: true, result: await runTool(auth, tool, tool === "property_message" ? { ...args, for_app: true } : args) });
     } catch (e) {
       res.status(e.status || 500).json({ ok: false, error: e.message });
     }

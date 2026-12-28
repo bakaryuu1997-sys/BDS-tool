@@ -340,3 +340,14 @@ test("Tin gửi căn (quickMsgMany): không icon, gạch đầu dòng '- ', qua 
     assert.ok(checkDraft(t, { lang }).ok, `${lang}: ${JSON.stringify(checkDraft(t, { lang }).issues)}\n${t}`);
   }
 });
+
+test("readProfileHints: tin khách đổi ngân sách / số người / tháng vào → đề xuất cập nhật hồ sơ (EN · VI · JA)", async () => {
+  const { readProfileHints } = await import("./api/_bds-tools-sales.mjs");
+  assert.deepEqual(readProfileHints("My budget is now 8.5 man and I will move in March with my wife"), { budget: "≤ 8.5 man", people: 2, move_in_text: "Tháng 3" });
+  assert.deepEqual(readProfileHints("Ngân sách mình 70,000 yen, 2 người, tháng 4 sang Nhật"), { budget: "≤ 7 man", people: 2, move_in_text: "Tháng 4" });
+  assert.deepEqual(readProfileHints("予算は9万円、4月入居希望です"), { budget: "≤ 9 man", move_in_text: "Tháng 4" });
+  assert.equal(readProfileHints("ok thanks"), null);
+  assert.equal(readProfileHints("2 people", { people: 2 }), null); // hồ sơ đã đúng → không đề xuất
+  const d = diagnoseClient({ id: "c9", name: "A", lang: "en", area: "x", budget: "7 man" }, {}, { last_message: "I can pay up to 9 man now, 2 people", last_from: "client" });
+  assert.match(d.profile_updates.how, /save_client\(\{ id: "c9", budget: "≤ 9 man", people: 2 \}\)/);
+});
