@@ -41,7 +41,10 @@ export class Store {
   putMany(tbl, rows) {
     this.db.exec("begin");
     try { for (const r of rows) this.put(tbl, r); this.db.exec("commit"); } catch (e) { this.db.exec("rollback"); throw e; }
+    if (rows.length > 500) this.checkpoint();
   }
+  // 28/12: gom file -wal vào file chính (sau lần chép cả kho file -wal tới 131 MB, chiếm gấp đôi ổ đĩa)
+  checkpoint() { try { this.db.exec("pragma wal_checkpoint(TRUNCATE)"); } catch { /* đang bận: lần sau */ } }
   del(tbl, id) { this.table(tbl).delete(String(id)); this._del.run(tbl, String(id)); }
   meta(k, v) {
     if (v === undefined) return this.db.prepare("select v from meta where k = ?").get(k)?.v ?? null;

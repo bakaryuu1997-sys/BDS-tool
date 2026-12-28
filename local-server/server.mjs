@@ -158,6 +158,7 @@ async function syncNow({ full = false, reason = "" } = {}) {
     log(`Kéo dữ liệu từ Supabase${reason ? ` (${reason})` : ""}…`);
     const rep = await pull(store, KEY, { log, full });
     state.lastPull = store.meta("last_pull_at");
+    store.checkpoint();
     log("Xong:", JSON.stringify(rep));
   } catch (e) {
     state.note = e.message; log("Đồng bộ lỗi:", e.message);

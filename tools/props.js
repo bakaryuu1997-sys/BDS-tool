@@ -1328,7 +1328,15 @@ export async function loadProps({ force = false } = {}) {
       loadPriceDrops();
       return;
     } catch (e) {
-      toast("Không tải được danh sách nhà: " + (e.message || e));
+      // 28/12: Supabase chậm / quá thời gian chờ (CPU Nano hết tín dụng) → dùng bản nhớ trên máy dù cũ, không để tab Nhà trống
+      const c = await idbGet(PCACHE.key);
+      if (my === heavySeq && c?.rows?.length && !state.properties.length) {
+        state.properties = c.rows; state.availTotal = c.availTotal || 0; state.propsFullAt = c.at; state.propsCursor = c.cursor || ""; state.heavyLoaded = true;
+        renderProps(); state.onPropsChanged?.();
+        toast(`⚠ Supabase đang chậm — tạm dùng kho nhớ trên máy (${new Date(c.at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}). Cần mới nhất: mở http://localhost:8787 (bật local-server/start.bat).`);
+        return;
+      }
+      toast(`Không tải được danh sách nhà: ${e.message || e}${/timeout|fetch/i.test(String(e.message || e)) ? " — Supabase đang chậm, thử lại sau ít phút hoặc mở http://localhost:8787 (local-server/start.bat)" : ""}`);
       return;
     }
   }
