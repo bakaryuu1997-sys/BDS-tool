@@ -50,7 +50,8 @@
     }
     const mo = text.match(/(?:広告料|広告費|AD)[\s:：\n]*([\d.]+)\s*(?:ヶ月|か月|ヵ月|カ月|ケ月)/i);
     if (mo) {
-      const m = normNum(mo[1]);
+      let m = normNum(mo[1]);
+      if (m > 12) m = Math.round(m) / 100; // 28/12: "50ヶ月" = AD 50% ghi nhầm đơn vị
       return { ad_months: m, ad_yen: rentYen ? Math.round(rentYen * m) : null };
     }
     const yen = text.match(/(?:広告料|広告費|AD)[\s:：\n]*([\d.,]+)\s*(?:万円|円)/i);

@@ -1509,3 +1509,8 @@ body.kt-full-open::after { content: ""; position: fixed; inset: 0; z-index: 79; 
 .kt-fit-btn.is-on { border-color: var(--c-gold); background: var(--c-soft-2); color: var(--c-accent); }
 .kt-fitlist { list-style: decimal; margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 7px; }
 .kt-fitwhy { font-size: .84rem; }
+
+/* 28/12 — khung 👥 Căn hợp khách: ô tìm theo tên khách */
+.fitbox-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fitbox-search input { flex: 1 1 240px; min-height: 36px; font: inherit; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--c-rule-2, #444); background: transparent; color: inherit; }
+.fitbox-row.is-mine .fitbox-who { color: var(--c-accent, #e8c37a); }

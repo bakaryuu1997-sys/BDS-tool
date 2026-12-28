@@ -300,7 +300,8 @@ function yenOf(t) { // "5.6万円" → 56000 · "3,000円" → 3000 · "なし"/
 function monthsOf(t, rent) { // 敷金/礼金/広告費: "なし" · "1ヶ月" · "100％" · "5.6万円"
   const s = zen(t); if (!s || /なし|無/.test(s)) return 0;
   let m = s.match(/([\d.]+)\s*[%％]/); if (m) return Math.round(parseFloat(m[1])) / 100;
-  m = s.match(/([\d.]+)\s*(?:ヶ月|か月|ヵ月|カ月|ケ月)/); if (m) return parseFloat(m[1]);
+  // 28/12: "50ヶ月" / "35ヶ月" là AD 50% / 35% ghi nhầm đơn vị (không có AD / cọc nào > 12 tháng) → chia 100
+  m = s.match(/([\d.]+)\s*(?:ヶ月|か月|ヵ月|カ月|ケ月)/); if (m) { const v = parseFloat(m[1]); return v > 12 ? Math.round(v) / 100 : v; }
   const y = yenOf(s); return y && rent ? Math.round((y / rent) * 100) / 100 : 0;
 }
 // 26/12: đọc ga từ "東武東上線 成増駅 徒歩8分" hoặc tin đi xe buýt "成増 バス5分 停歩4分".

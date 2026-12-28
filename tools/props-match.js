@@ -174,6 +174,10 @@ export const areaOf = (p) => {
 };
 export const isKanto = (p) => KANTO.includes(areaOf(p));
 export const hasAd = (p) => +p.ad_months >= 0.5; // Long 18/12: AD ≥ 50% (13/12 là 100%)
+// 28/12 (Long: "căn nổi bật AD cao sao lại nhiều căn AD 50%"): khung 👥 Căn hợp khách + bảng Khách mặc định chỉ AD ≥ 100%, bấm để gồm cả AD 50%
+export const fitAdMin = () => { try { return localStorage.getItem("bds-fit-ad50") === "1" ? 0.5 : 1; } catch { return 1; } };
+export const setFitAd50 = (on) => { try { localStorage.setItem("bds-fit-ad50", on ? "1" : "0"); } catch { /* riêng tư */ } };
+export const fitAdOk = (p) => +p.ad_months >= fitAdMin();
 // 18/12: đang tìm "📍 gần địa điểm" → nhà thường chỉ Kanto, nhà Leo toàn quốc (quy tắc của Long)
 // 19/12: "Đi tới đó ≤ N phút" → bỏ giới hạn bán kính, lọc theo thời gian ước tính (căn xa nhưng đi tàu nhanh vẫn hiện)
 // Căn bán không có AD → khi đang xem chip "Bán" thì không lọc AD

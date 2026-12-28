@@ -3,7 +3,7 @@
 // Mức ưu tiên: clients.priority (hot / cold); chưa có thì lấy cờ ⭐ / 🔕 trên Tìm kiếm đã lưu của khách.
 import { sb, esc, fmtDate, toast, state } from "./core.js";
 import { CLIENT_RANK, clientRank, cmpClientRank, WEB, APP_URL, monthlyRent } from "./content.js";
-import { FIT, ACTIVE, fitOf, loadFits, onFitChunk, hasAd, isFlaggedGone, monthlyOf } from "./props-match.js";
+import { FIT, ACTIVE, fitOf, loadFits, onFitChunk, fitAdOk, fitAdMin, isFlaggedGone, monthlyOf } from "./props-match.js";
 
 const NEED = { rent: "Thuê nhà", leo: "Nhà Leo", buy: "Mua nhà", stay: "Homestay" };
 const CH = { facebook: "Facebook", messenger: "Messenger", zalo: "Zalo", line: "LINE", phone: "Điện thoại", email: "Email", web: "Web", other: "Khác" };
@@ -270,10 +270,11 @@ export function ktBulkBarHtml() {
 let poolMemo = { src: null, n: -1, list: [] };
 export function fitPool() {
   const src = state.properties || [];
-  if (poolMemo.src === src && poolMemo.n === src.length) return poolMemo.list;
-  const list = src.filter((p) => p.kind !== "buy" && p.available !== false && hasAd(p) && !isFlaggedGone(p))
+  const ad = fitAdMin();
+  if (poolMemo.src === src && poolMemo.n === src.length && poolMemo.ad === ad) return poolMemo.list;
+  const list = src.filter((p) => p.kind !== "buy" && p.available !== false && fitAdOk(p) && !isFlaggedGone(p))
     .slice(0, 3000); // 28/12: xét ĐỦ căn nổi bật (trước cắt 1.500 căn AD cao nhất → toàn Leo AD 200% xa, rơi mất nhà thường Kanto AD 100%)
-  poolMemo = { src, n: src.length, list };
+  poolMemo = { src, n: src.length, ad, list };
   return list;
 }
 const fitCmp = (a, b) => (a.x.min ?? 999) - (b.x.min ?? 999) || (+b.p.ad_months || 0) - (+a.p.ad_months || 0) || monthlyOf(a.p) - monthlyOf(b.p);
@@ -328,7 +329,7 @@ export function fitPanelHtml(c, colspan) {
   const hasMore = f.ok.length > nOk || f.near.length > nNear || more;
   return `<tr class="kt-detail kt-fit-detail" data-kt-fitd="${c.id}"><td colspan="${colspan}"><div class="kt-homes">
     <div class="kt-homes-head"><b>✅ Căn nổi bật hợp ${esc(c.name)}</b>
-      <span class="muted">${f.ok.length} hợp · ${f.near.length} suýt hợp · trong ${f.pool.toLocaleString("vi-VN")} căn nổi bật có AD${f.pending ? ` · đang tính ${f.pending} căn…` : ""} · hợp nhất (ít phút đi lại nhất → AD cao → rẻ) lên đầu</span>
+      <span class="muted">${f.ok.length} hợp · ${f.near.length} suýt hợp · trong ${f.pool.toLocaleString("vi-VN")} căn nổi bật AD ≥ ${fitAdMin() < 1 ? "50" : "100"}%${f.pending ? ` · đang tính ${f.pending} căn…` : ""} · hợp nhất (ít phút đi lại nhất → AD cao → rẻ) lên đầu</span>
       <button type="button" class="btn btn-ghost sm" data-kt-fit="${c.id}">✕ Đóng</button></div>
     <div class="kt-hgroups"><div class="kt-hgroup is-cons"><h4>✅ Hợp <span class="kt-box-n">${f.ok.length}</span></h4>${list(f.ok, false, nOk)}</div>
       <div class="kt-hgroup"><h4>≈ Suýt hợp <span class="kt-box-n">${f.near.length}</span></h4>${list(f.near, true, nNear)}</div></div>

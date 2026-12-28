@@ -14,7 +14,7 @@ import { matchMcpLayout, savedSearchWarnings, zeroResultHint } from "./saved-sea
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
 import {
   norm, allowsJpSpouse, isFlaggedGone, matchScore, matchesFor, staleProps, isLeo, placeOf, locLine,
-  prefOf, cityOf, KANTO, areaOf, isKanto, hasAd, monthlyOf, layOf, PREF_VI, isFreshAuto, srcOf, SRC_NAME, addedDays,
+  prefOf, cityOf, KANTO, areaOf, isKanto, hasAd, fitAdOk, fitAdMin, setFitAd50, monthlyOf, layOf, PREF_VI, isFreshAuto, srcOf, SRC_NAME, addedDays,
   fgOf, fgBadge, petBadge, leaseBadge, anomBadge,
   areaTokens, budgetYen, condFromClient, FIT, fitOf, fitOrLocal, fitClient, loadFits, fitLine,
 } from "./props-match.js";
@@ -1876,15 +1876,26 @@ async function cleanJunk() {
 /* ─── 28/12 (Long: "1 mục xem các căn hợp khách ở những căn nổi bật này với suýt hợp, ấn qua xem nhanh") ───
    Khung "👥 Căn hợp khách": trong DANH SÁCH ĐANG LỌC, căn có khách hợp (đi lại ≤ giới hạn tới ga khách · ngân sách · sơ đồ / số người)
    và căn suýt hợp; bấm 1 dòng → bảng khách của căn (Facebook, Copy tin, Đề xuất). Kết quả từ server (client_fit), tải cho ≤ 1.000 căn. */
-const fitBox = { tab: "ok", more: false, list: [], shut: (() => { try { return localStorage.getItem("bds-fitbox-shut") === "1"; } catch { return false; } })() };
+const fitBox = { tab: "ok", more: false, list: [], q: "", shut: (() => { try { return localStorage.getItem("bds-fitbox-shut") === "1"; } catch { return false; } })() };
 function renderFitBox(list = fitBox.list) {
   fitBox.list = list;
   const box = $("#prop-fitbox"); if (!box) return;
-  const homes = list.filter((p) => p.kind !== "buy" && hasAd(p));
+  const homes = list.filter((p) => p.kind !== "buy" && fitAdOk(p));
   const known = homes.filter((p) => fitOf(p));
-  const rows = (k) => known.map((p) => ({ p, xs: fitOf(p)[k] || [] })).filter((x) => x.xs.length)
-    .sort((a, b) => b.xs.length - a.xs.length || dealCmp(a.p, b.p));
+  // 28/12 (Long: "thêm mục tìm theo tên khách"): gõ tên → chỉ căn hợp khách đó, khách đó lên đầu dòng, căn ít phút đi lại nhất lên đầu
+  const qn = fitNorm(fitBox.q);
+  const hitIds = qn ? new Set([...new Set(known.flatMap((p) => [...(fitOf(p).ok || []), ...(fitOf(p).near || [])].map((x) => x.client_id)))]
+    .filter((id) => fitNorm(fitClient(id)?.name).includes(qn))) : null;
+  const rows = (k) => known.map((p) => {
+    let xs = fitOf(p)[k] || [];
+    if (hitIds) { const mine = xs.filter((x) => hitIds.has(x.client_id)); xs = mine.length ? [...mine, ...xs.filter((x) => !hitIds.has(x.client_id))] : []; }
+    return { p, xs, best: hitIds ? Math.min(...xs.filter((x) => hitIds.has(x.client_id)).map((x) => x.min ?? 999)) : 0 };
+  }).filter((x) => x.xs.length)
+    .sort((a, b) => a.best - b.best || Math.min(+b.p.ad_months || 0, 3) - Math.min(+a.p.ad_months || 0, 3) || b.xs.length - a.xs.length || dealCmp(a.p, b.p)); // AD cao lên trước
   const ok = rows("ok"), near = rows("near");
+  const nameList = [...new Set(known.flatMap((p) => [...(fitOf(p).ok || []), ...(fitOf(p).near || [])].map((x) => x.client_id)))]
+    .map((id) => String(fitClient(id)?.name || "").trim()).filter(Boolean).sort((a, b) => a.localeCompare(b));
+  const hadFocus = document.activeElement?.matches?.("[data-fitbox-q]"), caret = hadFocus ? document.activeElement.selectionStart : 0;
   box.hidden = !homes.length;
   if (box.hidden) return;
   const cur = fitBox.tab === "near" ? near : ok;
@@ -1895,19 +1906,25 @@ function renderFitBox(list = fitBox.list) {
     ${fitBox.shut ? "" : `<div class="chips fitbox-tabs" role="tablist">
         <button type="button" role="tab" data-fitbox-tab="ok" aria-pressed="${fitBox.tab !== "near"}">✅ Hợp (${ok.length})</button>
         <button type="button" role="tab" data-fitbox-tab="near" aria-pressed="${fitBox.tab === "near"}">≈ Suýt hợp (${near.length})</button>
+        <button type="button" data-fitbox-ad aria-pressed="${fitAdMin() < 1}" title="Mặc định chỉ căn AD ≥ 100%. Bấm để gồm cả căn AD 50% (căn nổi bật nhóm mới / 0 cọc / giá tốt)">${fitAdMin() < 1 ? "AD ≥ 50% (gồm cả 50%)" : "AD ≥ 100%"}</button>
       </div>
-      <p class="mini-sub fitbox-rule">Căn nổi bật có AD trong danh sách đang lọc · hợp = đi lại tới ga khách ≤ 60′ (khách ghi khác thì theo khách), trong ngân sách, đúng sơ đồ / số người · suýt hợp = lệch 1 điều nhẹ. Bấm 1 dòng để xem khách + Facebook + Copy tin.</p>
+      <div class="fitbox-search"><input type="search" data-fitbox-q value="${esc(fitBox.q)}" list="fitbox-names" placeholder="🔍 Tìm theo tên khách (VD: Rahayu, Dinu…)" aria-label="Tìm căn hợp theo tên khách" autocomplete="off">
+        <datalist id="fitbox-names">${nameList.map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
+        ${hitIds ? `<span class="muted">${hitIds.size ? `${hitIds.size} khách khớp “${esc(fitBox.q)}”` : `Không có khách “${esc(fitBox.q)}” trong căn đang tính`}</span>` : ""}</div>
+      <p class="mini-sub fitbox-rule">Căn nổi bật AD ≥ ${fitAdMin() < 1 ? "50" : "100"}% trong danh sách đang lọc, AD cao lên trước · hợp = đi lại tới ga khách ≤ 60′ (khách ghi khác thì theo khách), trong ngân sách, đúng sơ đồ / số người · suýt hợp = lệch 1 điều nhẹ. Bấm 1 dòng để xem khách + Facebook + Copy tin.</p>
       ${shown.length ? `<ol class="fitbox-list">${shown.map(({ p, xs }) => {
         const d = dealScore(p);
-        return `<li><button type="button" class="fitbox-row" data-fitp="${p.id}">${d.tier === "hot" ? "🔥 " : ""}<b>${esc(p.title)}</b>
+        return `<li><button type="button" class="fitbox-row${hitIds ? " is-mine" : ""}" data-fitp="${p.id}">${d.tier === "hot" ? "🔥 " : ""}<b>${esc(p.title)}</b>
           <span class="muted">${esc([p.rent && `${man(monthlyOf(p))}/tháng`, +p.ad_months ? `AD ${Math.round(+p.ad_months * 100)}%` : "", d.initial && `đầu vào ≈ ${man(d.initial)}`].filter(Boolean).join(" · "))}</span>
           <span class="fitbox-who">${fitBox.tab === "near" ? "≈" : "👥"} ${xs.length} khách: ${who(xs)}${fitBox.tab === "near" && xs[0]?.miss ? ` <span class="fit-miss">· ${esc(xs[0].miss)}</span>` : ""}</span></button></li>`;
       }).join("")}</ol>` : `<p class="muted">${pending ? "Đang tính giờ tàu tới ga từng khách…" : fitBox.tab === "near" ? "Không có căn suýt hợp trong danh sách đang lọc." : "Chưa có căn nào trong danh sách đang lọc hợp khách đang có — thử bỏ bớt bộ lọc hoặc bấm “Tải toàn kho”."}</p>`}
       ${cur.length > shown.length || fitBox.more ? `<button type="button" class="btn btn-ghost sm" data-fitbox-more>${fitBox.more ? "▴ Thu gọn" : `▾ Xem thêm ${Math.min(60, cur.length) - shown.length} căn`}</button>` : ""}`}`;
+  if (hadFocus) { const q = box.querySelector("[data-fitbox-q]"); q?.focus({ preventScroll: true }); try { q?.setSelectionRange(caret, caret); } catch { /* search input */ } }
 }
+const fitNorm = (s) => String(s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ").trim();
 let fitBoxSig = "";
 function loadFitBox(list) {
-  const ids = list.filter((p) => p.kind !== "buy" && hasAd(p)).slice(0, 1000).map((p) => p.id);
+  const ids = list.filter((p) => p.kind !== "buy" && fitAdOk(p)).slice(0, 1000).map((p) => p.id);
   const sig = ids.length + ":" + ids.slice(0, 20).join(",");
   renderFitBox(list);
   if (sig === fitBoxSig && ids.every((id) => FIT.byProp.has(id))) return;
@@ -2712,7 +2729,13 @@ export function initProps() {
     if (e.target.closest("[data-fitbox-toggle]")) { fitBox.shut = !fitBox.shut; try { localStorage.setItem("bds-fitbox-shut", fitBox.shut ? "1" : "0"); } catch { /* riêng tư */ } renderFitBox(); return; }
     const t = e.target.closest("[data-fitbox-tab]"); if (t) { fitBox.tab = t.dataset.fitboxTab; fitBox.more = false; renderFitBox(); return; }
     if (e.target.closest("[data-fitbox-more]")) { fitBox.more = !fitBox.more; renderFitBox(); return; }
+    if (e.target.closest("[data-fitbox-ad]")) { setFitAd50(fitAdMin() >= 1); fitBox.more = false; fitBoxSig = ""; loadFitBox(fitBox.list); state.renderClients?.(); return; }
     const r = e.target.closest("[data-fitp]"); if (r) openFitPop(r.dataset.fitp);
+  });
+  $("#prop-fitbox")?.addEventListener("input", (e) => {
+    if (!e.target.matches("[data-fitbox-q]")) return;
+    fitBox.q = e.target.value; fitBox.more = false;
+    clearTimeout(fitBox.qT); fitBox.qT = setTimeout(() => renderFitBox(), 150);
   });
   setTimeout(loadSavedSearches, 1500);
   setTimeout(renderExtHealth, 2500); setInterval(renderExtHealth, 15 * 60e3); // 28/12: 5 → 15 phút (source_health ~2,7 giây CPU / lần)
