@@ -1880,7 +1880,7 @@ const fitBox = { tab: "ok", more: false, list: [], shut: (() => { try { return l
 function renderFitBox(list = fitBox.list) {
   fitBox.list = list;
   const box = $("#prop-fitbox"); if (!box) return;
-  const homes = list.filter((p) => p.kind !== "buy");
+  const homes = list.filter((p) => p.kind !== "buy" && hasAd(p));
   const known = homes.filter((p) => fitOf(p));
   const rows = (k) => known.map((p) => ({ p, xs: fitOf(p)[k] || [] })).filter((x) => x.xs.length)
     .sort((a, b) => b.xs.length - a.xs.length || dealCmp(a.p, b.p));
@@ -1896,7 +1896,7 @@ function renderFitBox(list = fitBox.list) {
         <button type="button" role="tab" data-fitbox-tab="ok" aria-pressed="${fitBox.tab !== "near"}">✅ Hợp (${ok.length})</button>
         <button type="button" role="tab" data-fitbox-tab="near" aria-pressed="${fitBox.tab === "near"}">≈ Suýt hợp (${near.length})</button>
       </div>
-      <p class="mini-sub fitbox-rule">Trong danh sách đang lọc · hợp = đi lại tới ga khách ≤ 60′ (khách ghi khác thì theo khách), trong ngân sách, đúng sơ đồ / số người · suýt hợp = lệch 1 điều nhẹ. Bấm 1 dòng để xem khách + Facebook + Copy tin.</p>
+      <p class="mini-sub fitbox-rule">Căn nổi bật có AD trong danh sách đang lọc · hợp = đi lại tới ga khách ≤ 60′ (khách ghi khác thì theo khách), trong ngân sách, đúng sơ đồ / số người · suýt hợp = lệch 1 điều nhẹ. Bấm 1 dòng để xem khách + Facebook + Copy tin.</p>
       ${shown.length ? `<ol class="fitbox-list">${shown.map(({ p, xs }) => {
         const d = dealScore(p);
         return `<li><button type="button" class="fitbox-row" data-fitp="${p.id}">${d.tier === "hot" ? "🔥 " : ""}<b>${esc(p.title)}</b>
@@ -1907,7 +1907,7 @@ function renderFitBox(list = fitBox.list) {
 }
 let fitBoxSig = "";
 function loadFitBox(list) {
-  const ids = list.filter((p) => p.kind !== "buy").slice(0, 1000).map((p) => p.id);
+  const ids = list.filter((p) => p.kind !== "buy" && hasAd(p)).slice(0, 1000).map((p) => p.id);
   const sig = ids.length + ":" + ids.slice(0, 20).join(",");
   renderFitBox(list);
   if (sig === fitBoxSig && ids.every((id) => FIT.byProp.has(id))) return;

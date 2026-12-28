@@ -99,9 +99,46 @@ const FILTER_OPS = new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilik
 const COL = /^[a-z_][a-z0-9_]*$/;
 const SELECT_RE = /^[a-z0-9_,*\s()!:.-]+$/i;
 
+/* 28/12: trước đây MỖI lượt app gọi công cụ đều hỏi Supabase /auth/v1/user → lúc DB Nano hết CPU thì bị huỷ sau 12 giây
+   ("This operation was aborted" → 401, khung 👥 Căn hợp khách đứng ở 0). Giờ tự kiểm chữ ký ES256 bằng khoá công khai (JWKS, nhớ 1 giờ)
+   và nhớ phiên đã kiểm tới khi hết hạn; chỉ khi không tự kiểm được mới hỏi Supabase như cũ. */
+const b64uBytes = (s) => Uint8Array.from(Buffer.from(String(s).replace(/-/g, "+").replace(/_/g, "/"), "base64"));
+const b64uJson = (s) => JSON.parse(Buffer.from(String(s).replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
+let jwksCache = { at: 0, keys: [] };
+const verifiedTokens = new Map(); // jwt → { userId, email, exp }
+async function jwksKey(kid) {
+  if (!jwksCache.keys.length || Date.now() - jwksCache.at > 3600e3 || !jwksCache.keys.some((k) => k.kid === kid)) {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/.well-known/jwks.json`, { signal: AbortSignal.timeout(8000) });
+    const j = await r.json();
+    jwksCache = { at: Date.now(), keys: Array.isArray(j?.keys) ? j.keys : [] };
+  }
+  const jwk = jwksCache.keys.find((k) => k.kid === kid);
+  return jwk ? crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]) : null;
+}
+async function verifyLocally(jwt) {
+  const [h, p, s] = jwt.split(".");
+  const head = b64uJson(h), pay = b64uJson(p);
+  if (head.alg !== "ES256" || !head.kid) return null;
+  const key = await jwksKey(head.kid);
+  if (!key) return null;
+  const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64uBytes(s), new TextEncoder().encode(`${h}.${p}`));
+  if (!ok) throw Object.assign(new Error("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại BDS Tools."), { status: 401 });
+  if (!(pay.exp > Date.now() / 1000)) throw Object.assign(new Error("Phiên đăng nhập đã hết hạn. Vui lòng tải lại hoặc đăng nhập lại."), { status: 401 });
+  if (pay.iss && pay.iss !== `${SUPABASE_URL}/auth/v1`) throw Object.assign(new Error("Phiên đăng nhập không hợp lệ."), { status: 401 });
+  return { userId: pay.sub, email: pay.email, exp: pay.exp };
+}
 export async function verifySupabaseJwt(jwt) {
   if (!jwt || typeof jwt !== "string" || jwt.split(".").length !== 3) {
     throw Object.assign(new Error("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại BDS Tools."), { status: 401 });
+  }
+  const hit = verifiedTokens.get(jwt);
+  if (hit && hit.exp > Date.now() / 1000) return { jwt, userId: hit.userId, email: hit.email };
+  const loc = await verifyLocally(jwt).catch((e) => { if (e?.status) throw e; return null; });
+  if (loc) {
+    if (String(loc.email || "").toLowerCase() !== OWNER_EMAIL) throw Object.assign(new Error("Tài khoản này không có quyền dùng trợ lý AI của BDS Tools."), { status: 403 });
+    if (verifiedTokens.size > 200) verifiedTokens.clear();
+    verifiedTokens.set(jwt, loc);
+    return { jwt, userId: loc.userId, email: loc.email };
   }
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 12000);

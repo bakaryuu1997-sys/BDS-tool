@@ -12,7 +12,7 @@ import { initPalette } from "./palette.js";
 import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDemoLeads, newMatchesHtml } from "./leads.js";
 import { initBatch, renderClientBatch } from "./batch.js";
 import { openerFor } from "./fbleads.js";
-import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox, setKtBulkStages, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml, toggleKtCollapse } from "./clients-table.js";
+import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox, setKtBulkStages, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml, toggleKtCollapse, fitPanelHtml, ktEnsureFits } from "./clients-table.js";
 import { initFollowups, followupsHtml, paintFollowups, loadFollowups } from "./followups-ui.js";
 
 const STAGES = [
@@ -300,6 +300,7 @@ function renderClients() {
     host.innerHTML = list.length ? clientsTableHtml(list, STAGE) : "";
     applyKtFilter(host);
     renderHomesPanels(host);
+    renderFitPanels(host); ktEnsureFits(host); // 28/12: ✅ căn nổi bật hợp khách (tải dần, vẽ lại tại chỗ)
     ktRestoreScroll(host, snap);
     document.body.classList.toggle("kt-full-open", !!ktUi.full);
     if (hadFocus) { const q2 = host.querySelector("#kt-q"); q2?.focus({ preventScroll: true }); try { q2?.setSelectionRange(caret, caret); } catch { /* search input */ } }
@@ -330,6 +331,12 @@ $("#client-view").addEventListener("click", (e) => {
 });
 // Bảng khách: bấm dòng → mở hồ sơ; ⭐ / 🔕 / 👤📄 → đổi ngay, không mở hồ sơ
 // 27/12 (3): dòng chi tiết căn của khách (mở bằng 🏠) — vẽ lại sau mỗi lần vẽ bảng
+function renderFitPanels(host) {
+  for (const id of ktUi.openFit) {
+    const row = host.querySelector(`tr.kt-row[data-kt-open="${id}"]`); const c = clients.find((x) => x.id === id);
+    if (row && c) row.insertAdjacentHTML("afterend", fitPanelHtml(c, row.children.length));
+  }
+}
 async function renderHomesPanels(host) {
   for (const id of ktUi.openHomes) {
     const row = host.querySelector(`tr.kt-row[data-kt-open="${id}"]`); const c = clients.find((x) => x.id === id);
@@ -407,6 +414,10 @@ $("#client-table").addEventListener("click", async (e) => {
     if (clr) { const f = clr.closest(".kt-edit"); f.elements.d.value = ""; f.elements.t.value = ""; f.requestSubmit(); }
     return;
   }
+  const fb2 = e.target.closest("[data-kt-fit]");
+  if (fb2) { const id = fb2.dataset.ktFit; ktUi.openFit.has(id) ? ktUi.openFit.delete(id) : ktUi.openFit.add(id); renderClients(); return; }
+  const fm = e.target.closest("[data-kt-fitmore]");
+  if (fm) { const id = fm.dataset.ktFitmore; ktUi.fitMore.has(id) ? ktUi.fitMore.delete(id) : ktUi.fitMore.add(id); renderClients(); return; }
   const hb = e.target.closest("[data-kt-homes]");
   if (hb) { const id = hb.dataset.ktHomes; ktUi.openHomes.has(id) ? ktUi.openHomes.delete(id) : ktUi.openHomes.add(id); renderClients(); return; }
   const hs = e.target.closest("[data-kt-hset]");

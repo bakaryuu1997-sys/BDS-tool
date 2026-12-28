@@ -1501,3 +1501,11 @@ body.kt-full-open::after { content: ""; position: fixed; inset: 0; z-index: 79; 
 .fitbox-row .muted { font-size: .82rem; }
 .fitbox-who { font-size: .84rem; }
 .fitbox-rule { margin: 0; }
+
+/* 28/12 — bảng Khách: ✅ căn nổi bật hợp khách */
+.kt-fitcell { display: contents; }
+.kt-fit-btn { border-style: solid; border-color: var(--c-rule-2); background: transparent; color: var(--c-ink-2); display: inline-flex; flex-direction: column; align-items: flex-start; }
+.kt-fit-btn.has-fit { border-color: color-mix(in srgb, #4caf7a 55%, var(--c-rule-2)); color: var(--c-ink); }
+.kt-fit-btn.is-on { border-color: var(--c-gold); background: var(--c-soft-2); color: var(--c-accent); }
+.kt-fitlist { list-style: decimal; margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 7px; }
+.kt-fitwhy { font-size: .84rem; }

@@ -3,6 +3,7 @@
 // Mức ưu tiên: clients.priority (hot / cold); chưa có thì lấy cờ ⭐ / 🔕 trên Tìm kiếm đã lưu của khách.
 import { sb, esc, fmtDate, toast, state } from "./core.js";
 import { CLIENT_RANK, clientRank, cmpClientRank, WEB, APP_URL, monthlyRent } from "./content.js";
+import { FIT, ACTIVE, fitOf, loadFits, hasAd, isFlaggedGone, monthlyOf } from "./props-match.js";
 
 const NEED = { rent: "Thuê nhà", leo: "Nhà Leo", buy: "Mua nhà", stay: "Homestay" };
 const CH = { facebook: "Facebook", messenger: "Messenger", zalo: "Zalo", line: "LINE", phone: "Điện thoại", email: "Email", web: "Web", other: "Khác" };
@@ -13,7 +14,7 @@ const BOXES = [
 
 // 27/12 (2): trạng thái giao diện bảng — ô 🔍 tìm nhanh, 🗜 gọn (ẩn cột phụ), ⛶ mở rộng 1 khung toàn màn hình
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-export const ktUi = { q: "", compact: lsGet("bds-kt-compact") === "1", full: null, openHomes: new Set(), selMode: false, sel: new Set(),
+export const ktUi = { q: "", compact: lsGet("bds-kt-compact") === "1", full: null, openHomes: new Set(), openFit: new Set(), fitMore: new Set(), selMode: false, sel: new Set(),
   // 27/12: khung 📄 Page / 👤 cá nhân đóng / mở (nhớ trên máy này)
   collapsed: new Set(String(lsGet("bds-kt-collapsed") || "").split(",").filter(Boolean)) };
 export function toggleKtCollapse(key) {
@@ -173,12 +174,13 @@ export const clientSearches = (c) => (state.savedSearches || []).filter((s) => s
 function ssCell(c) {
   const ss = clientSearches(c);
   const homesBtn = `<button type="button" class="kt-ss-btn kt-homes-btn${ktUi.openHomes.has(c.id) ? " is-on" : ""}" data-kt-homes="${c.id}" aria-expanded="${ktUi.openHomes.has(c.id)}" title="Xem căn đã gửi · đang xem xét · đã loại (kèm link), đổi trạng thái, thêm căn">🏠 Căn đã gửi / xem xét / loại</button>`;
-  if (!ss.length) return `<button type="button" class="kt-ss-btn is-new" data-kt-find="${c.id}" title="Chưa có Tìm kiếm đã lưu — mở bản đồ tìm nhà theo khu vực / ngân sách của khách">＋ Tìm nhà</button>${homesBtn}`;
+  const fitCell = `<span class="kt-fitcell" data-kt-fitcell="${c.id}">${fitCellHtml(c)}</span>`; // 28/12: ✅ căn nổi bật hợp khách
+  if (!ss.length) return `${fitCell}<button type="button" class="kt-ss-btn is-new" data-kt-find="${c.id}" title="Chưa có Tìm kiếm đã lưu — mở bản đồ tìm nhà theo khu vực / ngân sách của khách">＋ Tìm nhà</button>${homesBtn}`;
   // 27/12: đếm căn đã gửi / khách đang xem xét / đã loại (cùng dữ liệu MCP client_homes · mark_client_homes)
   const uniq = (k) => new Set(ss.flatMap((s) => (Array.isArray(s.crit?.[k]) ? s.crit[k] : []))).size;
   const nSent = uniq("sent_ids"), nCons = uniq("considering_ids"), nRej = uniq("excluded_ids");
   const counts = [nSent && `✓ gửi ${nSent}`, nCons && `🤔 xem xét ${nCons}`, nRej && `🚫 loại ${nRej}`].filter(Boolean).join(" · ");
-  return ss.slice(0, 2).map((s) => `<button type="button" class="kt-ss-btn" data-kt-ss="${s.id}" title="Mở “${esc(s.name)}” bên tab Nhà (Tìm kiếm đã lưu)">🔍 ${esc(String(s.name || "Tìm kiếm").slice(0, 26))}</button>`).join("")
+  return fitCell + ss.slice(0, 2).map((s) => `<button type="button" class="kt-ss-btn" data-kt-ss="${s.id}" title="Mở “${esc(s.name)}” bên tab Nhà (Tìm kiếm đã lưu)">🔍 ${esc(String(s.name || "Tìm kiếm").slice(0, 26))}</button>`).join("")
     + (ss.length > 2 ? `<span class="kt-sub">+${ss.length - 2} tìm kiếm nữa</span>` : "")
     + (counts ? `<span class="kt-sub" title="Căn đã gửi khách · khách đang xem xét · đã loại">${counts}</span>` : "") + homesBtn;
 }
@@ -260,6 +262,96 @@ export function ktBulkBarHtml() {
     <button type="button" class="btn btn-ghost sm" data-kt-bulk="contacted"${dis} title="Ghi hôm nay là lần nhắn cuối (để 💬 Cần nhắn hôm nay tính đúng số ngày im)">✓ Đã nhắn hôm nay</button>
     <label class="kt-bulk-date">📅 Hẹn nhắn lại <input type="date" data-kt-bulk-date${dis}></label>
   </div>`;
+}
+
+/* ─── 28/12 (Long: "căn hợp khách tự hiện vào bảng khách, xếp hợp nhất lên đầu") ───
+   Chỉ xét căn NỔI BẬT có AD (≥ 50%) đang tải trong app (chế độ nhẹ ≈ 1.000 căn) — không quét cả kho.
+   Kết quả lấy chung bộ nhớ FIT với tab Nhà (server client_fit: đi lại tới ga khách · ngân sách · sơ đồ / số người). */
+let poolMemo = { src: null, n: -1, list: [] };
+export function fitPool() {
+  const src = state.properties || [];
+  if (poolMemo.src === src && poolMemo.n === src.length) return poolMemo.list;
+  const list = src.filter((p) => p.kind !== "buy" && p.available !== false && hasAd(p) && !isFlaggedGone(p))
+    .sort((a, b) => (+b.ad_months || 0) - (+a.ad_months || 0)).slice(0, 1500);
+  poolMemo = { src, n: src.length, list };
+  return list;
+}
+const fitCmp = (a, b) => (a.x.min ?? 999) - (b.x.min ?? 999) || (+b.p.ad_months || 0) - (+a.p.ad_months || 0) || monthlyOf(a.p) - monthlyOf(b.p);
+let idxMemo = { key: "", map: new Map(), pending: 0 };
+// clientId → { ok: [{ p, x }], near: [...] } (đã xếp: ít phút đi lại nhất → AD cao → rẻ hơn)
+export function fitIndex() {
+  const pool = fitPool();
+  if (pool.length) fitOf(pool[0]); // làm mới FIT nếu khách vừa đổi
+  const key = `${FIT.sig.length}:${FIT.sig.slice(-80)}:${FIT.byProp.size}:${pool.length}:${pool[0]?.id || ""}`;
+  if (idxMemo.key === key) return idxMemo;
+  const map = new Map(); let pending = 0;
+  const slot = (id) => { let e = map.get(id); if (!e) map.set(id, (e = { ok: [], near: [] })); return e; };
+  for (const p of pool) {
+    const f = FIT.byProp.get(p.id); if (!f) { pending++; continue; }
+    for (const x of f.ok || []) slot(x.client_id).ok.push({ p, x });
+    for (const x of f.near || []) slot(x.client_id).near.push({ p, x });
+  }
+  for (const e of map.values()) { e.ok.sort(fitCmp); e.near.sort(fitCmp); }
+  idxMemo = { key, map, pending, pool: pool.length };
+  return idxMemo;
+}
+const homeSets = (c) => { const ss = clientSearches(c); const g = (k) => new Set(ss.flatMap((s) => (Array.isArray(s.crit?.[k]) ? s.crit[k] : []))); return { sent: g("sent_ids"), cons: g("considering_ids"), rej: g("excluded_ids") }; };
+export function fitHomesOf(c) {
+  const idx = fitIndex(), e = idx.map.get(c.id) || { ok: [], near: [] }, h = homeSets(c);
+  const keep = (r) => !h.rej.has(r.p.id);
+  return { ok: e.ok.filter(keep), near: e.near.filter(keep), pending: idx.pending, pool: idx.pool || 0, h };
+}
+export function fitCellHtml(c) {
+  if (!ACTIVE.includes(c.stage)) return "";
+  const f = fitHomesOf(c), on = ktUi.openFit.has(c.id);
+  const top = f.ok[0];
+  const label = f.ok.length ? `✅ <b>${f.ok.length} căn hợp</b>${f.near.length ? ` · ≈ ${f.near.length}` : ""}${top?.x.min != null ? `<span class="kt-sub">nhất: ${top.x.min}′ → ${esc(top.x.to || "")}</span>` : ""}`
+    : f.near.length ? `≈ ${f.near.length} căn suýt hợp` : f.pending ? `⏳ đang tính ${f.pending} căn…` : `<span class="kt-dim">Chưa có căn hợp</span>`;
+  return `<button type="button" class="kt-ss-btn kt-fit-btn${on ? " is-on" : ""}${f.ok.length ? " has-fit" : ""}" data-kt-fit="${c.id}" aria-expanded="${on}" title="Căn nổi bật có AD (đang tải trong app) hợp khách này — xếp hợp nhất lên đầu">${label}</button>`;
+}
+export function fitPanelHtml(c, colspan) {
+  const f = fitHomesOf(c);
+  const item = ({ p, x }, near) => {
+    const tag = f.h.cons.has(p.id) ? `<span class="kt-hstat is-ok">🤔 đang xem xét</span>` : f.h.sent.has(p.id) ? `<span class="kt-hstat">✓ đã gửi</span>` : "";
+    const btn = (s, label, title) => `<button type="button" class="btn btn-ghost sm" data-kt-hset="${s}" data-kt-hid="${p.id}" data-kt-cid="${c.id}" title="${title}">${label}</button>`;
+    const sub = [p.layout, p.size_m2 && `${p.size_m2}㎡`, `${(monthlyOf(p) / 10000).toFixed(1)} man/tháng`, +p.ad_months ? `AD ${Math.round(+p.ad_months * 100)}%` : "", p.station && `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`].filter(Boolean).map(esc).join(" · ");
+    return `<li class="kt-hitem">
+      <div class="kt-hmain"><b>${esc(p.title || "")}</b> ${tag}
+        <span class="kt-sub">${sub}</span>
+        <span class="kt-fitwhy">${x.min != null ? `🚃 ${x.min}′ → ${esc(x.to || "")}` : "Đúng ga khách ghi"}${near && x.miss ? ` · <span class="fit-miss">≈ ${esc(x.miss)}</span>` : ""}</span></div>
+      <div class="kt-hlinks">${p.source_url ? `<a href="${esc(p.source_url)}" target="_blank" rel="noopener" title="Mở tin gốc">🔗 Gốc</a>` : ""}<a href="${APP_URL}/?go=prop&id=${p.id}" target="_blank" rel="noopener" title="Mở căn trong app">🏠 App</a></div>
+      <div class="kt-hacts">${btn("sent", "✓ Đã gửi", "Đánh dấu đã gửi khách")}${btn("considering", "🤔 Xem xét", "Khách đang cân nhắc / muốn đi xem")}${btn("rejected", "🚫 Loại", "Không hợp — ẩn khỏi danh sách này")}</div>
+    </li>`;
+  };
+  const more = ktUi.fitMore.has(c.id), nOk = more ? 60 : 10, nNear = more ? 30 : 5;
+  const list = (rows, near, n) => rows.length ? `<ol class="kt-fitlist">${rows.slice(0, n).map((r) => item(r, near)).join("")}</ol>` : `<p class="muted kt-empty">${near ? "Không có căn suýt hợp." : f.pending ? "Đang tính giờ tàu…" : "Chưa có căn nổi bật nào hợp khách này."}</p>`;
+  const hasMore = f.ok.length > nOk || f.near.length > nNear || more;
+  return `<tr class="kt-detail kt-fit-detail" data-kt-fitd="${c.id}"><td colspan="${colspan}"><div class="kt-homes">
+    <div class="kt-homes-head"><b>✅ Căn nổi bật hợp ${esc(c.name)}</b>
+      <span class="muted">${f.ok.length} hợp · ${f.near.length} suýt hợp · trong ${f.pool.toLocaleString("vi-VN")} căn nổi bật có AD${f.pending ? ` · đang tính ${f.pending} căn…` : ""} · hợp nhất (ít phút đi lại nhất → AD cao → rẻ) lên đầu</span>
+      <button type="button" class="btn btn-ghost sm" data-kt-fit="${c.id}">✕ Đóng</button></div>
+    <div class="kt-hgroups"><div class="kt-hgroup is-cons"><h4>✅ Hợp <span class="kt-box-n">${f.ok.length}</span></h4>${list(f.ok, false, nOk)}</div>
+      <div class="kt-hgroup"><h4>≈ Suýt hợp <span class="kt-box-n">${f.near.length}</span></h4>${list(f.near, true, nNear)}</div></div>
+    ${hasMore ? `<button type="button" class="btn btn-ghost sm" data-kt-fitmore="${c.id}">${more ? "▴ Thu gọn" : "▾ Xem thêm"}</button>` : ""}
+  </div></td></tr>`;
+}
+// Sau mỗi lô kết quả: chỉ vẽ lại ô ✅ và bảng căn hợp đang mở (không vẽ lại cả bảng → không nhảy chỗ đang xem)
+export function ktRefreshFit(host) {
+  for (const cell of host.querySelectorAll("[data-kt-fitcell]")) {
+    const c = state.clients.find((x) => x.id === cell.dataset.ktFitcell);
+    if (c) cell.innerHTML = fitCellHtml(c);
+  }
+  for (const tr of host.querySelectorAll("tr.kt-fit-detail")) {
+    const c = state.clients.find((x) => x.id === tr.dataset.ktFitd);
+    if (c) tr.outerHTML = fitPanelHtml(c, tr.firstElementChild?.colSpan || 9);
+  }
+}
+let fitT = 0;
+export function ktEnsureFits(host) {
+  const ids = fitPool().map((p) => p.id);
+  if (!ids.length || ids.every((id) => FIT.byProp.has(id))) return;
+  loadFits(ids, { max: 1500, onChunk: () => { const now = Date.now(); if (now - fitT > 800) { fitT = now; ktRefreshFit(host); } } })
+    .then(() => ktRefreshFit(host));
 }
 
 // Ghi mức ưu tiên: clients.priority + cờ ⭐/🔕 trên mọi Tìm kiếm đã lưu của khách (2 nơi luôn khớp)
