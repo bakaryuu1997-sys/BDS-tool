@@ -1464,3 +1464,22 @@ body.kt-full-open::after { content: ""; position: fixed; inset: 0; z-index: 79; 
 .fit-h { margin: var(--s-2) 0 0; font-size: var(--t-sm); }
 .fit-rule, .fit-gap { margin: 0; }
 @media (max-width: 40rem) { .pcard > .card-fit { padding-left: var(--s-3); } }
+
+/* 28/12 — Tìm kiếm đã lưu gọn hơn: khung đóng / mở từ tiêu đề, dòng thấp hơn, nút 🔥 căn hot */
+.ss-box-toggle { border: 0; background: none; color: inherit; font: inherit; padding: 4px 6px; margin: -2px -4px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 36px; text-align: left; }
+.ss-box-toggle:hover { background: var(--c-soft-2, color-mix(in srgb, currentColor 8%, transparent)); }
+.ss-box-sum { font-size: .82em; color: var(--c-ink-3); font-weight: 400; }
+.ss-box.is-shut { padding-bottom: 6px; }
+.ss-box.is-shut .ss-new-btn { display: none; }
+.ss-row { padding: 1px 6px; min-height: 38px; }
+.ss-row-main { padding: 5px 6px; }
+.ss-row .ss-flag { width: 26px; height: 26px; }
+.ss-row .ss-ord { opacity: 0; transition: opacity .12s; }
+.ss-row:hover .ss-ord, .ss-row:focus-within .ss-ord { opacity: 1; }
+.ss-list { gap: 3px; }
+.ss-hot { flex: 0 0 auto; border: 1px solid color-mix(in srgb, #ff8a3d 55%, transparent); background: color-mix(in srgb, #ff8a3d 16%, transparent); color: inherit; border-radius: 999px; padding: 2px 8px; font: inherit; font-size: .8rem; font-weight: 700; line-height: 1.4; cursor: pointer; white-space: nowrap; }
+.ss-hot:hover, .ss-hot:focus-visible { background: color-mix(in srgb, #ff8a3d 30%, transparent); }
+.ss-row.is-active .ss-hot { color: #1b1710; border-color: #8a4a12; }
+.hot-row { align-items: center; }
+.hot-img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; flex: 0 0 auto; }
+@media (hover: none) { .ss-row .ss-ord { opacity: 1; } }

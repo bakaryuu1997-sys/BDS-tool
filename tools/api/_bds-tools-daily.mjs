@@ -125,10 +125,15 @@ export const DAILY_TOOLS = [
         mode: { type: "string", enum: ["pick", "prepare"], description: "pick (mặc định) = chốt căn + bài; prepare = nhờ tiện ích lấy ảnh + kiểm còn trống cho ứng viên" },
         audience: { type: "string", enum: ["both", "personal", "pages"], description: "Mặc định both" },
         min_photos: { type: "integer", description: "Số ảnh phòng tối thiểu (mặc định 5)" },
+        check_photos: { type: "boolean", description: "28/12: tải thử ảnh qua mạng để loại ảnh 'đang chuẩn bị' / trùng nội dung (mặc định true; pick chỉ kiểm 2 căn đầu mỗi khung, song song, ≤ 1,5 giây). false = chỉ đọc kho, nhanh nhất" },
         fetch_leo_photos: { type: "boolean", description: "28/12: pick cũng lấy ảnh Leo từ leopalace21.com cho căn thiếu ảnh (chậm thêm vài giây). Mặc định chỉ bước prepare làm việc này" },
       },
     },
-    handler: async (key, { mode = "pick", audience = "both", min_photos = 5, dry_run = false, fetch_leo_photos = false } = {}) => {
+    handler: async (key, { mode = "pick", audience = "both", min_photos = 5, dry_run = false, fetch_leo_photos = false, check_photos = true } = {}) => {
+      // 28/12 (báo cáo: 22,9 giây): pick chỉ tải thử ảnh của 2 căn đầu mỗi khung, song song, ≤ 1,5 giây (vẫn loại ảnh "準備中" trước khi đăng);
+      // check_photos: false = không gọi mạng
+      const netProbe = mode === "prepare" || check_photos !== false;
+      const probeMs = mode === "prepare" ? 3000 : 1500;
       const day = todayJst(); // 27/12: ngày giờ Nhật — 07:30 JST vẫn là "hôm nay", không lấy ngày UTC hôm qua
       const [posted, logs] = await Promise.all([postedRecently(key), postsOnDay(key, day)]);
       for (const l of logs.all) if (l.property_id) posted.add(l.property_id); // kể cả bài đã hẹn giờ
@@ -169,13 +174,13 @@ export const DAILY_TOOLS = [
       }
       const probeCache = new Map(); // property_id → Promise<probe>
       const probeOf = (c) => {
-        if (!probeCache.has(c.p.id)) probeCache.set(c.p.id, probePhotos(orderedPhotos(c.p, { max: 14 }), { toUrl: photoUrl, timeoutMs: 3000 }).catch(() => ({})));
+        if (!probeCache.has(c.p.id)) probeCache.set(c.p.id, probePhotos(orderedPhotos(c.p, { max: 14 }), { toUrl: photoUrl, timeoutMs: probeMs }).catch(() => ({})));
         return probeCache.get(c.p.id);
       };
       // bắt đầu kiểm ảnh ứng viên đầu của MỌI khung cùng lúc (mỗi lượt kiểm tải ảnh qua mạng, tới 3 giây) — vòng chọn bên dưới dùng lại kết quả
-      if (mode !== "prepare") topBySlot.forEach((rows) => rows
+      if (mode !== "prepare" && netProbe) topBySlot.forEach((rows) => rows
         .filter((p) => !isMoshikomiOrGone(p)?.gone && roomPhotoCount(p) >= min_photos && liveHours(p) <= (isLeo(p) ? 30 : 24) && !isStale(p))
-        .slice(0, 3).forEach((p) => probeOf({ p })));
+        .slice(0, 2).forEach((p) => probeOf({ p })));
       for (const [si, slot] of SLOTS.entries()) {
         const rows = topBySlot[si];
         const cands = rows.filter((p) => isKanto(p) && !isMoshikomiOrGone(p)?.gone && !p.rented_at && !posted.has(p.id))
@@ -223,12 +228,12 @@ export const DAILY_TOOLS = [
           let pick = null, probed = 0;
           // kiểm ảnh 4 ứng viên đầu CÙNG LÚC (trước: lần lượt, mỗi căn tới 3 giây); kết quả dùng chung cho 2 nhóm đăng
           const top = cands.filter((c) => ready(c) && !used.has(c.p.id)).slice(0, 4);
-          await Promise.all(top.map(async (c) => { if (!c.probe) { c.probe = await probeOf(c); c.photos = roomPhotoCount(c.p, c.probe); } }));
+          if (netProbe) await Promise.all(top.map(async (c) => { if (!c.probe) { c.probe = await probeOf(c); c.photos = roomPhotoCount(c.p, c.probe); } }));
           for (const c of cands) {
             if (!ready(c) || used.has(c.p.id)) continue;
             if (probed >= 4) { pick = c; break; } // đủ lượt kiểm nội dung ảnh — dùng đếm theo link
             probed++;
-            if (!c.probe) { c.probe = await probeOf(c); c.photos = roomPhotoCount(c.p, c.probe); }
+            if (netProbe && !c.probe) { c.probe = await probeOf(c); c.photos = roomPhotoCount(c.p, c.probe); }
             if (c.photos >= min_photos) { pick = c; break; }
           }
           if (!pick) {

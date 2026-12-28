@@ -603,7 +603,7 @@ export const EXTRA_TOOLS = [
     handler: async (key, { table, select, order_by, ascending, limit = 20 }) => {
       const lim = Math.min(200, Math.max(1, Number(limit) || 20));
       const j = await apiCall(key, {
-        op: "select", table, select,
+        op: "select", table, select, count: true,
         order: order_by ? { col: order_by, asc: !!ascending } : undefined,
         limit: lim,
       });

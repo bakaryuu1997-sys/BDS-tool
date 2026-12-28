@@ -19418,7 +19418,7 @@ N\u1ED8I DUNG C\xD4NG KHAI (b\xE0i Facebook / caption TikTok / video) \u2014 M\u
 KH\xC1CH C\xC1 NH\xC2N / PAGE (25/12): kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client inbox "personal"; nh\u1EAFn qua Page (Meta Business Suite) \u2192 inbox "page". App chia T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u th\xE0nh 2 khung \u{1F464} / \u{1F4C4} theo tr\u01B0\u1EDDng n\xE0y; save_search t\u1EF1 l\u1EA5y theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long.
 KH\xC1CH M\u1EDAI (27/12): m\u1ED7i ng\u01B0\u1EDDi nh\u1EAFn h\u1ECFi thu\xEA nh\xE0 (Page / Messenger c\xE1 nh\xE2n, \u0111\xE3 n\xEAu nhu c\u1EA7u ho\u1EB7c tr\u1EA3 l\u1EDDi) \u2192 save_client NGAY (list_clients query t\xEAn tr\u01B0\u1EDBc \u0111\u1EC3 kh\u1ECFi tr\xF9ng), k\xE8m inbox + fb_url + area / budget / people / move_in; save_client({ priority: "hot" | "cold" | "normal" }) = \u2B50 ti\u1EC1m n\u0103ng / \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i. Kh\xF4ng l\u01B0u ng\u01B0\u1EDDi c\u1EA7n thu\xEA < 1 n\u0103m, share house, ng\u01B0\u1EDDi Long nh\u1EAFn ch\u1EE7 \u0111\u1ED9ng ch\u01B0a tr\u1EA3 l\u1EDDi (\u0111\u1EC3 \u1EDF fb_leads).
 C\u0102N C\u1EE6A T\u1EEANG KH\xC1CH (27/12): tr\u01B0\u1EDBc khi t\xECm / g\u1EEDi c\u0103n \u2192 client_homes({ client_id }) xem c\u0103n \u0111\xE3 g\u1EEDi \xB7 \u0111ang xem x\xE9t \xB7 \u0111\xE3 lo\u1EA1i (k\xE8m link) \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng / g\u1EEDi l\u1EA1i c\u0103n kh\xE1ch ch\xEA; sau khi Long g\u1EEDi \u2192 mark_client_homes status "sent"; kh\xE1ch c\xE2n nh\u1EAFc / h\u1EB9n xem \u2192 "considering"; kh\xE1ch ch\xEA / c\u0103n h\u1EBFt \u2192 "rejected" + note l\xFD do.
-KH\xC1CH H\u1EE2P C\u0102N (28/12): Long h\u1ECFi "c\u0103n n\xE0y h\u1EE3p kh\xE1ch n\xE0o" \u2192 client_fit({ property_ids }) \u2014 h\u1EE3p = \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n c\u1EE9ng (ng\xE2n s\xE1ch \u2264 110%, s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i) + \u0111i b\u1ED9 ra ga + t\xE0u t\u1EDBi ga kh\xE1ch \u2264 60 ph\xFAt (kh\xE1ch ghi kh\xE1c th\xEC theo kh\xE1ch); near = su\xFDt h\u1EE3p; no_dest / no_budget = kh\xE1ch c\u1EA7n Long \u0111i\u1EC1n ga / ng\xE2n s\xE1ch.
+KH\xC1CH H\u1EE2P C\u0102N (28/12): Long h\u1ECFi "c\u0103n n\xE0y h\u1EE3p kh\xE1ch n\xE0o" \u2192 client_fit({ property_ids }) \u2014 h\u1EE3p = \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n c\u1EE9ng (ng\xE2n s\xE1ch \u2264 110%, s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i) + \u0111i b\u1ED9 ra ga + t\xE0u t\u1EDBi ga kh\xE1ch \u2264 60 ph\xFAt (kh\xE1ch ghi kh\xE1c th\xEC theo kh\xE1ch); near = su\xFDt h\u1EE3p (v\u01B0\u1EE3t ng\xE2n s\xE1ch qu\xE1 2 man th\xEC kh\xF4ng bao gi\u1EDD t\xEDnh); no_dest / no_budget = kh\xE1ch c\u1EA7n Long \u0111i\u1EC1n ga / ng\xE2n s\xE1ch. G\u1EE3i \xFD c\u0103n t\u1ED1t cho 1 kh\xE1ch \u2192 hot_homes({ client_id }).
 KH\xC1CH C\xD3 2 N\u01A0I (tr\u01B0\u1EDDng + ch\u1ED7 l\xE0m, ho\u1EB7c 2 ng\u01B0\u1EDDi): find_homes PH\u1EA2I truy\u1EC1n place + place2 (xem travel_1 / travel_2 / total_commute_min), property_message truy\u1EC1n to_station + to_station_2 \u2014 kh\xF4ng g\u1EEDi c\u0103n g\u1EA7n 1 n\u01A1i m\xE0 c\xE1ch n\u01A1i kia > 60 ph\xFAt khi ch\u01B0a n\xF3i r\xF5. Kh\xE1ch ch\u01B0a cho ng\xE2n s\xE1ch \u2192 h\u1ECFi tr\u01B0\u1EDBc (find_homes b\xE1o budget_note). Kh\xE1ch ch\u1EC9 n\u1EEF / nam / h\u1ECDc sinh \u2192 occupant_gender / student. Tin kh\xE1ch \u0111\u1ED5i ng\xE2n s\xE1ch / s\u1ED1 ng\u01B0\u1EDDi / th\xE1ng v\xE0o \u2192 sales_next_step(last_message) tr\u1EA3 profile_updates + l\u1EC7nh save_client so\u1EA1n s\u1EB5n.
 G\u1EECI C\u0102N CHO KH\xC1CH (28/12, Long ch\u1ED1t): find_homes ra nhi\u1EC1u c\u0103n nh\u01B0ng G\u1EECI L\u1EA6N L\u01AF\u1EE2T \u2014 property_message tr\u1EA3 messages[] + send_order: tin c\u0103n 1 \u2192 \u1EA3nh c\u0103n 1 \u2192 xong m\u1EDBi tin c\u0103n 2 \u2192 \u1EA3nh c\u0103n 2\u2026; 1 tin = 1 c\u0103n + \u1EA3nh c\u1EE7a \u0111\xFAng c\u0103n \u0111\xF3 (t\u1EF1 t\xECm \u1EA3nh n\u1EBFu thi\u1EBFu), c\u0103n h\u1EE3p nh\u1EA5t tr\u01B0\u1EDBc; KH\xD4NG g\u1EEDi h\u1EBFt ch\u1EEF r\u1ED3i d\u1ED3n \u1EA3nh, KH\xD4NG g\u1ED9p nhi\u1EC1u c\u0103n 1 tin. \u0110\u1EA6U V\xC0O: truy\u1EC1n client_id \u0111\u1EC3 t\xEDnh theo visa (Leo du h\u1ECDc 120%) + ng\xE0y v\xE0o (ti\u1EC1n ng\xE0y l\u1EBB); Leo c\xF3 c\xF4ng th\u1EE9c ri\xEAng (\u0111\u1EE7 kho\u1EA3n nh\u01B0 trang \u898B\u7A4D Leo, g\u1ED3m m\u1EE5c \u4EFB\u610F) \u2014 s\u1ED1 "t\u1EA1m t\xEDnh" ph\u1EA3i n\xF3i l\xE0 \u01B0\u1EDBc t\xEDnh. T\u01AF V\u1EA4N TH\u1EACT, KH\xD4NG CHI\u1EC0U KH\xC1CH: khuy\u1EBFn ngh\u1ECB r\xF5 c\xF3 l\xFD do ("m\xECnh ch\u1ECDn c\u0103n A v\xEC\u2026"), r\u1EE7i ro th\u1EADt (c\u1EA5m 2 ng\u01B0\u1EDDi, \u0111i l\xE0m qu\xE1 xa, v\u01B0\u1EE3t ng\xE2n s\xE1ch, v\xE0o nh\xE0 qu\xE1 g\u1EA5p) th\xEC n\xF3i th\u1EB3ng 1 l\u1EA7n k\xE8m s\u1ED1 li\u1EC7u + ph\u01B0\u01A1ng \xE1n thay th\u1EBF c\xF3 th\u1EADt; kh\xF4ng khen su\xF4ng. KH\xD4NG g\u1EEDi nguy\xEAn v\u0103n draft \u2014 vi\u1EBFt l\u1EA1i theo \u0111\xFAng c\xE2u kh\xE1ch v\u1EEBa n\xF3i, t\u1EF1 nhi\xEAn nh\u01B0 ng\u01B0\u1EDDi th\u1EADt chat.
 T\u01AF V\u1EA4N / SALE (27/12): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng cho kh\xE1ch; tr\u01B0\u1EDBc m\u1ED7i tin sales_next_step({ client_id }) (b\u01B0\u1EDBc ph\u1EC5u, thi\u1EBFu g\xEC, tin nh\xE1p \u0111\xFAng ng\xF4n ng\u1EEF); m\u1ED7i s\xE1ng followups_due (ai c\u1EA7n nh\u1EAFn l\u1EA1i, nh\u1ECBp 24h / 3 ng\xE0y / 7 ng\xE0y r\u1ED3i \u{1F515} cold). Tin 2\u20134 d\xF2ng, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. C\u1EA4M: g\u1EE3i \xFD \u1EDF gh\xE9p / share house, \u0111\u1EA9y kh\xE1ch sang SUUMO / c\xF4ng ty kh\xE1c, g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh, n\xF3i l\xFD do c\xE1 nh\xE2n, m\u1EDF \u0111\u1EA7u "very difficult / honestly", ch\xEA c\u0103n kh\xE1ch v\u1EEBa n\xF3i th\xEDch; kh\xE1ch ch\xEA \u2192 h\u1ECFi 1 c\xE2u l\xFD do; T\u1EBFt h\u1EB9n ng\xE0y m\u1EDF c\u1EEDa 4/1. sales_next_step nh\u1EADn last_message (t\xEDn hi\u1EC7u mua / ch\xEA / h\u1ECFi gi\u1EA3m ph\xED) v\xE0 draft (ki\u1EC3m nh\xE1p tr\u01B0\u1EDBc khi g\u1EEDi); followups_due x\u1EBFp kh\xE1ch \u0111ang ch\u1EDD tr\u1EA3 l\u1EDDi + kh\xE1ch mu\u1ED1n thu\xEA l\xEAn \u0111\u1EA7u. AI ch\u1EC9 so\u1EA1n nh\xE1p \u2014 Long g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
@@ -21194,13 +21194,35 @@ var areaTokensMemo = memo(function areaTokensRaw(area) {
   });
 });
 var allowsJpSpouse = (c) => /vợ.*nhật|chồng.*nhật|người nhật|japanese spouse/i.test(String(c?.notes || ""));
+var BUDGET_NUM = /(\d+(?:[.,]\d+)*)\s*(man|万|vạn|van|k|千|円|yen)?(?!\s*(?:phút|p\b|min|người|ng\b|năm|tuổi|㎡|m2|m²|tháng|ヶ月|か月|月|分|人|名|LDK|DK|K\b|R\b))/gi;
+function budgetValues(str, anyMan) {
+  const out = [];
+  for (const m of String(str).matchAll(BUDGET_NUM)) {
+    let t = m[1];
+    if (/^\d{1,3}(?:[.,]\d{3})+$/.test(t)) t = t.replace(/[.,]/g, "");
+    else t = t.replace(",", ".");
+    const n = parseFloat(t);
+    if (!(n > 0)) continue;
+    const u = (m[2] || "").toLowerCase();
+    const prevYen = /[¥￥]\s*$/.test(String(str).slice(0, m.index));
+    let y;
+    if (/man|万|vạn|van/.test(u)) y = n * 1e4;
+    else if (u === "k" || u === "\u5343") y = n * 1e3;
+    else if (u === "\u5186" || u === "yen" || prevYen) y = n;
+    else y = n >= 1e3 ? n : n < 100 && (anyMan || n <= 30) ? n * 1e4 : null;
+    if (y && y >= 1e4 && y <= 2e6) out.push(Math.round(y));
+  }
+  return out;
+}
 function budgetYen(b) {
-  if (!b) return null;
-  const s = String(b).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/(\d{1,3})[.,](\d{3})(?=\s*(?:円|yen|¥|$))/gi, "$1$2").replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2").replace(/,/g, "");
-  const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
-  if (!nums.length) return null;
-  const v = Math.max(...nums);
-  return /man|万|vạn|van/i.test(s) || v < 1e3 ? v * 1e4 : v;
+  if (b == null || b === "") return null;
+  if (typeof b === "number") return b > 1e3 ? Math.round(b) : Math.round(b * 1e4);
+  const s = String(b).normalize("NFKC");
+  const anyMan = /man|万|vạn|van/i.test(s);
+  const main = s.replace(/[（(][^）)]*[）)]/g, " ");
+  const vals = budgetValues(main, anyMan);
+  const v = vals.length ? vals : budgetValues(s, anyMan);
+  return v.length ? Math.max(...v) : null;
 }
 var condFromClient = (c) => condMemo(`${c?.notes || ""} ${c?.need_text || ""}`);
 var condMemo = memo(function condFromText(txt) {
@@ -21238,7 +21260,7 @@ function commuteMaxOf(c, crit = null) {
   const txt = `${c?.area || ""} ${c?.notes || ""}`.normalize("NFKC");
   const h = txt.match(/(?:tàu|đi\s*làm|đi\s*học|tới\s*(?:trường|công\s*ty|chỗ\s*làm)|commute|通勤|通学)[^\d\n]{0,14}(\d(?:[.,]5)?)\s*(?:tiếng|giờ|h\b|hour|時間)/i);
   if (h) return Math.min(120, Math.round(parseFloat(h[1].replace(",", ".")) * 60));
-  const m = txt.match(/(?:tàu|đi\s*làm|đi\s*học|tới\s*(?:trường|công\s*ty|chỗ\s*làm)|commute|通勤|通学)[^\d\n]{0,14}(\d{2,3})\s*(?:phút|p\b|min|分)/i);
+  const m = txt.match(/(?:tàu|đi\s*làm|đi\s*học|tới\s*(?:trường|công\s*ty|chỗ\s*làm)|commute|通勤|通学)[^\d\n]{0,14}(\d{2,3})\s*(?:phút|p\b|min|分)/i) || txt.match(/(\d{2,3})\s*(?:phút|p|min|分)\s*(?:đi\s*)?(?:tàu|by\s*train|電車)/i);
   if (m && +m[1] >= 10) return Math.min(120, +m[1]);
   return DEFAULT_COMMUTE_MAX;
 }
@@ -21253,9 +21275,10 @@ function hardFit(c, p) {
   if (p.foreigner_ok === false && !allowsJpSpouse(c)) miss.push({ k: "fg", txt: "Kh\xF4ng nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i" });
   const budget = budgetYen(c.budget), monthly = monthlyRent(p);
   if (c.need !== "buy" && budget && monthly) {
-    if (monthly <= budget) why.push("Trong ng\xE2n s\xE1ch");
-    else if (monthly <= budget * 1.1) why.push(`H\u01A1i v\u01B0\u1EE3t ng\xE2n s\xE1ch (+${((monthly - budget) / 1e4).toFixed(1)} man)`);
-    else miss.push({ k: "budget", soft: monthly <= budget * 1.25, txt: `V\u01B0\u1EE3t ng\xE2n s\xE1ch +${((monthly - budget) / 1e4).toFixed(1)} man` });
+    const over = monthly - budget;
+    if (over <= 0) why.push("Trong ng\xE2n s\xE1ch");
+    else if (over <= Math.min(budget * 0.1, 1e4)) why.push(`H\u01A1i v\u01B0\u1EE3t ng\xE2n s\xE1ch (+${(over / 1e4).toFixed(1)} man)`);
+    else miss.push({ k: "budget", soft: over <= 2e4, txt: `V\u01B0\u1EE3t ng\xE2n s\xE1ch +${(over / 1e4).toFixed(1)} man` });
   }
   const cd = condFromClient(c);
   const layStr = String(p.layout || "").normalize("NFKC").toUpperCase();
@@ -21381,7 +21404,7 @@ function clientFitFor(c, p, dests, maxMin) {
   return slim({ ok: miss.length === 0, min: trip?.min, to: trip?.to, why, miss: miss[0] });
 }
 var FIT_CLIENT_COLS = "id,name,stage,need,area,budget,people,move_in,visa,notes,fb_url,contact,lang,priority,inbox,updated_at";
-async function clientFitTable(key, props, { client_id = null } = {}) {
+async function loadFitClients(key, { client_id = null, client_ids = null } = {}) {
   const [clients, searches] = await Promise.all([
     client_id ? one(key, "clients", client_id).then((c) => c ? [c] : []) : sel(key, "clients", { select: FIT_CLIENT_COLS, order: { col: "updated_at", asc: false }, limit: 300 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
     sel(key, "saved_searches", { select: "client_id,crit,created_at", order: { col: "created_at", asc: false }, limit: 400 }).catch(() => [])
@@ -21392,10 +21415,14 @@ async function clientFitTable(key, props, { client_id = null } = {}) {
     if (!ssBy.has(s.client_id)) ssBy.set(s.client_id, []);
     ssBy.get(s.client_id).push(s);
   }
-  const cl = clients.filter((c) => c.need !== "buy" && c.need !== "stay").map((c) => {
+  const want = Array.isArray(client_ids) && client_ids.length ? new Set(client_ids) : null;
+  return clients.filter((c) => c.need !== "buy" && c.need !== "stay" && (!want || want.has(c.id))).map((c) => {
     const ss = ssBy.get(c.id) || [];
-    return { c, dests: clientDestStations(c, ss), max: commuteMaxOf(c, ss[0]?.crit) };
+    return { c, ss, dests: clientDestStations(c, ss), max: commuteMaxOf(c, ss[0]?.crit) };
   });
+}
+async function clientFitTable(key, props, { client_id = null } = {}) {
+  const cl = await loadFitClients(key, { client_id });
   const fits = {};
   for (const p of props) {
     if (!p.available || p.kind === "buy") continue;
@@ -22517,6 +22544,84 @@ var CRM_TOOLS = [
     }
   },
   {
+    name: "hot_homes",
+    title: "\u{1F525} C\u0103n hot cho t\u1EEBng kh\xE1ch (h\u1EE3p kh\xE1ch + AD cao + gi\xE1 h\u1EE3p)",
+    description: '28/12 (Long: "c\xF3 m\u1EE5c c\u0103n \u0111\u1EC1 xu\u1EA5t c\xE1c c\u0103n hot nh\u01B0 AD cao gi\xE1 h\u1EE3p cho kh\xE1ch n\xE0y"): v\u1EDBi t\u1EEBng kh\xE1ch \u0111ang c\xF3 (ho\u1EB7c client_id) \u2192 t\u1ED1i \u0111a limit c\u0103n H\u1EE2P kh\xE1ch theo \u0111\xFAng lu\u1EADt client_fit (\u0111i l\u1EA1i t\u1EDBi ga kh\xE1ch \u2264 gi\u1EDBi h\u1EA1n, trong ng\xE2n s\xE1ch \u2014 v\u01B0\u1EE3t qu\xE1 2 man kh\xF4ng bao gi\u1EDD t\xEDnh, s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi\u2026) m\xE0 AD \u2265 100%, x\u1EBFp AD cao \u2192 \u0111\u1EA7u v\xE0o th\u1EA5p \u2192 gi\xE1 th\u1EA5p; b\u1ECF c\u0103n \u0111\xE3 g\u1EEDi / \u0111\xE3 lo\u1EA1i cho kh\xE1ch \u0111\xF3 v\xE0 c\u0103n qu\xE1 h\u1EA1n x\xE1c nh\u1EADn. AD ch\u1EC9 \u0111\u1EC3 Long ch\u1ECDn c\u0103n \u2014 KH\xD4NG ghi AD v\xE0o tin g\u1EEDi kh\xE1ch.',
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        client_id: { type: "string", description: "1 kh\xE1ch (b\u1ECF tr\u1ED1ng = m\u1ECDi kh\xE1ch \u0111ang c\xF3)" },
+        limit: { type: "integer", description: "S\u1ED1 c\u0103n m\u1ED7i kh\xE1ch (m\u1EB7c \u0111\u1ECBnh 6, t\u1ED1i \u0111a 12)" },
+        ad_min: { type: "number", description: "AD t\u1ED1i thi\u1EC3u t\xEDnh theo th\xE1ng (m\u1EB7c \u0111\u1ECBnh 1 = 100%)" }
+      }
+    },
+    handler: async (key, { client_id, limit = 6, ad_min = 1, for_app = false } = {}) => {
+      const lim = Math.max(1, Math.min(12, Number(limit) || 6));
+      const cl = (await loadFitClients(key, { client_id })).filter((x) => budgetYen(x.c.budget));
+      if (!cl.length) return { count: 0, clients: [], note: "Ch\u01B0a c\xF3 kh\xE1ch n\xE0o ghi ng\xE2n s\xE1ch \u2014 \u0111i\u1EC1n ng\xE2n s\xE1ch \u0111\u1EC3 g\u1EE3i \xFD c\u0103n hot." };
+      const maxBudget = Math.max(...cl.map((x) => budgetYen(x.c.budget)));
+      const cols = "id,title,kind,available,station,walk_min,address,layout,size_m2,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,guarantor_rate,furnished,foreigner_ok,two_person_ok,pet_ok,lat,lon,ad_months,ad_allowed,photos,source_url,confirmed_at,checked_at,detail_checked_at,check_note,created_at";
+      const base = [{ col: "available", op: "eq", value: true }, { col: "ad_months", op: "gte", value: Math.max(0.5, Number(ad_min) || 1) }, { col: "rent", op: "lte", value: maxBudget + 2e4 }];
+      const [rentRows, leoRows] = await Promise.all([
+        sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "rent" }], order: { col: "ad_months", asc: false }, limit: 1e3 }),
+        sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "leo" }], order: { col: "ad_months", asc: false }, limit: 1e3 })
+      ]);
+      const pool = [...rentRows, ...leoRows].filter((p) => p.foreigner_ok !== false && !isStale(p) && !isExpired(p) && !isMoshikomiOrGone(p)?.gone);
+      const pz = await sel(key, "proposals", { select: "client_id,items", limit: 1e3 }).catch(() => []);
+      const sentBy = /* @__PURE__ */ new Map();
+      for (const z of pz) {
+        if (!z.client_id) continue;
+        const set = sentBy.get(z.client_id) || /* @__PURE__ */ new Set();
+        for (const it of z.items || []) if (it?.property_id) set.add(it.property_id);
+        sentBy.set(z.client_id, set);
+      }
+      const out = [];
+      for (const x of cl) {
+        const skip = /* @__PURE__ */ new Set([...sentBy.get(x.c.id) || []]);
+        for (const s of x.ss) for (const k of ["sent_ids", "excluded_ids"]) for (const id of s.crit?.[k] || []) skip.add(id);
+        const hits = [];
+        for (const p of pool) {
+          if (skip.has(p.id) || x.c.need === "leo" && !isLeoHome(p)) continue;
+          const f = clientFitFor(x.c, p, x.dests, x.max);
+          if (!f?.ok) continue;
+          hits.push({ p, f, d: dealScore(p) });
+        }
+        const seen = /* @__PURE__ */ new Set();
+        const top = hits.sort((a, b) => b.d.score - a.d.score || (+b.p.ad_months || 0) - (+a.p.ad_months || 0) || monthlyRent(a.p) - monthlyRent(b.p)).filter(({ p }) => {
+          const k = buildingKeyOf(p) || roomDedupKeys(p)[0] || p.id;
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        }).slice(0, lim);
+        out.push(slim({
+          client_id: x.c.id,
+          name: x.c.name,
+          budget: x.c.budget,
+          to: x.dests.join(" / ") || void 0,
+          max_min: x.max,
+          total: hits.length,
+          homes: top.map(({ p, f, d }) => slim({
+            id: p.id,
+            title: cleanTitle(p),
+            layout: p.layout,
+            m2: p.size_m2,
+            monthly_man: +(monthlyRent(p) / 1e4).toFixed(1),
+            initial_man: +(d.initial / 1e4).toFixed(1),
+            ad: `${Math.round((+p.ad_months || 0) * 100)}%`,
+            zero_initial: p.zero_initial || void 0,
+            min: f.min,
+            to: f.to,
+            why: f.why.join(" \xB7 "),
+            photos: for_app ? (p.photos || []).slice(0, 1) : void 0,
+            deep_link: for_app ? void 0 : p.source_url || void 0
+          }))
+        }));
+      }
+      return { count: out.reduce((n, x) => n + (x.homes?.length || 0), 0), rule: "H\u1EE3p kh\xE1ch (client_fit) + AD \u2265 " + Math.round(Math.max(0.5, Number(ad_min) || 1) * 100) + "% \xB7 x\u1EBFp AD cao \u2192 \u0111\u1EA7u v\xE0o th\u1EA5p \u2192 gi\xE1 th\u1EA5p \xB7 b\u1ECF c\u0103n \u0111\xE3 g\u1EEDi / \u0111\xE3 lo\u1EA1i / qu\xE1 h\u1EA1n x\xE1c nh\u1EADn", clients: out };
+    }
+  },
+  {
     name: "client_fit",
     title: "C\u0103n n\xE0y h\u1EE3p kh\xE1ch n\xE0o (\u0111i l\u1EA1i \u2264 60 ph\xFAt t\u1EDBi ga kh\xE1ch + ng\xE2n s\xE1ch + s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi)",
     description: "28/12: v\u1EDBi t\u1EEBng c\u0103n \u2192 danh s\xE1ch kh\xE1ch \u0111ang c\xF3 (active) H\u1EE2P c\u0103n \u0111\xF3: \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n c\u1EE9ng (ng\xE2n s\xE1ch \u2264 110%, s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i, c\xF3 \u0111\u1ED3 cho kh\xE1ch Leo) + \u0111i b\u1ED9 ra ga + t\xE0u t\u1EDBi ga kh\xE1ch c\u1EA7n t\u1EDBi \u2264 gi\u1EDBi h\u1EA1n c\u1EE7a kh\xE1ch (m\u1EB7c \u0111\u1ECBnh 60 ph\xFAt; ghi 't\xE0u \u2264 30 ph\xFAt' trong ghi ch\xFA kh\xE1ch \u0111\u1EC3 \u0111\u1ED5i). Ga kh\xE1ch = T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u (commute_to / \u0111i\u1EC3m b\u1EA3n \u0111\u1ED3) ho\u1EB7c ga trong \xF4 khu v\u1EF1c. near = su\xFDt h\u1EE3p (l\u1EC7ch 1 \u0111i\u1EC1u nh\u1EB9: \u0111i l\u1EA1i \u2264 gi\u1EDBi h\u1EA1n + 20\u2032 ho\u1EB7c v\u01B0\u1EE3t ng\xE2n s\xE1ch \u2264 25%). no_dest = kh\xE1ch ch\u01B0a c\xF3 ga c\u1EA7n t\u1EDBi (ch\u1EC9 gh\xE9p theo \u0111\xFAng t\xEAn ga), no_budget = kh\xE1ch ch\u01B0a ghi ng\xE2n s\xE1ch (ch\u01B0a gh\xE9p) \u2014 nh\u1EAFc Long \u0111i\u1EC1n. D\xF9ng khi Long h\u1ECFi 'c\u0103n n\xE0y h\u1EE3p kh\xE1ch n\xE0o', tr\u01B0\u1EDBc khi g\u1EE3i \xFD c\u0103n cho kh\xE1ch.",
@@ -22529,7 +22634,7 @@ var CRM_TOOLS = [
         client_id: { type: "string", description: "Ch\u1EC9 x\xE9t 1 kh\xE1ch (tu\u1EF3 ch\u1ECDn)" }
       }
     },
-    handler: async (key, { property_ids = [], property_id, client_id } = {}) => {
+    handler: async (key, { property_ids = [], property_id, client_id, for_app = false } = {}) => {
       const ids = [...new Set([property_id, ...Array.isArray(property_ids) ? property_ids : []].filter(Boolean).map(String))].slice(0, 800);
       if (!ids.length) throw new Error("C\u1EA7n property_ids ho\u1EB7c property_id");
       const cols = "id,title,kind,available,station,walk_min,address,layout,size_m2,multi_floor,rent,kanri,monthly_extra,zero_initial,furnished,foreigner_ok,two_person_ok,pet_ok,lat,lon";
@@ -22539,7 +22644,10 @@ var CRM_TOOLS = [
       const t = await clientFitTable(key, props, { client_id });
       const names = new Map(t.clients.map((c) => [c.id, c.name]));
       for (const f of Object.values(t.fits)) for (const arr of [f.ok, f.near]) for (const x of arr || []) x.name = names.get(x.client_id);
-      return { count: Object.keys(t.fits).length, rule: "H\u1EE3p = \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n c\u1EE9ng + \u0111i l\u1EA1i t\u1EDBi ga kh\xE1ch \u2264 max_min (m\u1EB7c \u0111\u1ECBnh 60 ph\xFAt, g\u1ED3m \u0111i b\u1ED9 ra ga)", ...t };
+      if (for_app) return { count: Object.keys(t.fits).length, ...t };
+      const used = new Set(Object.values(t.fits).flatMap((f) => [...f.ok || [], ...f.near || []].map((x) => x.client_id)));
+      const brief = (arr) => arr.length ? { count: arr.length, names: arr.slice(0, 10).map((c) => c.name) } : void 0;
+      return slim({ count: Object.keys(t.fits).length, rule: "H\u1EE3p = \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n c\u1EE9ng + \u0111i l\u1EA1i t\u1EDBi ga kh\xE1ch \u2264 max_min (m\u1EB7c \u0111\u1ECBnh 60 ph\xFAt, g\u1ED3m \u0111i b\u1ED9 ra ga)", fits: t.fits, clients: t.clients.filter((c) => used.has(c.id)), no_dest: brief(t.no_dest), no_budget: brief(t.no_budget) });
     }
   },
   {
@@ -23212,7 +23320,7 @@ var SEARCH_TOOLS = [
       const t = today();
       const soon = addDaysStr(3);
       const dailyLimit = getDailyGroupLimit();
-      const countAvail = apiCall(key, { op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1 }).then((r) => r.count);
+      const countAvail = apiCall(key, { op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1, count: true }).then((r) => r.count);
       const machineHealthP = machineHealth(key);
       const [clients, confirmedProps, channels, logs, savedSearches, availCount] = await Promise.all([
         sel(key, "clients", { limit: 1e3 }),
@@ -23605,8 +23713,10 @@ var SEARCH_TOOLS = [
         const c1 = commute && destCommute === origin ? commute : transit1 ? transit1.lookup(p, origin?.finalWalkMin ?? 4, acc) : null;
         const c2 = transit2 ? transit2.lookup(p, origin2?.finalWalkMin ?? 4, acc) : null;
         const primaryCommute = commute || c1;
-        const t1 = primaryCommute ? { mode: "rail", min: primaryCommute.total_min, detail: primaryCommute } : d1 != null ? travelMin(d1, p) : null;
-        const t2 = c2 ? { mode: "rail", min: c2.total_min, detail: c2 } : d2 != null ? travelMin(d2, p) : null;
+        const busB = busOf(p);
+        const busFloor = (t) => t && busB && t.mode !== "rail" ? { ...t, mode: "bus", min: Math.max(t.min, busB.bus + busB.walk + 3) } : t;
+        const t1 = primaryCommute ? { mode: "rail", min: primaryCommute.total_min, detail: primaryCommute } : busFloor(d1 != null ? travelMin(d1, p) : null);
+        const t2 = c2 ? { mode: "rail", min: c2.total_min, detail: c2 } : busFloor(d2 != null ? travelMin(d2, p) : null);
         let matchedStation = null;
         if (targetStations.length) {
           const pSt = String(p.station || "").replace(/駅$/, "").trim();
@@ -26065,6 +26175,7 @@ var EXTRA_TOOLS = [
         op: "select",
         table,
         select,
+        count: true,
         order: order_by ? { col: order_by, asc: !!ascending } : void 0,
         limit: lim
       });
@@ -26188,10 +26299,13 @@ var DAILY_TOOLS = [
         mode: { type: "string", enum: ["pick", "prepare"], description: "pick (m\u1EB7c \u0111\u1ECBnh) = ch\u1ED1t c\u0103n + b\xE0i; prepare = nh\u1EDD ti\u1EC7n \xEDch l\u1EA5y \u1EA3nh + ki\u1EC3m c\xF2n tr\u1ED1ng cho \u1EE9ng vi\xEAn" },
         audience: { type: "string", enum: ["both", "personal", "pages"], description: "M\u1EB7c \u0111\u1ECBnh both" },
         min_photos: { type: "integer", description: "S\u1ED1 \u1EA3nh ph\xF2ng t\u1ED1i thi\u1EC3u (m\u1EB7c \u0111\u1ECBnh 5)" },
+        check_photos: { type: "boolean", description: "28/12: t\u1EA3i th\u1EED \u1EA3nh qua m\u1EA1ng \u0111\u1EC3 lo\u1EA1i \u1EA3nh '\u0111ang chu\u1EA9n b\u1ECB' / tr\xF9ng n\u1ED9i dung (m\u1EB7c \u0111\u1ECBnh true; pick ch\u1EC9 ki\u1EC3m 2 c\u0103n \u0111\u1EA7u m\u1ED7i khung, song song, \u2264 1,5 gi\xE2y). false = ch\u1EC9 \u0111\u1ECDc kho, nhanh nh\u1EA5t" },
         fetch_leo_photos: { type: "boolean", description: "28/12: pick c\u0169ng l\u1EA5y \u1EA3nh Leo t\u1EEB leopalace21.com cho c\u0103n thi\u1EBFu \u1EA3nh (ch\u1EADm th\xEAm v\xE0i gi\xE2y). M\u1EB7c \u0111\u1ECBnh ch\u1EC9 b\u01B0\u1EDBc prepare l\xE0m vi\u1EC7c n\xE0y" }
       }
     },
-    handler: async (key, { mode = "pick", audience = "both", min_photos = 5, dry_run = false, fetch_leo_photos = false } = {}) => {
+    handler: async (key, { mode = "pick", audience = "both", min_photos = 5, dry_run = false, fetch_leo_photos = false, check_photos = true } = {}) => {
+      const netProbe = mode === "prepare" || check_photos !== false;
+      const probeMs = mode === "prepare" ? 3e3 : 1500;
       const day = todayJst();
       const [posted, logs] = await Promise.all([postedRecently(key), postsOnDay(key, day)]);
       for (const l of logs.all) if (l.property_id) posted.add(l.property_id);
@@ -26225,10 +26339,10 @@ var DAILY_TOOLS = [
       }
       const probeCache = /* @__PURE__ */ new Map();
       const probeOf = (c) => {
-        if (!probeCache.has(c.p.id)) probeCache.set(c.p.id, probePhotos(orderedPhotos(c.p, { max: 14 }), { toUrl: photoUrl, timeoutMs: 3e3 }).catch(() => ({})));
+        if (!probeCache.has(c.p.id)) probeCache.set(c.p.id, probePhotos(orderedPhotos(c.p, { max: 14 }), { toUrl: photoUrl, timeoutMs: probeMs }).catch(() => ({})));
         return probeCache.get(c.p.id);
       };
-      if (mode !== "prepare") topBySlot.forEach((rows) => rows.filter((p) => !isMoshikomiOrGone(p)?.gone && roomPhotoCount(p) >= min_photos && liveHours(p) <= (isLeo3(p) ? 30 : 24) && !isStale(p)).slice(0, 3).forEach((p) => probeOf({ p })));
+      if (mode !== "prepare" && netProbe) topBySlot.forEach((rows) => rows.filter((p) => !isMoshikomiOrGone(p)?.gone && roomPhotoCount(p) >= min_photos && liveHours(p) <= (isLeo3(p) ? 30 : 24) && !isStale(p)).slice(0, 2).forEach((p) => probeOf({ p })));
       for (const [si, slot] of SLOTS.entries()) {
         const rows = topBySlot[si];
         const cands = rows.filter((p) => isKanto2(p) && !isMoshikomiOrGone(p)?.gone && !p.rented_at && !posted.has(p.id)).map((p) => {
@@ -26279,7 +26393,7 @@ var DAILY_TOOLS = [
           }
           let pick = null, probed = 0;
           const top = cands.filter((c) => ready(c) && !used.has(c.p.id)).slice(0, 4);
-          await Promise.all(top.map(async (c) => {
+          if (netProbe) await Promise.all(top.map(async (c) => {
             if (!c.probe) {
               c.probe = await probeOf(c);
               c.photos = roomPhotoCount(c.p, c.probe);
@@ -26292,7 +26406,7 @@ var DAILY_TOOLS = [
               break;
             }
             probed++;
-            if (!c.probe) {
+            if (netProbe && !c.probe) {
               c.probe = await probeOf(c);
               c.photos = roomPhotoCount(c.p, c.probe);
             }
@@ -26672,6 +26786,8 @@ function placeFromArea(area) {
 }
 var firstName = (c) => String(c.name || "").split(/[\s(（]/).filter(Boolean)[0] || "";
 function parseBudgetMan(s) {
+  const y = budgetYen(s);
+  if (y) return +(y / 1e4).toFixed(1);
   const t = String(s || "").normalize("NFKC").replace(/,/g, "");
   const nums = [...t.matchAll(/\d+(?:\.\d+)?/g)].map((m) => +m[0]).filter((x) => x > 0);
   if (!nums.length) return null;
@@ -28172,7 +28288,7 @@ Quy t\u1EAFc ngh\u1EC1 (b\u1EAFt bu\u1ED9c):
 - KH\xC1CH C\xC1 NH\xC2N / PAGE: kh\xE1ch nh\u1EAFn qua Facebook / Messenger c\xE1 nh\xE2n c\u1EE7a Long \u2192 save_client({ inbox: "personal" }); nh\u1EAFn qua Page (Meta Business Suite inbox) \u2192 inbox: "page". save_search t\u1EF1 x\u1EBFp d\xF2ng v\xE0o khung \u{1F464} / \u{1F4C4} theo kh\xE1ch (ho\u1EB7c truy\u1EC1n inbox). Kh\xF4ng r\xF5 th\xEC h\u1ECFi Long, \u0111\u1EEBng \u0111o\xE1n.
 - KH\xC1CH M\u1EDAI: m\u1ED7i ng\u01B0\u1EDDi nh\u1EAFn h\u1ECFi thu\xEA nh\xE0 (Page ho\u1EB7c Messenger c\xE1 nh\xE2n, \u0111\xE3 tr\u1EA3 l\u1EDDi / n\xEAu nhu c\u1EA7u) \u2192 save_client NGAY (list_clients query t\xEAn tr\u01B0\u1EDBc \u0111\u1EC3 kh\u1ECFi tr\xF9ng), k\xE8m inbox + fb_url. Kh\xF4ng l\u01B0u: ng\u01B0\u1EDDi c\u1EA7n thu\xEA < 1 n\u0103m, share house, ng\u01B0\u1EDDi Long nh\u1EAFn ch\u1EE7 \u0111\u1ED9ng m\xE0 ch\u01B0a tr\u1EA3 l\u1EDDi (\u0111\u1EC3 \u1EDF fb_leads).
 - C\u0102N C\u1EE6A T\u1EEANG KH\xC1CH: tr\u01B0\u1EDBc khi t\xECm / g\u1EEDi c\u0103n m\u1EDBi \u2192 client_homes({ client_id }) xem c\u0103n \u0111\xE3 g\u1EEDi \xB7 \u0111ang xem x\xE9t \xB7 \u0111\xE3 lo\u1EA1i (k\xE8m link) \u0111\u1EC3 kh\xF4ng g\u1EEDi tr\xF9ng. Sau khi Long g\u1EEDi \u2192 mark_client_homes({ status: "sent" }); kh\xE1ch c\xE2n nh\u1EAFc / h\u1EB9n xem \u2192 "considering"; kh\xE1ch ch\xEA / c\u0103n h\u1EBFt \u2192 "rejected" + note l\xFD do.
-- KH\xC1CH H\u1EE2P C\u0102N (28/12): Long h\u1ECFi "c\u0103n n\xE0y h\u1EE3p kh\xE1ch n\xE0o" \u2192 client_fit({ property_ids }) \u2014 h\u1EE3p = \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n c\u1EE9ng (ng\xE2n s\xE1ch \u2264 110%, s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i) + \u0111i b\u1ED9 ra ga + t\xE0u t\u1EDBi ga kh\xE1ch \u2264 60 ph\xFAt (kh\xE1ch ghi kh\xE1c th\xEC theo kh\xE1ch); near = su\xFDt h\u1EE3p; no_dest / no_budget = kh\xE1ch c\u1EA7n Long \u0111i\u1EC1n ga / ng\xE2n s\xE1ch.
+- KH\xC1CH H\u1EE2P C\u0102N (28/12): Long h\u1ECFi "c\u0103n n\xE0y h\u1EE3p kh\xE1ch n\xE0o" \u2192 client_fit({ property_ids }) \u2014 h\u1EE3p = \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n c\u1EE9ng (ng\xE2n s\xE1ch \u2264 110%, s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i) + \u0111i b\u1ED9 ra ga + t\xE0u t\u1EDBi ga kh\xE1ch \u2264 60 ph\xFAt (kh\xE1ch ghi kh\xE1c th\xEC theo kh\xE1ch); near = su\xFDt h\u1EE3p (v\u01B0\u1EE3t ng\xE2n s\xE1ch qu\xE1 2 man th\xEC kh\xF4ng bao gi\u1EDD t\xEDnh); no_dest / no_budget = kh\xE1ch c\u1EA7n Long \u0111i\u1EC1n ga / ng\xE2n s\xE1ch. G\u1EE3i \xFD c\u0103n t\u1ED1t cho 1 kh\xE1ch \u2192 hot_homes({ client_id }).
 - T\u01AF V\u1EA4N / SALE (nh\u1EAFn kh\xE1ch nh\u01B0 ng\u01B0\u1EDDi th\u1EADt): g\u1ECDi sales_playbook 1 l\u1EA7n tr\u01B0\u1EDBc khi so\u1EA1n tin ri\xEAng; tr\u01B0\u1EDBc m\u1ED7i tin g\u1ECDi sales_next_step({ client_id }) xem kh\xE1ch \u0111ang \u1EDF b\u01B0\u1EDBc n\xE0o + thi\u1EBFu g\xEC; m\u1ED7i s\xE1ng followups_due \u0111\u1EC3 bi\u1EBFt c\u1EA7n nh\u1EAFn l\u1EA1i ai. Tin 2\u20134 d\xF2ng, \u0111\xFAng ng\xF4n ng\u1EEF kh\xE1ch, tr\u1EA3 l\u1EDDi c\xE2u kh\xE1ch h\u1ECFi tr\u01B0\u1EDBc, \u2264 2 c\xE2u h\u1ECFi, k\u1EBFt b\u1EB1ng 1 b\u01B0\u1EDBc ti\u1EBFp theo c\u1EE5 th\u1EC3. C\u1EA4M: g\u1EE3i \xFD \u1EDF gh\xE9p / share house, \u0111\u1EA9y kh\xE1ch sang SUUMO / c\xF4ng ty kh\xE1c, g\u1EE3i \xFD l\xE1ch quy \u0111\u1ECBnh (gi\u1EA5u th\xFA c\u01B0ng, khai \xEDt ng\u01B0\u1EDDi, m\u01B0\u1EE3n s\u1ED1 nghe th\u1EA9m \u0111\u1ECBnh), n\xF3i l\xFD do c\xE1 nh\xE2n ("I'm busy"), m\u1EDF \u0111\u1EA7u "very difficult / honestly", ch\xEA c\u0103n kh\xE1ch v\u1EEBa n\xF3i th\xEDch. Kh\xE1ch ch\xEA \u2192 h\u1ECFi 1 c\xE2u l\xFD do. T\u1EBFt: h\u1EB9n ng\xE0y m\u1EDF c\u1EEDa 4/1. Truy\u1EC1n last_message v\xE0o sales_next_step \u0111\u1EC3 nh\u1EADn t\xEDn hi\u1EC7u mua; ki\u1EC3m nh\xE1p b\u1EB1ng sales_next_step({ draft }). AI ch\u1EC9 SO\u1EA0N NH\xC1P \u2014 Long t\u1EF1 g\u1EEDi; g\u1EEDi xong save_client (\u0111i\u1EC1u ki\u1EC7n m\u1EDBi + next_action_at) + mark_client_homes.
 - B\u1EA2NG KH\xC1CH (app tab Kh\xE1ch, ki\u1EC3u Excel): lu\xF4n ghi \u0111\u1EE7 y\xEAu c\u1EA7u t\xECm nh\xE0 (area, budget), people, move_in, fb_url khi l\u01B0u kh\xE1ch. save_client({ priority: "hot" }) = \u2B50 ti\u1EC1m n\u0103ng (l\xEAn \u0111\u1EA7u), "cold" = \u{1F515} kh\xF4ng ph\u1EA3n h\u1ED3i (ch\u1EEF \u0111\u1ECF, xu\u1ED1ng cu\u1ED1i), "normal" = b\u1ECF d\u1EA5u \u2014 t\u1EF1 kh\u1EDBp c\u1EDD tr\xEAn T\xECm ki\u1EBFm \u0111\xE3 l\u01B0u. list_clients m\u1EB7c \u0111\u1ECBnh x\u1EBFp \u0111\xFAng th\u1EE9 t\u1EF1 b\u1EA3ng (\u2B50 \u2192 \u{1F525} v\xE0o \u2264 30 ng\xE0y \u2192 b\xECnh th\u01B0\u1EDDng \u2192 \u{1F553} > 60 ng\xE0y \u2192 \u{1F515}).
 - N\u1ED8I DUNG C\xD4NG KHAI: g\u1ECDi content_rules tr\u01B0\u1EDBc khi so\u1EA1n b\xE0i / caption / l\u1EDDi tho\u1EA1i; b\xE0i Facebook d\xF9ng nguy\xEAn v\u0103n fb_post_package; s\u1EEDa c\xE2u th\xEC check_content ph\u1EA3i ok. Ti\u1EBFng Anh, b\xE0i SI\xCAU NG\u1EAEN 4 d\xF2ng (\u{1F689} GA Station \xB7 \u{1F6B6} N-min walk \xB7 #Th\xE0nhPh\u1ED1 \xB7 \u{1F465} For 2 people \u2014 \xA5X/person/month \xB7 \u{1F4E9} Message me for details) + \u1EA3nh th\u1EADt, m\u1EDDi NH\u1EAEN TIN, kh\xF4ng link / s\u1ED1 \u0111i\u1EC7n tho\u1EA1i / AD, kh\xF4ng t\u1EF1 nh\u1EADn \u0111i\u1EC1u d\u1EEF li\u1EC7u c\u0103n kh\xF4ng c\xF3. \u5E83\u544A\u8EE2\u8F09\u53EF kh\xF4ng b\u1EAFt bu\u1ED9c v\u1EDBi b\xE0i m\u1EA1ng x\xE3 h\u1ED9i (Long 25/12).
@@ -28593,6 +28709,16 @@ server.registerTool("lookup_building_intel", {
   },
   annotations: { readOnlyHint: true }
 }, async (args) => ok(await runTool(API_KEY, "lookup_building_intel", args)));
+server.registerTool("hot_homes", {
+  title: "\u{1F525} C\u0103n hot cho t\u1EEBng kh\xE1ch (h\u1EE3p kh\xE1ch + AD cao + gi\xE1 h\u1EE3p)",
+  description: "28/12: v\u1EDBi t\u1EEBng kh\xE1ch (ho\u1EB7c client_id) \u2192 t\u1ED1i \u0111a limit c\u0103n H\u1EE2P kh\xE1ch theo lu\u1EADt client_fit (\u0111i l\u1EA1i t\u1EDBi ga kh\xE1ch \u2264 gi\u1EDBi h\u1EA1n, trong ng\xE2n s\xE1ch \u2014 v\u01B0\u1EE3t qu\xE1 2 man kh\xF4ng bao gi\u1EDD t\xEDnh) m\xE0 AD \u2265 100%, x\u1EBFp AD cao \u2192 \u0111\u1EA7u v\xE0o th\u1EA5p \u2192 gi\xE1 th\u1EA5p, m\u1ED7i to\xE0 1 c\u0103n; b\u1ECF c\u0103n \u0111\xE3 g\u1EEDi / \u0111\xE3 lo\u1EA1i / qu\xE1 h\u1EA1n x\xE1c nh\u1EADn. AD ch\u1EC9 \u0111\u1EC3 Long ch\u1ECDn c\u0103n \u2014 KH\xD4NG ghi AD v\xE0o tin g\u1EEDi kh\xE1ch.",
+  inputSchema: {
+    client_id: external_exports.string().optional(),
+    limit: external_exports.number().int().optional().describe("S\u1ED1 c\u0103n m\u1ED7i kh\xE1ch (m\u1EB7c \u0111\u1ECBnh 6, t\u1ED1i \u0111a 12)"),
+    ad_min: external_exports.number().optional().describe("AD t\u1ED1i thi\u1EC3u theo th\xE1ng (m\u1EB7c \u0111\u1ECBnh 1 = 100%)")
+  },
+  annotations: { readOnlyHint: true }
+}, async (args) => ok(await runTool(API_KEY, "hot_homes", args)));
 server.registerTool("client_fit", {
   title: "C\u0103n n\xE0y h\u1EE3p kh\xE1ch n\xE0o (\u0111i l\u1EA1i \u2264 60 ph\xFAt t\u1EDBi ga kh\xE1ch + ng\xE2n s\xE1ch + s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi)",
   description: "28/12: v\u1EDBi t\u1EEBng c\u0103n \u2192 kh\xE1ch \u0111ang c\xF3 H\u1EE2P c\u0103n \u0111\xF3 (ok) / su\xFDt h\u1EE3p (near, l\u1EC7ch 1 \u0111i\u1EC1u nh\u1EB9). H\u1EE3p = ng\xE2n s\xE1ch \u2264 110%, s\u01A1 \u0111\u1ED3 / s\u1ED1 ng\u01B0\u1EDDi, th\xFA c\u01B0ng, nh\u1EADn ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i + \u0111i b\u1ED9 ra ga + t\xE0u t\u1EDBi ga kh\xE1ch \u2264 60 ph\xFAt (kh\xE1ch ghi 't\xE0u \u2264 30 ph\xFAt' th\xEC theo kh\xE1ch). no_dest / no_budget = kh\xE1ch c\u1EA7n Long \u0111i\u1EC1n ga c\u1EA7n t\u1EDBi / ng\xE2n s\xE1ch.",

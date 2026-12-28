@@ -533,6 +533,81 @@ function areaPool(crit = {}) {
   if (crit.b) { const [s0, w0, n0, e0] = crit.b; return ps.filter((p) => p.lat != null && +p.lat >= s0 && +p.lat <= n0 && +p.lon >= w0 && +p.lon <= e0); }
   return ps;
 }
+/* 28/12 (Long: "Page và Facebook có nút đóng mở để gọn hơn"): đóng / mở từng khung 👤 / 📄 từ tiêu đề — nhớ trên máy này;
+   khung đang đóng vẫn hiện dòng đang mở, và mở ra khi ô 🔍 tìm tên khớp bên trong. */
+const ssShut = new Set((() => { try { return String(localStorage.getItem("bds-ss-collapsed") || "").split(",").filter(Boolean); } catch { return []; } })());
+function toggleSsShut(key) {
+  if (ssShut.has(key)) ssShut.delete(key); else ssShut.add(key);
+  try { localStorage.setItem("bds-ss-collapsed", [...ssShut].join(",")); } catch { /* chế độ riêng tư */ }
+  renderSavedSearches();
+}
+/* 28/12 (Long: "có mục căn đề xuất các căn hot như AD cao giá hợp cho khách này"): 🔥 trên từng dòng khách =
+   số căn HỢP khách (đi lại ≤ giới hạn, trong ngân sách — vượt quá 2 man không tính) có AD ≥ 100%, chưa gửi / chưa loại.
+   Lấy từ server (MCP hot_homes), nhớ 10 phút. */
+const HOT = { at: 0, sig: "", loading: null, byClient: new Map() };
+function loadHot(force = false) {
+  const sig = state.clients.map((c) => `${c.id}:${c.updated_at || ""}`).join("|");
+  if (!force && HOT.sig === sig && Date.now() - HOT.at < 10 * 60e3) return HOT.loading || Promise.resolve(false);
+  if (HOT.loading) return HOT.loading;
+  HOT.loading = (async () => {
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session?.access_token) return false;
+      const r = await fetch("/api/chat?tool=hot_homes", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" }, body: JSON.stringify({ args: { limit: 8 } }) });
+      const j = await r.json().catch(() => null);
+      if (!j?.ok) return false;
+      HOT.byClient = new Map((j.result?.clients || []).map((x) => [x.client_id, x]));
+      HOT.at = Date.now(); HOT.sig = sig;
+      return true;
+    } catch { return false; } finally { HOT.loading = null; }
+  })();
+  return HOT.loading;
+}
+async function openHotDlg(clientId) {
+  const c = state.clients.find((x) => x.id === clientId);
+  let dlg = $("#hot-dlg");
+  if (!dlg) {
+    dlg = document.createElement("dialog"); dlg.className = "sheet"; dlg.id = "hot-dlg"; dlg.setAttribute("aria-labelledby", "hot-dlg-title");
+    document.body.append(dlg);
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  }
+  const draw = () => {
+    const h = HOT.byClient.get(clientId);
+    const homes = h?.homes || [];
+    const fb = c ? clientFbUrl(c) : "";
+    dlg.innerHTML = `<div class="fit-sheet"><div class="sheet-head"><h3 id="hot-dlg-title">🔥 Căn hot cho ${esc(c?.name || h?.name || "khách")}</h3><button class="btn btn-ghost sm" type="button" data-close>Đóng</button></div>
+      <p class="mini-sub fit-rule">${esc([c?.budget && `Ngân sách ${c.budget}`, h?.to && `tới ${h.to} ≤ ${h.max_min}′`, "AD ≥ 100%", "bỏ căn đã gửi / đã loại / quá hạn xác nhận"].filter(Boolean).join(" · "))}. AD chỉ để bạn chọn căn — không ghi vào tin gửi khách.</p>
+      ${homes.length ? `<ul class="fit-list">${homes.map((x) => `<li class="fit-row hot-row">
+        ${x.photos?.[0] ? `<img class="hot-img" src="${esc(photoUrl(x.photos[0]))}" alt="" loading="lazy">` : ""}
+        <div class="fit-main"><b>${esc(x.title)}</b>
+          <span class="mini-sub fit-meta">${esc([`${String(x.monthly_man).replace(".", ",")} man/tháng`, x.layout, x.m2 && `${x.m2}㎡`, x.initial_man && `đầu vào ≈ ${String(x.initial_man).replace(".", ",")} man`].filter(Boolean).join(" · "))} <span class="badge ad ad-hi">AD ${esc(x.ad)}</span></span>
+          <span class="fit-why">✅ ${esc(x.why || "")}</span></div>
+        <div class="row-actions"><button class="btn btn-ghost sm" type="button" data-hot-copy="${x.id}">Copy tin</button><button class="btn btn-ghost sm" type="button" data-hot-open="${x.id}">Mở căn</button></div>
+      </li>`).join("")}</ul>` : `<p class="muted">${HOT.at ? "Chưa có căn nào hợp khách này mà AD ≥ 100% (hoặc khách chưa có ngân sách / ga cần tới)." : "Đang tìm căn hot…"}</p>`}
+      ${h?.total > homes.length ? `<p class="mini-sub">Còn ${h.total - homes.length} căn hợp khác — mở Tìm kiếm đã lưu của khách để xem đủ.</p>` : ""}
+      <div class="sheet-foot">${fb ? `<a class="btn btn-ghost sm" href="${esc(fb)}" target="_blank" rel="noopener">Facebook ↗</a>` : ""}${homes.length ? `<button class="btn btn-primary sm" type="button" data-hot-pz>Tạo trang đề xuất (${homes.length} căn)</button>` : ""}</div></div>`;
+    dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+    const need = async (ids) => { // căn chưa có trong kho đang tải → lấy về trước khi mở / đề xuất
+      const miss = ids.filter((id) => !state.properties.some((p) => p.id === id));
+      if (!miss.length) return;
+      const { data } = await sb.from("properties").select(LEAN_PROP_COLS).in("id", miss);
+      if (data?.length) state.properties = [...state.properties, ...data.filter((p) => !state.properties.some((q) => q.id === p.id))];
+    };
+    dlg.querySelectorAll("[data-hot-open]").forEach((b) => b.addEventListener("click", async () => { await need([b.dataset.hotOpen]); dlg.close(); openProp(b.dataset.hotOpen); }));
+    dlg.querySelectorAll("[data-hot-copy]").forEach((b) => b.addEventListener("click", async () => {
+      if (!c) return; b.disabled = true;
+      await need([b.dataset.hotCopy]);
+      const p = state.properties.find((x) => x.id === b.dataset.hotCopy) || { id: b.dataset.hotCopy };
+      const { text, photos: srvPh } = await quickText([p], { lang: c.lang || "vi", clientId: c.id, name: greetName(c) });
+      const copied = await copyText(text); b.disabled = false;
+      showSendPanel({ text, copied, photos: srvPh?.length ? srvPh.slice(0, 10) : photosOf([p]), fbUrl: clientFbUrl(c), name: greetName(c) || c.name });
+    }));
+    dlg.querySelector("[data-hot-pz]")?.addEventListener("click", async () => { const ids = homes.map((x) => x.id); await need(ids); dlg.close(); openProposal(clientId, ids); });
+  };
+  draw();
+  if (!dlg.open) dlg.showModal();
+  if (!HOT.at) { await loadHot(); if (dlg.open) draw(); }
+}
 function renderSavedSearches() {
   let box = $("#saved-search-box");
   const host = $("#near-box"); if (!host) return;
@@ -540,6 +615,7 @@ function renderSavedSearches() {
   syncMapSaveBtns();
   if (!savedSearches.length) { box.hidden = true; return; }
   box.hidden = false;
+  if (!HOT.at && !HOT.loading) loadHot().then((ok) => { if (ok) renderSavedSearches(); });
   // 23/12: thu gọn mặc định 4 dòng (+ dòng đang mở) — 15 dòng đẩy danh sách căn xuống quá sâu
   const SS_FOLD = 10; // giữ như Long dặn trước: hiện 10 người đầu
   // 24/12: ⭐ Đáng chú ý luôn nổi lên đầu, 🔕 Không phản hồi chìm xuống cuối (giữ thứ tự kéo thả trong từng nhóm)
@@ -551,8 +627,9 @@ function renderSavedSearches() {
   const boxes = SS_BOXES.map((bx) => {
     const all = ord.filter((s) => ssBox(s) === bx.n);
     const open = ssOpenBoxes.has(bx.key);
-    const vis = qn ? all.filter(hit) : open ? all : all.filter((x, i) => i < SS_FOLD || x.id === activeSavedSearchId);
-    return { ...bx, all, vis, open };
+    const shut = !qn && ssShut.has(bx.key);
+    const vis = qn ? all.filter(hit) : shut ? all.filter((x) => x.id === activeSavedSearchId) : open ? all : all.filter((x, i) => i < SS_FOLD || x.id === activeSavedSearchId);
+    return { ...bx, all, vis, open, shut };
   });
   const visible = boxes.flatMap((bx) => bx.vis);
   const nHot = ord.filter((s) => ssGroup(s) === 0).length, nCold = ord.filter((s) => ssGroup(s) === 2).length;
@@ -600,6 +677,7 @@ function renderSavedSearches() {
         <span class="ss-row-name">${isActive ? "✓ " : ""}${esc(s.name)}${g === 2 ? `<span class="ss-cold-tag">không phản hồi${coldDays ? ` ${coldDays}n` : ""}</span>` : ""}</span>
         <span class="ss-row-meta"><span class="ss-cnt">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${dropN ? `<span class="ss-drop" role="button" tabindex="0" data-ss-open-drop="${s.id}" title="Bấm để lọc ngay ${dropN} căn vừa giảm giá">📉${dropN}</span>` : ""}${warnHtml}</span>
       </button>
+      ${(() => { const hc = s.client_id && HOT.byClient.get(s.client_id); return hc?.homes?.length ? `<button type="button" class="ss-hot" data-ss-hot="${s.client_id}" title="🔥 ${hc.total} căn hợp khách có AD ≥ 100% (chưa gửi) — bấm xem ${hc.homes.length} căn tốt nhất">🔥${hc.total}</button>` : ""; })()}
       <button type="button" class="ss-inbox${inbox ? ` is-${inbox}` : " is-unknown"}" data-ss-inbox="${s.id}" aria-label="${inbox === "page" ? "Khách nhắn qua Page" : "Khách nhắn qua Facebook cá nhân"} — bấm để chuyển khung" title="${inbox === "page" ? "📄 Khách nhắn qua Page — bấm để chuyển sang 👤 Facebook cá nhân" : inbox ? "👤 Khách nhắn qua Facebook cá nhân — bấm để chuyển sang 📄 Page" : "Chưa rõ khách nhắn qua đâu (tạm để khung 👤 cá nhân) — bấm nếu khách nhắn qua 📄 Page"}">${inbox === "page" ? "📄" : "👤"}${inbox ? "" : "?"}</button>
       ${fbBtnHtml(s)}
       ${ssClientOf(s) ? `<button type="button" class="ss-icon ss-to-client" data-ss-client="${ssClientOf(s).id}" aria-label="Mở khách ${esc(ssClientOf(s).name)} trong bảng Khách" title="👥 Mở khách “${esc(ssClientOf(s).name)}” trong bảng Khách (tab Khách)">👥</button>` : ""}
@@ -609,13 +687,15 @@ function renderSavedSearches() {
     </div>`;
   };
   const listHtml = boxes.map((bx) => {
-    const more = qn ? "" : bx.all.length > bx.vis.length || bx.open && bx.all.length > SS_FOLD
+    const more = qn || bx.shut ? "" : bx.all.length > bx.vis.length || bx.open && bx.all.length > SS_FOLD
       ? `<div class="ss-more-wrap"><button type="button" class="btn btn-ghost sm ss-more-btn" data-ss-more="${bx.key}" aria-expanded="${bx.open}">${bx.open ? `▴ Thu gọn khung này (về ${SS_FOLD} người đầu)` : `▾ Xem thêm ${bx.all.length - bx.vis.length} người nữa (khung này ${bx.all.length})`}</button></div>`
       : "";
     const scrollCls = !qn && bx.open && bx.all.length > SS_FOLD ? " is-expanded" : "";
-    const empty = bx.vis.length ? "" : `<p class="muted ss-box-empty">${qn ? "Không có khách nào khớp ở khung này." : bx.emptyText}</p>`;
-    return `<section class="ss-box ss-box-${bx.key}" data-ss-box="${bx.key}" aria-label="${esc(bx.label)}">
-      <div class="ss-box-head"><span class="ss-box-title">${bx.icon} <b>${esc(bx.label)}</b> <span class="ss-box-n">${bx.all.length}</span></span>
+    const empty = bx.vis.length || bx.shut ? "" : `<p class="muted ss-box-empty">${qn ? "Không có khách nào khớp ở khung này." : bx.emptyText}</p>`;
+    const nHotBx = bx.all.filter((x) => ssGroup(x) === 0).length;
+    const nFire = bx.all.filter((x) => x.client_id && HOT.byClient.get(x.client_id)?.homes?.length).length;
+    return `<section class="ss-box ss-box-${bx.key}${bx.shut ? " is-shut" : ""}" data-ss-box="${bx.key}" aria-label="${esc(bx.label)}">
+      <div class="ss-box-head"><button type="button" class="ss-box-title ss-box-toggle" data-ss-collapse="${bx.key}" aria-expanded="${!bx.shut}" title="${bx.shut ? "Mở khung" : "Thu gọn khung"} ${esc(bx.label)}"><span class="kt-caret" aria-hidden="true">${bx.shut ? "▸" : "▾"}</span> ${bx.icon} <b>${esc(bx.label)}</b> <span class="ss-box-n">${bx.all.length}</span>${bx.shut ? `<span class="ss-box-sum">${[nHotBx && `⭐ ${nHotBx}`, nFire && `🔥 ${nFire} khách có căn hot`].filter(Boolean).join(" · ")}</span>` : ""}</button>
         <button type="button" class="btn btn-primary sm ss-new-btn" data-ss-new data-ss-new-inbox="${bx.key}" title="${esc(bx.newTip)}">＋ Tìm kiếm mới</button></div>
       <div class="ss-list${scrollCls}">${bx.vis.map((s) => rowHtml(s, bx.all.indexOf(s) + 1, bx.all.length)).join("")}</div>${empty}${more}
     </section>`;
@@ -2560,6 +2640,8 @@ export function initProps() {
     const suUp = e.target.closest("[data-ss-up]"); if (suUp) moveSavedSearch(suUp.dataset.ssUp, -1);
     const suDn = e.target.closest("[data-ss-down]"); if (suDn) moveSavedSearch(suDn.dataset.ssDown, 1);
     const ssMore = e.target.closest("[data-ss-more]"); if (ssMore) { toggleSsBox(ssMore.dataset.ssMore); return; }
+    const ssCol = e.target.closest("[data-ss-collapse]"); if (ssCol) { toggleSsShut(ssCol.dataset.ssCollapse); return; }
+    const ssHot = e.target.closest("[data-ss-hot]"); if (ssHot) { e.stopPropagation(); openHotDlg(ssHot.dataset.ssHot); return; }
     const sd = e.target.closest("[data-ss-del]"); if (sd) deleteSavedSearch(sd.dataset.ssDel);
     if (e.target.closest("[data-ss-excl-toggle]")) { exclOpen = !exclOpen; renderSavedSearches(); }
     if (e.target.closest("[data-ss-undo-all]")) undoExcludeFromActiveSearch("__all__");

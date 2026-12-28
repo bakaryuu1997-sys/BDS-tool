@@ -15,17 +15,39 @@ const areaTokensMemo = memo(function areaTokensRaw(area) {
 });
 export const allowsJpSpouse = (c) => /vợ.*nhật|chồng.*nhật|người nhật|japanese spouse/i.test(String(c?.notes || ""));
 
+/* Ngân sách khách → yên / tháng (số lớn nhất của mức khách nói).
+   28/12 (Long: "khách Gihan chỉ 4–5 man mà gợi ý căn 19 man"): "¥40,000–50,000/tháng (Page tìm thêm tới 5–6 man)" trước đây
+   lấy số lớn nhất 50000 rồi nhân 1 vạn vì trong chuỗi có chữ "man" → 5 tỷ yên = căn nào cũng "trong ngân sách".
+   Giờ đọc TỪNG con số với đơn vị của nó; phần trong ngoặc (mức nới thêm) chỉ dùng khi ngoài ngoặc không có số. */
+const BUDGET_NUM = /(\d+(?:[.,]\d+)*)\s*(man|万|vạn|van|k|千|円|yen)?(?!\s*(?:phút|p\b|min|người|ng\b|năm|tuổi|㎡|m2|m²|tháng|ヶ月|か月|月|分|人|名|LDK|DK|K\b|R\b))/gi;
+function budgetValues(str, anyMan) {
+  const out = [];
+  for (const m of String(str).matchAll(BUDGET_NUM)) {
+    let t = m[1];
+    if (/^\d{1,3}(?:[.,]\d{3})+$/.test(t)) t = t.replace(/[.,]/g, ""); // 40,000 / 53.550 = phân cách nghìn
+    else t = t.replace(",", "."); // 5,5 man = 5,5
+    const n = parseFloat(t);
+    if (!(n > 0)) continue;
+    const u = (m[2] || "").toLowerCase();
+    const prevYen = /[¥￥]\s*$/.test(String(str).slice(0, m.index));
+    let y;
+    if (/man|万|vạn|van/.test(u)) y = n * 10000;
+    else if (u === "k" || u === "千") y = n * 1000;
+    else if (u === "円" || u === "yen" || prevYen) y = n;
+    else y = n >= 1000 ? n : n < 100 && (anyMan || n <= 30) ? n * 10000 : null; // "4-5 man" → 4 = 4 man; "80000" = yên
+    if (y && y >= 10000 && y <= 2000000) out.push(Math.round(y));
+  }
+  return out;
+}
 export function budgetYen(b) {
-  if (!b) return null;
-  // 18/12: "5,5 man" (dấu phẩy thập phân kiểu Việt) trước đây bị đọc thành 55 man → căn vượt ngân sách vẫn "Trong ngân sách"
-  // "53.550円" / "53,550 yen" = 53.550 yên (dấu chấm/phẩy là phân cách nghìn) → bỏ dấu trước, không hiểu thành 53,55 man
-  const s = String(b).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
-    .replace(/(\d{1,3})[.,](\d{3})(?=\s*(?:円|yen|¥|$))/gi, "$1$2")
-    .replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2").replace(/,/g, "");
-  const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
-  if (!nums.length) return null;
-  const v = Math.max(...nums);
-  return /man|万|vạn|van/i.test(s) || v < 1000 ? v * 10000 : v;
+  if (b == null || b === "") return null;
+  if (typeof b === "number") return b > 1000 ? Math.round(b) : Math.round(b * 10000);
+  const s = String(b).normalize("NFKC");
+  const anyMan = /man|万|vạn|van/i.test(s);
+  const main = s.replace(/[（(][^）)]*[）)]/g, " ");
+  const vals = budgetValues(main, anyMan);
+  const v = vals.length ? vals : budgetValues(s, anyMan);
+  return v.length ? Math.max(...v) : null;
 }
 export const condFromClient = (c) => condMemo(`${c?.notes || ""} ${c?.need_text || ""}`);
 const condMemo = memo(function condFromText(txt) {
@@ -67,14 +89,15 @@ export function commuteMaxOf(c, crit = null) {
   const txt = `${c?.area || ""} ${c?.notes || ""}`.normalize("NFKC");
   const h = txt.match(/(?:tàu|đi\s*làm|đi\s*học|tới\s*(?:trường|công\s*ty|chỗ\s*làm)|commute|通勤|通学)[^\d\n]{0,14}(\d(?:[.,]5)?)\s*(?:tiếng|giờ|h\b|hour|時間)/i);
   if (h) return Math.min(120, Math.round(parseFloat(h[1].replace(",", ".")) * 60));
-  const m = txt.match(/(?:tàu|đi\s*làm|đi\s*học|tới\s*(?:trường|công\s*ty|chỗ\s*làm)|commute|通勤|通学)[^\d\n]{0,14}(\d{2,3})\s*(?:phút|p\b|min|分)/i);
+  const m = txt.match(/(?:tàu|đi\s*làm|đi\s*học|tới\s*(?:trường|công\s*ty|chỗ\s*làm)|commute|通勤|通学)[^\d\n]{0,14}(\d{2,3})\s*(?:phút|p\b|min|分)/i)
+    || txt.match(/(\d{2,3})\s*(?:phút|p|min|分)\s*(?:đi\s*)?(?:tàu|by\s*train|電車)/i); // "~45 phút tàu tới cả Tokyo lẫn Yokohama"
   if (m && +m[1] >= 10) return Math.min(120, +m[1]);
   return DEFAULT_COMMUTE_MAX;
 }
 
 /* Điều kiện cứng (không tính khu vực / giờ tàu):
    → null nếu khác loại nhu cầu (mua / thuê / ở ngắn); { ok, why[], miss[{ k, soft, txt }] }.
-   soft = chỉ lệch chút (vượt ngân sách ≤ 25%) → "suýt hợp", Long có thể thương lượng. */
+   soft = chỉ lệch chút (vượt ngân sách ≤ 2 man) → "suýt hợp", Long có thể thương lượng. */
 export function hardFit(c, p) {
   const kindOk = c.need === "buy" ? p.kind === "buy" : c.need === "stay" ? p.kind === "stay" : ["rent", "leo"].includes(p.kind);
   if (!kindOk) return null;
@@ -83,9 +106,11 @@ export function hardFit(c, p) {
   if (p.foreigner_ok === false && !allowsJpSpouse(c)) miss.push({ k: "fg", txt: "Không nhận người nước ngoài" });
   const budget = budgetYen(c.budget), monthly = monthlyRent(p);
   if (c.need !== "buy" && budget && monthly) {
-    if (monthly <= budget) why.push("Trong ngân sách");
-    else if (monthly <= budget * 1.1) why.push(`Hơi vượt ngân sách (+${((monthly - budget) / 10000).toFixed(1)} man)`);
-    else miss.push({ k: "budget", soft: monthly <= budget * 1.25, txt: `Vượt ngân sách +${((monthly - budget) / 10000).toFixed(1)} man` });
+    // 28/12 (Long): vượt ngân sách QUÁ 2 man → không bao giờ là hợp / suýt hợp. Hợp: ≤ ngân sách + min(10%, 1 man); suýt hợp: vượt ≤ 2 man
+    const over = monthly - budget;
+    if (over <= 0) why.push("Trong ngân sách");
+    else if (over <= Math.min(budget * 0.1, 10000)) why.push(`Hơi vượt ngân sách (+${(over / 10000).toFixed(1)} man)`);
+    else miss.push({ k: "budget", soft: over <= 20000, txt: `Vượt ngân sách +${(over / 10000).toFixed(1)} man` });
   }
   const cd = condFromClient(c);
   const layStr = String(p.layout || "").normalize("NFKC").toUpperCase();

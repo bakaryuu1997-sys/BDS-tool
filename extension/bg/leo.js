@@ -121,7 +121,7 @@ async function leoExistingForBuildings(buildings) {
     aiCall({
       op: "select",
       table: "properties",
-      select: "id,source_url,available,lat",
+      select: "id,source_url,available,lat,rent,kanri,shiki,rei,zero_initial,ad_months,notes",
       filters: [{ col: "source_url", op: "like", value: `${pub}/%` }],
       limit: 100,
     }).catch(() => ({ rows: [] }))
@@ -133,9 +133,21 @@ async function leoExistingForBuildings(buildings) {
   }
   return byUrl;
 }
+// 28/12 (1.9.66): phòng không đổi gì (giá · ưu đãi · AD · ghi chú) → chỉ ghi "đã kiểm hôm nay", GỘP 200 phòng / 1 lượt gọi
+// (trước: mỗi phòng 1 lượt cập nhật kèm cả chữ nguồn → ~30.000 lượt / ngày, egress Supabase vượt gói Free 328%).
+// Mỗi phòng vẫn được cập nhật đủ (kể cả chữ nguồn) 1 lần / tuần theo id — để thông tin trong chữ nguồn không cũ.
+const leoSame = (old, prop) => ["rent", "kanri", "shiki", "rei", "ad_months"].every((k) => (+old[k] || 0) === (+prop[k] || 0))
+  && !!old.zero_initial === !!prop.zero_initial && String(old.notes || "") === String(prop.notes || "");
+const leoWeekly = (id) => [...String(id)].reduce((n, c) => n + c.charCodeAt(0), 0) % 7 === new Date().getDay();
+async function leoTouch(ids, confirmedAt) {
+  for (let i = 0; i < ids.length; i += 200) {
+    await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "in", value: ids.slice(i, i + 200) }], values: { checked_at: new Date().toISOString(), check_note: `Leo đại lý còn trống ${ddmm()}`, ...(confirmedAt ? { confirmed_at: confirmedAt } : {}) } }).catch(() => {});
+  }
+}
 async function leoSave(buildings) {
   const byUrl = await leoExistingForBuildings(buildings);
   let added = 0, updated = 0, hidden = 0, skipped = 0;
+  const touch = []; let touchConfirmed = null;
   for (const b of buildings) {
     const rooms = leoRooms(b);
     const keep = rooms.filter((x) => x.ad >= 1 && x.monthly <= MAX_MONTHLY);
@@ -146,6 +158,7 @@ async function leoSave(buildings) {
     for (const { prop } of keep) {
       const old = byUrl.get(prop.source_url);
       const { source_text, ...rest } = prop;
+      if (old && old.lat != null && leoSame(old, prop) && !leoWeekly(old.id)) { touch.push(old.id); touchConfirmed = prop.confirmed_at || touchConfirmed; updated++; continue; }
       if (old) {
         await aiCall({ op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: old.id }], values: { rent: prop.rent, kanri: prop.kanri, shiki: prop.shiki, rei: prop.rei, zero_initial: prop.zero_initial, ad_months: prop.ad_months, confirmed_at: prop.confirmed_at, checked_at: new Date().toISOString(), check_note: `Leo đại lý còn trống ${ddmm()}`, notes: prop.notes, ...(source_text ? { source_text } : {}), ...(old.lat == null && geo ? geo : {}) } }).then(() => updated++).catch(() => {});
       } else {
@@ -161,6 +174,7 @@ async function leoSave(buildings) {
       }
     }
   }
+  if (touch.length) await leoTouch(touch, touchConfirmed);
   propCacheAt = 0;
   return { added, updated, hidden, skipped };
 }

@@ -66,3 +66,21 @@ test("căn đi xe buýt: tin / bài ghi xe buýt trước, giờ đi tính cả 
   assert.equal(r.bus_min, 13);
   assert.ok(r.total_min >= 13 + 3 + 3, `新川崎 bus → 新宿 ${r.total_min}′`);
 });
+
+test("ngân sách: đọc từng số + đơn vị (Gihan '¥40,000–50,000 (… 5–6 man)' = 5 man, không phải 5 tỷ); vượt > 2 man không bao giờ hợp", async () => {
+  const { budgetYen } = await import("./client-fit.js");
+  const { parseBudgetMan } = await import("./api/_bds-tools-sales.mjs");
+  assert.equal(budgetYen("¥40,000–50,000/tháng (Page tìm thêm tới 5–6 man)"), 50000);
+  assert.equal(budgetYen("4-5 man"), 50000);
+  assert.equal(budgetYen("5,5 man"), 55000);
+  assert.equal(budgetYen("53.550円"), 53550);
+  assert.equal(budgetYen("ngân sách 10 man cho 3 người"), 100000);
+  assert.equal(parseBudgetMan("¥40,000–50,000/tháng (Page tìm thêm tới 5–6 man)"), 5);
+  const c = client({ budget: "¥40,000–50,000/tháng" });
+  assert.equal(hardFit(c, home({ rent: 52000, kanri: 0 })).ok, true);              // +0,2 man → hơi vượt, vẫn hợp
+  const near = hardFit(c, home({ rent: 65000, kanri: 0 }));                         // +1,5 man → suýt hợp
+  assert.equal(near.ok, false); assert.equal(near.miss[0].soft, true);
+  const far = hardFit(c, home({ rent: 190000, kanri: 0 }));                         // 19 man → không bao giờ hợp
+  assert.equal(far.miss[0].soft, false);
+  assert.equal(clientFitFor(c, home({ rent: 190000, kanri: 0 }), ["池袋"], 60), null);
+});

@@ -43,6 +43,8 @@ async function call(body) {
 async function aiCall(body) {
   const { key } = await chrome.storage.local.get("key");
   if (!key) throw new Error("Chưa dán khoá. Mở tiện ích, dán khoá từ BDS Tools → Kết nối AI.");
+  // 28/12 (1.9.66): cập nhật chỉ xin lại id — trước đây mỗi lượt nhận cả dòng (chữ nguồn, ảnh…) → egress Supabase vượt gói Free 328%
+  if (body?.op === "update" && !body.returning) body = { ...body, returning: "id" };
   const r = await fetch(AI_API, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status);

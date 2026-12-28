@@ -4,6 +4,7 @@
 // 27/12 (bản 2): vá đúng các lỗi thấy khi đọc lại 67 hội thoại khách (46 Page + 21 Messenger cá nhân: 7 khách muốn thuê → 0 lịch xem):
 // cấm ở ghép / đẩy sang đối thủ / lách quy định / lý do cá nhân, nhận tín hiệu mua & chê căn, biết kỳ nghỉ Tết,
 // kiểm nháp trước khi gửi, followups_due xếp khách đang chờ trả lời + khách muốn thuê lên đầu.
+import { budgetYen } from "../client-fit.js";
 import { today, daysUntil, APP_URL } from "../content.js";
 import { sel, one, slim, ACTIVE, STAGES } from "./_bds-http.mjs";
 import { SEARCH_TOOLS } from "./_bds-tools-search.mjs";
@@ -331,6 +332,9 @@ export function placeFromArea(area) {
 const firstName = (c) => String(c.name || "").split(/[\s(（]/).filter(Boolean)[0] || "";
 // "≤ 8 man" · "5–7 man" · "¥60,000–69,000" · "80000" → số man lớn nhất (để find_homes budget_man)
 export function parseBudgetMan(s) {
+  // 28/12: cùng cách đọc với client-fit.js (đọc từng số + đơn vị; mức nới trong ngoặc chỉ dùng khi không có số khác)
+  const y = budgetYen(s);
+  if (y) return +(y / 10000).toFixed(1);
   const t = String(s || "").normalize("NFKC").replace(/,/g, "");
   const nums = [...t.matchAll(/\d+(?:\.\d+)?/g)].map((m) => +m[0]).filter((x) => x > 0);
   if (!nums.length) return null;

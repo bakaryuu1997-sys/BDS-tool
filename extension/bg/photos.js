@@ -33,7 +33,14 @@ async function purgeExpiredTempPhotos() {
       }
     }
     // Quét thêm ảnh có hậu tố -tmp24. đã quá 24h trong DB (phòng trường hợp đổi máy / xoá local storage)
-    const list = await existingProps().catch(() => []);
+    // 28/12 (1.9.66): trước đây MỖI GIỜ đọc cả kho ~62.000 căn (nhiều cột) chỉ để tìm ảnh -tmp24 → phần lớn egress Supabase.
+    // Giờ: 1 lần / 24 giờ, chỉ 3 cột cần thiết; giữa các lần chỉ dùng danh sách ảnh tạm tiện ích tự ghi nhớ ở trên.
+    const { lastTmpScanAt = 0 } = await chrome.storage.local.get("lastTmpScanAt");
+    let list = [];
+    if (now - lastTmpScanAt > 24 * 3600e3) {
+      await chrome.storage.local.set({ lastTmpScanAt: now });
+      list = await existingPropsWhere([{ col: "available", op: "eq", value: true }], "id,photos,web_published").catch(() => []);
+    }
     const cutoff = now - TMP_PHOTO_TTL_MS;
     for (const p of list) {
       if (p.web_published) continue;
@@ -325,7 +332,10 @@ async function runExtJobs() {
     const since = new Date(Date.now() - 15 * 60e3).toISOString();
     const sincePhoto = new Date(Date.now() - 6 * 3600e3).toISOString();
     const PHOTO_KINDS = ["fetch-photos", "refresh-shortlist"];
-    aiCall({ op: "update", table: "ext_jobs", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: ["leo-near", "atbb-area", ...PHOTO_KINDS] }, { col: "created_at", op: "lt", value: sincePhoto }], values: { status: "error", result: { error: "Quá 6 giờ chưa có tiện ích nào chạy việc này (máy có tiện ích bị tắt?) — bấm lại nếu vẫn cần.", expired: true }, done_at: new Date().toISOString() } }).catch(() => {});
+    // 28/12 (1.9.66): đánh dấu việc quá hạn 30 phút / lần (trước: mỗi phút 1 lượt gọi thêm)
+    const { lastJobExpireAt = 0 } = await chrome.storage.local.get("lastJobExpireAt");
+    if (Date.now() - lastJobExpireAt > 30 * 60e3) chrome.storage.local.set({ lastJobExpireAt: Date.now() }).then(() =>
+    aiCall({ op: "update", table: "ext_jobs", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: ["leo-near", "atbb-area", ...PHOTO_KINDS] }, { col: "created_at", op: "lt", value: sincePhoto }], values: { status: "error", result: { error: "Quá 6 giờ chưa có tiện ích nào chạy việc này (máy có tiện ích bị tắt?) — bấm lại nếu vẫn cần.", expired: true }, done_at: new Date().toISOString() } }).catch(() => {}));
     const hasAtbb = (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" })).length > 0;
     const kinds = hasAtbb ? ["leo-near", "atbb-area"] : ["leo-near"];
     const qSel = (ks, from) => aiCall({ op: "select", table: "ext_jobs", select: "id,kind,args", filters: [{ col: "status", op: "eq", value: "queued" }, { col: "kind", op: "in", value: ks }, { col: "created_at", op: "gte", value: from }], order: { col: "created_at", asc: true }, limit: 3 });

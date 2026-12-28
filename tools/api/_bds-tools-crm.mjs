@@ -109,7 +109,7 @@ export function clientFitFor(c, p, dests, maxMin) {
   return slim({ ok: miss.length === 0, min: trip?.min, to: trip?.to, why, miss: miss[0] });
 }
 const FIT_CLIENT_COLS = "id,name,stage,need,area,budget,people,move_in,visa,notes,fb_url,contact,lang,priority,inbox,updated_at";
-export async function clientFitTable(key, props, { client_id = null } = {}) {
+async function loadFitClients(key, { client_id = null, client_ids = null } = {}) {
   const [clients, searches] = await Promise.all([
     client_id ? one(key, "clients", client_id).then((c) => (c ? [c] : []))
       : sel(key, "clients", { select: FIT_CLIENT_COLS, order: { col: "updated_at", asc: false }, limit: 300 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
@@ -117,10 +117,14 @@ export async function clientFitTable(key, props, { client_id = null } = {}) {
   ]);
   const ssBy = new Map();
   for (const s of searches) { if (!s.client_id) continue; if (!ssBy.has(s.client_id)) ssBy.set(s.client_id, []); ssBy.get(s.client_id).push(s); }
-  const cl = clients.filter((c) => c.need !== "buy" && c.need !== "stay").map((c) => {
+  const want = Array.isArray(client_ids) && client_ids.length ? new Set(client_ids) : null;
+  return clients.filter((c) => c.need !== "buy" && c.need !== "stay" && (!want || want.has(c.id))).map((c) => {
     const ss = ssBy.get(c.id) || [];
-    return { c, dests: clientDestStations(c, ss), max: commuteMaxOf(c, ss[0]?.crit) };
+    return { c, ss, dests: clientDestStations(c, ss), max: commuteMaxOf(c, ss[0]?.crit) };
   });
+}
+export async function clientFitTable(key, props, { client_id = null } = {}) {
+  const cl = await loadFitClients(key, { client_id });
   const fits = {};
   for (const p of props) {
     if (!p.available || p.kind === "buy") continue;
@@ -1185,6 +1189,63 @@ export const CRM_TOOLS = [
     },
   },
   {
+    name: "hot_homes",
+    title: "🔥 Căn hot cho từng khách (hợp khách + AD cao + giá hợp)",
+    description: "28/12 (Long: \"có mục căn đề xuất các căn hot như AD cao giá hợp cho khách này\"): với từng khách đang có (hoặc client_id) → tối đa limit căn HỢP khách theo đúng luật client_fit (đi lại tới ga khách ≤ giới hạn, trong ngân sách — vượt quá 2 man không bao giờ tính, sơ đồ / số người…) mà AD ≥ 100%, xếp AD cao → đầu vào thấp → giá thấp; bỏ căn đã gửi / đã loại cho khách đó và căn quá hạn xác nhận. AD chỉ để Long chọn căn — KHÔNG ghi AD vào tin gửi khách.",
+    readOnly: true,
+    parameters: {
+      type: "object",
+      properties: {
+        client_id: { type: "string", description: "1 khách (bỏ trống = mọi khách đang có)" },
+        limit: { type: "integer", description: "Số căn mỗi khách (mặc định 6, tối đa 12)" },
+        ad_min: { type: "number", description: "AD tối thiểu tính theo tháng (mặc định 1 = 100%)" },
+      },
+    },
+    handler: async (key, { client_id, limit = 6, ad_min = 1, for_app = false } = {}) => {
+      const lim = Math.max(1, Math.min(12, Number(limit) || 6));
+      const cl = (await loadFitClients(key, { client_id })).filter((x) => budgetYen(x.c.budget));
+      if (!cl.length) return { count: 0, clients: [], note: "Chưa có khách nào ghi ngân sách — điền ngân sách để gợi ý căn hot." };
+      const maxBudget = Math.max(...cl.map((x) => budgetYen(x.c.budget)));
+      const cols = "id,title,kind,available,station,walk_min,address,layout,size_m2,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,guarantor_rate,furnished,foreigner_ok,two_person_ok,pet_ok,lat,lon,ad_months,ad_allowed,photos,source_url,confirmed_at,checked_at,detail_checked_at,check_note,created_at";
+      // kho: căn còn trống, AD đủ, giá ≤ ngân sách lớn nhất + 2 man — 2 lượt (nhà thường / Leo) để Leo không chiếm hết 1.000 dòng
+      const base = [{ col: "available", op: "eq", value: true }, { col: "ad_months", op: "gte", value: Math.max(0.5, Number(ad_min) || 1) }, { col: "rent", op: "lte", value: maxBudget + 20000 }];
+      const [rentRows, leoRows] = await Promise.all([
+        sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "rent" }], order: { col: "ad_months", asc: false }, limit: 1000 }),
+        sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "leo" }], order: { col: "ad_months", asc: false }, limit: 1000 }),
+      ]);
+      const pool = [...rentRows, ...leoRows].filter((p) => p.foreigner_ok !== false && !isStale(p) && !isExpired(p) && !isMoshikomiOrGone(p)?.gone);
+      const pz = await sel(key, "proposals", { select: "client_id,items", limit: 1000 }).catch(() => []);
+      const sentBy = new Map();
+      for (const z of pz) { if (!z.client_id) continue; const set = sentBy.get(z.client_id) || new Set(); for (const it of z.items || []) if (it?.property_id) set.add(it.property_id); sentBy.set(z.client_id, set); }
+      const out = [];
+      for (const x of cl) {
+        const skip = new Set([...(sentBy.get(x.c.id) || [])]);
+        for (const s of x.ss) for (const k of ["sent_ids", "excluded_ids"]) for (const id of s.crit?.[k] || []) skip.add(id);
+        const hits = [];
+        for (const p of pool) {
+          if (skip.has(p.id) || (x.c.need === "leo" && !isLeoHome(p))) continue;
+          const f = clientFitFor(x.c, p, x.dests, x.max);
+          if (!f?.ok) continue;
+          hits.push({ p, f, d: dealScore(p) });
+        }
+        const seen = new Set();
+        const top = hits.sort((a, b) => b.d.score - a.d.score || (+b.p.ad_months || 0) - (+a.p.ad_months || 0) || monthlyRent(a.p) - monthlyRent(b.p))
+          // 1 toà chỉ 1 căn (trước: 4 phòng cùng toà chiếm hết danh sách)
+          .filter(({ p }) => { const k = buildingKeyOf(p) || roomDedupKeys(p)[0] || p.id; if (seen.has(k)) return false; seen.add(k); return true; })
+          .slice(0, lim);
+        out.push(slim({
+          client_id: x.c.id, name: x.c.name, budget: x.c.budget, to: x.dests.join(" / ") || undefined, max_min: x.max, total: hits.length,
+          homes: top.map(({ p, f, d }) => slim({
+            id: p.id, title: cleanTitle(p), layout: p.layout, m2: p.size_m2, monthly_man: +(monthlyRent(p) / 10000).toFixed(1),
+            initial_man: +(d.initial / 10000).toFixed(1), ad: `${Math.round((+p.ad_months || 0) * 100)}%`, zero_initial: p.zero_initial || undefined,
+            min: f.min, to: f.to, why: f.why.join(" · "), photos: for_app ? (p.photos || []).slice(0, 1) : undefined, deep_link: for_app ? undefined : p.source_url || undefined,
+          })),
+        }));
+      }
+      return { count: out.reduce((n, x) => n + (x.homes?.length || 0), 0), rule: "Hợp khách (client_fit) + AD ≥ " + Math.round(Math.max(0.5, Number(ad_min) || 1) * 100) + "% · xếp AD cao → đầu vào thấp → giá thấp · bỏ căn đã gửi / đã loại / quá hạn xác nhận", clients: out };
+    },
+  },
+  {
     name: "client_fit",
     title: "Căn này hợp khách nào (đi lại ≤ 60 phút tới ga khách + ngân sách + sơ đồ / số người)",
     description: "28/12: với từng căn → danh sách khách đang có (active) HỢP căn đó: đủ điều kiện cứng (ngân sách ≤ 110%, sơ đồ / số người, thú cưng, nhận người nước ngoài, có đồ cho khách Leo) + đi bộ ra ga + tàu tới ga khách cần tới ≤ giới hạn của khách (mặc định 60 phút; ghi 'tàu ≤ 30 phút' trong ghi chú khách để đổi). Ga khách = Tìm kiếm đã lưu (commute_to / điểm bản đồ) hoặc ga trong ô khu vực. near = suýt hợp (lệch 1 điều nhẹ: đi lại ≤ giới hạn + 20′ hoặc vượt ngân sách ≤ 25%). no_dest = khách chưa có ga cần tới (chỉ ghép theo đúng tên ga), no_budget = khách chưa ghi ngân sách (chưa ghép) — nhắc Long điền. Dùng khi Long hỏi 'căn này hợp khách nào', trước khi gợi ý căn cho khách.",
@@ -1197,7 +1258,7 @@ export const CRM_TOOLS = [
         client_id: { type: "string", description: "Chỉ xét 1 khách (tuỳ chọn)" },
       },
     },
-    handler: async (key, { property_ids = [], property_id, client_id } = {}) => {
+    handler: async (key, { property_ids = [], property_id, client_id, for_app = false } = {}) => {
       const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean).map(String))].slice(0, 800);
       if (!ids.length) throw new Error("Cần property_ids hoặc property_id");
       const cols = "id,title,kind,available,station,walk_min,address,layout,size_m2,multi_floor,rent,kanri,monthly_extra,zero_initial,furnished,foreigner_ok,two_person_ok,pet_ok,lat,lon";
@@ -1208,7 +1269,11 @@ export const CRM_TOOLS = [
       const names = new Map(t.clients.map((c) => [c.id, c.name]));
       // MCP đọc được tên khách ngay trong từng căn (app dùng client_id + bảng clients)
       for (const f of Object.values(t.fits)) for (const arr of [f.ok, f.near]) for (const x of arr || []) x.name = names.get(x.client_id);
-      return { count: Object.keys(t.fits).length, rule: "Hợp = đủ điều kiện cứng + đi lại tới ga khách ≤ max_min (mặc định 60 phút, gồm đi bộ ra ga)", ...t };
+      if (for_app) return { count: Object.keys(t.fits).length, ...t };
+      // 28/12 (báo cáo): MCP chỉ trả khách có trong kết quả (trước: cả ~53 khách → nghìn token thừa); thiếu ga / ngân sách chỉ đếm + 10 tên
+      const used = new Set(Object.values(t.fits).flatMap((f) => [...(f.ok || []), ...(f.near || [])].map((x) => x.client_id)));
+      const brief = (arr) => (arr.length ? { count: arr.length, names: arr.slice(0, 10).map((c) => c.name) } : undefined);
+      return slim({ count: Object.keys(t.fits).length, rule: "Hợp = đủ điều kiện cứng + đi lại tới ga khách ≤ max_min (mặc định 60 phút, gồm đi bộ ra ga)", fits: t.fits, clients: t.clients.filter((c) => used.has(c.id)), no_dest: brief(t.no_dest), no_budget: brief(t.no_budget) });
     },
   },
   {

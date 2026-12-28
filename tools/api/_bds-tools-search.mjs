@@ -3,7 +3,7 @@ import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, today, jstDayStart, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, getDailyGroupLimit, moveInDeadlineWarnings, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
-  sendBlockReason, liveCheckHours, layoutCode,
+  sendBlockReason, liveCheckHours, layoutCode, busOf,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween, gmapsPlace } from "../geo.js";
 import { fetchMachineHealthInputs, assessMachineHealth, planStuckJobs, applyStuckPlan } from "../worker-health.js";
@@ -115,7 +115,7 @@ export const SEARCH_TOOLS = [
       const t = today();
       const soon = addDaysStr(3);
       const dailyLimit = getDailyGroupLimit();
-      const countAvail = apiCall(key, { op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1 }).then((r) => r.count);
+      const countAvail = apiCall(key, { op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1, count: true }).then((r) => r.count);
       const machineHealthP = machineHealth(key);
       const [clients, confirmedProps, channels, logs, savedSearches, availCount] = await Promise.all([
         sel(key, "clients", { limit: 1000 }),
@@ -539,8 +539,12 @@ export const SEARCH_TOOLS = [
           : (transit1 ? transit1.lookup(p, origin?.finalWalkMin ?? 4, acc) : null);
         const c2 = transit2 ? transit2.lookup(p, origin2?.finalWalkMin ?? 4, acc) : null;
         const primaryCommute = commute || c1;
-        const t1 = primaryCommute ? { mode: "rail", min: primaryCommute.total_min, detail: primaryCommute } : (d1 != null ? travelMin(d1, p) : null);
-        const t2 = c2 ? { mode: "rail", min: c2.total_min, detail: c2 } : (d2 != null ? travelMin(d2, p) : null);
+        // 28/12 (báo cáo T4): tìm theo stations[] không có commute_to → ước tính theo khoảng cách (travelMin) coi căn đi xe buýt
+        // (新川崎駅 バス13分・停歩3分) như đi bộ → 12 phút < cả 13 phút xe buýt. Căn đi buýt: ít nhất xe buýt + đi bộ ra trạm + chờ 3′.
+        const busB = busOf(p);
+        const busFloor = (t) => (t && busB && t.mode !== "rail" ? { ...t, mode: "bus", min: Math.max(t.min, busB.bus + busB.walk + 3) } : t);
+        const t1 = primaryCommute ? { mode: "rail", min: primaryCommute.total_min, detail: primaryCommute } : busFloor(d1 != null ? travelMin(d1, p) : null);
+        const t2 = c2 ? { mode: "rail", min: c2.total_min, detail: c2 } : busFloor(d2 != null ? travelMin(d2, p) : null);
 
         let matchedStation = null;
         if (targetStations.length) {

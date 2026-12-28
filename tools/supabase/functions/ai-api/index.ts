@@ -35,6 +35,9 @@ async function sha256(s: string) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// deno-lint-ignore no-explicit-any
+const KEY_CACHE = new Map<string, { k: any; at: number; touched: number }>();
+
 type Filter = { col: string; op: string; value: unknown };
 // deno-lint-ignore no-explicit-any
 function applyFilters(q: any, filters: Filter[] = []) {
@@ -55,9 +58,20 @@ Deno.serve(async (req) => {
   if (!/^bds_[A-Za-z0-9_-]{30,}$/.test(key)) return fail("Thiếu hoặc sai khoá AI", 401);
 
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-  const { data: k } = await sb.from("ai_keys").select("id,user_id,name,scopes").eq("key_hash", await sha256(key)).is("revoked_at", null).maybeSingle();
+  // 28/12: mỗi lượt gọi trước đây đọc ai_keys + ghi last_used_at (35.000 lượt / 2 giờ từ tiện ích + MCP → DB Nano quá tải, treo).
+  // Nhớ khoá đã kiểm 5 phút trong bộ nhớ của hàm; last_used_at ghi tối đa 10 phút / lần. Khoá bị thu hồi hết hiệu lực ≤ 5 phút.
+  const hash = await sha256(key);
+  const now = Date.now();
+  let hit = KEY_CACHE.get(hash);
+  if (!hit || now - hit.at > (hit.k ? 5 * 60e3 : 30e3)) { // khoá sai chỉ nhớ 30 giây
+    const { data, error: kErr } = await sb.from("ai_keys").select("id,user_id,name,scopes").eq("key_hash", hash).is("revoked_at", null).maybeSingle();
+    if (kErr) return fail("Database đang bận, chưa kiểm được khoá — thử lại sau ít phút", 503); // lỗi DB ≠ khoá sai, không nhớ
+    hit = { k: data, at: now, touched: hit?.touched || 0 };
+    KEY_CACHE.set(hash, hit);
+  }
+  const k = hit.k;
   if (!k) return fail("Khoá AI không đúng hoặc đã bị thu hồi", 401);
-  sb.from("ai_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => {});
+  if (now - hit.touched > 10 * 60e3) { hit.touched = now; sb.from("ai_keys").update({ last_used_at: new Date().toISOString() }).eq("id", k.id).then(() => {}); }
   const uid = k.user_id as string;
   const scopes = Array.isArray(k.scopes) ? k.scopes : ["read", "crm_write", "property_write", "publish", "ext_trigger"];
 
@@ -144,7 +158,9 @@ Deno.serve(async (req) => {
     if (op === "select") {
       const sel = String(b.select || "*");
       if (!SELECT.test(sel)) return fail("select không hợp lệ");
-      let q = sb.from(table).select(sel, { count: "exact" }).eq("user_id", uid);
+      // 28/12: đếm tổng (count exact = thêm 1 lượt quét) chỉ khi được hỏi (b.count) — trước đây MỌI lượt đọc đều đếm → CPU DB Nano quá tải
+      const wantCount = b.count === true || b.count === "exact";
+      let q = sb.from(table).select(sel, wantCount ? { count: "exact" } : undefined).eq("user_id", uid);
       q = applyFilters(q, filters);
       const ord = b.order as { col?: string; asc?: boolean } | undefined;
       if (ord?.col && COL.test(ord.col)) q = q.order(ord.col, { ascending: !!ord.asc });
@@ -159,7 +175,8 @@ Deno.serve(async (req) => {
       const vals = (Array.isArray(b.values) ? b.values : [b.values]).filter((v) => v && typeof v === "object") as Record<string, unknown>[];
       if (!vals.length) return fail("Thiếu values");
       const rows = vals.map((v) => ({ ...v, user_id: uid }));
-      const { data, error } = await sb.from(table).insert(rows).select("*");
+      const ret = typeof b.returning === "string" && SELECT.test(b.returning) ? b.returning : "*";
+      const { data, error } = await sb.from(table).insert(rows).select(ret);
       if (error) return fail(error.message, 500);
       return json({ ok: true, rows: data });
     }
@@ -167,7 +184,10 @@ Deno.serve(async (req) => {
       if (!filters.length) return fail("update cần filters (VD: id = …)");
       const v = { ...(b.values as Record<string, unknown> || {}) }; delete v.user_id; delete v.id;
       if (!Object.keys(v).length) return fail("Thiếu values");
-      const { data, error } = await applyFilters(sb.from(table).update(v).eq("user_id", uid), filters).select("*");
+      // 28/12: returning = cột trả về sau khi cập nhật (tiện ích chỉ cần "id") — trước đây luôn trả cả dòng (chữ nguồn, ảnh, nhãn ảnh…)
+      // cho MỖI lượt cập nhật → phần lớn egress vượt gói Free (16 GB / 5 GB)
+      const ret = typeof b.returning === "string" && SELECT.test(b.returning) ? b.returning : "*";
+      const { data, error } = await applyFilters(sb.from(table).update(v).eq("user_id", uid), filters).select(ret);
       if (error) return fail(error.message, 500);
       return json({ ok: true, rows: data });
     }
