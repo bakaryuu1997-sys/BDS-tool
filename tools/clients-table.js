@@ -265,14 +265,14 @@ export function ktBulkBarHtml() {
 }
 
 /* ─── 28/12 (Long: "căn hợp khách tự hiện vào bảng khách, xếp hợp nhất lên đầu") ───
-   Chỉ xét căn NỔI BẬT có AD (≥ 50%) đang tải trong app (chế độ nhẹ ≈ 1.000 căn) — không quét cả kho.
+   Chỉ xét căn NỔI BẬT có AD (≥ 50%) đang tải trong app (chế độ nhẹ ≈ 1.000–2.500 căn, tối đa 3.000) — không quét cả kho.
    Kết quả lấy chung bộ nhớ FIT với tab Nhà (server client_fit: đi lại tới ga khách · ngân sách · sơ đồ / số người). */
 let poolMemo = { src: null, n: -1, list: [] };
 export function fitPool() {
   const src = state.properties || [];
   if (poolMemo.src === src && poolMemo.n === src.length) return poolMemo.list;
   const list = src.filter((p) => p.kind !== "buy" && p.available !== false && hasAd(p) && !isFlaggedGone(p))
-    .sort((a, b) => (+b.ad_months || 0) - (+a.ad_months || 0)).slice(0, 1500);
+    .slice(0, 3000); // 28/12: xét ĐỦ căn nổi bật (trước cắt 1.500 căn AD cao nhất → toàn Leo AD 200% xa, rơi mất nhà thường Kanto AD 100%)
   poolMemo = { src, n: src.length, list };
   return list;
 }
@@ -359,7 +359,7 @@ onFitChunk(() => {
 export function ktEnsureFits(host, again = 2) {
   const ids = fitPool().map((p) => p.id);
   if (!ids.length || ids.every((id) => FIT.byProp.has(id))) return;
-  loadFits(ids, { max: 1500 })
+  loadFits(ids, { max: 3000 })
     .then(() => { ktRefreshFit(host); if (again > 0 && host.isConnected) setTimeout(() => ktEnsureFits(host, again - 1), 15000); }); // còn lô lỗi → thử lại sau 15 giây
 }
 
