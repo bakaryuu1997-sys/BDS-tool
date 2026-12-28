@@ -1235,6 +1235,8 @@ function savePropsCache() {
     idbSet(PCACHE.key, { at: state.propsFullAt || Date.now(), stamp, cursor: state.propsCursor || "", boxes: boxLoaded.slice(-30), availTotal: state.availTotal || 0, rows: state.properties });
   }, 1500);
 }
+// 28/12: chế độ nhẹ chỉ giữ căn nổi bật AD ≥ 100% (+ căn đang chạy: đã xác nhận / lên web); tải toàn kho thì giữ hết
+const lightKeep = (p) => loadAll || p.kind === "buy" || +p.ad_months >= 1 || !!p.confirmed_at || !!p.web_published;
 let deltaBusy = false;
 export async function deltaProps() {
   if (deltaBusy || !state.properties.length) return 0;
@@ -1248,16 +1250,16 @@ export async function deltaProps() {
     if (error || !ch?.length) return 0;
     state.propsCursor = ch[ch.length - 1].updated_at;
     const byId = new Map(state.properties.map((p) => [p.id, p]));
-    const refetch = [], gone = new Set();
+    const refetch = [], gone = new Set(), fresh = new Set();
     for (const r of ch) {
       if (byId.has(r.id)) { if (r.available === false && !loadAll) gone.add(r.id); else refetch.push(r.id); }
-      else if (r.available && String(r.created_at || "") > since) refetch.push(r.id); // căn mới đăng
+      else if (r.available && String(r.created_at || "") > since) { refetch.push(r.id); fresh.add(r.id); } // căn mới đăng
     }
     const ids = [...new Set(refetch)].slice(0, 600);
     const parts = [];
     for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
     const rows = (await Promise.all(parts.map((part) => sb.from("properties").select(LEAN_PROP_COLS).in("id", part).then((r) => r.data || [])))).flat();
-    for (const p of rows) { const old = byId.get(p.id); if (old) Object.assign(old, p); else byId.set(p.id, p); }
+    for (const p of rows) { const old = byId.get(p.id); if (old) Object.assign(old, p); else if (!fresh.has(p.id) || lightKeep(p)) byId.set(p.id, p); }
     // căn chỉ đổi giờ kiểm (không cần tải lại) vẫn ghi nhận giờ mới để lần sau không hỏi lại
     for (const r of ch) { const p = byId.get(r.id); if (p && String(r.updated_at) > String(p.updated_at || "")) p.updated_at = r.updated_at; }
     for (const id of gone) byId.delete(id);
@@ -1281,7 +1283,7 @@ export async function loadProps({ force = false } = {}) {
     const c = await idbGet(PCACHE.key);
     if (my !== heavySeq) return;
     if (c?.rows?.length && Date.now() - (c.at || 0) < PCACHE.maxAgeMs) {
-      state.properties = c.rows; state.availTotal = c.availTotal || 0; state.propsFullAt = c.at; state.propsCursor = c.cursor || ""; state.heavyLoaded = true;
+      state.properties = c.rows.filter(lightKeep); state.availTotal = c.availTotal || 0; state.propsFullAt = c.at; state.propsCursor = c.cursor || ""; state.heavyLoaded = true;
       loadAreaPrices();
       nearLoaded.clear(); boxLoaded.length = 0; if (Array.isArray(c.boxes)) boxLoaded.push(...c.boxes); // khung bản đồ đã tải: căn đã nằm trong bản nhớ
       setTimeout(() => { const b = mapOn() ? mapBox() : null; if (b) ensureBoxLoaded(b).catch(() => {}); }, 300);
@@ -1300,13 +1302,13 @@ export async function loadProps({ force = false } = {}) {
       const rent = () => av().neq("kind", "leo"), leo = () => av().eq("kind", "leo");
       const newest = { ascending: false };
       const res = await Promise.all([
-        rent().order("created_at", newest).limit(500),                                                                       // nhà thường mới đăng
+        rent().gte("ad_months", 1).order("created_at", newest).limit(500),                                                   // nhà thường mới đăng (AD ≥ 100%)
         rent().gte("ad_months", 2).order("ad_months", newest).order("created_at", newest).limit(400),                       // AD cao
-        rent().eq("zero_initial", true).lte("walk_min", 7).order("created_at", newest).limit(200),                          // 0 cọc 0 lễ + gần ga
+        rent().gte("ad_months", 1).eq("zero_initial", true).lte("walk_min", 7).order("created_at", newest).limit(200),      // 0 cọc 0 lễ + gần ga
         rent().gte("ad_months", 1).lte("walk_min", 10).lte("rent", 70000).order("rent", { ascending: true }).limit(200),     // giá tốt + gần ga
-        leo().order("created_at", newest).limit(200),                                                                        // Leo mới
+        leo().gte("ad_months", 1).order("created_at", newest).limit(200),                                                    // Leo mới (AD ≥ 100%)
         leo().gte("ad_months", 2).order("created_at", newest).limit(250),                                                   // Leo ◎ (AD 2 tháng)
-        leo().lte("walk_min", 7).lte("rent", 70000).order("rent", { ascending: true }).limit(150),                           // Leo gần ga giá tốt
+        leo().gte("ad_months", 1).lte("walk_min", 7).lte("rent", 70000).order("rent", { ascending: true }).limit(150),       // Leo gần ga giá tốt
         sb.from("properties").select(LEAN).or("confirmed_at.not.is.null,web_published.eq.true").order("updated_at", { ascending: false }).limit(400), // đang chạy
         sb.from("properties").select("id", { count: "exact", head: true }).eq("available", true),
       ]);
@@ -1748,7 +1750,9 @@ function renderProps() {
     && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : sentFilter === "drop" ? priceDrop.has(p.id) : !sentSet.has(p.id)))
   );
   sortProps(listRaw, (SORTS[PF2.sort] || SORTS.new)[1]);
-  const list = collapseLeoCheapest(listRaw);
+  const listPre = collapseLeoCheapest(listRaw);
+  loadFitBox(listPre); // 28/12: khung 👥 Căn hợp khách = bộ lọc (hợp / suýt hợp / tên khách)
+  const list = applyFitFilter(listPre);
   // 28/12 (lag tab Nhà): đếm căn đang ẩn trong 3 lượt duyệt thay vì 9 lượt filter riêng
   const sc = { outArea: 0, noAd: 0, unknown: 0, leoNoAd: 0, fresh: 0, over13: 0, expired: 0, junk: 0, noGeo: 0 };
   for (const p of base) {
@@ -1768,7 +1772,7 @@ function renderProps() {
   if (nearOn()) for (const p of base0) if (!hasGeo(p) && areaOk(p) && adOk(p) && priceOk(p) && expOk(p)) sc.noGeo++;
   renderFilters2(list.length, sc);
   renderPicks();
-  loadFitBox(list); // 28/12: khung 👥 Căn hợp khách (hợp / suýt hợp) trong danh sách đang lọc
+  renderFitBox(listPre, list.length);
   $("#prop-empty").hidden = list.length > 0;
   // 13/12: có ~1.300 căn → vẽ trước 150 căn đầu (đã xếp tốt nhất lên đầu), bấm "Xem thêm" để vẽ tiếp
   const shown = list.slice(0, propShow);
@@ -1876,60 +1880,82 @@ async function cleanJunk() {
 /* ─── 28/12 (Long: "1 mục xem các căn hợp khách ở những căn nổi bật này với suýt hợp, ấn qua xem nhanh") ───
    Khung "👥 Căn hợp khách": trong DANH SÁCH ĐANG LỌC, căn có khách hợp (đi lại ≤ giới hạn tới ga khách · ngân sách · sơ đồ / số người)
    và căn suýt hợp; bấm 1 dòng → bảng khách của căn (Facebook, Copy tin, Đề xuất). Kết quả từ server (client_fit), tải cho ≤ 1.000 căn. */
-const fitBox = { tab: "ok", more: false, list: [], q: "", shut: (() => { try { return localStorage.getItem("bds-fitbox-shut") === "1"; } catch { return false; } })() };
-function renderFitBox(list = fitBox.list) {
+const lsFit = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch { return ""; } return v; };
+// 28/12 (2) (Long: "thêm 1 bộ lọc … căn hợp khách, 1 mục căn suýt hợp, 1 bên tìm theo tên khách → các căn ở dưới hiện đúng theo đó"):
+// khung này giờ là BỘ LỌC cho danh sách thẻ bên dưới (không còn danh sách riêng). mode: "" = mọi căn · "ok" = hợp khách · "near" = suýt hợp
+const fitBox = { mode: ["ok", "near"].includes(lsFit("bds-fitbox-mode")) ? lsFit("bds-fitbox-mode") : "", q: "", list: [], shut: lsFit("bds-fitbox-shut") === "1" };
+const fitOn = () => !!(fitBox.mode || fitNorm(fitBox.q));
+// Khách khớp chữ đang gõ (trong các căn đã tính) → Set id; không gõ → null
+function fitQIds(list) {
+  const qn = fitNorm(fitBox.q); if (!qn) return null;
+  const ids = new Set();
+  for (const p of list) { const f = FIT.byProp.get(p.id); if (!f) continue; for (const x of [...(f.ok || []), ...(f.near || [])]) ids.add(x.client_id); }
+  return new Set([...ids].filter((id) => fitNorm(fitClient(id)?.name).includes(qn)));
+}
+// Lọc danh sách thẻ theo khung; có tên khách → căn hợp trước, ít phút đi lại nhất lên đầu, rồi AD cao
+function applyFitFilter(list) {
+  if (!fitOn()) { FIT.prefer = null; return list; }
+  fitOf(list[0] || {}); // làm mới FIT nếu khách vừa đổi
+  const qIds = fitQIds(list), out = [];
+  FIT.prefer = qIds && qIds.size ? qIds : null;
+  for (const p of list) {
+    if (p.kind === "buy" || !fitAdOk(p)) continue;
+    const f = FIT.byProp.get(p.id); if (!f) continue;
+    const pick = (arr) => (qIds ? (arr || []).filter((x) => qIds.has(x.client_id)) : arr || []);
+    const ok = pick(f.ok), near = pick(f.near);
+    const use = fitBox.mode === "ok" ? ok : fitBox.mode === "near" ? near : ok.length ? ok : near;
+    if (!use.length) continue;
+    out.push({ p, rank: fitBox.mode || !ok.length ? 1 : 0, min: Math.min(...use.map((x) => x.min ?? 999)) });
+  }
+  if (qIds) out.sort((a, b) => a.rank - b.rank || a.min - b.min || Math.min(+b.p.ad_months || 0, 3) - Math.min(+a.p.ad_months || 0, 3));
+  return out.map((x) => x.p);
+}
+function renderFitBox(list = fitBox.list, shownN = null) {
   fitBox.list = list;
   const box = $("#prop-fitbox"); if (!box) return;
   const homes = list.filter((p) => p.kind !== "buy" && fitAdOk(p));
-  const known = homes.filter((p) => fitOf(p));
-  // 28/12 (Long: "thêm mục tìm theo tên khách"): gõ tên → chỉ căn hợp khách đó, khách đó lên đầu dòng, căn ít phút đi lại nhất lên đầu
-  const qn = fitNorm(fitBox.q);
-  const hitIds = qn ? new Set([...new Set(known.flatMap((p) => [...(fitOf(p).ok || []), ...(fitOf(p).near || [])].map((x) => x.client_id)))]
-    .filter((id) => fitNorm(fitClient(id)?.name).includes(qn))) : null;
-  const rows = (k) => known.map((p) => {
-    let xs = fitOf(p)[k] || [];
-    if (hitIds) { const mine = xs.filter((x) => hitIds.has(x.client_id)); xs = mine.length ? [...mine, ...xs.filter((x) => !hitIds.has(x.client_id))] : []; }
-    return { p, xs, best: hitIds ? Math.min(...xs.filter((x) => hitIds.has(x.client_id)).map((x) => x.min ?? 999)) : 0 };
-  }).filter((x) => x.xs.length)
-    .sort((a, b) => a.best - b.best || Math.min(+b.p.ad_months || 0, 3) - Math.min(+a.p.ad_months || 0, 3) || b.xs.length - a.xs.length || dealCmp(a.p, b.p)); // AD cao lên trước
-  const ok = rows("ok"), near = rows("near");
-  const nameList = [...new Set(known.flatMap((p) => [...(fitOf(p).ok || []), ...(fitOf(p).near || [])].map((x) => x.client_id)))]
-    .map((id) => String(fitClient(id)?.name || "").trim()).filter(Boolean).sort((a, b) => a.localeCompare(b));
-  const hadFocus = document.activeElement?.matches?.("[data-fitbox-q]"), caret = hadFocus ? document.activeElement.selectionStart : 0;
   box.hidden = !homes.length;
   if (box.hidden) return;
-  const cur = fitBox.tab === "near" ? near : ok;
-  const shown = cur.slice(0, fitBox.more ? 60 : 12);
-  const who = (xs) => xs.slice(0, 3).map((x) => { const c = fitClient(x.client_id); const nm = String(c?.name || "?").split(/\s*[（(]/)[0].trim().slice(0, 16); return `${esc(nm)}${x.min != null ? ` ${x.min}′` : ""}`; }).join(", ") + (xs.length > 3 ? ` +${xs.length - 3}` : "");
+  const known = homes.filter((p) => FIT.byProp.has(p.id));
+  const qIds = fitQIds(known);
+  let okN = 0, nearN = 0;
+  for (const p of known) {
+    const f = FIT.byProp.get(p.id);
+    const has = (arr) => (arr || []).some((x) => !qIds || qIds.has(x.client_id));
+    if (has(f.ok)) okN++; if (has(f.near)) nearN++;
+  }
+  const names = new Set();
+  for (const p of known) { const f = FIT.byProp.get(p.id); for (const x of [...(f.ok || []), ...(f.near || [])]) names.add(x.client_id); }
+  const nameList = [...names].map((id) => String(fitClient(id)?.name || "").trim()).filter(Boolean).sort((a, b) => a.localeCompare(b));
   const pending = homes.slice(0, 1000).length - known.length;
-  box.innerHTML = `<div class="fitbox-head"><button type="button" class="ss-box-toggle" data-fitbox-toggle aria-expanded="${!fitBox.shut}"><span class="kt-caret" aria-hidden="true">${fitBox.shut ? "▸" : "▾"}</span> <b>👥 Căn hợp khách</b> <span class="muted">${ok.length} căn hợp · ${near.length} suýt hợp${pending > 0 ? ` · đang tính… ${known.length}/${known.length + pending} căn` : ""}</span></button></div>
-    ${fitBox.shut ? "" : `<div class="chips fitbox-tabs" role="tablist">
-        <button type="button" role="tab" data-fitbox-tab="ok" aria-pressed="${fitBox.tab !== "near"}">✅ Hợp (${ok.length})</button>
-        <button type="button" role="tab" data-fitbox-tab="near" aria-pressed="${fitBox.tab === "near"}">≈ Suýt hợp (${near.length})</button>
-        <button type="button" data-fitbox-ad aria-pressed="${fitAdMin() < 1}" title="Mặc định chỉ căn AD ≥ 100%. Bấm để gồm cả căn AD 50% (căn nổi bật nhóm mới / 0 cọc / giá tốt)">${fitAdMin() < 1 ? "AD ≥ 50% (gồm cả 50%)" : "AD ≥ 100%"}</button>
+  const hadFocus = document.activeElement?.matches?.("[data-fitbox-q]"), caret = hadFocus ? document.activeElement.selectionStart : 0;
+  const chip = (m, label) => `<button type="button" data-fitbox-mode="${m}" aria-pressed="${fitBox.mode === m}">${label}</button>`;
+  box.innerHTML = `<div class="fitbox-head"><button type="button" class="ss-box-toggle" data-fitbox-toggle aria-expanded="${!fitBox.shut}"><span class="kt-caret" aria-hidden="true">${fitBox.shut ? "▸" : "▾"}</span> <b>👥 Căn hợp khách</b> <span class="muted">${okN} căn hợp · ${nearN} suýt hợp${pending > 0 ? ` · đang tính… ${known.length}/${known.length + pending} căn` : ""}${fitOn() && shownN != null ? ` · <b>đang lọc ${shownN} căn bên dưới</b>` : ""}</span></button></div>
+    ${fitBox.shut ? "" : `<div class="chips fitbox-tabs" role="group" aria-label="Lọc danh sách theo khách">
+        ${chip("", "Mọi căn")}${chip("ok", `✅ Hợp khách (${okN})`)}${chip("near", `≈ Suýt hợp (${nearN})`)}
+        <button type="button" data-fitbox-ad aria-pressed="${fitAdMin() < 1}" title="Mặc định chỉ căn AD ≥ 100%. Bấm để gồm cả căn AD 50%">${fitAdMin() < 1 ? "AD ≥ 50%" : "AD ≥ 100%"}</button>
       </div>
-      <div class="fitbox-search"><input type="search" data-fitbox-q value="${esc(fitBox.q)}" list="fitbox-names" placeholder="🔍 Tìm theo tên khách (VD: Rahayu, Dinu…)" aria-label="Tìm căn hợp theo tên khách" autocomplete="off">
+      <div class="fitbox-search"><input type="search" data-fitbox-q value="${esc(fitBox.q)}" list="fitbox-names" placeholder="🔍 Tìm theo tên khách → danh sách bên dưới chỉ còn căn hợp khách đó" aria-label="Lọc căn theo tên khách" autocomplete="off">
         <datalist id="fitbox-names">${nameList.map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
-        ${hitIds ? `<span class="muted">${hitIds.size ? `${hitIds.size} khách khớp “${esc(fitBox.q)}”` : `Không có khách “${esc(fitBox.q)}” trong căn đang tính`}</span>` : ""}</div>
-      <p class="mini-sub fitbox-rule">Căn nổi bật AD ≥ ${fitAdMin() < 1 ? "50" : "100"}% trong danh sách đang lọc, AD cao lên trước · hợp = đi lại tới ga khách ≤ 60′ (khách ghi khác thì theo khách), trong ngân sách, đúng sơ đồ / số người · suýt hợp = lệch 1 điều nhẹ. Bấm 1 dòng để xem khách + Facebook + Copy tin.</p>
-      ${shown.length ? `<ol class="fitbox-list">${shown.map(({ p, xs }) => {
-        const d = dealScore(p);
-        return `<li><button type="button" class="fitbox-row${hitIds ? " is-mine" : ""}" data-fitp="${p.id}">${d.tier === "hot" ? "🔥 " : ""}<b>${esc(p.title)}</b>
-          <span class="muted">${esc([p.rent && `${man(monthlyOf(p))}/tháng`, +p.ad_months ? `AD ${Math.round(+p.ad_months * 100)}%` : "", d.initial && `đầu vào ≈ ${man(d.initial)}`].filter(Boolean).join(" · "))}</span>
-          <span class="fitbox-who">${fitBox.tab === "near" ? "≈" : "👥"} ${xs.length} khách: ${who(xs)}${fitBox.tab === "near" && xs[0]?.miss ? ` <span class="fit-miss">· ${esc(xs[0].miss)}</span>` : ""}</span></button></li>`;
-      }).join("")}</ol>` : `<p class="muted">${pending ? "Đang tính giờ tàu tới ga từng khách…" : fitBox.tab === "near" ? "Không có căn suýt hợp trong danh sách đang lọc." : "Chưa có căn nào trong danh sách đang lọc hợp khách đang có — thử bỏ bớt bộ lọc hoặc bấm “Tải toàn kho”."}</p>`}
-      ${cur.length > shown.length || fitBox.more ? `<button type="button" class="btn btn-ghost sm" data-fitbox-more>${fitBox.more ? "▴ Thu gọn" : `▾ Xem thêm ${Math.min(60, cur.length) - shown.length} căn`}</button>` : ""}`}`;
+        ${qIds ? `<span class="muted">${qIds.size ? `${qIds.size} khách khớp “${esc(fitBox.q)}” · căn hợp trước, ít phút đi lại nhất lên đầu` : `Không có khách “${esc(fitBox.q)}” trong căn đang tính`}</span>` : ""}
+        ${fitOn() ? `<button type="button" class="btn btn-ghost sm" data-fitbox-clear>✕ Bỏ lọc</button>` : ""}</div>
+      <p class="mini-sub fitbox-rule">Lọc trên danh sách đang xem (căn nổi bật AD ≥ ${fitAdMin() < 1 ? "50" : "100"}%) · hợp = đi lại tới ga khách ≤ 60′ (khách ghi khác thì theo khách), trong ngân sách, đúng sơ đồ / số người · suýt hợp = lệch 1 điều nhẹ. Bấm dòng 👥 dưới mỗi thẻ để xem khách + Facebook + Copy tin.</p>`}`;
   if (hadFocus) { const q = box.querySelector("[data-fitbox-q]"); q?.focus({ preventScroll: true }); try { q?.setSelectionRange(caret, caret); } catch { /* search input */ } }
 }
 const fitNorm = (s) => String(s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ").trim();
-let fitBoxSig = "";
+let fitBoxSig = "", fitRenderT = 0;
 function loadFitBox(list) {
   const ids = list.filter((p) => p.kind !== "buy" && fitAdOk(p)).slice(0, 1000).map((p) => p.id);
   const sig = ids.length + ":" + ids.slice(0, 20).join(",");
-  renderFitBox(list);
+  fitBox.list = list;
   if (sig === fitBoxSig && ids.every((id) => FIT.byProp.has(id))) return;
   fitBoxSig = sig;
-  loadFits(ids, { max: 1000, onChunk: () => { renderFitBox(); refreshFitLines(); } });
+  // lô mới về: đang lọc → vẽ lại cả danh sách (tối đa ~1 lần / giây), không lọc → chỉ khung + dòng 👥 dưới thẻ
+  const onChunk = () => {
+    if (!fitOn()) { renderFitBox(); refreshFitLines(); return; }
+    clearTimeout(fitRenderT); fitRenderT = setTimeout(renderProps, 700);
+  };
+  loadFits(ids, { max: 1000, onChunk });
 }
 function renderPicks() {
   const box = $("#prop-picks"); if (!box) return;
@@ -2726,16 +2752,16 @@ window.__bdsOpenProp = async (id) => {
 export function initProps() {
   initLiveSearch();
   $("#prop-fitbox")?.addEventListener("click", (e) => {
-    if (e.target.closest("[data-fitbox-toggle]")) { fitBox.shut = !fitBox.shut; try { localStorage.setItem("bds-fitbox-shut", fitBox.shut ? "1" : "0"); } catch { /* riêng tư */ } renderFitBox(); return; }
-    const t = e.target.closest("[data-fitbox-tab]"); if (t) { fitBox.tab = t.dataset.fitboxTab; fitBox.more = false; renderFitBox(); return; }
-    if (e.target.closest("[data-fitbox-more]")) { fitBox.more = !fitBox.more; renderFitBox(); return; }
-    if (e.target.closest("[data-fitbox-ad]")) { setFitAd50(fitAdMin() >= 1); fitBox.more = false; fitBoxSig = ""; loadFitBox(fitBox.list); state.renderClients?.(); return; }
+    if (e.target.closest("[data-fitbox-toggle]")) { fitBox.shut = !fitBox.shut; lsFit("bds-fitbox-shut", fitBox.shut ? "1" : "0"); renderProps(); return; }
+    const m = e.target.closest("[data-fitbox-mode]"); if (m) { fitBox.mode = m.dataset.fitboxMode; lsFit("bds-fitbox-mode", fitBox.mode); propShow = 48; renderProps(); return; }
+    if (e.target.closest("[data-fitbox-clear]")) { fitBox.mode = ""; fitBox.q = ""; lsFit("bds-fitbox-mode", ""); propShow = 48; renderProps(); return; }
+    if (e.target.closest("[data-fitbox-ad]")) { setFitAd50(fitAdMin() >= 1); fitBoxSig = ""; renderProps(); state.renderClients?.(); return; }
     const r = e.target.closest("[data-fitp]"); if (r) openFitPop(r.dataset.fitp);
   });
   $("#prop-fitbox")?.addEventListener("input", (e) => {
     if (!e.target.matches("[data-fitbox-q]")) return;
-    fitBox.q = e.target.value; fitBox.more = false;
-    clearTimeout(fitBox.qT); fitBox.qT = setTimeout(() => renderFitBox(), 150);
+    fitBox.q = e.target.value;
+    clearTimeout(fitBox.qT); fitBox.qT = setTimeout(() => { propShow = 48; renderProps(); }, 220);
   });
   setTimeout(loadSavedSearches, 1500);
   setTimeout(renderExtHealth, 2500); setInterval(renderExtHealth, 15 * 60e3); // 28/12: 5 → 15 phút (source_health ~2,7 giây CPU / lần)

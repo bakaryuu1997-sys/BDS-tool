@@ -113,7 +113,7 @@ export async function loadFits(ids, { max = 4000, onChunk = null } = {}) {
 export function fitLine(p) {
   const f = fitOrLocal(p);
   const ok = f.ok || [], near = f.near || [];
-  const first = ok[0], fc = first && fitClient(first.client_id);
+  const first = (FIT.prefer && ok.find((x) => FIT.prefer.has(x.client_id))) || ok[0], fc = first && fitClient(first.client_id); // 28/12: đang tìm tên khách → khách đó lên đầu
   const nm = fc ? String(fc.name || "").split(/\s*[（(]/)[0].trim().slice(0, 18) : "";
   if (ok.length) return { has: true, html: `👥 <b>${ok.length} khách hợp</b>${nm ? ` · ${esc(nm)}${first.min != null ? ` ${first.min}′ → ${esc(first.to || "")}` : ""}` : ""}${near.length ? ` <span class="muted">· +${near.length} suýt hợp</span>` : ""}${f.local ? ' <span class="muted" title="Đang tính giờ tàu…">…</span>' : ""} ›` };
   if (near.length) return { has: false, html: `Chưa có khách hợp · ${near.length} khách suýt hợp ›` };
