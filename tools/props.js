@@ -1768,6 +1768,7 @@ function renderProps() {
   if (nearOn()) for (const p of base0) if (!hasGeo(p) && areaOk(p) && adOk(p) && priceOk(p) && expOk(p)) sc.noGeo++;
   renderFilters2(list.length, sc);
   renderPicks();
+  loadFitBox(list); // 28/12: khung 👥 Căn hợp khách (hợp / suýt hợp) trong danh sách đang lọc
   $("#prop-empty").hidden = list.length > 0;
   // 13/12: có ~1.300 căn → vẽ trước 150 căn đầu (đã xếp tốt nhất lên đầu), bấm "Xem thêm" để vẽ tiếp
   const shown = list.slice(0, propShow);
@@ -1872,6 +1873,47 @@ async function cleanJunk() {
 }
 
 // "Nên đăng hôm nay": 5 căn tốt nhất ĐĂNG ĐƯỢC (広告転載可, còn trống, xác nhận ≤ 7 ngày). Căn cấm đăng vẫn ở danh sách bên dưới (chỉ dùng trong tool).
+/* ─── 28/12 (Long: "1 mục xem các căn hợp khách ở những căn nổi bật này với suýt hợp, ấn qua xem nhanh") ───
+   Khung "👥 Căn hợp khách": trong DANH SÁCH ĐANG LỌC, căn có khách hợp (đi lại ≤ giới hạn tới ga khách · ngân sách · sơ đồ / số người)
+   và căn suýt hợp; bấm 1 dòng → bảng khách của căn (Facebook, Copy tin, Đề xuất). Kết quả từ server (client_fit), tải cho ≤ 1.000 căn. */
+const fitBox = { tab: "ok", more: false, list: [], shut: (() => { try { return localStorage.getItem("bds-fitbox-shut") === "1"; } catch { return false; } })() };
+function renderFitBox(list = fitBox.list) {
+  fitBox.list = list;
+  const box = $("#prop-fitbox"); if (!box) return;
+  const homes = list.filter((p) => p.kind !== "buy");
+  const known = homes.filter((p) => fitOf(p));
+  const rows = (k) => known.map((p) => ({ p, xs: fitOf(p)[k] || [] })).filter((x) => x.xs.length)
+    .sort((a, b) => b.xs.length - a.xs.length || dealCmp(a.p, b.p));
+  const ok = rows("ok"), near = rows("near");
+  box.hidden = !homes.length;
+  if (box.hidden) return;
+  const cur = fitBox.tab === "near" ? near : ok;
+  const shown = cur.slice(0, fitBox.more ? 60 : 12);
+  const who = (xs) => xs.slice(0, 3).map((x) => { const c = fitClient(x.client_id); const nm = String(c?.name || "?").split(/\s*[（(]/)[0].trim().slice(0, 16); return `${esc(nm)}${x.min != null ? ` ${x.min}′` : ""}`; }).join(", ") + (xs.length > 3 ? ` +${xs.length - 3}` : "");
+  const pending = homes.length - known.length;
+  box.innerHTML = `<div class="fitbox-head"><button type="button" class="ss-box-toggle" data-fitbox-toggle aria-expanded="${!fitBox.shut}"><span class="kt-caret" aria-hidden="true">${fitBox.shut ? "▸" : "▾"}</span> <b>👥 Căn hợp khách</b> <span class="muted">${ok.length} căn hợp · ${near.length} suýt hợp${pending ? ` · đang tính ${pending} căn…` : ""}</span></button></div>
+    ${fitBox.shut ? "" : `<div class="chips fitbox-tabs" role="tablist">
+        <button type="button" role="tab" data-fitbox-tab="ok" aria-pressed="${fitBox.tab !== "near"}">✅ Hợp (${ok.length})</button>
+        <button type="button" role="tab" data-fitbox-tab="near" aria-pressed="${fitBox.tab === "near"}">≈ Suýt hợp (${near.length})</button>
+      </div>
+      <p class="mini-sub fitbox-rule">Trong danh sách đang lọc · hợp = đi lại tới ga khách ≤ 60′ (khách ghi khác thì theo khách), trong ngân sách, đúng sơ đồ / số người · suýt hợp = lệch 1 điều nhẹ. Bấm 1 dòng để xem khách + Facebook + Copy tin.</p>
+      ${shown.length ? `<ol class="fitbox-list">${shown.map(({ p, xs }) => {
+        const d = dealScore(p);
+        return `<li><button type="button" class="fitbox-row" data-fitp="${p.id}">${d.tier === "hot" ? "🔥 " : ""}<b>${esc(p.title)}</b>
+          <span class="muted">${esc([p.rent && `${man(monthlyOf(p))}/tháng`, +p.ad_months ? `AD ${Math.round(+p.ad_months * 100)}%` : "", d.initial && `đầu vào ≈ ${man(d.initial)}`].filter(Boolean).join(" · "))}</span>
+          <span class="fitbox-who">${fitBox.tab === "near" ? "≈" : "👥"} ${xs.length} khách: ${who(xs)}${fitBox.tab === "near" && xs[0]?.miss ? ` <span class="fit-miss">· ${esc(xs[0].miss)}</span>` : ""}</span></button></li>`;
+      }).join("")}</ol>` : `<p class="muted">${pending ? "Đang tính giờ tàu tới ga từng khách…" : fitBox.tab === "near" ? "Không có căn suýt hợp trong danh sách đang lọc." : "Chưa có căn nào trong danh sách đang lọc hợp khách đang có — thử bỏ bớt bộ lọc hoặc bấm “Tải toàn kho”."}</p>`}
+      ${cur.length > shown.length || fitBox.more ? `<button type="button" class="btn btn-ghost sm" data-fitbox-more>${fitBox.more ? "▴ Thu gọn" : `▾ Xem thêm ${Math.min(60, cur.length) - shown.length} căn`}</button>` : ""}`}`;
+}
+let fitBoxSig = "";
+function loadFitBox(list) {
+  const ids = list.filter((p) => p.kind !== "buy").slice(0, 1000).map((p) => p.id);
+  const sig = ids.length + ":" + ids.slice(0, 20).join(",");
+  renderFitBox(list);
+  if (sig === fitBoxSig && ids.every((id) => FIT.byProp.has(id))) return;
+  fitBoxSig = sig;
+  loadFits(ids, { max: 1000 }).then((n) => { if (n) { renderFitBox(); refreshFitLines(); } });
+}
 function renderPicks() {
   const box = $("#prop-picks"); if (!box) return;
   // Chỉ căn Kanto + có AD + đăng được (không phụ thuộc nút bật tắt phạm vi)
@@ -2666,6 +2708,12 @@ window.__bdsOpenProp = async (id) => {
 };
 export function initProps() {
   initLiveSearch();
+  $("#prop-fitbox")?.addEventListener("click", (e) => {
+    if (e.target.closest("[data-fitbox-toggle]")) { fitBox.shut = !fitBox.shut; try { localStorage.setItem("bds-fitbox-shut", fitBox.shut ? "1" : "0"); } catch { /* riêng tư */ } renderFitBox(); return; }
+    const t = e.target.closest("[data-fitbox-tab]"); if (t) { fitBox.tab = t.dataset.fitboxTab; fitBox.more = false; renderFitBox(); return; }
+    if (e.target.closest("[data-fitbox-more]")) { fitBox.more = !fitBox.more; renderFitBox(); return; }
+    const r = e.target.closest("[data-fitp]"); if (r) openFitPop(r.dataset.fitp);
+  });
   setTimeout(loadSavedSearches, 1500);
   setTimeout(renderExtHealth, 2500); setInterval(renderExtHealth, 15 * 60e3); // 28/12: 5 → 15 phút (source_health ~2,7 giây CPU / lần)
   $("#near-box")?.addEventListener("click", (e) => {

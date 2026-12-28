@@ -1491,3 +1491,13 @@ body.kt-full-open::after { content: ""; position: fixed; inset: 0; z-index: 79; 
 .kt-bulk-date { display: inline-flex; align-items: center; gap: 4px; font-size: .85rem; }
 .ktable.is-selecting tr.kt-row { cursor: pointer; }
 .kt-sel { width: 18px; height: 18px; accent-color: var(--c-gold, #e8c37a); }
+
+/* 28/12 — khung 👥 Căn hợp khách (tab Nhà) */
+.prop-fitbox { display: grid; gap: 8px; }
+.fitbox-head { display: flex; align-items: center; justify-content: space-between; }
+.fitbox-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.fitbox-row { width: 100%; display: grid; gap: 2px; text-align: left; border: 1px solid var(--c-line, #3c3a36); border-radius: 10px; padding: 7px 10px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.fitbox-row:hover, .fitbox-row:focus-visible { border-color: color-mix(in srgb, #e8c37a 60%, var(--c-line, #444)); background: color-mix(in srgb, #e8c37a 8%, transparent); }
+.fitbox-row .muted { font-size: .82rem; }
+.fitbox-who { font-size: .84rem; }
+.fitbox-rule { margin: 0; }
