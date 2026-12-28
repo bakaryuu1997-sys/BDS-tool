@@ -66,7 +66,8 @@ export const fitOrLocal = (p) => fitOf(p) || fitLocal(p);
 export const fitClient = (id) => state.clients.find((c) => c.id === id) || FIT.clients.get(id) || null;
 const fitInflight = new Set();
 // Tải kết quả cho các căn chưa có (≤ 4.000 căn / lượt, 800 căn / yêu cầu) → số căn vừa nhận
-export async function loadFits(ids, { max = 4000 } = {}) {
+// 28/12: lô 200 căn, 2 lô song song, xong lô nào báo onChunk ngay (khung 👥 hiện dần thay vì 0 suốt 10–15 giây)
+export async function loadFits(ids, { max = 4000, onChunk = null } = {}) {
   fitFresh();
   const need = [...new Set(ids)].filter((id) => id && !FIT.byProp.has(id) && !fitInflight.has(id)).slice(0, max);
   if (!need.length) return 0;
@@ -76,22 +77,29 @@ export async function loadFits(ids, { max = 4000 } = {}) {
     const { data: { session } } = await sb.auth.getSession();
     if (!session?.access_token) return 0;
     const sig = FIT.sig;
-    for (let i = 0; i < need.length; i += 800) {
-      const part = need.slice(i, i + 800);
-      const r = await fetch("/api/chat?tool=client_fit", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ args: { property_ids: part } }),
-      });
-      const j = await r.json().catch(() => null);
-      if (!j?.ok || !j.result) break;
-      if (FIT.sig !== sig) break; // khách vừa đổi → kết quả cũ bỏ
-      const res = j.result;
-      for (const c of res.clients || []) FIT.clients.set(c.id, c);
-      FIT.noDest = res.no_dest || FIT.noDest; FIT.noBudget = res.no_budget || FIT.noBudget;
-      for (const id of part) FIT.byProp.set(id, res.fits?.[id] || { ok: [], near: [] });
-      got += part.length;
-    }
+    const parts = [];
+    for (let i = 0; i < need.length; i += 200) parts.push(need.slice(i, i + 200));
+    let next = 0, stop = false;
+    const worker = async () => {
+      while (!stop && next < parts.length) {
+        const part = parts[next++];
+        const r = await fetch("/api/chat?tool=client_fit", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ args: { property_ids: part } }),
+        }).catch(() => null);
+        const j = r ? await r.json().catch(() => null) : null;
+        if (!j?.ok || !j.result) { part.forEach((id) => fitInflight.delete(id)); continue; } // lô lỗi: bỏ qua, lần vẽ sau thử lại
+        if (FIT.sig !== sig) { stop = true; return; } // khách vừa đổi → kết quả cũ bỏ
+        const res = j.result;
+        for (const c of res.clients || []) FIT.clients.set(c.id, c);
+        FIT.noDest = res.no_dest || FIT.noDest; FIT.noBudget = res.no_budget || FIT.noBudget;
+        for (const id of part) FIT.byProp.set(id, res.fits?.[id] || { ok: [], near: [] });
+        got += part.length;
+        try { onChunk?.(got, need.length); } catch { /* vẽ lỗi: bỏ qua */ }
+      }
+    };
+    await Promise.all([worker(), worker()]);
   } catch {} finally { need.forEach((id) => fitInflight.delete(id)); }
   return got;
 }

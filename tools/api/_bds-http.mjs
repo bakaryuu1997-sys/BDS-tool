@@ -214,8 +214,9 @@ async function restCall(auth, body) {
 
   if (op === "select") {
     const qs = buildRestParams({ select: body.select || "*", filters: body.filters, order: body.order, limit: body.limit ?? 100, offset: body.offset });
-    const { data, range } = await restFetch(auth, `${table}?${qs}`, { headers: { Prefer: "count=exact" } });
-    const m = range.match(/\/(\d+)$/);
+    // 28/12: chỉ đếm tổng khi được hỏi (body.count) — đếm ở MỌI lượt đọc = thêm 1 lượt quét, DB Nano đã hết CPU
+    const { data, range } = await restFetch(auth, `${table}?${qs}`, body.count ? { headers: { Prefer: "count=exact" } } : {});
+    const m = String(range || "").match(/\/(\d+)$/);
     return { ok: true, count: m ? Number(m[1]) : (data || []).length, rows: data || [] };
   }
   if (op === "insert") {

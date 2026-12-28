@@ -1890,8 +1890,8 @@ function renderFitBox(list = fitBox.list) {
   const cur = fitBox.tab === "near" ? near : ok;
   const shown = cur.slice(0, fitBox.more ? 60 : 12);
   const who = (xs) => xs.slice(0, 3).map((x) => { const c = fitClient(x.client_id); const nm = String(c?.name || "?").split(/\s*[（(]/)[0].trim().slice(0, 16); return `${esc(nm)}${x.min != null ? ` ${x.min}′` : ""}`; }).join(", ") + (xs.length > 3 ? ` +${xs.length - 3}` : "");
-  const pending = homes.length - known.length;
-  box.innerHTML = `<div class="fitbox-head"><button type="button" class="ss-box-toggle" data-fitbox-toggle aria-expanded="${!fitBox.shut}"><span class="kt-caret" aria-hidden="true">${fitBox.shut ? "▸" : "▾"}</span> <b>👥 Căn hợp khách</b> <span class="muted">${ok.length} căn hợp · ${near.length} suýt hợp${pending ? ` · đang tính ${pending} căn…` : ""}</span></button></div>
+  const pending = homes.slice(0, 1000).length - known.length;
+  box.innerHTML = `<div class="fitbox-head"><button type="button" class="ss-box-toggle" data-fitbox-toggle aria-expanded="${!fitBox.shut}"><span class="kt-caret" aria-hidden="true">${fitBox.shut ? "▸" : "▾"}</span> <b>👥 Căn hợp khách</b> <span class="muted">${ok.length} căn hợp · ${near.length} suýt hợp${pending > 0 ? ` · đang tính… ${known.length}/${known.length + pending} căn` : ""}</span></button></div>
     ${fitBox.shut ? "" : `<div class="chips fitbox-tabs" role="tablist">
         <button type="button" role="tab" data-fitbox-tab="ok" aria-pressed="${fitBox.tab !== "near"}">✅ Hợp (${ok.length})</button>
         <button type="button" role="tab" data-fitbox-tab="near" aria-pressed="${fitBox.tab === "near"}">≈ Suýt hợp (${near.length})</button>
@@ -1912,7 +1912,7 @@ function loadFitBox(list) {
   renderFitBox(list);
   if (sig === fitBoxSig && ids.every((id) => FIT.byProp.has(id))) return;
   fitBoxSig = sig;
-  loadFits(ids, { max: 1000 }).then((n) => { if (n) { renderFitBox(); refreshFitLines(); } });
+  loadFits(ids, { max: 1000, onChunk: () => { renderFitBox(); refreshFitLines(); } });
 }
 function renderPicks() {
   const box = $("#prop-picks"); if (!box) return;

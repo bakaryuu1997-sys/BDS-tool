@@ -19553,8 +19553,8 @@ async function restCall(auth, body) {
   if (!ALLOWED_TABLES.has(table)) throw Object.assign(new Error(`B\u1EA3ng kh\xF4ng \u0111\u01B0\u1EE3c ph\xE9p: ${table}`), { status: 400 });
   if (op === "select") {
     const qs = buildRestParams({ select: body.select || "*", filters: body.filters, order: body.order, limit: body.limit ?? 100, offset: body.offset });
-    const { data, range } = await restFetch(auth, `${table}?${qs}`, { headers: { Prefer: "count=exact" } });
-    const m = range.match(/\/(\d+)$/);
+    const { data, range } = await restFetch(auth, `${table}?${qs}`, body.count ? { headers: { Prefer: "count=exact" } } : {});
+    const m = String(range || "").match(/\/(\d+)$/);
     return { ok: true, count: m ? Number(m[1]) : (data || []).length, rows: data || [] };
   }
   if (op === "insert") {
