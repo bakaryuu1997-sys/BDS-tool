@@ -17,6 +17,20 @@ export const API_URL = ENV.BDS_API_URL || `${SUPABASE_URL}/functions/v1/ai-api`;
 export const LOCAL_API_URL = ENV.BDS_LOCAL_API_URL || "http://127.0.0.1:8787/functions/v1/ai-api";
 const canFallback = () => !ENV.VERCEL && !ENV.BDS_LOCAL_SERVER && ENV.BDS_LOCAL_FALLBACK !== "0" && API_URL !== LOCAL_API_URL;
 let localUntil = 0; // đang dùng máy local tới lúc nào (đỡ phải thử Supabase mỗi lượt)
+// 28/12 (đợt 3 — egress): MCP trên máy Long ĐỌC bảng căn từ local-server khi nó chạy + đã đồng bộ; GHI vẫn lên Supabase rồi chép sang local
+const LOCAL_STATUS_URL = LOCAL_API_URL.replace(/\/functions\/v1\/ai-api$/, "/local/status");
+let localRd = { at: 0, ok: false };
+async function localReady() {
+  if (!canFallback()) return false;
+  if (Date.now() - localRd.at < 60e3) return localRd.ok;
+  localRd.at = Date.now();
+  try {
+    const j = await fetch(LOCAL_STATUS_URL, { signal: AbortSignal.timeout(1500) }).then((r) => r.json());
+    localRd.ok = !!(j?.ok && j.local_first && (j.rows?.properties || 0) > 1000 && j.last_pull_at && Date.now() - Date.parse(j.last_pull_at) < 864e5);
+  } catch { localRd.ok = false; }
+  return localRd.ok;
+}
+const idsWanted = (b) => { const f = (b.filters || []).find((x) => x.col === "id" && (x.op === "eq" || x.op === "in")); return !f ? 0 : f.op === "eq" ? 1 : Array.isArray(f.value) ? new Set(f.value).size : 0; };
 
 export const BDS_INSTRUCTIONS = `BDS Tools của Nguyễn Thành Long (Japan Home Support · 株式会社STハウジング, môi giới nhà ở Kanto cho người Việt và người nước ngoài).
 Quy tắc nghề bắt buộc:
@@ -314,6 +328,12 @@ export async function apiCall(auth, body) {
     if (!r.ok || !j.ok) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status >= 400 ? r.status : 502 });
     return j;
   };
+  const isProps = body?.table === "properties";
+  if (isProps && body.op === "select" && Date.now() >= localUntil && await localReady()) {
+    const loc = await call(LOCAL_API_URL, 15000).catch(() => null);
+    if (loc?.r.ok && loc.j.ok) { const need = idsWanted(body); if (!need || (loc.j.rows || []).length >= need) return loc.j; }
+    else localRd.at = 0;
+  }
   if (canFallback() && Date.now() < localUntil) {
     const loc = await call(LOCAL_API_URL, 20000).catch(() => null);
     if (loc) return done(loc);
@@ -326,7 +346,16 @@ export async function apiCall(auth, body) {
     if (loc && loc.r.status !== 404) { localUntil = Date.now() + 10 * 60e3; return done(loc); }
   }
   if (!res) throw err;
-  return done(res);
+  const j = done(res);
+  if (isProps && ["insert", "update", "delete"].includes(body.op) && localRd.ok) {
+    let b = body;
+    if (body.op === "insert") {
+      const vals = Array.isArray(body.values) ? body.values : [body.values], ids = (j.rows || []).map((r) => r?.id);
+      b = ids.length === vals.length && ids.every(Boolean) ? { ...body, values: vals.map((v, i) => ({ ...v, id: ids[i] })) } : null;
+    }
+    if (b) fetch(LOCAL_API_URL, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "x-bds-mirror": "1" }, body: JSON.stringify(b), signal: AbortSignal.timeout(10000) }).catch(() => { localRd.at = 0; });
+  }
+  return j;
 }
 
 export const sel = async (key, table, { filters = [], order, limit = 500, offset = 0, select = "*" } = {}) =>

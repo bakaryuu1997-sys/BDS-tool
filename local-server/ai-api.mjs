@@ -102,6 +102,22 @@ export function findHomesNear(store, a = {}) {
   return out.sort((x, y) => y.score - x.score).slice(0, limit);
 }
 
+/* ─── 28/12 (đợt 3): bản chép lượt ghi tiện ích đã làm trên Supabase (không xếp hàng đẩy lại) ─── */
+export function mirrorWrite(store, body, uid) {
+  const table = String(body?.table || ""), op = String(body?.op || "");
+  if (!TABLES[table] || !["insert", "update", "delete"].includes(op)) return { ok: false, error: "mirror: bảng / op không hợp lệ" };
+  const filters = Array.isArray(body.filters) ? body.filters : [];
+  const now = Date.now();
+  if (op === "insert") {
+    const vals = (Array.isArray(body.values) ? body.values : [body.values]).filter((v) => v?.id);
+    const rows = insertRows(store, table, vals.map((v) => ({ ...(store.get(table, v.id) || {}), ...v, _m: now })), uid);
+    return { ok: true, n: rows.length };
+  }
+  if (!filters.length) return { ok: false, error: "mirror: thiếu filters" };
+  if (op === "update") { const rows = updateRows(store, table, filters, { ...(body.values || {}), _m: now }); return { ok: true, n: rows.length }; }
+  return { ok: true, n: deleteRows(store, table, filters).length };
+}
+
 /* ─── 1 lượt gọi ai-api ─── */
 export function handleAiApi(store, body, { uid, keyName = "Máy chủ local", queue = true } = {}) {
   const op = String(body?.op || "");

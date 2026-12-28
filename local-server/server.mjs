@@ -6,14 +6,14 @@
 //   /local/status          → tình trạng kho + đồng bộ
 // Chạy: node local-server/server.mjs   (hoặc bấm đúp local-server/start.bat)
 import http from "node:http";
-import { readFileSync, existsSync, statSync, createReadStream } from "node:fs";
+import { readFileSync, existsSync, statSync, createReadStream, appendFileSync, writeFileSync } from "node:fs";
 import { join, dirname, extname, normalize, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Store, pkOf } from "./store.mjs";
-import { handleAiApi, TABLES, insertRows, updateRows, deleteRows } from "./ai-api.mjs";
+import { handleAiApi, mirrorWrite, TABLES, insertRows, updateRows, deleteRows } from "./ai-api.mjs";
 import { parseRest, sortRows, project } from "./query.mjs";
-import { pull, push, remote, remoteDown } from "./sync.mjs";
+import { pull, pullProps, push, remote, remoteDown } from "./sync.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -24,9 +24,17 @@ const cfg = (() => { try { return JSON.parse(readFileSync(join(homedir(), ".bds-
 const KEY = cfg.api_key || ""; // khoá AI của máy này — dùng để kéo / đẩy dữ liệu với Supabase
 const OWNER_EMAIL = "longhomejp124@gmail.com";
 const PULL_EVERY_MS = +(process.env.BDS_LOCAL_PULL_HOURS || 6) * 3600e3;
+// 28/12 (đợt 3): bảng căn kéo phần đổi mỗi 30 phút theo kiểu gọn (chỉ id + giờ đổi, rồi tải đủ dòng cho căn app / MCP đổi)
+const PROPS_EVERY_MS = +(process.env.BDS_LOCAL_PROPS_MIN || 30) * 60e3;
 
 const store = new Store(DATA);
-const log = (...a) => console.log(new Date().toLocaleTimeString("vi-VN"), ...a);
+// 28/12 (đợt 3): chạy ẩn (tự bật cùng Windows, không có cửa sổ) → ghi nhật ký ra ~/.bds-tools/local/server.log (≤ 2 MB, đầy thì làm lại)
+const LOG_FILE = join(dirname(DATA), "server.log");
+const log = (...a) => {
+  const line = [new Date().toLocaleString("vi-VN"), ...a].join(" ");
+  console.log(line);
+  if (!process.stdout.isTTY) try { if (existsSync(LOG_FILE) && statSync(LOG_FILE).size > 2e6) writeFileSync(LOG_FILE, ""); appendFileSync(LOG_FILE, line + "\n"); } catch { /* bỏ qua */ }
+};
 const state = { remote: "unknown", lastPull: store.meta("last_pull_at"), lastPush: null, busy: false, note: "" };
 const uid = () => store.meta("uid") || "00000000-0000-0000-0000-000000000000";
 
@@ -154,7 +162,13 @@ async function syncNow({ full = false, reason = "" } = {}) {
     state.remote = "ok";
     if (store.outboxCount()) { const r = await push(store, KEY, { log }); state.lastPush = new Date().toISOString(); log(`Đã đẩy lên Supabase: ${r.pushed} lượt${r.failed ? ` (${r.failed} lỗi bỏ qua)` : ""}, còn ${r.left}`); if (r.left) return; }
     const due = full || !state.lastPull || Date.now() - Date.parse(state.lastPull) > PULL_EVERY_MS || store.count("properties") === 0;
-    if (!due) return;
+    if (!due) {
+      const lastP = store.meta("last_props_pull_at") || state.lastPull;
+      if (Date.now() - Date.parse(lastP || 0) < PROPS_EVERY_MS) return;
+      const r = await pullProps(store, KEY, { log });
+      if (r.changed) log(`Căn đổi trên Supabase: ${r.changed} (tải ${r.fetched}, bỏ qua ${r.skipped} căn tiện ích vừa ghi)`);
+      return;
+    }
     log(`Kéo dữ liệu từ Supabase${reason ? ` (${reason})` : ""}…`);
     const rep = await pull(store, KEY, { log, full });
     state.lastPull = store.meta("last_pull_at");
@@ -172,7 +186,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`);
     const path = url.pathname;
     if (req.method === "OPTIONS") return send(res, 204, null);
-    if (path === "/local/status") return send(res, 200, { ok: true, port: PORT, db: DATA, remote: state.remote, last_pull_at: state.lastPull, last_push_at: state.lastPush, outbox: store.outboxCount(), busy: state.busy, note: state.note || undefined, rows: Object.fromEntries([...store.tables.keys()].map((t) => [t, store.count(t)])) });
+    if (path === "/local/status") return send(res, 200, { ok: true, local_first: true, port: PORT, db: DATA, remote: state.remote, last_pull_at: state.lastPull, last_push_at: state.lastPush, outbox: store.outboxCount(), busy: state.busy, note: state.note || undefined, rows: Object.fromEntries([...store.tables.keys()].map((t) => [t, store.count(t)])) });
     if (path === "/local/sync" && req.method === "POST") { syncNow({ full: url.searchParams.get("full") === "1", reason: "bấm tay" }); return send(res, 202, { ok: true, started: true }); }
     if (path === "/functions/v1/ai-api") {
       if (req.method !== "POST") return send(res, 405, { ok: false, error: "method" });
@@ -180,6 +194,8 @@ const server = http.createServer(async (req, res) => {
       if (!/^bds_[A-Za-z0-9_-]{30,}$/.test(key)) return send(res, 401, { ok: false, error: "Thiếu hoặc sai khoá AI" });
       const body = await jsonBody(req);
       if (!body) return send(res, 400, { ok: false, error: "JSON không hợp lệ" });
+      // 28/12 (đợt 3): tiện ích đã ghi lên Supabase → chép cùng lượt ghi vào kho máy (không xếp hàng đẩy lại), đánh dấu _m để lượt kéo bỏ qua
+      if (req.headers["x-bds-mirror"] === "1") return send(res, 200, mirrorWrite(store, body, uid()));
       const r = handleAiApi(store, body, { uid: uid() });
       return send(res, r.ok ? 200 : 400, r);
     }

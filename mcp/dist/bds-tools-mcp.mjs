@@ -19407,6 +19407,24 @@ var API_URL = ENV.BDS_API_URL || `${SUPABASE_URL}/functions/v1/ai-api`;
 var LOCAL_API_URL = ENV.BDS_LOCAL_API_URL || "http://127.0.0.1:8787/functions/v1/ai-api";
 var canFallback = () => !ENV.VERCEL && !ENV.BDS_LOCAL_SERVER && ENV.BDS_LOCAL_FALLBACK !== "0" && API_URL !== LOCAL_API_URL;
 var localUntil = 0;
+var LOCAL_STATUS_URL = LOCAL_API_URL.replace(/\/functions\/v1\/ai-api$/, "/local/status");
+var localRd = { at: 0, ok: false };
+async function localReady() {
+  if (!canFallback()) return false;
+  if (Date.now() - localRd.at < 6e4) return localRd.ok;
+  localRd.at = Date.now();
+  try {
+    const j = await fetch(LOCAL_STATUS_URL, { signal: AbortSignal.timeout(1500) }).then((r) => r.json());
+    localRd.ok = !!(j?.ok && j.local_first && (j.rows?.properties || 0) > 1e3 && j.last_pull_at && Date.now() - Date.parse(j.last_pull_at) < 864e5);
+  } catch {
+    localRd.ok = false;
+  }
+  return localRd.ok;
+}
+var idsWanted = (b) => {
+  const f = (b.filters || []).find((x) => x.col === "id" && (x.op === "eq" || x.op === "in"));
+  return !f ? 0 : f.op === "eq" ? 1 : Array.isArray(f.value) ? new Set(f.value).size : 0;
+};
 var BDS_INSTRUCTIONS = `BDS Tools c\u1EE7a Nguy\u1EC5n Th\xE0nh Long (Japan Home Support \xB7 \u682A\u5F0F\u4F1A\u793EST\u30CF\u30A6\u30B8\u30F3\u30B0, m\xF4i gi\u1EDBi nh\xE0 \u1EDF Kanto cho ng\u01B0\u1EDDi Vi\u1EC7t v\xE0 ng\u01B0\u1EDDi n\u01B0\u1EDBc ngo\xE0i).
 Quy t\u1EAFc ngh\u1EC1 b\u1EAFt bu\u1ED9c:
 - Kh\xF4ng \u0111\u0103ng c\u0103n \u0111\xE3 c\xF3 ng\u01B0\u1EDDi thu\xEA hay qu\xE1 7 ng\xE0y ch\u01B0a x\xE1c nh\u1EADn (\u304A\u3068\u308A\u5E83\u544A). Ki\u1EC3m tra stale / need_check tr\u01B0\u1EDBc khi g\u1EEDi kh\xE1ch; n\u1EBFu true, nh\u1EAFc Long g\u1ECDi \u7BA1\u7406\u4F1A\u793E x\xE1c nh\u1EADn c\xF2n tr\u1ED1ng tr\u01B0\u1EDBc.
@@ -19488,7 +19506,16 @@ function buildRestParams({ select, filters = [], order, limit, offset } = {}) {
   if (offset) qs.set("offset", String(Math.max(Math.floor(Number(offset) || 0), 0)));
   return qs;
 }
-async function restFetch(auth, path, { method = "GET", headers = {}, body } = {}) {
+async function restFetch(auth, path, opts = {}) {
+  try {
+    return await restFetchOnce(auth, path, opts);
+  } catch (e2) {
+    if ((opts.method || "GET") !== "GET" || e2?.status || e2?.name === "AbortError") throw e2;
+    await new Promise((r) => setTimeout(r, 800));
+    return restFetchOnce(auth, path, opts);
+  }
+}
+async function restFetchOnce(auth, path, { method = "GET", headers = {}, body } = {}) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 2e4);
   try {
@@ -19596,16 +19623,24 @@ async function apiCall(auth, body) {
         body: JSON.stringify(body),
         signal: ctl.signal
       });
-      const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
-      return { r, j };
+      const j2 = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+      return { r, j: j2 };
     } finally {
       clearTimeout(t);
     }
   };
-  const done = ({ r, j }) => {
-    if (!r.ok || !j.ok) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status >= 400 ? r.status : 502 });
-    return j;
+  const done = ({ r, j: j2 }) => {
+    if (!r.ok || !j2.ok) throw Object.assign(new Error(j2.error || `HTTP ${r.status}`), { status: r.status >= 400 ? r.status : 502 });
+    return j2;
   };
+  const isProps = body?.table === "properties";
+  if (isProps && body.op === "select" && Date.now() >= localUntil && await localReady()) {
+    const loc = await call(LOCAL_API_URL, 15e3).catch(() => null);
+    if (loc?.r.ok && loc.j.ok) {
+      const need = idsWanted(body);
+      if (!need || (loc.j.rows || []).length >= need) return loc.j;
+    } else localRd.at = 0;
+  }
   if (canFallback() && Date.now() < localUntil) {
     const loc = await call(LOCAL_API_URL, 2e4).catch(() => null);
     if (loc) return done(loc);
@@ -19625,7 +19660,18 @@ async function apiCall(auth, body) {
     }
   }
   if (!res) throw err;
-  return done(res);
+  const j = done(res);
+  if (isProps && ["insert", "update", "delete"].includes(body.op) && localRd.ok) {
+    let b = body;
+    if (body.op === "insert") {
+      const vals = Array.isArray(body.values) ? body.values : [body.values], ids = (j.rows || []).map((r) => r?.id);
+      b = ids.length === vals.length && ids.every(Boolean) ? { ...body, values: vals.map((v, i) => ({ ...v, id: ids[i] })) } : null;
+    }
+    if (b) fetch(LOCAL_API_URL, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "x-bds-mirror": "1" }, body: JSON.stringify(b), signal: AbortSignal.timeout(1e4) }).catch(() => {
+      localRd.at = 0;
+    });
+  }
+  return j;
 }
 var sel = async (key, table, { filters = [], order, limit = 500, offset = 0, select = "*" } = {}) => (await apiCall(key, { op: "select", table, filters, order, limit, offset, select })).rows || [];
 var one = async (key, table, id) => {
@@ -21434,7 +21480,19 @@ function clientFitFor(c, p, dests, maxMin) {
   return slim({ ok: miss.length === 0, min: trip?.min, to: trip?.to, why, miss: miss[0] });
 }
 var FIT_CLIENT_COLS = "id,name,stage,need,area,budget,people,move_in,visa,notes,fb_url,contact,lang,priority,inbox,updated_at";
-async function loadFitClients(key, { client_id = null, client_ids = null } = {}) {
+var FIT_CL_MEMO = /* @__PURE__ */ new Map();
+async function loadFitClients(key, opts = {}) {
+  if (opts.client_id) return loadFitClientsRaw(key, opts);
+  const k = (typeof key === "string" ? key : key?.userId || key?.jwt || "") + "|" + (opts.client_ids || []).join(",");
+  const hit = FIT_CL_MEMO.get(k);
+  if (hit && Date.now() - hit.at < 45e3) return hit.p;
+  const p = loadFitClientsRaw(key, opts);
+  FIT_CL_MEMO.set(k, { at: Date.now(), p });
+  p.catch(() => FIT_CL_MEMO.delete(k));
+  if (FIT_CL_MEMO.size > 50) FIT_CL_MEMO.delete(FIT_CL_MEMO.keys().next().value);
+  return p;
+}
+async function loadFitClientsRaw(key, { client_id = null, client_ids = null } = {}) {
   const [clients, searches] = await Promise.all([
     client_id ? one(key, "clients", client_id).then((c) => c ? [c] : []) : sel(key, "clients", { select: FIT_CLIENT_COLS, order: { col: "updated_at", asc: false }, limit: 300 }).then((cs) => cs.filter((c) => ACTIVE.includes(c.stage))),
     sel(key, "saved_searches", { select: "client_id,crit,created_at", order: { col: "created_at", asc: false }, limit: 400 }).catch(() => [])

@@ -53,6 +53,45 @@ async function pullBigDelta(store, key, cursor, log) {
   return rows;
 }
 
+/* 28/12 (đợt 3 — egress): phần đổi của bảng căn theo 2 bước: (1) chỉ id + updated_at (≈ 60 byte / căn);
+   (2) tải đủ dòng CHỈ cho căn không phải do tiện ích máy này vừa ghi (dòng local có dấu _m gần giờ đổi trên Supabase).
+   Trước đây mỗi 6 giờ tải lại đủ dòng (cả chữ nguồn) của mọi căn tiện ích vừa quét → hàng trăm MB / ngày. */
+export async function pullProps(store, key, { log = () => {} } = {}) {
+  const cursor = store.meta("cursor:properties");
+  if (!cursor) return { changed: 0, fetched: 0, skipped: 0 };
+  const slim = []; let cur = cursor;
+  for (let i = 0; i < 100; i++) {
+    const res = await remote(key, { op: "select", table: BIG, select: "id,updated_at", filters: [{ col: "updated_at", op: "gt", value: cur }], order: { col: "updated_at", asc: true }, limit: 1000 });
+    if (!res.ok) throw Object.assign(new Error(`${BIG}: ${res.json?.error || res.status}`), { status: res.status });
+    const part = res.json.rows || [];
+    slim.push(...part);
+    if (part.length < 1000) break;
+    cur = part[part.length - 1].updated_at;
+    await sleep(200);
+  }
+  const need = []; let skipped = 0;
+  for (const r of slim) {
+    const loc = store.get(BIG, r.id);
+    if (loc && loc._m && Math.abs(Date.parse(r.updated_at) - loc._m) < 10 * 60e3) { skipped++; if (loc.updated_at !== r.updated_at) store.put(BIG, { ...loc, updated_at: r.updated_at }); continue; }
+    need.push(r.id);
+  }
+  let fetched = 0;
+  for (let i = 0; i < need.length; i += 200) {
+    const res = await remote(key, { op: "select", table: BIG, select: "*", filters: [{ col: "id", op: "in", value: need.slice(i, i + 200) }], limit: 1000 });
+    if (!res.ok) throw Object.assign(new Error(`${BIG}: ${res.json?.error || res.status}`), { status: res.status });
+    const rows = res.json.rows || [];
+    store.putMany(BIG, rows); fetched += rows.length;
+    await sleep(200);
+  }
+  const maxTs = slim.reduce((m, r) => (String(r.updated_at || "") > m ? String(r.updated_at) : m), cursor);
+  store.meta("cursor:properties", maxTs);
+  store.meta("last_props_pull_at", new Date().toISOString());
+  // căn đã hết quá 7 ngày: Supabase đã tự xoá (pg_cron) → bỏ khỏi kho máy cho nhẹ
+  const old = Date.now() - 7 * 864e5;
+  for (const p of store.all(BIG)) if (p.available === false && Date.parse(p.updated_at || 0) < old && !p.confirmed_at && !p.web_published) store.del(BIG, p.id);
+  return { changed: slim.length, fetched, skipped };
+}
+
 export async function pull(store, key, { log = () => {}, full = false } = {}) {
   const who = await remote(key, { op: "whoami" });
   if (!who.ok) throw Object.assign(new Error(`Supabase: ${who.json?.error || who.status}`), { status: who.status });
@@ -67,11 +106,16 @@ export async function pull(store, key, { log = () => {}, full = false } = {}) {
     report[table] = rows.length;
   }
   const cursor = full ? null : store.meta("cursor:properties");
-  const rows = cursor ? await pullBigDelta(store, key, cursor, log) : await pullTableFull(store, key, BIG, log);
-  store.putMany(BIG, rows);
-  const maxTs = rows.reduce((m, r) => (String(r.updated_at || "") > m ? String(r.updated_at) : m), cursor || "");
-  if (maxTs) store.meta("cursor:properties", maxTs);
-  report[BIG] = cursor ? `+${rows.length} đổi` : rows.length;
+  if (cursor) {
+    const r = await pullProps(store, key, { log });
+    report[BIG] = `+${r.changed} đổi (tải ${r.fetched}, bỏ qua ${r.skipped})`;
+  } else {
+    const rows = await pullTableFull(store, key, BIG, log);
+    store.putMany(BIG, rows);
+    const maxTs = rows.reduce((m, r) => (String(r.updated_at || "") > m ? String(r.updated_at) : m), "");
+    if (maxTs) store.meta("cursor:properties", maxTs);
+    report[BIG] = rows.length;
+  }
   store.meta("last_pull_at", new Date().toISOString());
   return report;
 }

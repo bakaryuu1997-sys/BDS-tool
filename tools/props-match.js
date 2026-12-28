@@ -50,7 +50,20 @@ export const ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "co
    chưa có (đang tải / mất mạng) → tạm tính tại máy: điều kiện cứng + đúng tên ga khách ghi (không có giờ tàu). */
 export const FIT = { byProp: new Map(), clients: new Map(), noDest: [], noBudget: [], sig: "" };
 const fitSig = () => state.clients.map((c) => `${c.id}:${c.updated_at || ""}:${c.stage}`).join("|");
-const fitFresh = () => { const s = fitSig(); if (FIT.sig !== s) { FIT.byProp.clear(); FIT.sig = s; } };
+// 28/12 (đợt 3 — egress): nhớ kết quả trên máy 3 giờ (theo đúng danh sách khách) → mở lại app không phải tính lại ~1.500 căn trên server
+const FIT_LS = "bds-fit-cache-v1", FIT_TTL = 3 * 3600e3;
+let fitSaveT = 0;
+const fitSave = () => { clearTimeout(fitSaveT); fitSaveT = setTimeout(() => { try { localStorage.setItem(FIT_LS, JSON.stringify({ sig: FIT.sig, at: Date.now(), byProp: [...FIT.byProp], clients: [...FIT.clients] })); } catch { /* đầy / riêng tư */ } }, 2000); };
+const fitFresh = () => {
+  const s = fitSig();
+  if (FIT.sig === s) return;
+  FIT.byProp.clear(); FIT.sig = s;
+  if (!state.clients.length) return;
+  try {
+    const c = JSON.parse(localStorage.getItem(FIT_LS) || "null");
+    if (c?.sig === s && Date.now() - (c.at || 0) < FIT_TTL) { for (const [k, v] of c.byProp || []) FIT.byProp.set(k, v); for (const [k, v] of c.clients || []) FIT.clients.set(k, v); }
+  } catch { /* hỏng: tính lại */ }
+};
 export function fitLocal(p) {
   const ok = [];
   for (const c of state.clients) {
@@ -101,6 +114,7 @@ export async function loadFits(ids, { max = 4000, onChunk = null } = {}) {
         FIT.noDest = res.no_dest || FIT.noDest; FIT.noBudget = res.no_budget || FIT.noBudget;
         for (const id of part) FIT.byProp.set(id, res.fits?.[id] || { ok: [], near: [] });
         got += part.length;
+        fitSave();
         try { onChunk?.(got, need.length); } catch { /* vẽ lỗi: bỏ qua */ }
         fitNotify();
       }

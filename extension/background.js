@@ -42,22 +42,62 @@ async function call(body) {
   return j;
 }
 
+/* 28/12 (đợt 3 — egress Supabase Free): tiện ích ĐỌC bảng căn (dò trùng, quét kho…) từ máy chủ trên máy này (local-server, cổng 8787)
+   khi nó đang chạy và đã đồng bộ; GHI vẫn lên Supabase ngay (app / điện thoại thấy liền) nhưng chỉ xin lại "id", rồi chép
+   cùng lượt ghi sang máy local để kho máy luôn khớp. Máy local tắt / cũ → mọi thứ đi Supabase như trước. */
+const LOCAL_STATUS = "http://127.0.0.1:8787/local/status";
+let localRd = { at: 0, ok: false };
+async function localReady() {
+  if (Date.now() - localRd.at < 60e3) return localRd.ok;
+  localRd.at = Date.now();
+  try {
+    const j = await fetch(LOCAL_STATUS, { signal: AbortSignal.timeout(1500) }).then((r) => r.json());
+    localRd.ok = !!(j?.ok && j.local_first && (j.rows?.properties || 0) > 1000 && j.last_pull_at && Date.now() - Date.parse(j.last_pull_at) < 864e5);
+  } catch { localRd.ok = false; }
+  return localRd.ok;
+}
+// select theo id (eq / in): kho local thiếu căn (VD vừa tạo trong app / MCP, chưa kéo về) → hỏi Supabase
+const idsWanted = (b) => { const f = (b.filters || []).find((x) => x.col === "id" && (x.op === "eq" || x.op === "in")); return !f ? 0 : f.op === "eq" ? 1 : Array.isArray(f.value) ? new Set(f.value).size : 0; };
+function mirrorLocal(key, body, j) {
+  let b = body;
+  if (body.op === "insert") {
+    const vals = Array.isArray(body.values) ? body.values : [body.values];
+    const ids = (j.rows || []).map((r) => r?.id);
+    if (ids.length !== vals.length || ids.some((x) => !x)) return;
+    b = { ...body, values: vals.map((v, i) => ({ ...v, id: ids[i] })) };
+  }
+  fetch(LOCAL_AI_API, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "x-bds-mirror": "1" }, body: JSON.stringify(b), signal: AbortSignal.timeout(10000) }).catch(() => { localRd.at = 0; });
+}
+
 async function aiCall(body) {
   const { key } = await chrome.storage.local.get("key");
   if (!key) throw new Error("Chưa dán khoá. Mở tiện ích, dán khoá từ BDS Tools → Kết nối AI.");
   // 28/12 (1.9.66): cập nhật chỉ xin lại id — trước đây mỗi lượt nhận cả dòng (chữ nguồn, ảnh…) → egress Supabase vượt gói Free 328%
   if (body?.op === "update" && !body.returning) body = { ...body, returning: "id" };
+  const isProps = body?.table === "properties";
+  // thêm căn: chỉ xin lại id rồi ghép vào chính dòng vừa gửi (danh sách dò trùng vẫn có đủ tên toà, link, giá…)
+  const insVals = isProps && body.op === "insert" && !body.returning ? (Array.isArray(body.values) ? body.values : [body.values]) : null;
+  if (insVals) body = { ...body, returning: "id" };
+  const merged = (j) => (insVals && j?.rows ? { ...j, rows: insVals.map((v, i) => ({ ...v, ...(j.rows[i] || {}) })) } : j);
+  if (isProps && body.op === "select" && Date.now() >= aiLocalUntil && await localReady()) {
+    const loc = await fetch(LOCAL_AI_API, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) })
+      .then(async (r) => ({ r, j: await r.json().catch(() => ({})) })).catch(() => null);
+    if (loc?.r.ok && loc.j.ok) { const need = idsWanted(body); if (!need || (loc.j.rows || []).length >= need) return loc.j; }
+    else localRd.at = 0;
+  }
   // 28/12 (1.9.67): Supabase trả 402 (vượt hạn mức) / quá tải / mất mạng → ghi vào máy chủ dự phòng trên máy này (local-server/, cổng 8787),
   // máy chủ đó tự đẩy ngược lên Supabase khi Supabase dùng lại được
   const call = async (url) => { const r = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) }); return { r, j: await r.json().catch(() => ({})) }; };
   const done = ({ r, j }) => { if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status); return j; };
-  if (Date.now() < aiLocalUntil) { const loc = await call(LOCAL_AI_API).catch(() => null); if (loc) return done(loc); }
+  if (Date.now() < aiLocalUntil) { const loc = await call(LOCAL_AI_API).catch(() => null); if (loc) return merged(done(loc)); }
   let res = null, err = null;
   try { res = await call(AI_API); } catch (e) { err = e; }
   const down = !res || res.r.status === 402 || res.r.status === 503 || res.r.status >= 520 || /statement timeout|Database đang bận/.test(res?.j?.error || "");
-  if (down) { const loc = await call(LOCAL_AI_API).catch(() => null); if (loc && loc.r.status !== 404) { aiLocalUntil = Date.now() + 10 * 60e3; return done(loc); } }
+  if (down) { const loc = await call(LOCAL_AI_API).catch(() => null); if (loc && loc.r.status !== 404) { aiLocalUntil = Date.now() + 10 * 60e3; return merged(done(loc)); } }
   if (!res) throw err;
-  return done(res);
+  const j = done(res);
+  if (isProps && ["insert", "update", "delete"].includes(body.op) && localRd.ok) mirrorLocal(key, body, j);
+  return merged(j);
 }
 
 const WHO_NAME = { me: "trang cá nhân", page: "Trang Japan Home Support" };

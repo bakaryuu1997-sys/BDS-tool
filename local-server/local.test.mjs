@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "./store.mjs";
 import { parseRest, sortRows, project, test as cond } from "./query.mjs";
-import { handleAiApi, findHomesNear } from "./ai-api.mjs";
-import { planPush } from "./sync.mjs";
+import { handleAiApi, findHomesNear, mirrorWrite } from "./ai-api.mjs";
+import { planPush, pullProps } from "./sync.mjs";
 
 const tmpStore = () => new Store(join(mkdtempSync(join(tmpdir(), "bds-local-")), "t.sqlite"));
 const now = new Date().toISOString();
@@ -69,4 +69,30 @@ test("planPush: gộp cập nhật cùng giá trị thành 1 lượt id in (…)
   assert.deepEqual(plan[0].seqs, [1, 2]);
   assert.equal(plan[1].body.op, "insert");
   assert.equal(plan[2].body.returning, "id");
+});
+
+// 28/12 (đợt 3): tiện ích ghi Supabase rồi chép vào máy → không vào outbox; lượt kéo gọn bỏ qua căn vừa chép, chỉ tải đủ dòng căn app đổi
+test("mirrorWrite + pullProps: bản chép không đẩy lại; kéo bỏ qua căn tiện ích vừa ghi", async () => {
+  const st = tmpStore();
+  st.putMany("properties", homes.map((h) => ({ ...h })));
+  st.meta("cursor:properties", "2026-12-28T00:00:00Z");
+  assert.equal(mirrorWrite(st, { op: "insert", table: "properties", values: [{ id: "n1", title: "1K · 新宿 · X 101", available: true }] }, "u").ok, true);
+  mirrorWrite(st, { op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: "a" }], values: { rent: 71000 } }, "u");
+  assert.equal(st.outboxCount(), 0);
+  assert.equal(st.get("properties", "a").rent, 71000);
+  const t = new Date().toISOString();
+  const real = globalThis.fetch, asked = [];
+  globalThis.fetch = async (_u, o) => {
+    const b = JSON.parse(o.body); asked.push(b);
+    const rows = b.select === "id,updated_at" ? [{ id: "n1", updated_at: t }, { id: "a", updated_at: t }, { id: "b", updated_at: t }]
+      : b.filters[0].value.map((id) => ({ id, kind: "leo", available: true, rent: 61000, updated_at: t }));
+    return { ok: true, status: 200, json: async () => ({ ok: true, rows }) };
+  };
+  try {
+    const r = await pullProps(st, "bds_test_key_000000000000000000000000");
+    assert.deepEqual([r.changed, r.fetched, r.skipped], [3, 1, 2]);
+    assert.deepEqual(asked[1].filters[0].value, ["b"]); // chỉ căn "b" (do app đổi) tải đủ dòng
+    assert.equal(st.get("properties", "b").rent, 61000);
+    assert.equal(st.meta("cursor:properties"), t);
+  } finally { globalThis.fetch = real; }
 });
