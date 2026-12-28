@@ -32,8 +32,9 @@ const store = new Store(DATA);
 const LOG_FILE = join(dirname(DATA), "server.log");
 const log = (...a) => {
   const line = [new Date().toLocaleString("vi-VN"), ...a].join(" ");
-  console.log(line);
-  if (!process.stdout.isTTY) try { if (existsSync(LOG_FILE) && statSync(LOG_FILE).size > 2e6) writeFileSync(LOG_FILE, ""); appendFileSync(LOG_FILE, line + "\n"); } catch { /* bỏ qua */ }
+  try { console.log(line); } catch { /* chạy ẩn không có cửa sổ */ }
+  // luôn ghi file (chạy ẩn qua wscript vẫn có cửa sổ console ẩn → isTTY = true, không dựa vào đó được)
+  try { if (existsSync(LOG_FILE) && statSync(LOG_FILE).size > 2e6) writeFileSync(LOG_FILE, ""); appendFileSync(LOG_FILE, line + "\n"); } catch { /* bỏ qua */ }
 };
 const state = { remote: "unknown", lastPull: store.meta("last_pull_at"), lastPush: null, busy: false, note: "" };
 const uid = () => store.meta("uid") || "00000000-0000-0000-0000-000000000000";
