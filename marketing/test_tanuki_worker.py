@@ -1,6 +1,7 @@
 """Tests for the stuck-job / watchdog parts of marketing/tanuki_worker.py (no network, no GPU).
 Run: python -m unittest marketing/test_tanuki_worker.py
 """
+import json
 import sys
 import time
 import unittest
@@ -112,3 +113,29 @@ class ClaimTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LocalizeSpecPhotoFallbackTest(unittest.TestCase):
+    """29/12: ảnh nguồn bị gỡ (403) không được làm hỏng cả video."""
+
+    def test_removed_photo_replaced_by_other_photo(self):
+        import urllib.error
+        orig = w.download_if_http
+
+        def fake(url, d, prefix):
+            if "gone" in url:
+                raise urllib.error.HTTPError(url, 403, "Forbidden", None, None)
+            return str(Path(d) / f"{prefix}.jpg")
+
+        w.download_if_http = fake
+        try:
+            with TemporaryDirectory() as td:
+                spec = {"id": "t1", "beats": [{"photo": "https://x/gone.jpg"}, {"photos": [["https://x/ok.jpg", "Room"], ["https://x/gone2.jpg", "Bath"]]}]}
+                out = json.loads(w.localize_spec(spec, Path(td)).read_text(encoding="utf-8"))
+                self.assertTrue(out["beats"][0]["photo"].endswith("b01_g0.jpg"))
+                self.assertEqual(len(out["beats"][1]["photos"]), 1)
+                spec2 = {"id": "t2", "beats": [{"photo": "https://x/gone.jpg"}]}
+                with self.assertRaises(RuntimeError):
+                    w.localize_spec(spec2, Path(td))
+        finally:
+            w.download_if_http = orig

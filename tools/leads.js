@@ -6,6 +6,8 @@ import { matchScore, isStale, isExpired, seenDays, openProp, isLeo, findForClien
 import { stationVi, isKanto } from "./content.js";
 import { geocodeText, kmBetween, hasGeo } from "./near.js";
 import { matchMcpLayout } from "./saved-search-utils.js";
+import { fitPool } from "./clients-table.js";
+import { FIT } from "./props-match.js";
 
 /* ─── 3 căn hợp nhất với người tìm nhà ───
    18/12: trước đây chỉ xét căn Long đã xác nhận trong 7 ngày (84/3.700 căn) và không tính AD / khoảng cách.
@@ -98,6 +100,13 @@ function newMatchPeople() {
       : (mcp.layout || "");
     const ssKind = mcp.kind || f.kind || "";
     const excl = new Set(Array.isArray(ss?.crit?.excluded_ids) ? ss.crit.excluded_ids : []);
+    // 29/12 (đề xuất "mỗi sáng căn mới hợp khách"): ưu tiên căn MỚI (≤ 48 giờ) trong căn nổi bật AD ≥ 100% mà server tính
+    // là HỢP khách (giờ tàu tới ga khách · ngân sách · sơ đồ / số người) — ít phút đi lại nhất lên đầu; chưa có mới dùng cách cũ (gần khu vực)
+    const excl0 = new Set(Array.isArray(ss?.crit?.excluded_ids) ? ss.crit.excluded_ids : []), sent0 = new Set(Array.isArray(ss?.crit?.sent_ids) ? ss.crit.sent_ids : []);
+    const fitNew = fitPool().filter((p) => Date.now() - Date.parse(p.created_at || 0) < 48 * 3600e3 && !excl0.has(p.id) && !sent0.has(p.id))
+      .map((p) => ({ p, x: (FIT.byProp.get(p.id)?.ok || []).find((y) => y.client_id === c.id) })).filter((r) => r.x)
+      .sort((a, b) => (a.x.min ?? 999) - (b.x.min ?? 999) || (+b.p.ad_months || 0) - (+a.p.ad_months || 0));
+    if (fitNew.length) { out.push({ who: c, type: "client", sug: fitNew.slice(0, 3).map(({ p, x }) => ({ p, d: null, rank: 1000 - (x.min ?? 999), fit: x })), savedId: ss?.id || "" }); continue; }
     let sug = suggestFor({ ...c, kind: "rent" }, { newHours: NM_HOURS, max: 12 });
     if (ss) {
       sug = sug.filter(({ p }) => {
@@ -152,11 +161,11 @@ export function newMatchesHtml() {
           : x.type === "lead" ? `<button type="button" class="btn btn-ghost sm" data-nm-lead="${esc(x.who.id)}">Mở lead</button>`
           : `<button type="button" class="btn btn-ghost sm" data-nm-client="${esc(x.who.id)}">Hồ sơ</button>`}
       </div>
-      ${isOpen ? `<ul class="nm-rooms">${x.sug.map(({ p, d, check }) => {
+      ${isOpen ? `<ul class="nm-rooms">${x.sug.map(({ p, d, check, fit }) => {
         const mo = monthlyRent(p);
         return `<li class="nm-room-item">
           <button type="button" class="link-btn nm-room-link" data-nm-open="${p.id}">${esc(p.title)}</button>
-          <span class="nm-room-meta">${mo ? `${manS(mo)} man/tháng` : ""}${d != null ? ` · ${d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1).replace(".", ",") + " km"}` : ""}${check ? ` <span class="badge stale" title="Chưa gọi 管理会社 xác nhận trong 7 ngày">⚠ gọi XN</span>` : ""}</span>
+          <span class="nm-room-meta">${mo ? `${manS(mo)} man/tháng` : ""}${fit?.min != null ? ` · 🚃 ${fit.min}′ → ${esc(fit.to || "")}` : ""}${+p.ad_months ? ` · AD ${Math.round(+p.ad_months * 100)}%` : ""}${d != null ? ` · ${d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1).replace(".", ",") + " km"}` : ""}${check ? ` <span class="badge stale" title="Chưa gọi 管理会社 xác nhận trong 7 ngày">⚠ gọi XN</span>` : ""}</span>
         </li>`;
       }).join("")}</ul>` : ""}
     </article>`;

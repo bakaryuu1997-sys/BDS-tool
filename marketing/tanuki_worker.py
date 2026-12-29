@@ -36,6 +36,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,7 +67,7 @@ NO_HEARTBEAT_MAX_MIN = 30       # old-style running job (no heartbeat field) old
 HARD_MAX_MIN = 45               # running longer than this even with a heartbeat = stuck in a loop
 MAX_ATTEMPTS = 3
 WORKER_BEAT_SEC = 300           # worker heartbeat row (idle or busy)
-RECOVER_EVERY_SEC = 120
+RECOVER_EVERY_SEC = 600  # 29/12: 2 → 10 phút (việc kẹt hiếm, server cũng tự gỡ)
 ALIVE_STALE_SEC = 300           # supervisor: alive file older than this -> worker hung -> restart
 
 
@@ -127,7 +128,8 @@ def update_job(api_key, api_url, job_id, values, only_status=None):
     filters = [{"col": "id", "op": "eq", "value": job_id}]
     if only_status:
         filters.append({"col": "status", "op": "eq", "value": only_status})
-    res = ai_api(api_key, api_url, {"op": "update", "table": "ext_jobs", "filters": filters, "values": values})
+    # 29/12: chỉ xin lại id (trước nhận cả dòng gồm result / args mỗi lượt → egress)
+    res = ai_api(api_key, api_url, {"op": "update", "table": "ext_jobs", "filters": filters, "values": values, "returning": "id"})
     return res.get("rows") or []
 
 
@@ -321,23 +323,40 @@ def localize_spec(spec: dict, job_dir: Path) -> Path:
     spec = json.loads(json.dumps(spec))
     spec_id = spec.get("id") or f"tanuki-{int(time.time())}"
     spec["output_base"] = str(OUT_DIR / spec_id)
+    # 29/12 (rà soát): ảnh ITANDI bị gỡ → 403 làm hỏng CẢ video (28/12: 2 video lỗi "HTTP Error 403").
+    # Giờ ảnh lỗi được bỏ qua và thay bằng ảnh khác của căn; chỉ báo lỗi khi không còn ảnh nào dùng được.
+    good, bad = [], []
+
+    def dl(url, prefix):
+        try:
+            lp = download_if_http(url, media_dir, prefix)
+            if lp:
+                good.append(lp)
+            return lp
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as e:
+            bad.append(f"{url} ({e})")
+            return ""
+
     prop = spec.get("property") or {}
     if isinstance(prop.get("all_photo_urls"), list):
-        prop["all_photo_locals"] = [
-            download_if_http(u, media_dir, f"pool_{i:02d}")
-            for i, u in enumerate(prop["all_photo_urls"][:12]) if u
-        ]
+        prop["all_photo_locals"] = [lp for lp in (dl(u, f"pool_{i:02d}") for i, u in enumerate(prop["all_photo_urls"][:12]) if u) if lp]
+    pending_main = []
     for idx, b in enumerate(spec.get("beats", [])):
         if b.get("photo"):
-            b["photo"] = download_if_http(b["photo"], media_dir, f"b{idx:02d}_main")
+            b["photo"] = dl(b["photo"], f"b{idx:02d}_main")
+            if not b["photo"]:
+                pending_main.append(b)
         if isinstance(b.get("photos"), list):
             new_grid = []
             for gi, item in enumerate(b["photos"]):
                 if isinstance(item, list) and len(item) >= 1:
-                    lp = download_if_http(item[0], media_dir, f"b{idx:02d}_g{gi}")
-                    new_grid.append([lp, item[1] if len(item) > 1 else ""])
+                    lp = dl(item[0], f"b{idx:02d}_g{gi}")
+                    if lp:
+                        new_grid.append([lp, item[1] if len(item) > 1 else ""])
                 elif isinstance(item, str):
-                    new_grid.append(download_if_http(item, media_dir, f"b{idx:02d}_g{gi}"))
+                    lp = dl(item, f"b{idx:02d}_g{gi}")
+                    if lp:
+                        new_grid.append(lp)
             b["photos"] = new_grid
         # 25/12: chuỗi ảnh đổi trong 1 cảnh (khung kể chuyện mới) — gồm cả ảnh của căn phụ trong video "3 căn"
         if isinstance(b.get("photo_seq"), list):
@@ -346,13 +365,26 @@ def localize_spec(spec: dict, job_dir: Path) -> Path:
                 src = item[0] if isinstance(item, list) and item else item
                 lbl = item[1] if isinstance(item, list) and len(item) > 1 else ""
                 if src:
-                    new_seq.append([download_if_http(src, media_dir, f"b{idx:02d}_s{si}"), lbl])
+                    lp = dl(src, f"b{idx:02d}_s{si}")
+                    if lp:
+                        new_seq.append([lp, lbl])
             b["photo_seq"] = new_seq
         if b.get("audio_base64"):
             b["audio_path"] = save_base64_audio(b["audio_base64"], media_dir, f"b{idx:02d}_aud")
             b.pop("audio_base64", None)
         elif b.get("audio_url"):
             b["audio_path"] = download_if_http(b["audio_url"], media_dir, f"b{idx:02d}_aud")
+    if bad:
+        if not good:
+            raise RuntimeError("Không tải được ảnh nào của căn (ảnh nguồn đã bị gỡ?): " + "; ".join(bad[:3]))
+        for i, b in enumerate(pending_main):  # cảnh mất ảnh chính → lấy lần lượt ảnh khác đã tải được
+            b["photo"] = good[i % len(good)]
+        for b in spec.get("beats", []):  # lưới / chuỗi ảnh rỗng hết → 1 ảnh thay
+            if isinstance(b.get("photos"), list) and not b["photos"] and not b.get("photo"):
+                b["photo"] = good[0]
+            if isinstance(b.get("photo_seq"), list) and not b["photo_seq"]:
+                b.pop("photo_seq", None)
+        print(f"[tanuki-worker] Bỏ {len(bad)} ảnh không tải được, thay bằng ảnh khác của căn", flush=True)
     spec_file = job_dir / f"{spec_id}.json"
     spec_file.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
     return spec_file
@@ -641,6 +673,9 @@ def main():
     print(f"[tanuki-worker] Listening for ext_jobs(kind='tanuki-render') every {args.poll}s...", flush=True)
     beat.beat("starting", force=True)
     last_recover = 0.0
+    # 29/12 (rà soát egress / hạn mức Supabase Free 500k lượt gọi hàm / tháng): hỏi mỗi 6 giây = 14.400 lượt / ngày.
+    # Có việc gần đây → vẫn hỏi nhanh (--poll); rảnh > 10 phút → giãn dần tới 60 giây (video chỉ chậm bắt đầu tối đa 1 phút).
+    last_job = time.time()
     while True:
         try:
             beat.beat("idle")
@@ -663,6 +698,7 @@ def main():
                 beat.beat("rendering", rows[0]["id"], force=True)
                 process_job(api_key, api_url, rows[0], beat)
                 beat.beat("idle", force=True)
+                last_job = time.time()
                 if args.once:
                     return
                 continue
@@ -670,7 +706,8 @@ def main():
             print(f"[tanuki-worker] Poll error: {e}", flush=True)
         if args.once:
             return
-        time.sleep(args.poll)
+        idle = time.time() - last_job
+        time.sleep(args.poll if idle < 600 else min(60.0, max(args.poll, idle / 60)))
 
 
 if __name__ == "__main__":

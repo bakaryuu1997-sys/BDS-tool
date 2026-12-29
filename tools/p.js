@@ -15,7 +15,7 @@ const T = {
         confirmed: "Thông tin xác nhận ngày", gone: "Trang này đã hết hạn hoặc không tồn tại. Nhắn Long để nhận danh sách mới nhé.", fail: "Không gửi được, bạn nhắn Long qua Zalo/Messenger nhé.",
         ask: "Có câu hỏi? Nhắn mình bất cứ lúc nào:", call: "Gọi điện", note: "Giá và tình trạng có thể thay đổi; căn có thể đã có người đặt. Chi phí vào nhà là ước tính.", sold: "Đã có người đặt",
         rows: ["Tiền cọc 敷金", "Tiền lễ 礼金", "Phí môi giới 仲介手数料", "Tiền nhà tháng đầu 前家賃", "Bảo lãnh 保証会社 (~100%)", "Bảo hiểm + thay khoá"], price: "Giá bán", locale: "vi-VN",
-        cmpTitle: "So sánh nhanh", cmpCols: ["Căn", "Tháng", "Đầu vào ≈", "Diện tích", "Ga"], prefLabel: "Ngày giờ muốn xem (tuỳ chọn)", prefPh: "VD: Thứ 7 14:00 hoặc sau 18:00", formCta: "Gửi điều kiện tìm căn khác",
+        cmpTitle: "So sánh nhanh", cmpCols: ["Căn", "Tháng", "Đầu vào ≈", "Diện tích", "Ga"], prefLabel: "Ngày giờ muốn xem (tuỳ chọn)", prefPh: "VD: Thứ 7 14:00 hoặc sau 18:00", slotsLabel: "Chọn nhanh 1–3 khung giờ:", eve: "Tối ngày thường (sau 18:00)", video: "Gọi video xem phòng", formCta: "Gửi điều kiện tìm căn khác",
         pass: "Chưa hợp", passed: "Đã ghi nhận phản hồi", passWhy: ["Giá cao", "Xa / vị trí", "Sơ đồ", "Khác"] },
   en: { role: "· Real estate in Japan", walk: "min walk", station: "", month: "/ month", kanri: "mgmt fee", initial: "Est. move-in total", detail: "See cost breakdown (estimate)", total: "Estimated total",
         want: "I'd like to view this", wanted: "Sent! Long will contact you to arrange a viewing", map: "Map", hazard: "Hazard map", photos: "photos · swipe to see more", noimg: "No photos yet",
@@ -27,7 +27,7 @@ const T = {
         confirmed: "Information checked on", gone: "This page has expired or doesn't exist. Message Long for an updated list.", fail: "Couldn't send. Please message Long on Zalo/Messenger.",
         ask: "Questions? Message me any time:", call: "Call", note: "Prices and availability may change; a place may already be taken. Move-in costs are estimates.", sold: "Already taken",
         rows: ["Deposit", "Key money", "Agency fee", "First month's rent", "Guarantor (~100%)", "Insurance & lock change"], price: "Price", locale: "en-GB",
-        cmpTitle: "Quick comparison", cmpCols: ["Home", "Monthly", "Move-in ≈", "Size", "Station"], prefLabel: "Preferred viewing date/time (optional)", prefPh: "e.g. Sat 14:00 or weekday evenings", formCta: "Send new search conditions",
+        cmpTitle: "Quick comparison", cmpCols: ["Home", "Monthly", "Move-in ≈", "Size", "Station"], prefLabel: "Preferred viewing date/time (optional)", prefPh: "e.g. Sat 14:00 or weekday evenings", slotsLabel: "Pick 1–3 times:", eve: "Weekday evening (after 18:00)", video: "Video call tour", formCta: "Send new search conditions",
         pass: "Not a fit", passed: "Feedback sent", passWhy: ["Price too high", "Too far", "Layout", "Other"] },
   ja: { role: "· 外国人向け不動産サポート", walk: "分", station: "", month: "／月", kanri: "管理費", initial: "初期費用目安", detail: "初期費用の内訳（目安）", total: "合計（目安）",
         want: "この物件を内見したい", wanted: "担当者に通知しました。日程をご連絡します", map: "地図", hazard: "ハザードマップ", photos: "枚 · 横にスワイプ", noimg: "写真準備中",
@@ -39,9 +39,25 @@ const T = {
         confirmed: "情報確認日", gone: "このページは有効期限切れか、存在しません。担当者までご連絡ください。", fail: "送信できませんでした。Zalo・Messengerでご連絡ください。",
         ask: "ご質問はお気軽にどうぞ：", call: "電話", note: "価格・空室状況は変わる場合があります。初期費用は目安です。", sold: "成約済み",
         rows: ["敷金", "礼金", "仲介手数料", "前家賃", "保証会社（目安100%）", "火災保険・鍵交換"], price: "価格", locale: "ja-JP",
-        cmpTitle: "比較表", cmpCols: ["物件", "月額", "初期費用目安", "広さ", "最寄駅"], prefLabel: "内見希望日時（任意）", prefPh: "例：土曜14時、平日18時以降", formCta: "新しい希望条件を送る",
+        cmpTitle: "比較表", cmpCols: ["物件", "月額", "初期費用目安", "広さ", "最寄駅"], prefLabel: "内見希望日時（任意）", prefPh: "例：土曜14時、平日18時以降", slotsLabel: "候補日時を選択（1〜3つ）:", eve: "平日夜（18時以降）", video: "オンライン内見", formCta: "新しい希望条件を送る",
         pass: "見送る", passed: "フィードバック送信済み", passWhy: ["家賃が高い", "場所が遠い", "間取り", "その他"] },
 };
+/* 29/12 (đề xuất: hẹn xem phòng trên /p/): 2 cuối tuần tới (sáng 10:00 / chiều 14:00, giờ Nhật), tối ngày thường, gọi video.
+   Bỏ ngày nghỉ Tết của công ty quản lý (29/12 – 3/1). */
+function slotChips(lang) {
+  const L = T[lang] || T.vi;
+  const jst = (d) => new Date(d.toLocaleString("en-US", { timeZone: "Asia/Tokyo" }));
+  const now = jst(new Date()), out = [];
+  for (let i = 1; i <= 24 && out.length < 4; i++) {
+    const d = new Date(now); d.setDate(now.getDate() + i);
+    const wd = d.getDay(), m = d.getMonth() + 1, day = d.getDate();
+    if ((wd !== 0 && wd !== 6) || (m === 12 && day >= 29) || (m === 1 && day <= 3)) continue;
+    const lbl = lang === "ja" ? `${m}/${day}(${"日月火水木金土"[wd]})` : lang === "en" ? `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][wd]} ${day} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]}` : `${wd === 0 ? "CN" : "T7"} ${day}/${m}`;
+    out.push(lbl);
+  }
+  const chips = [...out.flatMap((d) => [`${d} 10:00`, `${d} 14:00`]), L.eve, L.video];
+  return `<div class="slots" role="group" aria-label="${esc(L.slotsLabel)}"><span class="slots-lbl">${esc(L.slotsLabel)}</span>${chips.map((c) => `<button type="button" class="slot" data-slot="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join("")}</div>`;
+}
 const AUTO_MSG_RE = /^(?:Mình gửi bạn xem nhanh|Chào .* đây là|Here are the (?:details|room photos)|Hi .*, here are|物件写真・地図・初期費用|.*ご希望に合う物件)/;
 const INTERNAL_TITLE_RE = /(?:Khách\s|vợ\s*Nhật|chồng\s*Nhật|bạn\s*gái|bạn\s*trai|\(vợ|\(chồng|Nhà đề xuất|căn gợi ý|Homes for|homes near|様へのご提案|おすすめ物件)/i;
 function cleanPublicTitle(raw, lang, count) {
@@ -214,7 +230,7 @@ async function main() {
           ${tags.length ? `<ul class="tags">${tags.map((t) => `<li>${t}</li>`).join("")}</ul>` : ""}
           ${p.note ? `<p class="note">${esc(p.note)}</p>` : ""}
           ${p.kind !== "buy" ? `<details><summary>${L.detail}</summary><table><tbody>${c.v.map((v, k) => v ? `<tr><th>${rows[k]} <small>(${c.est[k] ? L.estTag : L.verTag})</small></th><td>${yen(v)}</td></tr>` : "").join("")}</tbody><tfoot><tr><th>${L.total}</th><td>${yen(c.total)}</td></tr></tfoot></table><p class="confirmed" style="margin-top:6px">${esc(L.costNote)}</p></details>` : ""}
-          ${p.available ? `<div class="want-box"><input class="pref-time" type="text" maxlength="80" placeholder="${esc(L.prefPh)}" aria-label="${esc(L.prefLabel)}"><div class="want-acts"><button class="btn primary" type="button" data-want="${p.id}">${L.want}</button><button class="btn pass-btn" type="button" data-pass-open="${p.id}">${L.pass}</button></div><div class="pass-reasons" hidden>${L.passWhy.map((w) => `<button type="button" class="pass-chip" data-pass="${p.id}" data-reason="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>` : ""}
+          ${p.available ? `<div class="want-box">${slotChips(curLang)}<input class="pref-time" type="text" maxlength="80" placeholder="${esc(L.prefPh)}" aria-label="${esc(L.prefLabel)}"><div class="want-acts"><button class="btn primary" type="button" data-want="${p.id}">${L.want}</button><button class="btn pass-btn" type="button" data-pass-open="${p.id}">${L.pass}</button></div><div class="pass-reasons" hidden>${L.passWhy.map((w) => `<button type="button" class="pass-chip" data-pass="${p.id}" data-reason="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>` : ""}
           <p class="confirmed">${p.confirmed_at ? `${L.confirmed} ${fmtDate(p.confirmed_at, L)} · ` : ""}<a href="${esc(p.hazard_url || "https://disaportal.gsi.go.jp/")}" target="_blank" rel="noopener">${L.hazard}</a></p>
         </div></article>`;
     }).join("") || `<p class="empty">—</p>`;
@@ -258,6 +274,15 @@ async function main() {
       mapDrawn = true;
       drawProposalMap(data.items, data.origin, curLang);
     }
+
+    // 29/12: chọn nhanh khung giờ xem phòng (tối đa 3) → điền vào ô giờ muốn xem, khách vẫn sửa tay được
+    document.querySelectorAll("[data-slot]").forEach((c) => c.addEventListener("click", () => {
+      const box = c.closest(".want-box"), inp = box?.querySelector(".pref-time"); if (!box || !inp) return;
+      const on = c.getAttribute("aria-pressed") !== "true";
+      if (on && box.querySelectorAll('[data-slot][aria-pressed="true"]').length >= 3) return;
+      c.setAttribute("aria-pressed", String(on));
+      inp.value = [...box.querySelectorAll('[data-slot][aria-pressed="true"]')].map((x) => x.dataset.slot).join(" / ").slice(0, 80);
+    }));
 
     document.querySelectorAll("[data-want]").forEach((b) => b.addEventListener("click", async () => {
       const box = b.closest(".want-box");

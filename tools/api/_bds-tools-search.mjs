@@ -3,7 +3,7 @@ import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, today, jstDayStart, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, getDailyGroupLimit, moveInDeadlineWarnings, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias,
-  sendBlockReason, liveCheckHours, layoutCode, busOf,
+  sendBlockReason, liveCheckHours, layoutCode, busOf, needsRecheck,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween, gmapsPlace } from "../geo.js";
 import { fetchMachineHealthInputs, assessMachineHealth, planStuckJobs, applyStuckPlan } from "../worker-health.js";
@@ -169,7 +169,7 @@ export const SEARCH_TOOLS = [
         missing_chip_checklist: missingChipChecklist.length ? missingChipChecklist : undefined,
         visa_expiring_60d: clients.filter((c) => c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && c.stage !== "lost" && c.stage !== "paused").map((c) => ({ ...brief(c), visa_expiry: c.visa_expiry })),
         renewal_90d: clients.filter((c) => c.contract_end && daysUntil(c.contract_end) >= -7 && daysUntil(c.contract_end) <= 90).map((c) => ({ ...brief(c), contract_end: c.contract_end })),
-        stale_properties: confirmedProps.filter((p) => isStale(p) && isRunning(p)).slice(0, 20).map(propSummary),
+        stale_properties: confirmedProps.filter(needsRecheck).slice(0, 20).map(propSummary),
         available_properties: availCount,
         confirmed_running_properties: confirmedProps.filter((p) => !isExpired(p)).length,
         groups_posted_today: postedIds.size,

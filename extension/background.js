@@ -371,7 +371,11 @@ chrome.runtime.onInstalled.addListener(async () => {
 /* ─── 5. Extension 1.6: Lưu căn ITANDI / ATBB & đọc tab ẩn ITANDI ─── */
 async function saveB2bProperty(prop, uploads) {
   const row = { ...prop, confirmed_at: null, web_published: false, web_optout: true, photos: [] };
-  const ins = await aiCall({ op: "insert", table: "properties", values: row });
+  // 29/12: Supabase chặn 2 căn còn trống cùng link phòng (uq_properties_avail_room_url) → căn đã có thì dùng lại căn đó
+  const ins = await aiCall({ op: "insert", table: "properties", values: row }).catch(async (e) => {
+    if (!/duplicate key|23505|uq_properties_avail_room_url/i.test(e?.message || "") || !prop.source_url) throw e;
+    return aiCall({ op: "select", table: "properties", select: "id", filters: [{ col: "source_url", op: "eq", value: prop.source_url }, { col: "available", op: "eq", value: true }], limit: 1 });
+  });
   const saved = ins.rows?.[0];
   if (!saved?.id) throw new Error("Không tạo được căn trong DB");
   const photos = [];
@@ -404,7 +408,10 @@ async function quickSendB2bProperty(prop, uploads = [], publicUrls = [], lang = 
       const g = await gsiLatLon(cleanProp.address).catch(() => null);
       if (g) Object.assign(cleanProp, g);
     }
-    const ins = await aiCall({ op: "insert", table: "properties", values: { ...cleanProp, photos: [] } });
+    const ins = await aiCall({ op: "insert", table: "properties", values: { ...cleanProp, photos: [] } }).catch(async (e) => {
+      if (!/duplicate key|23505|uq_properties_avail_room_url/i.test(e?.message || "") || !cleanProp.source_url) throw e;
+      return aiCall({ op: "select", table: "properties", select: "id", filters: [{ col: "source_url", op: "eq", value: cleanProp.source_url }, { col: "available", op: "eq", value: true }], limit: 1 });
+    });
     savedId = ins.rows?.[0]?.id;
     if (ins.rows?.[0]) list.push(ins.rows[0]);
   }

@@ -106,3 +106,9 @@ tfoot th, tfoot td { font-weight: 700; color: var(--ink); border-top: 2px solid 
 .lb-next { right: 12px; }
 .lb-cnt { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); color: #fff; font-size: .88rem; background: rgba(255, 255, 255, .14); padding: 3px 12px; border-radius: 999px; }
 @media (max-width: 600px) { .gal-arr { display: none; } }
+
+/* 29/12 — chọn nhanh khung giờ xem phòng */
+.slots { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.slots-lbl { width: 100%; font-size: 0.82rem; color: var(--ink-2, #666); }
+.slot { font: inherit; font-size: 0.82rem; padding: 0.3rem 0.6rem; border: 1px solid var(--rule); border-radius: 999px; background: var(--bg); color: var(--ink); cursor: pointer; }
+.slot[aria-pressed="true"] { background: #c9a96e; border-color: #c9a96e; color: #1c1a17; font-weight: 600; }

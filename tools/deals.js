@@ -1,5 +1,6 @@
 // Tab "Chốt": Theo dõi giao dịch (deals · AD thực thu) & hồ sơ thẩm định (screening_logs)
 import { sb, $, $$, esc, today, fmtDate, yen, state, toast, confirmDialog } from "./core.js";
+import { funnelHtml } from "./funnel.js";
 
 const DEAL_STAGES = [
   ["sent", "Đã gửi nhà"],
@@ -77,6 +78,7 @@ export function renderDeals() {
   const byV = summaryBy(screenings, "visa_type");
 
   box.innerHTML = `
+    ${funnelHtml()}
     <div class="pipeline" style="margin-bottom:12px">
       <div class="pipe"><b>${active.length}</b><span>Ca đang chạy</span></div>
       <div class="pipe"><b>${signed}</b><span>Đã ký / vào ở</span></div>

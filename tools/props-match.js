@@ -1,6 +1,6 @@
 // Ghép căn ↔ khách, phân loại Kanto/sơ đồ/nguồn & badge trạng thái (tách từ props.js).
 import { sb, esc, man, monthlyRent, state } from "./core.js";
-import { STATIONS, ageDays, isStale, isRunning } from "./content.js";
+import { STATIONS, ageDays, isStale, isRunning, needsRecheck } from "./content.js";
 import { norm, areaTokens, allowsJpSpouse, budgetYen, condFromClient, roomsOfLayout, isLdkOrBigger, hardFit, areaHit } from "./client-fit.js";
 export { norm, areaTokens, allowsJpSpouse, budgetYen, condFromClient };
 
@@ -51,9 +51,9 @@ export const ACTIVE = ["new", "proposed", "viewing", "applied", "screening", "co
 export const FIT = { byProp: new Map(), clients: new Map(), noDest: [], noBudget: [], sig: "" };
 const fitSig = () => state.clients.map((c) => `${c.id}:${c.updated_at || ""}:${c.stage}`).join("|");
 // 28/12 (đợt 3 — egress): nhớ kết quả trên máy 3 giờ (theo đúng danh sách khách) → mở lại app không phải tính lại ~1.500 căn trên server
-const FIT_LS = "bds-fit-cache-v1", FIT_TTL = 3 * 3600e3;
+const FIT_LS = "bds-fit-cache-v2", FIT_TTL = 3 * 3600e3;
 let fitSaveT = 0;
-const fitSave = () => { clearTimeout(fitSaveT); fitSaveT = setTimeout(() => { try { localStorage.setItem(FIT_LS, JSON.stringify({ sig: FIT.sig, at: Date.now(), byProp: [...FIT.byProp], clients: [...FIT.clients] })); } catch { /* đầy / riêng tư */ } }, 2000); };
+const fitSave = () => { clearTimeout(fitSaveT); fitSaveT = setTimeout(() => { try { localStorage.setItem(FIT_LS, JSON.stringify({ sig: FIT.sig, at: Date.now(), byProp: [...FIT.byProp], clients: [...FIT.clients], noDest: FIT.noDest, noBudget: FIT.noBudget })); } catch { /* đầy / riêng tư */ } }, 2000); };
 const fitFresh = () => {
   const s = fitSig();
   if (FIT.sig === s) return;
@@ -61,7 +61,7 @@ const fitFresh = () => {
   if (!state.clients.length) return;
   try {
     const c = JSON.parse(localStorage.getItem(FIT_LS) || "null");
-    if (c?.sig === s && Date.now() - (c.at || 0) < FIT_TTL) { for (const [k, v] of c.byProp || []) FIT.byProp.set(k, v); for (const [k, v] of c.clients || []) FIT.clients.set(k, v); }
+    if (c?.sig === s && Date.now() - (c.at || 0) < FIT_TTL) { for (const [k, v] of c.byProp || []) FIT.byProp.set(k, v); for (const [k, v] of c.clients || []) FIT.clients.set(k, v); FIT.noDest = c.noDest || []; FIT.noBudget = c.noBudget || []; }
   } catch { /* hỏng: tính lại */ }
 };
 export function fitLocal(p) {
@@ -138,7 +138,7 @@ export const matchesFor = (p) => state.clients.filter((c) => ACTIVE.includes(c.s
 /* ═════════ Tab Nhà ═════════ */
 /* Tin cũ = căn "còn trống" nhưng quá STALE_DAYS ngày chưa xác nhận lại với 管理会社 → rủi ro おとり広告. */
 // 16/12: chỉ nhắc căn ĐANG CHẠY (đã xác nhận tay / có ảnh / lên web); căn tiện ích quét hàng loạt về kho không nhắc
-export const staleProps = () => state.properties.filter((p) => isStale(p) && isRunning(p)).map((p) => ({ p, days: ageDays(p) })).sort((a, b) => b.days - a.days);
+export const staleProps = () => state.properties.filter(needsRecheck).map((p) => ({ p, days: ageDays(p) })).sort((a, b) => b.days - a.days);
 // Nhà Leo = loại "Nhà Leo" hoặc căn thuê có sẵn đồ; nhà thường = căn thuê không có đồ
 export const isLeo = (p) => p.kind === "leo" || (p.kind === "rent" && !!p.furnished);
 // 19/12: Long muốn thẻ căn ghi rõ tỉnh + quận/thành phố + ga (để biết căn ở đâu)

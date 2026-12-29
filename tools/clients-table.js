@@ -302,13 +302,34 @@ export function fitHomesOf(c) {
   const keep = (r) => !h.rej.has(r.p.id);
   return { ok: e.ok.filter(keep), near: e.near.filter(keep), pending: idx.pending, pool: idx.pool || 0, h };
 }
+/* 29/12 (đề xuất "bổ sung ngân sách"): khách thiếu ngân sách / ga cần tới → nút Copy 1 câu hỏi ngắn đúng ngôn ngữ khách
+   (tin riêng: không icon, ≤ 2 câu hỏi). Khách trả lời → Long ghi vào ô Yêu cầu → app tự ghép căn. */
+export function askInfoText(c) {
+  const noBudget = !String(c.budget || "").trim(), noDest = (FIT.noDest || []).some((x) => x.id === c.id) || !String(c.area || "").trim();
+  const name = String(c.name || "").split(/\s*[（(]/)[0].trim();
+  const lang = c.lang === "en" || c.lang === "ja" ? c.lang : /^[\x00-\x7F\s.'-]+$/.test(name) && c.inbox === "page" ? "en" : "vi";
+  const q = {
+    vi: [noBudget && "tiền nhà mỗi tháng (gồm phí quản lý) bạn muốn tối đa khoảng bao nhiêu", noDest && "bạn cần đi làm / đi học ở ga nào (hoặc muốn ở khu nào)"],
+    en: [noBudget && "what's your max monthly budget (rent + fees)", noDest && "which station do you commute to for work or school (or which area you prefer)"],
+    ja: [noBudget && "ご予算（管理費込みの月額）の上限", noDest && "通勤・通学先の駅（またはご希望のエリア）"],
+  }[lang].filter(Boolean);
+  if (!q.length) return "";
+  if (lang === "en") return `Hi ${name}, quick question so I only send places that really fit you: ${q.join(", and ")}?`;
+  if (lang === "ja") return `${name}様、条件に合うお部屋だけをご案内したいので、${q.join("と")}を教えていただけますか？`;
+  return `Chào ${name}, để mình chỉ gửi căn thật sự hợp với bạn: ${q.join(", và ")}?`;
+}
 export function fitCellHtml(c) {
   if (!ACTIVE.includes(c.stage)) return "";
   const f = fitHomesOf(c), on = ktUi.openFit.has(c.id);
   const top = f.ok[0];
   const label = f.ok.length ? `✅ <b>${f.ok.length} căn hợp</b>${f.near.length ? ` · ≈ ${f.near.length}` : ""}${top?.x.min != null ? `<span class="kt-sub">nhất: ${top.x.min}′ → ${esc(top.x.to || "")}</span>` : ""}`
-    : f.near.length ? `≈ ${f.near.length} căn suýt hợp` : f.pending ? `⏳ đang tính ${f.pending} căn…` : `<span class="kt-dim">Chưa có căn hợp</span>`;
-  return `<button type="button" class="kt-ss-btn kt-fit-btn${on ? " is-on" : ""}${f.ok.length ? " has-fit" : ""}" data-kt-fit="${c.id}" aria-expanded="${on}" title="Căn nổi bật có AD (đang tải trong app) hợp khách này — xếp hợp nhất lên đầu">${label}</button>`;
+    : f.near.length ? `≈ ${f.near.length} căn suýt hợp` : f.pending ? `⏳ đang tính ${f.pending} căn…`
+      // 29/12 (rà soát): khách thiếu ngân sách / ga cần tới thì server không ghép → nói rõ thay vì "Chưa có căn hợp"
+      : (FIT.noBudget || []).some((x) => x.id === c.id) ? `<span class="kt-warn">⚠ Chưa ghi ngân sách → chưa ghép căn</span>`
+      : (FIT.noDest || []).some((x) => x.id === c.id) ? `<span class="kt-warn">⚠ Chưa có ga / khu vực cần tới</span>`
+      : `<span class="kt-dim">Chưa có căn hợp</span>`;
+  const missing = !f.ok.length && !f.near.length && !f.pending && ((FIT.noBudget || []).some((x) => x.id === c.id) || (FIT.noDest || []).some((x) => x.id === c.id));
+  return `<button type="button" class="kt-ss-btn kt-fit-btn${on ? " is-on" : ""}${f.ok.length ? " has-fit" : ""}" data-kt-fit="${c.id}" aria-expanded="${on}" title="Căn nổi bật có AD (đang tải trong app) hợp khách này — xếp hợp nhất lên đầu">${label}</button>${missing ? `<button type="button" class="kt-ss-btn kt-ask-btn" data-kt-askq="${c.id}" title="Copy 1 câu hỏi ngắn (đúng ngôn ngữ khách) để xin ngân sách / ga cần tới">📋 Copy câu hỏi</button>` : ""}`;
 }
 export function fitPanelHtml(c, colspan) {
   const f = fitHomesOf(c);

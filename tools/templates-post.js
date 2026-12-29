@@ -81,7 +81,8 @@ function miniPost(p, lang) {
     "📩 Nhắn mình để xem chi tiết",
   ].join("\u000a");
   return [
-    st ? `🚉 ${st} Station` : `🚉 ${prefEn(p) || "Tokyo"}`,
+    // 29/12: ga chưa có tên La-tinh → ghi tên ga tiếng Nhật (trước ghi "🚉 Tokyo" — sai chỗ)
+    st ? `🚉 ${st} Station` : p.station ? `🚉 ${String(p.station).replace(/駅$/, "")} Station` : `🚉 ${prefEn(p) || "Tokyo"}`,
     // 28/12: căn đi xe buýt → "🚌 13-min bus + 3-min walk", không ghi "3-min walk"
     busOf(p) ? `🚌 ${busOf(p).bus}-min bus${busOf(p).walk ? ` + ${busOf(p).walk}-min walk` : ""}${city ? ` · #${city}` : ""}` : `🚶 ${p.walk_min ? `${p.walk_min}-min walk` : "Near the station"}${city ? ` · #${city}` : ""}`,
     two ? `👥 For 2 people — ${yenEn(per)}/person/month` : `💴 ${yenEn(monthly)}/month (all-in)`,

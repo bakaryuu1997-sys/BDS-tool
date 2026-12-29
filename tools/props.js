@@ -175,14 +175,15 @@ function ingestPriceDrops(rows) {
   for (const h of rows || []) {
     if (priceDrop.has(h.property_id)) continue;
     const now = (+h.rent || 0) + (+h.kanri || 0), was = (+h.old_rent || 0) + (+h.old_kanri || 0);
-    if (was > now && now > 0) priceDrop.set(h.property_id, { diff: man(was - now), txt: `${man(was)} → ${man(now)} (${String(h.changed_at).slice(5, 10)})` });
+    if (was > now && now > 0) priceDrop.set(h.property_id, { diff: man(was - now), txt: `${man(was)} → ${man(now)} (${String(h.changed_at).slice(5, 10)})`, was, now, at: String(h.changed_at || "") });
   }
 }
+export const priceDropOf = (id) => priceDrop.get(id) || null; // 29/12: tab Hôm nay — căn đã gửi khách vừa giảm giá
 async function loadPriceDrops() {
   const { data } = await sb.from("price_history").select("property_id,rent,kanri,old_rent,old_kanri,changed_at").gte("changed_at", new Date(Date.now() - 30 * 864e5).toISOString()).order("changed_at", { ascending: false }).limit(2000);
   priceDrop.clear();
   ingestPriceDrops(data);
-  if (priceDrop.size) renderProps();
+  if (priceDrop.size) { renderProps(); state.renderToday?.(); }
 }
 async function loadPriceDropsFor(ids) {
   const todo = [...new Set((ids || []).filter((id) => id && !priceDrop.has(id)))];

@@ -12,8 +12,10 @@ import { initPalette } from "./palette.js";
 import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDemoLeads, newMatchesHtml } from "./leads.js";
 import { initBatch, renderClientBatch } from "./batch.js";
 import { openerFor } from "./fbleads.js";
-import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox, setKtBulkStages, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml, toggleKtCollapse, fitPanelHtml, ktEnsureFits } from "./clients-table.js";
+import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox, setKtBulkStages, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml, toggleKtCollapse, fitPanelHtml, ktEnsureFits, askInfoText } from "./clients-table.js";
 import { initFollowups, followupsHtml, paintFollowups, loadFollowups } from "./followups-ui.js";
+import { sentDropsHtml, initSentDrops } from "./today-drops.js";
+import { onFitChunk } from "./props-match.js";
 
 const STAGES = [
   ["new", "Mới"], ["proposed", "Đã gửi nhà"], ["viewing", "Đi xem (内見)"], ["applied", "Nộp hồ sơ (申込)"],
@@ -106,6 +108,10 @@ $$(".tabs button").forEach((b) => b.addEventListener("click", () => goTab(b.data
 state.goTab = goTab; // cho tab Nhà mở thẳng tab Đăng ("Nên đăng hôm nay" → Đăng ngay)
 state.openClient = (id) => openClient(id);
 state.renderToday = renderToday;
+// 29/12: 📉 căn đã gửi vừa giảm giá + căn mới hợp khách (kết quả client_fit về dần) → vẽ lại tab Hôm nay khi đang mở (tối đa 1 lần / 2 giây)
+initSentDrops();
+let todayFitT = 0;
+onFitChunk(() => { if (document.querySelector('.view[data-view="today"]')?.hidden === false) { clearTimeout(todayFitT); todayFitT = setTimeout(renderToday, 2000); } });
 initFollowups({
   getClient: (id) => clients.find((c) => c.id === id),
   openClient: (id) => openClient(id),
@@ -120,7 +126,8 @@ let clients = [];
 async function loadClients() {
   const { data, error } = await sb.from("clients").select("*").order("updated_at", { ascending: false });
   if (error) { toast("Không tải được danh sách khách: " + error.message); return; }
-  clients = data; state.clients = data; renderToday(); renderClients(); state.onClientsChanged(); renderPosts(); // số khách theo nhóm
+  clients = data; state.clients = data; renderToday(); renderClients(); state.onClientsChanged(); renderPosts();
+  if (document.querySelector('.view[data-view="deals"]')?.hidden === false) renderDeals(); // 29/12: phễu khách (tab Chốt) cần danh sách khách // số khách theo nhóm
   openFromHash(); loadFollow();
 }
 // Khách đã mở trang đề xuất (14 ngày gần đây) nhưng vẫn ở bước "Đã gửi nhà" → nên gọi hỏi ngay
@@ -213,7 +220,7 @@ function renderToday() {
   const zeroBar = zeroLists.length
     ? `<div class="today-zero-bar box-full"><span>✓ Đang gọn — 0 việc ở các mục khác:</span>${zeroLists.map((t) => `<span class="badge">${esc(t)} (0)</span>`).join("")}</div>`
     : "";
-  $("#today-lists").innerHTML = `<div id="today-stall" class="box-full" hidden></div>` + followupsHtml() + newMatchesHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
+  $("#today-lists").innerHTML = `<div id="today-stall" class="box-full" hidden></div>` + followupsHtml() + newMatchesHtml() + sentDropsHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
   // 27/12: 💬 Cần nhắn hôm nay — danh sách + tin nháp từ server (followups_due), tải lại tối đa 5 phút / lần
   paintFollowups();
   loadFollowups().then(paintFollowups);
@@ -414,6 +421,8 @@ $("#client-table").addEventListener("click", async (e) => {
     if (clr) { const f = clr.closest(".kt-edit"); f.elements.d.value = ""; f.elements.t.value = ""; f.requestSubmit(); }
     return;
   }
+  const aq = e.target.closest("[data-kt-askq]");
+  if (aq) { const c = clients.find((x) => x.id === aq.dataset.ktAskq); const t = c && askInfoText(c); if (t) { await copyText(t); toast(`Đã copy câu hỏi cho ${c.name} — khách trả lời thì ghi vào ô Yêu cầu`); } return; }
   const fb2 = e.target.closest("[data-kt-fit]");
   if (fb2) { const id = fb2.dataset.ktFit; ktUi.openFit.has(id) ? ktUi.openFit.delete(id) : ktUi.openFit.add(id); renderClients(); return; }
   const fm = e.target.closest("[data-kt-fitmore]");

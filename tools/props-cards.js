@@ -116,10 +116,35 @@ async function trimWhite(url) {
   og.drawImage(im, sx, sy, sw, sh, 0, 0, out.width, out.height);
   return out.toDataURL("image/jpeg", 0.92);
 }
+/* 29/12 (rà soát): ảnh ITANDI / Leo / athome… không có CORS → thẻ (crossorigin="anonymous", cần để Lưu / Copy ảnh)
+   bị trống ảnh, trình duyệt báo lỗi hàng trăm lần. Lấy hộ qua /api/chat?img= (đã đăng nhập) thành blob: URL, nhớ trong phiên. */
+const NOCORS = /(?:^|\.)(?:itandi\.co\.jp|itandibb\.com|leopalace21\.com|imagewave\.pictures|suumo\.(?:com|jp)|athome\.(?:co\.jp|jp)|es-square\.net|e-seikatsu\.info)$/i;
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const corsCache = new Map(), corsWait = new Map(); // url → blob URL | "" (lỗi) | Promise · url → các hàm vẽ lại chờ ảnh
+function corsSafe(url, onReady) {
+  let host = ""; try { host = new URL(url).hostname; } catch { return url; }
+  if (!NOCORS.test(host)) return url;
+  const c = corsCache.get(url);
+  if (typeof c === "string") return c || BLANK;
+  if (onReady) { if (!corsWait.has(url)) corsWait.set(url, new Set()); corsWait.get(url).add(onReady); }
+  if (!c) corsCache.set(url, (async () => {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(`/api/chat?img=${encodeURIComponent(url)}`, { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return URL.createObjectURL(await r.blob());
+  })().then((u) => corsCache.set(url, u), () => corsCache.set(url, "")).finally(() => {
+    const fs = corsWait.get(url); corsWait.delete(url);
+    fs?.forEach((f) => { try { f(); } catch { /* thẻ đã đóng */ } });
+  }));
+  return BLANK;
+}
 function cardHtml(box, p, tpl, redraw) {
   const m = cardMedia(p);
-  const plan = m.plan ? trimmedPlan(photoUrl(m.plan), () => { if (box._cardP?.id === p.id && box.dataset.tpl === tpl) redraw(); }) : "";
-  return renderCard(p, { template: tpl, photos: m.photos.map(photoUrl), plan, qrSvg, lang: box.dataset.lang || cardLang });
+  // gộp các lần "ảnh vừa về" thành 1 lần vẽ lại / thẻ
+  const again = () => { clearTimeout(box._corsT); box._corsT = setTimeout(() => { if (box._cardP?.id === p.id && box.dataset.tpl === tpl) redraw(); }, 150); };
+  const planSrc = m.plan ? corsSafe(photoUrl(m.plan), again) : "";
+  const plan = planSrc && planSrc !== BLANK ? trimmedPlan(planSrc, again) : planSrc;
+  return renderCard(p, { template: tpl, photos: m.photos.map((x) => corsSafe(photoUrl(x), again)), plan, qrSvg, lang: box.dataset.lang || cardLang });
 }
 // Ảnh thẻ thu nhỏ, không sửa được (thư viện mẫu)
 export function thumbCard(box, p, tpl, scale = 0.24, lang = cardLang) {

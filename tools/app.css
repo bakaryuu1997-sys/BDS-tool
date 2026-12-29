@@ -1514,3 +1514,22 @@ body.kt-full-open::after { content: ""; position: fixed; inset: 0; z-index: 79; 
 .fitbox-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fitbox-search input { flex: 1 1 240px; min-height: 36px; font: inherit; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--c-rule-2, #444); background: transparent; color: inherit; }
 .fitbox-row.is-mine .fitbox-who { color: var(--c-accent, #e8c37a); }
+
+/* 29/12 — bảng Khách: khách thiếu ngân sách / ga cần tới (không ghép được căn) */
+.kt-warn { color: #e0a84a; font-size: .82rem; }
+
+/* 29/12 — Hôm nay: căn đã gửi khách vừa giảm giá */
+.drop-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.drop-item { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; border-bottom: 1px dashed var(--c-rule-2, #444); padding-bottom: 6px; }
+.drop-item .kt-sub { display: block; }
+.drop-acts { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+
+/* 29/12 — tab Chốt: phễu khách theo nguồn */
+.funnel-tbl { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.funnel-tbl th, .funnel-tbl td { padding: 5px 8px; border-bottom: 1px solid var(--c-rule-2, #444); text-align: right; white-space: nowrap; }
+.funnel-tbl th:first-child, .funnel-tbl tbody th { text-align: left; }
+.funnel-total th, .funnel-total td { font-weight: 700; }
+.funnel-weeks { display: flex; align-items: flex-end; gap: 10px; margin-top: 10px; }
+.fw { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .78rem; }
+.fw-bar { width: 18px; background: var(--c-gold, #c9a96e); border-radius: 3px 3px 0 0; }
+.fw-lbl { font-size: .78rem; margin-left: 4px; }

@@ -20,6 +20,8 @@ export async function remote(key, body, { timeoutMs = 25000 } = {}) {
 export const remoteDown = (res) => res.status === 0 || res.status === 402 || res.status >= 500;
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+// 29/12 (rà soát egress): nhật ký MCP (5,4 MB) và việc nhờ tiện ích (3,3 MB) không cần trên máy — trước kéo lại đủ mỗi 6 giờ (~35 MB / ngày)
+const NO_PULL = new Set(["mcp_audit_logs", "ext_jobs"]);
 const BIG = "properties";
 
 async function pullTableFull(store, key, table, log) {
@@ -99,7 +101,7 @@ export async function pull(store, key, { log = () => {}, full = false } = {}) {
   const pending = store.outboxCount() > 0; // còn việc chưa đẩy → không xoá dòng local nào
   const report = {};
   for (const table of Object.keys(TABLES)) {
-    if (table === BIG) continue;
+    if (table === BIG || NO_PULL.has(table)) continue;
     const rows = await pullTableFull(store, key, table, log);
     if (!pending) for (const r of store.all(table)) if (!rows.some((x) => String(x[pkOf(table)]) === String(r[pkOf(table)]))) store.del(table, r[pkOf(table)]);
     store.putMany(table, rows);
