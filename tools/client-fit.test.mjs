@@ -1,7 +1,7 @@
 // 28/12 — khách hợp căn: điều kiện cứng + giờ tàu tới ga khách (client_fit)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hardFit, commuteMaxOf, areaHit } from "./client-fit.js";
+import { hardFit, commuteMaxOf, areaHit, budgetYen } from "./client-fit.js";
 import { clientDestStations, clientFitFor } from "./api/_bds-tools-crm.mjs";
 import { buildTransitLookup } from "./api/_transit.mjs";
 
@@ -83,4 +83,11 @@ test("ngân sách: đọc từng số + đơn vị (Gihan '¥40,000–50,000 (�
   const far = hardFit(c, home({ rent: 190000, kanri: 0 }));                         // 19 man → không bao giờ hợp
   assert.equal(far.miss[0].soft, false);
   assert.equal(clientFitFor(c, home({ rent: 190000, kanri: 0 }), ["池袋"], 60), null);
+});
+
+// 29/12: ngân sách không lấy nhầm thu nhập, tiền đầu vào, giá khách chê, hay chữ "khách" thành đơn vị k
+test("budgetYen: bỏ thu nhập / đầu vào / giá bị chê", () => {
+  assert.equal(budgetYen("Rẻ nhất có thể (căn ¥42,000 khách thấy hợp, chê ¥60–76k); thu nhập chồng ~20 man/tháng, vợ ~1 man"), 42000);
+  assert.equal(budgetYen("≤ ¥230,000/tháng; đầu vào ≤ ¥400,000"), 230000);
+  assert.equal(budgetYen("60k-70k"), 70000);
 });

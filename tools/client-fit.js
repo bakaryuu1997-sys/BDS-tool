@@ -19,7 +19,8 @@ export const allowsJpSpouse = (c) => /vợ.*nhật|chồng.*nhật|người nh�
    28/12 (Long: "khách Gihan chỉ 4–5 man mà gợi ý căn 19 man"): "¥40,000–50,000/tháng (Page tìm thêm tới 5–6 man)" trước đây
    lấy số lớn nhất 50000 rồi nhân 1 vạn vì trong chuỗi có chữ "man" → 5 tỷ yên = căn nào cũng "trong ngân sách".
    Giờ đọc TỪNG con số với đơn vị của nó; phần trong ngoặc (mức nới thêm) chỉ dùng khi ngoài ngoặc không có số. */
-const BUDGET_NUM = /(\d+(?:[.,]\d+)*)\s*(man|万|vạn|van|k|千|円|yen)?(?!\s*(?:phút|p\b|min|người|ng\b|năm|tuổi|㎡|m2|m²|tháng|ヶ月|か月|月|分|人|名|LDK|DK|K\b|R\b))/gi;
+// 29/12: "k" phải đứng riêng ("60k"), không phải chữ đầu của từ ("42,000 khách" từng bị đọc thành 42 triệu yên)
+const BUDGET_NUM = /(\d+(?:[.,]\d+)*)\s*(man|万|vạn|van|k(?![A-Za-zÀ-ỹ])|千|円|yen)?(?!\s*(?:phút|p\b|min|người|ng\b|năm|tuổi|㎡|m2|m²|tháng|ヶ月|か月|月|分|人|名|LDK|DK|K\b|R\b))/gi;
 function budgetValues(str, anyMan) {
   const out = [];
   for (const m of String(str).matchAll(BUDGET_NUM)) {
@@ -42,7 +43,13 @@ function budgetValues(str, anyMan) {
 export function budgetYen(b) {
   if (b == null || b === "") return null;
   if (typeof b === "number") return b > 1000 ? Math.round(b) : Math.round(b * 10000);
-  const s = String(b).normalize("NFKC");
+  // 29/12: bỏ phần THU NHẬP ("thu nhập chồng ~20 man") và giá khách CHÊ ("chê ¥60–76k") — trước đây Karisma ghi
+  // "rẻ nhất có thể (căn ¥42,000 khách thấy hợp, chê ¥60–76k); thu nhập chồng ~20 man" bị đọc thành ngân sách 20 man
+  const s = String(b).normalize("NFKC")
+    .replace(/(?:thu\s*nhập|lương|income|salary|収入|年収|月収)[^;；\n]*/gi, " ")
+    .replace(/(?:chê|không\s*(?:muốn|thích|chịu)|reject(?:ed)?|too\s+expensive)[^;；,，)）\n]*/gi, " ")
+    // tiền ĐẦU VÀO / chi phí ban đầu không phải ngân sách tháng ("≤ ¥230,000/tháng; đầu vào ≤ ¥400,000" từng thành 40 man)
+    .replace(/(?:đầu\s*vào|chi\s*phí\s*ban\s*đầu|初期費用|move[-\s]?in\s*(?:cost|fee)s?|initial\s*cost)[^;；\n]*/gi, " ");
   const anyMan = /man|万|vạn|van/i.test(s);
   const main = s.replace(/[（(][^）)]*[）)]/g, " ");
   const vals = budgetValues(main, anyMan);

@@ -21469,7 +21469,7 @@ var areaTokensMemo = memo(function areaTokensRaw(area) {
   });
 });
 var allowsJpSpouse = (c) => /vợ.*nhật|chồng.*nhật|người nhật|japanese spouse/i.test(String(c?.notes || ""));
-var BUDGET_NUM = /(\d+(?:[.,]\d+)*)\s*(man|万|vạn|van|k|千|円|yen)?(?!\s*(?:phút|p\b|min|người|ng\b|năm|tuổi|㎡|m2|m²|tháng|ヶ月|か月|月|分|人|名|LDK|DK|K\b|R\b))/gi;
+var BUDGET_NUM = /(\d+(?:[.,]\d+)*)\s*(man|万|vạn|van|k(?![A-Za-zÀ-ỹ])|千|円|yen)?(?!\s*(?:phút|p\b|min|người|ng\b|năm|tuổi|㎡|m2|m²|tháng|ヶ月|か月|月|分|人|名|LDK|DK|K\b|R\b))/gi;
 function budgetValues(str, anyMan) {
   const out = [];
   for (const m of String(str).matchAll(BUDGET_NUM)) {
@@ -21492,7 +21492,7 @@ function budgetValues(str, anyMan) {
 function budgetYen(b) {
   if (b == null || b === "") return null;
   if (typeof b === "number") return b > 1e3 ? Math.round(b) : Math.round(b * 1e4);
-  const s = String(b).normalize("NFKC");
+  const s = String(b).normalize("NFKC").replace(/(?:thu\s*nhập|lương|income|salary|収入|年収|月収)[^;；\n]*/gi, " ").replace(/(?:chê|không\s*(?:muốn|thích|chịu)|reject(?:ed)?|too\s+expensive)[^;；,，)）\n]*/gi, " ").replace(/(?:đầu\s*vào|chi\s*phí\s*ban\s*đầu|初期費用|move[-\s]?in\s*(?:cost|fee)s?|initial\s*cost)[^;；\n]*/gi, " ");
   const anyMan = /man|万|vạn|van/i.test(s);
   const main = s.replace(/[（(][^）)]*[）)]/g, " ");
   const vals = budgetValues(main, anyMan);
