@@ -238,6 +238,16 @@ async function atbbRunBodies(bodies) {
 const ATBB_PREFS = { 11: "埼玉県", 12: "千葉県", 13: "東京都", 14: "神奈川県" };
 // 26/12 (Long: "tự chạy với trang mở mới nhất"): tab ATBB mới dùng nhất trước; tab ngủ / trang lỗi 401 / trang đăng nhập xếp cuối
 const atbbBadUrl = (u) => /\/error\/|login/i.test(u || "");
+/* 29/12 (báo cáo): máy ngủ dậy / mất mạng → tab ATBB hiện trang lỗi của trình duyệt, mọi lệnh báo
+   "Frame with ID 0 is showing error page" mỗi 10 phút suốt 10 giờ. Giờ: tải lại tab 1 lần; 30 phút sau vẫn lỗi → về trang đăng nhập ATBB + báo Long. */
+const ATBB_ERR_PAGE = /showing error page|chrome-error:|net::ERR_|ERR_INTERNET|ERR_NAME_NOT_RESOLVED/i;
+async function atbbRecoverErrorPage(tab, where) {
+  const { atbbErrReload = 0 } = await chrome.storage.local.get("atbbErrReload");
+  if (Date.now() - atbbErrReload < 30 * 60e3) return atbbGoLogin(tab, `${where}: trang lỗi sau khi tải lại`);
+  await chrome.storage.local.set({ atbbErrReload: Date.now(), atbbStatus: `ATBB (${where}): tab đang hiện trang lỗi (mất mạng / máy vừa thức) → đã tải lại tab` });
+  await chrome.tabs.reload(tab.id).catch(() => {});
+  return { ok: false, error: "tab ATBB hiện trang lỗi — đã tải lại", recovered: true };
+}
 async function atbbTabsNewest() {
   return (await chrome.tabs.query({ url: "https://atbb-r.athome.jp/*" })).sort((a, b) => (atbbBadUrl(a.url) ? 1 : 0) - (atbbBadUrl(b.url) ? 1 : 0) || (a.discarded ? 1 : 0) - (b.discarded ? 1 : 0) || (b.lastAccessed || 0) - (a.lastAccessed || 0));
 }
@@ -355,7 +365,10 @@ async function atbbSweep(force = false) {
     await chrome.storage.local.set({ atbbAreaCursor: next, lastAtbbArea: Date.now(), atbbStatus: msg });
     atbbLog({ ok: true, sweep: true, ...r, cur, total: all.length });
     return { ...r, msg };
-  } catch (e) { await chrome.storage.local.set({ atbbStatus: "ATBB tự tìm lỗi: " + (e.message || e) }); throw e; }
+  } catch (e) {
+    if (ATBB_ERR_PAGE.test(e?.message || "")) return atbbRecoverErrorPage(tab, "tự tìm");
+    await chrome.storage.local.set({ atbbStatus: "ATBB tự tìm lỗi: " + (e.message || e) }); throw e;
+  }
   finally { await chrome.storage.local.set({ atbbAreaRunning: 0 }); }
 }
 async function atbbNear(q) {
@@ -477,6 +490,9 @@ async function atbbDetailCheck(limit = 80) {
     if (checked || failed || lastSt) aiCall({ op: "insert", table: "ext_jobs", values: { kind: "atbb-detail-log", status: failed ? "error" : "done", result: { checked, hidden, failed, lastSt, v: chrome.runtime.getManifest().version } } }).catch(() => {});
     if (failed) logErr("atbb-detail", `${failed}/${checked} căn cập nhật thất bại`);
     return { ok: failed === 0, checked, hidden, failed, lastSt };
+  } catch (e) {
+    if (ATBB_ERR_PAGE.test(e?.message || "") && typeof tab !== "undefined" && tab) return atbbRecoverErrorPage(tab, "chi tiết");
+    throw e;
   } finally {
     atbbDetailRunning = false;
   }
@@ -559,6 +575,7 @@ async function atbbKeepAlive() {
     const stamp = new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
     // 1.9.62: trang hiện ô đăng nhập / 再度ログイン / /error/401 → về trang đăng nhập ATBB + chữ ATBB đỏ (trước chỉ báo, không chuyển tab)
     if (x.login) { await chrome.storage.local.set({ atbbKeepAlive: `${stamp} trang ATBB đang hiện ô đăng nhập — cần Long đăng nhập lại` }); await atbbGoLogin(tab, "giữ phiên"); return; }
+    if (ATBB_ERR_PAGE.test(x.err || "")) { await chrome.storage.local.set({ atbbKeepAlive: `${stamp} tab ATBB đang hiện trang lỗi → tải lại` }); await atbbRecoverErrorPage(tab, "giữ phiên"); return; }
     if (x.noHdr || x.status === 401 || x.status === 403) {
       // mã phiên cũ → tải lại tab (phiên đăng nhập vẫn còn thì trang tự lấy mã mới); 2 lần liền không được thì atbbStale báo Long
       const fail = (+s.atbbPingFail || 0) + 1;

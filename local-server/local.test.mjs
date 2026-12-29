@@ -96,3 +96,13 @@ test("mirrorWrite + pullProps: bản chép không đẩy lại; kéo bỏ qua c�
     assert.equal(st.meta("cursor:properties"), t);
   } finally { globalThis.fetch = real; }
 });
+
+// 29/12 (báo cáo): > 200 cập nhật cùng giá trị — mỗi lô chỉ mang seq của chính nó (lô sau lỗi không làm mất việc)
+test("planPush: lô > 200 id chia seq đúng từng lô", () => {
+  const entries = Array.from({ length: 450 }, (_, i) => ({ seq: i + 1, body: { op: "update", table: "properties", filters: [{ col: "id", op: "eq", value: `p${i}` }], values: { checked_at: "x" } } }));
+  const plan = planPush(entries);
+  assert.equal(plan.length, 3);
+  assert.deepEqual(plan.map((s) => s.seqs.length), [200, 200, 50]);
+  assert.equal(plan[1].seqs[0], 201);
+  assert.deepEqual(plan[2].body.filters[0].value.slice(0, 2), ["p400", "p401"]);
+});

@@ -1040,7 +1040,8 @@ export const SEARCH_TOOLS = [
           mcp: { place: args.place || args.commute_to || args.line, kind, budget_man: budget / 10000 },
         },
         `${args.place || ""} ${args.line || ""}`,
-      );
+        // 29/12 (báo cáo): find_homes gọi thẳng (không phải Tìm kiếm đã lưu) → bỏ cảnh báo "tên không ghi Leo"
+      ).filter((w) => !["leo_only_unnamed", "leo_excluded_named"].includes(w.code));
 
       return slim({
         origin: origin?.label || (destCommute ? destCommute.label : undefined),

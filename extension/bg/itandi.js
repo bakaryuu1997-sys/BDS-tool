@@ -89,7 +89,7 @@ async function runItandiWatch(force = false) {
     usedItandi = true;
     const preTab = await chrome.tabs.get(tabId).catch(() => null);
     if (!preTab || /itandi-accounts\.com|\/login/.test(preTab.url || "")) throw new Error("ITANDI BB chưa đăng nhập trên trình duyệt này.");
-    let hidden = 0, open = 0, checked = 0, rateLimited = false;
+    let hidden = 0, open = 0, checked = 0, rateLimited = false, errStreak = 0, errRooms = 0;
     const done0 = ids.length - todo.length;
     // 18/12: tab ITANDI chạy nền → Chrome làm chậm setTimeout trong trang (đo được ~2 giây/căn). Không chờ trong trang nữa:
     // mỗi lượt 20 căn hỏi liền nhau, phần nền (không bị làm chậm) nghỉ 1,2 giây giữa các lượt.
@@ -127,11 +127,22 @@ async function runItandiWatch(force = false) {
       });
       if (r?.result?.login) { sessionAlert("itandi"); throw new Error("ITANDI BB chưa đăng nhập trên trình duyệt này."); }
       const st = r?.result?.out || {};
+      // 29/12 (báo cáo): phiên / mạng hỏng → MỌI phòng trả "error" nhưng trước vẫn đếm "đã kiểm" và chạy hết 12.183 phòng
+      // ("0 còn 募集中 · 0 đã có người"). Giờ: 40 phòng lỗi liền → dừng, báo phiên ITANDI, KHÔNG dời con trỏ (lượt sau làm lại chỗ này).
+      const errs = batch.filter((id) => st[id] === "error").length;
+      errRooms += errs;
+      if (batch.length && errs === batch.length) {
+        errStreak += errs;
+        if (errStreak >= 40) { sessionAlert("itandi"); throw new Error(`ITANDI trả lỗi ${errStreak} phòng liền (phiên đăng nhập hết hạn hoặc mạng lỗi) — đã dừng, mở lại tab ITANDI BB rồi lượt sau chạy tiếp chỗ dở`); }
+        await sleep(3000);
+        continue;
+      }
+      errStreak = 0;
       const hide = {}, seen = [], fgUpd = {}, mzUpd = {}, ptUpd = {}, twoUpd = {}, shUpd = {}, pkUpd = {}, condUpd = {};
       let lastDone = 0;
       for (const id of batch) {
         const v = st[id];
-        if (!v) continue;
+        if (!v || v === "error") continue; // phòng lỗi không tính là "đã kiểm"
         checked++; if (restSet.has(id)) lastDone = id;
         const p = byRoom.get(id)[0];
         if (v === "available") {
@@ -194,7 +205,7 @@ async function runItandiWatch(force = false) {
     // 23/12: trước đây khi chạy tiếp chỗ dở mà không còn phòng nào → báo "11453/11453: 0 còn trống · 0 đã có người" (trông như lỗi)
     const msg = !todo.length
       ? `Kiểm tra ITANDI ${hh}: vòng trước đã kiểm hết ${ids.length} phòng — vòng mới bắt đầu ở lượt sau.`
-      : `Kiểm tra ITANDI ${hh}: lượt này ${checked} phòng (tiến độ ${done0 + checked}/${ids.length}) → ${open} còn 募集中 · ${hidden} đã có người / gỡ tin → tự ẩn${dupHidden ? ` · ẩn ${dupHidden} dòng trùng` : ""}${checked < todo.length && !rateLimited ? ` · ${todo.length - checked} phòng không đọc được` : ""}${rateLimited ? " · ITANDI giới hạn tốc độ (429), 30 phút nữa chạy tiếp chỗ dở" : ""}.`;
+      : `Kiểm tra ITANDI ${hh}: lượt này ${checked} phòng (tiến độ ${done0 + checked}/${ids.length}) → ${open} còn 募集中 · ${hidden} đã có người / gỡ tin → tự ẩn${dupHidden ? ` · ẩn ${dupHidden} dòng trùng` : ""}${errRooms ? ` · ${errRooms} phòng ITANDI trả lỗi` : checked < todo.length && !rateLimited ? ` · ${todo.length - checked} phòng không đọc được` : ""}${rateLimited ? " · ITANDI giới hạn tốc độ (429), 30 phút nữa chạy tiếp chỗ dở" : ""}.`;
     await chrome.storage.local.set({ ...(finished ? { lastItandiWatch: Date.now(), itandiCursor: 0 } : {}), itandiWatchStatus: msg });
     return { ok: finished, checked, total: ids.length, hidden, dupHidden, rateLimited, msg };
   } catch (e) {

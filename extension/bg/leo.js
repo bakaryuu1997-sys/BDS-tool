@@ -237,14 +237,20 @@ async function runLeoSweep(force = false) {
   if (cur.idx == null) cur = { idx: 0, ci: 0, added: cur.added || 0, missed: [] };
   const t0 = Date.now();
   try {
-    while (cur.idx < LEO_PREF_ORDER.length && Date.now() - t0 < 8 * 60e3) {
-      const pref = LEO_PREF_ORDER[cur.idx];
+    // 29/12 (báo cáo): tỉnh trả 0 quận 1 lần (trang Leo nghẽn thoáng qua) bị bỏ luôn — vòng 28/12 sót 14 tỉnh gồm cả Saitama (11), Fukuoka (40).
+    // Giờ: thử lại 2 lần (cách 5 giây); vẫn trống → dời xuống CUỐI vòng (cur.again) thử thêm 1 lần nữa; chỉ khi đó mới ghi "sót".
+    const ORDER = () => [...LEO_PREF_ORDER, ...(cur.again || [])];
+    while (cur.idx < ORDER().length && Date.now() - t0 < 8 * 60e3) {
+      const pref = ORDER()[cur.idx];
       await chrome.storage.local.set({ leoRunning: Date.now(), leoStatus: `Quét Leo cả nước: tỉnh ${cur.idx + 1}/47 (mã ${pref}), nhóm quận ${cur.ci + 1}… (+${cur.added} phòng)` });
-      const { cities } = await leoCall("cities", { pref });
+      let { cities } = await leoCall("cities", { pref });
+      for (let t = 0; !cities.length && t < 2; t++) { await sleep(5000); ({ cities } = await leoCall("cities", { pref })); }
       if (!cities.length) { // trang không có ô chọn quận nào → trang lỗi / hết phiên, hoặc tỉnh thật sự trống
         const probe = pref === "13" ? [] : (await leoCall("cities", { pref: "13" })).cities;
         if (!probe.length) { await chrome.storage.local.set({ leoCursor: cur }); throw new Error(`trang Leo không trả danh sách quận (tỉnh ${pref}, cả Tokyo) — có thể hết phiên / trang lỗi`); }
-        cur.missed = [...(cur.missed || []), pref]; cur.idx++; cur.ci = 0; await chrome.storage.local.set({ leoCursor: cur }); continue;
+        if (cur.idx < LEO_PREF_ORDER.length) cur.again = [...(cur.again || []), pref]; // lần đầu: thử lại cuối vòng
+        else cur.missed = [...(cur.missed || []), pref];
+        cur.idx++; cur.ci = 0; await chrome.storage.local.set({ leoCursor: cur }); continue;
       }
       const codes = cities.filter((c) => c.n > 0).map((c) => c.code);
       if (cur.ci * 10 >= codes.length) { cur.idx++; cur.ci = 0; await chrome.storage.local.set({ leoCursor: cur }); continue; }
@@ -252,7 +258,7 @@ async function runLeoSweep(force = false) {
       cur.added += sm.added; cur.ci++;
       await chrome.storage.local.set({ leoCursor: cur });
     }
-    if (cur.idx >= LEO_PREF_ORDER.length) {
+    if (cur.idx >= ORDER().length) {
       const missed = cur.missed || [];
       await chrome.storage.local.set({ leoCursor: null, lastLeoSweepDone: Date.now(), leoStatus: `Quét Leo cả nước xong: +${cur.added} phòng mới (◎/○, ≤ 25 man)${missed.length ? ` · ⚠ sót ${missed.length} tỉnh (${missed.join(", ")}) — tỉnh không có quận nào trên trang Leo` : ""}` });
       return { ok: true, done: true, added: cur.added, missed };

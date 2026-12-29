@@ -147,11 +147,18 @@ export function lintContent(text, { kind = "fb_post", property = null, lang = "e
   const t = String(text || "");
   const errors = [], warnings = [];
   const add = (arr, code, msg, match) => arr.push({ code, msg, ...(match ? { match: String(match).slice(0, 60) } : {}) });
-  for (const [re, label] of BANNED) { const m = t.match(re); if (m) add(errors, "banned", label, m[0]); }
+  // 29/12 (báo cáo): "AD 200%" khớp cả 2 luật AD → báo 2 lỗi trùng; mỗi nhãn (gốc) chỉ báo 1 lần
+  const seenBan = new Set();
+  for (const [re, label] of BANNED) { const m = t.match(re), key = label.replace(/\s*\/\s*hoa hồng$/, ""); if (m && !seenBan.has(key)) { seenBan.add(key); add(errors, "banned", label, m[0]); } }
   if (kind !== "message") {
     const lm = t.match(LINK_RE); if (lm) add(errors, "link", "có link ngoài — bài Page / nhóm / TikTok không chèn link (link có sẵn trong thông tin Page)", lm[0]);
     const pm = t.match(PHONE_RE); if (pm && pm[0].replace(/\D/g, "").length >= 10) add(errors, "phone", "có số điện thoại — chỉ liên hệ qua Messenger", pm[0]);
     const cb = t.match(COMMENT_BAIT); if (cb) add(errors, "comment_bait", "xin comment (yes/no, あり/なし) — chốt bằng lời mời NHẮN TIN", cb[0]);
+  }
+  // 29/12 (báo cáo): không truyền property_id thì trước để lọt "Online contract" (luật Tanuki / bài đăng cấm tự nhận khi dữ liệu không có)
+  if (!property && kind !== "message") {
+    const oc = t.match(CLAIMS[0].re);
+    if (oc) add(errors, "claim", `ghi "online contract" — không có căn để kiểm (truyền property_id), mặc định không được tự nhận`, oc[0]);
   }
   if (property) {
     const src = `${property.source_text || ""} ${property.notes || ""} ${property.highlights || ""}`.normalize("NFKC");

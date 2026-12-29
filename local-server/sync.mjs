@@ -125,16 +125,18 @@ export async function pull(store, key, { log = () => {}, full = false } = {}) {
 // Gộp outbox: các lượt cập nhật theo 1 id có cùng giá trị → 1 lượt "id in (…)"; giữ đúng thứ tự với insert / delete
 export function planPush(entries) {
   const plan = []; let group = null;
-  const flush = () => { if (group) { for (let i = 0; i < group.ids.length; i += 200) plan.push({ seqs: i === 0 ? group.seqs : [], body: { op: "update", table: group.table, filters: [{ col: group.col, op: "in", value: group.ids.slice(i, i + 200) }], values: group.values, returning: "id" } }); group = null; } };
+  // 29/12 (báo cáo): trước gán MỌI seq vào lô đầu → lô 1 xong là xoá hết khỏi outbox, lô sau lỗi thì mất việc.
+  // Giờ mỗi lô 200 id mang đúng các seq của id đó (1 id có thể có nhiều seq trùng → gom theo id).
+  const flush = () => { if (group) { for (let i = 0; i < group.ids.length; i += 200) { const part = new Set(group.ids.slice(i, i + 200)); plan.push({ seqs: group.seqs.filter((_, j) => part.has(group.seqIds[j])), body: { op: "update", table: group.table, filters: [{ col: group.col, op: "in", value: group.ids.slice(i, i + 200) }], values: group.values, returning: "id" } }); } group = null; } };
   for (const e of entries) {
     const b = e.body;
     const one = b.op === "update" && b.filters?.length === 1 && b.filters[0].op === "eq" && b.filters[0].col === pkOf(b.table);
     if (one) {
       const sig = `${b.table}|${JSON.stringify(b.values)}`;
       if (group && group.sig !== sig) flush();
-      if (!group) group = { sig, table: b.table, col: b.filters[0].col, values: b.values, ids: [], seqs: [] };
+      if (!group) group = { sig, table: b.table, col: b.filters[0].col, values: b.values, ids: [], seqs: [], seqIds: [] };
       if (!group.ids.includes(b.filters[0].value)) group.ids.push(b.filters[0].value);
-      group.seqs.push(e.seq);
+      group.seqs.push(e.seq); group.seqIds.push(b.filters[0].value);
       continue;
     }
     flush();

@@ -19556,9 +19556,13 @@ function lintContent(text, { kind = "fb_post", property = null, lang = "en" } = 
   const t = String(text || "");
   const errors = [], warnings = [];
   const add = (arr, code, msg, match) => arr.push({ code, msg, ...match ? { match: String(match).slice(0, 60) } : {} });
+  const seenBan = /* @__PURE__ */ new Set();
   for (const [re, label] of BANNED) {
-    const m = t.match(re);
-    if (m) add(errors, "banned", label, m[0]);
+    const m = t.match(re), key = label.replace(/\s*\/\s*hoa hồng$/, "");
+    if (m && !seenBan.has(key)) {
+      seenBan.add(key);
+      add(errors, "banned", label, m[0]);
+    }
   }
   if (kind !== "message") {
     const lm = t.match(LINK_RE);
@@ -19567,6 +19571,10 @@ function lintContent(text, { kind = "fb_post", property = null, lang = "en" } = 
     if (pm && pm[0].replace(/\D/g, "").length >= 10) add(errors, "phone", "c\xF3 s\u1ED1 \u0111i\u1EC7n tho\u1EA1i \u2014 ch\u1EC9 li\xEAn h\u1EC7 qua Messenger", pm[0]);
     const cb = t.match(COMMENT_BAIT);
     if (cb) add(errors, "comment_bait", "xin comment (yes/no, \u3042\u308A/\u306A\u3057) \u2014 ch\u1ED1t b\u1EB1ng l\u1EDDi m\u1EDDi NH\u1EAEN TIN", cb[0]);
+  }
+  if (!property && kind !== "message") {
+    const oc = t.match(CLAIMS[0].re);
+    if (oc) add(errors, "claim", `ghi "online contract" \u2014 kh\xF4ng c\xF3 c\u0103n \u0111\u1EC3 ki\u1EC3m (truy\u1EC1n property_id), m\u1EB7c \u0111\u1ECBnh kh\xF4ng \u0111\u01B0\u1EE3c t\u1EF1 nh\u1EADn`, oc[0]);
   }
   if (property) {
     const src = `${property.source_text || ""} ${property.notes || ""} ${property.highlights || ""}`.normalize("NFKC");
@@ -24459,7 +24467,8 @@ var SEARCH_TOOLS = [
           mcp: { place: args.place || args.commute_to || args.line, kind, budget_man: budget / 1e4 }
         },
         `${args.place || ""} ${args.line || ""}`
-      );
+        // 29/12 (báo cáo): find_homes gọi thẳng (không phải Tìm kiếm đã lưu) → bỏ cảnh báo "tên không ghi Leo"
+      ).filter((w) => !["leo_only_unnamed", "leo_excluded_named"].includes(w.code));
       return slim({
         origin: origin?.label || (destCommute ? destCommute.label : void 0),
         origin_2: origin2?.label || void 0,
