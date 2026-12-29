@@ -15,6 +15,8 @@ import { openerFor } from "./fbleads.js";
 import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox, setKtBulkStages, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml, toggleKtCollapse, fitPanelHtml, ktEnsureFits, askInfoText } from "./clients-table.js";
 import { initFollowups, followupsHtml, paintFollowups, loadFollowups } from "./followups-ui.js";
 import { sentDropsHtml, initSentDrops } from "./today-drops.js";
+import { viewingsHtml, initViewings } from "./viewing.js";
+import { openTenantSheet } from "./tenant-sheet.js";
 import { onFitChunk } from "./props-match.js";
 
 const STAGES = [
@@ -110,6 +112,7 @@ state.openClient = (id) => openClient(id);
 state.renderToday = renderToday;
 // 29/12: 📉 căn đã gửi vừa giảm giá + căn mới hợp khách (kết quả client_fit về dần) → vẽ lại tab Hôm nay khi đang mở (tối đa 1 lần / 2 giây)
 initSentDrops();
+initViewings(() => renderToday()); // 29/12: 📅 khách bấm "muốn xem" trên /p/ → kịch bản gọi 管理会社 + lịch .ics
 let todayFitT = 0;
 onFitChunk(() => { if (document.querySelector('.view[data-view="today"]')?.hidden === false) { clearTimeout(todayFitT); todayFitT = setTimeout(renderToday, 2000); } });
 initFollowups({
@@ -220,7 +223,7 @@ function renderToday() {
   const zeroBar = zeroLists.length
     ? `<div class="today-zero-bar box-full"><span>✓ Đang gọn — 0 việc ở các mục khác:</span>${zeroLists.map((t) => `<span class="badge">${esc(t)} (0)</span>`).join("")}</div>`
     : "";
-  $("#today-lists").innerHTML = `<div id="today-stall" class="box-full" hidden></div>` + followupsHtml() + newMatchesHtml() + sentDropsHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
+  $("#today-lists").innerHTML = `<div id="today-stall" class="box-full" hidden></div>` + viewingsHtml() + followupsHtml() + newMatchesHtml() + sentDropsHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
   // 27/12: 💬 Cần nhắn hôm nay — danh sách + tin nháp từ server (followups_due), tải lại tối đa 5 phút / lần
   paintFollowups();
   loadFollowups().then(paintFollowups);
@@ -578,6 +581,7 @@ function openClient(id) {
   $("#client-del").hidden = !id;
   const link = id ? contactLink(c) : "";
   $("#client-open").hidden = !link; if (link) $("#client-open").href = link;
+  $("#client-sheet").hidden = !id; // 29/12: 入居者紹介シート
   // Nguồn khách + link giới thiệu riêng (⑨)
   $("#ref-box").hidden = !id || !c.ref_code;
   if (id && c.ref_code) {
@@ -596,6 +600,7 @@ function openClient(id) {
   if (!id) $("#paste-text").focus();
 }
 $("#add-client").addEventListener("click", () => openClient(null));
+$("#client-sheet").addEventListener("click", () => { const c = clients.find((x) => x.id === editingId); if (c && !openTenantSheet(c)) toast("Trình duyệt chặn cửa sổ mới — cho phép popup cho app.baryuu.com rồi bấm lại."); });
 $("#ref-copy").addEventListener("click", async () => { toast((await copyText($("#ref-link").textContent)) ? "Đã copy link giới thiệu." : "Không copy được."); });
 window.addEventListener("hashchange", openFromHash);
 $$("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));

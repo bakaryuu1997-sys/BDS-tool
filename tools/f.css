@@ -22,3 +22,13 @@
 .done { padding: 2.5rem 0 3rem; text-align: center; }
 .done h2 { margin: 0 0 0.5rem; }
 .done .btns { justify-content: center; }
+
+/* 29/12 — form bấm chọn nhanh (khách điền trong vài giây) */
+.ff .q { display: grid; gap: 0.35rem; }
+.ff .q > b { font-size: 0.95rem; }
+.ff .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ff .chip { font: inherit; font-size: 0.95rem; min-height: 2.6rem; padding: 0.35rem 0.85rem; border: 1px solid var(--rule); border-radius: 999px; background: #fff; color: var(--ink); cursor: pointer; }
+.ff .chip[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); font-weight: 700; }
+.ff details > summary { cursor: pointer; font-weight: 600; color: var(--ink2); padding: 0.6rem 0.2rem; list-style: none; }
+.ff details > summary::-webkit-details-marker { display: none; }
+.ff details[open] > summary { color: var(--ink); }
