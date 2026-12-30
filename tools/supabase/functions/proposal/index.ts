@@ -23,6 +23,40 @@ const slugOk = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{
 
 const PUBLIC_FIELDS = "id,title,address,station,walk_min,rent,kanri,monthly_extra,shiki,rei,broker_fee_rate,guarantor_rate,key_exchange_yen,fire_insurance_yen,layout,size_m2,built_year,floor,kind,price,foreigner_ok,two_person_ok,room_share_ok,zero_initial,landlord_zero_plan,furnished,pet_ok,photos,plan_photo,hazard_url,confirmed_at,available,source_url,lat,lon"; // lat/lon: bản đồ + khoảng cách · source_url chỉ dùng để tính leo_direct, không trả ra ngoài
 
+/* 30/12 (Long: "Làm báo nóng /p/"): khách mở lại trang đề xuất lần 2+, xem ≥ 45 giây, hoặc chọn giờ đi xem →
+   ghi proposal_events "hot" (note = lý do; app hiện ô 🔥 ở Hôm nay) + email báo Long (Gmail trên điện thoại đẩy thông báo ngay).
+   Mỗi đề xuất tối đa 1 tín hiệu / 3 giờ (force = luôn ghi, VD chọn giờ đi xem). Email không ghi số điện thoại / AD. */
+const STAGE_VI: Record<string, string> = { new: "Mới", proposed: "Đã gửi nhà", viewing: "Đi xem (内見)", applied: "Nộp hồ sơ (申込)", screening: "Thẩm định (審査)", contract: "Ký hợp đồng", moved_in: "Đã nhận nhà", paused: "Tạm dừng", lost: "Dừng" };
+// deno-lint-ignore no-explicit-any
+async function hotSignal(sb: any, p: any, slug: string, reason: string, opt: { email?: boolean; force?: boolean } = {}) {
+  try {
+    if (!opt.force) {
+      const since = new Date(Date.now() - 3 * 3600_000).toISOString();
+      const { count } = await sb.from("proposal_events").select("id", { count: "exact", head: true }).eq("proposal_id", p.id).eq("action", "hot").gte("created_at", since);
+      if ((count ?? 0) > 0) return;
+    }
+    await sb.from("proposal_events").insert({ user_id: p.user_id, proposal_id: p.id, property_id: null, action: "hot", note: reason.slice(0, 80) });
+    const key = Deno.env.get("RESEND_API_KEY");
+    if (opt.email === false || !key) return;
+    const { data: c } = p.client_id ? await sb.from("clients").select("id,name,stage,fb_url,area,budget").eq("id", p.client_id).maybeSingle() : { data: null };
+    const who = c?.name || p.title || "Khách mở link nhanh";
+    const at = new Date(Date.now() + 9 * 3600_000).toISOString().slice(11, 16);
+    const fb = c?.fb_url && /^https?:\/\/(www\.|m\.)?(facebook\.com|fb\.com|m\.me)\//i.test(c.fb_url) ? c.fb_url : "";
+    const btn = (href: string, label: string, bg: string) => `<a href="${esc(href)}" style="display:inline-block;background:${bg};color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;margin:0 8px 8px 0">${label}</a>`;
+    const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5">
+      <h2 style="margin:0 0 8px">🔥 ${esc(who)} đang xem nhà bạn gửi</h2>
+      <p><b>${esc(reason)}</b> · lúc ${at} (giờ Nhật)</p>
+      <p>Trang đề xuất: ${esc(p.title || slug)}${c?.stage ? ` · bước: ${esc(STAGE_VI[c.stage] || c.stage)}` : ""}${c?.area ? ` · khu: ${esc(String(c.area).slice(0, 60))}` : ""}${c?.budget ? ` · ngân sách: ${esc(String(c.budget).slice(0, 30))}` : ""}</p>
+      <p>${c ? btn(`${APP_URL}/#c=${c.id}`, "Mở thẻ khách", "#161c38") : ""}${fb ? btn(fb, "Mở Facebook khách", "#1877f2") : ""}</p>
+      <p style="color:#889;font-size:13px">Khách đang cầm điện thoại xem nhà — nhắn ngay hỏi căn nào thích để hẹn 内見.</p></div>`;
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: FROM, to: [OWNER_EMAIL], subject: `🔥 ${who} đang xem nhà bạn gửi — ${reason}`.slice(0, 140), html }),
+    });
+    if (!r.ok) console.error("resend hot", r.status, await r.text());
+  } catch (e) { console.error("hot", e); }
+}
+
 Deno.serve(async (req) => {
   const o = req.headers.get("origin");
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(o) });
@@ -60,7 +94,7 @@ Deno.serve(async (req) => {
   if (!o || !ALLOWED.includes(o)) return json({ ok: false, error: "origin" }, 403, o);
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json({ ok: false }, 400, o); }
-  if (!slugOk(b.s) || !["view", "want_view", "pass_view"].includes(String(b.action))) return json({ ok: false }, 400, o);
+  if (!slugOk(b.s) || !["view", "want_view", "pass_view", "dwell"].includes(String(b.action))) return json({ ok: false }, 400, o);
   const p = await load(b.s);
   if (!p) return json({ ok: false, error: "notfound" }, 404, o);
 
@@ -115,6 +149,13 @@ Deno.serve(async (req) => {
     const { data: cl } = await sb.from("clients").select("id,stage").eq("id", p.client_id).maybeSingle();
     if (cl && cl.stage === "new") await sb.from("clients").update({ stage: "proposed" }).eq("id", cl.id);
   }
+  // 30/12: tín hiệu nóng — mở lại trang lần 2+ (cách lần trước ≥ 20 phút) hoặc xem ≥ 45 giây
+  if (b.action === "view") {
+    const { data: vs } = await sb.from("proposal_events").select("created_at").eq("proposal_id", p.id).eq("action", "view").order("created_at", { ascending: false }).limit(50);
+    const n = vs?.length ?? 0;
+    if (n >= 2 && Date.now() - Date.parse(vs![1].created_at) >= 20 * 60_000) await hotSignal(sb, p, b.s, `Mở lại trang đề xuất lần ${n}`);
+  }
+  if (b.action === "dwell") await hotSignal(sb, p, b.s, "Đang xem trang đề xuất lâu (≥ 45 giây)");
 
   if (b.action === "want_view" && propId) {
     const viewNote = typeof b.note === "string" ? b.note.trim().slice(0, 80) : "";
@@ -144,6 +185,8 @@ Deno.serve(async (req) => {
         });
       }
     }
+    // 30/12: ghi luôn tín hiệu nóng (ô 🔥 Hôm nay) — email "Muốn đi xem" riêng ở dưới nên không gửi email nóng nữa
+    await hotSignal(sb, p, b.s, `Chọn đi xem: ${prop?.title ?? ""}${viewNote ? ` (${viewNote})` : ""}`, { email: false, force: true });
     const key = Deno.env.get("RESEND_API_KEY");
     if (key) {
       const who = client?.name || p.title || "Khách mở link nhanh";

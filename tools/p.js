@@ -91,7 +91,10 @@ function cost(p) {
   return { v, est, total: v.reduce((a, b) => a + b, 0), gPct: Math.round(gRate * 100), isTrueZero: plan0 && v.reduce((a, b) => a + b, 0) === 0 };
 }
 
+// 30/12: máy đã đăng nhập BDS Tools (Long tự mở link để kiểm) → không ghi lượt xem / báo nóng giả
+const isOwner = (() => { try { return !!(localStorage.getItem("bds-tools-auth") || localStorage.getItem("bds-tools-auth-local")); } catch { return false; } })();
 async function send(action, property_id, note = "") {
+  if (isOwner && (action === "view" || action === "dwell")) return true;
   try {
     const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ s: slug, action, property_id, ...(note ? { note } : {}) }) });
     return r.ok;
@@ -327,5 +330,21 @@ async function main() {
   renderPage(curLang);
 
   try { if (!sessionStorage.getItem("pv-" + slug)) { sessionStorage.setItem("pv-" + slug, "1"); send("view"); } } catch { send("view"); }
+  dwellWatch();
+}
+// 30/12 (báo nóng): khách xem trang ≥ 45 giây (chỉ tính lúc trang đang hiện trên màn hình) → báo 1 lần / phiên
+function dwellWatch() {
+  const key = "pd-" + slug;
+  try { if (sessionStorage.getItem(key)) return; } catch { /* riêng tư: vẫn tính */ }
+  let seen = 0, last = document.visibilityState === "visible" ? Date.now() : 0;
+  const tick = setInterval(() => {
+    if (document.visibilityState !== "visible") { last = 0; return; }
+    const now = Date.now(); if (last) seen += now - last; last = now;
+    if (seen >= 45_000) {
+      clearInterval(tick);
+      try { sessionStorage.setItem(key, "1"); } catch { /* bỏ qua */ }
+      send("dwell");
+    }
+  }, 5000);
 }
 main();

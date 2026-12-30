@@ -135,13 +135,23 @@ async function loadClients() {
 }
 // Khách đã mở trang đề xuất (14 ngày gần đây) nhưng vẫn ở bước "Đã gửi nhà" → nên gọi hỏi ngay
 let follow = [];
+// 30/12 (báo nóng /p/): khách mở lại trang đề xuất lần 2+, xem ≥ 45 giây, chọn giờ đi xem (proposal_events "hot", 48 giờ) — mỗi khách 1 dòng, mới nhất trên đầu
+let hot = [], hotTimer = 0;
 async function loadFollow() {
+  clearTimeout(hotTimer); hotTimer = setTimeout(() => { if (document.visibilityState === "visible") loadFollow(); else hotTimer = setTimeout(loadFollow, 60_000); }, 5 * 60_000);
   const since = new Date(Date.now() - 14 * 864e5).toISOString();
-  const { data: ev } = await sb.from("proposal_events").select("proposal_id,action,created_at").gte("created_at", since).order("created_at", { ascending: false });
-  if (!ev?.length) { follow = []; renderToday(); return; }
+  const { data: ev } = await sb.from("proposal_events").select("proposal_id,action,created_at,note").gte("created_at", since).order("created_at", { ascending: false });
+  if (!ev?.length) { follow = []; hot = []; renderToday(); return; }
   const ids = [...new Set(ev.map((e) => e.proposal_id))];
   const { data: pz } = await sb.from("proposals").select("id,client_id,title").in("id", ids);
   const byP = new Map((pz || []).map((p) => [p.id, p]));
+  const hotSince = new Date(Date.now() - 48 * 3600e3).toISOString(), hotSeen = new Set(); hot = [];
+  for (const e of ev) {
+    if (e.action !== "hot" || e.created_at < hotSince) continue;
+    const p = byP.get(e.proposal_id); const c = p && clients.find((x) => x.id === p.client_id);
+    if (!c || c.stage === "lost" || hotSeen.has(c.id)) continue;
+    hotSeen.add(c.id); hot.push({ c, at: e.created_at, why: e.note || "Đang xem trang đề xuất", n: ev.filter((x) => x.proposal_id === e.proposal_id && x.action === "hot" && x.created_at >= hotSince).length });
+  }
   const seen = new Set(); follow = [];
   for (const e of ev) {
     const p = byP.get(e.proposal_id); const c = p && clients.find((x) => x.id === p.client_id);
@@ -164,6 +174,15 @@ const REF_BASE = "https://baryuu.com/?ref=";
 /* ─── Hôm nay ─── */
 // 23/12: mốc khách đổi bước (cột stage_changed_at, trigger clients_stage_touch); khách cũ chưa có → dùng updated_at
 const stageAt = (c) => c.stage_changed_at || c.updated_at || c.created_at;
+const agoVi = (iso) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? "vừa xong" : m < 60 ? `${m} phút trước` : m < 1440 ? `${Math.round(m / 60)} giờ trước` : `${Math.round(m / 1440)} ngày trước`; };
+function hotHtml() {
+  if (!hot.length) return "";
+  return `<section class="box alert" id="today-hot">
+      <h3>🔥 Khách đang xem nhà bạn gửi (48 giờ) — nhắn ngay<span class="count">${hot.length}</span></h3>
+      <ul class="mini">${hot.slice(0, 10).map(({ c, at, why, n }) => `<li class="mini-item"><button type="button" data-id="${c.id}"><span class="mini-name">${esc(c.name)}</span><span class="mini-sub">${esc(why)} · ${agoVi(at)}${n > 1 ? ` · ${n} tín hiệu` : ""} · ${esc(STAGE[c.stage] || "")}</span></button>${/^https?:\/\//i.test(c.fb_url || "") ? `<span class="mini-acts"><a class="btn btn-ghost sm" href="${esc(c.fb_url)}" target="_blank" rel="noopener" title="Mở Facebook khách để nhắn">Facebook ↗</a></span>` : ""}</li>`).join("")}</ul>
+      <p class="mini-sub">Email báo về longhomejp124@gmail.com cùng lúc (tối đa 1 email / 3 giờ / trang đề xuất).</p>
+    </section>`;
+}
 function renderToday() {
   $("#today-date").textContent = new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   $("#pipeline").innerHTML = STAGES.filter(([k]) => k !== "lost").map(([k, label]) =>
@@ -223,7 +242,7 @@ function renderToday() {
   const zeroBar = zeroLists.length
     ? `<div class="today-zero-bar box-full"><span>✓ Đang gọn — 0 việc ở các mục khác:</span>${zeroLists.map((t) => `<span class="badge">${esc(t)} (0)</span>`).join("")}</div>`
     : "";
-  $("#today-lists").innerHTML = `<div id="today-stall" class="box-full" hidden></div>` + viewingsHtml() + followupsHtml() + newMatchesHtml() + sentDropsHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
+  $("#today-lists").innerHTML = `<div id="today-stall" class="box-full" hidden></div>` + hotHtml() + viewingsHtml() + followupsHtml() + newMatchesHtml() + sentDropsHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
   // 27/12: 💬 Cần nhắn hôm nay — danh sách + tin nháp từ server (followups_due), tải lại tối đa 5 phút / lần
   paintFollowups();
   loadFollowups().then(paintFollowups);
