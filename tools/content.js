@@ -93,7 +93,7 @@ export const leoApOf = (p) => {
    { text, double, freeMonths, rei0 } · có bộ nhớ đệm theo căn (gọi nhiều lần khi lọc không tốn) */
 const campCache = new WeakMap();
 export function leoCampaign(p) {
-  if (!p || typeof p !== "object") return { text: "", double: false, freeMonths: 0, rei0: false };
+  if (!p || typeof p !== "object") return { text: "", double: false, freeMonths: 0, free: 0, rei0: false };
   const src = `${p.source_text || ""}|${p.notes || ""}`;
   const hit = campCache.get(p); if (hit && hit.src === src) return hit.v;
   const t = String(p.source_text || "").normalize("NFKC").replace(/\s+/g, " ");
@@ -102,7 +102,9 @@ export function leoCampaign(p) {
   const text = ((t.match(/キャンペーン\s*(.{1,90}?)\s*(?:お申し込み|お問い合わせ|$)/) || [])[1]
     || (nt.match(/キャンペーン\s*[:：]\s*(.{1,90}?)\s*(?:·|$)/) || [])[1] || "").trim();
   const n = +((text.match(/(\d)\s*[ヵヶカケか]月\s*(?:分)?\s*(?:家賃)?\s*無料/) || [])[1] || 0);
-  const v = { text, double: /ダブル割/.test(text), freeMonths: n || (/フリーレント|家賃無料/.test(text) ? 1 : 0), rei0: /ダブル割|礼金\s*(?:0|ゼロ|なし|不要)/.test(text) || (p.rei !== null && p.rei !== undefined && p.rei !== "" && +p.rei === 0) };
+  const double = /ダブル割/.test(text), freeMonths = n || (/フリーレント|家賃無料/.test(text) ? 1 : 0);
+  // 30/12 (Long: "daburu nghĩa là 2 tháng free"): free = số tháng miễn để LỌC / xếp (ダブル割 tính 2 tháng). freeMonths giữ nguyên cho bảng chi phí.
+  const v = { text, double, freeMonths, free: double ? Math.max(freeMonths, 2) : freeMonths, rei0:/ダブル割|礼金\s*(?:0|ゼロ|なし|不要)/.test(text) || (p.rei !== null && p.rei !== undefined && p.rei !== "" && +p.rei === 0) };
   campCache.set(p, { src, v });
   return v;
 }

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseNear, geocodeText } from "./geo.js";
-import { detailedInitialCost } from "./content.js";
+import { detailedInitialCost, leoCampaign } from "./content.js";
 import { SAFE_HOME_COLS, isMoshikomiOrGone, extractPropMeta, runTool } from "./api/_bds.mjs";
 
 const MIGRATED_QUOTE_COLS = [
@@ -1711,4 +1711,13 @@ test("25/12: số AP căn Leo — lấy từ link (giữ số 0 đầu), không 
   assert.equal(leoApOf({ notes: "Leo đại lý · AP 41409 · 推奨◎" }), "41409");
   assert.equal(leoApOf({ source_url: "https://atbb-r.athome.jp/bukken/18109605/18109605/readonly", notes: "" }), "");
   assert.equal(leoApOf(null), "");
+});
+
+// 30/12 (Long: "daburu nghĩa là 2 tháng free"): lọc Free rent tính ダブル割 = miễn 2 tháng; bảng chi phí (freeMonths) không đổi
+test("leoCampaign: ダブル割 = free 2 tháng khi lọc, 1ヵ月無料 = 1", () => {
+  const d = leoCampaign({ notes: "キャンペーン: ダブル割 · バス・トイレ別、家具・家電付" });
+  assert.equal(d.double, true); assert.equal(d.free, 2); assert.equal(d.freeMonths, 0); assert.equal(d.rei0, true);
+  const one = leoCampaign({ notes: "キャンペーン: 家賃1ヵ月無料 礼金ゼロ · バス・トイレ別" });
+  assert.equal(one.double, false); assert.equal(one.free, 1); assert.equal(one.freeMonths, 1);
+  assert.equal(leoCampaign({ notes: "" }).free, 0);
 });

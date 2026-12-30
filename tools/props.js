@@ -8,7 +8,7 @@ import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale
 import { initLiveSearch, liveSearchAt, ext } from "./livesearch.js";
 import { mapBox } from "./near.js";
 import { NEAR, corridorPoly, routePoly, routeHasStation, routeStationNames, nearOn, distKm, hasGeo, nearBadge, fitScore, drawMap, initNear, clearPicked, nearSearch, travelOf, kmForMin, realTimes, gmapsKey, BROWSE, mapOn, inArea, searchPoint, fitTo, setNewSince, timeAgoVi, getUiLang, setUiLang } from "./near.js";
-import { travelMin } from "./geo.js";
+import { travelMin, kmBetween } from "./geo.js";
 import { fetchMachineHealthInputs, assessMachineHealth, planStuckJobs, applyStuckPlan, fmtAgo } from "./worker-health.js";
 import { matchMcpLayout, savedSearchWarnings, zeroResultHint } from "./saved-search-utils.js";
 import { CARD_TEMPLATES, CARD_CSS, CARD_FIELDS, MAX_BULLETS, cardSize, cardFacts, renderCard } from "./cards.js";
@@ -1211,7 +1211,7 @@ async function loadAreaPrices() {
    (1) nhớ kho đang xem trên chính thiết bị (IndexedDB) → mở app hiện ngay, không tải lại;
    (2) mỗi lần kho đổi chỉ hỏi "căn nào đổi" (id + giờ, rất nhẹ) rồi tải lại ĐÚNG căn đang có trên máy bị đổi + căn mới đăng;
    (3) 24 giờ / lần mới tải lại cả bộ căn nổi bật (để bộ căn không lệch). */
-const PCACHE = { db: "bds-cache", store: "kv", key: "props-light-v1", maxAgeMs: 24 * 3600e3 };
+const PCACHE = { db: "bds-cache", store: "kv", key: "props-light-v2", maxAgeMs: 24 * 3600e3 };
 function idbOpen() {
   return new Promise((ok, no) => {
     try {
@@ -1311,6 +1311,7 @@ export async function loadProps({ force = false } = {}) {
         leo().gte("ad_months", 2).order("created_at", newest).limit(250),                                                   // Leo ◎ (AD 2 tháng)
         leo().gte("ad_months", 1).lte("walk_min", 7).lte("rent", 70000).order("rent", { ascending: true }).limit(150),       // Leo gần ga giá tốt
         sb.from("properties").select(LEAN).or("confirmed_at.not.is.null,web_published.eq.true").order("updated_at", { ascending: false }).limit(400), // đang chạy
+        leo().gte("ad_months", 1).like("notes", "%キャンペーン: ダブル割%").gte("lat", 35.2).lte("lat", 36.2).gte("lon", 139.1).lte("lon", 140.4).limit(800), // 30/12: Leo ダブル割 quanh Tokyo (🔥 Leo hot)
         sb.from("properties").select("id", { count: "exact", head: true }).eq("available", true),
       ]);
       if (my !== heavySeq) return;
@@ -1318,7 +1319,7 @@ export async function loadProps({ force = false } = {}) {
       const countRes = res.pop();
       state.availTotal = countRes?.count || 0;
       const fastMap = new Map();
-      for (const p of [res[7], ...res.slice(0, 7)].flatMap((r) => r.data || [])) if (!fastMap.has(p.id)) fastMap.set(p.id, p);
+      for (const p of [res[7], ...res.slice(0, 7), ...res.slice(8)].flatMap((r) => r.data || [])) if (!fastMap.has(p.id)) fastMap.set(p.id, p);
       loadAreaPrices();
       const fastList = [...fastMap.values()].sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
       state.properties = fastList;
@@ -1456,6 +1457,26 @@ const areaOk = (p) => PF2.allArea || isKanto(p) || isLeo(p);
 const nearOk = (p) => { if (!nearOn()) return true; if (routeHasStation(p)) return true; if (NEAR.maxMin) { const t = travelOf(p); return !!t && t.min <= NEAR.maxMin && distKm(p) <= kmForMin(NEAR.maxMin); } return distKm(p) <= NEAR.km; };
 const adOk = (p) => PF2.withNoAd || PF2.leoNoAd || hasAd(p) || propKind === "buy";
 const leoNoAdOk = (p) => !PF2.leoNoAd || (isLeo(p) && !hasAd(p));
+/* 30/12 (Long: "bên leo có mục giữ nhà … 1 mục là leo hot: có daburu, giá rẻ hơn nhiều so với khu, đi vào ga lớn như Ike, Shinjuku rất gần —
+   đủ 3 điều kiện, chỉ Leo Kanto, để biết căn hot mà giữ (仮押さえ)"). ダブル割 = miễn 2 tháng (Long).
+   Rẻ hơn khu = giá tháng (gồm phí) / ㎡ thấp hơn ≥ 10% so với trung vị căn Leo CÙNG GA (như nhãn 💹).
+   Gần ga lớn = ước tính đi lại (bộ tới ga + tàu, theo đường thẳng) ≤ 45′ tới 1 trong các ga lớn dưới. */
+const LEO_HUBS = [["新宿", 35.6896, 139.7006], ["池袋", 35.7295, 139.7109], ["渋谷", 35.658, 139.7016], ["東京", 35.6812, 139.7671], ["品川", 35.6285, 139.7388],
+  ["上野", 35.7138, 139.7773], ["横浜", 35.4658, 139.6223], ["大宮", 35.9064, 139.624], ["千葉", 35.6131, 140.1134]];
+const LEO_HOT = { maxMin: 45, maxRatio: 0.9 };
+export function leoHot(p) {
+  if (!p?.available || p.kind === "buy" || !isLeo(p) || !prefOf(p) || !isKanto(p) || !(+p.lat) || !(+p.lon)) return null;
+  if (leoCampaign(p).free < 2) return null;
+  const r = areaRatio(p); if (r == null || r > LEO_HOT.maxRatio) return null;
+  let best = null;
+  for (const [hub, la, lo] of LEO_HUBS) { const t = travelMin(kmBetween(+p.lat, +p.lon, la, lo), p); if (t && (!best || t.min < best.min)) best = { hub, min: t.min }; }
+  return best && best.min <= LEO_HOT.maxMin ? { ...best, cheaper: Math.round((1 - r) * 100) } : null;
+}
+const leoHotCmp = (a, b) => a.h.min - b.h.min || b.h.cheaper - a.h.cheaper;
+function leoHotBadge(p) {
+  const h = leoHot(p); if (!h) return "";
+  return `<span class="badge deal-hot" title="Leo hot — nên giữ (仮押さえ) sớm: ダブル割 (miễn 2 tháng) · rẻ hơn ~${h.cheaper}% so với căn Leo cùng ga · ước tính ~${h.min}′ tới ${h.hub} (bộ + tàu, chưa phải giờ tàu thật)">🔥 Leo hot · ${esc(h.hub)} ~${h.min}′</span>`;
+}
 const FEATS = { client: ["👥 Có khách hợp", (p) => (fitOrLocal(p).ok || []).length > 0], fresh: ["🆕 Mới hôm nay", isFreshAuto], hot: ["🔥 Cực tốt", (p) => dealScore(p).tier === "hot"], post: ["Đăng được hôm nay", canPost], noad: ["⛔ Cấm đăng", (p) => !p.ad_allowed], zero: ["0円 đầu vào", (p) => p.zero_initial], furn: ["Có sẵn đồ", (p) => isLeo(p)], foreign: ["🌏 外国籍可", (p) => fgOf(p) === "可"],
   fgsd: ["🌏 可 + 相談", (p) => fgOf(p) === "可" || fgOf(p) === "相談"], fgnone: ["🌏 Không ghi", (p) => !fgOf(p)],
   two_ok: ["👥 2 người (二人可)", (p) => p.two_person_ok === true || (p.two_person_ok !== false && /(?:二|2)人(?:入居)?(?:可|相談)|ルームシェア可/.test(`${p.notes || ""} ${p.highlights || ""}`))],
@@ -1468,8 +1489,9 @@ const FEATS = { client: ["👥 Có khách hợp", (p) => (fitOrLocal(p).ok || []
   ordinary: ["📄 Hợp đồng thường (bỏ 定期借家)", (p) => !/定期借家/.test(`${p.notes || ""} ${p.source_text || ""}`)],
   adok: ["広告転載可", (p) => p.ad_allowed], ad1: ["AD ≥ 1 tháng", (p) => +p.ad_months >= 1],
   // 18/12: ưu đãi Leo (キャンペーン trên trang Leo)
-  cdbl: ["🎁 ダブル割", (p) => leoCampaign(p).double], cfree1: ["🎁 Miễn ≥ 1 tháng nhà", (p) => leoCampaign(p).freeMonths >= 1],
-  cfree2: ["🎁 Miễn ≥ 2 tháng nhà", (p) => leoCampaign(p).freeMonths >= 2],
+  cdbl: ["🎁 ダブル割", (p) => leoCampaign(p).double], cfree1: ["🎁 Miễn ≥ 1 tháng nhà", (p) => leoCampaign(p).free >= 1],
+  cfree2: ["🎁 Miễn ≥ 2 tháng nhà (gồm ダブル割)", (p) => leoCampaign(p).free >= 2],
+  leohot: ["🔥 Leo hot (ダブル割 + rẻ hơn khu + gần ga lớn)", (p) => !!leoHot(p)],
   // 29/12 (Long: "đầu vào chỉ 1 tháng tiền nhà hay cực ưu đãi vào nhà thấp"): đầu vào ước tính (trừ tháng được miễn) ≤ 4 tháng tiền nhà.
   // Thực tế thấp nhất trong kho ≈ 2,5 tháng (Leo) / ≈ 3,7 tháng (nhà thường 0 cọc 0 lễ): luôn có tháng vào + tháng sau, bảo lãnh, bảo hiểm, đổi khoá, môi giới
   lowinit: ["💴 Đầu vào ≤ 4 tháng nhà", (p) => { const r = initRatio(p); return r > 0 && r <= 4; }], crei0: ["礼金 0", (p) => leoCampaign(p).rei0], ad2: ["AD ≥ 2 tháng", (p) => +p.ad_months >= 2], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
@@ -1795,7 +1817,7 @@ function renderProps() {
     return `<li class="card pcard${selected.has(p.id) ? " sel" : ""}">${selMode ? `<label class="pcard-check" title="Chọn căn này"><input type="checkbox" data-sel="${p.id}"${selected.has(p.id) ? " checked" : ""} aria-label="Chọn ${esc(p.title)}"></label>` : ""}<button type="button" data-id="${p.id}">
       ${p.photos?.length ? `<img src="${esc(photoUrl(p.thumbs?.[p.photos[0]] || p.photos[0]))}" alt="" loading="lazy">` : `<span class="pcard-ph">${esc(p.layout || "—")}</span>`}
       <span class="pcard-body">
-        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${leoApOf(p) ? `<span class="badge ap-b" title="Số AP trên trang Leo">AP ${esc(leoApOf(p))}</span>` : ""}${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${valBadge}${adBadge}${p.kind === "buy" ? "" : fgBadge(p)}${p.kind === "buy" ? "" : intelBadge(p)}${p.kind === "buy" ? "" : petBadge(p)}${leaseBadge(p)}${anomBadge(p)}${priceDrop.has(p.id) ? `<span class="badge drop-b" title="Vừa giảm giá: ${esc(priceDrop.get(p.id).txt)}">📉 Giảm ${esc(priceDrop.get(p.id).diff)}</span>` : ""}${p.multi_floor ? `<span class="badge mz-b" title="${p.multi_floor === "メゾネット" ? "Căn 2 tầng (メゾネット) — khách muốn 1 tầng thì bỏ" : "Có gác xép (ロフト)"}">🪜 ${esc(p.multi_floor)}</span>` : ""}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
+        <span class="pcard-badges"><span class="badge${p.available ? "" : " s-lost"}">${p.available ? (isLeo(p) && p.kind !== "leo" ? "Nhà Leo (có đồ)" : KIND[p.kind]) : "Đã có người thuê"}</span>${leoApOf(p) ? `<span class="badge ap-b" title="Số AP trên trang Leo">AP ${esc(leoApOf(p))}</span>` : ""}${(() => { const c = leoCampaign(p); return c.text ? `<span class="badge camp-b" title="キャンペーン trên trang Leo: ${esc(c.text)}">🎁 ${esc(c.double ? "ダブル割" : c.freeMonths ? `${c.freeMonths}ヶ月無料` : c.text.slice(0, 14))}</span>` : ""; })()}${addedDays(p) < 3 ? `<span class="badge new-b" title="Vào app ${addedDays(p) < 1 ? "trong 24 giờ qua" : Math.floor(addedDays(p)) + " ngày trước"}">🆕 Mới</span>` : ""}<span class="badge src-b src-${srcOf(p)}" title="Nguồn của căn">${SRC_NAME[srcOf(p)]}</span>${nearBadge(p)}${tierBadge}${leoHotBadge(p)}${valBadge}${adBadge}${p.kind === "buy" ? "" : fgBadge(p)}${p.kind === "buy" ? "" : intelBadge(p)}${p.kind === "buy" ? "" : petBadge(p)}${leaseBadge(p)}${anomBadge(p)}${priceDrop.has(p.id) ? `<span class="badge drop-b" title="Vừa giảm giá: ${esc(priceDrop.get(p.id).txt)}">📉 Giảm ${esc(priceDrop.get(p.id).diff)}</span>` : ""}${p.multi_floor ? `<span class="badge mz-b" title="${p.multi_floor === "メゾネット" ? "Căn 2 tầng (メゾネット) — khách muốn 1 tầng thì bỏ" : "Có gác xép (ロフト)"}">🪜 ${esc(p.multi_floor)}</span>` : ""}${noAd}${p.web_published ? '<span class="badge web" title="Đang hiện ở mục Nhà mẫu trên baryuu.com">🌐 Web</span>' : ""}${p.available && isB2bLoginUrl(p.source_url) ? '<span class="badge" title="Nguồn cần đăng nhập (ATBB / ITANDI / REINS…): tool không tự kiểm tra, mở tay hoặc gọi 管理会社">🔑 Kiểm tra tay</span>' : ""}</span>
         <span class="card-name">${esc(p.title)}</span>
         ${!p.available && /^Tự đánh dấu/.test(p.check_note || "") ? `<span class="card-next auto">🤖 ${esc(p.check_note)}</span>` : ""}
         ${p.available && /^⚠/.test(p.check_note || "") ? `<span class="card-next stale">${esc(p.check_note)}</span>` : ""}
@@ -1890,7 +1912,7 @@ async function cleanJunk() {
 const lsFit = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch { return ""; } return v; };
 // 28/12 (2) (Long: "thêm 1 bộ lọc … căn hợp khách, 1 mục căn suýt hợp, 1 bên tìm theo tên khách → các căn ở dưới hiện đúng theo đó"):
 // khung này giờ là BỘ LỌC cho danh sách thẻ bên dưới (không còn danh sách riêng). mode: "" = mọi căn · "ok" = hợp khách · "near" = suýt hợp
-const fitBox = { mode: ["ok", "near"].includes(lsFit("bds-fitbox-mode")) ? lsFit("bds-fitbox-mode") : "", q: "", list: [], shut: lsFit("bds-fitbox-shut") === "1" };
+const fitBox = { mode: ["ok", "near", "leohot"].includes(lsFit("bds-fitbox-mode")) ? lsFit("bds-fitbox-mode") : "", q: "", list: [], shut: lsFit("bds-fitbox-shut") === "1" };
 const fitOn = () => !!(fitBox.mode || fitNorm(fitBox.q));
 // Khách khớp chữ đang gõ (trong các căn đã tính) → Set id; không gõ → null
 function fitQIds(list) {
@@ -1902,6 +1924,7 @@ function fitQIds(list) {
 // Lọc danh sách thẻ theo khung; có tên khách → căn hợp trước, ít phút đi lại nhất lên đầu, rồi AD cao
 function applyFitFilter(list) {
   if (!fitOn()) { FIT.prefer = null; return list; }
+  if (fitBox.mode === "leohot") { FIT.prefer = null; return list.map((p) => ({ p, h: leoHot(p) })).filter((x) => x.h).sort(leoHotCmp).map((x) => x.p); }
   fitOf(list[0] || {}); // làm mới FIT nếu khách vừa đổi
   const qIds = fitQIds(list), out = [];
   FIT.prefer = qIds && qIds.size ? qIds : null;
@@ -1935,17 +1958,19 @@ function renderFitBox(list = fitBox.list, shownN = null) {
   for (const p of known) { const f = FIT.byProp.get(p.id); for (const x of [...(f.ok || []), ...(f.near || [])]) names.add(x.client_id); }
   const nameList = [...names].map((id) => String(fitClient(id)?.name || "").trim()).filter(Boolean).sort((a, b) => a.localeCompare(b));
   const pending = homes.slice(0, 1000).length - known.length;
+  const hotN = list.filter((p) => leoHot(p)).length;
   const hadFocus = document.activeElement?.matches?.("[data-fitbox-q]"), caret = hadFocus ? document.activeElement.selectionStart : 0;
-  const chip = (m, label) => `<button type="button" data-fitbox-mode="${m}" aria-pressed="${fitBox.mode === m}">${label}</button>`;
-  box.innerHTML = `<div class="fitbox-head"><button type="button" class="ss-box-toggle" data-fitbox-toggle aria-expanded="${!fitBox.shut}"><span class="kt-caret" aria-hidden="true">${fitBox.shut ? "▸" : "▾"}</span> <b>👥 Căn hợp khách</b> <span class="muted">${okN} căn hợp · ${nearN} suýt hợp${pending > 0 ? ` · đang tính… ${known.length}/${known.length + pending} căn` : ""}${fitOn() && shownN != null ? ` · <b>đang lọc ${shownN} căn bên dưới</b>` : ""}</span></button></div>
+  const chip = (m, label, tip = "") => `<button type="button" data-fitbox-mode="${m}" aria-pressed="${fitBox.mode === m}"${tip ? ` title="${esc(tip)}"` : ""}>${label}</button>`;
+  box.innerHTML = `<div class="fitbox-head"><button type="button" class="ss-box-toggle" data-fitbox-toggle aria-expanded="${!fitBox.shut}"><span class="kt-caret" aria-hidden="true">${fitBox.shut ? "▸" : "▾"}</span> <b>👥 Căn hợp khách</b> <span class="muted">${okN} căn hợp · ${nearN} suýt hợp${hotN ? ` · 🔥 ${hotN} Leo hot` : ""}${pending > 0 ? ` · đang tính… ${known.length}/${known.length + pending} căn` : ""}${fitOn() && shownN != null ? ` · <b>đang lọc ${shownN} căn bên dưới</b>` : ""}</span></button></div>
     ${fitBox.shut ? "" : `<div class="chips fitbox-tabs" role="group" aria-label="Lọc danh sách theo khách">
-        ${chip("", "Mọi căn")}${chip("ok", `✅ Hợp khách (${okN})`)}${chip("near", `≈ Suýt hợp (${nearN})`)}
+        ${chip("", "Mọi căn")}${chip("ok", `✅ Hợp khách (${okN})`)}${chip("near", `≈ Suýt hợp (${nearN})`)}${chip("leohot", `🔥 Leo hot (${hotN})`, "Leo Kanto đủ 3 điều: ダブル割 (miễn 2 tháng) · rẻ hơn ≥ 10% so với căn Leo cùng ga · ước tính ≤ 45′ tới ga lớn — căn nên giữ (仮押さえ) sớm")}
         <button type="button" data-fitbox-ad aria-pressed="${fitAdMin() < 1}" title="Mặc định chỉ căn AD ≥ 100%. Bấm để gồm cả căn AD 50%">${fitAdMin() < 1 ? "AD ≥ 50%" : "AD ≥ 100%"}</button>
       </div>
       <div class="fitbox-search"><input type="search" data-fitbox-q value="${esc(fitBox.q)}" list="fitbox-names" placeholder="🔍 Tìm theo tên khách → danh sách bên dưới chỉ còn căn hợp khách đó" aria-label="Lọc căn theo tên khách" autocomplete="off">
         <datalist id="fitbox-names">${nameList.map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
         ${qIds ? `<span class="muted">${qIds.size ? `${qIds.size} khách khớp “${esc(fitBox.q)}” · căn hợp trước, ít phút đi lại nhất lên đầu` : `Không có khách “${esc(fitBox.q)}” trong căn đang tính`}</span>` : ""}
         ${fitOn() ? `<button type="button" class="btn btn-ghost sm" data-fitbox-clear>✕ Bỏ lọc</button>` : ""}</div>
+      ${fitBox.mode === "leohot" ? `<p class="mini-sub fitbox-rule">🔥 Leo hot = Leo Kanto đủ 3 điều: <b>ダブル割</b> (miễn 2 tháng) · <b>rẻ hơn ≥ 10%</b> so với căn Leo cùng ga (giá tháng gồm phí / ㎡) · <b>≤ 45′</b> tới ${LEO_HUBS.map((x) => x[0]).join("・")} (ước tính bộ + tàu). Gần ga lớn nhất lên đầu. Căn hot nên giữ (仮押さえ) sớm.</p>` : ""}
       <p class="mini-sub fitbox-rule">Lọc trên danh sách đang xem (căn nổi bật AD ≥ ${fitAdMin() < 1 ? "50" : "100"}%) · hợp = đi lại tới ga khách ≤ 60′ (khách ghi khác thì theo khách), trong ngân sách, đúng sơ đồ / số người · suýt hợp = lệch 1 điều nhẹ. Bấm dòng 👥 dưới mỗi thẻ để xem khách + Facebook + Copy tin.</p>`}`;
   if (hadFocus) { const q = box.querySelector("[data-fitbox-q]"); q?.focus({ preventScroll: true }); try { q?.setSelectionRange(caret, caret); } catch { /* search input */ } }
 }
