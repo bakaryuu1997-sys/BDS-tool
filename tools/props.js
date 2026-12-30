@@ -3244,6 +3244,17 @@ export function initProps() {
   // Trên baryuu.com, xác nhận còn trống & Trí nhớ toà nhà (props-bars.js)
   bindPropBars({ curProp, quickStatus, renderProps, loadProps });
   $("#to-cost").addEventListener("click", () => { const p = curProp(); if (!p) return; $("#prop-dlg").close(); state.addToCost?.(p); });
+  // 31/12 (Long: "Thêm nút"): ⚡ Gửi nhanh ngay trong khung căn — tin ngắn + ảnh, không kèm link /p/ (dùng được cả khi Supabase bị khoá, app bản máy localhost:8787)
+  $$("[data-qsend-lang]").forEach((b) => b.addEventListener("click", async () => {
+    const p = curProp(); if (!p) return;
+    b.disabled = true;
+    try {
+      const { text, photos: srvPh } = await quickText([p], { lang: b.dataset.qsendLang });
+      const copied = await copyText(text);
+      showSendPanel({ text, copied, photos: srvPh?.length ? srvPh.slice(0, 10) : photosOf([p]),
+        note: !p.available ? "⚠ Căn này đã có người thuê — đừng gửi." : isStale(p) ? "⚠ Căn chưa xác nhận còn trống trong 7 ngày — gọi 管理会社 / kiểm tra link nguồn trước khi gửi." : "" });
+    } finally { b.disabled = false; }
+  }));
   $("#copy-quote-en").addEventListener("click", async () => { const p = curProp(); if (p) toast((await copyText(fullQuoteText(p, "en"))) ? "Đã copy báo giá đầy đủ (EN, gồm tháng đầu)." : "Không copy được."); });
   $("#copy-quote-vi").addEventListener("click", async () => { const p = curProp(); if (p) toast((await copyText(fullQuoteText(p, "vi"))) ? "Đã copy báo giá đầy đủ (VI, gồm tháng đầu)." : "Không copy được."); });
   $("#copy-tanuki").addEventListener("click", async () => {

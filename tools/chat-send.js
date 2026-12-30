@@ -163,7 +163,9 @@ export function showSendPanel({ text = "", copied = false, photos = [], fbUrl = 
       ${fbUrl ? `<button type="button" class="btn btn-ghost sm" data-qs="chat">💬 Mở chat</button>` : ""}
     </div>`;
   el.querySelector(".qs-text").value = text;
-  document.body.append(el);
+  // 31/12: đang mở khung modal (VD khung căn) → gắn vào đó, nếu không khung gửi nhanh nằm sau modal và không bấm được
+  const host = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
+  host.append(el);
   const cur = () => el.querySelector(".qs-text").value;
   let next = 0, files = null;
   // chuẩn bị sẵn file ảnh cho 📤 (navigator.share phải gọi ngay trong lúc bấm)
