@@ -1754,3 +1754,13 @@ test("Mỗi khách 1 link: chọn link còn hạn mới nhất, căn mới lên 
   assert.equal(r.items[1].note, "gần trường");
   assert.equal(old[1].note, "", "không sửa mảng cũ");
 });
+
+test("supabase/functions/proposal/cost.gen.js (bản gói cho edge function) tính đầu vào giống content.js — lệch thì tạo lại bằng esbuild", async () => {
+  const gen = await import("./supabase/functions/proposal/cost.gen.js");
+  const homes = [
+    { rent: 100000, kanri: 5000, shiki: 1, rei: 1, source_text: "保証会社 初回保証料 50% 火災保険 15,000円 鍵交換 22,000円" },
+    { rent: 60000, kanri: 8000, title: "レオパレス テスト 101", source_url: "https://www.leopalace21.com/properties/chintai/x-12345/101", notes: "キャンペーン: 家賃1ヵ月無料 礼金ゼロ" },
+    { rent: 80000, kanri: 3000, landlord_zero_plan: true },
+  ];
+  for (const p of homes) for (const move_in of [null, "2027-02-10"]) assert.deepEqual(gen.publicCost(p, { move_in }), publicCost(p, { move_in }));
+});

@@ -2,7 +2,7 @@
 // GET  ?s=<slug>                       → dữ liệu trang (chỉ các căn trong đề xuất, không lộ thông tin khách)
 // POST { s, action: "view" | "want_view", property_id } → ghi nhận; "want_view" (31/12: nút ♡ Ưng căn này) gửi email báo cho Long (nếu có RESEND_API_KEY)
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { publicCost } from "../../../content.js"; // 31/12: dùng chung tools/content.js (deploy kèm file này) — đầu vào đúng công thức app
+import { publicCost } from "./cost.gen.js"; // 31/12: đầu vào đúng công thức app — cost.gen.js tạo từ tools/content.js: npx esbuild (xem đầu file cost.gen.js)
 
 // Email công việc nhận báo khách mới. Người gửi: NOTIFY_FROM (VD "BDS Tools <thongbao@baryuu.com>" sau khi xác minh baryuu.com trong Resend).
 // Chưa xác minh tên miền thì Resend chỉ gửi được tới đúng email đăng ký tài khoản Resend.
