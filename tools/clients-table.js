@@ -190,19 +190,27 @@ export function linkHeadHtml(c, addIds = []) {
 }
 // 27/12: liên kết 2 chiều với Tìm kiếm đã lưu — bấm để mở đúng tìm kiếm của khách bên tab Nhà; chưa có thì ＋ Tìm nhà
 export const clientSearches = (c) => (state.savedSearches || []).filter((s) => s.client_id === c.id);
+/* 31/12 (Long: "khung tròn khó đọc… link web nằm ở đâu"): cột riêng "🔗 Gửi khách" = link cố định (Copy / ＋ Tạo link)
+   + ✅ căn hợp + 🏠 căn đã gửi. Cột "Tìm kiếm đã lưu" chỉ còn tìm kiếm của khách. */
+function sendCell(c) {
+  const lk = linkOf(c);
+  const link = lk
+    ? `<button type="button" class="kt-ss-btn kt-link-btn" data-kt-lcopy="${c.id}" title="Copy ${esc(`${WEB}/p/${lk.slug}`)} — dán vào Messenger gửi khách">🔗 Copy link <span class="kt-link-n">${lk.n} căn</span></button>`
+    : `<button type="button" class="kt-ss-btn kt-link-btn is-new" data-kt-lnew="${c.id}" title="Mở căn hợp khách để chọn căn đưa vào link (link tạo khi thêm căn đầu tiên)">＋ Tạo link</button>`;
+  const fitCell = `<span class="kt-fitcell" data-kt-fitcell="${c.id}">${fitCellHtml(c)}</span>`; // 28/12: ✅ căn nổi bật hợp khách
+  const homes = `<button type="button" class="kt-ss-btn kt-homes-btn${ktUi.openHomes.has(c.id) ? " is-on" : ""}" data-kt-homes="${c.id}" aria-expanded="${ktUi.openHomes.has(c.id)}" title="Căn đã gửi · đang xem xét · đã loại (kèm link), thêm / gỡ căn trong link">🏠 Căn đã gửi</button>`;
+  return link + fitCell + homes;
+}
 function ssCell(c) {
   const ss = clientSearches(c);
-  const homesBtn0 = `<button type="button" class="kt-ss-btn kt-homes-btn${ktUi.openHomes.has(c.id) ? " is-on" : ""}" data-kt-homes="${c.id}" aria-expanded="${ktUi.openHomes.has(c.id)}" title="Xem căn đã gửi · đang xem xét · đã loại (kèm link), đổi trạng thái, thêm căn">🏠 Căn đã gửi / xem xét / loại</button>`;
-  const fitCell = `<span class="kt-fitcell" data-kt-fitcell="${c.id}">${fitCellHtml(c)}</span>`; // 28/12: ✅ căn nổi bật hợp khách
-  const homesBtn = linkBtnHtml(c) + homesBtn0;
-  if (!ss.length) return `${fitCell}<button type="button" class="kt-ss-btn is-new" data-kt-find="${c.id}" title="Chưa có Tìm kiếm đã lưu — mở bản đồ tìm nhà theo khu vực / ngân sách của khách">＋ Tìm nhà</button>${homesBtn}`;
+  if (!ss.length) return `<button type="button" class="kt-ss-btn is-new" data-kt-find="${c.id}" title="Chưa có Tìm kiếm đã lưu — mở bản đồ tìm nhà theo khu vực / ngân sách của khách">＋ Tìm nhà</button>`;
   // 27/12: đếm căn đã gửi / khách đang xem xét / đã loại (cùng dữ liệu MCP client_homes · mark_client_homes)
   const uniq = (k) => new Set(ss.flatMap((s) => (Array.isArray(s.crit?.[k]) ? s.crit[k] : []))).size;
   const nSent = uniq("sent_ids"), nCons = uniq("considering_ids"), nRej = uniq("excluded_ids");
   const counts = [nSent && `✓ gửi ${nSent}`, nCons && `🤔 xem xét ${nCons}`, nRej && `🚫 loại ${nRej}`].filter(Boolean).join(" · ");
-  return fitCell + ss.slice(0, 2).map((s) => `<button type="button" class="kt-ss-btn" data-kt-ss="${s.id}" title="Mở “${esc(s.name)}” bên tab Nhà (Tìm kiếm đã lưu)">🔍 ${esc(String(s.name || "Tìm kiếm").slice(0, 26))}</button>`).join("")
+  return ss.slice(0, 2).map((s) => `<button type="button" class="kt-ss-btn" data-kt-ss="${s.id}" title="Mở “${esc(s.name)}” bên tab Nhà (Tìm kiếm đã lưu)">🔍 ${esc(String(s.name || "Tìm kiếm").slice(0, 26))}</button>`).join("")
     + (ss.length > 2 ? `<span class="kt-sub">+${ss.length - 2} tìm kiếm nữa</span>` : "")
-    + (counts ? `<span class="kt-sub" title="Căn đã gửi khách · khách đang xem xét · đã loại">${counts}</span>` : "") + homesBtn;
+    + (counts ? `<span class="kt-sub" title="Căn đã gửi khách · khách đang xem xét · đã loại">${counts}</span>` : "");
 }
 function rowHtml(c, r, n, STAGE) {
   const pr = r.flag;
@@ -223,6 +231,7 @@ function rowHtml(c, r, n, STAGE) {
     <td class="kt-ppl kt-editable" data-kt-edit="ppl" data-kt-id="${c.id}" title="Bấm để sửa số người">${c.people ? `<span class="kt-main">${c.people}</span><span class="kt-sub">người</span>` : `<span class="kt-dim">?</span>`}<span class="kt-pen" aria-hidden="true">✏</span></td>
     <td class="kt-date kt-editable" data-kt-edit="date" data-kt-id="${c.id}" title="Bấm để nhập / sửa ngày vào nhà">${moveInCell(c, r)}<span class="kt-pen" aria-hidden="true">✏</span></td>
     <td class="kt-fbc">${fbCell(c)}<button type="button" class="kt-mini-edit" data-kt-edit="fb" data-kt-id="${c.id}" title="Sửa link Facebook / liên hệ">✏</button></td>
+    <td class="kt-send">${sendCell(c)}</td>
     <td class="kt-ss">${ssCell(c)}</td>
     <td class="kt-stage kt-editable" data-kt-edit="stage" data-kt-id="${c.id}" title="Bấm để đổi bước"><span class="badge s-${c.stage}">${esc(STAGE[c.stage] || c.stage || "")}</span></td>
     <td class="kt-next kt-editable" data-kt-edit="next" data-kt-id="${c.id}" title="Bấm để sửa việc tiếp theo + ngày">${c.next_action ? `<span class="kt-clamp" title="${esc(c.next_action)}">${esc(c.next_action)}</span>` : ""}${c.next_action_at ? `<span class="kt-sub${due ? " is-due" : ""}">${due ? "⚠ " : ""}${esc(fmtDate(c.next_action_at))}</span>` : (c.next_action ? "" : `<span class="kt-dim">—</span>`)}</td>
@@ -238,7 +247,7 @@ function rowHtml(c, r, n, STAGE) {
 
 const HEAD = () => `<thead><tr>
   <th class="kt-n">${ktUi.selMode ? "☑" : "#"}</th><th class="kt-name">Khách</th><th class="kt-want">Yêu cầu tìm nhà</th><th class="kt-ppl">Số người</th>
-  <th class="kt-date">Ngày vào nhà</th><th class="kt-fbc">Facebook</th><th class="kt-ss">Tìm kiếm đã lưu</th><th class="kt-stage">Bước</th><th class="kt-next">Việc tiếp theo</th><th class="kt-act">Ưu tiên · Xoá · Khung</th>
+  <th class="kt-date">Ngày vào nhà</th><th class="kt-fbc">Facebook</th><th class="kt-send">🔗 Gửi khách</th><th class="kt-ss">Tìm kiếm đã lưu</th><th class="kt-stage">Bước</th><th class="kt-next">Việc tiếp theo</th><th class="kt-act">Ưu tiên · Xoá · Khung</th>
 </tr></thead>`;
 
 export function clientsTableHtml(list, STAGE) {
@@ -259,6 +268,7 @@ export function clientsTableHtml(list, STAGE) {
     return `<section class="kt-box kt-box-${bx.key}${full ? " is-full" : ""}${shut ? " is-collapsed" : ""}" data-kt-box="${bx.key}" aria-label="${esc(bx.label)}">
       <div class="kt-box-head"><button type="button" class="kt-box-title kt-box-toggle" data-kt-collapse="${bx.key}" aria-expanded="${!shut}" title="${shut ? "Mở khung" : "Thu gọn khung"} — ${esc(bx.hint)}"><span class="kt-caret" aria-hidden="true">${shut ? "▸" : "▾"}</span> ${bx.icon} <b>${esc(bx.label)}</b> <span class="kt-box-n" data-total="${inBox.length}">${inBox.length}</span></button>
         <span class="kt-box-counts">${counts.map(([x, n]) => `<span class="kt-leg is-${x.key}">${x.icon} ${n}</span>`).join("")}
+          <span class="kt-hscroll" role="group" aria-label="Cuộn bảng ngang"><button type="button" class="btn btn-ghost sm" data-kt-hscroll="-1" title="Cuộn bảng sang trái">◀</button><button type="button" class="btn btn-ghost sm" data-kt-hscroll="1" title="Cuộn bảng sang phải (xem cột Bước, Việc tiếp theo…)">▶</button></span>
           <button type="button" class="btn btn-ghost sm kt-expand-btn" data-kt-expand="${bx.key}" aria-pressed="${full}" title="${full ? "Thu nhỏ về bảng thường (Esc)" : "Mở rộng khung này ra toàn màn hình — thấy nhiều dòng & cột hơn, đỡ kéo"}">${full ? "✕ Thu nhỏ" : "⛶ Mở rộng"}</button></span></div>
       <div class="kt-box-body"${shut ? " hidden" : ""}>${inBox.length ? `<div class="kt-scroll"><table class="ktable${ktUi.compact ? " is-compact" : ""}${ktUi.selMode ? " is-selecting" : ""}">${HEAD()}<tbody>${inBox.map(({ c, r }, i) => rowHtml(c, r, i + 1, STAGE)).join("")}</tbody></table></div><p class="muted kt-empty kt-nomatch" hidden>Không có khách nào khớp ô tìm ở khung này.</p>`
         : `<p class="muted kt-empty">Chưa có khách nào ở khung này.</p>`}</div>
@@ -342,7 +352,7 @@ export function fitCellHtml(c) {
   if (!ACTIVE.includes(c.stage)) return "";
   const f = fitHomesOf(c), on = ktUi.openFit.has(c.id);
   const top = f.ok[0];
-  const label = f.ok.length ? `✅ <b>${f.ok.length} căn hợp</b>${f.near.length ? ` · ≈ ${f.near.length}` : ""}${top?.x.min != null ? `<span class="kt-sub">nhất: ${top.x.min}′ → ${esc(top.x.to || "")}</span>` : ""}`
+  const label = f.ok.length ? `✅ <b>${f.ok.length} căn hợp</b>${[f.near.length && `≈ ${f.near.length} suýt hợp`, top?.x.min != null && `gần nhất ${top.x.min}′ → ${esc(top.x.to || "")}`].filter(Boolean).map((s) => `<span class="kt-sub">${s}</span>`).join("")}`
     : f.near.length ? `≈ ${f.near.length} căn suýt hợp` : f.pending ? `⏳ đang tính ${f.pending} căn…`
       // 29/12 (rà soát): khách thiếu ngân sách / ga cần tới thì server không ghép → nói rõ thay vì "Chưa có căn hợp"
       : (FIT.noBudget || []).some((x) => x.id === c.id) ? `<span class="kt-warn">⚠ Chưa ghi ngân sách → chưa ghép căn</span>`

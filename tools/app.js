@@ -12,7 +12,7 @@ import { initPalette } from "./palette.js";
 import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDemoLeads, newMatchesHtml } from "./leads.js";
 import { initBatch, renderClientBatch } from "./batch.js";
 import { openerFor } from "./fbleads.js";
-import { clientsTableHtml, clientPriority, setClientPriority, setClientInbox, setKtBulkStages, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml, toggleKtCollapse, fitPanelHtml, ktEnsureFits, askInfoText } from "./clients-table.js";
+import { clientsTableHtml, fitHomesOf, clientPriority, setClientPriority, setClientInbox, setKtBulkStages, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml, toggleKtCollapse, fitPanelHtml, ktEnsureFits, askInfoText } from "./clients-table.js";
 import { initFollowups, followupsHtml, paintFollowups, loadFollowups } from "./followups-ui.js";
 import { sentDropsHtml, initSentDrops } from "./today-drops.js";
 import { viewingsHtml, initViewings } from "./viewing.js";
@@ -525,6 +525,19 @@ $("#client-table").addEventListener("click", async (e) => {
   }
   const col = e.target.closest("[data-kt-collapse]");
   if (col) { toggleKtCollapse(col.dataset.ktCollapse); renderClients(); return; } // 27/12: bấm tên khung → thu gọn / mở
+  // 31/12: ◀ ▶ cuộn bảng ngang (Long: "mở rộng không có thanh trượt qua bên phải")
+  const hsb = e.target.closest("[data-kt-hscroll]");
+  if (hsb) { const sc = hsb.closest(".kt-box")?.querySelector(".kt-scroll"); sc?.scrollBy({ left: +hsb.dataset.ktHscroll * Math.max(320, sc.clientWidth * 0.6), behavior: "smooth" }); return; }
+  // 31/12: ＋ Tạo link → mở ✅ căn hợp (có nút ➕ Thêm 5 căn hợp nhất); chưa có căn hợp thì mở 🏠 (dán link căn → 🔗 Vào link)
+  const ln = e.target.closest("[data-kt-lnew]");
+  if (ln) {
+    const id = ln.dataset.ktLnew, c = clients.find((x) => x.id === id);
+    const hasFit = c && fitHomesOf(c).ok.length + fitHomesOf(c).near.length > 0;
+    (hasFit ? ktUi.openFit : ktUi.openHomes).add(id);
+    renderClients();
+    if (!hasFit) toast("Chưa có căn hợp sẵn — dán link căn (ITANDI / ATBB / Leo) vào ô ＋ Thêm căn, chọn 🔗 Vào link.");
+    return;
+  }
   const ex = e.target.closest("[data-kt-expand]");
   if (ex) { ktUi.full = ktUi.full === ex.dataset.ktExpand ? null : ex.dataset.ktExpand; renderClients(); return; }
   if (e.target.closest("[data-kt-compact]")) {
