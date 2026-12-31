@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseNear, geocodeText } from "./geo.js";
-import { detailedInitialCost, leoCampaign } from "./content.js";
+import { detailedInitialCost, leoCampaign, publicCost, pickClientLink, mergeLinkItems } from "./content.js";
 import { SAFE_HOME_COLS, isMoshikomiOrGone, extractPropMeta, runTool } from "./api/_bds.mjs";
 
 const MIGRATED_QUOTE_COLS = [
@@ -1720,4 +1720,37 @@ test("leoCampaign: ダブル割 = free 2 tháng khi lọc, 1ヵ月無料 = 1", (
   const one = leoCampaign({ notes: "キャンペーン: 家賃1ヵ月無料 礼金ゼロ · バス・トイレ別" });
   assert.equal(one.double, false); assert.equal(one.free, 1); assert.equal(one.freeMonths, 1);
   assert.equal(leoCampaign({ notes: "" }).free, 0);
+});
+
+test("publicCost (/p/): cùng tổng với detailedInitialCost, chỉ trả số, Leo bỏ mục 任意", () => {
+  const p = { rent: 100000, kanri: 5000, shiki: 1, rei: 0, broker_fee_rate: 1.1, source_text: "保証会社 初回保証料 50% 火災保険 15,000円" };
+  const c = publicCost(p, { move_in: null });
+  assert.equal(c.total, detailedInitialCost(p).total_yen);
+  assert.ok(c.rows.find((r) => r.k === "prorate")?.est, "chưa có ngày vào → 日割 ước tính");
+  assert.equal(c.rows.find((r) => r.k === "guarantor").yen, 52500);
+  assert.equal(JSON.stringify(c).includes("保証会社"), false, "không lộ chữ trang nguồn");
+  const leo = { rent: 60000, kanri: 8000, title: "レオパレス テスト 101", source_url: "https://www.leopalace21.com/properties/chintai/x-12345/101" };
+  const lc = publicCost(leo, {}), ld = detailedInitialCost(leo);
+  assert.equal(lc.total, ld.required_yen);
+  assert.equal(publicCost({ kind: "buy", price: 1 }), null);
+});
+
+test("Mỗi khách 1 link: chọn link còn hạn mới nhất, căn mới lên đầu, không trùng, giữ ghi chú", () => {
+  const now = Date.now(), fut = new Date(now + 864e5).toISOString(), past = new Date(now - 864e5).toISOString();
+  const rows = [
+    { id: "a", slug: "aaaaaaaaaa", created_at: "2026-12-01", expires_at: fut },
+    { id: "b", slug: "bbbbbbbbbb", created_at: "2026-12-20", expires_at: past },
+    { id: "c", slug: null, created_at: "2026-12-30" },
+    { id: "d", slug: "dddddddddd", created_at: "2026-12-10", expires_at: fut, active: false },
+  ];
+  assert.equal(pickClientLink(rows).id, "a");
+  assert.equal(pickClientLink([]), null);
+  const old = [{ property_id: "p1", note: "gần trường" }, { property_id: "p2", note: "" }];
+  const r = mergeLinkItems(old, [{ property_id: "p2", note: "mới ghi" }, { property_id: "p3", note: "", mgmt_tel: "x" }], "2026-12-31T00:00:00Z");
+  assert.deepEqual(r.items.map((i) => i.property_id), ["p3", "p1", "p2"]);
+  assert.equal(r.added, 1);
+  assert.equal(r.items[0].added_at, "2026-12-31T00:00:00Z");
+  assert.equal(r.items[2].note, "mới ghi");
+  assert.equal(r.items[1].note, "gần trường");
+  assert.equal(old[1].note, "", "không sửa mảng cũ");
 });

@@ -106,7 +106,7 @@ export function homesPanelHtml(c, h, colspan) {
       <div class="kt-hmain"><b>${esc(p?.title || "Căn đã xoá khỏi kho")}</b> ${st}
         <span class="kt-sub">${[p?.layout, p?.size_m2 && `${p.size_m2}㎡`, price, p?.station && `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`, extra.at && `gửi ${extra.at}`].filter(Boolean).map(esc).join(" · ")}</span>${note}</div>
       <div class="kt-hlinks">${p?.source_url ? `<a href="${esc(p.source_url)}" target="_blank" rel="noopener" title="Mở tin gốc (ITANDI / ATBB / Leo)">🔗 Gốc</a>` : ""}<a href="${APP_URL}/?go=prop&id=${id}" target="_blank" rel="noopener" title="Mở căn trong app">🏠 App</a>${extra.link ? `<a href="${esc(extra.link)}" target="_blank" rel="noopener" title="Trang đề xuất đã gửi khách">📄 /p/</a>` : ""}</div>
-      <div class="kt-hacts">${btn("sent", "✓ Đã gửi", "Đánh dấu đã gửi khách")}${btn("considering", "🤔 Xem xét", "Khách đang cân nhắc / muốn đi xem")}${btn("rejected", "🚫 Loại", "Khách chê / căn hết / không hợp")}${btn("note", "📝 Ghi chú", "Thêm / sửa lý do, ghi chú")}${btn("clear", "✕ Bỏ", "Bỏ mọi trạng thái của căn này")}</div>
+      <div class="kt-hacts">${h.rej.has(id) && !linkOf(c)?.ids?.has(id) ? "" : linkActHtml(c, p || id)}${btn("considering", "🤔 Xem xét", "Khách đang cân nhắc / muốn đi xem")}${btn("rejected", "🚫 Loại", "Khách chê / căn hết / không hợp")}${btn("note", "📝 Ghi chú", "Thêm / sửa lý do, ghi chú")}${btn("clear", "✕ Bỏ", "Bỏ mọi trạng thái của căn này")}</div>
     </li>`;
   };
   const group = (title, cls, ids, extraOf = () => ({})) => `<div class="kt-hgroup ${cls}"><h4>${title} <span class="kt-box-n">${ids.length}</span></h4>${ids.length ? `<ul>${ids.map((id) => item(id, extraOf(id))).join("")}</ul>` : `<p class="muted kt-empty">Chưa có.</p>`}</div>`;
@@ -114,8 +114,9 @@ export function homesPanelHtml(c, h, colspan) {
   return `<tr class="kt-detail" data-kt-detail="${c.id}"><td colspan="${colspan}"><div class="kt-homes">
     <div class="kt-homes-head"><b>🏠 Căn của ${esc(c.name)}</b>
       <form class="kt-hadd" data-kt-hadd="${c.id}"><input type="text" name="q" placeholder="＋ Thêm căn: dán link ITANDI / ATBB / Leo hoặc mã căn" aria-label="Thêm căn cho khách">
-        <select name="s" aria-label="Trạng thái">${opt("sent", "sent", "✓ Đã gửi")}${opt("considering", "", "🤔 Xem xét")}${opt("rejected", "", "🚫 Loại")}</select><button type="submit" class="btn btn-primary sm">Thêm</button></form>
+        <select name="s" aria-label="Trạng thái">${opt("link", "link", "🔗 Vào link")}${opt("sent", "", "✓ Đã gửi")}${opt("considering", "", "🤔 Xem xét")}${opt("rejected", "", "🚫 Loại")}</select><button type="submit" class="btn btn-primary sm">Thêm</button></form>
       <button type="button" class="btn btn-ghost sm" data-kt-homes="${c.id}">✕ Đóng</button></div>
+    ${linkHeadHtml(c)}
     <div class="kt-hgroups">${group("🤔 Đang xem xét", "is-cons", [...h.cons], (id) => h.sent.get(id) || {})}${group("✓ Đã gửi", "is-sent", sentIds, (id) => h.sent.get(id) || {})}${group("🚫 Đã loại", "is-rej", [...h.rej], (id) => h.sent.get(id) || {})}</div>
   </div></td></tr>`;
 }
@@ -169,12 +170,31 @@ function fbCell(c) {
   return `<span class="kt-dim">—</span>`;
 }
 
+/* 31/12 (Long: "link này ở mục khách cũng có… mỗi link 1 khách… xoá căn thêm căn dễ dàng"): 🔗 link cố định của khách.
+   Bấm = copy link. Thêm / gỡ căn: ➕ Vào link · ✕ Gỡ khỏi link trên dòng 🏠 Căn của khách và bảng ✅ Căn hợp. */
+export const linkOf = (c) => state.clientLinks?.get(c?.id) || null;
+export function linkBtnHtml(c) {
+  const lk = linkOf(c);
+  return lk ? `<button type="button" class="kt-ss-btn kt-link-btn" data-kt-lcopy="${c.id}" title="Copy link ${esc(`${WEB}/p/${lk.slug}`)} — gửi khách. Thêm / gỡ căn: bấm 🏠 hoặc ✅ căn hợp">🔗 Copy link · ${lk.n} căn</button>` : "";
+}
+export function linkActHtml(c, p) {
+  const lk = linkOf(c), id = typeof p === "string" ? p : p?.id;
+  if (lk?.ids?.has(id)) return `<button type="button" class="btn btn-ghost sm kt-in-link" data-kt-lrm="${id}" data-kt-cid="${c.id}" title="Gỡ căn này khỏi link của khách (căn vẫn còn trong kho)">🔗 Trong link · ✕ Gỡ</button>`;
+  if (p && typeof p === "object" && p.available === false) return "";
+  return `<button type="button" class="btn btn-primary sm" data-kt-ladd="${id}" data-kt-cid="${c.id}" title="Thêm căn vào link của khách (chưa có link thì tạo) và copy link">➕ Vào link</button>`;
+}
+export function linkHeadHtml(c, addIds = []) {
+  const lk = linkOf(c), url = lk ? `${WEB}/p/${lk.slug}` : "";
+  const bulk = addIds.length ? `<button type="button" class="btn btn-primary sm" data-kt-lbulk="${c.id}" data-ids="${addIds.join(",")}" title="Thêm các căn hợp nhất chưa có trong link rồi copy link">➕ Thêm ${addIds.length} căn hợp nhất vào link</button>` : "";
+  return `<div class="kt-linkbar">${lk ? `🔗 <a href="${esc(url)}" target="_blank" rel="noopener" title="Xem trang khách thấy">${esc(url.replace(/^https?:\/\//, ""))}</a> · <b>${lk.n} căn</b> <button type="button" class="btn btn-ghost sm" data-kt-lcopy="${c.id}">📋 Copy link</button>` : `<span class="muted">🔗 Chưa có link — bấm ➕ Vào link ở căn bất kỳ là tạo link cho khách.</span>`}${bulk}</div>`;
+}
 // 27/12: liên kết 2 chiều với Tìm kiếm đã lưu — bấm để mở đúng tìm kiếm của khách bên tab Nhà; chưa có thì ＋ Tìm nhà
 export const clientSearches = (c) => (state.savedSearches || []).filter((s) => s.client_id === c.id);
 function ssCell(c) {
   const ss = clientSearches(c);
-  const homesBtn = `<button type="button" class="kt-ss-btn kt-homes-btn${ktUi.openHomes.has(c.id) ? " is-on" : ""}" data-kt-homes="${c.id}" aria-expanded="${ktUi.openHomes.has(c.id)}" title="Xem căn đã gửi · đang xem xét · đã loại (kèm link), đổi trạng thái, thêm căn">🏠 Căn đã gửi / xem xét / loại</button>`;
+  const homesBtn0 = `<button type="button" class="kt-ss-btn kt-homes-btn${ktUi.openHomes.has(c.id) ? " is-on" : ""}" data-kt-homes="${c.id}" aria-expanded="${ktUi.openHomes.has(c.id)}" title="Xem căn đã gửi · đang xem xét · đã loại (kèm link), đổi trạng thái, thêm căn">🏠 Căn đã gửi / xem xét / loại</button>`;
   const fitCell = `<span class="kt-fitcell" data-kt-fitcell="${c.id}">${fitCellHtml(c)}</span>`; // 28/12: ✅ căn nổi bật hợp khách
+  const homesBtn = linkBtnHtml(c) + homesBtn0;
   if (!ss.length) return `${fitCell}<button type="button" class="kt-ss-btn is-new" data-kt-find="${c.id}" title="Chưa có Tìm kiếm đã lưu — mở bản đồ tìm nhà theo khu vực / ngân sách của khách">＋ Tìm nhà</button>${homesBtn}`;
   // 27/12: đếm căn đã gửi / khách đang xem xét / đã loại (cùng dữ liệu MCP client_homes · mark_client_homes)
   const uniq = (k) => new Set(ss.flatMap((s) => (Array.isArray(s.crit?.[k]) ? s.crit[k] : []))).size;
@@ -342,7 +362,7 @@ export function fitPanelHtml(c, colspan) {
         <span class="kt-sub">${sub}</span>
         <span class="kt-fitwhy">${x.min != null ? `🚃 ${x.min}′ → ${esc(x.to || "")}` : "Đúng ga khách ghi"}${near && x.miss ? ` · <span class="fit-miss">≈ ${esc(x.miss)}</span>` : ""}</span></div>
       <div class="kt-hlinks">${p.source_url ? `<a href="${esc(p.source_url)}" target="_blank" rel="noopener" title="Mở tin gốc">🔗 Gốc</a>` : ""}<a href="${APP_URL}/?go=prop&id=${p.id}" target="_blank" rel="noopener" title="Mở căn trong app">🏠 App</a></div>
-      <div class="kt-hacts">${btn("sent", "✓ Đã gửi", "Đánh dấu đã gửi khách")}${btn("considering", "🤔 Xem xét", "Khách đang cân nhắc / muốn đi xem")}${btn("rejected", "🚫 Loại", "Không hợp — ẩn khỏi danh sách này")}</div>
+      <div class="kt-hacts">${linkActHtml(c, p)}${btn("considering", "🤔 Xem xét", "Khách đang cân nhắc / muốn đi xem")}${btn("rejected", "🚫 Loại", "Không hợp — ẩn khỏi danh sách này")}</div>
     </li>`;
   };
   const more = ktUi.fitMore.has(c.id), nOk = more ? 60 : 10, nNear = more ? 30 : 5;
@@ -352,6 +372,7 @@ export function fitPanelHtml(c, colspan) {
     <div class="kt-homes-head"><b>✅ Căn nổi bật hợp ${esc(c.name)}</b>
       <span class="muted">${f.ok.length} hợp · ${f.near.length} suýt hợp · trong ${f.pool.toLocaleString("vi-VN")} căn nổi bật AD ≥ ${fitAdMin() < 1 ? "50" : "100"}%${f.pending ? ` · đang tính ${f.pending} căn…` : ""} · hợp nhất (ít phút đi lại nhất → AD cao → rẻ) lên đầu</span>
       <button type="button" class="btn btn-ghost sm" data-kt-fit="${c.id}">✕ Đóng</button></div>
+    ${linkHeadHtml(c, f.ok.filter(({ p }) => p.available !== false && !linkOf(c)?.ids?.has(p.id) && !f.h.sent.has(p.id)).slice(0, 5).map(({ p }) => p.id))}
     <div class="kt-hgroups"><div class="kt-hgroup is-cons"><h4>✅ Hợp <span class="kt-box-n">${f.ok.length}</span></h4>${list(f.ok, false, nOk)}</div>
       <div class="kt-hgroup"><h4>≈ Suýt hợp <span class="kt-box-n">${f.near.length}</span></h4>${list(f.near, true, nNear)}</div></div>
     ${hasMore ? `<button type="button" class="btn btn-ghost sm" data-kt-fitmore="${c.id}">${more ? "▴ Thu gọn" : "▾ Xem thêm"}</button>` : ""}

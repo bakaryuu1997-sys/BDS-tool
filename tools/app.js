@@ -17,7 +17,9 @@ import { initFollowups, followupsHtml, paintFollowups, loadFollowups } from "./f
 import { sentDropsHtml, initSentDrops } from "./today-drops.js";
 import { viewingsHtml, initViewings } from "./viewing.js";
 import { openTenantSheet } from "./tenant-sheet.js";
-import { onFitChunk } from "./props-match.js";
+import { onFitChunk, isFlaggedGone } from "./props-match.js";
+import { addToClientLink, removeFromClientLink, loadClientLinks, linkUrl } from "./client-link.js";
+import { isStale } from "./content.js";
 
 const STAGES = [
   ["new", "Mới"], ["proposed", "Đã gửi nhà"], ["viewing", "Đi xem (内見)"], ["applied", "Nộp hồ sơ (申込)"],
@@ -130,6 +132,7 @@ async function loadClients() {
   const { data, error } = await sb.from("clients").select("*").order("updated_at", { ascending: false });
   if (error) { toast("Không tải được danh sách khách: " + error.message); return; }
   clients = data; state.clients = data; renderToday(); renderClients(); state.onClientsChanged(); renderPosts();
+  loadClientLinks().then(() => renderClients(), () => {}); // 31/12: 🔗 link cố định của từng khách
   if (document.querySelector('.view[data-view="deals"]')?.hidden === false) renderDeals(); // 29/12: phễu khách (tab Chốt) cần danh sách khách // số khách theo nhóm
   openFromHash(); loadFollow();
 }
@@ -346,9 +349,10 @@ function renderClients() {
       <span class="card-meta">${esc(meta)}</span>
       ${firstNote ? `<span class="card-meta">${esc(firstNote.slice(0, 100))}${firstNote.length > 100 ? "…" : ""}</span>` : ""}
       ${c.next_action || c.next_action_at ? `<span class="card-next${due ? " due" : ""}">→ ${esc(c.next_action || "Liên hệ")}${c.next_action_at ? " · " + fmtDate(c.next_action_at) : ""}</span>` : ""}
-    </button></li>`;
+    </button>${state.clientLinks?.get(c.id) ? `<button type="button" class="btn btn-ghost sm card-link" data-cl-copy="${c.id}" title="Copy link cố định của khách để gửi">🔗 Copy link · ${state.clientLinks.get(c.id).n} căn</button>` : ""}</li>`;
   }).join("");
   $$("#client-list [data-id]").forEach((b) => b.addEventListener("click", () => openClient(b.dataset.id)));
+  $$("#client-list [data-cl-copy]").forEach((b) => b.addEventListener("click", async () => { const lk = state.clientLinks?.get(b.dataset.clCopy); if (lk) toast((await copyText(linkUrl(lk.slug))) ? "Đã copy link — dán vào Messenger gửi khách." : "Không copy được link."); }));
 }
 $("#q").addEventListener("input", renderClients);
 state.renderClients = renderClients;
@@ -379,6 +383,20 @@ async function renderHomesPanels(host) {
     } catch (err) { toast("Không tải được căn của khách: " + (err.message || err)); }
   }
 }
+// 31/12: thêm căn vào link cố định của khách (bỏ căn đã thuê / báo 申込, nhắc căn quá 7 ngày chưa xác nhận) rồi copy link
+async function addHomesToLink(c, ids, btn) {
+  const props = ids.map((id) => state.properties?.find((p) => p.id === id) || { id });
+  const gone = props.filter((p) => p.available === false || isFlaggedGone(p));
+  const ok = props.filter((p) => !gone.includes(p)), stale = ok.filter((p) => p.title && isStale(p));
+  if (!ok.length) { toast("Căn đã có người thuê / báo 申込 — không thêm vào link."); return; }
+  if (btn) btn.disabled = true;
+  try {
+    const r = await addToClientLink(c, ok.map((p) => p.id));
+    const copied = await copyText(r.link);
+    toast(`${r.created ? "Đã tạo link" : "Đã thêm"} ${r.added} căn vào link của ${c.name} — link có ${r.total} căn${copied ? ", đã copy link" : ""}.${gone.length ? ` Bỏ ${gone.length} căn đã thuê / 申込.` : ""}${stale.length ? ` ⚠ ${stale.length} căn quá 7 ngày chưa xác nhận — gọi 管理会社 trước khi gửi.` : ""}`);
+  } catch (err) { toast("Không thêm được vào link: " + (err.message || err)); }
+  finally { if (btn) btn.disabled = false; }
+}
 async function resolvePropertyRef(q) {
   const s = String(q || "").trim(); if (!s) return null;
   if (/^[0-9a-f-]{36}$/i.test(s)) { const { data } = await sb.from("properties").select("id,title").eq("id", s).maybeSingle(); return data; }
@@ -395,6 +413,7 @@ $("#client-table").addEventListener("submit", async (e) => {
     const c = clients.find((x) => x.id === add.dataset.ktHadd); if (!c) return;
     const p = await resolvePropertyRef(add.elements.q.value);
     if (!p) { toast("Không tìm thấy căn trong kho — dán đúng link ITANDI / ATBB / Leo, mã căn hoặc tên toà + số phòng."); return; }
+    if (add.elements.s.value === "link") { await addHomesToLink(c, [p.id], add); return; } // 31/12: dán link căn → vào thẳng link khách
     if (await state.setClientHomeStatus?.(c.id, [p.id], add.elements.s.value)) { toast(`🏠 ${c.name}: thêm “${p.title}”.`); renderClients(); }
     return;
   }
@@ -451,6 +470,23 @@ $("#client-table").addEventListener("click", async (e) => {
   if (fm) { const id = fm.dataset.ktFitmore; ktUi.fitMore.has(id) ? ktUi.fitMore.delete(id) : ktUi.fitMore.add(id); renderClients(); return; }
   const hb = e.target.closest("[data-kt-homes]");
   if (hb) { const id = hb.dataset.ktHomes; ktUi.openHomes.has(id) ? ktUi.openHomes.delete(id) : ktUi.openHomes.add(id); renderClients(); return; }
+  // 31/12: 🔗 link cố định của khách — 📋 copy · ➕ thêm căn · ➕ thêm N căn hợp nhất · ✕ gỡ căn
+  const lc = e.target.closest("[data-kt-lcopy]");
+  if (lc) { const lk = state.clientLinks?.get(lc.dataset.ktLcopy); if (lk) toast((await copyText(linkUrl(lk.slug))) ? "Đã copy link — dán vào Messenger gửi khách." : "Không copy được link."); return; }
+  const la = e.target.closest("[data-kt-ladd], [data-kt-lbulk]");
+  if (la) {
+    const c = clients.find((x) => x.id === (la.dataset.ktCid || la.dataset.ktLbulk)); if (!c) return;
+    await addHomesToLink(c, la.dataset.ktLadd ? [la.dataset.ktLadd] : String(la.dataset.ids || "").split(",").filter(Boolean), la);
+    return;
+  }
+  const lr = e.target.closest("[data-kt-lrm]");
+  if (lr) {
+    const c = clients.find((x) => x.id === lr.dataset.ktCid), lk = state.clientLinks?.get(lr.dataset.ktCid); if (!lk) return;
+    lr.disabled = true;
+    try { const n = await removeFromClientLink(lk.id, lr.dataset.ktLrm); toast(`Đã gỡ căn khỏi link của ${c?.name || "khách"} — còn ${n} căn.`); }
+    catch (err) { lr.disabled = false; toast("Không gỡ được: " + (err.message || err)); }
+    return;
+  }
   const hs = e.target.closest("[data-kt-hset]");
   if (hs) {
     const st = hs.dataset.ktHset, cid = hs.dataset.ktCid, pid = hs.dataset.ktHid;

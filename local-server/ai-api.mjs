@@ -32,6 +32,13 @@ export function insertRows(store, table, values, uid) {
     if (row[k] == null) row[k] = k === "id" ? randomUUID() : uid;
     if (row.created_at == null) row.created_at = now;
     if (TOUCH.has(table) && row.updated_at == null) row.updated_at = now;
+    // 31/12: giống mặc định cột trên Supabase — đề xuất tạo ở chế độ máy trước đây không có slug → link /p/undefined
+    if (table === "proposals") {
+      if (!row.slug) row.slug = randomUUID().replace(/-/g, "").slice(0, 10);
+      if (row.active == null) row.active = true;
+      if (!row.expires_at) row.expires_at = new Date(Date.parse(row.created_at) + 60 * 864e5).toISOString();
+      if (!Array.isArray(row.items)) row.items = [];
+    }
     return store.put(table, row);
   });
 }

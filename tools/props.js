@@ -1,7 +1,7 @@
 // Tab "Nhà": lưu căn, đọc text REINS/ATBB, tạo bài đăng (không dùng AI), ảnh thẻ,
 // ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
 import { sb, SUPABASE_URL, APP_URL, WEB, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv, confirmDialog, promptDialog } from "./core.js";
-import { leoCampaign, fullQuoteText, leoApOf } from "./content.js";
+import { leoCampaign, fullQuoteText, leoApOf, pickClientLink } from "./content.js";
 import { liveCheckHours, sendBlockReason, greetName } from "./content.js";
 import { quickText, showSendPanel, photosOf } from "./chat-send.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
@@ -23,6 +23,7 @@ import {
   thumbCard, drawCard, bindPhotoPanel, bindCardPanel, tplChips, langChips, saveCardPngFrom, copyCardPng,
 } from "./props-cards.js";
 import { openCompare, careItems, renderCare } from "./props-care.js";
+import { addToClientLink } from "./client-link.js";
 import {
   isB2bLoginUrl, setBuildingIntel, intelOf, intelBadge,
   renderStaleBar, renderCallIntel, renderWebBar, askPublish, bindPropBars,
@@ -2192,7 +2193,7 @@ function openProposal(clientId, preselect = [], origin = null) {
   const pre = new Set(preselect.length ? preselect : scored.filter((x) => x.m && x.m.score >= 3 && x.m.budgetOk && (!x.m.hasAreaReq || x.m.areaHit) && !isStale(x.p)).slice(0, 5).map((x) => x.p.id));
   $("#pz-client").textContent = c.name;
   $("#pz-title").value = c.lang === "ja" ? `${c.name}様へのご提案` : c.lang === "en" ? `Homes for ${c.name}` : `Nhà đề xuất cho ${c.name}`;
-  $("#pz-msg").value = c.lang === "en" ? `Hi ${c.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like and I'll arrange a viewing.` : c.lang === "ja" ? `${c.name}様、ご希望に合う物件をまとめました。気になる物件の「内見したい」を押してください。` : `Chào ${c.name}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem", mình sẽ hẹn lịch ngay.`;
+  $("#pz-msg").value = c.lang === "en" ? `Hi ${c.name}, here are the homes I picked for you. Tap ♡ on any you like.` : c.lang === "ja" ? `${c.name}様、ご希望に合う物件をまとめました。気になる物件の♡を押してください。` : `Chào ${c.name}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn ưng thì bấm ♡ nhé.`;
   $("#pz-lang").value = c.lang || "vi";
   $("#pz-items").innerHTML = scored.length ? scored.map(({ p, m }) => {
     const warn = !p.available ? "⛔ Đã thuê/申込" : isFlaggedGone(p) ? "⚠ Báo hết/申込" : isStale(p) ? "⚠ Chưa gọi check" : "";
@@ -2219,11 +2220,11 @@ async function saveProposal(e) {
   const bad = items.map((it) => state.properties.find((p) => p.id === it.property_id)).filter((p) => p && (!p.available || isExpired(p) || isFlaggedGone(p)));
   if (bad.length && !(await confirmDialog(`⚠ Có ${bad.length} căn đã thuê / báo 申込 / hết hạn:\n- ${bad.slice(0, 5).map((p) => p.title).join("\n- ")}\n\nVẫn đưa vào trang đề xuất cho khách?`, "Vẫn tạo đề xuất"))) return;
   let origin = null; try { origin = JSON.parse($("#proposal-dlg").dataset.origin || "null"); } catch { origin = null; }
-  const row = { client_id: clientId, title: $("#pz-title").value.trim(), message: $("#pz-msg").value.trim(), lang: $("#pz-lang").value, items, ...(origin ? { origin } : {}) };
-  const { data, error } = await sb.from("proposals").insert(row).select("slug").single();
-  if (error) { $("#pz-err").textContent = error.message; return; }
   const c = state.clients.find((x) => x.id === clientId);
-  if (c && c.stage === "new") await sb.from("clients").update({ stage: "proposed" }).eq("id", clientId);
+  // 31/12: mỗi khách 1 link — thêm căn vào link đang có của khách (chưa có thì tạo)
+  let data;
+  try { data = await addToClientLink(c || { id: clientId }, items, { title: $("#pz-title").value.trim(), message: $("#pz-msg").value.trim(), lang: $("#pz-lang").value, origin }); }
+  catch (err) { $("#pz-err").textContent = err.message || String(err); return; }
   // Đồng bộ ngay: đánh dấu tất cả căn trong đề xuất là Đã gửi (chuyển màu tím trên bản đồ) + tự tạo Deal ở giai đoạn "Đã gửi nhà"
   const sentPids = items.map((it) => it.property_id).filter(Boolean);
   if (sentPids.length) {
@@ -2304,14 +2305,21 @@ async function quickSendProps(ids, lang = "vi", origin = null) {
       ? (c ? `${c.name}様へのご提案` : (props.length === 1 ? props[0].title : `おすすめ物件 ${props.length}件`))
       : (c ? `Nhà đề xuất cho ${c.name}` : (props.length === 1 ? props[0].title : `${props.length} căn gợi ý${areaLbl ? ` quanh ${areaLbl}` : ""}`));
   const message = useLang === "en"
-    ? "Here are the details, room photos, and estimated move-in cost. Tap the button on any room you'd like to view!"
+    ? "Here are the details, room photos, and estimated move-in cost. Tap ♡ on any room you like!"
     : useLang === "ja"
-      ? "物件写真・初期費用の目安をまとめました。気になるお部屋は「内見したい」を押してください。"
-      : "Mình gửi bạn xem nhanh ảnh phòng, vị trí bản đồ và chi phí đầu vào ước tính. Ưng căn nào bấm nút hẹn xem nhé!";
+      ? "物件写真・初期費用の目安をまとめました。気になるお部屋の♡を押してください。"
+      : "Mình gửi bạn xem nhanh ảnh phòng, vị trí bản đồ và chi phí đầu vào ước tính. Ưng căn nào bấm ♡ nhé!";
   const items = props.map((p) => ({ property_id: p.id, note: "" }));
-  const row = { ...(c ? { client_id: c.id } : {}), title, message, lang: useLang, items, ...(origin ? { origin } : {}) };
-  const { data, error } = await sb.from("proposals").insert(row).select("slug").single();
-  if (error) { toast("Không tạo được link gửi nhanh: " + error.message); return; }
+  // 31/12: có khách → thêm vào link cố định của khách (mỗi khách 1 link)
+  let data;
+  if (c) {
+    try { data = await addToClientLink(c, items, { lang: useLang, origin }); }
+    catch (err) { toast("Không thêm được vào link khách: " + (err.message || err)); return; }
+  } else {
+    const r = await sb.from("proposals").insert({ title, message, lang: useLang, items, ...(origin ? { origin } : {}) }).select("slug").single();
+    if (r.error) { toast("Không tạo được link gửi nhanh: " + r.error.message); return; }
+    data = r.data;
+  }
 
   // Đánh dấu Đã gửi ngay lập tức
   if (c) {
@@ -2551,7 +2559,7 @@ export async function renderClientProposals(clientId) {
   const box = $("#client-proposals"); if (!box) return;
   if (!clientId) { box.hidden = true; renderClientMatchedList(null, []); return; }
   box.hidden = false;
-  const { data: list } = await sb.from("proposals").select("id,slug,title,created_at,items,active").eq("client_id", clientId).order("created_at", { ascending: false });
+  const { data: list } = await sb.from("proposals").select("id,slug,title,created_at,items,active,expires_at").eq("client_id", clientId).order("created_at", { ascending: false });
   // Tải bù các căn đề xuất cũ không còn trong state.properties (VD đã thuê > 3 ngày trước)
   const have = new Set(state.properties.map((p) => p.id));
   const missing = [...new Set((list || []).flatMap((pz) => (pz.items || []).map((it) => it?.property_id)).filter((id) => id && !have.has(id) && !cmExtraProps.has(id)))];
@@ -2563,12 +2571,13 @@ export async function renderClientProposals(clientId) {
   const ids = (list || []).map((x) => x.id);
   const { data: ev } = ids.length ? await sb.from("proposal_events").select("proposal_id,property_id,action,created_at").in("proposal_id", ids).order("created_at", { ascending: false }) : { data: [] };
   const title = (pid) => state.properties.find((p) => p.id === pid)?.title || "căn đã xoá";
+  const mainLink = pickClientLink(list || []); // 31/12: mỗi khách 1 link — link còn hạn mới nhất là link chính (gửi thêm căn sẽ vào link này)
   $("#cp-list").innerHTML = (list || []).length ? list.map((pz) => {
     const e = (ev || []).filter((x) => x.proposal_id === pz.id);
     const views = e.filter((x) => x.action === "view"), wants = e.filter((x) => x.action === "want_view");
-    return `<li><a href="${WEB}/p/${pz.slug}" target="_blank" rel="noopener">${esc(pz.title || pz.slug)}</a>
+    return `<li>${mainLink?.id === pz.id ? "<b>🔗 Link chính</b> · " : ""}<a href="${WEB}/p/${pz.slug}" target="_blank" rel="noopener">${esc(pz.title || pz.slug)}</a>
       <span class="mini-sub">${fmtDate(pz.created_at)} · ${pz.items.length} căn · ${views.length ? `khách đã mở ${views.length} lần (gần nhất ${fmtDate(views[0].created_at)})` : "khách chưa mở"}</span>
-      ${wants.length ? `<span class="want">Muốn đi xem: ${wants.map((w) => esc(title(w.property_id))).join(", ")}</span>` : ""}
+      ${wants.length ? `<span class="want">♥ Khách ưng: ${wants.map((w) => esc(title(w.property_id))).join(", ")}</span>` : ""}
       <button class="btn btn-ghost sm" type="button" data-copy="${pz.slug}">Copy link</button></li>`;
   }).join("") : `<li class="muted">Chưa có trang đề xuất.</li>`;
   $$("#cp-list [data-copy]").forEach((b) => b.addEventListener("click", async () => toast((await copyText(`${WEB}/p/${b.dataset.copy}`)) ? "Đã copy link." : "Không copy được.")));

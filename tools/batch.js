@@ -2,6 +2,7 @@
 // Batch lấy từ tiện ích (bấm ⚡ Quét trên ATBB / ITANDI) hoặc chọn file Downloads/bds-scans/bds-batch-*.json.
 // Cùng logic với MCP score_b2b_batch / save_batch_to_proposal (tools/b2b-score.js). AD chỉ hiện ở đây (nội bộ), không vào trang đề xuất.
 import { sb, $, esc, man, toast, state } from "./core.js";
+import { addToClientLink } from "./client-link.js";
 import { scoreAndRankBatch } from "./b2b-score.js";
 
 let cur = null; // { clientId, batch, res }
@@ -87,14 +88,9 @@ async function save() {
         source_url: url, atbb_keyword: c.atbb_keyword, plan_url: c.plan_url, ad_months: c.ad_months, ad_allowed: c.ad_allowed, mgmt_company: c.mgmt_company, mgmt_tel: c.mgmt_tel });
     }
     const cl = cur.client, L = cl.lang || "vi";
-    const { data: pz, error } = await sb.from("proposals").insert({
-      client_id: cl.id, lang: L, items,
-      title: L === "ja" ? `${cl.name}様へのご提案` : L === "en" ? `Homes for ${cl.name}` : `Nhà đề xuất cho ${cl.name}`,
-      message: L === "en" ? `Hi ${cl.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${cl.name}様、ご希望に合う物件をまとめました。` : `Chào ${cl.name}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem" nhé.`,
-    }).select("id,slug").single();
-    if (error) throw error;
+    const pz = await addToClientLink(cl, items, { lang: L }); // 31/12: mỗi khách 1 link — thêm vào link đang có
     await sb.from("clients").update({ next_action: `Gọi xác nhận trống ${items.length} căn cho ${cl.name}`, next_action_at: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) }).eq("id", cl.id);
-    toast(`Đã lưu ${items.length} căn vào trang đề xuất /p/${pz.slug}. Gọi 管理会社 xác nhận trống rồi gửi link cho khách.`);
+    toast(`Đã lưu ${items.length} căn vào link của ${cl.name} (/p/${pz.slug}, ${pz.total} căn). Gọi 管理会社 xác nhận trống rồi gửi link cho khách.`);
     await state.reloadProps?.(); state.onClientProposals?.(cl.id);
   } catch (e) { toast("Không lưu được: " + (e.message || e)); }
   finally { btn.disabled = false; btn.textContent = "Lưu căn đã chọn vào trang đề xuất"; }

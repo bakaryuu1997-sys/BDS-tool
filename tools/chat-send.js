@@ -4,6 +4,7 @@
 import { sb, toast, copyText, confirmDialog, WEB } from "./core.js";
 import { sendBlockReason, liveCheckHours, greetName, quickMsgMany, photoUrl } from "./content.js";
 import { ext } from "./livesearch.js";
+import { addToClientLink } from "./client-link.js";
 
 const FB_RE = /^https?:\/\/([a-z0-9-]+\.)?(facebook\.com|messenger\.com|m\.me|fb\.com)\//i;
 export const clientFbUrl = (c) => (c?.fb_url && FB_RE.test(c.fb_url) ? c.fb_url : c?.contact && FB_RE.test(String(c.contact).trim()) ? String(c.contact).trim() : "");
@@ -81,13 +82,20 @@ export async function sendHomesToClient(ids, { clientId = null, lang = "" } = {}
   const title = L === "en" ? (gn ? `Homes for ${gn}` : (props.length === 1 ? props[0].title : `${props.length} selected homes`))
     : L === "ja" ? (gn ? `${gn}様へのご提案` : (props.length === 1 ? props[0].title : `おすすめ物件 ${props.length}件`))
     : (gn ? `Nhà đề xuất cho ${gn}` : (props.length === 1 ? props[0].title : `${props.length} căn gợi ý`));
-  const message = L === "en" ? "Here are the details, room photos, and estimated move-in cost. Tap the button on any room you'd like to view!"
-    : L === "ja" ? "物件写真・初期費用の目安をまとめました。気になるお部屋は「内見したい」を押してください。"
-    : "Mình gửi bạn xem nhanh ảnh phòng, vị trí bản đồ và chi phí đầu vào ước tính. Ưng căn nào bấm nút hẹn xem nhé!";
-  const row = { ...(c ? { client_id: c.id } : {}), title, message, lang: L, items: props.map((p) => ({ property_id: p.id, note: "" })) };
-  const { data, error } = await sb.from("proposals").insert(row).select("slug").single();
-  if (error) { toast("Không tạo được link: " + error.message); return null; }
-  if (c?.stage === "new") sb.from("clients").update({ stage: "proposed" }).eq("id", c.id).then(() => { c.stage = "proposed"; }, () => {});
+  const message = L === "en" ? "Here are the details, room photos, and estimated move-in cost. Tap ♡ on any room you like!"
+    : L === "ja" ? "物件写真・初期費用の目安をまとめました。気になるお部屋の♡を押してください。"
+    : "Mình gửi bạn xem nhanh ảnh phòng, vị trí bản đồ và chi phí đầu vào ước tính. Ưng căn nào bấm ♡ nhé!";
+  // 31/12: có khách → thêm vào LINK CỐ ĐỊNH của khách (mỗi khách 1 link), không tạo link mới
+  let data;
+  if (c) {
+    try { data = await addToClientLink(c, props.map((p) => p.id), { lang: L }); }
+    catch (err) { toast("Không thêm được vào link khách: " + (err.message || err)); return null; }
+  } else {
+    const row = { title, message, lang: L, items: props.map((p) => ({ property_id: p.id, note: "" })) };
+    const r = await sb.from("proposals").insert(row).select("slug").single();
+    if (r.error) { toast("Không tạo được link: " + r.error.message); return null; }
+    data = r.data;
+  }
   // 24/12 (b): báo tab Nhà tô tím "đã gửi" ngay — BroadcastChannel tới cả chính cửa sổ này lẫn cửa sổ /chat tách riêng
   const sent = { clientId: c?.id || null, ids: props.map((p) => p.id) };
   try { const bc = new BroadcastChannel("bds-homes-sent"); bc.postMessage(sent); bc.close(); } catch {}
@@ -159,6 +167,7 @@ export function showSendPanel({ text = "", copied = false, photos = [], fbUrl = 
     <div class="qs-acts">
       <button type="button" class="btn btn-primary sm" data-qs="text">📋 Copy chữ</button>
       ${photos.length ? `<button type="button" class="btn btn-ghost sm" data-qs="next">🖼 Copy ảnh 1/${photos.length}</button>` : ""}
+      ${photos.length > 1 ? `<button type="button" class="btn btn-ghost sm" data-qs="dl" title="Tải cả ${photos.length} ảnh về máy để gửi 1 lần (📎 trong Messenger → chọn hết)">⬇ Tải hết ${photos.length} ảnh</button>` : ""}
       ${shareOk ? `<button type="button" class="btn btn-ghost sm" data-qs="share" title="Mở bảng chia sẻ của máy (Messenger, Zalo, LINE…) với chữ + ảnh">📤 Chia sẻ chữ + ảnh</button>` : ""}
       ${fbUrl ? `<button type="button" class="btn btn-ghost sm" data-qs="chat">💬 Mở chat</button>` : ""}
     </div>`;
@@ -184,6 +193,22 @@ export function showSendPanel({ text = "", copied = false, photos = [], fbUrl = 
     else if (k === "text") toast((await copyText(cur())) ? "Đã copy chữ — dán vào chat của khách." : "Không copy được.");
     else if (k === "next") doPhoto(next, b);
     else if (k === "chat") window.open(fbUrl, "_blank", "noopener");
+    else if (k === "dl") {
+      // 31/12 (Long: "copy ảnh không copy toàn bộ sao"): trình duyệt chỉ cho copy 1 ảnh / lần → tải hết ảnh về máy,
+      // rồi trong Messenger bấm 📎 (hoặc kéo thả) chọn tất cả ảnh gửi 1 lần
+      b.disabled = true; let ok = 0;
+      for (let i = 0; i < photos.length; i++) {
+        try {
+          const blob = await imgBlob(photos[i]); if (!blob) continue;
+          const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+          a.download = `anh-${String(i + 1).padStart(2, "0")}.${(blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg")}`;
+          document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); ok++;
+          await new Promise((r) => setTimeout(r, 250));
+        } catch { /* ảnh lỗi: bỏ qua */ }
+      }
+      b.disabled = false;
+      toast(ok ? `Đã tải ${ok}/${photos.length} ảnh vào thư mục Tải xuống — trong Messenger bấm 📎, chọn hết rồi gửi 1 lần (lần đầu trình duyệt có thể hỏi "tải nhiều tệp" → Cho phép).` : "Không tải được ảnh.");
+    }
     else if (k === "share") {
       const data = { text: cur(), ...(files?.length && navigator.canShare({ files }) ? { files } : {}) };
       try { await navigator.share(data); } catch (err) { if (err?.name !== "AbortError") toast("Không mở được chia sẻ: " + err.message); }

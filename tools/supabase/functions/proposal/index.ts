@@ -1,7 +1,8 @@
 // Edge function "proposal": phục vụ trang đề xuất nhà công khai app.baryuu.com/p/<slug>.
 // GET  ?s=<slug>                       → dữ liệu trang (chỉ các căn trong đề xuất, không lộ thông tin khách)
-// POST { s, action: "view" | "want_view", property_id } → ghi nhận; "want_view" gửi email báo cho Long (nếu có RESEND_API_KEY)
+// POST { s, action: "view" | "want_view", property_id } → ghi nhận; "want_view" (31/12: nút ♡ Ưng căn này) gửi email báo cho Long (nếu có RESEND_API_KEY)
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { publicCost } from "../../../content.js"; // 31/12: dùng chung tools/content.js (deploy kèm file này) — đầu vào đúng công thức app
 
 // Email công việc nhận báo khách mới. Người gửi: NOTIFY_FROM (VD "BDS Tools <thongbao@baryuu.com>" sau khi xác minh baryuu.com trong Resend).
 // Chưa xác minh tên miền thì Resend chỉ gửi được tới đúng email đăng ký tài khoản Resend.
@@ -21,7 +22,7 @@ const json = (b: unknown, s: number, o: string | null) =>
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const slugOk = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{10}$/.test(s);
 
-const PUBLIC_FIELDS = "id,title,address,station,walk_min,rent,kanri,monthly_extra,shiki,rei,broker_fee_rate,guarantor_rate,key_exchange_yen,fire_insurance_yen,layout,size_m2,built_year,floor,kind,price,foreigner_ok,two_person_ok,room_share_ok,zero_initial,landlord_zero_plan,furnished,pet_ok,photos,plan_photo,hazard_url,confirmed_at,available,source_url,lat,lon"; // lat/lon: bản đồ + khoảng cách · source_url chỉ dùng để tính leo_direct, không trả ra ngoài
+const PUBLIC_FIELDS = "id,title,address,station,walk_min,rent,kanri,monthly_extra,shiki,rei,broker_fee_rate,guarantor_rate,key_exchange_yen,fire_insurance_yen,layout,size_m2,built_year,floor,kind,price,foreigner_ok,two_person_ok,room_share_ok,zero_initial,landlord_zero_plan,furnished,pet_ok,photos,plan_photo,hazard_url,confirmed_at,available,source_url,lat,lon,source_text,notes,cleaning_upfront_yen"; // source_text / notes / cleaning chỉ để tính đầu vào (publicCost), không trả ra ngoài · lat/lon: bản đồ + khoảng cách · source_url chỉ dùng để tính leo_direct, không trả ra ngoài
 
 /* 30/12 (Long: "Làm báo nóng /p/"): khách mở lại trang đề xuất lần 2+, xem ≥ 45 giây, hoặc chọn giờ đi xem →
    ghi proposal_events "hot" (note = lý do; app hiện ô 🔥 ở Hôm nay) + email báo Long (Gmail trên điện thoại đẩy thông báo ngay).
@@ -74,17 +75,18 @@ Deno.serve(async (req) => {
     if (!slugOk(slug)) return json({ ok: false, error: "slug" }, 400, o);
     const p = await load(slug);
     if (!p) return json({ ok: false, error: "notfound" }, 404, o);
-    const items = (Array.isArray(p.items) ? p.items : []) as { property_id: string; note?: string }[];
+    const items = (Array.isArray(p.items) ? p.items : []) as { property_id: string; note?: string; added_at?: string }[];
     const ids = items.map((i) => i.property_id).filter(Boolean);
     const { data: props } = ids.length ? await sb.from("properties").select(PUBLIC_FIELDS).in("id", ids) : { data: [] };
     const byId = new Map((props || []).map((x: Record<string, unknown>) => [x.id as string, x]));
+    const { data: cl } = p.client_id ? await sb.from("clients").select("move_in").eq("id", p.client_id).maybeSingle() : { data: null };
     const out = items.map((i) => {
       const pr = byId.get(i.property_id) as Record<string, unknown> | undefined;
       if (!pr) return null;
-      const { source_url, plan_photo, ...pub } = pr; // Leopalace (theo link nguồn): 仲介手数料 不要 — đặt ảnh sơ đồ (plan_photo) lên đầu
+      const { source_url, plan_photo, source_text: _st, notes: _n, cleaning_upfront_yen: _c, ...pub } = pr; // Leopalace (theo link nguồn): 仲介手数料 不要 — đặt ảnh sơ đồ (plan_photo) lên đầu
       const rawPhotos = [plan_photo, ...((pub.photos as string[]) || [])].filter((x): x is string => typeof x === "string" && x.trim().length > 0);
       const uniqPhotos = [...new Set(rawPhotos)].slice(0, 8).map((path) => (/^https?:\/\//i.test(path) ? path : `${url}/storage/v1/object/public/photos/${path}`));
-      return { ...pub, leo_direct: /leopalace21\.com/i.test(String(source_url || "")), note: i.note || "", photos: uniqPhotos };
+      return { ...pub, leo_direct: /leopalace21\.com/i.test(String(source_url || "")), note: i.note || "", added_at: i.added_at || null, photos: uniqPhotos, cost: publicCost(pr, { move_in: cl?.move_in || null }) };
     }).filter(Boolean);
     const og = p.origin && isFinite(+p.origin.lat) && isFinite(+p.origin.lon) ? { lat: +p.origin.lat, lon: +p.origin.lon, label: String(p.origin.label || "").slice(0, 120) } : null;
     return json({ ok: true, title: p.title, message: p.message, lang: p.lang, created_at: p.created_at, expires_at: p.expires_at, origin: og, items: out }, 200, o);
@@ -167,9 +169,9 @@ Deno.serve(async (req) => {
     if (client) {
       const item = `${prop?.title ?? ""}${viewNote ? ` (${viewNote})` : ""}`.trim();
       const prev = String(client.next_action || "");
-      const nextAct = prev.startsWith("Khách muốn đi xem:") && !prev.includes(prop?.title ?? "___")
+      const nextAct = /^Khách (?:muốn đi xem|ưng):/.test(prev) && !prev.includes(prop?.title ?? "___")
         ? `${prev} · ${item}`.slice(0, 200)
-        : `Khách muốn đi xem: ${item}`.slice(0, 200);
+        : `Khách ưng: ${item}`.slice(0, 200);
       const upd: Record<string, unknown> = { next_action: nextAct, next_action_at: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) };
       if (["new", "proposed"].includes(client.stage)) upd.stage = "viewing";
       await sb.from("clients").update(upd).eq("id", client.id);
@@ -186,21 +188,21 @@ Deno.serve(async (req) => {
       }
     }
     // 30/12: ghi luôn tín hiệu nóng (ô 🔥 Hôm nay) — email "Muốn đi xem" riêng ở dưới nên không gửi email nóng nữa
-    await hotSignal(sb, p, b.s, `Chọn đi xem: ${prop?.title ?? ""}${viewNote ? ` (${viewNote})` : ""}`, { email: false, force: true });
+    await hotSignal(sb, p, b.s, `♥ Ưng căn: ${prop?.title ?? ""}${viewNote ? ` (${viewNote})` : ""}`, { email: false, force: true });
     const key = Deno.env.get("RESEND_API_KEY");
     if (key) {
       const who = client?.name || p.title || "Khách mở link nhanh";
       const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5">
-        <h2 style="margin:0 0 8px">${esc(who)} muốn đi xem nhà</h2>
+        <h2 style="margin:0 0 8px">♥ ${esc(who)} ưng căn bạn gửi</h2>
         <p>Căn: <b>${esc(prop?.title ?? "")}</b>${prop?.station ? " · " + esc(prop.station) : ""}</p>
         ${viewNote ? `<p>Thời gian khách mong muốn: <b>${esc(viewNote)}</b></p>` : ""}
         ${client?.contact ? `<p>Liên hệ khách: <b>${esc(client.contact)}</b></p>` : ""}
         <p><a href="${client ? `${APP_URL}/#c=${client.id}` : `https://baryuu.com/p/${b.s}`}" style="background:#161c38;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">${client ? "Mở thẻ khách" : "Mở trang đề xuất"}</a></p>
-        <p style="color:#889;font-size:13px">Gọi hoặc nhắn ngay để hẹn lịch 内見.</p></div>`;
+        <p style="color:#889;font-size:13px">Nhắn khách ngay để hẹn lịch 内見.</p></div>`;
       try {
         const r = await fetch("https://api.resend.com/emails", {
           method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ from: FROM, to: [OWNER_EMAIL], subject: `[Muốn đi xem] ${who} · ${prop?.title ?? ""}`, html }),
+          body: JSON.stringify({ from: FROM, to: [OWNER_EMAIL], subject: `[Khách ưng căn] ${who} · ${prop?.title ?? ""}`, html }),
         });
         if (!r.ok) console.error("resend", r.status, await r.text());
       } catch (e) { console.error("resend", e); }

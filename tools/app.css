@@ -1533,3 +1533,10 @@ body.kt-full-open::after { content: ""; position: fixed; inset: 0; z-index: 79; 
 .fw { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .78rem; }
 .fw-bar { width: 18px; background: var(--c-gold, #c9a96e); border-radius: 3px 3px 0 0; }
 .fw-lbl { font-size: .78rem; margin-left: 4px; }
+
+/* 31/12 — 🔗 link cố định của khách (mỗi khách 1 link) */
+.kt-link-btn { border-style: solid; border-color: color-mix(in srgb, var(--c-gold) 60%, var(--c-rule-2)); color: var(--c-ink); font-weight: 600; }
+.kt-linkbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 4px; padding: 8px 10px; border: 1px dashed var(--c-rule-2); border-radius: 8px; font-size: .9rem; }
+.kt-linkbar a { color: var(--c-accent); word-break: break-all; }
+.kt-in-link { border-color: var(--c-gold); color: var(--c-accent); }
+#client-list .card-link { margin: 6px 12px 10px; }

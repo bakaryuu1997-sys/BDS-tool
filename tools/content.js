@@ -391,6 +391,46 @@ function leoDetailedCost(p, opts) {
     warnings,
   };
 }
+/* 31/12 (Long: "mỗi link sẽ 1 khách… xoá căn thêm căn dễ dàng"): MỖI KHÁCH 1 LINK /p/ cố định.
+   pickClientLink: đề xuất còn hạn mới nhất của khách = link của khách. mergeLinkItems: căn mới lên đầu (ghi added_at → nhãn "Mới"
+   trên /p/), căn đã có giữ nguyên (chỉ cập nhật ghi chú nếu có). Gửi thêm căn = thêm vào link này + gia hạn 60 ngày. */
+export const LINK_DAYS = 60;
+export const linkLive = (p, now = Date.now()) => !!(p && p.slug && p.active !== false && (!p.expires_at || Date.parse(p.expires_at) > now));
+export function pickClientLink(rows) {
+  return [...(rows || [])].filter((p) => linkLive(p)).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))[0] || null;
+}
+export function mergeLinkItems(old, add, nowIso = new Date().toISOString()) {
+  const cur = (Array.isArray(old) ? old : []).filter((i) => i?.property_id).map((i) => ({ ...i }));
+  const have = new Map(cur.map((i) => [i.property_id, i]));
+  const fresh = [];
+  for (const it of add || []) {
+    if (!it?.property_id) continue;
+    const ex = have.get(it.property_id);
+    if (ex) { if (it.note) ex.note = it.note; continue; }
+    const row = { ...it, note: it.note || "", added_at: nowIso };
+    have.set(it.property_id, row); fresh.push(row);
+  }
+  return { items: [...fresh, ...cur], added: fresh.length };
+}
+/* 31/12 (Long: "đầu vào đã tính đúng chưa" trên /p/): trang khách xem dùng ĐÚNG công thức app (detailedInitialCost —
+   日割 theo ngày vào của khách, bảo lãnh / bảo hiểm / khoá đọc từ trang nguồn, bảng phí Leo). Chỉ trả SỐ theo mã khoản,
+   không trả source_text / ghi chú. Leo: bỏ các mục 任意 (khách tự chọn) khỏi tổng. */
+export function publicCost(p, opts = {}) {
+  if (!p || p.kind === "buy") return null;
+  const d = detailedInitialCost(p, opts); if (!d) return null;
+  const b = d.breakdown, leo = isLeopalace(p) && !p.landlord_zero_plan;
+  const estP = (d.estimated_parts || []).join("|");
+  const rows = [
+    ["shiki", b.shiki_yen], ["rei", b.rei_yen], ["broker", b.broker_fee_yen], ["first", b.first_month_yen],
+    ["prorate", b.prorate_yen, /ngày lẻ/.test(estP)], ["guarantor", b.guarantor_yen, /bảo lãnh/.test(estP)],
+    ["insurance", b.fire_insurance_yen, /bảo hiểm|bảng phí/.test(estP)], ["key", b.key_exchange_yen, /đổi khoá|bảng phí/.test(estP)],
+    ["cleaning", b.cleaning_upfront_yen, leo && /bảng phí/.test(estP)], ["other", leo ? 0 : b.other_upfront_yen],
+  ].filter((r) => r[1] > 0).map(([k, yen, est]) => ({ k, yen: Math.round(yen), est: !!est }));
+  return {
+    total: Math.round(leo ? d.required_yen ?? d.total_yen : d.total_yen), monthly: Math.round(d.monthly_yen),
+    free: d.free_rent_months || 0, move_in: d.move_in_date || null, g_pct: b.guarantor_pct ?? null, days: b.prorate_days ?? null, rows,
+  };
+}
 // Trang báo giá chính thức của Leo cho phòng: /estimate/chintai/<AP 10 số><phòng>
 export function leoEstimateUrl(p) {
   const m = String(p?.source_url || "").match(/leopalace21\.com\/properties\/chintai\/.*?-(\d{3,})\/(\d{3,4})\/?(?:[?#]|$)/i);

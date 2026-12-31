@@ -210,6 +210,28 @@ const server = http.createServer(async (req, res) => {
     if (path.startsWith("/rest/v1/rpc/")) { const fn = path.slice(13); return send(res, 200, RPC[fn] ? RPC[fn]() : []); }
     if (path.startsWith("/rest/v1/")) return await rest(req, res, url, path.slice(9).split("/")[0]);
     if (path.startsWith("/realtime/") || path.startsWith("/storage/")) return send(res, 404, { message: "Chế độ máy local: không có realtime / kho ảnh" });
+    // 31/12 (Long: "muốn xem thử link /p/ trông làm sao để sửa lại"): xem trước trang đề xuất ngay trên máy (Supabase đang khoá)
+    //   /p/<slug> → p.html · /local/proposal?s=<slug> → dữ liệu giống edge function "proposal" (đọc kho máy; POST không ghi gì)
+    if (/^\/p\/[a-f0-9]{10}\/?$/.test(path)) return serveStatic(res, "/p.html");
+    if (path === "/local/proposal") {
+      if (req.method !== "GET") return send(res, 200, { ok: true, local: true });
+      const slug = url.searchParams.get("s") || "";
+      const p = store.all("proposals").find((x) => x.slug === slug);
+      if (!p) return send(res, 404, { ok: false, error: "notfound" });
+      const items = Array.isArray(p.items) ? p.items : [];
+      const PUB = ["id", "title", "address", "station", "walk_min", "rent", "kanri", "monthly_extra", "shiki", "rei", "broker_fee_rate", "guarantor_rate", "key_exchange_yen", "fire_insurance_yen", "layout", "size_m2", "built_year", "floor", "kind", "price", "foreigner_ok", "two_person_ok", "room_share_ok", "zero_initial", "landlord_zero_plan", "furnished", "pet_ok", "hazard_url", "confirmed_at", "available", "lat", "lon"];
+      const { publicCost } = await import(pathToFileURL(join(APP_DIR, "content.js")).href); // 31/12: đầu vào đúng công thức app
+      const moveIn = p.client_id ? store.get("clients", p.client_id)?.move_in || null : null;
+      const out = items.map((i) => {
+        const pr = store.get("properties", i.property_id); if (!pr) return null;
+        const pub = Object.fromEntries(PUB.map((k) => [k, pr[k] ?? null]));
+        const photos = [...new Set([pr.plan_photo, ...(pr.photos || [])].filter((x) => typeof x === "string" && x.trim()))].slice(0, 8)
+          .map((x) => (/^https?:\/\//i.test(x) ? x : `https://tuonjcaakedziblemgas.supabase.co/storage/v1/object/public/photos/${x}`));
+        return { ...pub, leo_direct: /leopalace21\.com/i.test(String(pr.source_url || "")), note: i.note || "", added_at: i.added_at || null, photos, cost: publicCost(pr, { move_in: moveIn }) };
+      }).filter(Boolean);
+      const og = p.origin && isFinite(+p.origin.lat) && isFinite(+p.origin.lon) ? { lat: +p.origin.lat, lon: +p.origin.lon, label: String(p.origin.label || "").slice(0, 120) } : null;
+      return send(res, 200, { ok: true, local: true, title: p.title, message: p.message, lang: p.lang, created_at: p.created_at, expires_at: p.expires_at, origin: og, items: out });
+    }
     if (path === "/api/chat") {
       const tool = url.searchParams.get("tool");
       const img = url.searchParams.get("img");

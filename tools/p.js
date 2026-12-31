@@ -1,64 +1,53 @@
 // Trang đề xuất công khai: app.baryuu.com/p/<slug>. Không cần đăng nhập, chỉ hiện các căn Long đã chọn.
-const API = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/proposal";
+// 31/12 (Long: "bỏ phần mess… chỉ cần khách nói ưng căn nào, giao diện quá rối"): mỗi căn = ảnh · giá · đầu vào · nút ♡ Ưng căn này.
+//   Bỏ chọn giờ xem / ô ghi chú / "Chưa hợp" / bảng so sánh / nút Messenger·Zalo·gọi điện — Long tự nhắn khách.
+//   Đầu vào: số do máy chủ tính bằng đúng công thức app (publicCost trong content.js); thiếu thì tính gọn như cũ.
+// 31/12: mở trên app bản máy (localhost:8787) → đọc đề xuất từ kho máy (xem thử khi Supabase bị khoá)
+const LOCAL_PREVIEW = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.port === "8787";
+const API = LOCAL_PREVIEW ? `${location.origin}/local/proposal` : "https://tuonjcaakedziblemgas.supabase.co/functions/v1/proposal";
+if (LOCAL_PREVIEW) addEventListener("DOMContentLoaded", () => {
+  const d = document.createElement("div");
+  d.textContent = "BẢN XEM THỬ TRÊN MÁY — bấm ♡ không gửi đi đâu. Khách bấm ♡ trên link thật thì Long nhận email + mục Hôm nay.";
+  d.style.cssText = "position:sticky;top:0;z-index:99;background:#b45309;color:#fff;font:600 13px/1.4 system-ui;padding:8px 12px;text-align:center";
+  document.body.prepend(d);
+});
 const slug = (location.pathname.match(/\/p\/([a-f0-9]{10})/) || [])[1] || new URLSearchParams(location.search).get("s");
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const T = {
-  vi: { role: "· Tư vấn nhà ở Nhật", walk: "phút đi bộ", station: "Ga", month: "/ tháng", kanri: "phí quản lý", initial: "Chi phí vào nhà khoảng", detail: "Xem chi tiết chi phí (ước tính)", total: "Tổng ước tính",
-        want: "Muốn đi xem căn này", wanted: "Đã báo Long, mình sẽ liên hệ hẹn lịch", map: "Bản đồ", hazard: "Bản đồ rủi ro thiên tai", photos: "ảnh · vuốt ngang để xem", noimg: "Chưa có ảnh",
-        tags: { foreigner_ok: "Nhận người nước ngoài", two_person_ok: "2 người OK", room_share_ok: "Ở ghép OK", zero_plan: "0 円 đầu vào", zero_shiki_rei: "0 cọc · 0 lễ", furnished: "Có sẵn đồ", pet_ok: "Thú cưng OK" }, built: "Xây", floor: "Tầng",
-        tapZoom: "chạm ảnh để phóng to", footer: "Japan Home Support · Long (Nguyễn Thành Long) · hỗ trợ tiếng Việt · English · 日本語",
-        defTitle: "Nhà đề xuất cho bạn", defMsg: "Mình gửi bạn xem nhanh ảnh phòng, vị trí bản đồ và chi phí đầu vào ước tính. Ưng căn nào bấm nút hẹn xem nhé!",
-        costNote: "Các mục có (ước tính) chưa xác minh cuối cùng từ công ty quản lý — sẽ chốt chính xác khi làm hồ sơ.",
-        estTag: "ước tính", verTag: "đã xác minh",
-        confirmed: "Thông tin xác nhận ngày", gone: "Trang này đã hết hạn hoặc không tồn tại. Nhắn Long để nhận danh sách mới nhé.", fail: "Không gửi được, bạn nhắn Long qua Zalo/Messenger nhé.",
-        ask: "Có câu hỏi? Nhắn mình bất cứ lúc nào:", call: "Gọi điện", note: "Giá và tình trạng có thể thay đổi; căn có thể đã có người đặt. Chi phí vào nhà là ước tính.", sold: "Đã có người đặt",
-        rows: ["Tiền cọc 敷金", "Tiền lễ 礼金", "Phí môi giới 仲介手数料", "Tiền nhà tháng đầu 前家賃", "Bảo lãnh 保証会社 (~100%)", "Bảo hiểm + thay khoá"], price: "Giá bán", locale: "vi-VN",
-        cmpTitle: "So sánh nhanh", cmpCols: ["Căn", "Tháng", "Đầu vào ≈", "Diện tích", "Ga"], prefLabel: "Ngày giờ muốn xem (tuỳ chọn)", prefPh: "VD: Thứ 7 14:00 hoặc sau 18:00", slotsLabel: "Chọn nhanh 1–3 khung giờ:", eve: "Tối ngày thường (sau 18:00)", video: "Gọi video xem phòng", formCta: "Gửi điều kiện tìm căn khác",
-        pass: "Chưa hợp", passed: "Đã ghi nhận phản hồi", passWhy: ["Giá cao", "Xa / vị trí", "Sơ đồ", "Khác"] },
-  en: { role: "· Real estate in Japan", walk: "min walk", station: "", month: "/ month", kanri: "mgmt fee", initial: "Est. move-in total", detail: "See cost breakdown (estimate)", total: "Estimated total",
-        want: "I'd like to view this", wanted: "Sent! Long will contact you to arrange a viewing", map: "Map", hazard: "Hazard map", photos: "photos · swipe to see more", noimg: "No photos yet",
-        tags: { foreigner_ok: "Foreigners welcome", two_person_ok: "2 people OK", room_share_ok: "Room share OK", zero_plan: "¥0 total move-in", zero_shiki_rei: "¥0 deposit & key money", furnished: "Furnished", pet_ok: "Pets OK" }, built: "Built", floor: "Floor",
-        tapZoom: "tap photo to zoom", footer: "Japan Home Support · Long · Housing support in Japan (English · 日本語 · Tiếng Việt)",
-        defTitle: "Selected Homes for You", defMsg: "Here are the room photos, map & estimated move-in cost. Tap the button on any room you'd like to view!",
-        costNote: "Items marked (est.) are unverified estimates until confirmed with the management company.",
-        estTag: "est.", verTag: "verified",
-        confirmed: "Information checked on", gone: "This page has expired or doesn't exist. Message Long for an updated list.", fail: "Couldn't send. Please message Long on Zalo/Messenger.",
-        ask: "Questions? Message me any time:", call: "Call", note: "Prices and availability may change; a place may already be taken. Move-in costs are estimates.", sold: "Already taken",
-        rows: ["Deposit", "Key money", "Agency fee", "First month's rent", "Guarantor (~100%)", "Insurance & lock change"], price: "Price", locale: "en-GB",
-        cmpTitle: "Quick comparison", cmpCols: ["Home", "Monthly", "Move-in ≈", "Size", "Station"], prefLabel: "Preferred viewing date/time (optional)", prefPh: "e.g. Sat 14:00 or weekday evenings", slotsLabel: "Pick 1–3 times:", eve: "Weekday evening (after 18:00)", video: "Video call tour", formCta: "Send new search conditions",
-        pass: "Not a fit", passed: "Feedback sent", passWhy: ["Price too high", "Too far", "Layout", "Other"] },
-  ja: { role: "· 外国人向け不動産サポート", walk: "分", station: "", month: "／月", kanri: "管理費", initial: "初期費用目安", detail: "初期費用の内訳（目安）", total: "合計（目安）",
-        want: "この物件を内見したい", wanted: "担当者に通知しました。日程をご連絡します", map: "地図", hazard: "ハザードマップ", photos: "枚 · 横にスワイプ", noimg: "写真準備中",
-        tags: { foreigner_ok: "外国籍可", two_person_ok: "二人入居可", room_share_ok: "ルームシェア可", zero_plan: "初期費用0円", zero_shiki_rei: "敷金・礼金0円", furnished: "家具家電付き", pet_ok: "ペット可" }, built: "築", floor: "階",
-        tapZoom: "タップで拡大", footer: "Japan Home Support（担当：ロング）· 日本語・English・ベトナム語対応",
-        defTitle: "おすすめ物件のご案内", defMsg: "物件写真・地図・初期費用の目安をまとめました。気になるお部屋は「内見したい」を押してください。",
-        costNote: "「目安」記載の項目は管理会社へ最終確認前の概算です。申込時に正確な見積書をご案内します。",
-        estTag: "目安", verTag: "確認済",
-        confirmed: "情報確認日", gone: "このページは有効期限切れか、存在しません。担当者までご連絡ください。", fail: "送信できませんでした。Zalo・Messengerでご連絡ください。",
-        ask: "ご質問はお気軽にどうぞ：", call: "電話", note: "価格・空室状況は変わる場合があります。初期費用は目安です。", sold: "成約済み",
-        rows: ["敷金", "礼金", "仲介手数料", "前家賃", "保証会社（目安100%）", "火災保険・鍵交換"], price: "価格", locale: "ja-JP",
-        cmpTitle: "比較表", cmpCols: ["物件", "月額", "初期費用目安", "広さ", "最寄駅"], prefLabel: "内見希望日時（任意）", prefPh: "例：土曜14時、平日18時以降", slotsLabel: "候補日時を選択（1〜3つ）:", eve: "平日夜（18時以降）", video: "オンライン内見", formCta: "新しい希望条件を送る",
-        pass: "見送る", passed: "フィードバック送信済み", passWhy: ["家賃が高い", "場所が遠い", "間取り", "その他"] },
+  vi: { role: "· Tư vấn nhà ở Nhật", walk: "phút đi bộ", month: "/ tháng", kanri: "phí quản lý", rent: "Tiền nhà", initial: "Đầu vào ≈", detail: "Chi tiết đầu vào", total: "Tổng ước tính",
+        like: "♡ Ưng căn này", isNew: "Mới", liked: "♥ Đã ưng — Long sẽ nhắn bạn", bar: (n) => `♥ Bạn đã ưng ${n} căn — Long sẽ nhắn bạn sớm`, map: "Bản đồ", photos: "ảnh", noimg: "Chưa có ảnh",
+        tags: { foreigner_ok: "Nhận người nước ngoài", two_person_ok: "2 người OK", zero_plan: "0 円 đầu vào", zero_shiki_rei: "0 cọc · 0 lễ", furnished: "Có sẵn đồ", pet_ok: "Thú cưng OK" },
+        free: (n) => `Miễn ${n} tháng tiền nhà`, footer: "Japan Home Support · hỗ trợ tiếng Việt · English · 日本語",
+        defTitle: "Nhà đề xuất cho bạn", defMsg: "Bấm ♡ ở căn bạn ưng, mình sẽ nhắn bạn ngay.",
+        costNote: "Mục có (ước tính) sẽ chốt chính xác với công ty quản lý khi làm hồ sơ.", estTag: "ước tính", moveIn: "tính theo ngày vào",
+        gone: "Trang này đã hết hạn hoặc không tồn tại. Nhắn Long để nhận danh sách mới nhé.", fail: "Chưa gửi được — thử lại nhé",
+        note: "Giá và tình trạng có thể thay đổi; căn có thể đã có người đặt. Đầu vào là ước tính.", sold: "Đã có người đặt",
+        rows: { shiki: "Tiền cọc 敷金", rei: "Tiền lễ 礼金", broker: "Phí môi giới", first: "Tiền nhà tháng sau", prorate: "Tiền nhà ngày lẻ tháng vào", guarantor: "Bảo lãnh", insurance: "Bảo hiểm", key: "Đổi khoá", cleaning: "Phí vệ sinh (trả lúc vào)", other: "Phí khác lúc vào", inskey: "Bảo hiểm + đổi khoá" },
+        days: (n) => `${n} ngày`, half: "~½ tháng", price: "Giá bán", locale: "vi-VN", formCta: "Gửi điều kiện tìm căn khác" },
+  en: { role: "· Homes in Japan", walk: "min walk", month: "/ month", kanri: "mgmt fee", rent: "Rent", initial: "Move-in ≈", detail: "Move-in cost breakdown", total: "Estimated total",
+        like: "♡ I like this", isNew: "New", liked: "♥ Liked — Long will message you", bar: (n) => `♥ You liked ${n} home${n > 1 ? "s" : ""} — Long will message you soon`, map: "Map", photos: "photos", noimg: "No photos yet",
+        tags: { foreigner_ok: "Foreigners welcome", two_person_ok: "2 people OK", zero_plan: "¥0 move-in", zero_shiki_rei: "¥0 deposit & key money", furnished: "Furnished", pet_ok: "Pets OK" },
+        free: (n) => `${n} month${n > 1 ? "s" : ""} free rent`, footer: "Japan Home Support · English · 日本語 · Tiếng Việt",
+        defTitle: "Selected Homes for You", defMsg: "Tap ♡ on the homes you like — I'll message you right away.",
+        costNote: "Items marked (est.) are confirmed with the management company when you apply.", estTag: "est.", moveIn: "based on your move-in date",
+        gone: "This page has expired or doesn't exist. Message Long for an updated list.", fail: "Couldn't send — please try again",
+        note: "Prices and availability may change; a place may already be taken. Move-in costs are estimates.", sold: "Already taken",
+        rows: { shiki: "Deposit", rei: "Key money", broker: "Agency fee", first: "Next month's rent", prorate: "Rent for move-in month", guarantor: "Guarantor company", insurance: "Insurance", key: "Lock change", cleaning: "Cleaning fee (paid at move-in)", other: "Other move-in fees", inskey: "Insurance & lock change" },
+        days: (n) => `${n} days`, half: "~½ month", price: "Price", locale: "en-GB", formCta: "Send new search conditions" },
+  ja: { role: "· 外国人向け不動産サポート", walk: "分", month: "／月", kanri: "管理費", rent: "賃料", initial: "初期費用 約", detail: "初期費用の内訳", total: "合計（目安）",
+        like: "♡ この部屋が気になる", isNew: "新着", liked: "♥ 送信済み — 担当者からご連絡します", bar: (n) => `♥ ${n}件 気になる — 担当者からご連絡します`, map: "地図", photos: "枚", noimg: "写真準備中",
+        tags: { foreigner_ok: "外国籍可", two_person_ok: "二人入居可", zero_plan: "初期費用0円", zero_shiki_rei: "敷金・礼金0円", furnished: "家具家電付き", pet_ok: "ペット可" },
+        free: (n) => `フリーレント${n}ヶ月`, footer: "Japan Home Support · 日本語・English・ベトナム語対応",
+        defTitle: "おすすめ物件のご案内", defMsg: "気になるお部屋の ♡ を押してください。担当者からすぐご連絡します。",
+        costNote: "「目安」の項目は申込時に管理会社へ確認のうえ確定します。", estTag: "目安", moveIn: "入居日で計算",
+        gone: "このページは有効期限切れか、存在しません。担当者までご連絡ください。", fail: "送信できませんでした。もう一度お試しください",
+        note: "価格・空室状況は変わる場合があります。初期費用は目安です。", sold: "成約済み",
+        rows: { shiki: "敷金", rei: "礼金", broker: "仲介手数料", first: "翌月分家賃", prorate: "入居月の日割家賃", guarantor: "保証会社", insurance: "火災保険", key: "鍵交換", cleaning: "退去時清掃費（入居時払い）", other: "その他初期費用", inskey: "火災保険・鍵交換" },
+        days: (n) => `${n}日分`, half: "約½ヶ月", price: "価格", locale: "ja-JP", formCta: "新しい希望条件を送る" },
 };
-/* 29/12 (đề xuất: hẹn xem phòng trên /p/): 2 cuối tuần tới (sáng 10:00 / chiều 14:00, giờ Nhật), tối ngày thường, gọi video.
-   Bỏ ngày nghỉ Tết của công ty quản lý (29/12 – 3/1). */
-function slotChips(lang) {
-  const L = T[lang] || T.vi;
-  const jst = (d) => new Date(d.toLocaleString("en-US", { timeZone: "Asia/Tokyo" }));
-  const now = jst(new Date()), out = [];
-  for (let i = 1; i <= 24 && out.length < 4; i++) {
-    const d = new Date(now); d.setDate(now.getDate() + i);
-    const wd = d.getDay(), m = d.getMonth() + 1, day = d.getDate();
-    if ((wd !== 0 && wd !== 6) || (m === 12 && day >= 29) || (m === 1 && day <= 3)) continue;
-    const lbl = lang === "ja" ? `${m}/${day}(${"日月火水木金土"[wd]})` : lang === "en" ? `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][wd]} ${day} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]}` : `${wd === 0 ? "CN" : "T7"} ${day}/${m}`;
-    out.push(lbl);
-  }
-  const chips = [...out.flatMap((d) => [`${d} 10:00`, `${d} 14:00`]), L.eve, L.video];
-  return `<div class="slots" role="group" aria-label="${esc(L.slotsLabel)}"><span class="slots-lbl">${esc(L.slotsLabel)}</span>${chips.map((c) => `<button type="button" class="slot" data-slot="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join("")}</div>`;
-}
-const AUTO_MSG_RE = /^(?:Mình gửi bạn xem nhanh|Chào .* đây là|Here are the (?:details|room photos)|Hi .*, here are|物件写真・地図・初期費用|.*ご希望に合う物件)/;
+const AUTO_MSG_RE = /^(?:Mình gửi bạn xem nhanh|Chào .* đây là|Here are the (?:details|room photos)|Hi.*here are|物件写真・(?:地図・)?初期費用|.*(?:ご希望|条件)に合う物件)/;
 const INTERNAL_TITLE_RE = /(?:Khách\s|vợ\s*Nhật|chồng\s*Nhật|bạn\s*gái|bạn\s*trai|\(vợ|\(chồng|Nhà đề xuất|căn gợi ý|Homes for|homes near|様へのご提案|おすすめ物件)/i;
 function cleanPublicTitle(raw, lang, count) {
   const L = T[lang] || T.vi;
@@ -77,20 +66,23 @@ const man = (n, L) => {
   if (L === T.en) return "¥" + Math.round(n).toLocaleString("en-US");
   return (Math.round(n / 1000) / 10).toLocaleString(L.locale) + " man";
 };
-const fmtDate = (s, L) => (s ? new Date(String(s).slice(0, 10) + "T00:00:00").toLocaleDateString(L.locale, { year: "numeric", month: "2-digit", day: "2-digit" }) : "");
-function cost(p) {
+// Dự phòng khi máy chủ chưa trả "cost" (bản cũ): tính gọn như trước, cùng dạng { total, rows }
+function fallbackCost(p) {
   const r = +p.rent || 0, m = r + (+p.kanri || 0) + (+p.monthly_extra || 0), z = !!p.zero_initial, plan0 = !!p.landlord_zero_plan;
-  const leo = p.leo_direct || /leopalace21\.com/i.test(p.source_url || "") || /レオ(?:パレス|ネクスト)/.test(p.title || "");
+  const leo = p.leo_direct || /レオ(?:パレス|ネクスト)/.test(p.title || "");
   const rate = leo ? 0 : (p.broker_fee_rate == null || p.broker_fee_rate === "" ? 1.1 : Math.max(0, +p.broker_fee_rate));
-  const hasGRate = p.guarantor_rate != null && +p.guarantor_rate > 0;
-  const gRate = hasGRate ? (+p.guarantor_rate > 1 ? +p.guarantor_rate / 100 : +p.guarantor_rate) : 1.0; // 25/12: chưa ghi tỷ lệ → tạm tính 100% (khách nước ngoài)
-  const hasKeyIns = p.key_exchange_yen != null || p.fire_insurance_yen != null;
-  const keyIns = hasKeyIns ? (+p.key_exchange_yen || 0) + (+p.fire_insurance_yen || 0) : 40000;
-  const v = [z || plan0 ? 0 : r * (+p.shiki || 0), z || plan0 ? 0 : r * (+p.rei || 0), r * rate, plan0 ? 0 : m, plan0 ? 0 : m * gRate, plan0 ? 0 : keyIns];
-  const est = [false, false, false, false, !hasGRate, !hasKeyIns];
-  return { v, est, total: v.reduce((a, b) => a + b, 0), gPct: Math.round(gRate * 100), isTrueZero: plan0 && v.reduce((a, b) => a + b, 0) === 0 };
+  const hasG = p.guarantor_rate != null && +p.guarantor_rate > 0, g = hasG ? (+p.guarantor_rate > 1 ? +p.guarantor_rate / 100 : +p.guarantor_rate) : 1;
+  const hasKI = p.key_exchange_yen != null || p.fire_insurance_yen != null;
+  const rows = [
+    { k: "shiki", yen: z || plan0 ? 0 : r * (+p.shiki || 0) }, { k: "rei", yen: z || plan0 ? 0 : r * (+p.rei || 0) }, { k: "broker", yen: r * rate },
+    { k: "first", yen: plan0 ? 0 : m }, { k: "prorate", yen: plan0 ? 0 : m / 2, est: true }, { k: "guarantor", yen: plan0 ? 0 : m * g, est: !hasG },
+    { k: "inskey", yen: plan0 ? 0 : hasKI ? (+p.key_exchange_yen || 0) + (+p.fire_insurance_yen || 0) : 40000, est: !hasKI },
+  ].filter((x) => x.yen > 0).map((x) => ({ ...x, yen: Math.round(x.yen) }));
+  return { total: rows.reduce((a, x) => a + x.yen, 0), monthly: m, free: 0, rows, g_pct: Math.round(g * 100), days: null };
 }
 
+// 31/12: căn Long thêm vào link sau ngày tạo link (mỗi khách 1 link) → nhãn "Mới" 7 ngày
+const isNewItem = (p, created) => { const t = Date.parse(p.added_at || ""); return t > Date.parse(created || 0) + 3600e3 && Date.now() - t < 7 * 864e5; };
 // 30/12: máy đã đăng nhập BDS Tools (Long tự mở link để kiểm) → không ghi lượt xem / báo nóng giả
 const isOwner = (() => { try { return !!(localStorage.getItem("bds-tools-auth") || localStorage.getItem("bds-tools-auth-local")); } catch { return false; } })();
 async function send(action, property_id, note = "") {
@@ -100,12 +92,16 @@ async function send(action, property_id, note = "") {
     return r.ok;
   } catch { return false; }
 }
+// Căn khách đã ♡ (nhớ trên máy khách để mở lại vẫn thấy)
+const LK = "pl-" + slug;
+const likedSet = (() => { try { return new Set(JSON.parse(localStorage.getItem(LK) || "[]")); } catch { return new Set(); } })();
+const saveLiked = () => { try { localStorage.setItem(LK, JSON.stringify([...likedSet])); } catch { /* riêng tư */ } };
 
 // 18/12: đề xuất có địa điểm khách (trường / ga / nơi làm) → bản đồ đánh số căn + khoảng cách + nút đường đi tàu
 const NEAR_T = {
-  vi: { from: "Cách", walk: "đi bộ ≈", train: "tàu ≈", min: "phút (ước tính)", route: "Đường đi từ", mapTitle: "Vị trí các căn so với" },
-  en: { from: "", walk: "walk ≈", train: "train ≈", min: "min (estimate)", route: "Route from", mapTitle: "Where these homes are, from" },
-  ja: { from: "", walk: "徒歩 約", train: "電車 約", min: "分（目安）", route: "経路：", mapTitle: "物件の位置（基準：" },
+  vi: { from: "Cách", walk: "đi bộ ≈", train: "tàu ≈", min: "phút", route: "Đường đi", mapTitle: "Vị trí các căn so với" },
+  en: { from: "", walk: "walk ≈", train: "train ≈", min: "min", route: "Route", mapTitle: "Where these homes are, from" },
+  ja: { from: "", walk: "徒歩 約", train: "電車 約", min: "分", route: "経路", mapTitle: "物件の位置（基準：" },
 };
 const kmBetween = (a, b, c, d) => { const t = Math.PI / 180, x = Math.sin(((c - a) * t) / 2) ** 2 + Math.cos(a * t) * Math.cos(c * t) * Math.sin(((d - b) * t) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
 const kmTxt = (d) => (d < 1 ? `${Math.round(d * 1000)} m` : `${d.toFixed(1)} km`);
@@ -116,7 +112,7 @@ function nearLine(p, og, lang) {
   // 26/12: điểm khách là ga → gửi tên ga (Google không "hút" toạ độ vào quán trong ga)
   const ogQ = (String(og.label || "").trim().match(/^([^\s(（/,]+?駅)(?=$|[\s(（])/) || [])[1];
   const dir = `https://www.google.com/maps/dir/?api=1&origin=${ogQ ? encodeURIComponent(ogQ) : `${og.lat},${og.lon}`}&destination=${+p.lat},${+p.lon}&travelmode=${walk ? "walking" : "transit"}`;
-  return `<p class="near">📍 ${N.from ? N.from + " " : ""}<b>${esc(og.label)}</b> ${kmTxt(d)} · ${walk ? N.walk : N.train} ${min} ${N.min} · <a href="${dir}" target="_blank" rel="noopener">${N.route} ${esc(og.label)} ↗</a></p>`;
+  return `<p class="near">📍 ${N.from ? N.from + " " : ""}<b>${esc(og.label)}</b> ${kmTxt(d)} · ${walk ? N.walk : N.train} ${min} ${N.min} · <a href="${dir}" target="_blank" rel="noopener">${N.route} ↗</a></p>`;
 }
 async function drawProposalMap(items, og, lang) {
   const pts = items.filter((p) => p.lat != null && p.lon != null);
@@ -181,19 +177,26 @@ async function main() {
     else if (e.key === "ArrowRight") { lbIdx = (lbIdx + 1) % lbPhotos.length; paintLb(); }
   });
 
+  const bar = document.createElement("div");
+  bar.className = "likebar"; bar.hidden = true; bar.setAttribute("role", "status");
+  document.body.append(bar);
+  const paintBar = () => {
+    const n = data.items.filter((p) => likedSet.has(p.id)).length;
+    bar.hidden = !n; bar.textContent = n ? T[curLang].bar(n) : "";
+  };
+
   function renderPage(lang) {
     curLang = T[lang] ? lang : "vi";
-    const L = T[curLang];
+    const L = T[curLang], multi = data.items.length > 1;
     document.documentElement.lang = curLang;
-    const pubTitle = cleanPublicTitle(data.title, curLang, (data.items || []).length);
+    const pubTitle = cleanPublicTitle(data.title, curLang, data.items.length);
     document.title = `${pubTitle} · Japan Home Support`;
     $("#title").textContent = pubTitle;
-    const sameLang = curLang === (data.lang || "vi");
-    const hasInternalMsg = /(?:Khách\s|vợ\s*Nhật|chồng\s*Nhật)/i.test(data.message || "");
-    $("#msg").textContent = (hasInternalMsg || (!sameLang && AUTO_MSG_RE.test(data.message || ""))) ? L.defMsg : (data.message || L.defMsg);
-    $("#t-role").textContent = L.role; $("#t-ask").textContent = L.ask; $("#t-call").textContent = L.call;
+    const m0 = String(data.message || "").trim();
+    $("#msg").textContent = !m0 || AUTO_MSG_RE.test(m0) || /(?:Khách\s|vợ\s*Nhật|chồng\s*Nhật)/i.test(m0) ? L.defMsg : m0;
+    $("#t-role").textContent = L.role;
     $("#t-note").textContent = L.note;
-    if ($("#t-footer")) $("#t-footer").textContent = L.footer;
+    $("#t-footer").textContent = L.footer;
     document.querySelectorAll("#lang-sw [data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === curLang)));
 
     const pmapH = document.querySelector(".pmap-h");
@@ -203,38 +206,41 @@ async function main() {
     }
 
     $("#list").innerHTML = data.items.map((p, i) => {
-      const c = cost(p);
-      const totalMo = (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
-      const where = p.station ? `${L.station ? L.station + " " : ""}${esc(p.station)}${p.walk_min ? ` · ${p.walk_min} ${L.walk}` : ""}` : esc(p.address || "");
+      const buy = p.kind === "buy", c = buy ? null : (p.cost && Array.isArray(p.cost.rows) ? p.cost : fallbackCost(p));
+      const mo = (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
+      const parts = String(p.title || "").split(" · ").map((s) => s.trim()).filter(Boolean);
+      const bname = parts.length > 1 ? parts[parts.length - 1] : parts[0] || "";
+      const where = [p.station && `🚉 ${esc(p.station)}${p.walk_min ? ` · ${p.walk_min} ${L.walk}` : ""}`, p.layout && `<b>${esc(p.layout)}</b>`, p.size_m2 && `${p.size_m2}㎡`].filter(Boolean).join(" · ") || esc(p.address || "");
       const tags = [];
-      for (const k of ["foreigner_ok", "two_person_ok", "room_share_ok", "furnished", "pet_ok"]) {
-        if (p[k] && L.tags[k]) tags.push(L.tags[k]);
-      }
-      if (c.isTrueZero) tags.push(L.tags.zero_plan);
-      else if (p.zero_initial) tags.push(L.tags.zero_shiki_rei);
-      if (p.built_year) tags.push(`${L.built} ${p.built_year}`);
-      if (p.floor) tags.push(`${L.floor} ${esc(p.floor)}`);
+      if (c?.free) tags.push(L.free(c.free));
+      if (p.landlord_zero_plan) tags.push(L.tags.zero_plan); else if (p.zero_initial) tags.push(L.tags.zero_shiki_rei);
+      for (const k of ["foreigner_ok", "two_person_ok", "pet_ok", "furnished"]) if (p[k] && L.tags[k]) tags.push(L.tags[k]);
       const mapQ = encodeURIComponent(p.address || p.station || p.title);
-      const rows = L.rows.map((lbl, k) => k === 4 ? lbl.replace(/\d+%/, `${c.gPct}%`) : lbl);
-      return `<article class="home" aria-labelledby="h${i}">
+      const ph = p.photos || [];
+      const liked = likedSet.has(p.id);
+      const rowLbl = (r) => r.k === "guarantor" && c.g_pct ? `${L.rows.guarantor} (${c.g_pct}%)` : r.k === "prorate" ? `${L.rows.prorate} (${c.days ? L.days(c.days) : L.half})` : (L.rows[r.k] || r.k);
+      return `<article class="home${liked ? " liked" : ""}${p.available ? "" : " sold"}" id="h${i}">
         <div class="gallery-wrap">
-          <div class="gallery" data-gal="${i}">${p.photos.length ? p.photos.map((u, k) => `<img src="${esc(u)}" alt="${esc(p.title)} ${k + 1}" loading="${i ? "lazy" : "eager"}" data-zoom="${i}:${k}">`).join("") : `<div class="noimg">${esc(p.layout || L.noimg)}</div>`}</div>
-          ${p.photos.length > 1 ? `<span class="gal-pill" data-pill="${i}">1 / ${p.photos.length}</span><button type="button" class="gal-arr gal-l" data-gal-nav="${i}:-1" aria-label="Prev">‹</button><button type="button" class="gal-arr gal-r" data-gal-nav="${i}:1" aria-label="Next">›</button>` : ""}
+          <div class="gallery" data-gal="${i}">${ph.length ? ph.map((u, k) => `<img src="${esc(u)}" alt="${esc(bname)} ${k + 1}" loading="${i ? "lazy" : "eager"}" data-zoom="${i}:${k}">`).join("") : `<div class="noimg"><span>${esc(p.layout || "")}</span><small>${esc(L.noimg)}</small></div>`}</div>
+          ${multi ? `<span class="num">${i + 1}</span>` : ""}${isNewItem(p, data.created_at) ? `<span class="new-pill">${esc(L.isNew)}</span>` : ""}
+          ${ph.length > 1 ? `<span class="gal-pill" data-pill="${i}">1 / ${ph.length}</span><button type="button" class="gal-arr gal-l" data-gal-nav="${i}:-1" aria-label="Prev">‹</button><button type="button" class="gal-arr gal-r" data-gal-nav="${i}:1" aria-label="Next">›</button>` : ""}
+          ${p.available ? "" : `<span class="sold-pill">${esc(L.sold)}</span>`}
         </div>
-        ${p.photos.length ? `<p class="count">${p.photos.length > 1 ? `${p.photos.length} ${L.photos} · ` : ""}${L.tapZoom}</p>` : ""}
         <div class="body">
-          <h2 id="h${i}">${data.origin || data.items.length > 1 ? `${i + 1}. ` : ""}${esc(p.title)}${p.available ? "" : ` · ${L.sold}`}</h2>
-          ${p.kind === "buy"
+          ${buy
             ? `<p class="price">${L.price} ${man(p.price || 0, L)}</p>`
-            : `<div class="kpi-row"><span class="price">${man(totalMo, L)} <small>${L.month}</small></span><span class="init-pill">${L.initial} <b>${man(c.total, L)}</b></span></div>
-               <p class="where-sub">${man(+p.rent || 0, L)} + ${L.kanri} ${yen((+p.kanri || 0) + (+p.monthly_extra || 0))}</p>`}
-          <p class="where">🚉 ${where}${p.layout ? ` · <b>${esc(p.layout)}</b>` : ""}${p.size_m2 ? ` · ${p.size_m2}㎡` : ""} · <a href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">${L.map} ↗</a></p>
+            : `<div class="kpi-row"><span class="price">${man(mo, L)}<small> ${L.month}</small></span><span class="init-pill">${L.initial} <b>${man(c.total, L)}</b></span></div>`}
+          <p class="where">${where}</p>
+          <p class="bname">${esc(bname)} · <a href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">${L.map} ↗</a></p>
           ${nearLine(p, data.origin, curLang)}
-          ${tags.length ? `<ul class="tags">${tags.map((t) => `<li>${t}</li>`).join("")}</ul>` : ""}
+          ${tags.length ? `<ul class="tags">${tags.slice(0, 4).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
           ${p.note ? `<p class="note">${esc(p.note)}</p>` : ""}
-          ${p.kind !== "buy" ? `<details><summary>${L.detail}</summary><table><tbody>${c.v.map((v, k) => v ? `<tr><th>${rows[k]} <small>(${c.est[k] ? L.estTag : L.verTag})</small></th><td>${yen(v)}</td></tr>` : "").join("")}</tbody><tfoot><tr><th>${L.total}</th><td>${yen(c.total)}</td></tr></tfoot></table><p class="confirmed" style="margin-top:6px">${esc(L.costNote)}</p></details>` : ""}
-          ${p.available ? `<div class="want-box">${slotChips(curLang)}<input class="pref-time" type="text" maxlength="80" placeholder="${esc(L.prefPh)}" aria-label="${esc(L.prefLabel)}"><div class="want-acts"><button class="btn primary" type="button" data-want="${p.id}">${L.want}</button><button class="btn pass-btn" type="button" data-pass-open="${p.id}">${L.pass}</button></div><div class="pass-reasons" hidden>${L.passWhy.map((w) => `<button type="button" class="pass-chip" data-pass="${p.id}" data-reason="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>` : ""}
-          <p class="confirmed">${p.confirmed_at ? `${L.confirmed} ${fmtDate(p.confirmed_at, L)} · ` : ""}<a href="${esc(p.hazard_url || "https://disaportal.gsi.go.jp/")}" target="_blank" rel="noopener">${L.hazard}</a></p>
+          ${buy ? "" : `<details><summary>${L.detail}</summary>
+            <p class="mo-line">${L.rent} ${yen(+p.rent || 0)} + ${L.kanri} ${yen((+p.kanri || 0) + (+p.monthly_extra || 0))} ${L.month}</p>
+            <table><tbody>${c.rows.map((r) => `<tr><th>${esc(rowLbl(r))}${r.est ? ` <small>(${L.estTag})</small>` : ""}</th><td>${yen(r.yen)}</td></tr>`).join("")}</tbody>
+            <tfoot><tr><th>${L.total}</th><td>${yen(c.total)}</td></tr></tfoot></table>
+            <p class="cost-note">${esc(L.costNote)}${c.days ? ` · ${esc(L.moveIn)}` : ""}</p></details>`}
+          ${p.available ? `<button class="like" type="button" data-like="${esc(p.id)}" aria-pressed="${liked}"${liked ? " disabled" : ""}>${liked ? L.liked : L.like}</button>` : ""}
         </div></article>`;
     }).join("") || `<p class="empty">—</p>`;
 
@@ -262,58 +268,23 @@ async function main() {
       document.body.style.overflow = "hidden";
     }));
 
-    if (data.items.length >= 2) {
-      const cmp = document.createElement("section");
-      cmp.className = "cmp-card";
-      cmp.innerHTML = `<p class="cmp-h">${esc(L.cmpTitle)}</p><div class="cmp-scroll"><table class="cmp-tbl"><thead><tr>${L.cmpCols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${data.items.map((p, i) => {
-        const c = cost(p), m = (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
-        return `<tr data-jump="h${i}"><td><b>${i + 1}.</b> ${esc(String(p.title || "").split(" · ").pop())}</td><td>${p.kind === "buy" ? man(p.price || 0, L) : man(m, L)}</td><td>${p.kind === "buy" ? "—" : man(c.total, L)}</td><td>${esc([p.layout, p.size_m2 && `${p.size_m2}㎡`].filter(Boolean).join(" · ") || "—")}</td><td>${esc(p.station ? `${p.station}${p.walk_min ? ` ${p.walk_min}${L === T.ja ? "分" : "m"}` : ""}` : "—")}</td></tr>`;
-      }).join("")}</tbody></table></div>`;
-      $("#list").prepend(cmp);
-      cmp.querySelectorAll("[data-jump]").forEach((tr) => tr.addEventListener("click", () => document.getElementById(tr.dataset.jump)?.scrollIntoView({ behavior: "smooth", block: "start" })));
-    }
-
     if (!mapDrawn) {
       mapDrawn = true;
       drawProposalMap(data.items, data.origin, curLang);
     }
 
-    // 29/12: chọn nhanh khung giờ xem phòng (tối đa 3) → điền vào ô giờ muốn xem, khách vẫn sửa tay được
-    document.querySelectorAll("[data-slot]").forEach((c) => c.addEventListener("click", () => {
-      const box = c.closest(".want-box"), inp = box?.querySelector(".pref-time"); if (!box || !inp) return;
-      const on = c.getAttribute("aria-pressed") !== "true";
-      if (on && box.querySelectorAll('[data-slot][aria-pressed="true"]').length >= 3) return;
-      c.setAttribute("aria-pressed", String(on));
-      inp.value = [...box.querySelectorAll('[data-slot][aria-pressed="true"]')].map((x) => x.dataset.slot).join(" / ").slice(0, 80);
+    // ♡ Ưng căn này → báo Long (dùng sự kiện "want_view" có sẵn: email + mục Hôm nay)
+    document.querySelectorAll("[data-like]").forEach((b) => b.addEventListener("click", async () => {
+      const id = b.dataset.like; if (likedSet.has(id)) return;
+      b.disabled = true;
+      const ok = await send("want_view", id);
+      if (!ok) { b.disabled = false; b.textContent = `${L.fail} · ${L.like}`; return; }
+      likedSet.add(id); saveLiked();
+      b.setAttribute("aria-pressed", "true"); b.textContent = L.liked + (LOCAL_PREVIEW ? " [xem thử: không gửi]" : "");
+      b.closest(".home")?.classList.add("liked");
+      paintBar();
     }));
-
-    document.querySelectorAll("[data-want]").forEach((b) => b.addEventListener("click", async () => {
-      const box = b.closest(".want-box");
-      const inp = box?.querySelector(".pref-time");
-      const note = (inp?.value || "").trim().slice(0, 80);
-      b.disabled = true; if (inp) inp.disabled = true;
-      const ok = await send("want_view", b.dataset.want, note);
-      b.textContent = ok ? (note ? `${L.wanted} (${note})` : L.wanted) : L.fail;
-      if (!ok) { b.disabled = false; if (inp) inp.disabled = false; }
-      else box?.querySelector(".pass-reasons")?.setAttribute("hidden", "");
-    }));
-
-    document.querySelectorAll("[data-pass-open]").forEach((b) => b.addEventListener("click", () => {
-      const box = b.closest(".want-box")?.querySelector(".pass-reasons");
-      if (box) box.hidden = !box.hidden;
-    }));
-
-    document.querySelectorAll("[data-pass]").forEach((b) => b.addEventListener("click", async () => {
-      const box = b.closest(".want-box"), openBtn = box?.querySelector("[data-pass-open]");
-      const reason = b.dataset.reason || "";
-      b.disabled = true; if (openBtn) openBtn.disabled = true;
-      const ok = await send("pass_view", b.dataset.pass, reason);
-      if (openBtn) openBtn.textContent = ok ? `${L.passed}: ${reason}` : L.fail;
-      if (ok) {
-        box?.querySelector(".pass-reasons")?.setAttribute("hidden", "");
-        b.closest(".home")?.classList.add("passed");
-      } else { b.disabled = false; if (openBtn) openBtn.disabled = false; }
-    }));
+    paintBar();
   }
 
   document.querySelectorAll("#lang-sw [data-lang]").forEach((b) => b.addEventListener("click", () => {

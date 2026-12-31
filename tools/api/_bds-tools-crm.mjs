@@ -3,7 +3,7 @@ import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, WEB, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, getDailyGroupLimit, moveInDeadlineWarnings, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias, sendBlockReason, liveCheckHours, greetName,
-  QUICK_LANGS, quickMsgMany, CLIENT_RANK, clientRank, cmpClientRank,
+  QUICK_LANGS, quickMsgMany, CLIENT_RANK, clientRank, cmpClientRank, LINK_DAYS, pickClientLink, mergeLinkItems,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
@@ -24,6 +24,16 @@ import {
 import { photoReport, orderedPhotos, probePhotos, photoBrief, photoSet, PART_LABEL } from "./_photos.mjs";
 import { findSameRoomPhotos, findLeoPhotos, mergeFoundPhotos, LEO_PAGE_RE } from "./_photo-sources.mjs";
 import { hardFit, areaHit, commuteMaxOf, budgetYen } from "../client-fit.js";
+// 31/12 (Long: "mỗi link sẽ 1 khách"): thêm căn vào link /p/ còn hạn của khách (căn mới lên đầu, gia hạn); chưa có thì tạo
+async function saveClientLink(key, payload) {
+  const rows = await sel(key, "proposals", { select: "id,slug,items,active,expires_at,created_at,origin", filters: [{ col: "client_id", op: "eq", value: payload.client_id }], limit: 100 }).catch(() => []);
+  const cur = pickClientLink(rows);
+  if (!cur) { const [pz] = await ins(key, "proposals", payload); return { pz, created: true, added: payload.items.length, before: { id: pz.id, __created_only: true } }; }
+  const { items, added } = mergeLinkItems(cur.items, payload.items);
+  const patch = { items, expires_at: new Date(Date.now() + LINK_DAYS * 864e5).toISOString(), active: true, ...(payload.origin && !cur.origin ? { origin: payload.origin } : {}) };
+  const pz = await upd(key, "proposals", cur.id, patch);
+  return { pz: { ...cur, ...(pz || patch), slug: cur.slug, id: cur.id }, created: false, added, before: { id: cur.id, items: cur.items, expires_at: cur.expires_at, origin: cur.origin ?? null } };
+}
 
 /* 28/12: GỬI CĂN PHẢI CÓ ẢNH (Long: "căn nào cũng chỉ 2 ảnh"). Kho chỉ lưu 1–2 ảnh trang danh sách (ATBB 13.471/13.474 căn 0 ảnh,
    Leo 4.613/4.637) — ảnh đủ chỉ có khi ai đó nhờ lấy. Lúc soạn tin gửi khách: căn < 4 ảnh phòng → lấy NGAY
@@ -508,16 +518,16 @@ export const CRM_TOOLS = [
         items: property_ids.map((pid) => ({ property_id: pid, note: "" })),
         title: title || (L === "ja" ? (gn ? `${gn}様へのご提案` : "ご提案物件") : L === "en" ? (gn ? `Homes for ${gn}` : "Selected homes for you") : (gn ? `Nhà đề xuất cho ${gn}` : "Nhà đề xuất cho bạn")),
         message: message || (L === "en"
-          ? `Hi${gn ? ` ${gn}` : ""}, here are the homes I picked for you. Tap "I'd like to view" on any you like.`
+          ? `Hi${gn ? ` ${gn}` : ""}, here are the homes I picked for you. Tap ♡ on any you like.`
           : L === "ja" ? `${gn ? `${gn}様、` : ""}ご希望に合う物件をまとめました。`
-          : `Chào ${gn || "bạn"}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem" nhé.`),
+          : `Chào ${gn || "bạn"}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn ưng thì bấm ♡ nhé.`),
       };
       if (dry_run) return slim({ dry_run: true, target_table: "proposals", client_name: c.name, count: property_ids.length, skipped: skipped.length ? skipped : undefined, diff: { before: null, after: payload } });
-      const [pz] = await ins(key, "proposals", payload);
+      const { pz, created, added, before } = await saveClientLink(key, payload);
       if (mark_sent && c.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
       return {
-        link: `${WEB}/p/${pz.slug}`, proposal_id: pz.id, client_name: c.name, count: property_ids.length, skipped: skipped.length ? skipped : undefined,
-        _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz },
+        link: `${WEB}/p/${pz.slug}`, proposal_id: pz.id, client_name: c.name, count: property_ids.length, link_created: created, added_to_link: added, total_in_link: (pz.items || []).length, skipped: skipped.length ? skipped : undefined,
+        _audit: { table: "proposals", id: pz.id, before, after: pz },
       };
     },
   },
@@ -581,15 +591,15 @@ export const CRM_TOOLS = [
         items: chosen.map(({ p }) => ({ property_id: p.id, note: "" })),
         title: L === "ja" ? (gn ? `${gn}様へのご提案` : "ご提案物件") : L === "en" ? (gn ? `Homes for ${gn}` : "Selected homes for you") : (gn ? `Nhà đề xuất cho ${gn}` : "Nhà đề xuất cho bạn"),
         message: L === "en"
-          ? `Hi${gn ? ` ${gn}` : ""}, here are ${chosen.length} selected homes matching your criteria. Tap "I'd like to view" on any you like.`
+          ? `Hi${gn ? ` ${gn}` : ""}, here are ${chosen.length} selected homes matching your criteria. Tap ♡ on any you like.`
           : L === "ja"
-            ? `${gn ? `${gn}様、` : ""}条件に合う物件を${chosen.length}件まとめました。内見したい物件がありましたらお知らせください。`
-            : `Chào ${gn || "bạn"}, đây là ${chosen.length} căn phù hợp điều kiện của bạn. Căn nào bạn ưng thì bấm "Muốn đi xem" nhé.`,
+            ? `${gn ? `${gn}様、` : ""}条件に合う物件を${chosen.length}件まとめました。気になる物件の♡を押してください。`
+            : `Chào ${gn || "bạn"}, đây là ${chosen.length} căn phù hợp điều kiện của bạn. Căn nào bạn ưng thì bấm ♡ nhé.`,
       };
       if (dry_run) {
         return slim({ dry_run: true, target_table: "proposals", client_name: client.name, count: chosen.length, skipped: skipped.length ? skipped : undefined, diff: { before: null, after: pzPayload } });
       }
-      const [pz] = await ins(key, "proposals", pzPayload);
+      const { pz, before: pzBefore } = await saveClientLink(key, pzPayload);
       if (mark_sent && client.stage === "new") await upd(key, "clients", client_id, { stage: "proposed" });
 
       const link = `${WEB}/p/${pz.slug}`;
@@ -638,7 +648,7 @@ export const CRM_TOOLS = [
         items: bundles,
         to_station: toStation || undefined,
         warning: bundles.some((b) => b.need_check) ? "Có căn chưa xác nhận trong 7 ngày (need_check=true) — nhớ gọi 管理会社 trước khi gửi." : undefined,
-        _audit: { table: "proposals", id: pz.id, before: { id: pz.id, __created_only: true }, after: pz },
+        _audit: { table: "proposals", id: pz.id, before: pzBefore, after: pz },
       });
     },
   },
