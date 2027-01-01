@@ -2,7 +2,7 @@
 // xếp ⭐ tiềm năng → 🔥 gấp → bình thường → 🕓 vào muộn → 🔕 không phản hồi (chữ đỏ, cuối khung).
 // Mức ưu tiên: clients.priority (hot / cold); chưa có thì lấy cờ ⭐ / 🔕 trên Tìm kiếm đã lưu của khách.
 import { sb, esc, fmtDate, toast, state } from "./core.js";
-import { CLIENT_RANK, clientRank, cmpClientRank, WEB, APP_URL, monthlyRent } from "./content.js";
+import { CLIENT_RANK, clientRank, cmpClientRank, WEB, APP_URL, monthlyRent, bothDeposits } from "./content.js";
 import { FIT, ACTIVE, fitOf, loadFits, onFitChunk, fitAdOk, fitAdMin, isFlaggedGone, monthlyOf } from "./props-match.js";
 
 const NEED = { rent: "Thuê nhà", leo: "Nhà Leo", buy: "Mua nhà", stay: "Homestay" };
@@ -41,8 +41,8 @@ export function applyKtFilter(root) {
     const body = box.querySelector(".kt-box-body");
     if (body && box.classList.contains("is-collapsed")) body.hidden = !(q && n > 0);
   }
-  const info = root.querySelector(".kt-q-info");
-  if (info) info.textContent = q ? `${shown} khách khớp “${ktUi.q.trim()}”` : "";
+  const info = document.getElementById("kt-q-info");
+  if (info) info.textContent = q ? `${shown} khách khớp` : "";
 }
 // Giữ nguyên chỗ đang xem khi vẽ lại bảng (xoá khách, ⭐ / 🔕, đổi khung…) — trước đây nhảy lên đầu
 // 27/12 (2): sửa ngay trên ô — Ngày vào nhà (chọn ngày hoặc ghi chữ "Tháng 2/2027", "Sau Tết", "Chờ visa") · Số người
@@ -220,7 +220,7 @@ function rowHtml(c, r, n, STAGE) {
   const firstNote = String(c.notes || "").split("\n").map((s) => s.trim()).find(Boolean) || "";
   const due = c.next_action_at && c.next_action_at <= new Date().toISOString().slice(0, 10);
   const unknownInbox = !c.inbox;
-  const qText = ktNorm([c.name, c.area, c.budget, c.contact, c.fb_url, c.visa, firstNote].filter(Boolean).join(" "));
+  const qText = ktSearchText(c);
   return `<tr class="kt-row is-${r.key}" data-kt-open="${c.id}" data-kt-q="${esc(qText)}" tabindex="0" aria-label="Mở hồ sơ ${esc(c.name)}">
     <td class="kt-n">${ktUi.selMode ? `<input type="checkbox" class="kt-sel" data-kt-sel="${c.id}"${ktUi.sel.has(c.id) ? " checked" : ""} aria-label="Chọn ${esc(c.name)}">` : n}</td>
     <td class="kt-name"><button type="button" class="kt-mini-edit" data-kt-edit="name" data-kt-id="${c.id}" title="Sửa tên / kênh / ngôn ngữ">✏</button><div class="kt-name-in">
@@ -250,17 +250,12 @@ const HEAD = () => `<thead><tr>
   <th class="kt-date">Ngày vào nhà</th><th class="kt-fbc">Facebook</th><th class="kt-send">🔗 Gửi khách</th><th class="kt-ss">Tìm kiếm đã lưu</th><th class="kt-stage">Bước</th><th class="kt-next">Việc tiếp theo</th><th class="kt-act">Ưu tiên · Xoá · Khung</th>
 </tr></thead>`;
 
+// 31/12: chú thích thứ tự nằm trong nút "?" cạnh ô tìm, không chiếm 2 dòng phía trên bảng nữa
+export const ktLegendHtml = () => `Thứ tự trong mỗi khung: ${CLIENT_RANK.map((x) => `<span class="kt-leg is-${x.key}">${x.icon ? x.icon + " " : ""}${esc(x.label)}</span>`).join(" → ")}. Bấm 1 dòng để mở hồ sơ, bấm thẳng vào ô để sửa, ⛶ để mở rộng khung.`;
+export const ktSearchText = (c) => ktNorm([c.name, c.area, c.budget, c.contact, c.fb_url, c.visa, c.next_action, String(c.notes || "").slice(0, 1500)].filter(Boolean).join(" "));
 export function clientsTableHtml(list, STAGE) {
   const rows = list.map((c) => { const p = clientPriority(c); const r = clientRank(c, p?.flag); return { c, r: { ...r, flag: p?.flag || null, flagAt: p?.at || null } }; });
-  const legend = `<div class="kt-toolbar">
-      <input type="search" id="kt-q" class="kt-q" placeholder="🔍 Tìm tên khách, khu vực, Facebook…" value="${esc(ktUi.q)}" aria-label="Tìm nhanh tên khách trong bảng" autocomplete="off">
-      <span class="kt-q-info muted" aria-live="polite"></span>
-      <button type="button" class="btn btn-ghost sm" data-kt-selmode aria-pressed="${ktUi.selMode}" title="Chọn nhiều khách để đổi bước / gắn ⭐ 🔕 / đánh dấu đã nhắn / hẹn ngày nhắn lại cùng lúc">☑ Chọn nhiều</button>
-      <button type="button" class="btn btn-ghost sm kt-compact-btn" data-kt-compact aria-pressed="${ktUi.compact}" title="${ktUi.compact ? "Hiện đủ cột (Bước, Việc tiếp theo, ghi chú)" : "Ẩn cột phụ (Bước, Việc tiếp theo, ghi chú) cho bảng hẹp lại, đỡ kéo ngang"}">${ktUi.compact ? "↔ Đủ cột" : "🗜 Gọn"}</button>
-    </div>
-    ${ktUi.selMode ? ktBulkBarHtml() : ""}
-    <p class="kt-legend">Thứ tự trong mỗi khung: ${CLIENT_RANK.map((x) => `<span class="kt-leg is-${x.key}">${x.icon ? x.icon + " " : ""}${esc(x.label)}</span>`).join(" → ")} · bấm 1 dòng để mở hồ sơ · ⛶ để mở rộng khung.</p>`;
-  return legend + BOXES.map((bx) => {
+  return (ktUi.selMode ? ktBulkBarHtml() : "") + BOXES.map((bx) => {
     const inBox = rows.filter(({ c }) => inboxOf(c) === bx.key).sort(cmpClientRank);
     const counts = CLIENT_RANK.map((x, i) => [x, inBox.filter(({ r }) => r.rank === i).length]).filter(([x, n]) => n && x.icon);
     const full = ktUi.full === bx.key;
@@ -302,7 +297,7 @@ export function fitPool() {
   const src = state.properties || [];
   const ad = fitAdMin();
   if (poolMemo.src === src && poolMemo.n === src.length && poolMemo.ad === ad) return poolMemo.list;
-  const list = src.filter((p) => p.kind !== "buy" && p.available !== false && fitAdOk(p) && !isFlaggedGone(p))
+  const list = src.filter((p) => p.kind !== "buy" && p.available !== false && fitAdOk(p) && !bothDeposits(p) && !isFlaggedGone(p))
     .slice(0, 3000); // 28/12: xét ĐỦ căn nổi bật (trước cắt 1.500 căn AD cao nhất → toàn Leo AD 200% xa, rơi mất nhà thường Kanto AD 100%)
   poolMemo = { src, n: src.length, ad, list };
   return list;

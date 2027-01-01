@@ -36,3 +36,7 @@ marketing/tiktok/*.mp4
 marketing/tanuki/out/
 marketing/tanuki/demo-*/
 marketing/tanuki/specs/job-*/
+
+# Danh sách khách xuất ra Excel — repo này công khai, không bao giờ đưa lên
+Danh-sach-khach*.xlsx
+~$*

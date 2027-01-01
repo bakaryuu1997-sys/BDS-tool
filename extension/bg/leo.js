@@ -8,7 +8,8 @@
 const LEO_URL = "https://www.leopalace21.com/apps/tradeCondition/conditionAction.do";
 const LEO_AD = { "◎": 2, "○": 1 };
 let leoTabId = null;
-async function leoTab() {
+async function leoTab() { return healTab(await leoTabRaw()); } // 1.9.75: tab hiện trang lỗi mạng → tự tải lại
+async function leoTabRaw() {
   if (leoTabId) { const t = await chrome.tabs.get(leoTabId).catch(() => null); if (t && /leopalace21\.com\/apps\/tradeCondition/.test(t.url || "")) return leoTabId; leoTabId = null; }
   const [open] = await chrome.tabs.query({ url: "https://www.leopalace21.com/apps/tradeCondition/*" });
   if (open) return (leoTabId = open.id);

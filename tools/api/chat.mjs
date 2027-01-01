@@ -279,13 +279,13 @@ export default async function handler(req, res) {
   // 26/12: app gọi thẳng 1 công cụ CHỈ ĐỌC (không qua Gemini) — ⚡ Gửi nhanh lấy đúng mẫu tin MCP property_message (giờ tàu theo bảng tàu Kanto)
   // 27/12: + followups_due — khối "💬 Cần nhắn hôm nay" trên tab Hôm nay (cùng thứ tự + tin nháp như MCP)
   // 28/12: + client_fit — dòng "👥 N khách hợp" dưới thẻ căn (giờ tàu tới ga khách theo bảng tàu Kanto)
-  const DIRECT_TOOLS = new Set(["property_message", "followups_due", "client_fit", "hot_homes"]);
+  const DIRECT_TOOLS = new Set(["property_message", "followups_due", "client_fit", "hot_homes", "viewing_plan"]);
   if (String(req.query?.tool || "") && DIRECT_TOOLS.has(String(req.query.tool))) {
     try {
       const body = await readLargeJson(req);
       const tool = String(req.query.tool), args = body?.args || {};
       // 28/12: MCP không trả bản gộp nhiều căn nữa — app (⚡ Gửi nhanh) vẫn cần → for_app
-      res.status(200).json({ ok: true, result: await runTool(auth, tool, ["property_message", "client_fit", "hot_homes"].includes(tool) ? { ...args, for_app: true } : args) });
+      res.status(200).json({ ok: true, result: await runTool(auth, tool, ["property_message", "client_fit", "hot_homes", "viewing_plan"].includes(tool) ? { ...args, for_app: true } : args) });
     } catch (e) {
       res.status(e.status || 500).json({ ok: false, error: e.message });
     }

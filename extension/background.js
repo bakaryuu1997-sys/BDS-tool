@@ -8,7 +8,10 @@ importScripts("atbb-helpers.js");
 const API = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/fb-ingest";
 const AI_API = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/ai-api";
 const LOCAL_AI_API = "http://127.0.0.1:8787/functions/v1/ai-api"; // 28/12: máy chủ dự phòng local-server/
+const LOCAL_FB_API = "http://127.0.0.1:8787/functions/v1/fb-ingest"; // 31/12 (1.9.72): bản fb-ingest trên máy Long
 let aiLocalUntil = 0;
+// Supabase không dùng được: 402 (vượt hạn mức) / quá tải / mất mạng
+const supaDown = (res) => !res || res.r.status === 402 || res.r.status === 503 || res.r.status >= 520 || /statement timeout|Database đang bận/.test(res.j?.error || "");
 const APP_LEADS = "https://app.baryuu.com/?go=leads";
 const KIND = { rent: "Thuê nhà", buy: "Mua nhà", other: "Khác" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -29,17 +32,26 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   return true;
 });
 let buf = [], t;
-// Hàng đợi chưa gửi được lưu vào storage.session: service worker MV3 ngủ sau ~30 giây cũng không mất
-const keepBuf = () => chrome.storage.session.set({ buf: buf.slice(0, 500) }).catch(() => {});
-chrome.storage.session.get("buf").then((s) => { if (s.buf?.length) { buf = [...s.buf, ...buf]; flush(); } }).catch(() => {});
+// Hàng đợi chưa gửi được lưu vào storage.local: service worker ngủ, tải lại tiện ích hay tắt Cốc Cốc cũng không mất (31/12: storage.session bị xoá lúc tải lại, mà bài đã đánh dấu "đã gửi" 24 giờ → mất khách)
+const keepBuf = () => chrome.storage.local.set({ fbBuf: buf.slice(0, 500) }).catch(() => {});
+chrome.storage.local.get("fbBuf").then((s) => { if (s.fbBuf?.length) { buf = [...s.fbBuf, ...buf]; flush(); } }).catch(() => {});
 
 async function call(body) {
   const { key } = await chrome.storage.local.get("key");
   if (!key) throw new Error("Chưa dán khoá. Mở tiện ích, dán khoá từ BDS Tools → Kết nối AI.");
-  const r = await fetch(API, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status);
-  return j;
+  // 31/12 (1.9.72): Supabase bị khoá → gửi bài đọc được sang máy chủ trên máy (trước đây chỉ biết Supabase nên mất hết từ 30/12)
+  const post = async (url) => { const r = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) }); return { r, j: await r.json().catch(() => ({})) }; };
+  const good = (x) => x?.r.ok && x.j.ok;
+  if (Date.now() < aiLocalUntil) { const loc = await post(LOCAL_FB_API).catch(() => null); if (good(loc)) return loc.j; }
+  let res = null, err = null;
+  try { res = await post(API); } catch (e) { err = e; }
+  if (good(res)) return res.j;
+  if (supaDown(res)) {
+    const loc = await post(LOCAL_FB_API).catch(() => null);
+    if (good(loc)) { aiLocalUntil = Date.now() + 10 * 60e3; return loc.j; }
+    if (loc?.j.error) throw new Error(loc.j.error);
+  }
+  throw res ? new Error(res.j.error || "HTTP " + res.r.status) : err;
 }
 
 /* 28/12 (đợt 3 — egress Supabase Free): tiện ích ĐỌC bảng căn (dò trùng, quét kho…) từ máy chủ trên máy này (local-server, cổng 8787)
@@ -92,8 +104,7 @@ async function aiCall(body) {
   if (Date.now() < aiLocalUntil) { const loc = await call(LOCAL_AI_API).catch(() => null); if (loc) return merged(done(loc)); }
   let res = null, err = null;
   try { res = await call(AI_API); } catch (e) { err = e; }
-  const down = !res || res.r.status === 402 || res.r.status === 503 || res.r.status >= 520 || /statement timeout|Database đang bận/.test(res?.j?.error || "");
-  if (down) { const loc = await call(LOCAL_AI_API).catch(() => null); if (loc && loc.r.status !== 404) { aiLocalUntil = Date.now() + 10 * 60e3; return merged(done(loc)); } }
+  if (supaDown(res)) { const loc = await call(LOCAL_AI_API).catch(() => null); if (loc && loc.r.status !== 404) { aiLocalUntil = Date.now() + 10 * 60e3; return merged(done(loc)); } }
   if (!res) throw err;
   const j = done(res);
   if (isProps && ["insert", "update", "delete"].includes(body.op) && localRd.ok) mirrorLocal(key, body, j);
@@ -182,10 +193,11 @@ chrome.notifications.onClicked.addListener(async (id) => {
 /* ─── 3. Tự đọc nhóm theo lịch ─── */
 const tourTabs = new Set(), tourDone = new Map();
 async function runTour(force = false) {
-  const s = await chrome.storage.local.get(["tour", "tourEvery", "tourGroups", "lastTour", "touring", "enabled", "key"]);
+  const s = await chrome.storage.local.get(["tour", "tourEvery", "tourGroups", "lastTour", "touring", "enabled", "key", "tourRestUntil"]);
   if (!s.key || s.enabled === false) return;
   if (!force && (s.tour === false || jstHour() < 8 || jstHour() >= 23 || Date.now() - (s.lastTour || 0) < (s.tourEvery || 3) * 3600e3)) return;
   if (s.touring && Date.now() - s.touring < 15 * 60e3) return; // đang có lượt khác chạy
+  if (!force && (s.tourRestUntil || 0) > Date.now()) return; // 31/12: Facebook vừa bắt xác minh / hạn chế → nghỉ 48 giờ
   await chrome.storage.local.set({ touring: Date.now(), lastTour: Date.now(), tourStatus: "Đang đọc nhóm…" });
   let read = 0, groups = [];
   try {
@@ -197,19 +209,25 @@ async function runTour(force = false) {
     const plan = async () => {
       planned = true;
       const { fbWho = "me" } = await chrome.storage.local.get("fbWho");
-      groups.push(...((await call({ op: "plan", n: s.tourGroups || 4, who: fbWho })).groups || []));
+      const p = await call({ op: "plan", n: s.tourGroups || 4, who: fbWho, search: true }); // search: thêm 1 trang "tìm trong mọi nhóm của tôi"
+      groups.push(...(p.groups || []).filter((g) => /^https:\/\/(www|web)\.facebook\.com\//.test(g.url || "")));
     };
     if (!groups.length) await plan();
     for (let i = 0; i < groups.length; i++) {
       const g = groups[i];
-      const url = g.home ? g.url : g.url.replace(/\/+$/, "") + "/?sorting_setting=CHRONOLOGICAL";
+      const url = g.home || g.exact_url ? g.url : g.url.replace(/\/+$/, "") + "/?sorting_setting=CHRONOLOGICAL";
       const tab = await chrome.tabs.create({ url, active: false });
       tourTabs.add(tab.id);
       await chrome.storage.local.set({ touring: Date.now(), tourStatus: `Đang đọc: ${g.name}` });
-      await Promise.race([new Promise((r) => tourDone.set(tab.id, r)), sleep(120000)]);
+      const end = await Promise.race([new Promise((r) => tourDone.set(tab.id, r)), sleep(120000)]);
       tourDone.delete(tab.id); tourTabs.delete(tab.id);
       await sleep(2500); await flush();
       chrome.tabs.remove(tab.id).catch(() => {});
+      if (end?.checkpoint) { // trước 31/12 vẫn mở tiếp các nhóm sau khi Facebook bắt xác minh → dễ bị khoá
+        await chrome.storage.local.set({ tourRestUntil: Date.now() + 48 * 3600e3 });
+        await call({ op: "stopped", why: "checkpoint" }).catch(() => {});
+        throw new Error("Facebook đòi đăng nhập / xác minh → dừng, nghỉ 48 giờ. Long mở Facebook kiểm tra giúp.");
+      }
       read++;
       if (!planned) await plan();
       await sleep(8000 + Math.random() * 8000); // nghỉ như người thật giữa 2 nhóm
@@ -334,7 +352,7 @@ const ensureAlarm = (name, info) => chrome.alarms.get(name, (a) => { if (!a) chr
 // 1.9.53 (25/12): mỗi 30 phút ghi 1 bản tình trạng (chỉ chữ trạng thái + mốc giờ, KHÔNG có khoá / mã phiên) vào ext_jobs
 // → Claude / app kiểm tra từ xa được nguồn nào đang dừng, vì sao (trước đây chỉ đọc được khi ngồi trước máy có tiện ích).
 async function extHeartbeat() {
-  const s = await chrome.storage.local.get(["key", "errLog", "itandiWatchStatus", "lastItandiWatch", "kantoStatus", "lastKantoAt", "freshStatus", "lastFreshAt", "leoStatus", "leoAliveAt", "lastLeoSweepDone", "atbbStatus", "lastAtbbArea", "atbbDetailStatus", "atbbKeepAlive", "autoEnrichStatus"]);
+  const s = await chrome.storage.local.get(["key", "errLog", "itandiWatchStatus", "lastItandiWatch", "kantoStatus", "lastKantoAt", "freshStatus", "lastFreshAt", "leoStatus", "leoAliveAt", "lastLeoSweepDone", "atbbStatus", "lastAtbbArea", "atbbDetailStatus", "atbbKeepAlive", "autoEnrichStatus", "itandiMaint"]);
   if (!s.key) return;
   const { key, errLog = [], ...st } = s;
   const tabs = await chrome.tabs.query({ url: ["https://atbb-r.athome.jp/*", "https://itandibb.com/*", "https://*.itandibb.com/*"] }).catch(() => []);

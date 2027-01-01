@@ -24,47 +24,38 @@ export function leadKey(l) {
   if (c) return "c:" + c;
   return "t:" + who + "|" + String(l.content || "").replace(/\s+/g, " ").trim().slice(0, 80).toLowerCase();
 }
+/* ─── Tin nhắn mở đầu soạn sẵn ───
+   Long đọc lại, sửa nếu cần rồi TỰ gửi. Không bao giờ tự gửi.
+   31/12: viết lại theo luật nhắn khách của Long (27–28/12): không emoji, 2–4 dòng, tối đa 2 điều hỏi, đúng tiếng khách (Anh / Nhật / Việt). */
+// "~8,5 man" / "240.000円" → "¥85,000" cho khách nước ngoài (họ không hiểu "man")
+const yenEn = (s) => String(s || "").replace(/^[~≤\s]+/, "").replace(/(\d+)(?:[.,](\d))?\s*man\b/g, (_, a, b) => "¥" + (Number(a) * 10000 + Number(b || 0) * 1000).toLocaleString("en-US")).replace(/(\d{2,3})\.(\d{3})円/g, "¥$1,$2");
+// 2 điều quan trọng nhất còn thiếu, theo thứ tự: khu / ga → ngân sách → ngày vào → số người → visa
+const askFor = (l) => [!l.area && "area", !l.budget && "budget", !l.move_in && "move_in", !l.people && "people", "visa"].filter(Boolean).slice(0, 2);
+const ASK = {
+  vi: { area: "khu / ga bạn muốn ở", budget: "ngân sách mỗi tháng (gồm phí quản lý)", move_in: "thời gian bạn định vào ở", people: "số người ở", visa: "loại visa của bạn" },
+  en: { area: "which station or area you want to live near", budget: "your monthly budget including fees", move_in: "when you want to move in", people: "how many people will live there", visa: "what visa you have" },
+  ja: { area: "ご希望の駅・エリア", budget: "管理費込みのご予算", move_in: "ご入居の時期", people: "ご入居の人数", visa: "在留資格" },
+};
 export function openerFor(l) {
-  if (l.lang === "en") return openerEn(l);
-  const kind = l.kind || guessKind(l.content);
-  if (l.via === "own") {
-    return [
-      "Chào bạn 😊 Mình là Long, bên Japan Home Support. Cảm ơn bạn đã quan tâm bài mình đăng nha.",
-      "Mình gửi bạn chi tiết căn và chi phí vào nhà ngay đây. Nếu căn đó chưa hợp, mình lọc thêm vài căn khác cho bạn.",
-      `Bạn cho mình xin ${[!l.area && "khu / ga muốn ở", !l.budget && "ngân sách mỗi tháng", !l.move_in && "ngày muốn vào", "đang visa gì"].filter(Boolean).join(", ")} để mình chọn căn qua thẩm định dễ hơn nhé.`,
-      "Có gì bạn cứ nhắn mình nhé 🙏",
-    ].join("\n");
-  }
-  const where = l.source === "comment" ? `hỏi tìm nhà trong nhóm${l.group_name ? " " + l.group_name : ""}` : `đăng tìm nhà trong nhóm${l.group_name ? " " + l.group_name : ""}`;
-  const want = [
-    { rent: "thuê nhà", buy: "mua nhà", other: "nhà" }[kind] || "thuê nhà",
-    l.area && `ở ${l.area}`, l.budget && `tầm ${l.budget}`, l.people && `${l.people} người`, l.move_in && `vào khoảng ${l.move_in}`,
-  ].filter(Boolean).join(", ");
-  const offer = {
-    rent: "Mình đang có mấy căn nhận người nước ngoài, có căn 0 yên đầu vào (không cọc, không lễ). Mình lọc vài căn hợp điều kiện, gửi kèm chi phí vào nhà từng căn để bạn so sánh nha.",
-    buy: "Mình có hỗ trợ cả mua nhà: tìm căn, giải thích chi phí và thủ tục vay ngân hàng cho người nước ngoài.",
-    other: "Bạn cho mình biết thêm nhu cầu, mình tư vấn và gửi căn phù hợp nha.",
-  }[kind] || "Mình đang có mấy căn nhận người nước ngoài (nhà thường và nhà Leo có sẵn đồ). Mình lọc vài căn hợp điều kiện gửi bạn tham khảo nha.";
-  const ask = [!l.area && "khu / ga muốn ở", !l.budget && "ngân sách mỗi tháng", !l.move_in && "ngày muốn vào", !l.people && "số người ở", kind === "buy" ? "đang visa gì (có vĩnh trú chưa)" : "đang visa gì"].filter(Boolean);
+  const lang = l.lang === "en" || l.lang === "ja" ? l.lang : "vi", kind = l.kind || guessKind(l.content), own = l.via === "own";
+  const ask = askFor(l).map((k) => ASK[lang][k]), group = l.group_name || "";
+  if (lang === "en") return [
+    "Hi, I'm Long from Japan Home Support.",
+    own ? "Thank you for your comment on my post. I can send you the photos and the full move-in cost of that room, plus 2 or 3 similar ones."
+      : `I saw your ${l.source === "comment" ? "comment" : "post"}${group ? ` in ${group}` : ""}${l.area || l.budget ? ` about ${kind === "buy" ? "a home to buy" : "an apartment"}${l.area ? ` around ${l.area}` : ""}${l.budget ? ` for about ${yenEn(l.budget)}` : ""}` : ""}. ${kind === "buy" ? "I can look for homes and explain the total cost and the loan steps for foreigners." : "I can look for rooms that accept foreigners and send you 2 or 3 with the full move-in cost."}`,
+    `Could you tell me ${ask.join(" and ")}?`,
+  ].join("\n");
+  if (lang === "ja") return [
+    "はじめまして、Japan Home SupportのLongと申します。",
+    own ? "コメントありがとうございます。お部屋の写真と初期費用の合計をお送りできます。"
+      : `${group ? `「${group}」で` : ""}${l.area ? `${l.area}周辺の` : ""}お部屋探しの${l.source === "comment" ? "コメント" : "投稿"}を拝見しました。${kind === "buy" ? "ご購入の物件探しと、費用・ローンのご説明をお手伝いできます。" : "条件に合うお部屋を2〜3件、初期費用の合計と一緒にお送りできます。"}`,
+    `${ask.join("と")}を教えていただけますか？`,
+  ].join("\n");
+  const want = [kind === "buy" ? "mua nhà" : "tìm nhà", l.area && `ở ${l.area}`, l.budget && `tầm ${String(l.budget).replace(/^[~≤]\s*/, "")}`].filter(Boolean).join(" ");
   return [
-    "Chào bạn 😊 Mình là Long, bên Japan Home Support, chuyên tư vấn nhà ở Nhật cho người Việt.",
-    `Mình thấy bạn ${where}${want ? " (" + want + ")" : ""}.`,
-    offer,
-    ask.length ? `Bạn cho mình xin thêm ${ask.join(", ")} để mình lọc căn qua thẩm định dễ hơn nha.` : "",
-    "Có gì bạn cứ nhắn mình nhé 🙏",
-  ].filter(Boolean).join("\n");
-}
-function openerEn(l) {
-  const kind = l.kind || guessKind(l.content);
-  const want = [{ rent: "an apartment to rent", buy: "a home to buy", other: "a place" }[kind] || "an apartment to rent",
-    l.area && `in ${l.area}`, l.budget && `around ${l.budget}`, l.move_in && `from ${l.move_in}`].filter(Boolean).join(" ");
-  const ask = [!l.area && "preferred area / station", !l.budget && "monthly budget", !l.move_in && "move-in date", !l.people && "number of people", "nationality", "visa type", "how long you plan to stay (I handle leases of 1 year or longer)"].filter(Boolean);
-  if (l.via === "own") return ["Hi 😊 I'm Long from Japan Home Support. Thanks for your interest in my post!", "Here are the details and the full move-in cost. If it's not the right fit, I can send you a few other options.", `Could you tell me your ${ask.join(", ")}?`, "Feel free to message me anytime 🙏"].join("\n");
-  return [
-    "Hi 😊 I'm Long from Japan Home Support. I help foreigners find apartments in Japan.",
-    `I saw you're looking for ${want}${l.group_name ? " in " + l.group_name : ""}.`,
-    "I have foreigner-friendly apartments (both regular and furnished Leopalace), some with zero deposit and key money. I can send you a few options with the full move-in cost.",
-    `Could you tell me your ${ask.join(", ")}?`,
-    "Feel free to message me anytime 🙏",
+    "Chào bạn, mình là Long bên Japan Home Support.",
+    own ? "Cảm ơn bạn đã quan tâm bài mình đăng. Mình gửi bạn ảnh và tổng chi phí vào nhà của căn đó, kèm 2–3 căn tương tự nhé."
+      : `Mình thấy bạn ${l.source === "comment" ? "hỏi" : "đăng"} ${want}${group ? ` trong nhóm ${group}` : ""}. ${kind === "buy" ? "Mình tìm căn, giải thích chi phí và các bước vay ngân hàng cho người nước ngoài được nhé." : "Mình lọc cho bạn 2–3 căn nhận người nước ngoài, kèm tổng chi phí vào nhà từng căn nhé."}`,
+    `Bạn cho mình xin ${ask.join(" và ")} nhé?`,
   ].join("\n");
 }

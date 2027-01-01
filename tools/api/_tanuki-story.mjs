@@ -359,7 +359,7 @@ export function pickSiblings(p, rows = [], max = 2) {
  */
 export function buildTanukiStory({ p, photos = [], extras = [], recent = [], themes = {}, format = "auto", station_kana, hook_id, cta_id } = {}) {
   // 28/12: kịch bản Tanuki nói "駅から徒歩N分" khắp nơi → căn đi xe buýt ra ga thì không dựng (sẽ thành "徒歩3分" sai)
-  if (busOf(p)) throw Object.assign(new Error(`Căn đi xe buýt ra ga (バス${busOf(p).bus}分) — video Tanuki chỉ dùng căn đi bộ ra ga, chọn căn khác.`), { status: 400 });
+  if (busOf(p)) throw Object.assign(new Error(`Căn đi xe buýt ra ga (バス${busOf(p).bus ? `${busOf(p).bus}分` : "利用"}) — video Tanuki chỉ dùng căn đi bộ ra ga, chọn căn khác.`), { status: 400 });
   const f = tanukiFacts(p, { station_kana });
   const ex = extras.filter((x) => x?.p && !busOf(x.p)).map((x) => { const ef = tanukiFacts(x.p); const ph = (x.photos || []).filter(Boolean); return { f: ef, photo: ph[0] || "", photo2: ph[1] || ph[0] || "" }; }).filter((x) => x.photo);
   const ctx = { photos: photos.filter(Boolean), extras: ex };

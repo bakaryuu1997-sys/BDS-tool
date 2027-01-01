@@ -8,14 +8,16 @@
   const one = (s) => clean(s).replace(/\s+/g, " ");
   const flat = (s) => one(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
   const uidOf = (h) => (String(h || "").match(/\/user\/(\d{5,})/) || String(h || "").match(/[?&]id=(\d{5,})/) || [])[1] || "";
-  const pidOf = (h) => (String(h || "").match(/\/(?:posts|permalink)\/(pfbid[A-Za-z0-9]{10,}|\d{5,})/) || String(h || "").match(/[?&](?:multi_permalinks|story_fbid)=(pfbid[A-Za-z0-9]{10,}|\d{5,})/) || [])[1] || "";
+  const pidOf = (h) => (String(h || "").match(/\/(?:posts|permalink)\/(pfbid[A-Za-z0-9]{10,}|\d{5,})/) || String(h || "").match(/[?&](?:multi_permalinks|story_fbid)=(pfbid[A-Za-z0-9]{10,}|\d{5,})/) || String(h || "").match(/[?&]set=(?:gm|pcb)\.(\d{5,})/) || [])[1] || ""; // set=gm.<mã bài>: link ảnh trong bài
   // Link bài sạch (không tham số theo dõi): dùng khi bài không nằm trong nhóm (Page, trang cá nhân)
   const hrefOf = (h) => { try { const u = new URL(h, location.href); if (!/facebook\.com$/.test(u.hostname)) return ""; const sf = u.searchParams.get("story_fbid"), id = u.searchParams.get("id"); return "https://www.facebook.com" + u.pathname.replace(/\/+$/, "/") + (sf && id ? "?story_fbid=" + sf + "&id=" + id : ""); } catch { return ""; } };
   const groupOf = (h) => (String(h || "").match(/\/groups\/([A-Za-z0-9._-]+)/) || [])[1] || "";
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const TIME = /^(vừa xong|\d+\s*(phút|giờ|ngày|tuần|năm)( trước)?|khoảng \d+ (phút|giờ|ngày) trước|hôm qua.*|(thứ|chủ nhật).+ lúc \d{1,2}:\d{2}|\d{1,2} tháng \d{1,2}.*|\d+\s*(m|h|d|w|min|hr|hrs|mins)|yesterday.*|just now)$/i;
+  // Giờ đăng nằm sẵn trong nhãn của link thời gian: "17 Tháng 12 lúc 18:16, xem bài viết" (không cần rê chuột)
+  const whenOf = (label) => (String(label || "").match(/^(.+?),?\s*(?:xem bài viết|view post)$/i) || [])[1]?.trim() || "";
   // Lọc thô (rộng) để không gửi bài bán hàng; lọc kỹ + từ khoá của Long ở máy chủ
-  const ROUGH = /\b(tim|kiem|can|thue|mua nha|looking|need|search|room|apartment|accommodation|ib|inbox|in4|info|con|gia|bao nhieu|quan tam|interested|available|how much|xin|check|dm|pm)\b|部屋|探し/;
+  const ROUGH = /\b(tim|kiem|can|thue|mua nha|looking|need|search|room|apartment|accommodation|ib|inbox|in4|info|con|gia|bao nhieu|quan tam|interested|available|how much|xin|check|dm|pm|iso|find|recommend|cari|apato|kamar)\b|部屋|探し|求租|找房|想租|အခန်း|कोठा/;
   // Cấu trúc trang: máy chủ gửi bản mới khi Facebook đổi giao diện → không phải cài lại tiện ích
   let SEL = {
     boxes: ['[role="feed"] > *', '[role="main"] [aria-posinset]', "[aria-posinset]"],
@@ -30,8 +32,10 @@
   let saveT; const saveSent = () => { clearTimeout(saveT); saveT = setTimeout(() => { const now = Date.now(); for (const [k, t] of sent) if (now - t > 864e5) sent.delete(k); chrome.storage.local.set({ sentKeys: Object.fromEntries([...sent].slice(-3000)) }).catch(() => {}); }, 3000); };
   let queue = [], tour = false;
 
-  // Rê chuột giả lên link thời gian: CHỈ chạy trong tab nền (tour) và chỉ khi chưa có sẵn link bài, KHÔNG dùng trên tab bạn đang mở (tránh hiện popup che màn hình)
-  const hover = (els, on) => { for (const a of els) for (const t of on ? ["pointerover", "mouseover", "mouseenter"] : ["pointerout", "mouseout", "mouseleave"]) a.dispatchEvent(new MouseEvent(t, { bubbles: true })); };
+  // Rê chuột giả lên link thời gian: CHỈ chạy trong tab nền (tour) và chỉ khi chưa có sẵn link bài, KHÔNG dùng trên tab bạn đang mở (tránh hiện popup che màn hình; ở đó dùng quietFocus)
+  const hover = (els, on) => { for (const a of els) for (const t of on ? ["pointerover", "mouseover", "mouseenter", "focusin"] : ["pointerout", "mouseout", "mouseleave", "focusout"]) a.dispatchEvent(new (/^focus/.test(t) ? FocusEvent : MouseEvent)(t, { bubbles: true })); }; // 31/12: Facebook chỉ gắn link thật khi có focusin; thiếu nó thì bài ẩn danh / bài chỉ có chữ bị bỏ vì "không có mã bài"
+  // 31/12 (1.9.73): cách lấy link KHÔNG hiện gì trên màn hình → dùng được cả khi Long tự lướt: focusin rồi focusout ngay, Facebook gắn link sau ~45 ms, ô giờ đăng không kịp hiện
+  const quietFocus = (els) => { for (const a of els) for (const t of ["focusin", "focusout"]) a.dispatchEvent(new FocusEvent(t, { bubbles: true })); };
   const outside = (el) => !el.closest('[role="article"]');
 
   function readComments(box, parentText, authorUid, group, post) {
@@ -50,35 +54,42 @@
     return out;
   }
 
-  async function readPost(box, fallbackGroup) {
+  async function readPost(box, fallbackGroup, lastTry = false) {
     let links = [...box.querySelectorAll("a[href]")].filter(outside);
     let postLink = links.find((a) => pidOf(a.href));
-    // Chỉ giả lập hover để lấy link bài ở tab nền tự đọc (tour) khi DOM chưa gắn link bài sẵn — tuyệt đối không hover trên tab người dùng đang xem
-    const stamps = (tour && !postLink)
+    const msg = [...box.querySelectorAll(SEL.msg.join(","))].find(outside);
+    const text = clean(msg?.innerText) || [...box.querySelectorAll('div[dir="auto"]')].filter(outside).map((x) => clean(x.innerText)).filter((s, i, a) => s && !a.some((o, j) => j !== i && o.length > s.length && o.includes(s))).join("\n"); // bài Facebook tự dịch: mỗi đoạn 1 khối, lấy đủ (dòng đầu hay ghi "ngắn hạn")
+    // Chưa có link bài (bài ẩn danh, bài chỉ có chữ): tab nền tự đọc → giả rê chuột; tab Long đang xem → chỉ quietFocus, và chỉ với bài có dấu hiệu tìm nhà
+    const stamps = !postLink && (tour || ROUGH.test(flat(text)))
       ? [...box.querySelectorAll("a")].filter((a) => outside(a) && !/\/(l\.php|photo|photos|reel|watch|stories)\b/.test(a.getAttribute("href") || "") && !uidOf(a.getAttribute("href"))).slice(0, 4)
       : [];
     if (stamps.length) {
-      hover(stamps, true); await sleep(500);
+      if (tour) hover(stamps, true); else quietFocus(stamps);
+      await sleep(tour ? 500 : 150);
       links = [...box.querySelectorAll("a[href]")].filter(outside);
       postLink = links.find((a) => pidOf(a.href));
     }
+    // Bài có comment: link giờ của comment luôn chứa mã bài
+    const viaCmt = postLink ? "" : [...box.querySelectorAll('[role="article"] a[href*="comment_id="]')].map((a) => a.href).find(pidOf) || "";
     const author = links.find((a) => uidOf(a.getAttribute("href")) && one(a.innerText));
-    const post = pidOf(postLink?.href) || pidOf(location.href);
-    const post_href = hrefOf(postLink?.href || (pidOf(location.href) ? location.href : ""));
+    const post = pidOf(postLink?.href) || pidOf(viaCmt) || pidOf(location.href);
+    const post_href = hrefOf(postLink?.href || viaCmt.split("?")[0] || (pidOf(location.href) ? location.href : ""));
     const group = links.map((a) => groupOf(a.getAttribute("href"))).find(Boolean) || fallbackGroup;
     const lines = clean(box.innerText).split("\n").map((s) => s.trim()).filter(Boolean);
-    const when = lines.find((s) => /lúc \d{1,2}:\d{2}$/.test(s)) || lines.find((s) => TIME.test(s)) || "";
-    if (stamps.length) hover(stamps, false);
-    const msg = [...box.querySelectorAll(SEL.msg.join(","))].find(outside);
-    const text = clean(msg?.innerText) || [...box.querySelectorAll('div[dir="auto"]')].filter(outside).map((x) => clean(x.innerText)).sort((a, b) => b.length - a.length)[0] || "";
+    const when = [...box.querySelectorAll("a[aria-label], [aria-labelledby]")].filter(outside).map((a) => whenOf(a.getAttribute("aria-label") || document.getElementById(a.getAttribute("aria-labelledby"))?.innerText)).find(Boolean)
+      || lines.find((s) => /lúc \d{1,2}:\d{2}$/.test(s)) || lines.find((s) => TIME.test(s)) || "";
+    if (tour && stamps.length) hover(stamps, false);
     const authorUid = uidOf(author?.getAttribute("href"));
     const items = [];
-    if (text && post && ROUGH.test(flat(text))) items.push({ source: "post", text: text.slice(0, 3000), name: one(author?.innerText), uid: authorUid, group, post_id: post, post_href, when });
+    // Bài chỉ có chữ thường không lộ mã bài: vẫn gửi nếu có mã người đăng (Long nhắn được qua trang cá nhân)
+    if (text && (post || (lastTry && authorUid && group)) && ROUGH.test(flat(text))) items.push({ source: "post", text: text.slice(0, 3000), name: one(author?.innerText), uid: authorUid, group, post_id: post, post_href, when });
     if (post) items.push(...readComments(box, text, authorUid, group, post).map((c) => ({ ...c, post_href })));
     return { items, post };
   }
 
-  const isAuthGate = () => /^\/(login|checkpoint|recover|two_step_verification)/.test(location.pathname) || !!document.querySelector('input[name="pass"]');
+  const GATE_TEXT = /tạm thời bị chặn|tài khoản (của bạn )?(đã |đang )?bị (hạn chế|khoá|khóa)|kiểm tra bảo mật|temporarily (blocked|restricted)|confirm (it's you|you're human)|security check/i;
+  const isAuthGate = () => /^\/(login|checkpoint|recover|two_step_verification)/.test(location.pathname) || !!document.querySelector('input[name="pass"]')
+    || [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((d) => GATE_TEXT.test(d.innerText.slice(0, 600)));
 
   async function scan() {
     if (isAuthGate()) return 0;
@@ -96,11 +107,11 @@
       if (!tour && (r.bottom < -200 || r.top > innerHeight + 400)) continue; // khi bạn lướt: chỉ bài gần màn hình
       const sig = String(box.innerText.length);
       if (box.dataset.bdsSeen === sig) continue; // bài đã đọc xong mà không đổi thì bỏ qua
-      const { items, post } = await readPost(box, pageGroup);
       const tries = +(box.dataset.bdsTry || 0) + 1; box.dataset.bdsTry = String(tries);
+      const { items, post } = await readPost(box, pageGroup, tries >= 3);
       if (post || tries >= 3) { box.dataset.bdsSeen = sig; seen++; } // chưa lấy được link bài thì thử lại lần sau (tối đa 3 lần)
       for (const it of items) {
-        const k = it.source + ":" + (it.cid || it.post_id);
+        const k = it.source + ":" + (it.cid || it.post_id || it.uid + ":" + flat(it.text).slice(0, 60));
         if (sent.has(k)) continue;
         sent.set(k, Date.now()); saveSent(); queue.push(it);
       }
@@ -138,7 +149,7 @@
       if (isAuthGate()) break;
       total += await scan();
     }
-    chrome.runtime.sendMessage({ type: "tour-done", seen: total }).catch(() => {});
+    chrome.runtime.sendMessage({ type: "tour-done", seen: total, checkpoint: isAuthGate() }).catch(() => {});
   }
 
   let busy = false;

@@ -7,14 +7,14 @@ import { scoreAndRankBatch } from "./b2b-score.js";
 
 let cur = null; // { clientId, batch, res }
 
-import { budgetYen } from "./client-fit.js"; // 28/12: 1 cách đọc ngân sách cho mọi nơi
+import { budgetOf } from "./client-fit.js"; // 28/12: 1 cách đọc ngân sách cho mọi nơi
 // Điều kiện từ thẻ khách (ngân sách, khu vực, "Nơi làm: <ga>", số người, thú cưng)
 export function criteriaFromClient(c) {
   const notes = `${c.notes || ""}`;
   const ws = notes.match(/(?:nơi làm|trường|làm ở|work_station)\s*[:：]?\s*([^\s,、\n(]+)/i)?.[1];
   const cm = notes.match(/đi làm\s*≤\s*(\d+)/)?.[1];
   return {
-    max_rent_total: budgetYen(c.budget),
+    max_rent_total: budgetOf(c),
     preferred_stations: String(c.area || "").split(/[,、/・\s]+/).map((x) => x.replace(/駅$/, "")).filter((x) => x && x.length <= 12),
     work_station: ws || null, max_commute_min: cm ? +cm : null,
     occupants: +c.people >= 2 ? +c.people : 1,

@@ -505,7 +505,9 @@ function dealScoreRaw(p) {
   s += (p.photos || []).length ? 4 : 0;
   s += isStale(p) ? -8 : p.confirmed_at ? 6 : 0;
   if (!p.available) s -= 100;
-  const tier = !p.available ? "" : ad >= 3 && (zero || icMonths <= 3) ? "hot" : ad >= 2 || zero ? "good" : "";
+  const both = bothDeposits(p); // vừa cọc vừa lễ: không bao giờ "nổi bật", xếp sau căn thường
+  if (both) s -= 60;
+  const tier = !p.available || both ? "" : ad >= 3 && (zero || icMonths <= 3) ? "hot" : ad >= 2 || zero ? "good" : "";
   return { score: Math.round(s), tier, initial: Math.round(ic) };
 }
 // So sánh để xếp: điểm cao trước; bằng điểm → AD cao hơn → giá tháng thấp hơn → đầu vào thấp hơn
@@ -569,7 +571,7 @@ export const isJunk = (p) => !isRunning(p) && seenDays(p) > 30;
 export const isNewProp = (p) => p.created_at && Date.now() - new Date(p.created_at) < 3 * 864e5;
 // Tab Đăng + Ảnh thẻ (12/12): chỉ căn còn trống ở Kanto CÓ AD; căn đã xác nhận trước, trong đó căn tốt nhất (AD cao, đầu vào thấp) lên đầu
 // Long 18/12: căn AD ≥ 50% và ≤ 25 man/tháng (gồm phí) (13/12 là AD ≥ 100%, ≤ 13 man)
-export const postableProps = (list) => (list || []).filter((p) => p.available && !isExpired(p) && p.kind !== "buy" && isKanto(p) && +p.ad_months >= 0.5 && monthlyRent(p) <= 250000)
+export const postableProps = (list) => (list || []).filter((p) => p.available && !isExpired(p) && p.kind !== "buy" && isKanto(p) && +p.ad_months >= 0.5 && monthlyRent(p) <= 250000 && !bothDeposits(p))
   .sort((a, b) => (isStale(a) - isStale(b)) || dealCmp(a, b));
 export const propOptionLabel = (p) => {
   const ad = +p.ad_months > 0 ? ` · AD ${Math.round(+p.ad_months * 100)}%` : "";
@@ -770,15 +772,19 @@ const ROMA_EXTRA = {
 const STATION_ROMA = { ...ROMA_EXTRA, ...Object.fromEntries(Object.entries(STATIONS).map(([r, k]) => [k, r])) };
 // ケ / ヶ viết khác nhau giữa các nguồn (阿佐ケ谷 / 阿佐ヶ谷)
 const romaOfKanji = (k) => STATION_ROMA[k] || STATION_ROMA[k.replace(/ケ/g, "ヶ")] || STATION_ROMA[k.replace(/ヶ/g, "ケ")] || "";
+// 31/12: tên ga hỏng khi đọc tin ("バス10分駅") → bỏ trống, không ghi "バス10分 Station" ra bài đăng;
+// "府中【バス】武蔵小金井駅" (ATBB) = ga 府中, đi xe buýt tới trạm 武蔵小金井駅 → lấy tên ga đứng trước 【バス】.
+const BAD_STATION = /^(?:バス|徒歩|停歩|車|自転車)|^\d+\s*分駅?$|バス\d+分/;
+export const stationJa = (p) => { const k = String(p?.station || "").split("【バス】")[0].replace(/駅$/, "").trim(); return BAD_STATION.test(k) ? "" : k; };
 // "池袋" → "Ikebukuro (池袋)" để người Việt đọc được; ga chưa có trong danh sách thì dùng station_roma hoặc giữ nguyên
 export const stationVi = (p) => {
-  const k = (p.station || "").replace(/駅$/, ""), r = (p.station_roma || "").trim() || romaOfKanji(k);
+  const k = stationJa(p), r = (p.station_roma || "").trim() || romaOfKanji(k);
   return r ? `${r[0].toUpperCase()}${r.slice(1).toLowerCase()} (${k})` : k;
 };
 // "池袋" → "IKEBUKURO" (ảnh thẻ); không có thì dùng station_roma hoặc trả chữ Nhật
 export const stationRoma = (p) => {
   if (p.station_roma && p.station_roma.trim()) return p.station_roma.trim().toUpperCase();
-  const k = (p.station || "").replace(/駅$/, ""), r = romaOfKanji(k);
+  const k = stationJa(p), r = romaOfKanji(k);
   return r ? r.toUpperCase() : k;
 };
 
@@ -857,7 +863,7 @@ export function hookVi(p) {
   if (p.zero_initial && p.furnished) return `🔥 0 cọc 0 lễ, có sẵn đồ — xách vali vào ở luôn${near}!`;
   if (p.zero_initial) return `🔥 Căn 0 円 đầu vào${near}: không cọc, không lễ, vào nhà nhẹ nhàng hơn hẳn!`;
   if (p.furnished) return `🧳 Nhà có sẵn giường, tủ lạnh, máy giặt${near} — mới sang Nhật cũng vào ở được ngay!`;
-  if (p.walk_min && p.walk_min <= 5) return `🚶 Chỉ ${p.walk_min} phút đi bộ ra ga${st ? " " + st : ""} — đi làm, đi học cực tiện!`;
+  if (walkOnly(p) && walkOnly(p) <= 5) return `🚶 Chỉ ${p.walk_min} phút đi bộ ra ga${st ? " " + st : ""} — đi làm, đi học cực tiện!`;
   if (+p.size_m2 >= 30) return `🏡 Căn rộng ${p.size_m2}㎡${near} — ở thoải mái, hợp ở 2 người hoặc gia đình`;
   return `🏠 Căn mới cập nhật${near}, mình vừa kiểm tra còn trống — ai đang tìm nhà khu này xem thử nhé 👇`;
 }
@@ -898,7 +904,7 @@ function contentEn(p, type, clientName) {
     : `🏠 Just confirmed available${st ? " near " + st : ""}. Have a look if you're searching in this area 👇`;
   return [hook, "",
     `🏠 ${[p.layout, p.size_m2 && p.size_m2 + " m²", p.floor].filter(Boolean).join(" · ")}${p.built_year ? ` · built ${p.built_year}` : ""}`,
-    p.station ? `🚉 ${stEnFull(p)}${accessText(p, "en") ? ` · ${accessText(p, "en")}` : ""}` : false, areaOf(p) ? `📍 ${areaOf(p)}` : false,
+    stationJa(p) ? `🚉 ${stEnFull(p)}${accessText(p, "en") ? ` · ${accessText(p, "en")}` : ""}` : false, areaOf(p) ? `📍 ${areaOf(p)}` : false,
     `💴 ${price}`, !buy ? `💰 Move-in cost only about ${yenEn(ic.total)}${p.zero_initial ? " (no deposit, no key money)" : ""}` : false, "",
     ...perks.map((f) => "✅ " + f), "",
     "🤝 I help you in English, Vietnamese and Japanese from start to finish: viewing, contract, screening (審査) and key handover.", "",
@@ -908,7 +914,7 @@ function contentEn(p, type, clientName) {
 }
 function contentJaPost(p, type, clientName) {
   const ic = initialCost(p), buy = p.kind === "buy";
-  const eki = p.station ? `${String(p.station).replace(/駅$/, "")}駅${accessText(p, "ja") ? ` ${accessText(p, "ja")}` : ""}` : "";
+  const eki = stationJa(p) ? `${stationJa(p)}駅${accessText(p, "ja") ? ` ${accessText(p, "ja")}` : ""}` : "";
   const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
   const price = buy ? `価格 ${yenJa(p.price)}` : `賃料 ${yenJa(p.rent)}${feeSum ? ` ＋ 管理費等 ${yenJa(feeSum)}` : ""}`;
   const perks = [p.zero_initial && "敷金・礼金 0円", p.furnished && "家具家電付き（ベッド・冷蔵庫・洗濯機）", p.foreigner_ok && "外国籍の方 相談可", p.pet_ok && "ペット相談可"].filter(Boolean);
@@ -929,7 +935,7 @@ function contentJaPost(p, type, clientName) {
     ...perks.map((f) => "✅ " + f), "",
     "🤝 日本語・ベトナム語・英語で、内見から契約・入居審査・鍵の受け渡しまでサポートします。", "",
     "📩 お問い合わせはメッセージで：", `💬 Messenger: ${AGENT.messenger}`, `🌐 ほかの物件：${WEB}/ja/`, "👉 ほかにも多数ございます。関東エリア（東京・埼玉・千葉・神奈川）対応です 🏠",
-    "", "#JapanHomeSupport #賃貸 #お部屋探し #外国人可" + (p.furnished ? " #家具家電付き" : "") + (p.zero_initial ? " #初期費用0円" : "") + (p.station ? ` #${String(p.station).replace(/駅$/, "")}` : ""), "—", (SHOW_LEGAL ? LEGAL + "\n" : "") + confirmed,
+    "", "#JapanHomeSupport #賃貸 #お部屋探し #外国人可" + (p.furnished ? " #家具家電付き" : "") + (p.zero_initial ? " #初期費用0円" : "") + (stationJa(p) ? ` #${stationJa(p)}` : ""), "—", (SHOW_LEGAL ? LEGAL + "\n" : "") + confirmed,
   ].filter((l) => l !== false).join("\n").replace(/\n{3,}/g, "\n\n");
 }
 
@@ -951,6 +957,13 @@ export function depositKey(p) {
   if (rei && isLeopalace(p) && leoCampaign(p).rei0) rei = 0;
   if (shiki === null && rei === null) return null;
   return { shiki, rei };
+}
+/* 1/1 (Long: "căn vừa phải đóng cọc và lễ không hiện căn nổi bật và đề xuất … đầu vào đều rất cao"): phải đóng CẢ 敷金 và 礼金.
+   Căn như vậy không lên 🔥 / ⭐, không vào danh sách đề xuất, tìm cho khách, bài đăng mỗi ngày. Chưa rõ cọc hoặc lễ → không loại (không đoán). */
+export function bothDeposits(p) {
+  if (!p || p.kind === "buy" || !(+p.shiki > 0 && +p.rei > 0)) return false; // thoát sớm: chạy trên cả kho mỗi lần vẽ
+  const d = depositKey(p);
+  return d.shiki > 0 && d.rei > 0;
 }
 const qMo = (m, L) => (L === "en" ? `${m} ${m === 1 ? "month" : "months"}` : L === "ja" ? `${m}ヶ月` : `${m} tháng`);
 function depositLine(p, L) {
@@ -975,13 +988,15 @@ function priceLine(p, L) {
 // Trước đây tin gửi khách / bài đăng ghi "3 min walk" → sai sự thật. Mọi chỗ ghi phút ra ga dùng accessText / walkOnly.
 export function busOf(p) {
   const m = `${p?.title || ""} ${p?.station || ""} ${p?.notes || ""}`.normalize("NFKC").match(/バス\s*(\d{1,2})\s*分駅?(?:\s*[・･]?\s*(?:停歩|徒歩|歩)\s*(\d{1,2})\s*分)?/);
-  if (!m) return null;
+  // ATBB "府中【バス】武蔵小金井駅" không ghi số phút → bus: 0 (chỉ biết là phải đi xe buýt)
+  if (!m) return /【バス】/.test(`${p?.title || ""} ${p?.station || ""}`) ? { bus: 0, walk: 0 } : null;
   return { bus: +m[1], walk: +m[2] || (+p?.walk_min > 0 && +p.walk_min <= 20 ? +p.walk_min : 0) };
 }
 export const walkOnly = (p) => (busOf(p) ? 0 : +p?.walk_min || 0); // phút ĐI BỘ ra ga thật (căn đi buýt → 0)
 export function accessText(p, L = "en") {
   const b = busOf(p);
   if (b) {
+    if (!b.bus) return L === "ja" ? "バス利用" : L === "vi" ? "đi xe buýt ra ga" : "by bus";
     if (L === "ja") return `バス${b.bus}分${b.walk ? `・停歩${b.walk}分` : ""}`;
     if (L === "vi") return `xe buýt ${b.bus} phút${b.walk ? ` + đi bộ ${b.walk} phút` : ""}`;
     return `${b.bus} min by bus${b.walk ? ` + ${b.walk} min walk` : ""}`;
@@ -992,7 +1007,7 @@ export function accessText(p, L = "en") {
 }
 // Ga: Latinh (chữ Nhật) cho EN/VI; bus thì ghi số phút xe buýt (Leo hay ghi 交通: …/盛岡駅 バス23分)
 function stationLine(p, L) {
-  const ja = qStName(p.station); if (!ja) return "";
+  const ja = stationJa(p); if (!ja) return "";
   const roma = stationVi(p).includes("(") ? stationVi(p).split(" (")[0] : "";
   const acc = accessText(p, L); // 28/12: xe buýt ghi TRƯỚC (バス13分・停歩3分), không thành "3 min walk"
   if (L === "ja") return `${ja}駅 ${acc}`.trim();
@@ -1041,7 +1056,7 @@ export function contentFor(p, type, clientName = "bạn", lang = "vi") {
   const ic = initialCost(p);
   const feeSum = (+p.kanri || 0) + (+p.monthly_extra || 0);
   const rent = p.kind === "buy" ? `Giá ${man(p.price || 0)}` : `Tiền nhà ${man(+p.rent || 0)}${feeSum ? ` + phí QL/khác ${feeSum.toLocaleString("ja-JP")}円` : ""}/tháng`;
-  const where = p.station ? `gần ga ${stationVi(p)}${p.walk_min ? ` (${p.walk_min} phút đi bộ)` : ""}` : (p.address || "");
+  const where = stationJa(p) ? `gần ga ${stationVi(p)}${accessText(p, "vi") ? ` (${accessText(p, "vi")})` : ""}` : (p.address || "");
   const feats = [p.furnished && "Có sẵn đồ nội thất, xách vali vào ở", p.zero_initial && "Căn 0 円 chi phí đầu vào (không cọc, không lễ)", p.foreigner_ok && "Nhận người nước ngoài", p.pet_ok && "Nuôi thú cưng được", p.built_year && `Xây năm ${p.built_year}`].filter(Boolean);
   const hl = highlights(p);
   const legal = `${SHOW_LEGAL ? LEGAL + "\n" : ""}Thông tin xác nhận ngày ${fmtDate(p.confirmed_at || today())}. Căn có thể đã có người đặt, nhắn để kiểm tra.`;
@@ -1052,7 +1067,7 @@ export function contentFor(p, type, clientName = "bạn", lang = "vi") {
     const buy = p.kind === "buy";
     return [hookVi(p), "",
       `🏠 ${[p.layout, p.size_m2 && p.size_m2 + "㎡", p.floor].filter(Boolean).join(" · ")}${p.built_year ? ` · xây năm ${p.built_year}` : ""}`,
-      p.station ? `🚉 Ga ${stationVi(p)}${p.walk_min ? ` · ${p.walk_min} phút đi bộ` : ""}` : false, area ? `📍 ${area}` : false,
+      stationJa(p) ? `🚉 Ga ${stationVi(p)}${accessText(p, "vi") ? ` · ${accessText(p, "vi")}` : ""}` : false, area ? `📍 ${area}` : false,
       `💴 ${rent}`, !buy ? `💰 Chi phí vào nhà chỉ khoảng ${man(ic.total)}${p.zero_initial ? " (không cọc, không lễ)" : ""}` : false, "",
       ...perksVi(p).map((f) => "✅ " + f), ...hl.map((f) => "✨ " + f), "",
       `🎯 Hợp với: ${suitsVi(p)}`,
@@ -1130,7 +1145,7 @@ export function propText(p, key, variant = 0, lang = "en") {
   const shortWhere = st ? `gần ga ${st}${p.walk_min ? ` (${p.walk_min}′)` : ""}` : (p.address || "");
   const perks = [p.zero_initial && "0円 đầu vào", p.furnished && "có sẵn đồ", p.foreigner_ok && "nhận người nước ngoài", p.pet_ok && "nuôi thú cưng được"].filter(Boolean);
   const tags = ["#JapanHomeSupport", "#thuenhanhatban", "#thuenhanhat", "#nhaonhat", "#nguoivietonhat", "#duhocsinhnhat", "#kysunhat", "#tokyo", "#japanlife", "#東京賃貸", "#外国人可",
-    p.furnished && "#家具家電付き", p.zero_initial && "#初期費用0円", st && hashtag(st.split(" (")[0]), st && hashtag(p.station), p.layout && hashtag(p.layout)].filter(Boolean).filter((t, i, a) => a.indexOf(t) === i);
+    p.furnished && "#家具家電付き", p.zero_initial && "#初期費用0円", st && hashtag(st.split(" (")[0]), st && hashtag(stationJa(p)), p.layout && hashtag(p.layout)].filter(Boolean).filter((t, i, a) => a.indexOf(t) === i);
   switch (key) {
     case "fb_page": case "own_group": return contentFor(p, "fb");
     case "instagram":
@@ -1163,7 +1178,7 @@ export function propText(p, key, variant = 0, lang = "en") {
   }
   return "";
 }
-export const propTitle = (p) => `[${prefEn(p) || "Tokyo"}] ${p.layout || "Apartment"}${p.station ? ` near ${stEnFull(p)}` : ""}${p.rent ? ` – ¥${(+p.rent).toLocaleString("en-US")}/mo` : ""}${p.foreigner_ok ? ", foreigners OK" : ""}`;
+export const propTitle = (p) => `[${prefEn(p) || "Tokyo"}] ${p.layout || "Apartment"}${stationJa(p) ? ` near ${stEnFull(p)}` : ""}${p.rent ? ` – ¥${(+p.rent).toLocaleString("en-US")}/mo` : ""}${p.foreigner_ok ? ", foreigners OK" : ""}`;
 
 /* Bài theo căn bằng tiếng Anh cho từng nền tảng.
    Page / nhóm của mình / Instagram / TikTok: KHÔNG chèn link (Long tự chia sẻ) → kêu gọi "Message the page / DM us".
@@ -1181,7 +1196,7 @@ function propTextEn(p, key, variant = 0) {
     case "fb_page": case "own_group": {
       const area = [prefEn(p), areaOf(p)].filter(Boolean).join(" · ");
       return [hookEn(p), "",
-        `🏠 ${specs}`, p.station ? `🚉 ${stEnFull(p)}${accessText(p, "en") ? ` · ${accessText(p, "en")}` : ""}` : "", area ? `📍 ${area}` : "",
+        `🏠 ${specs}`, stationJa(p) ? `🚉 ${stEnFull(p)}${accessText(p, "en") ? ` · ${accessText(p, "en")}` : ""}` : "", area ? `📍 ${area}` : "",
         `💴 ${priceFull}`, moveIn ? `💰 ${moveIn}` : "", "",
         ...perks.map((f) => "✅ " + f), ...hl.map((f) => "✨ " + f), "",
         `👥 Great for: ${suitsEn(p)}`, SUPPORT_EN, "",
@@ -1190,7 +1205,7 @@ function propTextEn(p, key, variant = 0) {
         .join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "");
     }
     case "instagram":
-      return [`${hookEn(p)}`, "", `🏠 ${specs}`, p.station ? `🚉 ${stEnFull(p)}${accessText(p, "en") ? ` · ${accessText(p, "en")}` : ""}` : `📍 ${prefEn(p) || "Tokyo area"}`, `💴 ${priceFull}`, moveIn ? `💰 ${moveIn}` : "",
+      return [`${hookEn(p)}`, "", `🏠 ${specs}`, stationJa(p) ? `🚉 ${stEnFull(p)}${accessText(p, "en") ? ` · ${accessText(p, "en")}` : ""}` : `📍 ${prefEn(p) || "Tokyo area"}`, `💴 ${priceFull}`, moveIn ? `💰 ${moveIn}` : "",
         perks.length ? "✅ " + perks.join(" · ") : "", "",
         "📩 DM us to check availability or book a viewing. English support from viewing to keys.", "", MORE_EN, SHOW_LEGAL ? LEGAL : "", "",
         [...tags, "#JapanRealEstate", "#ExpatLife", "#StudyInJapan", "#WorkInJapan"].slice(0, 20).join(" ")].join("\n").replace(/\n{3,}/g, "\n\n");
@@ -1211,7 +1226,7 @@ function propTextEn(p, key, variant = 0) {
         "DM us to check availability 📩 English support from viewing to keys.", tags.slice(0, 8).join(" "), legalShort()].filter(Boolean).join("\n");
     }
     case "reddit": {
-      return [`${lay}${p.size_m2 ? `, ${p.size_m2} m²` : ""}${p.station ? `, ${accessText(p, "en") || "? min walk"} from ${st} Station` : ""}${prefEn(p) ? `, ${prefEn(p)}` : ""}`, "",
+      return [`${lay}${p.size_m2 ? `, ${p.size_m2} m²` : ""}${stationJa(p) ? `, ${accessText(p, "en") || "? min walk"} from ${st} Station` : ""}${prefEn(p) ? `, ${prefEn(p)}` : ""}`, "",
         `- ${priceFull}`, moveIn ? `- Estimated ${moveIn.charAt(0).toLowerCase() + moveIn.slice(1)}` : "",
         ...perks.map((f) => "- " + f), ...hl.map((f) => "- " + f), "",
         `Disclosure: I'm a staff member at a licensed real estate brokerage in Tokyo${SHOW_LEGAL ? ` (${COMPANY.name_en}${COMPANY.license ? ", license " + COMPANY.license : ""})` : ""}. Happy to answer questions in English. More info: ${WEB}/en/`]

@@ -54,7 +54,7 @@ async function geocode(q) {
 }
 
 function form() {
-  return `<summary>🔎 Tìm thẳng trên ITANDI BB (căn chưa có trong app) <span class="muted">· ≤ ${MAX_MAN} man · thường không cần: ô 🗺 phía trên đã tìm trong kho app</span></summary>
+  return `<summary><b>🔎 Tìm thẳng trên ITANDI</b> <span class="muted">căn chưa có trong app · ≤ ${MAX_MAN} man</span></summary>
     <div class="live-form">
       <label class="pf-sel live-q"><span>Ga hoặc khu vực</span><input type="search" id="lv-q" placeholder="VD: 池袋 · kawaguchi · 川越市" autocomplete="off"></label>
       <label class="pf-sel"><span>Bán kính</span><select id="lv-km"><option value="1">1 km</option><option value="2" selected>2 km</option><option value="3">3 km</option><option value="5">5 km</option></select></label>
@@ -154,8 +154,9 @@ export function liveSearchAt({ lat, lon, label, km }) {
 export function initLiveSearch() {
   const box = $("#live-box"); if (!box) return;
   box.innerHTML = form();
-  try { box.open = localStorage.getItem("bds-live-open") !== "0"; } catch {}
-  box.addEventListener("toggle", () => { try { localStorage.setItem("bds-live-open", box.open ? "1" : "0"); } catch {} });
+  // 31/12: mặc định đóng; chỉ nhớ khi Long tự bấm tiêu đề (khoá cũ bds-live-open tự lưu "1" ngay lúc mở trang nên bỏ)
+  try { box.open = localStorage.getItem("bds-live-shown") === "1"; } catch {}
+  box.querySelector("summary")?.addEventListener("click", () => { try { localStorage.setItem("bds-live-shown", box.open ? "0" : "1"); } catch {} });
   $("#lv-go").addEventListener("click", go);
   $("#lv-q").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
   $("#lv-sort").addEventListener("change", (e) => { sortBy = e.target.value; render(); });

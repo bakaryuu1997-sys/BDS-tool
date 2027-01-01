@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import handler from "./api/chat.mjs";
 import { OWNER_EMAIL } from "./content.js";
 
-const CLIENT = { id: "c1", name: "Rahayu Wijayanti", lang: "en", area: "Kawaguchi", budget: "7 man", people: 1, move_in: "2027-02-01", stage: "proposed", visa: "Engineer", contact: "rahayu@example.com", notes: "SĐT 090-1234-5678, làm ở Akabane" };
+const CLIENT = { id: "c1", name: "Putri Anggraini", lang: "en", area: "Kawaguchi", budget: "7 man", people: 1, move_in: "2027-02-01", stage: "proposed", visa: "Engineer", contact: "putri@example.com", notes: "SĐT 090-1234-5678, làm ở Akabane" };
 
 function run({ geminiReplies }) {
   const orig = globalThis.fetch;
@@ -24,7 +24,7 @@ function run({ geminiReplies }) {
     return new Response(JSON.stringify({ ok: true, rows: [CLIENT] }), { status: 200 });
   };
   process.env.GEMINI_API_KEY = "test-key";
-  const req = { method: "POST", query: { task: "rewrite" }, headers: { authorization: "Bearer a.b.c" }, body: { args: { client_id: "c1", draft: "Hi Rahayu Wijayanti! Quick update — a new room just came up near your area, want me to send the details?", reason: "Im 4 ngày", action: "+3 ngày: gửi 1–2 lựa chọn khác" } } };
+  const req = { method: "POST", query: { task: "rewrite" }, headers: { authorization: "Bearer a.b.c" }, body: { args: { client_id: "c1", draft: "Hi Putri Anggraini! Quick update — a new room just came up near your area, want me to send the details?", reason: "Im 4 ngày", action: "+3 ngày: gửi 1–2 lựa chọn khác" } } };
   const out = {};
   const res = { setHeader() {}, status(c) { out.status = c; return this; }, json(b) { out.body = b; return this; }, end() { return this; } };
   return handler(req, res).then(() => ({ out, sentToGemini })).finally(() => { globalThis.fetch = orig; });
@@ -34,10 +34,10 @@ test("rewrite: trả tin tự nhiên, điền lại tên, không gửi tên / li
   const { out, sentToGemini } = await run({ geminiReplies: ["Hi {name}, a new 1K just opened up near Kawaguchi within your ¥70,000 budget.\nWant me to send it with photos?"] });
   assert.equal(out.status, 200, JSON.stringify(out.body));
   assert.equal(out.body.ok, true);
-  assert.match(out.body.result.text, /^Hi Rahayu Wijayanti, a new 1K/);
+  assert.match(out.body.result.text, /^Hi Putri Anggraini, a new 1K/);
   assert.equal(out.body.result.check.ok, true, JSON.stringify(out.body.result.check));
   const sent = sentToGemini.join("\n");
-  for (const secret of ["Rahayu", "Wijayanti", "rahayu@example.com", "090-1234-5678", "Engineer", "Akabane"]) assert.ok(!sent.includes(secret), `lộ "${secret}" ra Gemini`);
+  for (const secret of ["Putri", "Anggraini", "putri@example.com", "090-1234-5678", "Engineer", "Akabane"]) assert.ok(!sent.includes(secret), `lộ "${secret}" ra Gemini`);
   assert.match(sent, /\{name\}/);
   assert.match(sent, /Kawaguchi/);
 });

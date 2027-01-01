@@ -6,15 +6,16 @@
 // Kho hiện thiếu ảnh (ITANDI phần lớn chỉ 2 ảnh từ trang danh sách) → 2 bước:
 //  mode "prepare": chọn ứng viên từng khung → nhờ tiện ích (refresh-shortlist) lấy đủ ảnh + kiểm 申込;
 //  mode "pick" (mặc định): chốt căn đã đủ ảnh + vừa xác nhận còn trống, kèm bài 4–5 dòng đã kiểm luật.
-import { isKanto, isStale, todayJst, jstDate, jstHm, jstDayStart, busOf } from "../content.js";
+import { isKanto, isStale, todayJst, jstDate, jstHm, jstDayStart, busOf, bothDeposits } from "../content.js";
 import { groupPost } from "../templates-post.js";
 import { resolveRailStation, buildTransitLookup } from "./_transit.mjs";
 import { sel, ins, upd, slim } from "./_bds-http.mjs";
-import { isMoshikomiOrGone } from "./_bds-meta.mjs";
+import { isMoshikomiOrGone, liveCheckPublicListing, normBuildingTitle } from "./_bds-meta.mjs";
+import { itandiStatus, atbbStatus } from "./_source-status.mjs";
 import { lintContent, lintSummary, pageKeyOf } from "./_bds-brand.mjs";
 import { photoUrl } from "../content.js";
 import { photoReport, orderedPhotos, probePhotos, photoBrief } from "./_photos.mjs";
-import { findSameRoomPhotos, mergeFoundPhotos, findLeoPhotos, LEO_PAGE_RE } from "./_photo-sources.mjs";
+import { findSameRoomPhotos, mergeFoundPhotos, findLeoPhotos, LEO_PAGE_RE, photoSourceNote } from "./_photo-sources.mjs";
 
 const HUBS = [["新宿", "Shinjuku"], ["渋谷", "Shibuya"], ["池袋", "Ikebukuro"], ["東京", "Tokyo"], ["上野", "Ueno"], ["品川", "Shinagawa"], ["横浜", "Yokohama"], ["大宮", "Omiya"]];
 let hubLookups = null;
@@ -55,13 +56,50 @@ const age = (p) => (+p.built_year ? new Date().getFullYear() - +p.built_year : 3
 const COLS = "id,title,kind,source_url,address,station,station_roma,walk_min,lat,lon,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,layout,size_m2,built_year,floor,foreigner_ok,two_person_ok,pet_ok,furnished,ad_months,ad_allowed,photos,plan_photo,available,checked_at,detail_checked_at,confirmed_at,check_note,updated_at,created_at,rented_at,source_text,notes,highlights,card_text";
 const LIGHT_COLS = "id,title,kind,source_url,address,station,station_roma,walk_min,lat,lon,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,layout,size_m2,built_year,floor,foreigner_ok,two_person_ok,pet_ok,furnished,ad_months,ad_allowed,photos,plan_photo,available,checked_at,detail_checked_at,confirmed_at,check_note,updated_at,created_at,rented_at";
 const HEAVY_COLS = "id,source_text,notes,highlights,card_text";
+const KANTO_ADDR = ["東京都%", "神奈川県%", "埼玉県%", "千葉県%"];
+const isItandi = (p) => /itandibb\.com/i.test(p?.source_url || "");
+const isAtbb = (p) => /atbb-r\.athome\.jp/i.test(p?.source_url || "");
+const LEO_LIVE_H = 30, OTHER_LIVE_H = 24; // giờ tối đa từ lần kiểm còn trống gần nhất
+const LEO_CHECK_MAX = 16; // số trang phòng Leo mở để kiểm mỗi lượt prepare (4 trang / lượt)
 
+/* 31/12: kiểm phòng Leo còn cho thuê NGAY trên trang công khai leopalace21.com — không chờ tiện ích Cốc Cốc quét khu
+   (30/12–31/12 tiện ích không kiểm được căn Leo nào → khung 09:00 trống dù kho có 1.134 căn hợp).
+   Đi từ căn điểm cao xuống, dừng khi đủ `need` căn ở các toà khác nhau. Căn hết → ẩn luôn. */
+async function checkLeoCands(key, cands, { need, min_photos, check = liveCheckPublicListing } = {}) {
+  let opened = 0, gone = 0, photos = 0;
+  const good = new Set();
+  const queue = cands.filter((c) => isLeo(c.p) && LEO_PAGE_RE.test(c.p.source_url || ""));
+  for (let i = 0; i < queue.length && opened < LEO_CHECK_MAX && good.size < need; i += 4) {
+    await Promise.all(queue.slice(i, i + 4).map(async (c) => {
+      if (c.live > LEO_LIVE_H || isStale(c.p)) {
+        opened++;
+        const lv = await check(c.p).catch(() => ({ checked: false }));
+        if (!lv.checked) return;
+        const nowIso = new Date().toISOString();
+        const patch = { checked_at: nowIso, detail_checked_at: nowIso, check_note: `${lv.gone ? `Tự kiểm tra ${todayJst()}: ` : ""}${lv.note}`, ...(lv.gone ? { available: false, web_published: false } : { confirmed_at: todayJst() }) };
+        if (!(await upd(key, "properties", c.p.id, patch).then(() => true).catch(() => false))) return;
+        Object.assign(c.p, patch);
+        if (lv.gone) { gone++; c.gone = true; return; }
+        c.live = 0;
+      }
+      if (c.photos < min_photos) {
+        const patch = mergeFoundPhotos(c.p, await findLeoPhotos(c.p, { timeoutMs: 8000 }).catch(() => null));
+        if (patch && await upd(key, "properties", c.p.id, patch).then(() => true).catch(() => false)) { Object.assign(c.p, patch); c.photos = roomPhotoCount(c.p); photos++; }
+      }
+      if (c.photos >= min_photos) good.add(normBuildingTitle(c.p) || c.p.id);
+    }));
+  }
+  return { opened, gone, photos };
+}
+
+// Căn được xét cho bài hôm nay: Kanto, chưa cho thuê, chưa đăng gần đây, không phải loại vừa cọc vừa lễ (Long 1/1)
+export const dayPick = (p, posted) => isKanto(p) && !p.rented_at && !posted.has(p.id) && !bothDeposits(p);
 export const SLOTS = [
-  { id: "leo_best", time: "09:00", label: "Leo tốt nhất — gần ga, giá hợp lý, tới ga lớn nhanh",
-    query: [{ col: "kind", op: "eq", value: "leo" }, { col: "rent", op: "lte", value: 90000 }],
+  { id: "leo_best", time: "09:00", label: "Leo tốt nhất — gần ga, giá hợp lý, tới ga lớn nhanh", byPref: true,
+    query: [{ col: "kind", op: "eq", value: "leo" }, { col: "rent", op: "lte", value: 90000 }, { col: "walk_min", op: "lte", value: 12 }],
     ok: (p, h) => isLeo(p) && monthlyOf(p) <= 90000 && walkSt(p) <= 12 && (!h || h.min <= 40),
     score: (p, h) => -monthlyOf(p) / 10000 - (+p.walk_min || 15) * 0.25 - (h ? h.min : 45) * 0.12 + (+p.ad_months || 0) * 0.6 - age(p) * 0.05 },
-  { id: "rent_best", time: "12:00", label: "Nhà thường — gần ga, giá hợp lý, tới ga lớn nhanh",
+  { id: "rent_best", time: "12:00", label: "Nhà thường — gần ga, giá hợp lý, tới ga lớn nhanh", order: { col: "rent", asc: true },
     query: [{ col: "kind", op: "eq", value: "rent" }, { col: "rent", op: "lte", value: 90000 }, { col: "walk_min", op: "lte", value: 12 }, { col: "ad_months", op: "gte", value: 0.5 }],
     ok: (p, h) => !isLeo(p) && monthlyOf(p) <= 95000 && walkSt(p) <= 12 && (!h || h.min <= 40),
     score: (p, h) => -monthlyOf(p) / 10000 - (+p.walk_min || 15) * 0.25 - (h ? h.min : 45) * 0.12 + Math.min(3, +p.ad_months || 0) * 0.8 - age(p) * 0.06 + (p.zero_initial ? 0.8 : 0) },
@@ -69,7 +107,7 @@ export const SLOTS = [
     query: [{ col: "kind", op: "eq", value: "rent" }, { col: "size_m2", op: "gte", value: 40 }, { col: "rent", op: "lte", value: 250000 }, { col: "ad_months", op: "gte", value: 0.5 }],
     ok: (p) => !isLeo(p) && layN(p) >= 2 && /LDK/i.test(p.layout || "") && +p.size_m2 >= 45 && monthlyOf(p) <= 250000 && walkSt(p) <= 15,
     score: (p, h) => (+p.size_m2 || 0) / 10 + (layN(p) >= 3 ? 1.5 : 0) - monthlyOf(p) / 40000 - (+p.walk_min || 15) * 0.2 - (h ? h.min : 45) * 0.06 + Math.min(3, +p.ad_months || 0) * 0.8 - age(p) * 0.08 },
-  { id: "vip", time: "21:00", label: "Căn VIP — trung tâm, ≥ 15 man, đẹp / mới, đầu vào thấp, AD cao",
+  { id: "vip", time: "21:00", label: "Căn VIP — trung tâm, ≥ 15 man, đẹp / mới, đầu vào thấp, AD cao", order: { col: "ad_months", asc: false },
     query: [{ col: "rent", op: "gte", value: 140000 }, { col: "rent", op: "lte", value: 350000 }, { col: "ad_months", op: "gte", value: 0.5 }],
     ok: (p) => CENTRAL.test(p.address || "") && monthlyOf(p) >= 150000 && age(p) <= 15 && walkSt(p) <= 10,
     score: (p) => Math.min(4, +p.ad_months || 0) * 1.2 - age(p) * 0.15 - (+p.walk_min || 10) * 0.2 + ((+p.shiki || 0) === 0 ? 0.8 : 0) + ((+p.rei || 0) === 0 ? 0.8 : 0) + (p.zero_initial ? 1 : 0) },
@@ -157,7 +195,8 @@ export const DAILY_TOOLS = [
       }
       const donePids = [...new Set(logs.day.map((l) => l.property_id).filter(Boolean))];
       const titles = new Map(donePids.length && mode !== "prepare" ? (await sel(key, "properties", { select: "id,title", filters: [{ col: "id", op: "in", value: donePids }], limit: donePids.length }).catch(() => [])).map((p) => [p.id, p.title]) : []);
-      const used = new Set();
+      const used = new Set(), usedBuilding = new Set();
+      const buildingOf = (p) => normBuildingTitle(p) || p.id;
       const plan = [], queue = new Set(), notes = [], crossSite = [];
       let leoFetched = 0; // số căn Leo vừa lấy ảnh từ trang leopalace21.com
       const leoAreas = new Map(); // khu cần tiện ích quét lại Leo (prepare)
@@ -166,9 +205,25 @@ export const DAILY_TOOLS = [
       // lấy ảnh Leo từ leopalace21.com chỉ ở bước prepare (07:30) hoặc khi truyền fetch_leo_photos — pick (08:30) chỉ đọc kho.
       // 2 bước: (1) đọc cột NHẸ 1.500 căn / khung → lọc + chấm điểm; (2) chỉ 120 căn đầu mỗi khung mới đọc cột nặng (chữ nguồn, ảnh, nhãn ảnh).
       // Trước đây 5 × 1.500 căn kèm source_text / card_text → mỗi lượt vài MB, chạy song song thì quá 20 giây (khung trống).
-      const rowsBySlot = await Promise.all(SLOTS.map((slot) => sel(key, "properties", { select: LIGHT_COLS, filters: [{ col: "available", op: "eq", value: true }, { col: "foreigner_ok", op: "eq", value: true }, ...slot.query], limit: 1500 }).catch(() => [])));
+      // 31/12: khung Leo trước đây lấy 1.500 căn BẤT KỲ trong ~36.000 căn Leo cả nước → chỉ thấy 47 / 1.134 căn Kanto hợp khung.
+      // Giờ hỏi từng tỉnh Kanto + đi bộ ≤ 12 phút; khung khác xếp theo `order` để 1.500 căn đầu là căn đáng xem nhất.
+      const readSlot = async (slot) => {
+        const base = [{ col: "available", op: "eq", value: true }, { col: "foreigner_ok", op: "eq", value: true }, ...slot.query];
+        const get = (extra) => sel(key, "properties", { select: LIGHT_COLS, filters: [...base, ...extra], ...(slot.order ? { order: slot.order } : {}), limit: 1500 }).catch(() => []);
+        const parts = slot.byPref ? await Promise.all(KANTO_ADDR.map((a) => get([{ col: "address", op: "like", value: a }]))) : [await get([])];
+        return [...new Map(parts.flat().map((p) => [p.id, p])).values()];
+      };
+      const rowsBySlot = await Promise.all(SLOTS.map(readSlot));
+      // nguồn nào đang nghỉ / hết phiên → không xếp việc vô ích, và nói thẳng lý do khung trống
+      const [itandi, atbb] = await Promise.all([
+        itandiStatus().catch(() => ({ down: false })),
+        sel(key, "ext_jobs", { select: "id,kind,result,created_at", filters: [{ col: "kind", op: "eq", value: "ext-diag" }], order: { col: "created_at", asc: false }, limit: 5 }).then(atbbStatus).catch(() => ({ down: false })),
+      ]);
+      const sourceDown = (p) => (isItandi(p) ? itandi.down : isAtbb(p) ? atbb.down : false);
+      const sourcesDown = [itandi, atbb].filter((x) => x.down).map((x) => x.note);
+      const leoChecked = { opened: 0, gone: 0, photos: 0 };
       const topBySlot = rowsBySlot.map((rows, si) => rows
-        .filter((p) => isKanto(p) && !p.rented_at && !posted.has(p.id) && SLOTS[si].ok(p, null)) // lọc nhanh trước (h = null coi như đạt), rồi mới tính giờ tàu
+        .filter((p) => dayPick(p, posted) && SLOTS[si].ok(p, null)) // lọc nhanh trước (h = null coi như đạt), rồi mới tính giờ tàu
         .map((p) => ({ p, h: p.lat != null ? nearestHub(p) : null }))
         .filter(({ p, h }) => SLOTS[si].ok(p, h))
         .sort((x, y) => SLOTS[si].score(y.p, y.h) - SLOTS[si].score(x.p, x.h))
@@ -189,11 +244,11 @@ export const DAILY_TOOLS = [
       };
       // bắt đầu kiểm ảnh ứng viên đầu của MỌI khung cùng lúc (mỗi lượt kiểm tải ảnh qua mạng, tới 3 giây) — vòng chọn bên dưới dùng lại kết quả
       if (mode !== "prepare" && netProbe) topBySlot.forEach((rows) => rows
-        .filter((p) => !isMoshikomiOrGone(p)?.gone && roomPhotoCount(p) >= min_photos && liveHours(p) <= (isLeo(p) ? 30 : 24) && !isStale(p))
+        .filter((p) => !isMoshikomiOrGone(p)?.gone && roomPhotoCount(p) >= min_photos && liveHours(p) <= (isLeo(p) ? LEO_LIVE_H : OTHER_LIVE_H) && !isStale(p))
         .slice(0, 2).forEach((p) => probeOf({ p })));
       for (const [si, slot] of SLOTS.entries()) {
         const rows = topBySlot[si];
-        const cands = rows.filter((p) => isKanto(p) && !isMoshikomiOrGone(p)?.gone && !p.rented_at && !posted.has(p.id))
+        const cands = rows.filter((p) => dayPick(p, posted) && !isMoshikomiOrGone(p)?.gone)
           .map((p) => { const h = p.lat != null ? nearestHub(p) : null; return { p, h }; })
           .filter(({ p, h }) => slot.ok(p, h))
           .map((c) => ({ ...c, s: slot.score(c.p, c.h), photos: roomPhotoCount(c.p), live: liveHours(c.p) }))
@@ -201,21 +256,28 @@ export const DAILY_TOOLS = [
         // 27/12: căn Leo trong kho 0 ảnh (tiện ích chỉ lấy ảnh ITANDI / ATBB) → khung 09:00 không bao giờ sẵn sàng.
         // Lấy thẳng ảnh của đúng phòng từ trang công khai leopalace21.com (≤ 6 căn đầu bảng / khung, song song).
         // Chỉ căn vừa kiểm còn trống (≤ 30 giờ) — căn quá hạn kiểm có ảnh cũng không đăng được (おとり広告); bước prepare nhờ tiện ích quét lại.
-        if (!dry_run && (mode === "prepare" || fetch_leo_photos)) {
-          const needLeo = cands.filter((c) => isLeo(c.p) && c.photos < min_photos && c.live <= 30 && !isStale(c.p) && LEO_PAGE_RE.test(c.p.source_url || "")).slice(0, 6);
+        if (!dry_run && mode === "prepare" && cands.some((c) => isLeo(c.p))) {
+          const r = await checkLeoCands(key, cands, { need: audiences.length + 1, min_photos });
+          for (const k of Object.keys(leoChecked)) leoChecked[k] += r[k];
+          leoFetched += r.photos;
+          for (let i = cands.length - 1; i >= 0; i--) if (cands[i].gone) cands.splice(i, 1);
+        } else if (!dry_run && fetch_leo_photos) {
+          const needLeo = cands.filter((c) => isLeo(c.p) && c.photos < min_photos && c.live <= LEO_LIVE_H && !isStale(c.p) && LEO_PAGE_RE.test(c.p.source_url || "")).slice(0, 6);
           await Promise.all(needLeo.map(async (c) => {
             const patch = mergeFoundPhotos(c.p, await findLeoPhotos(c.p, { timeoutMs: 8000 }).catch(() => null));
             if (!patch || !(await upd(key, "properties", c.p.id, patch).then(() => true).catch(() => false))) return;
             Object.assign(c.p, patch); c.photos = roomPhotoCount(c.p); leoFetched++;
           }));
         }
-        const ready = (c) => c.photos >= min_photos && c.live <= (isLeo(c.p) ? 30 : 24) && !isStale(c.p);
+        const ready = (c) => c.photos >= min_photos && c.live <= (isLeo(c.p) ? LEO_LIVE_H : OTHER_LIVE_H) && !isStale(c.p);
         if (mode === "prepare") {
-          cands.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo(c.p)).forEach((c) => queue.add(c.p.id));
-          cands.slice(0, 4 * audiences.length).filter((c) => c.photos < min_photos && !isLeo(c.p)).forEach((c) => crossSite.push(c));
+          const usable = cands.filter((c) => !sourceDown(c.p)); // nguồn đang nghỉ → lấy căn kế tiếp ở nguồn còn chạy
+          const toQueue = usable.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo(c.p));
+          toQueue.forEach((c) => queue.add(c.p.id));
+          usable.slice(0, 4 * audiences.length).filter((c) => c.photos < min_photos && !isLeo(c.p)).forEach((c) => crossSite.push(c));
           // 27/12: Leo đầu bảng quá hạn kiểm (> 30 giờ) → nhờ tiện ích quét lại khu quanh căn (leo-near, 1 km): cập nhật checked_at, căn hết thì tự ẩn
-          cands.slice(0, 8).filter((c) => isLeo(c.p) && c.live > 30 && c.p.lat != null && c.p.lon != null).forEach((c) => leoAreas.set(`${(+c.p.lat).toFixed(2)},${(+c.p.lon).toFixed(2)}`, c));
-          plan.push({ slot: slot.id, time: slot.time, label: slot.label, candidates: cands.length, ready_now: cands.filter(ready).length, queued: cands.slice(0, 8 * audiences.length).filter((c) => !ready(c) && !isLeo(c.p)).length, leo_need_photos: isLeo(cands[0]?.p) ? cands.slice(0, 8).filter((c) => c.photos < min_photos).map((c) => c.p.title).slice(0, 5) : undefined });
+          if (!cands.filter(ready).length) cands.slice(0, 8).filter((c) => isLeo(c.p) && c.live > LEO_LIVE_H && c.p.lat != null && c.p.lon != null).forEach((c) => leoAreas.set(`${(+c.p.lat).toFixed(2)},${(+c.p.lon).toFixed(2)}`, c));
+          plan.push({ slot: slot.id, time: slot.time, label: slot.label, candidates: cands.length, ready_now: cands.filter(ready).length, queued: toQueue.length, leo_need_photos: isLeo(cands[0]?.p) ? cands.slice(0, 8).filter((c) => c.photos < min_photos).map((c) => c.p.title).slice(0, 5) : undefined });
           continue;
         }
         for (const aud of audiences) {
@@ -237,20 +299,24 @@ export const DAILY_TOOLS = [
           }
           let pick = null, probed = 0;
           // kiểm ảnh 4 ứng viên đầu CÙNG LÚC (trước: lần lượt, mỗi căn tới 3 giây); kết quả dùng chung cho 2 nhóm đăng
-          const top = cands.filter((c) => ready(c) && !used.has(c.p.id)).slice(0, 4);
+          // 31/12: ưu tiên căn ở TOÀ KHÁC bài đã chọn (phòng 103 và 107 cùng toà đăng 2 nơi trông như 1 bài); hết toà khác mới dùng lại
+          const free = cands.filter((c) => ready(c) && !used.has(c.p.id));
+          const order = [...free.filter((c) => !usedBuilding.has(buildingOf(c.p))), ...free.filter((c) => usedBuilding.has(buildingOf(c.p)))];
+          const top = order.slice(0, 4);
           if (netProbe) await Promise.all(top.map(async (c) => { if (!c.probe) { c.probe = await probeOf(c); c.photos = roomPhotoCount(c.p, c.probe); } }));
-          for (const c of cands) {
-            if (!ready(c) || used.has(c.p.id)) continue;
+          for (const c of order) {
             if (probed >= 4) { pick = c; break; } // đủ lượt kiểm nội dung ảnh — dùng đếm theo link
             probed++;
             if (netProbe && !c.probe) { c.probe = await probeOf(c); c.photos = roomPhotoCount(c.p, c.probe); }
             if (c.photos >= min_photos) { pick = c; break; }
           }
           if (!pick) {
-            plan.push({ audience: aud, slot: slot.id, time: slot.time, label: slot.label, ready: false, reason: `chưa có căn đủ ${min_photos} ảnh phòng thật (không tính sơ đồ / ngoại thất / ảnh "đang chuẩn bị") + vừa kiểm còn trống (ứng viên: ${cands.length}, có đủ ảnh phòng: ${cands.filter((c) => c.photos >= min_photos).length})`, next_best: cands.slice(0, 3).map((c) => slim({ id: c.p.id, title: c.p.title, room_photos: c.photos, photo_note: photoBrief(photoReport(c.p, { probe: c.probe })), live_check_hours: Math.round(c.live) })) });
+            // Khung Leo kiểm được thẳng trên trang Leo công khai → không đổ cho ITANDI / ATBB
+            const down = slot.id === "leo_best" ? [] : [itandi.down && cands.some((c) => isItandi(c.p)) && itandi.note, atbb.down && cands.some((c) => isAtbb(c.p)) && atbb.note].filter(Boolean);
+            plan.push({ audience: aud, slot: slot.id, time: slot.time, label: slot.label, ready: false, blocked_by: down.length ? down : undefined, reason: `${down.length ? `${down.map((x) => x.split(" — ")[0]).join(" · ")} → ` : ""}chưa có căn đủ ${min_photos} ảnh phòng thật (không tính sơ đồ / ngoại thất / ảnh "đang chuẩn bị") + vừa kiểm còn trống (ứng viên: ${cands.length}, có đủ ảnh phòng: ${cands.filter((c) => c.photos >= min_photos).length})`, next_best: cands.slice(0, 3).map((c) => slim({ id: c.p.id, title: c.p.title, room_photos: c.photos, photo_note: photoBrief(photoReport(c.p, { probe: c.probe })), live_check_hours: Math.round(c.live) })) });
             continue;
           }
-          used.add(pick.p.id);
+          used.add(pick.p.id); usedBuilding.add(buildingOf(pick.p));
           const text = postFor(pick.p, slot, pick.h);
           const chk = lintContent(text, { kind: "fb_post", property: pick.p });
           const p = pick.p;
@@ -260,7 +326,7 @@ export const DAILY_TOOLS = [
             text, check: chk.ok ? "✅ đạt luật" : lintSummary(chk),
             photo_urls: orderedPhotos(p, { probe: pick.probe, max: 10 }).map(photoUrl),
             photo_note: photoBrief(photoReport(p, { probe: pick.probe })),
-            photo_source: (() => { const other = Object.keys(p.card_text?._photo_src || {}).filter((s) => s !== "leopalace21"); return other.length ? `có ảnh lấy từ ${other.join(", ")} — xem logo công ty khác trước khi đăng` : undefined; })(),
+            photo_source: photoSourceNote(p),
             post_to: aud === "personal" ? "Facebook cá nhân (account_name: me)" : "4 Page: page · page_ja · page_mm · page_id",
           }));
         }
@@ -268,7 +334,7 @@ export const DAILY_TOOLS = [
       if (mode === "prepare") {
         const ids = [...queue];
         const leoJobs = [...leoAreas.values()].slice(0, 3).map((c) => ({ lat: +(+c.p.lat).toFixed(5), lon: +(+c.p.lon).toFixed(5), km: 1, label: `daily 09:00 · ${c.p.station || c.p.title}`, budget_man: 9, ad_min: 0 }));
-        if (dry_run) return slim({ dry_run: true, mode, would_queue: ids.length, would_search_other_sites: crossSite.length, would_recheck_leo_areas: leoJobs.length || undefined, plan });
+        if (dry_run) return slim({ dry_run: true, mode, sources_down: sourcesDown.length ? sourcesDown : undefined, would_queue: ids.length, would_search_other_sites: crossSite.length, would_recheck_leo_areas: leoJobs.length || undefined, plan });
         for (const args of leoJobs) await ins(key, "ext_jobs", { kind: "leo-near", status: "queued", args }).catch(() => null);
         // 27/12: ứng viên đầu bảng thiếu ảnh phòng → tìm NGAY ảnh cùng phòng trên SUUMO (≤ 8 căn, song song 4) thay vì chỉ chờ tiện ích
         const uniq = [...new Map(crossSite.map((c) => [c.p.id, c])).values()].slice(0, 8);
@@ -282,7 +348,7 @@ export const DAILY_TOOLS = [
           }
         }));
         for (let i = 0; i < ids.length; i += 10) await ins(key, "ext_jobs", { kind: "refresh-shortlist", status: "queued", args: { property_ids: ids.slice(i, i + 10), task: "refresh-shortlist", temp_hours: 168, min_room_photos: min_photos } }).catch(() => null);
-        return slim({ mode, date: day, queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), other_sites_searched: uniq.length || undefined, other_sites_found: crossFound || undefined, leo_photos_fetched: leoFetched || undefined, leo_areas_rechecking: leoJobs.length || undefined, plan, note: ids.length ? "Đã nhờ tiện ích lấy đủ ảnh + kiểm 申込 (máy nhà có Cốc Cốc phải đang bật). Khoảng 10–30 phút sau gọi lại daily_post_plan (mode pick)." : "Ứng viên đã đủ ảnh + vừa kiểm — gọi mode pick." });
+        return slim({ mode, date: day, queued_rooms: ids.length, jobs: Math.ceil(ids.length / 10), other_sites_searched: uniq.length || undefined, other_sites_found: crossFound || undefined, leo_checked: leoChecked.opened || undefined, leo_hidden: leoChecked.gone || undefined, leo_photos_fetched: leoFetched || undefined, leo_areas_rechecking: leoJobs.length || undefined, sources_down: sourcesDown.length ? sourcesDown : undefined, plan, note: ids.length ? "Đã nhờ tiện ích lấy đủ ảnh + kiểm 申込 (máy nhà có Cốc Cốc phải đang bật). Khoảng 10–30 phút sau gọi lại daily_post_plan (mode pick)." : sourcesDown.length ? "Nguồn nhà thường đang nghỉ (sources_down) — chỉ khung Leo chuẩn bị được. Gọi mode pick." : "Ứng viên đã đủ ảnh + vừa kiểm — gọi mode pick." });
       }
       const videoDone = doneBy.get("video|video");
       const pagesVideo = audiences.includes("pages") ? (() => {
@@ -291,6 +357,7 @@ export const DAILY_TOOLS = [
         return { time: "14:00", label: "Video Tanuki (4 Page)", how: `tanuki_video_spec({ property_id: "${pool[0] || "<căn đủ ảnh>"}", format: "auto" }) — dùng căn Page của khung 09:00 hoặc 12:00 (đã đủ ảnh), bộ tạo kịch bản tự chọn khung không trùng video gần nhất.` };
       })() : undefined;
       const missing = plan.filter((x) => !x.ready).length;
+      if (sourcesDown.length) notes.push(...sourcesDown);
       if (missing) notes.push(`${missing} khung chưa có căn sẵn sàng — gọi daily_post_plan({ mode: "prepare" }) để tiện ích lấy ảnh + kiểm còn trống, rồi gọi lại.`);
       // 26/12: tóm tắt từng khung — mỗi khung nhà 👤 cá nhân + 📄 4 Page; 14:00 video chỉ Page (AI báo Long đọc cái này, đừng bỏ bài cá nhân)
       const who = (x) => (x ? (x.done ? `${x.status === "scheduled" ? "🕓 đã hẹn" : "✅ đã đăng"} ${x.at}${x.property ? ` — ${x.property.title}` : ""}${x.accounts_left ? ` (còn ${x.accounts_left.join(", ")})` : ""}` : x.ready ? x.property.title : `chưa có căn (${x.reason?.split(" (")[0] || "thiếu ảnh / chưa kiểm"})`) : "—");

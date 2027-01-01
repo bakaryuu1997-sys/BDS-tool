@@ -80,12 +80,13 @@ function andGroup(expr) { const t = groupParts(expr); return (row) => t.every((f
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 // URLSearchParams → { where(row), select, order, limit, offset }
 export function parseRest(params) {
-  const tests = [];
+  const tests = [], conds = []; // conds = điều kiện đơn ở mức ngoài cùng, để kho tra nhanh theo khoá
   for (const [k, v] of params) {
     if (RESERVED.has(k)) continue;
     if (k === "or") { tests.push(orGroup(v)); continue; }
     if (k === "and") { tests.push(andGroup(v)); continue; }
     const f = parseOpValue(v);
+    conds.push({ col: k, op: f.op, value: f.value, not: f.not });
     tests.push((row) => { const r = test(row, { col: k, op: f.op, value: f.value }); return f.not ? !r : r; });
   }
   const order = (params.get("order") || "").split(",").filter(Boolean).map((o) => {
@@ -94,27 +95,45 @@ export function parseRest(params) {
   });
   return {
     where: (row) => tests.every((t) => t(row)),
+    conds,
     select: params.get("select") || "*",
     order,
     limit: params.has("limit") ? +params.get("limit") : null,
     offset: params.has("offset") ? +params.get("offset") : 0,
   };
 }
+// 31/12: cả cột là ngày (hoặc là số) → đổi sang số 1 lần rồi so số, khỏi dò định dạng ngày ở từng lần so (68.000 căn: 700 → ~100 ms)
+function numericKeys(rows, col) {
+  const out = new Array(rows.length); let kind = "";
+  for (let i = 0; i < rows.length; i++) {
+    const v = rows[i][col];
+    if (v == null) { out[i] = null; continue; }
+    const k = typeof v === "number" ? "n" : typeof v === "string" && ISO.test(v) ? "d" : "";
+    if (!k || (kind && k !== kind)) return null;
+    kind = k;
+    out[i] = k === "n" ? v : Date.parse(v.length === 10 ? v + "T00:00:00Z" : v);
+    if (Number.isNaN(out[i])) return null;
+  }
+  return out;
+}
 export function sortRows(rows, order = []) {
-  if (!order.length) return rows;
-  return rows.sort((a, b) => {
-    for (const o of order) {
-      const x = a[o.col], y = b[o.col];
+  if (!order.length || rows.length < 2) return rows;
+  const keys = order.map((o) => numericKeys(rows, o.col));
+  const idx = rows.map((_, i) => i).sort((ia, ib) => {
+    for (let n = 0; n < order.length; n++) {
+      const o = order[n], ks = keys[n];
+      const x = ks ? ks[ia] : rows[ia][o.col], y = ks ? ks[ib] : rows[ib][o.col];
       if (x == null || y == null) {
         if (x == null && y == null) continue;
         const nf = o.nullsFirst ?? !o.asc; // Postgres: NULL lớn nhất → ASC cuối, DESC đầu
         return (x == null ? -1 : 1) * (nf ? 1 : -1);
       }
-      const c = cmp(x, y);
+      const c = ks ? (x < y ? -1 : x > y ? 1 : 0) : cmp(x, y);
       if (c) return o.asc ? c : -c;
     }
     return 0;
   });
+  return idx.map((i) => rows[i]);
 }
 export function project(row, select = "*") {
   const cols = String(select).split(",").map((c) => c.trim()).filter(Boolean);

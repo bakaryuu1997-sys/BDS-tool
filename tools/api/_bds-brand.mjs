@@ -86,7 +86,7 @@ export const BRAND_RULES = {
   },
   client_message: [
     "Tin gửi KHÁCH (Messenger / Zalo riêng, không phải bài đăng): property_message({ property_ids, client_id }) — type quick mặc định — hoặc proposal_package (thêm trang ảnh baryuu.com/p/…). Gửi NGUYÊN VĂN text theo ngôn ngữ khách (texts có đủ EN · VI · JA), không tự viết dài.",
-    "Mỗi căn vài dòng, KHÔNG icon đầu dòng (nhìn như AI gửi) — dòng đầu tên toà (chữ Nhật), các dòng sau gạch đầu dòng "- ": tiền nhà + phí QL = tổng/tháng · cọc / lễ ('0 cọc 0 lễ' hoặc 'cọc 1 tháng · lễ 1 tháng') · địa chỉ tới tên khu · ga + phút đi bộ · giờ tàu tới ga khách yêu cầu (tìm kiếm đã lưu của khách, hoặc to_station). Lời chào / câu hỏi cũng không emoji.",
+    "Mỗi căn vài dòng, KHÔNG icon đầu dòng (nhìn như AI gửi) — dòng đầu tên toà (chữ Nhật), các dòng sau gạch đầu dòng '- ': tiền nhà + phí QL = tổng/tháng · cọc / lễ ('0 cọc 0 lễ' hoặc 'cọc 1 tháng · lễ 1 tháng') · địa chỉ tới tên khu · ga + phút đi bộ · giờ tàu tới ga khách yêu cầu (tìm kiếm đã lưu của khách, hoặc to_station). Lời chào / câu hỏi cũng không emoji.",
     "Gửi KÈM ẢNH: photos (ảnh phòng thật trước, sơ đồ cuối, ≤ 10) ngay sau chữ. Căn chưa có ảnh → fetch_photos / refresh_shortlist trước.",
     "Không AD / hoa hồng / số điện thoại / giá rẻ. Có warning hoặc block_reason (chưa xác nhận còn 募集中) → kiểm 申込 trước khi gửi.",
   ],

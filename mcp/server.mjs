@@ -18,11 +18,11 @@ import {
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "../tools/templates-post.js";
 import { geocodeText, kmBetween, travelMin } from "../tools/geo.js";
 import { CARD_TEMPLATES } from "../tools/cards.js";
-import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, LEAD_VIA, guessKind, leadKey, normFbUrl, openerFor, commentFor, messengerUrl, fbUid } from "../tools/fbleads.js";
-import { kindOf, UNWANTED_KINDS } from "../tools/leadrules.js";
 import { renderCardPng, findBrowser, cropPlanBuffer } from "./render.mjs";
 import { listBatchFiles, loadBatch, scoreAndRankBatch, toBrief, buildReport } from "./b2b-match.mjs";
-import { runTool as runSharedTool } from "../tools/api/_bds.mjs";
+import { runTool as runSharedTool, TOOL_MAP } from "../tools/api/_bds.mjs";
+import { lean, localNames, zodShape } from "./lean.mjs";
+import { bothDown } from "../tools/api/_bds-http.mjs";
 import { photoReport } from "../tools/api/_photos.mjs";
 import { machineHealth, machineBrief } from "../tools/api/_bds-tools-search.mjs";
 import { registerCrmContentTools } from "./crm-content-tools.mjs";
@@ -54,7 +54,7 @@ async function api(body) {
   let res = null, err = null;
   try { res = await call(API_URL); } catch (e) { err = e; }
   const down = !res || res.r.status === 402 || res.r.status === 503 || res.r.status >= 520 || /statement timeout|Database đang bận/.test(res?.j?.error || "");
-  if (down && API_URL !== LOCAL_API) { const loc = await call(LOCAL_API).catch(() => null); if (loc && loc.r.status !== 404) { localUntil = Date.now() + 10 * 60e3; return done(loc); } }
+  if (down && API_URL !== LOCAL_API) { const loc = await call(LOCAL_API).catch(() => null); if (loc && loc.r.status !== 404) { localUntil = Date.now() + 10 * 60e3; return done(loc); } if (!loc) throw new Error(bothDown(res)); }
   if (!res) throw err;
   return done(res);
 }
@@ -102,67 +102,49 @@ const propSummary = (p) => {
   };
 };
 
-const server = new McpServer({ name: "bds-tools", version: "1.0.0" }, {
-  instructions: `BDS Tools của Nguyễn Thành Long (Japan Home Support, môi giới nhà ở Tokyo cho người Việt và người nước ngoài).
-Dữ liệu: properties (căn nhà), clients (khách), channels (nhóm Facebook/Zalo để đăng), post_log (nhật ký đã đăng), templates (mẫu tin), proposals (trang đề xuất nhà cho khách), fb_leads (người đang tìm nhà trên Facebook, Long tự nhắn).
-Quy tắc nghề (bắt buộc):
-- Không đăng căn đã có người thuê hay quá 7 ngày chưa xác nhận (おとり広告). Kiểm tra "stale" trước khi tạo bài; nếu stale, nhắc Long gọi 管理会社 rồi dùng set_property_status.
-- Không dùng chữ "giá rẻ", "格安", "最高", "chắc chắn qua thẩm định".
-- Không đăng quá ${DAILY_GROUP_LIMIT} nhóm Facebook/ngày (mỗi Page ≤ 4 nhóm/ngày). Nhóm FB phải đăng tay: dùng fb_post_package (hoặc post_texts) để lấy bài đúng mẫu + nhóm còn được đăng, rồi mark_posted kèm text sau khi Long đăng.
-- LỊCH ĐĂNG MỖI NGÀY (Long chốt 25/12–26/12, tự làm không cần hỏi lại) — mỗi khung đăng CẢ Facebook cá nhân LẪN 4 Page (căn khác nhau): 09:00 Leo tốt nhất · 12:00 nhà thường gần ga · 18:00 nhà rộng 2LDK/3LDK · 21:00 VIP; riêng 14:00 video Tanuki CHỈ 4 Page. 07:30 daily_post_plan prepare → 08:30 pick → đăng nguyên văn + ảnh thật → mark_posted. Chi tiết: content_rules.
-- KHÁCH CÁ NHÂN / PAGE: khách nhắn qua Facebook / Messenger cá nhân của Long → save_client({ inbox: "personal" }); nhắn qua Page (Meta Business Suite inbox) → inbox: "page". save_search tự xếp dòng vào khung 👤 / 📄 theo khách (hoặc truyền inbox). Không rõ thì hỏi Long, đừng đoán.
-- KHÁCH MỚI: mỗi người nhắn hỏi thuê nhà (Page hoặc Messenger cá nhân, đã trả lời / nêu nhu cầu) → save_client NGAY (list_clients query tên trước để khỏi trùng), kèm inbox + fb_url. Không lưu: người cần thuê < 1 năm, share house, người Long nhắn chủ động mà chưa trả lời (để ở fb_leads).
-- CĂN CỦA TỪNG KHÁCH: trước khi tìm / gửi căn mới → client_homes({ client_id }) xem căn đã gửi · đang xem xét · đã loại (kèm link) để không gửi trùng. Sau khi Long gửi → mark_client_homes({ status: "sent" }); khách cân nhắc / hẹn xem → "considering"; khách chê / căn hết → "rejected" + note lý do.
-- KHÁCH HỢP CĂN (28/12): Long hỏi "căn này hợp khách nào" → client_fit({ property_ids }) — hợp = đủ điều kiện cứng (ngân sách ≤ 110%, sơ đồ / số người, thú cưng, nhận người nước ngoài) + đi bộ ra ga + tàu tới ga khách ≤ 60 phút (khách ghi khác thì theo khách); near = suýt hợp (vượt ngân sách quá 2 man thì không bao giờ tính); no_dest / no_budget = khách cần Long điền ga / ngân sách. Gợi ý căn tốt cho 1 khách → hot_homes({ client_id }).
-- TƯ VẤN / SALE (nhắn khách như người thật): gọi sales_playbook 1 lần trước khi soạn tin riêng; trước mỗi tin gọi sales_next_step({ client_id }) xem khách đang ở bước nào + thiếu gì; mỗi sáng followups_due để biết cần nhắn lại ai. Tin 2–4 dòng, đúng ngôn ngữ khách, trả lời câu khách hỏi trước, ≤ 2 câu hỏi, kết bằng 1 bước tiếp theo cụ thể. CẤM: gợi ý ở ghép / share house, đẩy khách sang SUUMO / công ty khác, gợi ý lách quy định (giấu thú cưng, khai ít người, mượn số nghe thẩm định), nói lý do cá nhân ("I'm busy"), mở đầu "very difficult / honestly", chê căn khách vừa nói thích. Khách chê → hỏi 1 câu lý do. Tết: hẹn ngày mở cửa 4/1. Truyền last_message vào sales_next_step để nhận tín hiệu mua; kiểm nháp bằng sales_next_step({ draft }). AI chỉ SOẠN NHÁP — Long tự gửi; gửi xong save_client (điều kiện mới + next_action_at) + mark_client_homes.
-- BẢNG KHÁCH (app tab Khách, kiểu Excel): luôn ghi đủ yêu cầu tìm nhà (area, budget), people, move_in, fb_url khi lưu khách. save_client({ priority: "hot" }) = ⭐ tiềm năng (lên đầu), "cold" = 🔕 không phản hồi (chữ đỏ, xuống cuối), "normal" = bỏ dấu — tự khớp cờ trên Tìm kiếm đã lưu. list_clients mặc định xếp đúng thứ tự bảng (⭐ → 🔥 vào ≤ 30 ngày → bình thường → 🕓 > 60 ngày → 🔕).
-- NỘI DUNG CÔNG KHAI: gọi content_rules trước khi soạn bài / caption / lời thoại; bài Facebook dùng nguyên văn fb_post_package; sửa câu thì check_content phải ok. Tiếng Anh, bài SIÊU NGẮN 4 dòng (🚉 GA Station · 🚶 N-min walk · #ThànhPhố · 👥 For 2 people — ¥X/person/month · 📩 Message me for details) + ảnh thật, mời NHẮN TIN, không link / số điện thoại / AD, không tự nhận điều dữ liệu căn không có. 広告転載可 không bắt buộc với bài mạng xã hội (Long 25/12).
-- GỬI CĂN CHO KHÁCH (tin riêng): property_message({ property_ids, client_id }) hoặc proposal_package → messages[]: 1 TIN = 1 CĂN. Gửi LẦN LƯỢT theo send_order: tin căn 1 (messages[0].text) → ảnh căn 1 (messages[0].photos, ảnh phòng trước, sơ đồ cuối) → xong mới tin căn 2 → ảnh căn 2… KHÔNG gộp nhiều căn 1 tin, không gửi hết chữ rồi dồn ảnh. Gửi nguyên văn text ngắn (tên toà · tiền nhà + phí QL = tổng · cọc/lễ · địa chỉ · ga + phút đi bộ · giờ tàu tới ga khách). Không tự viết dài, không AD / số điện thoại.
-- Thông tin cá nhân của khách (tên, liên hệ, visa) chỉ dùng trong tool, không đưa ra dịch vụ bên ngoài.
-- Hỏi lại Long trước khi xoá dữ liệu.
-- MÁY LONG (27/12): tiện ích Cốc Cốc (kiểm 申込 / ảnh / căn mới) và worker video Tanuki chạy trên máy Long. overview / check_connection có machine_warnings / warnings (tắt > 75 / 20 phút, việc kẹt) → báo Long NGAY, trước mọi việc khác; chi tiết worker_health. Việc 'running' mất nhịp tim worker tự xếp lại (≤ 3 lần); muốn làm ngay: recover_stuck_jobs. Không tự bật / sửa dịch vụ trên máy Long.
-- Tìm khách Facebook: chỉ đọc và lưu vào fb_leads. KHÔNG tự nhắn tin, KHÔNG kết bạn, KHÔNG comment thay Long.`,
+// 31/12: nhiều app AI cắt hướng dẫn ở ~4.000 chữ (bản cũ 5.383 chữ → mất đúng phần "không tự nhắn tin", "hỏi trước khi xoá").
+// Giữ ≤ 2.600 chữ, luật an toàn đứng đầu; chi tiết nằm ở content_rules, sales_playbook và mô tả từng công cụ.
+const server = new McpServer({ name: "bds-tools", version: "1.1.0" }, {
+  instructions: `BDS Tools của Nguyễn Thành Long (Japan Home Support · 株式会社STハウジング), môi giới thuê nhà vùng Tokyo cho người nước ngoài và người Việt. Nói với Long bằng tiếng Việt, ngắn, dễ hiểu.
+
+KHÔNG BAO GIỜ
+- Tự nhắn tin riêng, kết bạn, vào nhóm, bình luận trong nhóm thay Long. AI đọc, lưu, soạn nháp; Long tự gửi.
+- Xoá dữ liệu khi chưa hỏi Long. Đưa tên, liên hệ, visa của khách ra dịch vụ khác.
+- Đăng hoặc gửi căn đã có người thuê / quá 7 ngày chưa xác nhận (stale) khi chưa kiểm lại.
+- Ghi AD, hoa hồng, số điện thoại vào tin khách hay bài đăng; dùng "giá rẻ", "格安", "最高", "chắc chắn qua thẩm định"; ghi điều dữ liệu không có.
+- Gợi ý ở ghép / share house, thuê dưới 1 năm, lách thẩm định.
+- Làm tiếp khi Facebook báo "bị hạn chế" / checkpoint / CAPTCHA: dừng ngay, mark_group_scanned({ stopped }), báo Long.
+
+VIỆC → CÔNG CỤ
+- Đầu ngày: overview (có machine_warnings thì báo Long trước) → followups_due.
+- Khách nhắn hỏi thuê nhà: save_client ngay (inbox "page" | "personal", fb_url, area, budget, people, move_in). Trùng tên tự cập nhật.
+- Soạn tin cho khách: sales_playbook (1 lần / phiên) → sales_next_step({ client_id, last_message }) → kiểm nháp sales_next_step({ draft }).
+- Tìm căn cho khách: client_homes (đã gửi / đã chê) → viewing_plan (3 căn hợp nhất + tin mời xem + nên nới gì khi không có căn) · hot_homes (nhiều căn hơn) · find_homes (tự đặt điều kiện). Căn này hợp khách nào: client_fit.
+- Gửi căn: property_message hoặc proposal_package, giữ nguyên văn, 1 tin = 1 căn rồi ảnh của căn đó. Long gửi xong: mark_client_homes + save_client({ id, contacted: true }).
+- Bài công khai: content_rules → daily_post_plan / fb_post_package (nguyên văn; sửa câu thì check_content phải ok) → Page: publish_page_post (đăng / hẹn giờ, tự ghi nhật ký); nhóm, cá nhân: đăng xong mark_posted kèm text. Tối đa 4 nhóm / Page, ${DAILY_GROUP_LIMIT} nhóm / ngày. Video: tanuki_video_spec.
+- Bình luận trên Page: page_activity → soạn câu, Long duyệt → reply_page_comment.
+- Tìm khách trên Facebook: fb_scan_plan → mở từng trang, đọc → save_fb_leads → báo Long danh sách.
+- Công cụ lỗi / không ra dữ liệu: check_connection, worker_health. Ghi nhầm: rollback_audit.`,
 });
+// Công cụ dùng chung với app + MCP từ xa: chạy bản chung, trả kết quả gọn (lean.mjs)
+const shared = (name, defaults = {}) => Object.assign(async (args = {}) => ok(lean(name, await runSharedTool(API_KEY, name, { ...defaults, ...args }))), { shared: name });
+// Tham số bản chung có mà khai báo dưới đây thiếu → tự thêm (zod lặng lẽ bỏ tham số lạ: AI gửi contacted / occupant_gender mà không được ghi)
+// Tham số lạ (gõ sai tên) → báo lỗi kèm danh sách đúng, thay cho lặng lẽ bỏ: dry_run: true từng bị bỏ mà vẫn ghi thật
+const register = server.registerTool.bind(server), HIDE = ["idempotency_key", "for_app"];
+server.registerTool = (name, def, fn) => {
+  const s = fn.shared && TOOL_MAP[fn.shared];
+  const t = register(name, s ? { title: s.title, description: localNames(s.description || ""), annotations: s.readOnly ? { readOnlyHint: true } : undefined, ...def, inputSchema: { ...zodShape(z, s.parameters, HIDE), ...def.inputSchema } } : def, fn);
+  if (t.inputSchema) t.inputSchema = t.inputSchema.strict(`Tham số không có trong ${name}. Dùng được: ${Object.keys(t.inputSchema.shape).join(", ") || "(không cần tham số)"}`);
+  return t;
+};
 
 /* ═════════ Tổng quan ═════════ */
 server.registerTool("overview", {
   title: "Tổng quan hôm nay",
   description: "Việc cần làm hôm nay: machine_warnings (tiện ích Cốc Cốc / worker video Tanuki tắt, việc kẹt — báo Long trước), khách cần liên hệ, khách mới, visa sắp hết, hợp đồng sắp 更新, căn cần xác nhận lại, số nhóm đã đăng hôm nay và các nhóm nên đăng tiếp.",
   inputSchema: {}, annotations: { readOnlyHint: true },
-}, async () => {
-  const t = today();
-  // 19/12: kho > 10k căn — đếm chính xác và phân trang đủ các căn đã xác nhận (tránh trần 1000).
-  const countAvail = api({ op: "select", table: "properties", select: "id", filters: [{ col: "available", op: "eq", value: true }], limit: 1 }).then((r) => r.count);
-  const fetchConfirmedAll = async () => {
-    const out = []; let last = "00000000-0000-0000-0000-000000000000";
-    for (let i = 0; i < 20; i++) {
-      const page = await sel("properties", { select: "id,title,kind,available,station,walk_min,address,layout,size_m2,rent,kanri,monthly_extra,shiki,rei,price,zero_initial,landlord_zero_plan,broker_fee_rate,furnished,foreigner_ok,ad_allowed,web_published,confirmed_at,checked_at,photos,plan_photo,notes,source_url,ad_months,check_note,created_at,updated_at", filters: [{ col: "available", op: "eq", value: true }, { col: "confirmed_at", op: "gte", value: "2000-01-01" }, { col: "id", op: "gt", value: last }], order: { col: "id", asc: true }, limit: 1000 });
-      out.push(...page); if (page.length < 1000) break; last = page[page.length - 1].id;
-    }
-    return out;
-  };
-  const [clients, props, channels, logs, availCount, machine] = await Promise.all([sel("clients"), fetchConfirmedAll(), sel("channels"), sel("post_log", { filters: [{ col: "created_at", op: "gte", value: t + "T00:00:00+09:00" }] }), countAvail, machineHealth(API_KEY)]);
-  const active = clients.filter((c) => ACTIVE.includes(c.stage));
-  const postedIds = new Set(logs.filter((l) => l.channel_id).map((l) => l.channel_id));
-  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, next_action: c.next_action, next_action_at: c.next_action_at, src: c.src ? (SRC_NAME[c.src] || c.src) : undefined });
-  return ok({
-    date: t,
-    // 27/12: tiện ích Cốc Cốc / worker video Tanuki tắt quá lâu hoặc có việc kẹt → báo Long trước mọi việc khác
-    machine_warnings: machine.warnings?.length ? machine.warnings : undefined,
-    machine: machineBrief(machine),
-    pipeline: Object.fromEntries(Object.keys(STAGES).map((k) => [STAGES[k], clients.filter((c) => c.stage === k).length])),
-    contact_today: active.filter((c) => c.next_action_at && c.next_action_at <= t).map(brief),
-    new_clients: clients.filter((c) => c.stage === "new").map(brief),
-    visa_expiring_60d: clients.filter((c) => c.visa_expiry && daysUntil(c.visa_expiry) <= 60 && c.stage !== "lost").map((c) => ({ ...brief(c), visa_expiry: c.visa_expiry })),
-    renewal_90d: clients.filter((c) => c.contract_end && daysUntil(c.contract_end) >= -7 && daysUntil(c.contract_end) <= 90).map((c) => ({ ...brief(c), contract_end: c.contract_end })),
-    // 16/12: chỉ nhắc căn đang chạy (đã xác nhận tay / có ảnh / lên web); căn quét hàng loạt về kho không nhắc
-    stale_properties: props.filter((p) => isStale(p) && isRunning(p)).slice(0, 30).map(propSummary),
-    available_properties: availCount,
-    confirmed_running_properties: props.filter((p) => !isExpired(p)).length,
-    groups_posted_today: postedIds.size, daily_group_limit: DAILY_GROUP_LIMIT,
-    next_groups: rankChannels(channels).filter((c) => !postedIds.has(c.id) && c.url).slice(0, 10).map((c) => ({ id: c.id, name: c.name, url: c.url, score: chScore(c) })),
-  });
-});
+  // 31/12: dùng chung bản của MCP remote — bản riêng ở đây trả 30 căn Leo cũ (cả Hokkaido) kèm đủ trường, rất dài mà không dùng tới
+}, shared("overview"));
 
 /* ═════════ Căn nhà ═════════ */
 const PROP_FIELDS = {
@@ -329,6 +311,7 @@ server.registerTool("find_homes", {
     max_guarantor_pct: z.number().optional(),
     has_photos: z.boolean().optional(),
     include_stale: z.boolean().optional(),
+    include_both_deposits: z.boolean().optional().describe("Mặc định false: bỏ căn phải đóng CẢ cọc và lễ (đầu vào quá cao). Chỉ true khi Long bảo xem cả loại này."),
     include_moshikomi: z.boolean().optional(),
     max_per_building: z.number().int().optional(),
     client_id: z.string().optional(),
@@ -337,7 +320,7 @@ server.registerTool("find_homes", {
     limit: z.number().int().optional(),
   },
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "find_homes", args)));
+}, shared("find_homes"));
 
 server.registerTool("verify_property", {
   title: "Xác minh tình trạng & điều kiện 1–10 căn",
@@ -347,7 +330,7 @@ server.registerTool("verify_property", {
     property_ids: z.array(z.string()).optional(),
     live_check: z.boolean().optional(),
   },
-}, async (args) => ok(await runSharedTool(API_KEY, "verify_property", args)));
+}, shared("verify_property"));
 
 server.registerTool("fetch_photos", {
   title: "Lấy ảnh tạm 24h cho top 1–10 căn đã chốt",
@@ -359,7 +342,7 @@ server.registerTool("fetch_photos", {
     min_room_photos: z.number().int().optional().describe("Số ảnh phòng thật tối thiểu (mặc định 4)"),
     cross_site: z.boolean().optional().describe("false = không tìm ảnh cùng phòng trên SUUMO (mặc định true)"),
   },
-}, async (args) => ok(await runSharedTool(API_KEY, "fetch_photos", args)));
+}, shared("fetch_photos"));
 
 server.registerTool("refresh_shortlist", {
   title: "Xác nhận lại 募集中/申込 + lấy ảnh tạm 24h cho top 1–10 căn",
@@ -369,7 +352,7 @@ server.registerTool("refresh_shortlist", {
     property_ids: z.array(z.string()).optional(),
     wait_sec: z.number().int().optional(),
   },
-}, async (args) => ok(await runSharedTool(API_KEY, "refresh_shortlist", args)));
+}, shared("refresh_shortlist"));
 
 server.registerTool("proposal_package", {
   title: "Tạo gói đề xuất trọn bộ gửi khách",
@@ -382,7 +365,7 @@ server.registerTool("proposal_package", {
     mark_sent: z.boolean().optional(),
     allow_duplicate: z.boolean().optional(),
   },
-}, async (args) => ok(await runSharedTool(API_KEY, "proposal_package", args)));
+}, shared("proposal_package"));
 
 server.registerTool("save_search", {
   title: "Lưu / cập nhật Tìm kiếm đã lưu (chip 💾 trên app.baryuu.com)",
@@ -427,7 +410,7 @@ server.registerTool("save_search", {
     max_initial_man: z.number().optional(),
     move_in: z.string().optional(),
   },
-}, async (args) => ok(await runSharedTool(API_KEY, "save_search", args)));
+}, shared("save_search"));
 
 server.registerTool("list_saved_searches", {
   title: "Danh sách Tìm kiếm đã lưu (chip 💾 trên app.baryuu.com)",
@@ -437,7 +420,7 @@ server.registerTool("list_saved_searches", {
     limit: z.number().int().optional(),
   },
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "list_saved_searches", args)));
+}, shared("list_saved_searches"));
 
 // 27/12: căn của từng khách — đã gửi / đang xem xét / đã loại (kèm link), dùng chung với app (Tìm kiếm đã lưu)
 server.registerTool("client_homes", {
@@ -448,7 +431,7 @@ server.registerTool("client_homes", {
     query: z.string().optional().describe("Hoặc tên khách"),
   },
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "client_homes", args)));
+}, shared("client_homes"));
 
 server.registerTool("mark_client_homes", {
   title: "Ghi trạng thái căn của khách",
@@ -459,7 +442,7 @@ server.registerTool("mark_client_homes", {
     status: z.enum(["sent", "considering", "rejected", "clear"]),
     note: z.string().optional().describe("Lý do / ghi chú ngắn"),
   },
-}, async (args) => ok(await runSharedTool(API_KEY, "mark_client_homes", args)));
+}, shared("mark_client_homes"));
 
 // 27/12: tư vấn / sale tự nhiên — prompt vai Long, phễu, xử lý từ chối, follow-up (AI chỉ soạn nháp, Long gửi)
 server.registerTool("sales_playbook", {
@@ -467,7 +450,7 @@ server.registerTool("sales_playbook", {
   description: "Prompt vai trò + luật nhắn tự nhiên (2–4 dòng, ≤ 2 câu hỏi, luôn có bước tiếp theo, đúng ngôn ngữ khách) + luật vá lỗi từ 67 hội thoại (cấm ở ghép / đẩy sang SUUMO-công ty khác / lách quy định / lý do cá nhân; không chê căn khách thích; Tết hẹn 4/1), câu cấm → câu thay, bước kiểm trước khi gửi, ghi chú cho Long, phễu 7 bước, kịch bản xử lý từ chối, chiêu sale trung thực, nhịp follow-up 24h / 3 ngày / 7 ngày, mẫu câu EN/VI/JA, quy trình 5 bước. Gọi 1 lần trước khi soạn tin riêng cho khách.",
   inputSchema: {},
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "sales_playbook", args)));
+}, shared("sales_playbook"));
 
 server.registerTool("sales_next_step", {
   title: "Khách này nên nhắn gì tiếp?",
@@ -481,14 +464,14 @@ server.registerTool("sales_next_step", {
     draft: z.string().optional().describe("Tin nháp cần kiểm trước khi Long gửi"),
   },
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "sales_next_step", args)));
+}, shared("sales_next_step"));
 
 server.registerTool("followups_due", {
   title: "Hôm nay cần nhắn lại ai?",
   description: "Khách cần nhắn hôm nay, xếp: (1) TIN CUỐI LÀ CỦA KHÁCH chưa ai trả lời (inbox_state last_from \"client\" hoặc next_action \"Trả lời khách: …\") — chờ lâu nhất trước; (2) khách có tín hiệu muốn thuê chưa hẹn lịch (căn đang xem xét, \"can I visit / how do we apply\"); (3) ⭐ → việc tới hạn → im ≥ 1 / 3 / 7 ngày. Mỗi khách có lý do, bước phễu, tin nháp, link Facebook. Mỗi sáng gọi 1 lần; Long gửi xong → save_client({ next_action, next_action_at }).",
   inputSchema: {
     inbox: z.enum(["page", "personal"]).optional().describe("Chỉ khung 📄 Page hoặc 👤 cá nhân"),
-    limit: z.number().int().optional().describe("Mặc định 20, tối đa 50"),
+    limit: z.number().int().optional().describe("Mặc định 10, tối đa 50"),
     inbox_state: z.array(z.object({
       client_id: z.string().optional(),
       name: z.string().optional(),
@@ -498,7 +481,7 @@ server.registerTool("followups_due", {
     })).optional().describe("Tuỳ chọn — tin cuối của từng khách sau khi đọc inbox; khách nhắn cuối chưa ai trả lời lên đầu"),
   },
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "followups_due", args)));
+}, shared("followups_due", { limit: 10 }));
 
 server.registerTool("delete_saved_search", {
   title: "Xoá 1 Tìm kiếm đã lưu",
@@ -506,7 +489,7 @@ server.registerTool("delete_saved_search", {
   inputSchema: {
     id: z.string(),
   },
-}, async (args) => ok(await runSharedTool(API_KEY, "delete_saved_search", args)));
+}, shared("delete_saved_search"));
 
 server.registerTool("save_building_intel", {
   title: "Lưu trí nhớ Toà nhà & 管理会社",
@@ -522,7 +505,7 @@ server.registerTool("save_building_intel", {
     pet_policy: z.string().optional(),
     notes: z.string().optional(),
   },
-}, async (args) => ok(await runSharedTool(API_KEY, "save_building_intel", args)));
+}, shared("save_building_intel"));
 
 server.registerTool("lookup_building_intel", {
   title: "Tra cứu trí nhớ Toà nhà & 管理会社",
@@ -533,7 +516,7 @@ server.registerTool("lookup_building_intel", {
     limit: z.number().int().optional(),
   },
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "lookup_building_intel", args)));
+}, shared("lookup_building_intel"));
 
 server.registerTool("hot_homes", {
   title: "🔥 Căn hot cho từng khách (hợp khách + AD cao + giá hợp)",
@@ -544,7 +527,17 @@ server.registerTool("hot_homes", {
     ad_min: z.number().optional().describe("AD tối thiểu theo tháng (mặc định 1 = 100%)"),
   },
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "hot_homes", args)));
+}, shared("hot_homes"));
+
+server.registerTool("viewing_plan", {
+  title: "Trợ lý hẹn xem: 3 căn hợp nhất + tin mời xem + lịch nhắc 1–3–7; không có căn thì nên nới gì",
+  description: "1 khách → homes: tối đa 3 căn hợp nhất trong cả kho (mỗi toà 1 căn, bỏ căn đã gửi / đã loại) · invite: tin mời xem đúng ngôn ngữ khách với 2 ngày thật · reminders: ngày + tin nhắc sau 1 / 3 / 7 ngày nếu khách im · relax (khi ít hơn 3 căn): nới từng điều thì thêm bao nhiêu căn, kèm câu hỏi gửi khách · missing: điều kiện khách còn thiếu · timing.mode \"early\" = khách vào ở còn > 60 ngày, hẹn ngày bắt đầu tìm. Gửi từng căn bằng property_message rồi mới gửi invite. Chỉ soạn nháp, Long tự gửi.",
+  inputSchema: {
+    client_id: z.string(),
+    limit: z.number().int().optional().describe("Số căn (mặc định 3, tối đa 6)"),
+  },
+  annotations: { readOnlyHint: true },
+}, shared("viewing_plan"));
 
 server.registerTool("client_fit", {
   title: "Căn này hợp khách nào (đi lại ≤ 60 phút tới ga khách + ngân sách + sơ đồ / số người)",
@@ -555,7 +548,7 @@ server.registerTool("client_fit", {
     client_id: z.string().optional().describe("Chỉ xét 1 khách"),
   },
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "client_fit", args)));
+}, shared("client_fit"));
 
 server.registerTool("check_new_matches", {
   title: "Quét căn mới khớp kibo & Tìm kiếm đã lưu",
@@ -567,14 +560,14 @@ server.registerTool("check_new_matches", {
     limit_per_client: z.number().int().optional(),
   },
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "check_new_matches", args)));
+}, shared("check_new_matches"));
 
 server.registerTool("get_property", {
   title: "Chi tiết căn (đồng bộ lõi Remote MCP)",
   description: "Toàn bộ thông tin một căn, gồm link ảnh, mã căn, đầu vào tách khoản, làm sạch tên ga/tiêu đề. source_text chỉ trả khi include_source_text=true.",
   inputSchema: { id: z.string(), include_source_text: z.boolean().optional() },
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "get_property", args)));
+}, shared("get_property"));
 server.registerTool("save_property", {
   title: "Thêm / sửa căn",
   description: "Không có id → thêm căn mới (cần title; chỉ gửi confirmed_at = hôm nay khi đã chắc căn còn trống — để trống thì căn không tự lên web). Có id → chỉ cập nhật các trường được gửi.",
@@ -618,11 +611,16 @@ server.registerTool("publish_web", {
   return ok({ changed: targets.length, titles: targets.map((p) => p.title), skipped_not_ad_allowed: skippedNoAd },
     `${publish ? "Đã đưa lên web" : "Đã ẩn khỏi web"} ${targets.length} căn.${skippedNoAd.length ? ` ⛔ Bỏ qua ${skippedNoAd.length} căn chưa có 広告転載可.` : ""}`);
 });
+const setStatus = shared("set_property_status");
 server.registerTool("set_property_status", {
-  title: "Xác nhận còn trống / Đã cho thuê",
-  description: "still_available: xác nhận hôm nay căn vẫn còn trống. rented: chuyển sang Đã có người thuê (trang đề xuất và baryuu.com hiện nhãn đã thuê, web tự ẩn sau 14 ngày).",
-  inputSchema: { id: z.string(), status: z.enum(["still_available", "rented"]) },
-}, async ({ id, status }) => ok(propSummary(await upd("properties", id, status === "rented" ? { available: false, confirmed_at: today() } : { available: true, confirmed_at: today() })), status === "rented" ? "Đã chuyển sang Hết." : "Đã xác nhận còn trống hôm nay."));
+  title: "Xác nhận còn trống / 申込 / đã thuê",
+  description: "1–20 căn (property_ids). action: confirm_available = hôm nay vẫn còn trống · mark_moshikomi = đã có người nộp hồ sơ · mark_rented = đã thuê · reopen = mở lại. Cách cũ id + status (still_available / rented) vẫn chạy. Nhầm → rollback_audit.",
+  inputSchema: { ...zodShape(z, TOOL_MAP.set_property_status.parameters, HIDE), action: z.enum(["confirm_available", "mark_moshikomi", "mark_rented", "reopen"]).optional(), id: z.string().optional(), status: z.enum(["still_available", "rented"]).optional() },
+}, async ({ id, status, action, ...a }) => {
+  const act = action || { still_available: "confirm_available", rented: "mark_rented" }[status];
+  if (!act) throw new Error("Cần action: confirm_available / mark_moshikomi / mark_rented / reopen.");
+  return setStatus(clean({ ...a, property_id: a.property_id || id, action: act }));
+});
 server.registerTool("delete_property", {
   title: "Xoá căn", description: "Xoá hẳn căn và ảnh của nó. Không khôi phục được. Căn đã cho thuê thì nên dùng set_property_status=rented thay vì xoá. Hỏi Long trước.",
   inputSchema: { id: z.string() }, annotations: { destructiveHint: true },
@@ -652,31 +650,35 @@ server.registerTool("add_property_photo", {
 
 
 /* ═════════ Đăng ký các nhóm công cụ đã tách module ═════════ */
-const ctx = { server, z, api, sel, one, ins, upd, del, slim, ok, clean, dropLong, pickFields, STAGES, ACTIVE, propSummary, OUT_DIR, REPORT_DIR, runShared: (name, args) => runSharedTool(API_KEY, name, args) };
+const ctx = { server, z, api, sel, one, ins, upd, del, slim, ok, clean, dropLong, pickFields, STAGES, ACTIVE, propSummary, OUT_DIR, REPORT_DIR, shared, runShared: (name, args) => runSharedTool(API_KEY, name, args) };
 
 /* ═════════ 25/12: Luật đăng bài chung cho mọi AI (cùng công cụ với MCP từ xa) ═════════ */
 server.registerTool("content_rules", {
   title: "ĐỌC ĐẦU TIÊN: luật đăng bài / caption / video của Long",
   description: "Luật đầy đủ cho bài Facebook, caption TikTok, lời thoại video (ngôn ngữ, căn được đăng, mẫu bài icon, điều cấm, giới hạn nhóm theo Page, quy trình). Gọi trước khi soạn nội dung công khai.",
   inputSchema: {}, annotations: { readOnlyHint: true },
-}, async () => ok(await runSharedTool(API_KEY, "content_rules", {})));
+}, shared("content_rules"));
 server.registerTool("check_content", {
   title: "Kiểm bài / caption / lời thoại trước khi đăng",
   description: "Kiểm theo luật Long: từ cấm, link, số điện thoại, AD, hứa thẩm định, xin comment, thiếu tên công ty / lời mời nhắn tin, điều tự nhận mà dữ liệu căn không có (truyền property_id). ok = false thì phải sửa.",
   inputSchema: { text: z.string(), kind: z.enum(["fb_post", "caption", "video_line", "message"]).optional(), property_id: z.string().optional(), lang: z.enum(["en", "vi", "ja"]).optional() },
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "check_content", args)));
+}, shared("check_content"));
 server.registerTool("fb_post_package", {
   title: "Bài Facebook đúng mẫu Long + nhóm còn được đăng hôm nay",
   description: "Bài 'Đơn giản (icon)' đã kiểm + căn có được đăng không + nhóm còn được đăng hôm nay theo từng Page (≤ 4 / Page / ngày, tổng ≤ 15, bỏ nhóm ngắn hạn / share house / cheap). Dùng nguyên văn bài này.",
   inputSchema: { property_id: z.string(), lang: z.enum(["en", "vi"]).optional(), page: z.enum(["page", "page_ja", "page_mm", "page_id", "me"]).optional(), max_groups: z.number().int().optional() },
   annotations: { readOnlyHint: true },
-}, async (args) => ok(await runSharedTool(API_KEY, "fb_post_package", args)));
+}, shared("fb_post_package"));
 server.registerTool("daily_post_plan", {
   title: "Lịch đăng mỗi ngày: chọn căn 09:00 / 12:00 / (14:00 video) / 18:00 / 21:00",
   description: "Long chốt 25–26/12 — mỗi khung 2 bài (👤 Facebook cá nhân + 📄 4 Page, căn khác nhau): 09:00 Leo tốt nhất · 12:00 nhà thường gần ga giá hợp lý · 18:00 nhà rộng 2LDK/3LDK · 21:00 VIP trung tâm ≥ 15 man; 14:00 video Tanuki CHỈ 4 Page. Xem by_time trong kết quả. Chỉ căn còn trống vừa kiểm + ≥ 5 ảnh phòng. mode prepare = nhờ tiện ích lấy ảnh + kiểm 申込; mode pick = chốt căn + bài đã kiểm luật.",
   inputSchema: { mode: z.enum(["pick", "prepare"]).optional(), audience: z.enum(["both", "personal", "pages"]).optional(), min_photos: z.number().int().optional(), dry_run: z.boolean().optional() },
-}, async (args) => ok(await runSharedTool(API_KEY, "daily_post_plan", args)));
+}, shared("daily_post_plan"));
+// 31/12: Page Facebook qua API chính thức của Meta (máy chủ localhost:8787 giữ khoá)
+server.registerTool("publish_page_post", { inputSchema: {} }, shared("publish_page_post"));
+server.registerTool("page_activity", { inputSchema: {} }, shared("page_activity"));
+server.registerTool("reply_page_comment", { inputSchema: {} }, shared("reply_page_comment"));
 registerCrmContentTools(ctx);
 registerFbLeadsTools(ctx);
 registerB2bTools(ctx);
@@ -712,12 +714,16 @@ server.registerTool("worker_health", {
   title: "Sức khoẻ tiện ích Cốc Cốc & worker video Tanuki",
   description: "Tiện ích Cốc Cốc (nhịp tim 30 phút) và worker video Tanuki (nhịp tim 5 phút) có đang chạy không; tắt quá 75 / 20 phút → warnings. Liệt kê việc kẹt (running mất nhịp tim / quá lâu) và độ mới ITANDI / ATBB / Leo.",
   inputSchema: {}, annotations: { readOnlyHint: true },
-}, async () => ok(await runSharedTool(API_KEY, "worker_health", {})));
+}, shared("worker_health"));
 server.registerTool("recover_stuck_jobs", {
   title: "Xếp lại hàng việc kẹt (video Tanuki / tiện ích)",
   description: "Việc 'running' mất nhịp tim / chạy quá lâu → 'queued' để chạy lại (tối đa 3 lần video, 2 lần việc tiện ích), hết lượt → error kèm lý do. Worker tự làm việc này khi đang chạy; dùng tool này khi muốn làm ngay. dry_run = chỉ xem.",
   inputSchema: { dry_run: z.boolean().optional() },
-}, async (args) => ok(await runSharedTool(API_KEY, "recover_stuck_jobs", args)));
+}, shared("recover_stuck_jobs"));
+
+// 31/12: quét thêm căn, xem tiến độ, xem video dựng tới đâu, chuyển người tìm nhà thành khách, hoàn tác lần ghi nhầm
+for (const n of ["trigger_ext_scan", "ext_job_status", "tanuki_render_status", "approve_inbox_lead"]) server.registerTool(n, { inputSchema: {} }, shared(n));
+server.registerTool("rollback_audit", { description: "Trả dữ liệu về như trước 1 lần ghi nhầm (khách, căn, trang đề xuất, tìm kiếm đã lưu…). audit_id có trong kết quả của mỗi lệnh ghi. Nên dry_run: true xem trước.", inputSchema: {} }, shared("rollback_audit"));
 
 await server.connect(new StdioServerTransport());
 if (!API_KEY) console.error("[bds-tools] Chưa có khoá AI: chạy `node install.mjs` để cài.");

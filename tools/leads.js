@@ -239,7 +239,7 @@ const followText = (l) => l.lang === "en"
   : "Chào bạn, mình Long đây 😊 Bạn tìm được nhà chưa? Nếu vẫn đang tìm thì mình gửi bạn vài căn mới nhất kèm chi phí vào nhà nha.";
 
 let leads = [], kindF = "all", statusF = "new", api = {}, demo = false;
-const openRaw = new Set();
+const openRaw = new Set(), openSug = new Set();
 
 // Chỉ mở link Facebook thật (không cho javascript:… lọt vào href)
 const fbHref = (u) => (/^https:\/\/(www\.|m\.|web\.)?facebook\.com\//i.test(String(u || "")) ? String(u) : "");
@@ -309,8 +309,9 @@ function suggestHtml(l) {
   const sug = suggestFor(l);
   const findBtn = l.area ? `<button class="btn btn-ghost sm" type="button" data-act="find-near" title="Mở bản đồ tab Nhà: mọi căn quanh khu của người này, lọc sẵn ngân sách">🔎 Tìm trên bản đồ</button>` : "";
   if (!sug.length) return findBtn ? `<div class="lc-sug"><div class="lc-sug-head"><span class="muted">Chưa có căn hợp sẵn</span>${findBtn}</div></div>` : "";
-  return `<div class="lc-sug"><div class="lc-sug-head"><b>🏠 ${sug.length} căn hợp</b><span>${findBtn} <button class="btn btn-ghost sm" type="button" data-act="add-props">Chèn vào tin nhắn</button></span></div>
-    <ul>${sug.map(({ p, m, d, check }) => `<li><button type="button" class="link-btn" data-act="open-prop" data-pid="${p.id}">${esc(p.title)}</button> <span class="muted">· ${d != null ? `📍 ${d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1).replace(".", ",") + " km"} · ` : ""}${esc(propMeta(p))}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""} · ${esc(m.reasons.filter((r) => r !== "Đúng ga" && r !== "Đúng khu vực").slice(0, 2).join(", "))}</span>${check ? ` <span class="badge stale" title="Căn tiện ích quét về, chưa gọi 管理会社 trong 7 ngày: gọi xác nhận còn trống trước khi gửi khách">⚠ gọi xác nhận</span>` : ""}</li>`).join("")}</ul></div>`;
+  // 31/12: danh sách căn gọn lại, bấm mới mở (thẻ cao 750–900px → lướt 11 người mất 4 màn hình)
+  return `<div class="lc-sug"><div class="lc-sug-head"><button class="btn btn-ghost sm" type="button" data-act="add-props">Chèn ${sug.length} căn hợp vào tin nhắn</button>${findBtn}</div>
+    <details class="lc-sug-list"${openSug.has(l.id) ? " open" : ""} data-sug="${l.id}"><summary>🏠 ${sug.length} căn hợp: ${esc(sug.map(({ p }) => [p.layout, `${(monthlyRent(p) / 10000).toFixed(1).replace(".", ",")} man`].filter(Boolean).join(" ")).join(" · "))}</summary><ul>${sug.map(({ p, m, d, check }) => `<li><button type="button" class="link-btn" data-act="open-prop" data-pid="${p.id}">${esc(p.title)}</button> <span class="muted">· ${d != null ? `📍 ${d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1).replace(".", ",") + " km"} · ` : ""}${esc(propMeta(p))}${+p.ad_months ? ` · AD ${Math.round(p.ad_months * 100)}%` : ""} · ${esc(m.reasons.filter((r) => r !== "Đúng ga" && r !== "Đúng khu vực").slice(0, 2).join(", "))}</span>${check ? ` <span class="badge stale" title="Căn tiện ích quét về, chưa gọi 管理会社 trong 7 ngày: gọi xác nhận còn trống trước khi gửi khách">⚠ gọi xác nhận</span>` : ""}</li>`).join("")}</ul></details></div>`;
 }
 
 function cardHtml(l) {
@@ -334,7 +335,7 @@ function cardHtml(l) {
     ${l.status === "messaged" && l.status_at && Date.now() - new Date(l.status_at) > FOLLOW_H * 3600e3 ? `<div class="lc-follow">⏰ Đã nhắn ${esc(ago(l.status_at))}, chưa thấy trả lời. <button class="btn btn-ghost sm" type="button" data-act="copy-follow">Copy tin nhắc lại</button></div>` : ""}
     ${suggestHtml(l)}
     <label class="lc-lbl" for="lo-${l.id}">Tin nhắn mở đầu (sửa được, tự lưu)</label>
-    <textarea class="lc-msg" id="lo-${l.id}" rows="6" data-act="opener">${esc(l.opener || openerFor(l))}</textarea>
+    <textarea class="lc-msg" id="lo-${l.id}" rows="3" data-act="opener">${esc(l.opener || openerFor(l))}</textarea>
     <div class="row-actions lc-acts">
       <button class="btn btn-primary sm" type="button" data-act="copy">Copy tin nhắn</button>
       ${msgr ? `<button class="btn btn-ghost sm" type="button" data-act="copy-open" title="Copy tin nhắn rồi mở Messenger tới người này. Bạn tự dán và bấm gửi.">Copy & mở Messenger ↗</button>` : ""}
@@ -452,6 +453,7 @@ export function initLeads(opts) {
   });
   // 19/12 (phễu khách): đổi trạng thái sang "converted" mà chưa có thẻ khách → tạo thẻ khách luôn (trước đây chỉ đổi chữ, CRM không có khách)
   list.addEventListener("change", (e) => { const s = e.target.closest('select[data-act="status"]'); if (s) { const l = leadOf(s); if (!l) return; if (s.value === "converted" && !l.client_id) convert(l); else setStatus(l, s.value); } });
+  list.addEventListener("toggle", (e) => { const id = e.target.dataset?.sug; if (id) { if (e.target.open) openSug.add(id); else openSug.delete(id); } }, true); // giữ khung căn hợp đang mở khi vẽ lại
   list.addEventListener("focusout", (e) => { const t = e.target.closest('textarea[data-act="opener"]'); if (t) { const l = leadOf(t); if (l) saveOpener(l, t.value); } });
 }
 

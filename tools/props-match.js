@@ -1,8 +1,8 @@
 // Ghép căn ↔ khách, phân loại Kanto/sơ đồ/nguồn & badge trạng thái (tách từ props.js).
 import { sb, esc, man, monthlyRent, state } from "./core.js";
-import { STATIONS, ageDays, isStale, isRunning, needsRecheck } from "./content.js";
-import { norm, areaTokens, allowsJpSpouse, budgetYen, condFromClient, roomsOfLayout, isLdkOrBigger, hardFit, areaHit } from "./client-fit.js";
-export { norm, areaTokens, allowsJpSpouse, budgetYen, condFromClient };
+import { STATIONS, ageDays, isStale, isRunning, needsRecheck, bothDeposits } from "./content.js";
+import { norm, areaTokens, allowsJpSpouse, budgetYen, budgetOf, condFromClient, roomsOfLayout, isLdkOrBigger, hardFit, areaHit } from "./client-fit.js";
+export { norm, areaTokens, allowsJpSpouse, budgetYen, budgetOf, condFromClient };
 
 /* ═════════ Ga: chữ La-tinh ↔ chữ Nhật (để ghép khu vực khách viết tiếng Việt) ═════════ */
 export const isFlaggedGone = (p) => /^⚠/.test(String(p?.check_note || "")) || /(申込あり|申込対応中|募集停止|募集終了|成約済|ngừng tuyển|không còn|gỡ tin)/i.test(String(p?.check_note || ""));
@@ -10,11 +10,12 @@ export const isFlaggedGone = (p) => /^⚠/.test(String(p?.check_note || "")) || 
 /* ═════════ Ghép căn ↔ khách ═════════ */
 export function matchScore(c, p) {
   const reasons = []; let score = 0, areaHit = false, budgetOk = true, condOk = true;
+  if (bothDeposits(p)) { score -= 5; condOk = false; reasons.push("Vừa cọc vừa lễ (đầu vào cao)"); }
   const kindOk = c.need === "buy" ? p.kind === "buy" : c.need === "stay" ? p.kind === "stay" : ["rent", "leo"].includes(p.kind);
   if (!kindOk) return null;
   if (c.need === "leo") { if (p.furnished || p.kind === "leo") { score += 2; reasons.push("Có sẵn đồ"); } else { score -= 2; condOk = false; reasons.push("Không có đồ"); } }
   if (p.foreigner_ok === false && !allowsJpSpouse(c)) { score -= 5; condOk = false; reasons.push("Không nhận người nước ngoài"); }
-  const budget = budgetYen(c.budget), monthly = monthlyRent(p);
+  const budget = budgetOf(c), monthly = monthlyRent(p);
   if (c.need !== "buy" && budget && monthly) {
     if (monthly <= budget) { score += 3; reasons.push("Trong ngân sách"); }
     else if (monthly <= budget * 1.1) { score += 1; reasons.push("Hơi vượt ngân sách"); }
@@ -67,14 +68,15 @@ const fitFresh = () => {
 export function fitLocal(p) {
   const ok = [];
   for (const c of state.clients) {
-    if (!ACTIVE.includes(c.stage) || !budgetYen(c.budget)) continue;
+    if (!ACTIVE.includes(c.stage) || !budgetOf(c)) continue;
     const f = hardFit(c, p);
     if (!f?.ok || areaHit(c, p) !== true) continue;
     ok.push({ client_id: c.id, why: ["Đúng ga khách ghi", ...f.why] });
   }
   return { ok, near: [], local: true };
 }
-export const fitOf = (p) => { fitFresh(); return FIT.byProp.get(p.id) || null; };
+const NO_FIT = Object.freeze({ ok: [], near: [] });
+export const fitOf = (p) => { fitFresh(); return bothDeposits(p) ? NO_FIT : FIT.byProp.get(p.id) || null; }; // vừa cọc vừa lễ: không đề xuất (kể cả kết quả cũ còn nhớ)
 export const fitOrLocal = (p) => fitOf(p) || fitLocal(p);
 export const fitClient = (id) => state.clients.find((c) => c.id === id) || FIT.clients.get(id) || null;
 const fitInflight = new Set();
@@ -125,6 +127,7 @@ export async function loadFits(ids, { max = 4000, onChunk = null } = {}) {
 }
 // Dòng dưới thẻ căn: "👥 3 khách hợp · Minh 25′ → 池袋 ›"
 export function fitLine(p) {
+  if (bothDeposits(p)) return { has: false, html: "Vừa cọc vừa lễ · không đề xuất" };
   const f = fitOrLocal(p);
   const ok = f.ok || [], near = f.near || [];
   const first = (FIT.prefer && ok.find((x) => FIT.prefer.has(x.client_id))) || ok[0], fc = first && fitClient(first.client_id); // 28/12: đang tìm tên khách → khách đó lên đầu

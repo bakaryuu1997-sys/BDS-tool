@@ -3,7 +3,7 @@
 // Xác thực bằng khoá AI (Bearer bds_…, tạo trong BDS Tools → Kết nối AI). Chỉ ghi bảng fb_leads của chủ khoá.
 // leadrules.js và fbleads.js là BẢN SAO từ tools/ (chạy `node scripts/sync-fb-ingest.mjs` sau khi sửa bản gốc).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { isSeeker, kindOf, extract, fbTime, keywords } from "./leadrules.js";
+import { isSeeker, kindOf, extract, fbTime, keywords, cleanFb } from "./leadrules.js";
 import { leadKey, normFbUrl, openerFor } from "./fbleads.js";
 
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type" } });
@@ -108,8 +108,8 @@ Deno.serve(async (req) => {
 
   for (const it of items) {
     const source = it.source === "comment" ? "comment" : "post";
-    const text = str(it.text, 3000), parent = str(it.parent, 1500);
-    const r = isSeeker({ source, text, parent, byPostAuthor: !!it.by_post_author }, kw);
+    const text = cleanFb(str(it.text, 3000)), parent = cleanFb(str(it.parent, 1500));
+    const r = isSeeker({ source, text, parent, byPostAuthor: !!it.by_post_author, name: str(it.name, 80) }, kw);
     if (!r.keep) { reasons[r.reason] = (reasons[r.reason] || 0) + 1; continue; }
     const group = ID.test(str(it.group, 80)) ? str(it.group, 80) : "";
     const post = /^(\d{5,25}|pfbid[A-Za-z0-9]{10,80})$/.test(str(it.post_id, 90)) ? str(it.post_id, 90) : ""; // mã số cũ hoặc mã pfbid… mới

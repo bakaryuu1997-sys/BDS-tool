@@ -18,7 +18,7 @@ const nowIso = () => new Date().toISOString();
 const TOUCH = new Set(["properties", "clients", "fb_leads", "deals", "building_intel", "web_rules", "lead_rules"]); // bảng có cột updated_at tự cập nhật
 
 export function selectRows(store, table, { select = "*", filters = [], order, limit = 100, offset = 0 } = {}) {
-  let rows = store.all(table).filter((r) => filters.every((f) => test(r, f)));
+  let rows = store.among(table, filters).filter((r) => filters.every((f) => test(r, f)));
   const total = rows.length;
   if (order?.col) rows = sortRows(rows, [{ col: order.col, asc: !!order.asc, nullsFirst: null }]);
   rows = rows.slice(offset, offset + limit);
@@ -39,12 +39,14 @@ export function insertRows(store, table, values, uid) {
       if (!row.expires_at) row.expires_at = new Date(Date.parse(row.created_at) + 60 * 864e5).toISOString();
       if (!Array.isArray(row.items)) row.items = [];
     }
+    // 31/12: người tìm nhà lưu lúc Supabase khoá không có status / found_at → tab Tìm khách và list_fb_leads (lọc "new") không thấy
+    if (table === "fb_leads") for (const [k, v] of Object.entries({ status: "new", kind: "rent", source: "post", via: "feed", lang: "vi", found_at: now })) if (row[k] == null) row[k] = v;
     return store.put(table, row);
   });
 }
 export function updateRows(store, table, filters, values) {
   const v = { ...values }; delete v.user_id; delete v.id;
-  const hit = store.all(table).filter((r) => filters.every((f) => test(r, f)));
+  const hit = store.among(table, filters).filter((r) => filters.every((f) => test(r, f)));
   const now = nowIso();
   return hit.map((r) => {
     const row = { ...r, ...v };
@@ -54,7 +56,7 @@ export function updateRows(store, table, filters, values) {
   });
 }
 export function deleteRows(store, table, filters) {
-  const hit = store.all(table).filter((r) => filters.every((f) => test(r, f)));
+  const hit = store.among(table, filters).filter((r) => filters.every((f) => test(r, f)));
   for (const r of hit) store.del(table, r[pkOf(table)]);
   return hit;
 }
@@ -90,6 +92,7 @@ export function findHomesNear(store, a = {}) {
     if (!(monthly > 0 && monthly <= budget)) continue;
     if (!leo && p.address && !/^(東京都|神奈川県|埼玉県|千葉県)/.test(p.address)) continue;
     if (p.foreigner_ok === false) continue;
+    if (a.skip_both === true && !leo && !p.zero_initial && !p.landlord_zero_plan && +p.shiki > 0 && +p.rei > 0) continue; // 1/1: vừa cọc vừa lễ (bothDeposits)
     if (kind === "leo" && !leo) continue; if (kind === "rent" && leo) continue;
     if (layout === "2") { if ((parseInt(String(p.layout || "").match(/^(\d)/)?.[1] || "1", 10)) < 2) continue; }
     else if (layout && !LAYOUT[layout].test(String(p.layout || ""))) continue;
@@ -126,7 +129,7 @@ export function mirrorWrite(store, body, uid) {
 }
 
 /* ─── 1 lượt gọi ai-api ─── */
-export function handleAiApi(store, body, { uid, keyName = "Máy chủ local", queue = true } = {}) {
+export function handleAiApi(store, body, { uid, keyName = "Máy chủ local", queue = true, photos = null } = {}) {
   const op = String(body?.op || "");
   if (op === "whoami") return { ok: true, user_id: uid, key_name: keyName, scopes: ["read", "crm_write", "property_write", "publish", "ext_trigger"], local: true };
   if (op === "find_homes") {
@@ -135,6 +138,9 @@ export function handleAiApi(store, body, { uid, keyName = "Máy chủ local", qu
     if (!sel || !hits.length) return { ok: true, rows: hits };
     return { ok: true, rows: hits.map((h) => ({ ...project(store.get("properties", h.id) || {}, sel), _d: h.dist_km, _score: h.score })) };
   }
+  // 31/12: ảnh căn lưu ngay trên máy (photo-box.mjs) — trước đây từ chối nên ảnh ATBB luôn mất
+  if (op === "upload" && photos) return photos.save(body);
+  if (op === "remove_files" && photos) return { ok: true, removed: photos.remove(body.paths) };
   if (op === "upload" || op === "remove_files" || op === "sign_tanuki_upload") return { ok: false, error: "Chế độ máy local: chưa hỗ trợ tải ảnh / video lên — làm lại khi Supabase chạy bình thường" };
   const table = String(body.table || "");
   if (!TABLES[table]) return { ok: false, error: `Bảng không được phép: ${table}` };

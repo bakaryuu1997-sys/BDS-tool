@@ -1,7 +1,7 @@
 // Mẫu bài đăng nhóm (theo căn, nhiều kiểu) và thư viện bài chia sẻ kiến thức song ngữ (không gắn căn).
 // Dùng chung cho BDS Tools và BDS MCP. Nguyên tắc: không hứa "chắc chắn qua thẩm định", không "giá rẻ/格安",
 // luôn có liên hệ (dòng 取引態様/giấy phép theo SHOW_LEGAL ở content.js); giá là giá tham khảo, kiểm tra còn trống trước khi đăng.
-import { COMPANY, stationRoma, AGENT, WEB, LEGAL_SHORT, SHOW_LEGAL, MORE_VI, MORE_EN, man, initialCost, stationVi, highlights, areaOf, hookVi, suitsVi, hookEn, suitsEn, perksEn, highlightsEn, prefEn, accessText, busOf } from "./content.js";
+import { COMPANY, stationRoma, stationJa, AGENT, WEB, LEGAL_SHORT, SHOW_LEGAL, MORE_VI, MORE_EN, man, initialCost, stationVi, highlights, areaOf, hookVi, suitsVi, hookEn, suitsEn, perksEn, highlightsEn, prefEn, accessText, busOf } from "./content.js";
 const LS = SHOW_LEGAL ? LEGAL_SHORT : "";
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const tidy = (s) => s.replace(/\n{3,}/g, "\n\n").trim();
@@ -75,16 +75,17 @@ function miniPost(p, lang) {
   const two = p.two_person_ok === true || isLeoP(p); // Leo 1K nhận 2 người (điều kiện Leo của Long)
   const per = Math.round(monthly / 2 / 1000) * 1000;
   if (lang === "vi") return [
-    st ? `🚉 Ga ${st}` : `🚉 ${p.station || ""}`,
-    `🚶 ${p.walk_min ? `Đi bộ ${p.walk_min} phút` : "Gần ga"}${city ? ` · #${city}` : ""}`,
+    stationJa(p) ? `🚉 Ga ${st || stationJa(p)}` : `📍 ${city || prefEn(p) || "Tokyo"}`,
+    `${busOf(p) ? `🚌 ${busOf(p).bus ? `Xe buýt ${busOf(p).bus} phút${busOf(p).walk ? ` + đi bộ ${busOf(p).walk} phút` : ""}` : "Đi xe buýt ra ga"}` : `🚶 ${p.walk_min ? `Đi bộ ${p.walk_min} phút` : "Gần ga"}`}${city ? ` · #${city}` : ""}`,
     two ? `👥 Cho 2 người — ${yenEn(per)}/người/tháng` : `💴 ${yenEn(monthly)}/tháng (gồm phí)`,
     "📩 Nhắn mình để xem chi tiết",
   ].join("\u000a");
   return [
     // 29/12: ga chưa có tên La-tinh → ghi tên ga tiếng Nhật (trước ghi "🚉 Tokyo" — sai chỗ)
-    st ? `🚉 ${st} Station` : p.station ? `🚉 ${String(p.station).replace(/駅$/, "")} Station` : `🚉 ${prefEn(p) || "Tokyo"}`,
+    // 31/12: tên ga hỏng ("バス10分駅") → ghi thành phố
+    st ? `🚉 ${st} Station` : stationJa(p) ? `🚉 ${stationJa(p)} Station` : `🚉 ${city || prefEn(p) || "Tokyo"}`,
     // 28/12: căn đi xe buýt → "🚌 13-min bus + 3-min walk", không ghi "3-min walk"
-    busOf(p) ? `🚌 ${busOf(p).bus}-min bus${busOf(p).walk ? ` + ${busOf(p).walk}-min walk` : ""}${city ? ` · #${city}` : ""}` : `🚶 ${p.walk_min ? `${p.walk_min}-min walk` : "Near the station"}${city ? ` · #${city}` : ""}`,
+    busOf(p) ? `🚌 ${busOf(p).bus ? `${busOf(p).bus}-min bus${busOf(p).walk ? ` + ${busOf(p).walk}-min walk` : ""}` : "By bus"}${city ? ` · #${city}` : ""}` : `🚶 ${p.walk_min ? `${p.walk_min}-min walk` : "Near the station"}${city ? ` · #${city}` : ""}`,
     two ? `👥 For 2 people — ${yenEn(per)}/person/month` : `💴 ${yenEn(monthly)}/month (all-in)`,
     "📩 Message me for details",
   ].join("\u000a");
@@ -132,7 +133,7 @@ function simplePost(p, f, lang) {
   return [
     `🏠 PHÒNG ${(p.layout || "").toUpperCase()} CHỈ ${manShort(p.rent)} MAN – ${area.toUpperCase()}${pref && pref !== area ? `, ${pref.toUpperCase()}` : ""}`.replace(/\s+/g, " "),
     free ? `🎁 FREE ${free} THÁNG` : "",
-    f.stShort ? `🚉 Ga ${f.stShort} – ${p.walk_min ? `đi bộ ${p.walk_min} phút` : "gần ga"}` : "",
+    f.stShort ? `🚉 Ga ${f.stShort} – ${accessText(p, "vi") || "gần ga"}` : "",
     `💴 Tiền nhà: ${yenVi(p.rent)}${fee ? ` + phí ${yenVi(fee)}` : ""}/tháng`,
     `📐 Phòng ${p.layout || ""}${p.size_m2 ? ` – ${String(p.size_m2).replace(".", ",")}m²` : ""}`.replace(/\s+–/, " –"),
     p.zero_initial ? "🆓 Không cọc, không lễ" : `💰 Cọc ${shiki ? mo(shiki) : "0"} · Lễ ${rei ? mo(rei) : "0"}`,

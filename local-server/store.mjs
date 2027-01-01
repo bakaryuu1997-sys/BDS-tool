@@ -29,6 +29,13 @@ export class Store {
   }
   table(tbl) { if (!this.tables.has(tbl)) this.tables.set(tbl, new Map()); return this.tables.get(tbl); }
   all(tbl) { return [...this.table(tbl).values()]; }
+  // 31/12: có điều kiện theo khoá (id = … / id in …) → tra thẳng, khỏi so 200 mã × 68.000 căn (3 giây / lượt, chặn cả máy chủ)
+  among(tbl, filters = []) {
+    const k = pkOf(tbl), f = filters.find((x) => x?.col === k && !x.not && (x.op === "eq" || (x.op === "in" && Array.isArray(x.value))));
+    if (!f) return this.all(tbl);
+    const t = this.table(tbl);
+    return [...new Set((f.op === "eq" ? [f.value] : f.value).map(String))].map((id) => t.get(id)).filter(Boolean);
+  }
   count(tbl) { return this.table(tbl).size; }
   get(tbl, id) { return this.table(tbl).get(String(id)) || null; }
   put(tbl, row) {
@@ -45,6 +52,8 @@ export class Store {
   }
   // 28/12: gom file -wal vào file chính (sau lần chép cả kho file -wal tới 131 MB, chiếm gấp đôi ổ đĩa)
   checkpoint() { try { this.db.exec("pragma wal_checkpoint(TRUNCATE)"); } catch { /* đang bận: lần sau */ } }
+  // 31/12: bản chép nguyên vẹn (gồm cả phần còn trong -wal) — dùng cho sao lưu hằng ngày
+  copyTo(file) { this.db.prepare("vacuum into ?").run(file); }
   del(tbl, id) { this.table(tbl).delete(String(id)); this._del.run(tbl, String(id)); }
   meta(k, v) {
     if (v === undefined) return this.db.prepare("select v from meta where k = ?").get(k)?.v ?? null;

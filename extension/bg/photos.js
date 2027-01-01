@@ -145,13 +145,14 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
       return await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok({ content_type: blob.type, base64: String(fr.result).split(",")[1], kb: Math.round(blob.size / 1024) }); fr.onerror = () => ok(null); fr.readAsDataURL(blob); });
     };
     const atbbHdr = hdrsJson ? window.__bdsAtbbHdr : null;
+    if (fetchMode === "atbb" && !atbbHdr) { for (const item of urlList) out[item.id] = { error: "tab ATBB chưa có mã phiên (đăng nhập rồi bấm Tìm 1 lần)" }; return out; }
     for (const item of urlList) {
       try {
         const cap = item.maxPhotos || 6;
         const res = await fetch(item.apiUrl, fetchMode === "atbb" ? { headers: atbbHdr || {} } : { credentials: "include", headers: { accept: "application/json" } });
-        if (res.status === 401 || res.status === 403) { out[item.id] = { login: true }; continue; }
+        if (res.status === 401 || res.status === 403) { out[item.id] = { login: true, error: `hết phiên (HTTP ${res.status})` }; continue; }
         if (res.status === 404) { out[item.id] = { gone: true, statusLabel: "gỡ tin (404)" }; continue; }
-        if (!res.ok) continue;
+        if (!res.ok) { out[item.id] = { error: res.status === 503 && fetchMode === "itandi" ? "ITANDI đang bảo trì (HTTP 503)" : `HTTP ${res.status}` }; continue; }
         const j = await res.json();
         const parseYen = (txt) => {
           const mMan = String(txt || "").match(/(\d+(?:\.\d+)?)\s*万\s*(?:(\d{1,4})\s*円)?/);
@@ -221,14 +222,18 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
           if (b) blobs.push({ ...b, isPlan });
           else if (!sameOriginPrivate) urls.push({ url: u, isPlan });
         }
-        out[item.id] = { gone, statusLabel, urls, blobs, meta };
-      } catch {}
+        out[item.id] = { gone, statusLabel, urls, blobs, meta, found: uniq.length };
+      } catch (e) { out[item.id] = { error: `không gọi được trang (${String(e?.message || e).slice(0, 60)})` }; }
     }
     return out;
   };
 
+  // 31/12 (1.9.75): ghi rõ VÌ SAO không lấy được (trước chỉ có "failed: 3" → 2 ngày không ai biết ATBB hết phiên / ITANDI bảo trì)
+  const reasons = {};
+  const why = (site, msg, k = 1) => { const t = `${site}: ${String(msg || "không rõ lý do").slice(0, 140)}`; reasons[t] = (reasons[t] || 0) + k; };
+
   const applyRoom = async (p, media, siteLabel) => {
-    if (!media || media.login) return false;
+    if (!media || media.login || media.error) { why(siteLabel, media?.error || (media?.login ? "hết phiên" : "trang không trả kết quả")); return false; }
     const nowIso = new Date().toISOString();
     const patch = {};
     if (checkStatus) {
@@ -268,7 +273,7 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
             uploadedPaths.push(up.path);
             if (b.isPlan && !plan) plan = up.path;
           }
-        } catch {}
+        } catch (e) { why(siteLabel, `không lưu được ảnh — ${e?.message || e}`); }
       }
       const cleanPhotos = topUp ? [...new Set([...(p.photos || []), ...savedPaths])].slice(0, 14) : [...new Set(savedPaths)].slice(0, 6);
       if (cleanPhotos.length > (p.photos || []).length) {
@@ -301,7 +306,7 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
           if (!ok) failed++;
         }
       } finally { releaseItandiTab(); }
-    } catch { failed += itandiList.length; }
+    } catch (e) { failed += itandiList.length; why("ITANDI", e?.message || e, itandiList.length); }
   }
 
   if (atbbList.length) {
@@ -315,11 +320,11 @@ async function fetchPhotosJob(args = {}, { checkStatus = false } = {}) {
         if (res?.result?.[p.id]?.login) sessionAlert("atbb");
         if (!ok) failed++;
       }
-    } catch { failed += atbbList.length; }
+    } catch (e) { failed += atbbList.length; why("ATBB", e?.message || e, atbbList.length); }
   }
 
   if (updated || hidden || confirmed) propCacheAt = 0;
-  return { ok: true, requested: rows.length, updated_photos: updated, confirmed, hidden, failed, auto_delete_hours: 168, auto_delete_days: 7, details };
+  return { ok: true, requested: rows.length, updated_photos: updated, confirmed, hidden, failed, reasons: Object.keys(reasons).length ? Object.entries(reasons).map(([t, k]) => (k > 1 ? `${t} (×${k})` : t)).slice(0, 6) : undefined, auto_delete_hours: 168, auto_delete_days: 7, details };
 }
 
 let jobBusy = false;

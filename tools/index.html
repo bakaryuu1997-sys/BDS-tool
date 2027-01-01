@@ -47,18 +47,26 @@
       <button type="button" data-tab="leads">Tìm khách<span class="tab-dot" id="leads-dot" hidden></span></button>
       <button type="button" data-tab="props">Nhà</button>
       <button type="button" data-tab="posts">Đăng</button>
-      <button type="button" data-tab="cards">Ảnh thẻ</button>
-      <button type="button" data-tab="cost">Chi phí</button>
-      <button type="button" data-tab="deals">Chốt</button>
-      <button type="button" data-tab="tpl">Mẫu tin</button>
+      <!-- 31/12: 9 tab + 6 nút tràn ngang màn 1440 (mất chữ "Đăng xuất") → 5 tab hay dùng + 1 menu Thêm -->
+      <div class="more" id="more">
+        <button type="button" id="more-btn" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu"><span id="more-lbl">Thêm</span> <span aria-hidden="true">▾</span></button>
+        <div class="more-menu" id="more-menu" hidden>
+          <p class="more-h">Công cụ</p>
+          <button type="button" data-tab="cards">Ảnh thẻ</button>
+          <button type="button" data-tab="cost">Chi phí</button>
+          <button type="button" data-tab="deals">Chốt</button>
+          <button type="button" data-tab="tpl">Mẫu tin</button>
+          <p class="more-h">Tài khoản</p>
+          <button type="button" id="install-btn" hidden>Cài app</button>
+          <button type="button" id="theme-btn">Đổi sáng / tối</button>
+          <button type="button" id="ai-btn">Kết nối AI</button>
+          <button type="button" id="set-pass-btn">Mật khẩu</button>
+          <button type="button" id="logout">Đăng xuất</button>
+        </div>
+      </div>
     </nav>
-    <button class="btn btn-ghost sm" type="button" id="install-btn" hidden>⤓ Cài app</button>
     <button class="btn btn-ghost sm icon-btn" type="button" id="palette-btn" aria-label="Tìm nhanh (Ctrl+K)" title="Tìm nhanh khách, căn, thao tác (Ctrl+K)">⌕</button>
-    <button class="btn btn-ghost sm icon-btn" type="button" id="theme-btn" aria-label="Đổi giao diện sáng / tối" title="Đổi giao diện sáng / tối">◐</button>
     <button class="btn btn-ghost sm" type="button" id="ai-chat-btn" aria-pressed="false" title="Trợ lý AI tìm nhà · có thể tách cửa sổ (Ctrl+J)">💬 AI</button>
-    <button class="btn btn-ghost sm" type="button" id="ai-btn">Kết nối AI</button>
-    <button class="btn btn-ghost sm" type="button" id="set-pass-btn">Mật khẩu</button>
-    <button class="btn btn-ghost sm" type="button" id="logout">Đăng xuất</button>
   </header>
   <div class="banner" id="pass-banner" hidden>
     <p>Đặt mật khẩu để lần sau đăng nhập không cần chờ email.</p>
@@ -88,7 +96,7 @@
           <button class="btn btn-primary" type="button" id="add-prop-url">⚡ Thêm từ link</button>
         </div>
       </div>
-      <div class="filters">
+      <div class="filters prop-bar">
         <input type="search" id="pq" placeholder="Tìm theo ga, địa chỉ, ghi chú…" aria-label="Tìm căn">
         <div class="chips" id="prop-chips" role="group" aria-label="Lọc">
           <button type="button" data-k="available" aria-pressed="true">Còn trống</button>
@@ -109,8 +117,13 @@
       </div>
       <div class="box ext-health" id="ext-health" hidden></div>
       <div class="box near-box" id="near-box"></div>
-      <details class="box live-box" id="live-box"></details>
       <div class="pfilters" id="prop-filters"></div>
+      <!-- 31/12: 3 khung phụ gọn thành 1 hàng, bấm mới mở (trước đẩy danh sách căn xuống tận 2.812px) -->
+      <div class="prop-panels">
+        <details class="box live-box" id="live-box"></details>
+        <div class="box prop-picks" id="prop-picks" hidden></div>
+        <div class="box prop-fitbox" id="prop-fitbox" hidden></div>
+      </div>
       <div class="sel-row">
         <button class="btn btn-ghost sm" type="button" id="sel-toggle">☑ Chọn nhiều</button>
         <div class="sel-bar" id="sel-bar" hidden>
@@ -122,8 +135,6 @@
           <button class="btn btn-ghost sm" type="button" id="sel-hide">Ẩn khỏi web</button>
         </div>
       </div>
-      <div class="box prop-picks" id="prop-picks" hidden></div>
-      <div class="box prop-fitbox" id="prop-fitbox" hidden></div>
       <ul class="cards" id="prop-list"></ul>
 
       <details class="box manage" id="manage-box">
@@ -162,13 +173,24 @@
         <h2>Khách hàng</h2>
         <div class="row-actions"><button class="btn btn-ghost" type="button" id="client-csv">⤓ Xuất CSV</button><button class="btn btn-primary" type="button" id="add-client">＋ Thêm khách</button></div>
       </div>
+      <!-- 31/12: khách nhắn tới Page chưa có hồ sơ (page-inbox.js, chỉ hiện ở app trên máy) -->
+      <section class="box fu-box pi-box" data-page-inbox="clients" hidden></section>
+      <!-- 31/12: 1 ô tìm duy nhất cho cả Bảng và Thẻ (trước có 2 ô chồng nhau), chú thích thứ tự cất vào nút ? -->
       <div class="filters">
-        <input type="search" id="q" placeholder="Tìm tên, khu vực, ghi chú…" aria-label="Tìm khách">
-        <div class="chips" id="stage-chips" role="group" aria-label="Lọc theo bước"></div>
-        <div class="chips kt-view-chips" id="client-view" role="group" aria-label="Kiểu xem danh sách khách">
-          <button type="button" data-cv="table" aria-pressed="true">📊 Bảng</button>
-          <button type="button" data-cv="cards" aria-pressed="false">🗂 Thẻ</button>
+        <div class="cf-row">
+          <input type="search" id="q" placeholder="Tìm tên khách, khu vực, Facebook, ghi chú…" aria-label="Tìm khách" autocomplete="off">
+          <span class="kt-q-info muted" id="kt-q-info" aria-live="polite"></span>
+          <div class="cf-tools" id="cf-tools">
+            <button type="button" class="btn btn-ghost sm" data-kt-selmode aria-pressed="false" title="Chọn nhiều khách để đổi bước / gắn ⭐ 🔕 / đánh dấu đã nhắn / hẹn ngày nhắn lại cùng lúc">☑ Chọn nhiều</button>
+            <button type="button" class="btn btn-ghost sm" data-kt-compact aria-pressed="false" title="Ẩn / hiện cột phụ (Bước, Việc tiếp theo, ghi chú)">Gọn cột</button>
+            <details class="kt-help"><summary class="btn btn-ghost sm" title="Bảng xếp thứ tự thế nào" aria-label="Bảng xếp thứ tự thế nào">?</summary><p class="kt-legend" id="kt-legend"></p></details>
+            <div class="chips kt-view-chips" id="client-view" role="group" aria-label="Kiểu xem danh sách khách">
+              <button type="button" data-cv="table" aria-pressed="true">Bảng</button>
+              <button type="button" data-cv="cards" aria-pressed="false">Thẻ</button>
+            </div>
+          </div>
         </div>
+        <div class="chips" id="stage-chips" role="group" aria-label="Lọc theo bước"></div>
       </div>
       <div id="client-table"></div>
       <ul class="cards" id="client-list" hidden></ul>
@@ -188,7 +210,7 @@
       </div>
       <details class="box lead-help" id="lead-help"><summary>⚡ Tự động không cần AI: cài tiện ích <b>BDS Tìm khách</b> cho Cốc Cốc (1 lần, 2 phút)</summary>
         <ol>
-          <li>Bấm <b>Kết nối AI</b> (góc trên) → tạo khoá tên <b>Tiện ích Facebook</b> → Copy khoá.</li>
+          <li>Bấm <b>Kết nối AI</b> (menu <b>Thêm</b> ở thanh trên) → tạo khoá tên <b>Tiện ích Facebook</b> → Copy khoá.</li>
           <li>Cốc Cốc mở <code>coccoc://extensions</code> → bật <b>Chế độ nhà phát triển</b> → <b>Tải tiện ích đã giải nén</b> → chọn thư mục <code>Downloads › dự án › BDS › extension</code>.</li>
           <li>Bấm biểu tượng tiện ích (hình ngôi nhà) → dán khoá → <b>Lưu khoá</b>.</li>
           <li>Xong. Tiện ích <b>tự đọc nhóm</b> mỗi 3 giờ (8:00–23:00, 4 nhóm/lượt, tab nền tự đóng) và đọc cả khi bạn tự lướt. Có người mới: hiện <b>thông báo trên máy</b> + số đỏ trên biểu tượng + ô nhỏ trên Facebook; bấm thông báo là mở tab này.</li>
@@ -297,6 +319,7 @@
       </details>
       <p class="ch-count muted" id="ch-count"></p>
       <ul class="channels" id="channel-list"></ul>
+      <button class="btn btn-ghost ch-more" type="button" id="ch-more" hidden></button>
     </section>
 
     <!-- Ảnh thẻ -->

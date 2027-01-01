@@ -3,6 +3,7 @@
 import { canPost, isStale, ageDays, chScore, jstDayStart } from "../content.js";
 import { groupPost } from "../templates-post.js";
 import { sel, one, slim } from "./_bds-http.mjs";
+import { photoSourceNote } from "./_photo-sources.mjs";
 import {
   BRAND_RULES, brandRulesText, lintContent, lintSummary, groupBlockedReason, pageKeyOf, PAGES,
   GROUP_LIMIT_PER_PAGE_DAY, GROUP_LIMIT_TOTAL_DAY,
@@ -98,7 +99,7 @@ export const BRAND_TOOLS = [
       }
       return slim({
         can_post: !blockers.length, blockers: blockers.length ? blockers : undefined,
-        text, check: { ok: check.ok, summary: lintSummary(check), errors: check.errors.length ? check.errors : undefined, warnings: check.warnings.length ? check.warnings : undefined },
+        text, photo_source: photoSourceNote(p), check: { ok: check.ok, summary: lintSummary(check), errors: check.errors.length ? check.errors : undefined, warnings: check.warnings.length ? check.warnings : undefined },
         groups_today: { posted: quota.total, limit: GROUP_LIMIT_TOTAL_DAY, left: totalLeft, by_page: groupsByPage },
         skipped_groups: skipped.slice(0, 12),
         how_to: [

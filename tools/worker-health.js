@@ -166,27 +166,31 @@ export function assessMachineHealth({ jobs = [], logs = [], workerBeat = null, n
 
 /**
  * Đọc dữ liệu cần cho assessMachineHealth. selFn(table, { select, filters, order, limit }) → rows
- * (MCP: sel(key, …) của _bds-http; app: adapter Supabase). Lỗi từng truy vấn không làm hỏng cả báo cáo.
+ * (MCP: sel(key, …) của _bds-http; app: adapter Supabase). Lỗi 1–2 truy vấn không làm hỏng cả báo cáo;
+ * 31/12: hỏng CẢ 3 = mất kết nối → ném lỗi thật (trước đây trả rỗng → báo "unknown" như thể máy chưa từng chạy).
  */
 export async function fetchMachineHealthInputs(selFn, now = Date.now()) {
   const since = new Date(now - 48 * 3600e3).toISOString();
+  const errs = [];
+  const soft = (p) => p.catch((e) => { errs.push(e); return []; });
   const [jobs, logs, beats] = await Promise.all([
-    selFn("ext_jobs", {
+    soft(selFn("ext_jobs", {
       select: "id,kind,status,result,created_at,done_at",
       filters: [{ col: "kind", op: "in", value: [TANUKI_KIND, ...EXT_JOB_KINDS] }, { col: "created_at", op: "gte", value: since }],
       order: { col: "created_at", asc: false }, limit: 80,
-    }).catch(() => []),
-    selFn("ext_jobs", {
+    })),
+    soft(selFn("ext_jobs", {
       select: "id,kind,args,result,created_at,done_at",
       filters: [{ col: "kind", op: "in", value: EXT_LOG_KINDS }, { col: "created_at", op: "gte", value: since }],
       order: { col: "created_at", asc: false }, limit: 8,
-    }).catch(() => []),
-    selFn("ext_jobs", {
+    })),
+    soft(selFn("ext_jobs", {
       select: "id,kind,args,result,created_at,done_at",
       filters: [{ col: "kind", op: "eq", value: "ext-diag" }, { col: "args", op: "contains", value: { source: WORKER_SOURCE } }],
       order: { col: "created_at", asc: false }, limit: 1,
-    }).catch(() => []),
+    })),
   ]);
+  if (errs.length === 3) throw errs[0];
   return { jobs: jobs || [], logs: logs || [], workerBeat: (beats || [])[0] || null, now };
 }
 

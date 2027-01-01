@@ -109,14 +109,11 @@ export function icsFor(it, c, localIso) {
     "END:VEVENT", "END:VCALENDAR"].join("\r\n");
 }
 
-export function viewingsHtml() {
-  if (!items.length) return "";
-  const C = new Map((state.clients || []).map((c) => [c.id, c]));
-  return `<div class="box box-full today-viewings"><h3>📅 Khách muốn xem phòng <span class="kt-box-n">${items.length}</span></h3>
-    <p class="mini-sub">Khách bấm "muốn xem" trên trang /p/. Gọi 管理会社 xác nhận còn phòng + đặt giờ → tải lịch → bấm ✓ Đã hẹn.</p>
-    <ul class="drop-list">${items.map((it, i) => {
-      const c = C.get(it.client_id), p = it.p;
-      return `<li class="drop-item vw-item" data-vw="${i}">
+export const viewingItems = () => items;
+// 1 căn khách muốn xem — dùng chung với màn Hôm nay mới
+export function viewingItemHtml(it, c) {
+  const i = items.indexOf(it), p = it.p;
+  return `<li class="drop-item vw-item" data-vw="${i}">
         <div><b>${esc(c?.name || "Khách mở link nhanh")}</b> · ${esc(p?.title || "Căn")}${p && p.available === false ? ' <span class="kt-warn">⚠ căn đã hết</span>' : ""}
           <span class="kt-sub">Giờ khách chọn: ${esc(it.slots || "chưa chọn")} · ${esc(String(it.at || "").slice(5, 10).replace("-", "/"))}${mgmtOf(p) ? ` · 管理: ${esc(mgmtOf(p))}` : ""}</span></div>
         <div class="drop-acts">
@@ -128,7 +125,13 @@ export function viewingsHtml() {
           ${c?.fb_url ? `<a class="btn btn-ghost sm" href="${esc(c.fb_url)}" target="_blank" rel="noopener">Facebook</a>` : ""}
         </div>
         <pre class="vw-script" hidden></pre></li>`;
-    }).join("")}</ul></div>`;
+}
+export function viewingsHtml() {
+  if (!items.length) return "";
+  const C = new Map((state.clients || []).map((c) => [c.id, c]));
+  return `<div class="box box-full today-viewings"><h3>📅 Khách muốn xem phòng <span class="kt-box-n">${items.length}</span></h3>
+    <p class="mini-sub">Khách bấm "muốn xem" trên trang /p/. Gọi 管理会社 xác nhận còn phòng + đặt giờ → tải lịch → bấm ✓ Đã hẹn.</p>
+    <ul class="drop-list">${items.map((it) => viewingItemHtml(it, C.get(it.client_id))).join("")}</ul></div>`;
 }
 
 let bound = false;

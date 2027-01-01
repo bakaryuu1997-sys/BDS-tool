@@ -12,10 +12,14 @@ import { initPalette } from "./palette.js";
 import { initLeads, loadLeads, renderLeads, leadsTodayHtml, openLeadsTab, setDemoLeads, newMatchesHtml } from "./leads.js";
 import { initBatch, renderClientBatch } from "./batch.js";
 import { openerFor } from "./fbleads.js";
-import { clientsTableHtml, fitHomesOf, clientPriority, setClientPriority, setClientInbox, setKtBulkStages, ktUi, applyKtFilter, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml, toggleKtCollapse, fitPanelHtml, ktEnsureFits, askInfoText } from "./clients-table.js";
+import { clientsTableHtml, fitHomesOf, clientPriority, setClientPriority, setClientInbox, setKtBulkStages, ktUi, applyKtFilter, ktNorm, ktSearchText, ktLegendHtml, ktCaptureScroll, ktRestoreScroll, ktEditorHtml, loadClientHomes, homesPanelHtml, toggleKtCollapse, fitPanelHtml, ktEnsureFits, askInfoText } from "./clients-table.js";
 import { initFollowups, followupsHtml, paintFollowups, loadFollowups } from "./followups-ui.js";
 import { sentDropsHtml, initSentDrops } from "./today-drops.js";
+import { initPageInbox, pageInboxHtml, paintPageInbox, refreshPageInbox } from "./page-inbox.js";
 import { viewingsHtml, initViewings } from "./viewing.js";
+import { NEW_TODAY } from "./today-mode.js";
+import { initTodayList, paintTodayList, todayShell, todayOtherSummary } from "./today-list.js"; // 1/1: màn Hôm nay mới (mặc định; ?thu=0 = màn cũ)
+import { fillWant, readWant } from "./client-want.js";
 import { openTenantSheet } from "./tenant-sheet.js";
 import { onFitChunk, isFlaggedGone } from "./props-match.js";
 import { addToClientLink, removeFromClientLink, loadClientLinks, linkUrl } from "./client-link.js";
@@ -100,7 +104,10 @@ $("#pass-form").addEventListener("submit", async (e) => {
 
 /* ═════════ Tabs ═════════ */
 function goTab(name) {
-  $$(".tabs button").forEach((b) => (b.dataset.tab === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  $$(".tabs [data-tab]").forEach((b) => (b.dataset.tab === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  const inMore = $(`#more-menu [data-tab="${name}"]`); // đang ở tab nằm trong menu Thêm → nút hiện tên tab đó
+  $("#more-lbl").textContent = inMore ? inMore.textContent : "Thêm";
+  $("#more-btn").classList.toggle("is-current", !!inMore); setMore(false);
   $$(".view").forEach((v) => (v.hidden = v.dataset.view !== name));
   try { localStorage.setItem("bds-tab", name); } catch {}
   if (name === "cards") renderGallery();
@@ -108,7 +115,27 @@ function goTab(name) {
   if (name === "deals") loadDeals();
   window.scrollTo(0, 0);
 }
-$$(".tabs button").forEach((b) => b.addEventListener("click", () => goTab(b.dataset.tab)));
+$$(".tabs [data-tab]").forEach((b) => b.addEventListener("click", () => goTab(b.dataset.tab)));
+// 31/12: ảnh hỏng (link nguồn hết hạn / kho ảnh đang khoá) → ẩn biểu tượng ảnh vỡ trên thẻ căn
+document.addEventListener("error", (e) => { if (e.target.matches?.(".pcard img, .qs-th img, .hot-img")) e.target.classList.add("img-broken"); else if (e.target.matches?.(".td-homes img")) e.target.replaceWith(Object.assign(document.createElement("span"), { className: "td-noph", textContent: "Ảnh hỏng" })); }, true);
+/* 31/12: menu Thêm — bấm ngoài / Esc / chọn xong thì đóng; ↑ ↓ để đi giữa các mục */
+const moreItems = () => $$("#more-menu button").filter((b) => !b.hidden);
+function setMore(open, focus = false) {
+  $("#more-menu").hidden = !open; $("#more-btn").setAttribute("aria-expanded", String(open));
+  if (open && focus) moreItems()[0]?.focus();
+}
+$("#more-btn").addEventListener("click", (e) => setMore($("#more-menu").hidden, e.detail === 0));
+$("#more-menu").addEventListener("click", (e) => { if (e.target.closest("button")) setMore(false); });
+document.addEventListener("pointerdown", (e) => { if (!$("#more-menu").hidden && !e.target.closest("#more")) setMore(false); });
+$("#more").addEventListener("keydown", (e) => {
+  if ($("#more-menu").hidden) return;
+  if (e.key === "Escape") { e.stopPropagation(); setMore(false); $("#more-btn").focus(); return; }
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  e.preventDefault();
+  const it = moreItems(), i = it.indexOf(document.activeElement);
+  it[(i + (e.key === "ArrowDown" ? 1 : -1) + it.length) % it.length]?.focus();
+});
+$("#more").addEventListener("focusout", (e) => { if (e.relatedTarget && !e.relatedTarget.closest("#more")) setMore(false); });
 state.goTab = goTab; // cho tab Nhà mở thẳng tab Đăng ("Nên đăng hôm nay" → Đăng ngay)
 state.openClient = (id) => openClient(id);
 state.renderToday = renderToday;
@@ -123,6 +150,15 @@ initFollowups({
   // ✓ Đã nhắn / Hoàn tác → cập nhật khách trong bộ nhớ + vẽ lại (ô "Cần liên hệ hôm nay" bỏ việc vừa xong; ô 💬 dùng lại danh sách đã tải)
   onClientPatched: (id, patch) => { const c = clients.find((x) => x.id === id); if (c) Object.assign(c, patch); renderToday(); renderClients(); },
 });
+if (NEW_TODAY) initTodayList({
+  clients: () => clients, hot: () => hot, follow: () => follow,
+  openClient: (id, field) => { openClient(id); if (field) { $("#client-edit-details").open = true; const el = form.elements[field]; el?.scrollIntoView({ block: "center" }); el?.focus(); } },
+  openProp: (id) => openProp(id),
+  onPatched: (id, p) => { const c = clients.find((x) => x.id === id); if (c) Object.assign(c, p); renderToday(); renderClients(); },
+});
+// 31/12: tin khách nhắn tới Page (máy chủ trên máy đọc 5 phút / lần) → hàng chờ "Thêm khách"; đổi gì thì xếp lại ô 💬 Cần nhắn hôm nay
+initPageInbox({ openClient: (id) => openClient(id), reloadClients: () => loadClients(), onChanged: () => loadFollowups({ force: true }).then(paintFollowups) });
+if (LOCAL_MODE) setInterval(() => { if (document.visibilityState === "visible") { refreshPageInbox({ force: true }); loadFollowups().then(paintFollowups); } }, 2 * 60e3);
 state.reloadProps = loadProps; state.onClientProposals = renderClientProposals; // tools/batch.js gọi sau khi lưu đề xuất
 initBatch();
 
@@ -188,8 +224,11 @@ function hotHtml() {
 }
 function renderToday() {
   $("#today-date").textContent = new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  $("#pipeline").innerHTML = STAGES.filter(([k]) => k !== "lost").map(([k, label]) =>
-    `<button class="pipe" type="button" data-stage="${k}"><b>${clients.filter((c) => c.stage === k).length}</b><span>${label}</span></button>`).join("");
+  // 31/12: 1 hàng gọn — bước chưa có khách thì mờ đi (trước là 8 ô lớn, 5 ô số 0, chiếm nửa màn điện thoại)
+  $("#pipeline").innerHTML = STAGES.filter(([k]) => k !== "lost").map(([k, label]) => {
+    const n = clients.filter((c) => c.stage === k).length;
+    return `<button class="pipe${n ? "" : " is-zero"}" type="button" data-stage="${k}"><b>${n}</b><span>${label}</span></button>`;
+  }).join("");
   $$("#pipeline .pipe").forEach((b) => b.addEventListener("click", () => { stageFilter = b.dataset.stage; goTab("clients"); renderClients(); }));
 
   const t = today(), active = clients.filter((c) => ACTIVE.includes(c.stage));
@@ -213,7 +252,9 @@ function renderToday() {
       sub: (c) => `Gửi nhà ~${Math.round((Date.now() - Date.parse(stageAt(c))) / 864e5)} ngày trước · nhắn hỏi khách thích căn nào / đổi điều kiện` },
   ];
   const stale = staleProps();
-  const nonEmptyLists = lists.filter((l) => l.items.length > 0);
+  // màn mới: khách cần nhắn / mới / đã mở đề xuất / chưa phản hồi đã nằm trong danh sách 1 khách 1 dòng
+  const IN_ROWS = ["Cần liên hệ hôm nay", "Khách mới chưa xử lý", "Khách đã mở đề xuất, chưa hẹn xem", "Đã gửi nhà, chưa thấy phản hồi (≥ 3 ngày)"];
+  const nonEmptyLists = lists.filter((l) => l.items.length > 0 && !(NEW_TODAY && IN_ROWS.includes(l.title)));
   const zeroLists = lists.filter((l) => l.items.length === 0).map((l) => l.title);
   const funnelActs = (c) => `<span class="mini-acts"><button type="button" class="btn btn-ghost sm" data-today-stage="viewing" data-cid="${c.id}" title="Khách hẹn đi xem → chuyển sang Đi xem (内見)">→ Đi xem</button><button type="button" class="btn btn-ghost sm" data-today-act="snooze3" data-cid="${c.id}" title="Đã nhắn, hỏi lại sau 3 ngày">↻ +3 ngày</button><button type="button" class="btn btn-ghost sm" data-today-stage="paused" data-cid="${c.id}" title="Khách chưa cần / không trả lời → Tạm dừng">⏸ Tạm dừng</button></span>`;
   const boxHtml = nonEmptyLists.map((l) => {
@@ -245,10 +286,12 @@ function renderToday() {
   const zeroBar = zeroLists.length
     ? `<div class="today-zero-bar box-full"><span>✓ Đang gọn — 0 việc ở các mục khác:</span>${zeroLists.map((t) => `<span class="badge">${esc(t)} (0)</span>`).join("")}</div>`
     : "";
-  $("#today-lists").innerHTML = `<div id="today-stall" class="box-full" hidden></div>` + hotHtml() + viewingsHtml() + followupsHtml() + newMatchesHtml() + sentDropsHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
+  if (NEW_TODAY) { todayShell().innerHTML = newMatchesHtml() + sentDropsHtml() + leadsTodayHtml() + boxHtml + staleHtml; todayOtherSummary(); paintTodayList(); }
+  else $("#today-lists").innerHTML = `<div id="today-stall" class="box-full" hidden></div>` + hotHtml() + viewingsHtml() + followupsHtml() + pageInboxHtml() + newMatchesHtml() + sentDropsHtml() + leadsTodayHtml() + boxHtml + staleHtml + zeroBar;
   // 27/12: 💬 Cần nhắn hôm nay — danh sách + tin nháp từ server (followups_due), tải lại tối đa 5 phút / lần
   paintFollowups();
   loadFollowups().then(paintFollowups);
+  paintPageInbox(); refreshPageInbox(); // 31/12: 📥 người nhắn tới Page chưa có hồ sơ
   // 23/12: nguồn căn đứng (VD đóng mất tab ATBB) → báo ngay đầu trang Hôm nay
   // 24/12: + việc nhờ tiện ích (lấy ảnh…) đang kẹt trong hàng đợi
   Promise.all([sourceStalls().catch(() => ({})), stuckExtJobs().catch(() => null)]).then(([st, jobs]) => {
@@ -310,32 +353,39 @@ let clientView = (() => {
   return window.innerWidth < 720 ? "cards" : "table";
 })();
 function renderChips() {
-  const opts = [["active", "Đang xử lý"], ...STAGES, ["all", "Tất cả"]];
-  $("#stage-chips").innerHTML = opts.map(([k, l]) => `<button type="button" data-k="${k}" aria-pressed="${k === stageFilter}">${l}</button>`).join("");
+  // 31/12: kèm số khách, ẩn bước chưa có ai (trước 11 nút, 6 nút bấm vào là trống)
+  const cnt = (k) => (k === "all" ? clients.length : k === "active" ? clients.filter((c) => ACTIVE.includes(c.stage)).length : clients.filter((c) => c.stage === k).length);
+  const opts = [["active", "Đang xử lý"], ...STAGES, ["all", "Tất cả"]].map(([k, l]) => [k, l, cnt(k)]).filter(([k, , n]) => n || k === stageFilter || k === "active" || k === "all");
+  $("#stage-chips").innerHTML = opts.map(([k, l, n]) => `<button type="button" data-k="${k}" aria-pressed="${k === stageFilter}">${l}<span class="n">${n}</span></button>`).join("");
   $$("#stage-chips button").forEach((b) => b.addEventListener("click", () => { stageFilter = b.dataset.k; renderClients(); }));
 }
 function renderClients() {
   renderChips();
-  const q = $("#q").value.trim().toLowerCase(), t = today();
+  // 31/12: 1 ô tìm cho cả 2 kiểu xem, bỏ dấu. Bảng: ẩn / hiện dòng tại chỗ (applyKtFilter); Thẻ: lọc ở đây
+  ktUi.q = $("#q").value;
+  const q = ktNorm(ktUi.q).trim(), t = today();
   const list = clients.filter((c) =>
     (stageFilter === "all" || (stageFilter === "active" ? ACTIVE.includes(c.stage) : c.stage === stageFilter)) &&
-    (!q || [c.name, c.area, c.notes, c.contact, c.visa, c.next_action].some((v) => (v || "").toLowerCase().includes(q))));
+    (clientView === "table" || !q || ktSearchText(c).includes(q)));
+  $("#kt-q-info").textContent = clientView !== "table" && q ? `${list.length} khách khớp` : "";
   $("#client-empty").hidden = list.length > 0;
   // 27/12: mặc định xem dạng BẢNG (kẻ ô kiểu Excel, chia 📄 Page / 👤 cá nhân, ⭐ → 🔥 → … → 🔕); Thẻ = kiểu cũ
   const asTable = clientView === "table";
   $$("#client-view [data-cv]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cv === clientView)));
   $("#client-table").hidden = !asTable; $("#client-list").hidden = asTable;
+  $$("#cf-tools > .btn, #cf-tools > details").forEach((el) => { el.hidden = !asTable; });
+  $("#cf-tools [data-kt-selmode]").setAttribute("aria-pressed", String(ktUi.selMode));
+  $("#cf-tools [data-kt-compact]").setAttribute("aria-pressed", String(ktUi.compact));
+  $("#kt-legend").innerHTML = ktLegendHtml();
   if (asTable) {
-    // 27/12 (2): giữ chỗ đang xem + chữ đang gõ trong ô 🔍 khi vẽ lại (trước đây xoá khách xong nhảy lên đầu)
+    // 27/12 (2): giữ chỗ đang xem khi vẽ lại (trước đây xoá khách xong nhảy lên đầu)
     const host = $("#client-table"), snap = ktCaptureScroll(host);
-    const qEl = host.querySelector("#kt-q"), hadFocus = qEl && document.activeElement === qEl, caret = qEl?.selectionStart;
     host.innerHTML = list.length ? clientsTableHtml(list, STAGE) : "";
     applyKtFilter(host);
     renderHomesPanels(host);
     renderFitPanels(host); ktEnsureFits(host); // 28/12: ✅ căn nổi bật hợp khách (tải dần, vẽ lại tại chỗ)
     ktRestoreScroll(host, snap);
     document.body.classList.toggle("kt-full-open", !!ktUi.full);
-    if (hadFocus) { const q2 = host.querySelector("#kt-q"); q2?.focus({ preventScroll: true }); try { q2?.setSelectionRange(caret, caret); } catch { /* search input */ } }
     $("#client-list").innerHTML = "";
     return;
   }
@@ -354,7 +404,18 @@ function renderClients() {
   $$("#client-list [data-id]").forEach((b) => b.addEventListener("click", () => openClient(b.dataset.id)));
   $$("#client-list [data-cl-copy]").forEach((b) => b.addEventListener("click", async () => { const lk = state.clientLinks?.get(b.dataset.clCopy); if (lk) toast((await copyText(linkUrl(lk.slug))) ? "Đã copy link — dán vào Messenger gửi khách." : "Không copy được link."); }));
 }
-$("#q").addEventListener("input", renderClients);
+$("#q").addEventListener("input", () => {
+  if (clientView !== "table") { renderClients(); return; }
+  ktUi.q = $("#q").value; applyKtFilter($("#client-table"));
+});
+$("#cf-tools").addEventListener("click", (e) => {
+  if (e.target.closest("[data-kt-selmode]")) { ktUi.selMode = !ktUi.selMode; ktUi.sel.clear(); renderClients(); return; }
+  if (e.target.closest("[data-kt-compact]")) {
+    ktUi.compact = !ktUi.compact;
+    try { localStorage.setItem("bds-kt-compact", ktUi.compact ? "1" : "0"); } catch { /* chế độ riêng tư */ }
+    renderClients();
+  }
+});
 state.renderClients = renderClients;
 $("#client-view").addEventListener("click", (e) => {
   const b = e.target.closest("[data-cv]"); if (!b) return;
@@ -446,10 +507,6 @@ $("#client-table").addEventListener("submit", async (e) => {
   }
   renderClients();
 });
-$("#client-table").addEventListener("input", (e) => {
-  if (e.target.id !== "kt-q") return;
-  ktUi.q = e.target.value; applyKtFilter($("#client-table"));
-});
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && e.target.closest?.(".kt-edit")) { renderClients(); return; } // huỷ sửa trên ô
   if (e.key === "Escape" && ktUi.full && !document.querySelector("dialog[open]")) { ktUi.full = null; renderClients(); }
@@ -511,7 +568,6 @@ $("#client-table").addEventListener("click", async (e) => {
     return;
   }
   // 28/12: chọn nhiều khách → thao tác cùng lúc
-  if (e.target.closest("[data-kt-selmode]")) { ktUi.selMode = !ktUi.selMode; ktUi.sel.clear(); renderClients(); return; }
   if (ktUi.selMode) {
     const bk = e.target.closest("[data-kt-bulk]");
     if (bk) { await ktBulk(bk.dataset.ktBulk); return; }
@@ -540,11 +596,6 @@ $("#client-table").addEventListener("click", async (e) => {
   }
   const ex = e.target.closest("[data-kt-expand]");
   if (ex) { ktUi.full = ktUi.full === ex.dataset.ktExpand ? null : ex.dataset.ktExpand; renderClients(); return; }
-  if (e.target.closest("[data-kt-compact]")) {
-    ktUi.compact = !ktUi.compact;
-    try { localStorage.setItem("bds-kt-compact", ktUi.compact ? "1" : "0"); } catch { /* chế độ riêng tư */ }
-    renderClients(); return;
-  }
   const fl = e.target.closest("[data-kt-flag]");
   if (fl) {
     const c = clients.find((x) => x.id === fl.dataset.ktId); if (!c) return;
@@ -643,6 +694,7 @@ function openClient(id) {
   $("#client-dlg-title").textContent = id ? c.name : "Thêm khách";
   dlg.dataset.id = id || "";
   renderClientSummary(id ? c : null);
+  if (NEW_TODAY) fillWant(id ? c : null, (state.savedSearches || []).find((s) => s.client_id === id)?.crit);
   $("#client-edit-details").open = !id;
   renderClientProposals(id);
   renderClientBatch(id ? c : null);
@@ -681,6 +733,7 @@ form.addEventListener("submit", async (e) => {
   if (!row.name) { $("#client-edit-details").open = true; $("#client-err").textContent = "Cần nhập tên khách."; form.elements.name.setAttribute("aria-invalid", "true"); form.elements.name.focus(); return; }
   row.people = row.people ? parseInt(row.people, 10) : null;
   if (row.people !== null && !(row.people >= 1 && row.people <= 20)) { $("#client-err").textContent = "Số người từ 1 đến 20."; form.elements.people.focus(); return; }
+  if (NEW_TODAY) { const p = readWant(clients.find((x) => x.id === editingId), row); if (p) row.payload = p; }
   const btn = $("#client-save"); btn.disabled = true;
   const q = editingId ? sb.from("clients").update(row).eq("id", editingId) : sb.from("clients").insert(row);
   const { error } = await q; btn.disabled = false;

@@ -103,6 +103,21 @@ const NEAR_T = {
   en: { from: "", walk: "walk ≈", train: "train ≈", min: "min", route: "Route", mapTitle: "Where these homes are, from" },
   ja: { from: "", walk: "徒歩 約", train: "電車 約", min: "分", route: "経路", mapTitle: "物件の位置（基準：" },
 };
+/* access:start */
+// 31/12: căn đi xe buýt ra ga → ghi xe buýt, không ghi "3 min walk" (cùng luật busOf / accessText trong content.js; trang này không nạp content.js)
+function stationAccess(p, lang, L) {
+  const raw = String(p.station || ""), k = raw.split("【バス】")[0].replace(/駅$/, "").trim();
+  const station = !k || /^(?:バス|徒歩|停歩|車|自転車)|^\d+\s*分$|バス\d+分/.test(k) ? "" : raw.includes("【バス】") ? `${k}駅` : raw;
+  const t = `${p.title || ""} ${raw}`.normalize("NFKC"), w = +p.walk_min || 0;
+  const m = t.match(/バス\s*(\d{1,2})\s*分駅?(?:\s*[・･]?\s*(?:停歩|徒歩|歩)\s*(\d{1,2})\s*分)?/);
+  if (m) {
+    const s = +m[2] || (w > 0 && w <= 20 ? w : 0);
+    return { station, text: lang === "ja" ? `バス${m[1]}分${s ? `・停歩${s}分` : ""}` : lang === "vi" ? `xe buýt ${m[1]} phút${s ? ` + đi bộ ${s} phút` : ""}` : `${m[1]} min by bus${s ? ` + ${s} min walk` : ""}` };
+  }
+  if (/【バス】/.test(t)) return { station, text: lang === "ja" ? "バス利用" : lang === "vi" ? "đi xe buýt ra ga" : "by bus" };
+  return { station, text: w ? `${w} ${L.walk}` : "" };
+}
+/* access:end */
 const kmBetween = (a, b, c, d) => { const t = Math.PI / 180, x = Math.sin(((c - a) * t) / 2) ** 2 + Math.cos(a * t) * Math.cos(c * t) * Math.sin(((d - b) * t) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
 const kmTxt = (d) => (d < 1 ? `${Math.round(d * 1000)} m` : `${d.toFixed(1)} km`);
 function nearLine(p, og, lang) {
@@ -210,7 +225,8 @@ async function main() {
       const mo = (+p.rent || 0) + (+p.kanri || 0) + (+p.monthly_extra || 0);
       const parts = String(p.title || "").split(" · ").map((s) => s.trim()).filter(Boolean);
       const bname = parts.length > 1 ? parts[parts.length - 1] : parts[0] || "";
-      const where = [p.station && `🚉 ${esc(p.station)}${p.walk_min ? ` · ${p.walk_min} ${L.walk}` : ""}`, p.layout && `<b>${esc(p.layout)}</b>`, p.size_m2 && `${p.size_m2}㎡`].filter(Boolean).join(" · ") || esc(p.address || "");
+      const acc = stationAccess(p, curLang, L);
+      const where = [(acc.station || acc.text) && `🚉 ${[acc.station, acc.text].filter(Boolean).map(esc).join(" · ")}`, p.layout && `<b>${esc(p.layout)}</b>`, p.size_m2 && `${p.size_m2}㎡`].filter(Boolean).join(" · ") || esc(p.address || "");
       const tags = [];
       if (c?.free) tags.push(L.free(c.free));
       if (p.landlord_zero_plan) tags.push(L.tags.zero_plan); else if (p.zero_initial) tags.push(L.tags.zero_shiki_rei);

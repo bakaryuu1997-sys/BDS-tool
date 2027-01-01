@@ -15,8 +15,12 @@ export const API_URL = ENV.BDS_API_URL || `${SUPABASE_URL}/functions/v1/ai-api`;
 // Supabase trả 402 (vượt hạn mức) / quá tải / mất mạng → thử máy chủ local trên chính máy này (MCP Claude / Antigravity).
 // Không áp dụng trên Vercel (không có localhost) và trong chính máy chủ local.
 export const LOCAL_API_URL = ENV.BDS_LOCAL_API_URL || "http://127.0.0.1:8787/functions/v1/ai-api";
+// 1/1: công cụ chạy ngay trong máy chủ trên máy Long thì đọc thẳng kho trong bộ nhớ (server.mjs đặt __bdsLocalTable); nơi khác → null
+export const localTable = (name) => globalThis.__bdsLocalTable?.(name) || null;
 const canFallback = () => !ENV.VERCEL && !ENV.BDS_LOCAL_SERVER && ENV.BDS_LOCAL_FALLBACK !== "0" && API_URL !== LOCAL_API_URL;
 let localUntil = 0; // đang dùng máy local tới lúc nào (đỡ phải thử Supabase mỗi lượt)
+// 31/12: Supabase khoá + máy chủ trên máy tắt → nói rõ cách bật, thay cho "HTTP 402" khó hiểu
+export const bothDown = (res) => `Không đọc được dữ liệu: Supabase ${!res ? "không trả lời" : res.r.status === 402 ? "đang bị khoá (402, vượt hạn mức miễn phí)" : `lỗi ${res.r.status}`} và máy chủ trên máy (localhost:8787) đang TẮT. Bật lại: bấm đúp local-server\\start.bat trong thư mục BDS, rồi thử lại.`;
 // 28/12 (đợt 3 — egress): MCP trên máy Long ĐỌC bảng căn từ local-server khi nó chạy + đã đồng bộ; GHI vẫn lên Supabase rồi chép sang local
 const LOCAL_STATUS_URL = LOCAL_API_URL.replace(/\/functions\/v1\/ai-api$/, "/local/status");
 let localRd = { at: 0, ok: false };
@@ -344,6 +348,7 @@ export async function apiCall(auth, body) {
   if (down && canFallback()) {
     const loc = await call(LOCAL_API_URL, 20000).catch(() => null);
     if (loc && loc.r.status !== 404) { localUntil = Date.now() + 10 * 60e3; return done(loc); }
+    if (!loc) throw Object.assign(new Error(bothDown(res)), { status: 503 });
   }
   if (!res) throw err;
   const j = done(res);

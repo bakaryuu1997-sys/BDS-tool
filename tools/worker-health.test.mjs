@@ -179,3 +179,7 @@ test("assessMachineHealth: bản tiện ích lấy từ nhật ký mới nhất 
   });
   assert.equal(h.extension.version, "1.9.65");
 });
+
+test("fetchMachineHealthInputs: hỏng cả 3 truy vấn = mất kết nối → ném lỗi thật, không báo 'unknown'", async () => {
+  await assert.rejects(fetchMachineHealthInputs(async () => { throw new Error("máy chủ đang tắt"); }, NOW), /máy chủ đang tắt/);
+});

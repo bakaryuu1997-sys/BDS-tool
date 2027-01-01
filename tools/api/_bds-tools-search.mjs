@@ -7,6 +7,7 @@ import {
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween, gmapsPlace } from "../geo.js";
 import { fetchMachineHealthInputs, assessMachineHealth, planStuckJobs, applyStuckPlan } from "../worker-health.js";
+import { itandiStatus, atbbStatus } from "./_source-status.mjs";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
 import { LEAD_KINDS, LEAD_KIND, LEAD_STATUS, LEAD_VIA, commentFor, messengerUrl } from "../fbleads.js";
 import {
@@ -79,9 +80,12 @@ export const driveKmFor = (min) => Math.max(0.5, ((Number(min) - DRIVE_PARK_MIN)
 // Không bao giờ ném lỗi: thiếu dữ liệu thì trả "unknown" để công cụ chính vẫn chạy.
 export async function machineHealth(key, now = Date.now()) {
   try {
-    return assessMachineHealth(await fetchMachineHealthInputs((table, q) => sel(key, table, q), now));
+    // 31/12: ITANDI bảo trì / ATBB hết phiên → nói thẳng lý do (trước chỉ báo "X giờ chưa có căn mới")
+    const [inputs, itandi] = await Promise.all([fetchMachineHealthInputs((table, q) => sel(key, table, q), now), itandiStatus({ timeoutMs: 2500 }).catch(() => ({ down: false }))]);
+    const h = assessMachineHealth(inputs), atbb = atbbStatus(inputs.logs);
+    return { ...h, sources: { itandi, atbb }, warnings: [...[atbb.down && `🔴 ${atbb.note}.`, itandi.down && `ℹ ${itandi.note}.`].filter(Boolean), ...(h.warnings || [])] };
   } catch (e) {
-    return { error: String(e?.message || e).slice(0, 200), warnings: ["⚠ Chưa đọc được tình trạng tiện ích / worker video (máy chủ chậm?)."] };
+    return { error: String(e?.message || e).slice(0, 300), warnings: [`🔴 Chưa đọc được tình trạng tiện ích / worker video. ${String(e?.message || e).slice(0, 300)}`] };
   }
 }
 // warnings để riêng (công cụ đưa lên đầu báo cáo), không lặp trong machine
@@ -239,6 +243,7 @@ export const SEARCH_TOOLS = [
         max_guarantor_pct: { type: "number", description: "Phí bảo lãnh đầu tối đa (%)" },
         has_photos: { type: "boolean", description: "true = chỉ lấy căn đã có ảnh trong kho" },
         include_stale: { type: "boolean", description: "Mặc định false (loại căn stale >7 ngày chưa xác nhận). Truyền true để xem cả căn chưa gọi xác nhận lại." },
+        include_both_deposits: { type: "boolean", description: "Mặc định false: bỏ căn phải đóng CẢ cọc (敷金) và lễ (礼金) vì đầu vào quá cao (Long chốt 1/1). Chỉ truyền true khi Long bảo xem cả loại này." },
         include_moshikomi: { type: "boolean", description: "Mặc định false (tự loại căn đã có người nộp hồ sơ / hết)" },
         max_per_building: { type: "integer", description: "Số phòng tối đa giữ lại mỗi toà nhà (mặc định 1; nhập 0 để không giới hạn)" },
         client_id: { type: "string", description: "UUID khách để tự loại các căn đã từng gửi hoặc khách đã bỏ qua" },
@@ -339,6 +344,7 @@ export const SEARCH_TOOLS = [
       const explicitKm = args.km != null && args.km !== "";
       const requestedKm = explicitKm ? Math.min(25, Math.max(0.5, Number(args.km))) : 3;
       const includeStale = asBool(args.include_stale);
+      const includeBoth = asBool(args.include_both_deposits);
       const excludeMoshikomi = !asBool(args.include_moshikomi);
       const excludeSent = args.client_id ? args.exclude_sent !== false : false;
       const maxPerBuilding = args.max_per_building === 0 ? 0 : Math.min(10, Math.max(1, Number(args.max_per_building) || 1));
@@ -420,6 +426,7 @@ export const SEARCH_TOOLS = [
       const rpcBase = {
         budget, ad_min: adMin, layout: toRpcLayout(lay), size_min: args.size_min,
         kind, zero: zeroInitial, walk_max: walkMaxEff || undefined, campaign: args.campaign, limit: want,
+        skip_both: !includeBoth, // máy chủ trên laptop bỏ sẵn để đủ chỗ cho căn khác; Supabase chưa biết tham số này thì bộ lọc sau vẫn bỏ
       };
 
       const stationFilterValues = targetStations.length
@@ -597,7 +604,7 @@ export const SEARCH_TOOLS = [
         bath_toilet_separate: btSeparateFlag, built_year_min: args.built_year_min,
         floor_min: args.floor_min, one_floor: oneFloorFlag,
         max_initial_man: args.max_initial_man, max_guarantor_pct: args.max_guarantor_pct,
-        has_photos: hasPhotos, include_stale: includeStale,
+        has_photos: hasPhotos, include_stale: includeStale, include_both_deposits: includeBoth,
         strictCorridorKm,
         targetStations,
         transitLookup,
@@ -796,6 +803,7 @@ export const SEARCH_TOOLS = [
         const baseCount = countMatching({});
         const relaxTests = [
           !includeStale && { change: "Bao gồm căn chưa xác nhận lại trong 7 ngày (include_stale=true)", delta: countMatching({ include_stale: true }) - baseCount },
+          !includeBoth && { change: "Xem cả căn vừa cọc vừa lễ, đầu vào cao (include_both_deposits=true)", delta: countMatching({ include_both_deposits: true }) - baseCount },
           kind !== "any" && { change: "Cho thêm nhà thường ngoài Leo (kind='any')", delta: countMatching({ kind: "any" }) - baseCount },
           budget < 250000 && { change: `Nới ngân sách +1 man (lên ${+(budget / 10000 + 1).toFixed(1)} man)`, delta: countMatching({ budget: budget + 10000 }) - baseCount },
           budget < 250000 && { change: `Nới ngân sách +2 man (lên ${+(budget / 10000 + 2).toFixed(1)} man)`, delta: countMatching({ budget: budget + 20000 }) - baseCount },
@@ -1850,8 +1858,8 @@ export const SEARCH_TOOLS = [
       const itMin = minsAgo(latestItandi[0]?.updated_at);
       const atMin = minsAgo(latestAtbb[0]?.updated_at);
       const leoMin = minsAgo(latestLeo[0]?.updated_at);
-      if (itMin != null && itMin > 720) warnings.push(`⚠ ITANDI đã ${Math.round(itMin / 60)} giờ chưa có căn mới — kiểm tra phiên đăng nhập ITANDI trên Cốc Cốc.`);
-      if (atMin != null && atMin > 1440) warnings.push(`⚠ ATBB đã ${Math.round(atMin / 60)} giờ chưa đồng bộ — kiểm tra phiên đăng nhập ATBB trên Cốc Cốc.`);
+      if (itMin != null && itMin > 720 && !h.sources?.itandi?.down) warnings.push(`⚠ ITANDI đã ${Math.round(itMin / 60)} giờ chưa có căn mới — kiểm tra phiên đăng nhập ITANDI trên Cốc Cốc.`);
+      if (atMin != null && atMin > 1440 && !h.sources?.atbb?.down) warnings.push(`⚠ ATBB đã ${Math.round(atMin / 60)} giờ chưa đồng bộ — kiểm tra phiên đăng nhập ATBB trên Cốc Cốc.`);
       return slim({
         coverage_policy: {
           itandi_atbb: "Toàn bộ Kanto (Tokyo · Saitama · Chiba · Kanagawa), ≤ 25 man/tháng",

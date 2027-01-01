@@ -14,6 +14,8 @@ import { EXTRA_TOOLS } from "./_bds-tools-extras.mjs";
 import { BRAND_TOOLS } from "./_bds-tools-brand.mjs";
 import { DAILY_TOOLS } from "./_bds-tools-daily.mjs";
 import { SALES_TOOLS } from "./_bds-tools-sales.mjs";
+import { VIEWING_TOOLS } from "./_bds-tools-viewing.mjs";
+import { PAGE_TOOLS } from "./_bds-tools-page.mjs";
 
 const TOOL_SCOPE = {
   save_client: "crm_write",
@@ -39,6 +41,8 @@ const TOOL_SCOPE = {
   tanuki_video_spec: "ext_trigger",
   recover_stuck_jobs: "ext_trigger",
   daily_post_plan: "ext_trigger",
+  publish_page_post: "publish",
+  reply_page_comment: "publish",
   rollback_audit: "property_write",
 };
 
@@ -133,7 +137,7 @@ function attachWriteMeta(tool) {
   if (tool.readOnly) return tool;
   const props = { ...(tool.parameters?.properties || {}) };
   if (!props.dry_run) {
-    props.dry_run = { type: "boolean", description: "true = chạy thử, trả diff trước/sau mà KHÔNG ghi vào database" };
+    props.dry_run = { type: "boolean", description: "true = chạy thử, xem trước / sau, KHÔNG ghi" };
   }
   if (!props.idempotency_key) {
     props.idempotency_key = { type: "string", description: "Khoá chống trùng (gọi lại cùng idempotency_key sẽ trả kết quả cũ, không tạo bản sao)" };
@@ -144,7 +148,7 @@ function attachWriteMeta(tool) {
   };
 }
 
-export const TOOLS = [...BRAND_TOOLS, ...DAILY_TOOLS, ...SEARCH_TOOLS, ...CRM_TOOLS, ...SALES_TOOLS, ...EXTRA_TOOLS, ROLLBACK_TOOL].map(attachWriteMeta);
+export const TOOLS = [...BRAND_TOOLS, ...DAILY_TOOLS, ...SEARCH_TOOLS, ...CRM_TOOLS, ...SALES_TOOLS, ...VIEWING_TOOLS, ...EXTRA_TOOLS, ...PAGE_TOOLS, ROLLBACK_TOOL].map(attachWriteMeta);
 export const TOOL_MAP = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 
 export async function runTool(apiKey, name, args = {}) {

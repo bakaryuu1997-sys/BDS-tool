@@ -237,7 +237,38 @@ async function closeTrackedItandiTab() {
   itTab = null; itTabMine = false;
   await chrome.storage.session.remove(["itTab", "itTabMine"]).catch(() => {});
 }
+// 31/12 (1.9.75): ITANDI nghỉ bảo trì cuối năm (28/12 23:00 → 4/1 06:00) mà tiện ích báo "trả lỗi 0 / hết phiên" suốt 3 ngày.
+// Hỏi thẳng trang chủ ITANDI (20 phút / lần): 503 + メンテナンス = đang bảo trì → dừng êm, ghi rõ giờ mở lại, không báo hết phiên.
+function itandiMaintOf(status, html) {
+  const t = String(html || "").replace(/<[^>]+>/g, " ").normalize("NFKC").replace(/\s+/g, " ");
+  if (status !== 503 || !/メンテナンス/.test(t)) return "";
+  const m = [...t.matchAll(/(\d{1,2})月\s*(\d{1,2})日\s*(?:\([^)]*\))?\s*(\d{1,2}):(\d{2})/g)][1];
+  return `ITANDI đang bảo trì${m ? ` tới ${m[3].padStart(2, "0")}:${m[4]} ngày ${+m[2]}/${+m[1]}` : ""} — trang nghỉ, tiện ích tự chạy lại khi mở cửa`;
+}
+async function itandiMaintenance() {
+  const { itandiMaint = {} } = await chrome.storage.local.get("itandiMaint");
+  if (Date.now() - (itandiMaint.at || 0) < 20 * 60e3) return itandiMaint.msg || "";
+  let msg = "";
+  try { const r = await fetch("https://itandibb.com/", { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(8000) }); msg = itandiMaintOf(r.status, r.status === 503 ? await r.text() : ""); }
+  catch { return itandiMaint.msg || ""; } // mất mạng → giữ kết quả cũ, lần sau hỏi lại
+  await chrome.storage.local.set({ itandiMaint: { at: Date.now(), msg } });
+  if (itandiMaint.msg && !msg) for (const t of await chrome.tabs.query({ url: "https://itandibb.com/*" }).catch(() => [])) { await chrome.tabs.reload(t.id).catch(() => {}); await waitLoad(t.id, 30000).catch(() => {}); } // vừa mở cửa lại → tab còn hiện trang bảo trì
+  return msg;
+}
+// Tab đang hiện trang lỗi của trình duyệt (mất mạng lúc máy ngủ) → mọi lệnh báo "Frame with ID 0 is showing error page" tới khi có người bấm tải lại
+async function healTab(tabId) {
+  const err = await chrome.scripting.executeScript({ target: { tabId }, func: () => 1 }).then(() => "", (e) => String(e?.message || e));
+  if (!/showing error page|chrome-error:/i.test(err)) return tabId;
+  await chrome.tabs.reload(tabId).catch(() => {});
+  await waitLoad(tabId, 30000).catch(() => {}); await sleep(2000);
+  return tabId;
+}
 async function itandiTab() {
+  const maint = await itandiMaintenance();
+  if (maint) throw new Error(maint);
+  return healTab(await itandiTabRaw());
+}
+async function itandiTabRaw() {
   await chrome.alarms.clear("release-itandi-tab").catch(() => {});
   if (!itTab) {
     const s = await chrome.storage.session.get(["itTab", "itTabMine"]).catch(() => ({}));
@@ -271,7 +302,7 @@ async function itandiApi(body, tries = 3) {
     try { return await itandiApiOnce(body); }
     catch (e) {
       const m = String(e?.message || e);
-      if (i >= tries || /đăng nhập|hết phiên|Quá nhiều căn|429|too many/i.test(m)) throw e;
+      if (i >= tries || /đăng nhập|hết phiên|bảo trì|Quá nhiều căn|429|too many/i.test(m)) throw e;
       await sleep(4000 * i); // 20/12: lúc mở máy tab ITANDI chưa tải xong → "Frame was removed" / "Cannot access" → đợi rồi thử lại
     }
   }

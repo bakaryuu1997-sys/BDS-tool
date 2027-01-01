@@ -3,7 +3,7 @@ import {
   SUPABASE_URL, SUPABASE_KEY, OWNER_EMAIL, APP_URL, WEB, today, daysUntil, isStale, ageDays, initialCost, detailedInitialCost, contentFor,
   DAILY_GROUP_LIMIT, getDailyGroupLimit, moveInDeadlineWarnings, chScore, rankChannels, SRC_NAME, isRunning, isExpired,
   dealScore, dealCmp, canPost, isKanto, leoCampaign, photoUrl, monthlyRent, STATIONS, placeAlias, sendBlockReason, liveCheckHours, greetName,
-  QUICK_LANGS, quickMsgMany, CLIENT_RANK, clientRank, cmpClientRank, LINK_DAYS, pickClientLink, mergeLinkItems,
+  QUICK_LANGS, quickMsgMany, CLIENT_RANK, clientRank, cmpClientRank, LINK_DAYS, pickClientLink, mergeLinkItems, bothDeposits,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
@@ -23,7 +23,9 @@ import {
 } from "./_bds-meta.mjs";
 import { photoReport, orderedPhotos, probePhotos, photoBrief, photoSet, PART_LABEL } from "./_photos.mjs";
 import { findSameRoomPhotos, findLeoPhotos, mergeFoundPhotos, LEO_PAGE_RE } from "./_photo-sources.mjs";
-import { hardFit, areaHit, commuteMaxOf, budgetYen } from "../client-fit.js";
+import { nudgePatch, waitsForUs } from "../nudge.js";
+import { localPool, poolFor, bestFits, viaLocal, POOL_COLS } from "./_fit-pool.mjs";
+import { hardFit, areaHit, commuteMaxOf, budgetOf, wantOf, mergeWant, LAYOUTS, LIVE_WITH } from "../client-fit.js";
 // 31/12 (Long: "mỗi link sẽ 1 khách"): thêm căn vào link /p/ còn hạn của khách (căn mới lên đầu, gia hạn); chưa có thì tạo
 async function saveClientLink(key, payload) {
   const rows = await sel(key, "proposals", { select: "id,slug,items,active,expires_at,created_at,origin", filters: [{ col: "client_id", op: "eq", value: payload.client_id }], limit: 100 }).catch(() => []);
@@ -81,13 +83,15 @@ async function clientTargetStation(key, clientId) {
         + cửa-tới-ga khách (đi bộ ra ga + chờ + tàu + đổi tàu) ≤ giới hạn của khách (mặc định 60 phút).
    Suýt hợp = lệch đúng 1 điều nhẹ: đi lại ≤ giới hạn + 20 phút, hoặc vượt ngân sách ≤ 25%. */
 const FIT_LOOKUPS = new Map();
-const fitLookup = (name) => {
+export const fitLookup = (name) => {
   if (!FIT_LOOKUPS.has(name)) FIT_LOOKUPS.set(name, buildTransitLookup(name, { maxTransfers: 2 }));
   return FIT_LOOKUPS.get(name);
 };
 export function clientDestStations(c, searches = []) {
   const out = [];
   const add = (s) => { const t = railTarget(s); const st = t ? resolveRailStation(t) : null; if (st && !out.includes(st.name)) out.push(st.name); };
+  for (const s of wantOf(c).stations || []) add(s); // 1/1: ô "Ga cần tới" trong hồ sơ thắng Tìm kiếm đã lưu + ô khu vực
+  if (out.length) return out.slice(0, 3);
   for (const s of searches) { const cr = s.crit || {}; add(cr.mcp?.commute_to); add(cr.mcp?.place); add(cr.near?.label); }
   for (const tok of String(c?.area || "").split(/[\s,、/／;・:()（）+]+/)) {
     if (out.length >= 3) break;
@@ -97,7 +101,7 @@ export function clientDestStations(c, searches = []) {
   return out.slice(0, 3);
 }
 export function clientFitFor(c, p, dests, maxMin) {
-  if (!budgetYen(c.budget)) return null; // khách chưa ghi ngân sách → chưa ghép (no_budget: nhắc Long điền)
+  if (!budgetOf(c)) return null; // khách chưa ghi ngân sách → chưa ghép (no_budget: nhắc Long điền)
   const f = hardFit(c, p);
   if (!f) return null;
   if (f.miss.some((m) => !m.soft)) return null; // lệch điều kiện cứng → không hợp, không "suýt"
@@ -118,10 +122,10 @@ export function clientFitFor(c, p, dests, maxMin) {
   const why = [trip ? `${trip.min} phút tới ${trip.to}${trip.ride > 0 ? ` (đi bộ ${trip.walk}′ + tàu ${trip.ride}′${trip.transfers ? `, đổi ${trip.transfers} lần` : ""})` : " (đi bộ)"}` : "Đúng ga khách ghi", ...f.why];
   return slim({ ok: miss.length === 0, min: trip?.min, to: trip?.to, why, miss: miss[0] });
 }
-const FIT_CLIENT_COLS = "id,name,stage,need,area,budget,people,move_in,visa,notes,fb_url,contact,lang,priority,inbox,updated_at";
+const FIT_CLIENT_COLS = "id,name,stage,need,area,budget,people,move_in,visa,notes,fb_url,contact,lang,priority,inbox,updated_at,payload";
 // 28/12: app hỏi client_fit theo lô 200 căn (5–8 lô liền nhau) → nhớ danh sách khách + tìm kiếm 45 giây, khỏi đọc lại DB mỗi lô
 const FIT_CL_MEMO = new Map();
-async function loadFitClients(key, opts = {}) {
+export async function loadFitClients(key, opts = {}) {
   if (opts.client_id) return loadFitClientsRaw(key, opts);
   const k = (typeof key === "string" ? key : key?.userId || key?.jwt || "") + "|" + (opts.client_ids || []).join(",");
   const hit = FIT_CL_MEMO.get(k);
@@ -166,7 +170,7 @@ export async function clientFitTable(key, props, { client_id = null } = {}) {
   return {
     clients: cl.map((x) => slim({ id: x.c.id, name: x.c.name, area: x.c.area, budget: x.c.budget, people: x.c.people, move_in: x.c.move_in, visa: x.c.visa, fb_url: x.c.fb_url || undefined, priority: x.c.priority, inbox: x.c.inbox, to: x.dests.length ? x.dests.join(" / ") : undefined, max_min: x.max })),
     no_dest: cl.filter((x) => !x.dests.length).map((x) => slim({ id: x.c.id, name: x.c.name, area: x.c.area || undefined })),
-    no_budget: cl.filter((x) => !budgetYen(x.c.budget)).map((x) => ({ id: x.c.id, name: x.c.name })),
+    no_budget: cl.filter((x) => !budgetOf(x.c)).map((x) => ({ id: x.c.id, name: x.c.name })),
     fits,
   };
 }
@@ -396,6 +400,7 @@ export const CRM_TOOLS = [
         visa_expiry: { type: "string" },
         next_action: { type: "string" },
         next_action_at: { type: "string", description: "YYYY-MM-DD" },
+        want: { type: "object", description: "Điều kiện tìm nhà ở Ô RIÊNG — app ghép căn theo các ô này trước, thắng chữ trong notes. Khách nói rõ điều nào thì gửi ô đó (gửi null = xoá ô): { layout: nhỏ nhất chấp nhận (" + LAYOUTS.join(" / ") + "), budget_man: tối đa mỗi tháng gồm phí, stations: [\"ga cần tới\" ≤ 5], commute_max: phút tàu tối đa, walk_max: phút đi bộ ra ga, size_min: ㎡ nhỏ nhất, pet: true / false, live_with: " + Object.keys(LIVE_WITH).join(" / ") + " }" },
         notes: { type: "string" },
         lang: { type: "string", enum: ["vi", "en", "ja"] },
         priority: { type: "string", enum: ["hot", "normal", "cold"], description: "Bảng Khách: hot = ⭐ tiềm năng (lên đầu), cold = 🔕 không phản hồi (chữ đỏ, xuống cuối), normal = bỏ dấu. Tự đồng bộ cờ ⭐/🔕 trên Tìm kiếm đã lưu của khách" },
@@ -403,7 +408,7 @@ export const CRM_TOOLS = [
         contacted: { type: "boolean", description: "true = Long VỪA NHẮN khách xong → ghi last_contacted_at = bây giờ; followups_due tính nhịp nhắc 24h / 3 ngày / 7 ngày từ lần nhắn này (sửa ghi chú không làm lệch lịch nhắc)" },
       },
     },
-    handler: async (key, { id, allow_duplicate = false, dry_run = false, idempotency_key, contacted, ...fields }) => {
+    handler: async (key, { id, allow_duplicate = false, dry_run = false, idempotency_key, contacted, want, ...fields }) => {
       const mi = normalizeMoveInFields(fields);
       const { move_in, move_in_from, move_in_to, move_in_text, move_in_flexible, move_in_status, ...restFields } = fields;
       const v = { ...clean(restFields), ...(mi.hasAny ? mi.patch : {}) };
@@ -431,7 +436,19 @@ export const CRM_TOOLS = [
         const ch = String(v.channel).toLowerCase().trim();
         v.channel = ch === "fb" ? "facebook" : (["facebook", "messenger", "zalo", "line", "phone", "email", "web", "other"].includes(ch) ? ch : "other");
       }
+      // ô điều kiện → clients.payload.want; ô Ngân sách / Khu vực còn trống thì điền chữ theo (bảng Khách và tin nháp đọc chữ đó)
+      const hasWant = want && typeof want === "object" && !Array.isArray(want);
+      const withWant = (before) => {
+        if (!hasWant) return;
+        const w = mergeWant(before, want).want;
+        if (w.budget_man && !String(v.budget ?? before?.budget ?? "").trim()) v.budget = `≤ ${w.budget_man} man`;
+        if (w.stations && !String(v.area ?? before?.area ?? "").trim()) v.area = w.stations.join(", ");
+        v.payload = mergeWant(before, want, v);
+      };
+      // Long vừa nhắn khách → đếm nhịp nhắc 1–3–7 (đang là "Trả lời khách…" = khách vừa nhắn → đếm lại từ 1)
+      const withNudge = (before) => { if (contacted === true) v.payload = nudgePatch({ payload: v.payload || before?.payload }, { at: v.last_contacted_at, replied: waitsForUs(before?.next_action) }); };
       const brief = (c, extra = {}) => ({
+        want: c.payload?.want ? wantOf(c) : undefined,
         id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget,
         move_in: c.move_in, move_in_from: c.move_in_from, move_in_to: c.move_in_to, move_in_text: c.move_in_text,
         move_in_status: c.move_in_status, move_in_display: formatMoveInDisplay(c),
@@ -440,7 +457,7 @@ export const CRM_TOOLS = [
         ...extra,
       });
       if (id) {
-        const before = await one(key, "clients", id);
+        const before = await one(key, "clients", id); withWant(before); withNudge(before);
         if (dry_run) return slim({ dry_run: true, action: "update", target_table: "clients", diff: { before: brief(before), after: brief({ ...before, ...v }) } });
         const updated = await safeWrite((vals) => upd(key, "clients", id, vals));
         const synced = mi.hasAny ? await syncClientMoveInToSearches(key, id, mi.patch) : 0;
@@ -458,6 +475,7 @@ export const CRM_TOOLS = [
         const existingList = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 200 }).catch(() => []);
         const dup = existingList.find((c) => (wantName && normKey(c.name) === wantName) || (wantContact && wantContact.length >= 5 && normKey(c.contact) === wantContact));
         if (dup) {
+          withWant(dup); withNudge(dup);
           if (dry_run) return slim({ dry_run: true, action: "dedup_update", target_table: "clients", diff: { before: brief(dup), after: brief({ ...dup, ...v }) } });
           const updated = await safeWrite((vals) => upd(key, "clients", dup.id, vals));
           const synced = mi.hasAny ? await syncClientMoveInToSearches(key, dup.id, mi.patch) : 0;
@@ -468,6 +486,7 @@ export const CRM_TOOLS = [
           };
         }
       }
+      withWant(null); withNudge(null);
       const insertRow = { need: "rent", stage: "new", next_action_at: today(), ...v };
       if (dry_run) return slim({ dry_run: true, action: "create", target_table: "clients", diff: { before: null, after: insertRow } });
       const [created] = await safeWrite((vals) => ins(key, "clients", { need: "rent", stage: "new", next_action_at: today(), ...vals }));
@@ -492,10 +511,11 @@ export const CRM_TOOLS = [
         message: { type: "string" },
         lang: { type: "string", enum: ["vi", "en", "ja"] },
         mark_sent: { type: "boolean", description: "true để chuyển khách từ Mới sang Đã gửi nhà ngay" },
+        notes: { type: "object", description: "Ghi chú khách đọc được theo từng căn: { \"<property_id>\": \"Gần ga, mới sửa\" }" },
         allow_unverified: { type: "boolean", description: "Mặc định false. true = vẫn đưa căn chưa kiểm 申込 trong 24 giờ (chỉ khi Long đã gọi xác nhận)" },
       },
     },
-    handler: async (key, { client_id, property_ids, title, message, lang, mark_sent = false, allow_unverified = false, dry_run = false }) => {
+    handler: async (key, { client_id, property_ids, title, message, lang, notes, mark_sent = false, allow_unverified = false, dry_run = false }) => {
       if (!Array.isArray(property_ids) || !property_ids.length) throw Object.assign(new Error("Cần ít nhất 1 property_id."), { status: 400 });
       const c = await one(key, "clients", client_id);
       // 24/12: chặn gửi khách căn đã 申込 / chưa kiểm lại trong 24 giờ
@@ -515,7 +535,7 @@ export const CRM_TOOLS = [
       const payload = {
         client_id,
         lang: L,
-        items: property_ids.map((pid) => ({ property_id: pid, note: "" })),
+        items: property_ids.map((pid) => ({ property_id: pid, note: String(notes?.[pid] || "").slice(0, 300) })),
         title: title || (L === "ja" ? (gn ? `${gn}様へのご提案` : "ご提案物件") : L === "en" ? (gn ? `Homes for ${gn}` : "Selected homes for you") : (gn ? `Nhà đề xuất cho ${gn}` : "Nhà đề xuất cho bạn")),
         message: message || (L === "en"
           ? `Hi${gn ? ` ${gn}` : ""}, here are the homes I picked for you. Tap ♡ on any you like.`
@@ -1225,40 +1245,45 @@ export const CRM_TOOLS = [
       },
     },
     handler: async (key, { client_id, limit = 6, ad_min = 1, for_app = false } = {}) => {
+      const via = await viaLocal("hot_homes", { client_id, limit, ad_min, for_app }, (r) => Array.isArray(r?.clients)); if (via) return via;
       const lim = Math.max(1, Math.min(12, Number(limit) || 6));
-      const cl = (await loadFitClients(key, { client_id })).filter((x) => budgetYen(x.c.budget));
+      const cl = (await loadFitClients(key, { client_id })).filter((x) => budgetOf(x.c));
       if (!cl.length) return { count: 0, clients: [], note: "Chưa có khách nào ghi ngân sách — điền ngân sách để gợi ý căn hot." };
-      const maxBudget = Math.max(...cl.map((x) => budgetYen(x.c.budget)));
-      const cols = "id,title,kind,available,station,walk_min,address,layout,size_m2,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,broker_fee_rate,guarantor_rate,furnished,foreigner_ok,two_person_ok,pet_ok,lat,lon,ad_months,ad_allowed,photos,source_url,confirmed_at,checked_at,detail_checked_at,check_note,created_at";
+      const maxBudget = Math.max(...cl.map((x) => budgetOf(x.c)));
+      const cols = POOL_COLS;
       // kho: căn còn trống, AD đủ, giá ≤ ngân sách lớn nhất + 2 man — 2 lượt (nhà thường / Leo) để Leo không chiếm hết 1.000 dòng
       const base = [{ col: "available", op: "eq", value: true }, { col: "ad_months", op: "gte", value: Math.max(0.5, Number(ad_min) || 1) }, { col: "rent", op: "lte", value: maxBudget + 20000 }];
-      const [rentRows, leoRows] = await Promise.all([
+      const whole = client_id ? await poolFor(key, cl[0]) : await localPool(); // máy chủ trên máy Long: tìm trong cả kho; 1 khách: quanh ga của khách
+      const [rentRows, leoRows] = whole ? [[], []] : await Promise.all([
         // 28/12 (báo cáo): 600 căn / loại (đã đủ AD cao nhất — xếp sẵn theo chỉ mục kind + AD), tránh quá thời gian chờ trên DB Nano
         sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "rent" }], order: { col: "ad_months", asc: false }, limit: 600 }),
         sel(key, "properties", { select: cols, filters: [...base, { col: "kind", op: "eq", value: "leo" }], order: { col: "ad_months", asc: false }, limit: 600 }),
       ]);
-      const pool = [...rentRows, ...leoRows].filter((p) => p.foreigner_ok !== false && !isStale(p) && !isExpired(p) && !isMoshikomiOrGone(p)?.gone);
+      const pool = [...rentRows, ...leoRows].filter((p) => p.foreigner_ok !== false && !bothDeposits(p) && !isStale(p) && !isExpired(p) && !isMoshikomiOrGone(p)?.gone);
       const pz = await sel(key, "proposals", { select: "client_id,items", limit: 1000 }).catch(() => []);
       const sentBy = new Map();
       for (const z of pz) { if (!z.client_id) continue; const set = sentBy.get(z.client_id) || new Set(); for (const it of z.items || []) if (it?.property_id) set.add(it.property_id); sentBy.set(z.client_id, set); }
       const out = [];
+      const groupOf = (p) => buildingKeyOf(p) || roomDedupKeys(p)[0] || p.id;
       for (const x of cl) {
         const skip = new Set([...(sentBy.get(x.c.id) || [])]);
         for (const s of x.ss) for (const k of ["sent_ids", "excluded_ids"]) for (const id of s.crit?.[k] || []) skip.add(id);
         const hits = [];
-        for (const p of pool) {
+        const full = whole && bestFits(x, whole, { skip, lim, adMin: Math.max(0.5, Number(ad_min) || 1), leoOnly: x.c.need === "leo", isLeo: isLeoHome, groupOf });
+        if (full) await new Promise((r) => setImmediate(r));
+        for (const p of full ? [] : pool) {
           if (skip.has(p.id) || (x.c.need === "leo" && !isLeoHome(p))) continue;
           const f = clientFitFor(x.c, p, x.dests, x.max);
           if (!f?.ok) continue;
           hits.push({ p, f, d: dealScore(p) });
         }
         const seen = new Set();
-        const top = hits.sort((a, b) => b.d.score - a.d.score || (+b.p.ad_months || 0) - (+a.p.ad_months || 0) || monthlyRent(a.p) - monthlyRent(b.p))
+        const top = full ? full.top : hits.sort((a, b) => b.d.score - a.d.score || (+b.p.ad_months || 0) - (+a.p.ad_months || 0) || monthlyRent(a.p) - monthlyRent(b.p))
           // 1 toà chỉ 1 căn (trước: 4 phòng cùng toà chiếm hết danh sách)
-          .filter(({ p }) => { const k = buildingKeyOf(p) || roomDedupKeys(p)[0] || p.id; if (seen.has(k)) return false; seen.add(k); return true; })
+          .filter(({ p }) => { const k = groupOf(p); if (seen.has(k)) return false; seen.add(k); return true; })
           .slice(0, lim);
         out.push(slim({
-          client_id: x.c.id, name: x.c.name, budget: x.c.budget, to: x.dests.join(" / ") || undefined, max_min: x.max, total: hits.length,
+          client_id: x.c.id, name: x.c.name, budget: x.c.budget, to: x.dests.join(" / ") || undefined, max_min: x.max, total: full ? full.total : hits.length, more: full?.more || undefined,
           homes: top.map(({ p, f, d }) => slim({
             id: p.id, title: cleanTitle(p), layout: p.layout, m2: p.size_m2, monthly_man: +(monthlyRent(p) / 10000).toFixed(1),
             initial_man: +(d.initial / 10000).toFixed(1), ad: `${Math.round((+p.ad_months || 0) * 100)}%`, zero_initial: p.zero_initial || undefined,
@@ -1285,7 +1310,7 @@ export const CRM_TOOLS = [
     handler: async (key, { property_ids = [], property_id, client_id, for_app = false } = {}) => {
       const ids = [...new Set([property_id, ...(Array.isArray(property_ids) ? property_ids : [])].filter(Boolean).map(String))].slice(0, 800);
       if (!ids.length) throw new Error("Cần property_ids hoặc property_id");
-      const cols = "id,title,kind,available,station,walk_min,address,layout,size_m2,multi_floor,rent,kanri,monthly_extra,zero_initial,furnished,foreigner_ok,two_person_ok,pet_ok,lat,lon";
+      const cols = "id,title,kind,available,station,walk_min,address,layout,size_m2,multi_floor,rent,kanri,monthly_extra,shiki,rei,zero_initial,landlord_zero_plan,furnished,foreigner_ok,two_person_ok,pet_ok,lat,lon";
       const chunks = [];
       for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
       const props = (await Promise.all(chunks.map((part) => sel(key, "properties", { select: cols, filters: [{ col: "id", op: "in", value: part }], limit: 200 })))).flat();
@@ -1429,7 +1454,7 @@ export const CRM_TOOLS = [
                 rawHits.push(item);
               }
             }
-          } else if (budgetYen(c.budget)) {
+          } else if (budgetOf(c)) {
             // 28/12: cùng luật với client_fit / dòng "👥 N khách hợp" trên app: điều kiện cứng + đi lại tới ga khách ≤ giới hạn (mặc định 60′)
             const dests = clientDestStations(c, []), maxMin = commuteMaxOf(c);
             for (const item of cleanProps) {
@@ -1473,7 +1498,7 @@ export const CRM_TOOLS = [
             matchesByClient.push(slim({
               client_id: c.id,
               client_name: c.name,
-              matched_by: clientSearches.length ? "saved_search" : budgetYen(c.budget) ? "client_fit" : "crm_text",
+              matched_by: clientSearches.length ? "saved_search" : budgetOf(c) ? "client_fit" : "crm_text",
               saved_searches: clientSearches.length ? clientSearches.map((s) => s.name) : undefined,
               area: c.area,
               budget: c.budget,
@@ -1797,7 +1822,8 @@ ${SAME_TYPE_NOTE[L] || SAME_TYPE_NOTE.en}` : one, photos: perProp.get(p.id), roo
         name: lead.name,
         channel: lead.source === "messenger" ? "messenger" : "facebook",
         contact: lead.profile_url || undefined,
-        need: ov.need || lead.need || "rent",
+        need: ov.need || (["rent", "leo", "buy", "stay"].includes(lead.need) ? lead.need : lead.kind === "buy" ? "buy" : "rent"), // lead.need là câu tóm tắt, không phải mã
+        fb_url: lead.profile_url || undefined,
         stage: "new",
         area: ov.area || lead.area || undefined,
         budget: ov.budget || lead.budget || undefined,

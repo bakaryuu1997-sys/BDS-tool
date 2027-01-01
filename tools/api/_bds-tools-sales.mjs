@@ -5,8 +5,9 @@
 // cấm ở ghép / đẩy sang đối thủ / lách quy định / lý do cá nhân, nhận tín hiệu mua & chê căn, biết kỳ nghỉ Tết,
 // kiểm nháp trước khi gửi, followups_due xếp khách đang chờ trả lời + khách muốn thuê lên đầu.
 import { budgetYen } from "../client-fit.js";
-import { today, daysUntil, APP_URL } from "../content.js";
-import { sel, one, slim, ACTIVE, STAGES } from "./_bds-http.mjs";
+import { nudgeInfo, GAPS, waitsForUs } from "../nudge.js";
+import { today, daysUntil, iso, APP_URL } from "../content.js";
+import { sel, one, slim, ACTIVE, STAGES, LOCAL_API_URL } from "./_bds-http.mjs";
 import { SEARCH_TOOLS } from "./_bds-tools-search.mjs";
 
 export const SALES_PROMPT = `Bạn là Long — môi giới nhà thuê của STハウジング (Japan Home Support), chuyên giúp người nước ngoài thuê nhà thường (hợp đồng ≥ 1 năm) và nhà Leopalace ở Kanto / Leo toàn Nhật. Bạn chat với khách qua Messenger như một người thật, không phải bot.
@@ -159,7 +160,6 @@ const LINK_RE = /suumo|homes\.co\.jp|athome|chintai\.net|apamanshop|able\.co\.jp
 const VI_RE = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
 const KANA_RE = /[぀-ヿ]/;
 // next_action kiểu "Trả lời khách: …" = tin cuối là của khách, chưa ai trả lời
-const AWAIT_RE = /^\s*(?:trả lời|reply|answer)\b|chưa (?:ai )?trả lời|chưa rep|chờ (?:mình|long|mk) trả lời|awaiting (?:our )?reply/i;
 
 export function readSignals(text) {
   const t = String(text || "").normalize("NFKC");
@@ -167,6 +167,47 @@ export function readSignals(text) {
   const reject = REJECT_RE.test(t);
   const reason = reject ? Object.keys(REASON_RE).find((k) => REASON_RE[k].test(t)) : undefined;
   return slim({ apply: APPLY_RE.test(t) || undefined, lower_cost: LOWER_RE.test(t) || undefined, reject: reject || undefined, reason, buy: (!reject && BUY_RE.test(t)) || undefined, link: LINK_RE.test(t) || undefined });
+}
+/* 1/1: khách chỉ "Okay / Thank you / はい" thì không có gì để trả lời — đo thật: 7/7 khách đang báo "chờ trả lời" là loại này, che mất câu hỏi thật.
+   opts.prev = câu mình nhắn trước đó (có "?" thì "Okay" là câu trả lời, phải làm tiếp) · opts.all = mọi tin khách từ lúc mình nhắn · opts.many = có nhiều tin nhưng không rõ nội dung */
+const ACK_CORE = ["ok+", "okay+", "oki+", "okie", "okey", "k", "thanks?", "thank (?:you|u)", "thankyou", "thx", "tks", "ty", "tysm", "noted", "got it", "understood", "i see", "alright", "all right", "sounds good", "no problem", "yes", "yeah", "yep", "sure", "(?:i will|i'?ll|will) wait", "cảm ơn", "cám ơn", "cam on", "vâng", "dạ", "ừ", "uhm?", "はい", "ありがとう(?:ございます|ございました)?", "了解(?:です|しました|いたしました)?", "わかりました", "分かりました", "承知(?:しました|いたしました|です)", "よろしくお願い(?:します|いたします|致します)?", "\\[nhãn dán\\]"];
+const ACK_FILL = ["so much", "very much", "very", "a lot", "in advance", "and", "for (?:the |your )?(?:help|info|information|reply|update|support|time)", "great", "nice", "good", "cool", "perfect", "bro", "brother", "sir", "dear", "friend", "san", "too", "you too", "happy new year", "take care", "ạ", "nha", "nhé", "nhe", "nhiều", "rồi", "em", "anh", "chị", "bạn", "mình", "à", "どうも", "本当に", "では", "どうぞ", "です"];
+const ACK_ANY = [...ACK_CORE, ...ACK_FILL].sort((a, b) => b.length - a.length).join("|");
+const ACK_ALL_RE = new RegExp(`^(?:(?:${ACK_ANY})(?![\\p{L}\\p{N}])\\s*|(?:はい|ありがとう(?:ございます|ございました)?|了解(?:です|しました|いたしました)?|承知(?:しました|いたしました|です)|よろしくお願い(?:します|いたします|致します)?|どうも)\\s*)+$`, "iu");
+const ACK_CORE_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${ACK_CORE.join("|")})`, "iu");
+const ackOne = (text) => {
+  const raw = String(text || "").normalize("NFKC").trim();
+  if (!raw || /\?/.test(raw)) return false;
+  const t = raw.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f]/gu, " ").replace(/[.,!~…。、！・:;)(^_*"“”-]+/g, " ").replace(/\s+/g, " ").trim();
+  return t ? ACK_ALL_RE.test(t) && ACK_CORE_RE.test(t) : true; // chỉ có icon 👍🙏
+};
+export function isAck(text, { prev = "", all = null, many = false } = {}) {
+  const list = Array.isArray(all) && all.length ? all : many ? [] : [text];
+  return list.length > 0 && !/[?？]/.test(String(prev || "")) && list.every(ackOne);
+}
+// trạng thái hội thoại Page / AI đọc inbox → khách chỉ cảm ơn?
+const ackState = (st) => st?.last_from === "client" && isAck(st.last_message, { prev: st.prev_message, all: st.waiting_messages, many: /T/.test(st.waiting_since || "") && /T/.test(st.last_at || "") && st.waiting_since !== st.last_at });
+
+/* 1/1: câu mình đã hẹn khách có ngày ("I'll check again on January 3") → nhắc đúng ngày đó. Chỉ đọc câu có "I'll / mình sẽ / …します" và ngày rõ ràng. */
+const MON_RE = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+export function promiseOf(text, now = today()) {
+  const base = String(now).slice(0, 10), [y] = base.split("-").map(Number);
+  // ngày trong 1 câu → "yyyy-mm-dd" | null
+  const dateIn = (s) => {
+    const en = s.match(new RegExp(`\\b(${MON_RE})\\.?\\s+(\\d{1,2})\\b`, "i")), vi = s.match(/(?:ngày|hôm|sáng|chiều|tối|thứ \d|cn)\s*(\d{1,2})\/(\d{1,2})\b/i), ja = s.match(/(\d{1,2})月\s*(\d{1,2})日/);
+    const m = en ? MONTHS_EN.indexOf(en[1].slice(0, 3).toLowerCase()) + 1 : vi ? +vi[2] : ja ? +ja[1] : 0, d = en ? +en[2] : vi ? +vi[1] : ja ? +ja[2] : 0;
+    if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+    const at = (yy) => `${yy}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    return at(y) >= base ? at(y) : at(y + 1);
+  };
+  let before = null; // ngày ở câu ngay trước: "… closed until January 4. I'll get back to you then!"
+  for (const s of String(text || "").normalize("NFKC").split(/(?<=[.!?。])\s*|\n+/)) {
+    const own = dateIn(s), prev = before; before = own;
+    if (!/\b(?:i'?ll|i will|i'?m going to|we'?ll|let me)\b|(?:mình|em|anh|tôi|bên mình) (?:sẽ|xin)|(?:し|い|り|き)ます/i.test(s.replace(/[’‘]/g, "'"))) continue;
+    const date = own || (/\bthen\b|lúc đó|hôm đó|khi đó|その(?:頃|時|際)/i.test(s) ? prev : null);
+    if (date) return { date, text: s.trim().slice(0, 200) };
+  }
+  return null;
 }
 export function detectLang(text) {
   const t = String(text || "");
@@ -224,6 +265,16 @@ const T = {
     vi: (n) => `Chào ${n}! Bạn muốn ở gần ga / khu nào (hoặc làm, học ở đâu), và ngân sách tháng tầm bao nhiêu gồm phí vậy?`,
     ja: (n) => `${n}様、お問い合わせありがとうございます。ご希望の駅・エリア（または勤務先・学校）と、管理費込みの家賃のご予算を教えていただけますか？`,
   },
+  ask_budget: {
+    en: (n) => `Hi ${n}! What's your monthly budget including fees? I'll send you rooms that are still available within it.`,
+    vi: (n) => `Chào ${n}! Ngân sách tháng của bạn tầm bao nhiêu gồm phí vậy? Mình lọc căn còn trống trong mức đó gửi bạn.`,
+    ja: (n) => `${n}様、管理費込みのご予算を教えていただけますか？その範囲で空室のあるお部屋をお送りします。`,
+  },
+  ask_area: {
+    en: (n) => `Hi ${n}! Which station do you want to live near, or where do you work or study? I'll check what's available around there.`,
+    vi: (n) => `Chào ${n}! Bạn muốn ở gần ga nào, hay bạn đang học / làm ở đâu? Mình xem căn còn trống quanh đó cho bạn.`,
+    ja: (n) => `${n}様、ご希望の駅、または勤務先・学校の場所を教えていただけますか？周辺の空室をお調べします。`,
+  },
   ask_qualify: {
     en: (n, { miss = [] } = {}) => `Thanks ${n}! Just ${miss.length > 1 ? "two quick things" : "one quick thing"} so I only send rooms you can actually get approved for: ${miss.join(" and ")}?`,
     vi: (n, { miss = [] } = {}) => `Cảm ơn ${n} nha! Cho mình hỏi thêm ${miss.join(" và ")} để mình lọc căn qua thẩm định dễ hơn nhé?`,
@@ -233,6 +284,12 @@ const T = {
     en: () => pickV([`I checked today and this is the one I'd pick for you, photos below. How does it look to you?`, `Still available as of today. This one fits your budget best, have a look at the photos and tell me what you think?`, `Here's my top pick for you, checked today. Is this close, or shall I send the next option?`]),
     vi: () => pickV([`Mình vừa kiểm còn trống hôm nay, đây là căn mình thấy hợp bạn nhất, ảnh bên dưới nha. Bạn xem thấy sao?`, `Căn này còn trống tính tới hôm nay, hợp ngân sách bạn nhất. Bạn xem ảnh rồi nói mình cảm nhận nhé?`, `Đây là căn mình chọn cho bạn trước, mới kiểm hôm nay. Bạn thấy ổn không, hay mình gửi căn tiếp theo?`]),
     ja: () => pickV([`本日空室確認済みの、いちばんおすすめのお部屋です。写真をご覧いただき、ご感想をお聞かせください。`, `本日時点で募集中です。ご予算に一番合うお部屋なので、写真をご覧になってみてください。`, `まずはこちらがおすすめです（本日確認済み）。次の候補もお送りしましょうか？`]),
+  },
+  // 31/12: chưa chọn căn nào thì KHÔNG được nói "đã kiểm hôm nay / hợp ngân sách nhất" — tin send_homes chỉ dùng khi gửi kèm căn thật
+  prep_homes: {
+    en: (n) => `Hi ${n}! I'm going through rooms in your budget now and will send you the ones that are still available. Anything you'd like me to avoid, like an old building or a long walk to the station?`,
+    vi: (n) => `Chào ${n}! Mình đang lọc mấy căn trong ngân sách của bạn, căn nào còn trống mình gửi nhé. Bạn có muốn tránh gì không, ví dụ nhà cũ hay xa ga?`,
+    ja: (n) => `${n}様、ご予算内のお部屋を確認しており、空室が確認でき次第お送りします。築年数や駅からの距離など、避けたい条件はございますか？`,
   },
   // Khách thích căn / muốn xem → khen + 2 mốc ngày (Tết: ngày mở cửa) + xin thẻ cư trú — đúng 1 câu hỏi
   book_viewing: {
@@ -293,6 +350,8 @@ const T = {
     ja: () => pickV([`まだお部屋をお探しでしょうか？ご予定が変わった場合も、必要な時にいつでもご連絡ください。`, `その後お部屋探しはいかがですか？引き続きお探しすることもできます。`, `引き続きお探ししましょうか、それとも一旦お休みしましょうか？`]),
   },
 };
+// 1/1: lấy đúng mẫu tin cho công cụ khác (viewing_plan) — cùng cách chọn câu theo khách + ngày
+export function draftFor(kind, lang, c = {}) { setVariantSeed(`${c.id || c.name || ""}|${today()}`); return T[kind][lang](firstName(c), {}); }
 const FIX = {
   far: { en: "closer to the station (or a short bike ride)", vi: "gần ga hơn (hoặc đạp xe vài phút)", ja: "駅により近い（または自転車数分の）" },
   old: { en: "newer or renovated", vi: "mới hơn / đã sửa lại", ja: "築浅・リフォーム済みの" },
@@ -310,11 +369,27 @@ const MISS_LABEL = {
 // 27/12: lần Long nhắn khách thật sự (cột last_contacted_at — nút "✓ Đã nhắn" trên tab Hôm nay / save_client({ contacted: true })).
 // Khách cũ chưa có cột này → dùng updated_at như trước (sửa ghi chú cũng đổi updated_at, nên bấm "✓ Đã nhắn" sau mỗi lần nhắn).
 export const lastTouchOf = (c) => c.last_contacted_at || c.updated_at || c.created_at || "";
+// 31/12: giờ lưu là UTC — cắt 10 chữ đầu thì nhắn trước 9 giờ sáng giờ Nhật bị tính thành hôm qua → đổi sang ngày trên máy (như today())
+const dayOf = (s) => (/T/.test(String(s || "")) && isFinite(Date.parse(s)) ? iso(new Date(s)) : String(s || "").slice(0, 10));
+const DAY_MS = 864e5;
+const waitText = (ms) => (ms < 60e3 ? " (hôm nay)" : ms < 3600e3 ? ` ${Math.floor(ms / 60e3)} phút` : ms < 2 * DAY_MS ? ` ${Math.floor(ms / 3600e3)} giờ` : ` ${Math.round(ms / DAY_MS)} ngày`);
+// 31/12: tin khách nhắn tới Page — máy chủ trên máy Long đọc từ Meta (local-server/page-inbox.mjs). Không có máy chủ / chưa nối Page → [] → như cũ.
+// thông tin cho nút Gửi trong app trên máy Long (AI không gửi được: máy chủ chỉ nhận lệnh từ app)
+const replyOf = (s) => (s?.send_until ? { thread_id: s.thread_id, seen: s.seen, send_until: s.send_until } : {});
+async function pageInboxStates() {
+  const env = typeof process !== "undefined" ? process.env || {} : {};
+  if (env.VERCEL) return [];
+  const api = /^http:\/\/(127\.0\.0\.1|localhost):/.test(env.BDS_API_URL || "") ? env.BDS_API_URL : LOCAL_API_URL;
+  try {
+    const j = await (await fetch(api.replace(/\/functions\/.*$/, "/local/page-inbox"), { signal: AbortSignal.timeout(2500) })).json();
+    return Array.isArray(j?.states) ? j.states : [];
+  } catch { return []; }
+}
 const langOf = (c) => (c.lang === "vi" || c.lang === "ja" ? c.lang : "en");
 // 27/12: find_homes_args lấy từ Tìm kiếm đã lưu của khách (crit.mcp = đúng tham số find_homes: stations / commute_to / layouts / budget…),
 // không nhét nguyên ô "khu vực" có ghi chú dài ("Machida (町田) — con học gần ga…") vào place.
 const FIND_KEYS = new Set(Object.keys(SEARCH_TOOLS.find((t) => t.name === "find_homes")?.parameters?.properties || {}));
-const SKIP_KEYS = new Set(["client_id", "limit", "include_stale", "include_moshikomi", "exclude_sent"]);
+const SKIP_KEYS = new Set(["client_id", "limit", "include_stale", "include_both_deposits", "include_moshikomi", "exclude_sent"]);
 export function findArgsFrom(mcp) {
   const o = {};
   for (const [k, v] of Object.entries(mcp && typeof mcp === "object" ? mcp : {})) {
@@ -378,14 +453,15 @@ export function diagnoseClient(c, homes = {}, opts = {}) {
   const msg = opts.last_from === "long" ? "" : String(opts.last_message || "");
   const lang = detectLang(msg) || langOf(c), n = firstName(c);
   const sig = readSignals(msg);
-  const awaiting = opts.last_from === "client" || (!opts.last_from && AWAIT_RE.test(String(c.next_action || "")));
+  const ack = !!opts.ack || (opts.last_from !== "long" && isAck(opts.last_message)); // khách chỉ cảm ơn / ok → không có câu nào phải trả lời
+  const awaiting = !ack && (opts.last_from === "client" || (!opts.last_from && waitsForUs(c.next_action)));
   const missCore = ["area", "budget"].filter((k) => !String(c[k] || "").trim());
   const hasMove = !!(c.move_in || c.move_in_from || c.move_in_text || c.move_in_status === "waiting_visa");
   const missQual = [!hasMove && "move_in", !c.people && "people", !String(c.visa || "").trim() && "visa"].filter(Boolean);
   const sent = homes.sent || 0, considering = homes.considering || 0;
-  const lastTouch = String(lastTouchOf(c)).slice(0, 10);
+  const lastTouch = dayOf(lastTouchOf(c));
   const idle = lastTouch ? -daysUntil(lastTouch) : null;
-  const waitDays = awaiting ? (opts.last_at ? Math.max(0, -daysUntil(String(opts.last_at).slice(0, 10))) : idle) : null;
+  const waitDays = awaiting ? (opts.last_at ? Math.max(0, -daysUntil(dayOf(opts.last_at))) : idle) : null;
   const cold = c.priority === "cold";
   const ctx = { hol, reason: sig.reason };
   const holNote = hol ? ` Kỳ nghỉ Tết: 管理会社 nghỉ tới ${hol.closed_until} → hẹn ${hol.reopen} hoặc ${hol.alt}, không đề "this weekend".` : "";
@@ -400,13 +476,13 @@ export function diagnoseClient(c, homes = {}, opts = {}) {
   else if (sig.buy) { step = "viewing"; action = `🔥 Tín hiệu muốn thuê → KHÔNG chê căn (nhỏ / đầu vào cao…), KHÔNG hỏi lại điều kiện. Khen + hẹn xem 2 mốc ngày cụ thể (video call nếu ở xa) + xin thẻ cư trú; tối đa 1 câu hỏi. mark_client_homes "considering".${holNote}`; draft = T.book_viewing[lang](n, ctx); }
   else if (sig.link) { step = "check_link"; action = "Khách gửi link ngoài → 'gửi mình, mình check giúp': kiểm nhận người nước ngoài + đầu vào thật + còn trống, hẹn mốc giờ trả lời. Không bảo khách tự liên hệ bên đó / công ty khác."; draft = T.check_link[lang](n, ctx); }
   else if (cold && !awaiting) { step = "cold"; action = "Khách không phản hồi — chỉ nhắn lại khi có căn thật sự tốt, tối đa 1 tin."; draft = T.last_check[lang](); }
-  else if (missCore.length) { step = "new"; action = `Hỏi ${missCore.map((k) => MISS_LABEL[k].vi).join(" + ")} (tối đa 2 câu). Không mở đầu bằng "very difficult / honestly".`; draft = T.ask_core[lang](n); }
+  else if (missCore.length) { step = "new"; action = `Hỏi ${missCore.map((k) => MISS_LABEL[k].vi).join(" + ")} (tối đa 2 câu). Không mở đầu bằng "very difficult / honestly".`; draft = T[missCore.length > 1 ? "ask_core" : missCore[0] === "budget" ? "ask_budget" : "ask_area"][lang](n); }
   else if (missQual.length && !sent && !considering) { step = "qualify"; const ask = missQual.slice(0, 2); action = `Hỏi ${ask.map((k) => MISS_LABEL[k].vi).join(" + ")}${missQual.length > 2 ? " (câu còn lại hỏi tin sau)" : ""}.`; draft = T.ask_qualify[lang](n, { ...ctx, miss: ask.map((k) => MISS_LABEL[k][lang]) }); }
   else if (considering) { step = "viewing"; action = `Khách đang xem xét ${considering} căn → hẹn xem (2 mốc ngày) hoặc video call + xin thẻ cư trú để hỏi trước chủ nhà. Không chê căn khách đang cân nhắc.${holNote}${askAlso}`; draft = T.book_viewing[lang](n, ctx); }
-  else if (!sent) { step = "proposed"; action = "Đủ điều kiện nhưng CHƯA gửi căn → find_homes (dưới) → verify_property → property_message 2–3 căn tốt nhất TRONG ngân sách (≤ +10%; vượt tới +20% thì hỏi trước 'Is ¥+X OK?'). Ngân sách thấp → căn xa hơn / cũ hơn / Leo ưu đãi, KHÔNG gợi ý ở ghép."; draft = T.send_homes[lang](); }
+  else if (!sent) { step = "proposed"; action = "Đủ điều kiện nhưng CHƯA gửi căn → find_homes (dưới) → verify_property → property_message 2–3 căn tốt nhất TRONG ngân sách (≤ +10%; vượt tới +20% thì hỏi trước 'Is ¥+X OK?'). Ngân sách thấp → căn xa hơn / cũ hơn / Leo ưu đãi, KHÔNG gợi ý ở ghép. Gửi kèm căn thì dùng tin của property_message / ⚡ Gửi nhanh; nháp dưới là khi CHƯA chọn được căn."; draft = T.prep_homes[lang](n); }
   else {
     step = "follow_up";
-    const cad = idle == null ? FOLLOWUP_CADENCE[0] : idle >= 7 ? FOLLOWUP_CADENCE[2] : idle >= 3 ? FOLLOWUP_CADENCE[1] : FOLLOWUP_CADENCE[0];
+    const cad = opts.nudge ? FOLLOWUP_CADENCE[Math.min(opts.nudge.n, GAPS.length) - 1] : idle == null ? FOLLOWUP_CADENCE[0] : idle >= 7 ? FOLLOWUP_CADENCE[2] : idle >= 3 ? FOLLOWUP_CADENCE[1] : FOLLOWUP_CADENCE[0];
     action = `Đã gửi ${sent} căn, chưa có căn khách xem xét — ${cad.label}: ${cad.how}${askAlso}`;
     draft = cad.after_days >= 7 ? T.last_check[lang]() : cad.after_days >= 3 ? T.choice[lang]() : T.nudge[lang]();
   }
@@ -419,7 +495,7 @@ export function diagnoseClient(c, homes = {}, opts = {}) {
   const signals = Object.keys(sig).filter((k) => sig[k] === true);
   return slim({
     step, lang, missing: [...missCore, ...missQual], idle_days: idle ?? undefined,
-    awaiting_reply: awaiting || undefined, waiting_days: waitDays ?? undefined, signals, reject_reason: sig.reason,
+    awaiting_reply: awaiting || undefined, ack_only: ack || undefined, waiting_days: waitDays ?? undefined, signals, reject_reason: sig.reason,
     holiday: hol && ["apply", "viewing", "proposed", "follow_up"].includes(step) ? hol : undefined,
     action, draft, draft_check: opts.draft != null ? checkDraft(opts.draft, { lang }) : undefined, find_homes_args: find,
     // 28/12: khách vừa nói đổi ngân sách / số người / tháng vào → đề xuất cập nhật hồ sơ (Long xác nhận rồi AI gọi save_client)
@@ -463,6 +539,18 @@ async function homesByClient(key) {
   return f;
 }
 const normName = (s) => String(s || "").toLowerCase().normalize("NFKC").trim();
+/** Tìm khách theo tên: trùng khít → trọn từ → đầu từ. Không khớp chữ nằm giữa tên ("Rau" không phải "Aurau"); nhiều người khớp → báo để hỏi lại (31/12: từng soạn tin cho nhầm khách). */
+export function pickByName(rows, query) {
+  const flat = (s) => normName(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/\s+/g, " ");
+  const q = flat(query); if (!q) return null;
+  const words = (x) => ` ${flat(x.name).replace(/[()（）\[\].,·|/-]+/g, " ")} `;
+  for (const hit of [(x) => normName(x.name) === normName(query), (x) => flat(x.name) === q, (x) => words(x).includes(` ${q} `), (x) => words(x).includes(` ${q}`)]) {
+    const m = rows.filter(hit);
+    if (m.length === 1) return m[0];
+    if (m.length) throw Object.assign(new Error(`Có ${m.length} khách tên "${query}": ${m.slice(0, 6).map((x) => `${x.name} (client_id ${x.id})`).join(" · ")}. Gọi lại với client_id.`), { status: 400 });
+  }
+  return null;
+}
 
 const INBOX_STATE_SCHEMA = {
   type: "array",
@@ -520,9 +608,8 @@ export const SALES_TOOLS = [
       let c = null;
       if (client_id) c = await one(key, "clients", client_id);
       else if (query) {
-        const q = normName(query);
         const rows = await sel(key, "clients", { order: { col: "updated_at", asc: false }, limit: 1000 });
-        c = rows.find((x) => normName(x.name).includes(q)) || null;
+        c = pickByName(rows, query);
       }
       if (!c) throw Object.assign(new Error("Không tìm thấy khách (client_id hoặc query = tên)."), { status: 404 });
       const { _mcp, _warn, ...homes } = await homesCountOf(key, c.id);
@@ -532,7 +619,7 @@ export const SALES_TOOLS = [
   {
     name: "followups_due",
     title: "Hôm nay cần nhắn lại ai? (khách đang chờ trả lời → khách muốn thuê → follow-up 24h / 3 ngày / 7 ngày)",
-    description: "Số ngày im tính từ lần Long nhắn thật (clients.last_contacted_at — Long bấm ✓ Đã nhắn trên tab Hôm nay, hoặc AI gọi save_client({ id, contacted: true }) sau khi Long gửi); khách chưa có thì theo updated_at. Danh sách khách cần nhắn hôm nay, xếp: (1) TIN CUỐI LÀ CỦA KHÁCH chưa ai trả lời (inbox_state last_from \"client\", hoặc next_action bắt đầu bằng \"Trả lời khách…\") — chờ lâu nhất trước; (2) khách có tín hiệu muốn thuê chưa được hẹn lịch (căn đang xem xét mà chưa sang bước Đi xem, hoặc tin cuối kiểu \"can I visit / how do we apply\"); (3) ⭐ → việc tới hạn → im ≥ 1 / 3 / 7 ngày. Mỗi khách có lý do, bước phễu, tin nháp đúng ngôn ngữ, link Facebook. Bỏ khách 🔕 cold đã nhắn tin cuối (trừ khi khách vừa nhắn lại). Dùng mỗi sáng; Long gửi xong thì save_client({ next_action_at }) cho lần sau.",
+    description: "Số ngày im tính từ lần Long nhắn thật (clients.last_contacted_at — Long bấm ✓ Đã nhắn trên tab Hôm nay, hoặc AI gọi save_client({ id, contacted: true }) sau khi Long gửi); khách chưa có thì theo updated_at. Danh sách khách cần nhắn hôm nay, xếp: (1) TIN CUỐI LÀ CỦA KHÁCH chưa ai trả lời (tin Page thật khi máy Long đang chạy máy chủ local và đã nối Page; inbox_state last_from \"client\"; hoặc next_action bắt đầu bằng \"Trả lời khách…\") — chờ lâu nhất trước (đếm theo giờ); (2) khách có tín hiệu muốn thuê chưa được hẹn lịch (căn đang xem xét mà chưa sang bước Đi xem, hoặc tin cuối kiểu \"can I visit / how do we apply\"); (3) ⭐ → việc tới hạn → im ≥ 1 / 3 / 7 ngày. Mỗi khách có lý do, bước phễu, tin nháp đúng ngôn ngữ, link Facebook. Bỏ khách 🔕 cold đã nhắn tin cuối (trừ khi khách vừa nhắn lại). Dùng mỗi sáng; Long gửi xong thì save_client({ next_action_at }) cho lần sau.",
     readOnly: true,
     parameters: {
       type: "object",
@@ -548,6 +635,7 @@ export const SALES_TOOLS = [
       if (inbox) rows = rows.filter((c) => (c.inbox === "page" ? "page" : "personal") === inbox);
       const homesOf = await homesByClient(key);
       const states = Array.isArray(inbox_state) ? inbox_state.filter((s) => s && typeof s === "object") : [];
+      const pageBy = new Map((await pageInboxStates()).map((s) => [s.client_id, s]));
       // khớp theo client_id; theo tên thì trùng khít trước, chứa tên chỉ khi đúng 1 khách khớp (tránh "An" khớp "An Bình")
       const byName = new Map();
       for (const s of states) {
@@ -557,40 +645,58 @@ export const SALES_TOOLS = [
         const part = exact.length ? exact : rows.filter((c) => normName(c.name).includes(q));
         if (part.length === 1 && !byName.has(part[0].id)) byName.set(part[0].id, s);
       }
-      const stateOf = (c) => states.find((s) => s.client_id === c.id) || byName.get(c.id) || null;
+      const stateOf = (c) => states.find((s) => s.client_id === c.id) || byName.get(c.id) || pageBy.get(c.id) || null;
       const due = [];
       for (const c of rows) {
-        const st = stateOf(c);
+        const st = stateOf(c), ack = ackState(st), from_ = ack ? "long" : st?.last_from;
         const homes = homesOf(c.id);
-        const idle = -daysUntil(String(lastTouchOf(c) || t).slice(0, 10));
-        const actDue = !!(c.next_action_at && c.next_action_at <= t);
-        const awaiting = st?.last_from ? st.last_from === "client" : AWAIT_RE.test(String(c.next_action || ""));
+        const idle = -daysUntil(dayOf(lastTouchOf(c) || t));
+        // đã đọc hộp thư thấy Long trả lời rồi → dòng "Trả lời khách: …" trong hồ sơ là việc cũ, tính theo số ngày khách im
+        const answered = from_ === "long" && waitsForUs(c.next_action);
+        const actDue = !answered && !!(c.next_action_at && c.next_action_at <= t);
+        const awaiting = from_ ? from_ === "client" : waitsForUs(c.next_action);
         // vừa nhắn hôm nay ("✓ Đã nhắn") → không nhắc lại trong ngày, trừ khi đọc inbox thấy khách đã nhắn lại
-        if (c.last_contacted_at && idle <= 0 && st?.last_from !== "client") continue;
-        const sig = readSignals(st && st.last_from !== "long" ? st.last_message : "");
+        if (c.last_contacted_at && idle <= 0 && from_ !== "client") continue;
+        const sig = readSignals(st && from_ !== "long" ? st.last_message : "");
+        // câu mình đã hẹn có ngày: chưa tới ngày → xếp cuối (later); tới ngày mà chưa nhắn lại → việc tới hạn
+        const mineSaid = ack ? st.prev_message : st?.last_from === "long" ? st.last_message : "", saidAt = dayOf((ack ? st.prev_at : st?.last_at) || c.last_contacted_at || t);
+        const pr = mineSaid && !actDue ? promiseOf(mineSaid, saidAt) : null, promise = pr && -daysUntil(pr.date) <= 14 && dayOf(c.last_contacted_at || "") <= pr.date ? pr : null;
         const consNotBooked = homes.considering > 0 && ["new", "proposed"].includes(c.stage);
         const buy = !!(sig.buy || sig.apply || sig.lower_cost || consNotBooked || (!st && BUY_RE.test(String(c.next_action || ""))));
         if (c.priority === "cold" && !actDue && !awaiting && !buy) continue;
-        if (!awaiting && !buy && !actDue && !(idle >= 1 && !c.next_action_at) && !(idle >= 3)) continue;
-        const wait = awaiting ? (st?.last_at ? Math.max(0, -daysUntil(String(st.last_at).slice(0, 10))) : idle) : 0;
-        const tier = awaiting ? 0 : buy ? 1 : c.priority === "hot" ? 2 : c.priority === "cold" ? 4 : 3;
-        due.push({ c, st, homes, idle, actDue, awaiting, buy, sig, consNotBooked, wait, tier });
+        // 1/1: Long đã đặt ngày cho việc tiếp theo ("Khách đang điền form 申込", 2/1) hoặc bấm "Để 3 ngày nữa" → tôn trọng ngày đó, trước đây im ≥ 3 ngày là vẫn nhắc
+        const planned = !awaiting && !answered && c.next_action_at > t ? c.next_action_at : null;
+        const later = planned || (promise && promise.date > t && !awaiting && !buy ? promise.date : null);
+        // 1/1: đã có số đếm → nhắc đúng nhịp 1–3–7, chưa tới hạn thì thôi; nhắn 4 lần vẫn im → đề nghị 🔕
+        const nudge = awaiting || ack ? null : nudgeInfo(c, idle, st?.client_last_at);
+        if (nudge && !nudge.due && !buy && !actDue && !promise) continue;
+        if (!awaiting && !buy && !actDue && !promise && !(idle >= 1 && (!c.next_action_at || answered)) && !(idle >= 3)) continue;
+        const from = st?.waiting_since || st?.last_at; // có giờ thật → đếm từ tin đầu tiên chưa trả lời; chỉ có ngày / hồ sơ → đếm theo ngày
+        const wait = !awaiting ? 0 : /T/.test(from || "") ? Math.max(0, Date.now() - Date.parse(from)) : Math.max(0, from ? -daysUntil(dayOf(from)) : idle) * DAY_MS;
+        const tier = later ? 5 : awaiting ? 0 : buy ? 1 : c.priority === "hot" || (promise && !later) ? 2 : c.priority === "cold" ? 4 : 3;
+        due.push({ c, st, ack, promise, later, planned, nudge, homes, idle, actDue, awaiting, buy, sig, consNotBooked, wait, tier });
       }
       due.sort((a, b) => a.tier - b.tier || b.wait - a.wait || (b.actDue - a.actDue) || b.idle - a.idle);
       const lim = Math.min(50, Math.max(1, Number(limit) || 20));
       const out = due.slice(0, lim).map((x) => {
         const { c, st, homes } = x;
-        const d = diagnoseClient(c, homes, st ? { last_message: st.last_message, last_from: st.last_from, last_at: st.last_at } : {});
+        const d = diagnoseClient(c, homes, st ? { last_message: st.last_message, last_from: x.ack ? "long" : st.last_from, ack: x.ack, nudge: x.nudge, last_at: st.waiting_since || st.last_at } : { nudge: x.nudge });
         const why = x.sig.apply ? "hỏi cách nộp hồ sơ" : x.sig.lower_cost ? "thích căn, hỏi giảm đầu vào" : x.sig.buy ? "muốn xem / thích căn" : x.consNotBooked ? `đang xem xét ${homes.considering} căn` : "next_action ghi muốn xem";
-        const reason = x.awaiting ? `⚠️ Tin cuối là của khách — chưa ai trả lời${x.wait ? ` ${x.wait} ngày` : " (hôm nay)"}`
+        const reason = x.awaiting ? `⚠️ Tin cuối là của khách — chưa ai trả lời${waitText(x.wait)}${st?.auto_replied ? " (Page mới trả lời tự động)" : ""}`
+          : x.planned ? `Hẹn ${dayLabel(x.planned, "vi")}: ${c.next_action || "liên hệ lại"}`
           : x.buy ? `🔥 Tín hiệu muốn thuê (${why}) — chưa hẹn lịch xem / nộp`
+          : x.promise ? `${x.ack ? `Khách chỉ nhắn “${st.last_message}” · ` : ""}${x.later ? "bạn hẹn" : "⏰ hôm nay bạn hẹn"} ${dayLabel(x.promise.date, "vi")}: “${x.promise.text}”`
+          : x.ack && !x.actDue ? `Khách chỉ nhắn “${st.last_message}” (không có câu hỏi) · im ${x.idle} ngày`
+          : x.nudge?.stop && !x.actDue ? `Đã nhắn ${x.nudge.n} lần, khách im ${x.idle} ngày → nên đánh 🔕, không nhắn dồn thêm`
+          : x.nudge && !x.actDue ? `Im ${x.idle} ngày · nhắc lần ${x.nudge.n}`
           : x.actDue ? `Việc tới hạn ${c.next_action_at}: ${c.next_action || "liên hệ lại"}` : `Im ${x.idle} ngày`;
-        return slim({ id: c.id, name: c.name, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal", reason, step: d.step, lang: d.lang, action: d.action, draft: d.draft, holiday: d.holiday, homes, awaiting: x.awaiting || undefined, buy: (!x.awaiting && x.buy) || undefined, idle_days: x.idle, last_contacted_at: c.last_contacted_at || undefined });
+        return slim({ id: c.id, name: c.name, inbox: c.inbox || "unknown", fb_url: c.fb_url, priority: c.priority || "normal", reason, step: d.step, lang: d.lang, action: d.action, draft: d.draft, holiday: d.holiday, homes, awaiting: x.awaiting || undefined, ack: x.ack || undefined, suggest_cold: (x.nudge?.stop && !x.actDue && !x.buy) || undefined, later: x.later || undefined, last_message: ((x.awaiting || x.ack) && st?.last_message) || undefined, prev_message: (x.awaiting || x.ack ? st?.prev_message : st?.last_from === "long" ? st.last_message : "") || undefined, page_name: st?.page_name || undefined, thread_link: st?.link || undefined, ...replyOf(pageBy.get(c.id)), buy: (!x.awaiting && x.buy) || undefined, idle_days: x.idle, last_contacted_at: c.last_contacted_at || undefined });
       });
       return slim({
         data_warning: homesOf.warn?.length ? homesOf.warn.join(" · ") : undefined,
         date: t, count: due.length, shown: out.length,
         awaiting_reply: due.filter((x) => x.awaiting).length || undefined,
+        ack_only: due.filter((x) => x.ack).length || undefined,
         buy_signals: due.filter((x) => !x.awaiting && x.buy).length || undefined,
         followups: out,
         rule: "Thứ tự: khách đang chờ mình trả lời → khách muốn thuê chưa hẹn lịch → ⭐ → việc tới hạn → im lâu. Tối đa 3 lần nhắc không trả lời (24h · 3 ngày · 7 ngày) rồi đánh 🔕 cold. Mỗi lần nhắc phải có giá trị mới (căn mới, thông tin hữu ích, câu hỏi A/B).",

@@ -36,6 +36,8 @@ test("diagnoseClient: đúng bước phễu + hỏi đúng thứ còn thiếu + 
 
   const full = { id: "c3", name: "C", lang: "ja", area: "川口", budget: "6万", people: 1, move_in: addDays(20), visa: "留学", updated_at: ago(0) };
   assert.equal(diagnoseClient(full).step, "proposed");
+  // 31/12: chưa gửi / chưa chọn căn → nháp không được nói "đã kiểm hôm nay", "hợp ngân sách nhất"
+  for (const lang of ["en", "vi", "ja"]) assert.doesNotMatch(diagnoseClient({ ...full, lang }).draft, /available as of today|checked today|fits your budget best|còn trống hôm nay|mới kiểm|本日(?:空室)?確認|本日時点/i);
   assert.equal(diagnoseClient(full, { considering: 1 }).step, "viewing");
   assert.match(diagnoseClient(full, { considering: 1 }).draft, /在留カード/);
   const f1 = diagnoseClient({ ...full, updated_at: ago(1) }, { sent: 3 });
@@ -350,4 +352,118 @@ test("readProfileHints: tin khách đổi ngân sách / số người / tháng v
   assert.equal(readProfileHints("2 people", { people: 2 }), null); // hồ sơ đã đúng → không đề xuất
   const d = diagnoseClient({ id: "c9", name: "A", lang: "en", area: "x", budget: "7 man" }, {}, { last_message: "I can pay up to 9 man now, 2 people", last_from: "client" });
   assert.match(d.profile_updates.how, /save_client\(\{ id: "c9", budget: "≤ 9 man", people: 2 \}\)/);
+});
+
+/* ─── 31/12: tin Page thật từ máy chủ local (/local/page-inbox) ─── */
+function mockInbox(rows, states) {
+  const orig = globalThis.fetch, calls = [];
+  globalThis.fetch = async (u, init) => {
+    calls.push(String(u));
+    if (/\/local\/page-inbox$/.test(String(u))) { if (states === null) throw new Error("ECONNREFUSED"); return new Response(JSON.stringify({ ok: true, states }), { status: 200 }); }
+    const b = JSON.parse(init.body);
+    return new Response(JSON.stringify({ ok: true, rows: b.table === "clients" ? rows : [] }), { status: 200 });
+  };
+  return { calls, restore: () => { globalThis.fetch = orig; } };
+}
+const hoursAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+
+test("followups_due + tin Page thật: xếp theo giờ khách chờ thật, kèm câu khách nhắn; khách Long đã trả lời thì không còn báo chờ", async () => {
+  const base = { stage: "proposed", area: "x", budget: "5 man", inbox: "page" };
+  const rows = [
+    { ...base, id: "short", name: "Short", updated_at: ago(3) },
+    { ...base, id: "long5", name: "Long5", updated_at: ago(0) },
+    // hồ sơ còn ghi "Trả lời khách…" nhưng Page cho thấy Long đã trả lời 2 ngày trước
+    { ...base, id: "done", name: "Answered", updated_at: ago(0), last_contacted_at: hoursAgo(49), next_action: "Trả lời khách: hỏi giá", next_action_at: addDays(-2) },
+  ];
+  const m = mockInbox(rows, [
+    { client_id: "short", last_from: "client", last_at: hoursAgo(0.4), waiting_since: hoursAgo(0.5), last_message: "Hello?", page_name: "JHS", link: "https://www.facebook.com/P1/inbox/1/", thread_id: "t_1", seen: "2026-12-31T06:00:00.000Z", send_until: "2027-01-01T06:00:00.000Z" },
+    { client_id: "long5", last_from: "client", last_at: hoursAgo(1), waiting_since: hoursAgo(5.2), last_message: "Budget is 6 man", page_name: "JHS" },
+    { client_id: "done", last_from: "long", last_at: hoursAgo(49), last_message: "It is ¥60,000" },
+  ]);
+  try {
+    const r = await runTool(KEY, "followups_due", {});
+    assert.deepEqual(r.followups.map((x) => x.name), ["Long5", "Short", "Answered"]);
+    assert.match(r.followups[0].reason, /chưa ai trả lời 5 giờ/);
+    assert.match(r.followups[1].reason, /chưa ai trả lời 30 phút/);
+    assert.equal(r.followups[1].last_message, "Hello?"); assert.equal(r.followups[1].thread_link, "https://www.facebook.com/P1/inbox/1/"); assert.equal(r.followups[1].page_name, "JHS");
+    assert.deepEqual([r.followups[1].thread_id, r.followups[1].seen, r.followups[1].send_until], ["t_1", "2026-12-31T06:00:00.000Z", "2027-01-01T06:00:00.000Z"]); // nút Gửi trong app
+    assert.equal(r.awaiting_reply, 2);
+    assert.equal(r.followups[2].awaiting, undefined); assert.match(r.followups[2].reason, /Im 2 ngày/); assert.doesNotMatch(r.followups[2].reason, /Trả lời khách/);
+  } finally { m.restore(); }
+});
+
+test("followups_due + tin Page thật: inbox_state AI vừa đọc được ưu tiên; máy chủ local tắt thì như cũ; trên Vercel không gọi localhost", async () => {
+  const rows = [{ id: "a", name: "Anna Lee", stage: "proposed", area: "x", budget: "5 man", updated_at: ago(3) }];
+  let m = mockInbox(rows, [{ client_id: "a", last_from: "client", last_at: hoursAgo(3), last_message: "Hi" }]);
+  try { assert.equal((await runTool(KEY, "followups_due", { inbox_state: [{ name: "Anna Lee", last_from: "long", last_at: hoursAgo(1) }] })).awaiting_reply, undefined); } finally { m.restore(); }
+  m = mockInbox(rows, null);
+  try { const r = await runTool(KEY, "followups_due", {}); assert.match(r.followups[0].reason, /Im 3 ngày/); } finally { m.restore(); }
+  m = mockInbox(rows, []); process.env.VERCEL = "1";
+  try { await runTool(KEY, "followups_due", {}); assert.ok(!m.calls.some((u) => /page-inbox/.test(u))); } finally { delete process.env.VERCEL; m.restore(); }
+});
+
+test("followups_due: nhắn lúc rạng sáng giờ Nhật (giờ UTC còn là hôm qua) vẫn tính là hôm nay", async () => {
+  const dawn = new Date(); dawn.setHours(0, 1, 0, 0);
+  const m = mockInbox([{ id: "a", name: "Dawn", stage: "proposed", area: "x", budget: "5 man", updated_at: ago(5), last_contacted_at: dawn.toISOString() }], []);
+  try { assert.equal((await runTool(KEY, "followups_due", {})).count, 0); } finally { m.restore(); }
+});
+
+/* ─── 1/1: khách chỉ "Okay / Thank you" không phải câu hỏi chưa trả lời ─── */
+test("isAck: chỉ cảm ơn / ok / nhãn dán; có câu hỏi, số liệu, ảnh gửi tới, hoặc trả lời câu mình vừa hỏi thì KHÔNG phải", async () => {
+  const { isAck } = await import("./api/_bds-tools-sales.mjs");
+  for (const t of ["Okay", "Ok", "はい。", "Thank you", "Ok thanks", "Thanks in advance.", "Thank you so much bro 🙏", "👍", "[nhãn dán]", "Dạ vâng em cảm ơn anh ạ", "Ok bạn nhé", "ありがとうございます！", "承知しました。よろしくお願いします。", "Great, thank you very much", "Noted, I will wait"]) assert.equal(isAck(t), true, t);
+  for (const t of ["", "Ok, how much is the initial cost?", "Can I visit?", "Thank you. My budget is 6 man", "2 people", "[ảnh / tệp]", "[ảnh / tệp / nhãn dán]", "Looks good", "Perfect", "Yeta", "Okay please send me photos", "Hello", "still available", "vâng em muốn xem căn này"]) assert.equal(isAck(t), false, t);
+  // mình vừa hỏi → "Okay" là câu trả lời, phải làm tiếp
+  assert.equal(isAck("Okay", { prev: "Shall I book a viewing on Jan 5?" }), false);
+  assert.equal(isAck("Okay", { prev: "I'll send it on Jan 5." }), true);
+  // nhiều tin liền nhau: tin trước là câu hỏi thì vẫn phải trả lời
+  assert.equal(isAck("Thank you", { all: ["How much is the move-in cost?", "Thank you"] }), false);
+  assert.equal(isAck("Thank you", { all: ["Ok", "Thank you"] }), true);
+  assert.equal(isAck("Thank you", { many: true }), false); // không rõ các tin trước nói gì → coi như đang chờ
+});
+
+test("promiseOf: câu mình đã hẹn khách có ngày (EN · VI · JA), không lấy ngày của câu khác", async () => {
+  const { promiseOf } = await import("./api/_bds-tools-sales.mjs");
+  const now = "2027-01-01";
+  assert.deepEqual(promiseOf("Management companies won't reopen until January 4–5. I'll check again on January 3 to see if any new listings come up!", now), { date: "2027-01-03", text: "I'll check again on January 3 to see if any new listings come up!" });
+  assert.equal(promiseOf("Mình sẽ gửi bạn căn mới ngày 5/1 nhé", now).date, "2027-01-05");
+  assert.equal(promiseOf("1月5日に確認してお送りします。", now).date, "2027-01-05");
+  assert.equal(promiseOf("I'll message you on Feb 1", "2026-12-20").date, "2027-02-01");
+  assert.equal(promiseOf("We reopen on January 4.", now), null);
+  assert.equal(promiseOf("I'll send you more rooms soon", now), null);
+});
+
+test("followups_due: khách chỉ 'Okay' không tính là đang chờ; khách hỏi thật lên trước; mình hẹn ngày nào thì nhắc đúng ngày đó", async () => {
+  const base = { stage: "proposed", area: "x", budget: "5 man", inbox: "page", lang: "en" };
+  const rows = [
+    { ...base, id: "ok", name: "JustOkay", updated_at: ago(0), last_contacted_at: hoursAgo(50), next_action: "Trả lời khách: Okay", next_action_at: addDays(-1) },
+    { ...base, id: "q", name: "Question", updated_at: ago(0) },
+    { ...base, id: "pr", name: "Promised", updated_at: ago(0), last_contacted_at: hoursAgo(50) },
+    { ...base, id: "fresh", name: "FreshOkay", updated_at: ago(0), last_contacted_at: hoursAgo(1) },
+  ];
+  const d = new Date(); d.setDate(d.getDate() + 2);
+  const M = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const st = (id, msg, h, prev) => ({ client_id: id, last_from: "client", last_at: hoursAgo(h), waiting_since: hoursAgo(h), last_message: msg, prev_message: prev, page_name: "JHS" });
+  const m = mockInbox(rows, [st("ok", "Okay", 49, "We can start searching after the holidays."), st("q", "How much is the initial cost?", 1, "Here is the room."), st("pr", "Ok thanks", 49, `I'll check again on ${M[d.getMonth()]} ${d.getDate()}.`), st("fresh", "Thanks", 0.5, "Sent!")]);
+  try {
+    const r = await runTool(KEY, "followups_due", {});
+    assert.deepEqual(r.followups.map((x) => x.name), ["Question", "JustOkay", "Promised"]);
+    assert.equal(r.awaiting_reply, 1); assert.equal(r.ack_only, 2);
+    const ok = r.followups[1];
+    assert.equal(ok.awaiting, undefined); assert.equal(ok.ack, true); assert.match(ok.reason, /chỉ nhắn “Okay”/); assert.doesNotMatch(ok.reason, /chưa ai trả lời/); assert.doesNotMatch(ok.action, /chưa ai trả lời/);
+    assert.equal(ok.prev_message, "We can start searching after the holidays.");
+    const p = r.followups[2];
+    assert.equal(p.later, addDays(2)); assert.match(p.reason, /bạn hẹn/);
+  } finally { m.restore(); }
+});
+
+test("promiseOf: “closed until January 4. I'll … get back to you then!” → ngày nằm ở câu trước", async () => {
+  const { promiseOf } = await import("./api/_bds-tools-sales.mjs");
+  const now = "2026-12-31";
+  const p = promiseOf("Just a quick heads-up: our system is closed for the New Year holidays, so it won't be back online until January 4. I'll check for matching options and get back to you then! Happy New Year!", now);
+  assert.equal(p.date, "2027-01-04"); assert.match(p.text, /get back to you then/);
+  assert.equal(promiseOf("Công ty quản lý mở lại ngày 4/1. Lúc đó mình sẽ gửi bạn căn mới nhé", now).date, "2027-01-04");
+  assert.equal(promiseOf("管理会社は1月4日から営業再開です。その頃に候補をお送りします。", now).date, "2027-01-04");
+  assert.equal(promiseOf("We reopen on January 4. I'll send you more rooms now.", now), null);
+  assert.equal(promiseOf("I'll get back to you then!", now), null);
 });

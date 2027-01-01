@@ -2,6 +2,7 @@
 //   pull: kéo dữ liệu từ Supabase về (lần đầu cả kho; sau đó chỉ căn đổi theo updated_at — bảng nhỏ kéo lại cả bảng).
 //   push: đẩy lại những gì đã ghi trên máy khi Supabase không dùng được (outbox), gộp các lượt cập nhật giống nhau.
 import { pkOf } from "./store.mjs";
+import { liftPhotos, settlePhotos } from "./photo-box.mjs";
 import { TABLES } from "./ai-api.mjs";
 
 export const SUPABASE_AI_API = "https://tuonjcaakedziblemgas.supabase.co/functions/v1/ai-api";
@@ -145,18 +146,22 @@ export function planPush(entries) {
   flush();
   return plan;
 }
-export async function push(store, key, { log = () => {} } = {}) {
+export async function push(store, key, { log = () => {}, photos = null, send = remote } = {}) {
   const entries = store.outbox();
   if (!entries.length) return { pushed: 0 };
   const plan = planPush(entries);
   let pushed = 0, failed = 0;
+  const seen = photos?.seen || new Map(); // ảnh trên máy → đường dẫn mới trong kho Supabase
   for (const step of plan) {
-    const res = await remote(key, step.body);
+    const lift = await liftPhotos(step.body, { box: photos, upload: (b) => send(key, b), seen });
+    if (lift.stop && !remoteDown(lift.stop)) { log(`Chưa tải được ảnh lên Supabase (${lift.stop.json?.error || lift.stop.status}) — giữ lại, lượt sau thử tiếp`); break; }
+    const res = lift.stop || await send(key, lift.body);
     if (remoteDown(res)) { log(`Supabase chưa dùng được (${res.status}) — dừng đẩy, còn ${store.outboxCount()} việc`); break; }
     if (!res.ok) { failed++; log(`  bỏ qua 1 việc lỗi: ${res.json?.error || res.status} (${step.body.op} ${step.body.table})`); }
     for (const s of step.seqs) store.unqueue(s);
     pushed++;
     await sleep(100);
   }
+  if (seen.size && !store.outboxCount()) settlePhotos(store, photos, seen); // còn việc chờ có thể vẫn dùng link cũ → chưa đổi, chưa xoá file
   return { pushed, failed, left: store.outboxCount() };
 }

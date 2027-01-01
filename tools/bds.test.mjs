@@ -70,7 +70,7 @@ test("isMoshikomiOrGone: bắt đúng các dấu hiệu đã có người nộp 
   assert.equal(isMoshikomiOrGone({ available: true, created_at: NOW_ISO, confirmed_at: TODAY, check_note: "Trang nguồn vẫn còn đăng" }).gone, false);
 });
 
-test("find_homes (Toda-Koen · Clément): khóa đúng ga, khóa đúng km=5, báo cáo lý do khi 0 căn", async () => {
+test("find_homes (Toda-Koen · Adrien): khóa đúng ga, khóa đúng km=5, báo cáo lý do khi 0 căn", async () => {
   const seenSelects = [];
   const seenKm = [];
   const mockPool = [
@@ -693,7 +693,7 @@ test("save_search / list_saved_searches / delete_saved_search & structured check
   await withMockFetch(async () => {
     // 1. Tạo Tìm kiếm đã lưu dùng chung định dạng crit của app.baryuu.com
     const created = await runTool(FAKE_KEY, "save_search", {
-      name: "Clément · 戸田公園/戸田 ≤9 man",
+      name: "Adrien · 戸田公園/戸田 ≤9 man",
       client_id: "8b7ee406-7039-4cdd-b8d5-faf6863e6781",
       stations: ["Toda-Koen", "Toda"],
       km: 5,
@@ -720,7 +720,7 @@ test("save_search / list_saved_searches / delete_saved_search & structured check
     // 2. Liệt kê Tìm kiếm đã lưu
     const listed = await runTool(FAKE_KEY, "list_saved_searches", { client_id: "8b7ee406-7039-4cdd-b8d5-faf6863e6781" });
     assert.equal(listed.count, 1);
-    assert.equal(listed.saved_searches[0].name, "Clément · 戸田公園/戸田 ≤9 man");
+    assert.equal(listed.saved_searches[0].name, "Adrien · 戸田公園/戸田 ≤9 man");
 
     // 3. check_new_matches ưu tiên dùng saved_searches có cấu trúc (1LDK ok, loại 1DK & loại căn > 9 man)
     const checked = await runTool(FAKE_KEY, "check_new_matches", { days: 3 });
@@ -731,7 +731,7 @@ test("save_search / list_saved_searches / delete_saved_search & structured check
     assert.equal(checked.matches_by_client[0].new_matches[0].id, "ss-prop-ok");
 
     // 4. Cập nhật + Xoá Tìm kiếm đã lưu
-    const updated = await runTool(FAKE_KEY, "save_search", { id: created.id, name: "Clément Updated", budget_man: 8.5, place: "Toda-Koen", km: 4 });
+    const updated = await runTool(FAKE_KEY, "save_search", { id: created.id, name: "Adrien Updated", budget_man: 8.5, place: "Toda-Koen", km: 4 });
     assert.equal(updated.action, "updated");
     assert.equal(updated.crit.f.price, "8.5");
 
@@ -765,7 +765,7 @@ test("save_search / list_saved_searches / delete_saved_search & structured check
         ok: true,
         rows: [{
           id: "8b7ee406-7039-4cdd-b8d5-faf6863e6781",
-          name: "Clément Mengès",
+          name: "Adrien Morel",
           stage: "proposed",
           need: "rent",
           area: "Toda-Koen",
@@ -807,19 +807,19 @@ test("Muse 22/12 acceptance tests: 1ldk_2ldk/layouts[], channel=messenger, ウ�
   const STALE_DAY = new Date(Date.now() - 12 * 864e5).toISOString().slice(0, 10);
   const rooms = [
     {
-      id: "m-clement-1ldk", title: "Leo Toda 1LDK 201", kind: "leo", furnished: true, available: true,
+      id: "m-adrien-1ldk", title: "Leo Toda 1LDK 201", kind: "leo", furnished: true, available: true,
       station: "戸田公園駅", walk_min: 10, layout: "1LDK", size_m2: 42, rent: 82000, kanri: 5000,
       shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY, updated_at: NOW_ISO,
       lat: 35.8079, lon: 139.6782, created_at: NOW_ISO, _score: 9,
     },
     {
-      id: "m-clement-2ldk", title: "Leo Toda 2LDK 302", kind: "leo", furnished: true, available: true,
+      id: "m-adrien-2ldk", title: "Leo Toda 2LDK 302", kind: "leo", furnished: true, available: true,
       station: "戸田駅", walk_min: 12, layout: "2LDK", size_m2: 48, rent: 84000, kanri: 5000,
       shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY, updated_at: NOW_ISO,
       lat: 35.8174, lon: 139.6696, created_at: NOW_ISO, _score: 8,
     },
     {
-      id: "m-clement-1dk", title: "Leo Toda 1DK 101", kind: "leo", furnished: true, available: true,
+      id: "m-adrien-1dk", title: "Leo Toda 1DK 101", kind: "leo", furnished: true, available: true,
       station: "戸田公園駅", walk_min: 8, layout: "1DK", size_m2: 41, rent: 78000, kanri: 4000,
       shiki: 0, rei: 0, foreigner_ok: true, ad_months: 1, confirmed_at: TODAY, updated_at: NOW_ISO,
       lat: 35.8079, lon: 139.6782, created_at: NOW_ISO, _score: 10,
@@ -1232,15 +1232,15 @@ test("Full-control Remote MCP (35 tools): save_property, set_property_status, pu
 });
 
 test("Hồi quy P0/P1 23/12: ngày vào ở khoảng/xoá đồng bộ 2 chiều, Chamo Fukuoka line, hạn mức FB 2/ngày + khử trùng, dry-run/idempotency/audit/undo & scope guard", async () => {
-  const clientRow = { id: "cl-clement", name: "Clément Mengès", stage: "proposed", move_in: "2027-01-12", move_in_status: "exact" };
-  const chipRow = { id: "ss-clement", name: "Clément", client_id: "cl-clement", crit: { mcp: { move_in: "2027-01-12" } } };
+  const clientRow = { id: "cl-adrien", name: "Adrien Morel", stage: "proposed", move_in: "2027-01-12", move_in_status: "exact" };
+  const chipRow = { id: "ss-adrien", name: "Adrien", client_id: "cl-adrien", crit: { mcp: { move_in: "2027-01-12" } } };
   const propRow = { id: "p-undo-1", title: "1LDK テスト 101", available: true, web_published: true, confirmed_at: TODAY, ad_allowed: true, address: "東京都新宿区1-1-1", rent: 90000, kanri: 5000 };
   const auditStore = [];
   let propUpdates = 0;
 
   await withMockFetch(async () => {
-    // 1. Clément: save_client(move_in: "") xoá được ngày cũ thành null + đồng bộ chip
-    const cleared = await runTool(FAKE_KEY, "save_client", { id: "cl-clement", move_in: "", move_in_status: "waiting_visa", move_in_text: "Chờ visa / chưa rõ ngày đến" });
+    // 1. Adrien: save_client(move_in: "") xoá được ngày cũ thành null + đồng bộ chip
+    const cleared = await runTool(FAKE_KEY, "save_client", { id: "cl-adrien", move_in: "", move_in_status: "waiting_visa", move_in_text: "Chờ visa / chưa rõ ngày đến" });
     assert.equal(clientRow.move_in, null, "move_in='' phải chuyển thành null");
     assert.equal(clientRow.move_in_status, "waiting_visa");
     assert.equal(chipRow.crit.mcp.move_in, undefined, "Chip phải đồng bộ xoá move_in cũ");
@@ -1248,7 +1248,7 @@ test("Hồi quy P0/P1 23/12: ngày vào ở khoảng/xoá đồng bộ 2 chiều
     assert.ok(cleared.audit_id, "Write tool phải trả audit_id");
 
     // 2. Rau: lưu khoảng ngày mà không bịa ngày chính xác
-    const rau = await runTool(FAKE_KEY, "save_client", { id: "cl-clement", move_in_from: "2027-02-01", move_in_to: "2027-03-31", move_in_text: "T2–T3/2027", move_in_status: "range", move_in_flexible: true });
+    const rau = await runTool(FAKE_KEY, "save_client", { id: "cl-adrien", move_in_from: "2027-02-01", move_in_to: "2027-03-31", move_in_text: "T2–T3/2027", move_in_status: "range", move_in_flexible: true });
     assert.equal(clientRow.move_in, null);
     assert.equal(rau.move_in_display, "T2–T3/2027");
 
@@ -1408,14 +1408,14 @@ test("Hồi quy P2 23/12: queue_inbox_lead chống trùng + approve_inbox_lead t
 test("Hồi quy kiểm toán 23/12: 100% write tools hỗ trợ dry_run, list_clients tìm được khách paused theo tên, delete_saved_search dry_run không xoá", async () => {
   const { TOOLS } = await import("./api/_bds.mjs");
   const writes = TOOLS.filter((t) => !t.readOnly);
-  assert.equal(writes.length, 25); // 25/12: + daily_post_plan (mode prepare ghi ext_jobs) · 27/12: + mark_client_homes · 27/12: + recover_stuck_jobs
+  assert.equal(writes.length, 27); // 25/12: + daily_post_plan (mode prepare ghi ext_jobs) · 27/12: + mark_client_homes · 27/12: + recover_stuck_jobs · 31/12: + publish_page_post, reply_page_comment
   for (const t of writes) {
     assert.match(t.handler.toString(), /dry_run/, `Write tool ${t.name} thiếu xử lý dry_run!`);
   }
 
   let deleted = false;
   await withMockFetch(async () => {
-    const byName = await runTool(FAKE_KEY, "list_clients", { query: "Shridhar" });
+    const byName = await runTool(FAKE_KEY, "list_clients", { query: "Rohan" });
     assert.equal(byName.count, 1, "Tìm theo tên phải thấy cả khách paused");
     assert.equal(byName.rows[0].stage_code, "paused");
 
@@ -1437,7 +1437,7 @@ test("Hồi quy kiểm toán 23/12: 100% write tools hỗ trợ dry_run, list_cl
         ok: true,
         rows: [
           { id: "c-1", name: "Active User", stage: "proposed" },
-          { id: "c-2", name: "Shridhar Reddy", stage: "paused" },
+          { id: "c-2", name: "Rohan Mehta", stage: "paused" },
         ],
       }), { status: 200 });
     }

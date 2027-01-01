@@ -1,7 +1,7 @@
 // Mẫu ảnh thẻ đăng bài (logo Japan Home Support). Dùng chung cho BDS Tools (trình duyệt, html-to-image)
 // và BDS MCP server (Node, chụp bằng Chrome/Edge headless). Không DOM, không Supabase.
 // renderCard(p, { template, photos, plan, qrSvg }) → HTML (kích thước thật 1080×1350 hoặc 1080×1920).
-import { LEGAL, SHOW_LEGAL, AGENT, man, initialCost, fmtDate, today, stationRoma, stationVi, highlights, accessText } from "./content.js";
+import { LEGAL, SHOW_LEGAL, AGENT, man, initialCost, fmtDate, today, stationRoma, stationVi, stationJa, highlights, accessText, walkOnly } from "./content.js";
 
 export const CARD_TEMPLATES = [
   { id: "noir", name: "Đen vàng", desc: "Ảnh lớn phía trên, nền than đen, chữ vàng champagne. Sang, nổi trên bảng tin.", w: 1080, h: 1350 },
@@ -40,12 +40,12 @@ export function cardFacts(p, lang = "vi") {
   if (lang === "en") return cardFactsEn(p);
   const buy = p.kind === "buy";
   const zero = !!p.zero_initial;
-  const st = (p.station || "").replace(/駅$/, "");
+  const st = stationJa(p);
   const ic = initialCost(p);
   const rei = zero ? 0 : (p.rei ?? 0), shiki = zero ? 0 : (p.shiki ?? 0);
   const bullets = [
     ...highlights(p),
-    p.walk_min && st ? `Cách ga ${stationVi(p).split(" (")[0]} ${p.walk_min} phút đi bộ` : "",
+    accessText(p, "vi") && st ? (walkOnly(p) ? `Cách ga ${stationVi(p).split(" (")[0]} ${p.walk_min} phút đi bộ` : `Ga ${stationVi(p).split(" (")[0]}: ${accessText(p, "vi")}`) : "",
     buy ? "" : zero ? "0 lễ · 0 cọc" : `${rei} tháng lễ · ${shiki} tháng cọc`,
     p.furnished ? "Có sẵn đồ, xách vali vào ở" : "",
     p.foreigner_ok ? "Nhận người nước ngoài" : "",
@@ -74,7 +74,7 @@ export function cardFacts(p, lang = "vi") {
 const yenK = (n) => "¥" + yenN(n);
 function cardFactsEn(p) {
   const buy = p.kind === "buy", zero = !!p.zero_initial;
-  const st = (p.station || "").replace(/駅$/, ""), roma = stationRoma(p);
+  const st = stationJa(p), roma = stationRoma(p);
   const ic = initialCost(p);
   const rei = zero ? 0 : (p.rei ?? 0), shiki = zero ? 0 : (p.shiki ?? 0);
   const stEn = roma && roma !== st ? roma.charAt(0) + roma.slice(1).toLowerCase() : st;

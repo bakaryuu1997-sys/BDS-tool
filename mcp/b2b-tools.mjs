@@ -1,8 +1,10 @@
 // B2B batch scoring & proposal generation tools (split from mcp/server.mjs).
-import { writeFileSync, mkdirSync } from "node:fs";
+import { writeFileSync, mkdirSync, existsSync, statSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { APP_URL, today, isStale, ageDays, initialCost, man, photoUrl, dealScore, leoCampaign } from "../tools/content.js";
 import { geocodeText, kmBetween, travelMin } from "../tools/geo.js";
+import { cropPlanBuffer } from "./render.mjs";
 import { listBatchFiles, loadBatch, scoreAndRankBatch, toBrief, buildReport } from "./b2b-match.mjs";
 
 export function registerB2bTools(ctx) {

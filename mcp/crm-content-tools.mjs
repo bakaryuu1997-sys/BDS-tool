@@ -1,18 +1,18 @@
 // CRM clients, channels, post content, cards, proposals & templates MCP tools (split from mcp/server.mjs).
-import { writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   CLIENT_RANK, clientRank, cmpClientRank,
   APP_URL, PAGE_URL, GROUP_URL, PLATFORMS, PL_SRC, SRC_NAME, propText, propTitle, freeText, withSrc, chSrc, chCat, chScore, perDay, easyPost,
   rankChannels, groupKey, CAT_NAME, today, isStale, ageDays, photoUrl, DAILY_GROUP_LIMIT,
-  COUNTRIES, COUNTRY_NAME, isJoined,
+  COUNTRIES, COUNTRY_NAME, isJoined, isKanto,
 } from "../tools/content.js";
 import { GROUP_STYLES, groupPost, POST_IDEAS, ideaText } from "../tools/templates-post.js";
 import { CARD_TEMPLATES } from "../tools/cards.js";
 import { renderCardPng } from "./render.mjs";
 
 export function registerCrmContentTools(ctx) {
-  const { server, z, api, sel, one, ins, upd, del, slim, ok, clean, dropLong, pickFields, STAGES, ACTIVE, propSummary, OUT_DIR, REPORT_DIR, runShared } = ctx;
+  const { server, z, api, sel, one, ins, upd, del, slim, ok, clean, dropLong, pickFields, STAGES, ACTIVE, propSummary, OUT_DIR, REPORT_DIR, runShared, shared } = ctx;
 /* ═════════ Khách ═════════ */
 const CLIENT_FIELDS = {
   name: z.string().optional(), channel: z.string().optional().describe("facebook/zalo/line/phone/email/other"), contact: z.string().optional(), fb_url: z.string().optional().describe("Link Facebook / Messenger của khách (https://www.facebook.com/…, https://www.messenger.com/…, https://m.me/…) — hiện nút 💬 trên chip Tìm kiếm đã lưu"),
@@ -37,16 +37,6 @@ const priorityMap = async () => {
   }
   return m;
 };
-// Ghi ⭐/🔕 vào mọi Tìm kiếm đã lưu của khách để 2 nơi trên app luôn khớp
-const syncSearchFlags = async (clientId, flag, at) => {
-  const ss = await sel("saved_searches", { filters: [{ col: "client_id", op: "eq", value: clientId }], select: "id,crit", limit: 50 }).catch(() => []);
-  for (const s of ss) {
-    const crit = { ...(s.crit || {}) };
-    if (flag) { crit.flag = flag; crit.flag_at = at; } else { delete crit.flag; delete crit.flag_at; }
-    await upd("saved_searches", s.id, { crit }).catch(() => {});
-  }
-  return ss.length;
-};
 server.registerTool("list_clients", {
   title: "Danh sách khách", description: "stage: active (đang xử lý, mặc định), all, hoặc một bước cụ thể. Mặc định xếp ĐÚNG như bảng Khách trên app: ⭐ tiềm năng → 🔥 gấp (vào ≤ 30 ngày) → bình thường → 🕓 vào muộn (> 60 ngày) → 🔕 không phản hồi. inbox lọc khung 📄 Page / 👤 Facebook cá nhân.",
   inputSchema: { stage: z.string().optional(), query: z.string().optional(), inbox: z.enum(["page", "personal"]).optional().describe("Chỉ khung 📄 Page hoặc 👤 Facebook cá nhân (chưa rõ = cá nhân)"), sort: z.enum(["table", "updated"]).optional().describe("table (mặc định) = thứ tự bảng Khách; updated = mới cập nhật trước"), limit: z.number().int().optional().describe("Mặc định 20") }, annotations: { readOnlyHint: true },
@@ -62,38 +52,12 @@ server.registerTool("list_clients", {
 });
 server.registerTool("get_client", { title: "Chi tiết khách", description: "Thông tin khách + các trang đề xuất đã gửi.", inputSchema: { id: z.string() }, annotations: { readOnlyHint: true } },
   async ({ id }) => { const c = await one("clients", id); const props = await sel("proposals", { filters: [{ col: "client_id", op: "eq", value: id }] }); return ok({ ...c, stage_label: STAGES[c.stage], proposals: props.map((p) => ({ title: p.title, link: `${APP_URL}/p/${p.slug}`, created_at: p.created_at, items: p.items.length })) }); });
+// 31/12: chạy bản chung — bản riêng ở đây lặng lẽ bỏ contacted (nhịp nhắc khách tính sai) và tạo khách trùng tên
+const saveClient = shared("save_client");
 server.registerTool("save_client", {
-  title: "Thêm / sửa khách", description: "Không có id → thêm khách (cần name). Có id → cập nhật trường được gửi.",
+  title: "Thêm / sửa khách", description: "Không có id → thêm khách (cần name; trùng tên / liên hệ thì cập nhật hồ sơ cũ, trừ khi allow_duplicate). Có id → cập nhật trường được gửi. contacted: true sau khi Long vừa nhắn khách.",
   inputSchema: { id: z.string().optional(), ...CLIENT_FIELDS },
-}, async ({ id, ...f }) => {
-  const v = clean(f);
-  // 27/12 (3): ngày vào giống ô trên bảng Khách — ngày rõ → exact; chỉ có chữ → range / waiting_visa; "" = xoá
-  for (const k of ["move_in", "move_in_text", "visa_expiry", "next_action_at", "contract_end"]) if (v[k] === "") v[k] = null;
-  if (v.move_in) { v.move_in_status = v.move_in_status || "exact"; if (v.move_in_text === undefined) v.move_in_text = null; }
-  else if (v.move_in_text && !v.move_in_status) { v.move_in_status = /visa|coe|ビザ/i.test(v.move_in_text) ? "waiting_visa" : "range"; if (v.move_in === undefined) v.move_in = null; }
-  // 27/12: priority normal → bỏ dấu; ghi cả priority_at + đồng bộ cờ ⭐/🔕 trên Tìm kiếm đã lưu
-  const hasPr = v.priority !== undefined;
-  const flag = hasPr ? (v.priority === "normal" ? null : v.priority) : undefined;
-  const at = flag ? new Date().toISOString() : null;
-  if (hasPr) { v.priority = flag; v.priority_at = at; }
-  const brief = (c) => ({ id: c.id, name: c.name, stage: STAGES[c.stage], need: c.need, area: c.area, budget: c.budget, move_in: c.move_in, people: c.people, lang: c.lang, inbox: c.inbox || "unknown", priority: hasPr ? (flag || "normal") : (c.priority || undefined), next_action: c.next_action, next_action_at: c.next_action_at });
-  // DB chưa chạy migration 20261227_clients_priority → bỏ 2 cột đó, vẫn lưu cờ trên Tìm kiếm đã lưu
-  const write = async (fn) => {
-    try { return { row: await fn(v) }; } catch (e) {
-      if (!hasPr || !/priority/i.test(String(e.message || e))) throw e;
-      const { priority, priority_at, ...rest } = v;
-      return { row: await fn(rest), note: "DB chưa có cột clients.priority (cần chạy migration 20261227_clients_priority) — mới lưu cờ ⭐/🔕 trên Tìm kiếm đã lưu của khách." };
-    }
-  };
-  if (id) {
-    const { row, note } = await write((vals) => upd("clients", id, vals));
-    const synced = hasPr ? await syncSearchFlags(id, flag, at) : 0;
-    return ok(slim({ ...brief(row), synced_saved_searches: synced || undefined, warning: note }), "Đã cập nhật khách.");
-  }
-  if (!v.name) throw new Error("Cần name.");
-  const { row, note } = await write(async (vals) => (await ins("clients", { need: "rent", stage: "new", next_action_at: today(), ...vals }))[0]);
-  return ok(slim({ ...brief(row), warning: note }), "Đã thêm khách.");
-});
+}, Object.assign((args) => saveClient(args.contract_end === "" ? { ...args, contract_end: null } : args), { shared: "save_client" }));
 server.registerTool("delete_client", { title: "Xoá khách", description: "Xoá hẳn khách. Không khôi phục được. Hỏi Long trước.", inputSchema: { id: z.string() }, annotations: { destructiveHint: true } },
   async ({ id }) => { const c = await one("clients", id); await del("clients", id); return ok(`Đã xoá khách "${c.name}".`); });
 
@@ -182,7 +146,7 @@ server.registerTool("property_message", {
     lang: z.enum(["vi", "en", "ja"]).optional(), to_station: z.string().optional().describe("Ga khách yêu cầu, VD 'Kamata' / '蒲田'"),
     link: z.string().optional().describe("Link trang ảnh baryuu.com/p/… gắn dòng cuối"),
   }, annotations: { readOnlyHint: true },
-}, async (args) => ok(await runShared("property_message", args)));
+}, shared("property_message"));
 
 /* ═════════ Ảnh thẻ ═════════ */
 server.registerTool("list_card_templates", { title: "Mẫu ảnh thẻ", description: "Các mẫu ảnh thẻ có logo Japan Home Support.", inputSchema: {}, annotations: { readOnlyHint: true } },
@@ -204,26 +168,16 @@ server.registerTool("render_card", {
 });
 
 /* ═════════ Trang đề xuất ═════════ */
-server.registerTool("create_proposal", {
-  title: "Tạo trang đề xuất nhà cho khách",
-  description: "Tạo trang app.baryuu.com/p/… gồm các căn đã chọn (khách mở trang hoặc bấm 'Muốn đi xem' sẽ tự cập nhật bước). Chỉ chuyển sang 'Đã gửi nhà' ngay nếu mark_sent=true.",
-  inputSchema: { client_id: z.string(), property_ids: z.array(z.string()).min(1), notes: z.record(z.string()).optional().describe("Ghi chú theo property_id"), title: z.string().optional(), message: z.string().optional(), lang: z.enum(["vi", "en", "ja"]).optional(), mark_sent: z.boolean().optional().describe("true = chuyển khách từ Mới sang Đã gửi nhà ngay (mặc định false: chỉ chuyển khi khách mở trang lần đầu)") },
-}, async ({ client_id, property_ids, notes = {}, title, message, lang, mark_sent = false }) => {
-  const c = await one("clients", client_id);
-  const L = lang || c.lang || "vi";
-  const row = {
-    client_id, lang: L, items: property_ids.map((id) => ({ property_id: id, note: notes[id] || "" })),
-    title: title || (L === "ja" ? `${c.name}様へのご提案` : L === "en" ? `Homes for ${c.name}` : `Nhà đề xuất cho ${c.name}`),
-    message: message || (L === "en" ? `Hi ${c.name}, here are the homes I picked for you. Tap "I'd like to view" on any you like.` : L === "ja" ? `${c.name}様、ご希望に合う物件をまとめました。` : `Chào ${c.name}, đây là các căn mình chọn theo điều kiện của bạn. Căn nào bạn thích thì bấm "Muốn đi xem" nhé.`),
-  };
-  const [pz] = await ins("proposals", row);
-  if (mark_sent && c.stage === "new") await upd("clients", client_id, { stage: "proposed" });
-  return ok({ link: `${APP_URL}/p/${pz.slug}`, proposal_id: pz.id }, "Đã tạo trang đề xuất. Gửi link cho khách qua Messenger/Zalo.");
-});
+// 31/12: chạy bản chung — bản riêng ở đây tạo link mới mỗi lần (Long chốt 1 khách 1 link) và gửi cả căn đã có người
+server.registerTool("create_proposal", { inputSchema: {} }, shared("create_proposal"));
 
 /* ═════════ Mẫu tin nhắn ═════════ */
-server.registerTool("list_message_templates", { title: "Mẫu tin nhắn", description: "Các mẫu tin nhắn (Việt/Nhật/Anh).", inputSchema: { lang: z.string().optional() }, annotations: { readOnlyHint: true } },
-  async ({ lang }) => ok((await sel("templates", { order: { col: "sort", asc: true } })).filter((t) => !lang || t.lang === lang)));
+server.registerTool("list_message_templates", { title: "Mẫu tin nhắn", description: "Danh sách mẫu tin (Việt / Nhật / Anh): tên + câu đầu. Truyền id hoặc query để lấy đủ nội dung.", inputSchema: { lang: z.enum(["vi", "ja", "en"]).optional(), id: z.string().optional(), query: z.string().optional().describe("Chữ trong tên mẫu") }, annotations: { readOnlyHint: true } },
+  async ({ lang, id, query }) => {
+    const q = (query || "").toLowerCase(), rows = (await sel("templates", { order: { col: "sort", asc: true } })).filter((t) => (!lang || t.lang === lang) && (!id || t.id === id) && (!q || String(t.title).toLowerCase().includes(q)));
+    const full = id || (q && rows.length <= 3), body = (t) => (full ? t.body : String(t.body || "").replace(/\s+/g, " ").slice(0, 70));
+    return ok(rows.map((t) => ({ id: t.id, title: t.title, lang: t.lang, [full ? "body" : "starts"]: body(t) })), `${rows.length} mẫu`);
+  });
 server.registerTool("save_message_template", {
   title: "Thêm / sửa mẫu tin", description: "Không có id → thêm mới.", inputSchema: { id: z.string().optional(), title: z.string().optional(), lang: z.enum(["vi", "ja", "en"]).optional(), body: z.string().optional(), sort: z.number().int().optional() },
 }, async ({ id, ...f }) => { const v = clean(f); return id ? ok(await upd("templates", id, v), "Đã cập nhật mẫu.") : ok((await ins("templates", { lang: "vi", ...v }))[0], "Đã thêm mẫu."); });

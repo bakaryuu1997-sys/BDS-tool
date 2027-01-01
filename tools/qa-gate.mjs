@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dir, "..");
@@ -25,8 +25,18 @@ function listJs(dir, out = []) {
 }
 
 function runCmd(cmd, args, cwd = ROOT) {
-  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", shell: false });
-  return { ok: r.status === 0, out: (r.stdout || "") + (r.stderr || "") };
+  return new Promise((done) => {
+    const p = spawn(cmd, args, { cwd, shell: false });
+    let out = "";
+    p.stdout.on("data", (d) => { out += d; }); p.stderr.on("data", (d) => { out += d; });
+    p.on("error", (e) => done({ ok: false, out: String(e) }));
+    p.on("close", (code) => done({ ok: code === 0, out }));
+  });
+}
+// Chạy nhiều việc độc lập cùng lúc (tối đa n) — 31/12: cổng QA từ ~7 giây còn ~2–3 giây, vẫn chạy đủ mọi tầng
+async function pool(items, n, fn) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); }));
 }
 
 console.log("=== BDS Tools · 7-Layer QA Gate ===\n");
@@ -36,16 +46,27 @@ const jsFiles = [
   ...listJs(join(ROOT, "tools")),
   ...listJs(join(ROOT, "extension")),
   ...listJs(join(ROOT, "mcp")),
+  ...listJs(join(ROOT, "local-server")),
 ].filter((f) => !f.includes(`${join("tools", "supabase")}`));
 
+// Các bộ test độc lập nhau: khởi động ngay, đọc kết quả ở tầng của nó
+const toolTests = readdirSync(join(ROOT, "tools")).filter((n) => n.endsWith(".test.mjs"));
+const T5 = runCmd(process.execPath, ["--test", ...toolTests], join(ROOT, "tools"));
+const T5B = runCmd(process.execPath, ["--test", "extension/parsers.test.mjs"]);
+const T5C = runCmd(process.execPath, ["--test", "local-server/local.test.mjs", "local-server/page-post.test.mjs", "local-server/prep-photo.test.mjs", "local-server/web-photos.test.mjs"]);
+// 31/12: + tools.test.mjs — chạy MCP thật với kho giả (4 công cụ hỏng 9 ngày mà selftest không thấy)
+const T7A = runCmd(process.execPath, ["--test", "mcp/b2b-match.test.mjs", "mcp/tools.test.mjs"]);
+const T7B = runCmd(process.execPath, ["mcp/selftest.mjs"]);
+const count = (out) => out.match(/^(?:#|ℹ) pass (\d+)/m)?.[1] || "?";
+
 let syntaxBad = 0;
-for (const f of jsFiles) {
-  const r = runCmd(process.execPath, ["--check", f]);
+await pool(jsFiles, 6, async (f) => {
+  const r = await runCmd(process.execPath, ["--check", f]);
   if (!r.ok) {
     syntaxBad++;
     fail(`Syntax error in ${f.replace(ROOT + "\\", "")}:\n${r.out.trim()}`);
   }
-}
+});
 if (!syntaxBad) pass(`Tầng 1 (Syntax): ${jsFiles.length}/${jsFiles.length} file JS/MJS hợp lệ.`);
 
 // 2. Kiểm tra toàn bộ đồ thị import/export giữa các file tools/*.js
@@ -111,14 +132,18 @@ const lrEdge = existsSync(lrEdgePath) ? readFileSync(lrEdgePath, "utf8").replace
 if (lrMain !== lrEdge) fail("Tầng 4 (Sync fb-ingest): tools/leadrules.js lệch với tools/supabase/functions/fb-ingest/leadrules.js!");
 else pass("Tầng 4 (Sync fb-ingest): leadrules.js đồng bộ 100% giữa tools/ và Edge Function.");
 
-// 5. Chạy unit tests core (bds.test.mjs + leadrules.test.mjs)
-const t5 = runCmd(process.execPath, ["--test", "bds.test.mjs", "leadrules.test.mjs", "saved-search.test.mjs", "find-homes.test.mjs", "clients-table.test.mjs", "sales.test.mjs"], join(ROOT, "tools"));
-if (!t5.ok) fail(`Tầng 5 (Core + Gemini Schema + FB Rules Tests) lỗi:\n${t5.out.slice(-1200)}`);
-else pass("Tầng 5 (Core + Gemini Schema + FB Rules + find_homes 2 người/xe đạp/直通/share house + bảng Khách): test đạt.");
+// 5. Chạy MỌI file *.test.mjs trong tools/ (31/12: trước chỉ chạy 6 file, bỏ sót proposal / worker-health / viewing…)
+const t5 = await T5;
+if (!t5.ok) fail(`Tầng 5 (test tools/) lỗi:\n${t5.out.slice(-1200)}`);
+else pass(`Tầng 5 (tools/): ${count(t5.out)} test trong ${toolTests.length} file đạt.`);
 // 5b. (23/12) Phần đọc dữ liệu ITANDI / ATBB của tiện ích: 外国籍, thú cưng, 2 người, trạng thái 募集中/申込, PublishSite
-const t5b = runCmd(process.execPath, ["--test", "extension/parsers.test.mjs"], ROOT);
+const t5b = await T5B;
 if (!t5b.ok) fail(`Tầng 5b (Tiện ích: đọc dữ liệu ITANDI/ATBB) lỗi:\n${t5b.out.slice(-1200)}`);
 else pass("Tầng 5b (Tiện ích): đọc 外国籍 / ペット / 二人入居 / 募集中-申込 / PublishSite / danh sách ATBB đúng.");
+// 5c. (31/12) Máy chủ local: chặn trang web lạ, sao lưu, đồng bộ
+const t5c = await T5C;
+if (!t5c.ok) fail(`Tầng 5c (local-server) lỗi:\n${t5c.out.slice(-1200)}`);
+else pass(`Tầng 5c (local-server): ${count(t5c.out)} test đạt.`);
 
 // 6. Kiểm tra tĩnh chống bug đã từng gặp ở props-match.js & app.css mobile
 const pmSrc = readFileSync(join(ROOT, "tools", "props-match.js"), "utf8");
@@ -132,11 +157,13 @@ if (r6.length) fail(`Tầng 6 (Regression Guards): ${r6.join("; ")}`);
 else pass("Tầng 6 (Regression Guards): Không tái phát lỗi kindOk/propKind/mobile-tabs/chat-btn.");
 
 // 7. Kiểm tra MCP server + b2b-match tests
-const t7a = runCmd(process.execPath, ["--test", "mcp/b2b-match.test.mjs"], ROOT);
-const t7b = runCmd(process.execPath, ["mcp/selftest.mjs"], ROOT);
-if (!t7a.ok) fail(`Tầng 7a (mcp/b2b-match.test.mjs) lỗi:\n${t7a.out.slice(-800)}`);
+const [t7a, t7b] = await Promise.all([T7A, T7B]);
+// 31/12: selftest vẫn thoát 0 khi không nối được dữ liệu → đọc kết quả thật, không ghi cứng "47 công cụ, live 100%"
+const nTools = t7b.out.match(/(\d+)\s*(?:công cụ|tools)/i)?.[1] || "?", liveBad = t7b.out.match(/LỖI:?[^\n]*/)?.[0];
+if (!t7a.ok) fail(`Tầng 7a (mcp/*.test.mjs) lỗi:\n${t7a.out.slice(-800)}`);
 else if (!t7b.ok) fail(`Tầng 7b (mcp/selftest.mjs) lỗi:\n${t7b.out.slice(-800)}`);
-else pass("Tầng 7 (MCP Server): b2b-match + selftest (47 công cụ, kết nối live) đạt 100%.");
+else if (liveBad) console.warn(`⚠ Tầng 7 (MCP Server): ${nTools} công cụ nạp được, nhưng CHƯA nối được dữ liệu — ${liveBad.slice(0, 200)}`);
+else pass(`Tầng 7 (MCP Server): ${count(t7a.out)} test + selftest, ${nTools} công cụ, nối được dữ liệu.`);
 
 console.log("\n-----------------------------------");
 if (failures.length) {

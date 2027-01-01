@@ -2,7 +2,8 @@
 // Khớp chặt: cùng tên toà (chuẩn hoá) + cùng quận/thành phố + cùng kiểu phòng + ㎡ lệch ≤ 0,6 + tiền nhà lệch ≤ 3.000 円
 // + (nếu biết) cùng tầng (từ số phòng 1403 → 14 階) / cùng số phòng. Không chắc → không lấy.
 // Nguồn đã thử 27/12 từ server: SUUMO (tìm theo tên toà fw2 — chạy được, ảnh có nhãn リビング / 間取り図 / 外観…).
-// HOME'S bỏ qua từ khoá (trả cả Tokyo), Housecom 404, Able 403 → chưa dùng; thêm vào SOURCES khi có đường ổn định.
+// 31/12: HOME'S tìm được theo tên toà nhưng sau vài chục lượt thì chặn máy tự động (HTTP 202, trang kiểm tra bot) → KHÔNG dùng, đừng tìm cách vượt.
+// Housecom 404, Able 403, スモッカ 429; at home / goodroom / Yahoo / CHINTAI không tìm được theo tên toà bằng link.
 import { kindFromLabel, photoKey, partFromLabel } from "./_photos.mjs";
 import { normBuildingTitle, extractRoomNum } from "./_bds-meta.mjs";
 
@@ -12,7 +13,7 @@ const PREF_TA = { 東京都: "13", 神奈川県: "14", 埼玉県: "11", 千葉�
 const nfkc = (s) => String(s || "").normalize("NFKC");
 const decode = (s) => String(s || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ");
 const strip = (s) => decode(String(s || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
-const normName = (s) => normBuildingTitle({ title: nfkc(decode(s)).replace(/\s*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])\s*号室\s*$/, "") }).replace(/[ー―‐‑‒–—−ｰ~〜～]/g, "");
+const normName = (s) => normBuildingTitle({ title: nfkc(decode(s)).replace(/\s*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])\s*号室\s*$/, "") }).replace(/[\sー―‐‑‒–—−ｰ~〜～'’‘`´"”“,、&＆]/g, ""); // 31/12: + dấu nháy / khoảng trắng ("T's … A棟" = "T’s …A棟", "HOSOI-’93" = "HOSOI-93")
 const normLayout = (s) => nfkc(s).toUpperCase().replace(/\s+/g, "").replace(/ワンルーム/, "1R").replace(/\+S$|S(?=LDK|DK|K)/, "");
 
 // "東京都墨田区江東橋４丁目1-1" → { pref: "東京都", city: "墨田区" }
@@ -35,7 +36,8 @@ export function floorOf(p) {
 export function buildingNameOf(p) {
   const raw = nfkc(p?.title || "");
   const parts = raw.split(" · ");
-  const t = parts.length > 1 && /^\d/.test(parts[0]) ? parts[parts.length - 1] : raw;
+  // 31/12: + "ワンルーム · ga · tên toà" (tin ATBB) — trước đây lấy cả tiêu đề làm tên nên không bao giờ tìm thấy
+  const t = parts.length > 1 && /^(?:\d|ワンルーム|スタジオ)/.test(parts[0]) ? parts[parts.length - 1] : raw;
   // 28/12: bỏ đuôi ghi chú kiểu "000内見予約用" / "内見用" / "モデルルーム" (tin đặt lịch xem — SUUMO không có tên đó)
   return t.replace(/\s*[（(][^）)]*[）)]\s*$/g, "").replace(/[\s\-_]*\d*\s*(?:内見予約用|内見用|モデルルーム|見学用)$/, "")
     .replace(/[\s\-_]*(?:[A-Za-z]?\d{1,4}|\d{1,4}[A-Za-z])(?:号室?|階)?$/i, "").replace(/^[・･\s]+/, "").trim();
@@ -123,7 +125,7 @@ export function matchListing(p, c, detail = null) {
 
 async function getHtml(url, fetchImpl, signal) {
   const r = await fetchImpl(url, { headers: { "User-Agent": UA, Accept: "text/html", "Accept-Language": "ja,en;q=0.8" }, signal });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok || r.status === 202) throw new Error(`HTTP ${r.status}`); // 202 = trang kiểm tra bot (thân rỗng), không phải "không có tin"
   return await r.text();
 }
 
@@ -225,6 +227,12 @@ export async function findLeoPhotos(p, { fetchImpl = globalThis.fetch, timeoutMs
     clearTimeout(timer);
   }
 }
+
+// 31/12: ảnh trong căn lấy từ trang của công ty khác → nhắc trước khi đăng công khai (null = ảnh gốc của căn / Leo)
+export const photoSourceNote = (p) => {
+  const other = Object.keys(p?.card_text?._photo_src || {}).filter((s) => s !== "leopalace21");
+  return other.length ? `có ảnh lấy từ ${other.join(", ")} — gửi riêng cho khách xem được; đăng công khai thì xem logo công ty khác và xin 管理会社 trước` : undefined;
+};
 
 /* Gộp ảnh tìm được vào căn: thêm ảnh mới (không trùng), ghi nhãn vào card_text._photo_kinds, đặt sơ đồ nếu chưa có.
    Trả patch cho bảng properties (hoặc null nếu không có gì mới). */

@@ -4,7 +4,7 @@
 // Toạ độ căn: cột properties.lat/lon (ITANDI trả sẵn; căn khác lấy từ địa chỉ qua 国土地理院). Không gửi dữ liệu khách ra ngoài:
 // chỉ gửi chữ địa điểm (ga / địa chỉ) cho dịch vụ tìm toạ độ công khai (HeartRails, GSI, OpenStreetMap).
 import { $, esc, man, initialCost, promptDialog, copyText, toast } from "./core.js";
-import { leoApOf } from "./content.js";
+import { leoApOf, accessText } from "./content.js";
 import { kmBetween, travelMin, parseNear, geocodeText, gmapsPlace } from "./geo.js";
 export { kmBetween, travelMin, parseNear, geocodeText };
 
@@ -21,6 +21,8 @@ export const travelOf = (p) => {
     return w ? { mode: w.t.mode, min: w.t.min } : null;
   }
   const r = realMinOf(p); if (r != null) return { mode: "google", min: r }; const d = distKm(p); return isFinite(d) ? travelMin(d, p) : null; };
+// 31/12: căn đi xe buýt ra ga → "バス13分・停歩3分", không ghi "徒歩3分" (3 phút là tới trạm xe buýt)
+const stAccess = (p, isEn) => { const a = accessText(p, isEn ? "en" : "ja"); return a ? `${isEn ? " · " : " "}${a}` : ""; };
 const GKEY = "bds-gmaps-key";
 export const gmapsKey = () => { try { return localStorage.getItem(GKEY) || ""; } catch { return ""; } };
 let gmapsP = null;
@@ -387,7 +389,7 @@ function sideHtml(list) {
       ].filter(Boolean).join(" · ");
       const agoStr = timeAgoLang(p.created_at || p.updated_at, clientLang);
       const stStr = p.station
-        ? (isEn ? `🚉 ${esc(p.station)}${p.walk_min ? ` · ${p.walk_min} min walk` : ""}` : `🚉 ${esc(p.station)}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`)
+        ? `🚉 ${esc(p.station)}${stAccess(p, isEn)}`
         : "";
       const trStr = t
         ? (isEn
@@ -504,7 +506,7 @@ export function nearSetPoint(g, km) {
   const q = $("#near-q"); if (q && !q.value) q.value = g.label;
   const c = $("#near-clear"); if (c) c.hidden = false;
   const st = $("#near-status"); if (st) st.innerHTML = `📍 <b>${esc(g.label)}</b> — ghim vàng/xanh = căn trong app · ghim tím = căn ITANDI chưa có trong app.`;
-  hooks.onChange?.();
+  hooks.onMapWanted?.(); hooks.onChange?.();
   $("#near-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -711,10 +713,10 @@ async function pick(id, fromList, keepView) {
       const specLine = [
         p.layout,
         p.size_m2 && `${p.size_m2}㎡`,
-        p.station && (isEn ? `${p.station}${p.walk_min ? ` · ${p.walk_min} min walk` : ""}` : `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`),
+        p.station && `${p.station}${stAccess(p, isEn)}`,
       ].filter(Boolean).join(" · ");
       const routeLine = !nearOn()
-        ? (p.station ? `🚉 ${esc(p.station)}${p.walk_min ? (isEn ? ` · ${p.walk_min} min walk` : ` 徒歩${p.walk_min}分`) : ""}` : "")
+        ? (p.station ? `🚉 ${esc(p.station)}${stAccess(p, isEn)}` : "")
         : (isEn
             ? `📍 From <b>${esc(NEAR.label)}</b>: ${kmTxt(d)} · ${route ? `<b>${route.min} min walk</b> (${kmTxt(route.km)})` : `${t.mode === "walk" ? "walk" : "train"} ~<b>${t.min} min</b> (est.)`}`
             : `📍 <b>${esc(NEAR.label)}</b>から: 直線 ${kmTxt(d)} · ${route ? `<b>徒歩${route.min}分</b>（${kmTxt(route.km)}）` : `${t.mode === "walk" ? "徒歩" : "電車"} 約<b>${t.min}分</b>（目安）`}`);
@@ -735,10 +737,10 @@ async function pick(id, fromList, keepView) {
       <b class="near-d-t">${esc(p.title || "")}</b>
       ${leoApOf(p) ? `<div class="near-d-m"><button type="button" class="near-ap" data-near-copy-ap="${esc(leoApOf(p))}" title="Bấm để copy số AP — dán vào ô tìm trên trang Leo">🏷 AP <b>${esc(leoApOf(p))}</b> 📋</button></div>` : ""}
       <div class="near-d-m">${monthly(p) ? `<b>${manTxt(monthly(p))} man</b>/tháng (gồm phí)` : ""}${ic ? ` · đầu vào ≈ ${manTxt(ic)} man` : ""}${+p.ad_months ? ` · <b>AD ${Math.round(p.ad_months * 100)}%</b>` : ""}${p.zero_initial ? " · 0 cọc 0 lễ" : ""}</div>
-      <div class="near-d-m">${esc([p.layout, p.size_m2 && p.size_m2 + "㎡", p.station && `${p.station}${p.walk_min ? ` 徒歩${p.walk_min}分` : ""}`].filter(Boolean).join(" · "))}</div>
+      <div class="near-d-m">${esc([p.layout, p.size_m2 && p.size_m2 + "㎡", p.station && `${p.station}${stAccess(p, false)}`].filter(Boolean).join(" · "))}</div>
       ${leoSibsTxt(p, "vi") ? `<div class="near-d-m">${esc(leoSibsTxt(p, "vi"))}</div>` : ""}
       ${ageHtml(p) ? `<div class="near-d-m">Đăng: ${ageHtml(p)}</div>` : ""}
-      ${!nearOn() ? `<div class="near-d-r">${p.station ? `🚉 ${esc(p.station)}${p.walk_min ? ` đi bộ ${p.walk_min} phút` : ""}` : ""}</div>`
+      ${!nearOn() ? `<div class="near-d-r">${p.station ? `🚉 ${esc(p.station)}${accessText(p, "vi") ? ` ${accessText(p, "vi")}` : ""}` : ""}</div>`
         : NEAR.points?.length > 1 ? `<div class="near-d-r">${NEAR.mode === "route" && pointTravels(p)[0]?.via ? `🚉 Ga gần nhất trên đường tàu: <b>${esc(pointTravels(p)[0].via)}</b><br>` : ""}${pointTravels(p).map((x, idx) => `📍${idx + 1} <b>${esc(x.label)}</b>: ${kmTxt(x.d)} · ${x.t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${x.t.min} phút</b>`).join("<br>")}</div>`
         : `<div class="near-d-r">📍 Từ <b>${esc(NEAR.label)}</b>: đường thẳng ${kmTxt(d)} · ${route ? `<b>đi bộ ${route.min} phút</b> (${kmTxt(route.km)} theo đường thật)` : `${t.mode === "walk" ? "đi bộ" : "tàu"} ≈ <b>${t.min} phút</b> (ước tính)`}</div>`}
       <div class="near-d-a"><button type="button" class="btn btn-primary sm" data-near-qsend1="${p.id}:vi" title="Tạo link baryuu.com/p/... có ảnh + copy tin nhắn tiếng Việt">⚡ Gửi nhanh VI</button>
@@ -947,7 +949,7 @@ export function initNear(opts) {
     </div>`;
   const q = $("#near-q"), st = $("#near-status");
   let timer = null, seq = 0;
-  runRef = (text, opt = {}) => { q.value = text; if (opt.mapMode && !mapMode) $("#near-mode").click(); box.scrollIntoView({ behavior: "smooth", block: "start" }); run(); };
+  runRef = (text, opt = {}) => { q.value = text; hooks.onMapWanted?.(); if (opt.mapMode && !mapMode) $("#near-mode").click(); box.scrollIntoView({ behavior: "smooth", block: "start" }); run(); };
   st.addEventListener("click", (e) => {
     const b = e.target.closest("[data-near-mode]"); if (!b || !(NEAR.points?.length > 1)) return;
     NEAR.mode = b.dataset.nearMode;
@@ -1041,7 +1043,7 @@ export function initNear(opts) {
       if (!panel) { panel = document.createElement("div"); panel.id = "near-fpanel"; panel.className = "near-fpanel"; }
       wrap.prepend(panel);
       const row = box.querySelector(".near-row");
-      for (const el of [row, ...FILTER_IDS.map((id) => $("#" + id))]) {
+      for (const el of [row, ...FILTER_IDS.map((id) => box.querySelector("#" + id))]) {
         if (!el) continue;
         const mark = document.createComment("near-slot"); el.before(mark); moved.push([el, mark]); panel.append(el);
       }

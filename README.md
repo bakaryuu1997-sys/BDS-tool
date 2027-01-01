@@ -7,7 +7,7 @@ Bộ công cụ làm việc của **Nguyễn Thành Long** (môi giới nhà ở
 | **App BDS Tools** | [app.baryuu.com](https://app.baryuu.com) · `tools/` | Quản lý căn, khách, tìm khách Facebook, đăng bài, ảnh thẻ, tính chi phí, trang đề xuất cho khách |
 | **Website** | [baryuu.com](https://baryuu.com) · `website/` | Trang giới thiệu + mục Nhà mẫu (vi / en / ja), form liên hệ đổ thẳng vào BDS Tools |
 | **Tiện ích Cốc Cốc / Chrome "BDS Tìm khách"** | `extension/` | Tự đọc nhóm Facebook theo lịch, lọc người đang tìm nhà (không AI), báo ngay |
-| **MCP `bds-tools`** | `mcp/` | 32 công cụ để AI (Claude, Antigravity, Cursor…) đọc / ghi dữ liệu BDS Tools |
+| **MCP `bds-tools`** | `mcp/` | 65 công cụ để AI (Claude, Antigravity, Cursor…) đọc / ghi dữ liệu BDS Tools |
 | **9 skill** | `skills/` | Quy trình làm việc cho AI: tìm nhà cho khách, tìm khách Facebook, đăng nhóm… |
 | **Plugin Claude Code** | `.claude-plugin/` | Cài 1 lần: đủ 9 skill + MCP |
 
@@ -71,20 +71,9 @@ Edge Functions (`tools/supabase/functions/`): `ai-api` (cổng cho MCP), `fb-ing
 
 ---
 
-## 4. MCP `bds-tools` — 32 công cụ
+## 4. MCP `bds-tools` — 65 công cụ
 
-| Nhóm | Công cụ |
-|---|---|
-| Tổng quan | `overview`, `check_connection` |
-| Căn nhà | `list_properties`, `get_property`, `save_property`, `set_property_status`, `add_property_photo`, `publish_web`, `delete_property` |
-| Khách | `list_clients`, `get_client`, `save_client`, `delete_client` |
-| Nhóm đăng bài | `list_channels` (lọc `as: me/page` theo danh tính), `save_channel`, `delete_channel`, `mark_posted` |
-| Nội dung | `post_texts`, `property_message` (tin Zalo cho khách, tin hỏi 管理会社 tiếng Nhật) |
-| Ảnh thẻ | `list_card_templates`, `render_card` (PNG ở `~/Pictures/BDS-anh-the`) |
-| Đề xuất | `create_proposal` |
-| Mẫu tin | `list_message_templates`, `save_message_template`, `delete_message_template` |
-| Tìm khách Facebook | `fb_scan_plan` (lọc `as`), `mark_group_scanned`, `save_fb_leads`, `list_fb_leads`, `update_fb_lead` |
-| Nâng cao | `query_table`, `mutate_table` |
+Bảng công cụ theo việc nằm ở [`mcp/README.md`](mcp/README.md) (1 chỗ duy nhất, khỏi lệch nhau).
 
 Chi tiết và ví dụ câu hỏi: [`mcp/README.md`](mcp/README.md). Build lại bản đóng gói sau khi sửa: `cd mcp && npm run build`.
 

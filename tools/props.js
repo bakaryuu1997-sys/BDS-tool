@@ -1,7 +1,7 @@
 // Tab "Nhà": lưu căn, đọc text REINS/ATBB, tạo bài đăng (không dùng AI), ảnh thẻ,
 // ghép căn ↔ khách, trang đề xuất cho khách, và nhắc chăm sóc khách cũ.
 import { sb, SUPABASE_URL, APP_URL, WEB, LEGAL, AGENT, $, $$, esc, today, daysUntil, fmtDate, yen, man, initialCost, monthlyRent, state, toast, copyText, downloadCsv, confirmDialog, promptDialog } from "./core.js";
-import { leoCampaign, fullQuoteText, leoApOf, pickClientLink } from "./content.js";
+import { leoCampaign, fullQuoteText, leoApOf, pickClientLink, bothDeposits } from "./content.js";
 import { liveCheckHours, sendBlockReason, greetName } from "./content.js";
 import { quickText, showSendPanel, photosOf } from "./chat-send.js";
 import { STATIONS, stationVi, contentFor, photoUrl, STALE_DAYS, ageDays, isStale, parseListing, placeAlias, dealScore, dealCmp, canPost, EXPIRE_DAYS, seenDays, isExpired, isRunning, isJunk } from "./content.js";
@@ -16,13 +16,17 @@ import {
   norm, allowsJpSpouse, isFlaggedGone, matchScore, matchesFor, staleProps, isLeo, placeOf, locLine,
   prefOf, cityOf, KANTO, areaOf, isKanto, hasAd, fitAdOk, fitAdMin, setFitAd50, monthlyOf, layOf, PREF_VI, isFreshAuto, srcOf, SRC_NAME, addedDays,
   fgOf, fgBadge, petBadge, leaseBadge, anomBadge,
-  areaTokens, budgetYen, condFromClient, FIT, fitOf, fitOrLocal, fitClient, loadFits, fitLine,
+  areaTokens, budgetOf, condFromClient, FIT, fitOf, fitOrLocal, fitClient, loadFits, fitLine,
 } from "./props-match.js";
 import {
   shrink, thumbsFor, QR_URL, cardTpl, cardLang, setCardTpl, setCardLang, qrNow, cardMedia,
   thumbCard, drawCard, bindPhotoPanel, bindCardPanel, tplChips, langChips, saveCardPngFrom, copyCardPng,
 } from "./props-cards.js";
 import { openCompare, careItems, renderCare } from "./props-care.js";
+import { NEW_NHA } from "./nha-mode.js";
+import { readSide, nextSide, critBrief } from "./ss-split.js";
+import { mountNha, showNha, nhaPane, nhaTop, setNhaCount, photoAlive } from "./nha.js";
+import { nhaCard, nhaTags, cardPhotos } from "./nha-card.js";
 import { addToClientLink } from "./client-link.js";
 import {
   isB2bLoginUrl, setBuildingIntel, intelOf, intelBadge,
@@ -214,10 +218,10 @@ const critNow = () => ({ near: nearOn() ? { lat: critCenter().lat, lon: critCent
   poly: BROWSE.poly || (nearOn() && NEAR.mode === "between" && NEAR.points?.length === 2 ? corridorPoly(NEAR.points[0], NEAR.points[1], NEAR.km) : null),
   f: { priceMin: PF2.priceMin, price: PF2.price, lay: PF2.lay, lays: [...PF2.lays], size: PF2.size, sizeMax: PF2.sizeMax, walk: PF2.walk, src: PF2.src, feats: [...PF2.feats], kind: propKind },
   mcp: { ...(routeStationNames() ? { stations: routeStationNames() } : {}), ...(PF2.lays.size ? { layouts: [...PF2.lays] } : {}), ...(PF2.priceMin ? { budget_min_man: +PF2.priceMin } : {}), ...(PF2.price ? { budget_man: +PF2.price } : {}) } });
-function matchCrit(p, c) {
+function matchCrit(p, c, keep = null) { // keep: căn đã gửi cho khách này → vẫn tính dù vừa cọc vừa lễ
   if (!p.available || p.kind === "buy") return false;
   if (p.foreigner_ok === false) return false;
-  if (!expOk(p)) return false;
+  if (!expOk(p) || !bothOk(p, keep)) return false;
   if (Array.isArray(c.excluded_ids) && c.excluded_ids.includes(p.id)) return false;
   if (manualExclSet.has(p.id)) return false;
   const f = c.f || {}, m = c.mcp || {};
@@ -545,6 +549,14 @@ function toggleSsShut(key) {
   try { localStorage.setItem("bds-ss-collapsed", [...ssShut].join(",")); } catch { /* chế độ riêng tư */ }
   renderSavedSearches();
 }
+/* 1/1 (Long: "xếp 2 bên … không đọc được điều kiện lọc của khách, thêm nút ẩn qua trái qua phải"): màn rộng ≥ 1100px, ẩn 1 khung → khung kia rộng hết
+   (hiện đủ tên + 1 dòng điều kiện). Nhớ trên máy này; đang gõ 🔍 tìm tên thì hiện cả hai. */
+let ssSide = (() => { try { return readSide(localStorage.getItem("bds-ss-side")); } catch { return ""; } })();
+function setSsSide(next) {
+  ssSide = next;
+  if (next) ssShut.delete(next === "personal" ? "page" : "personal"); // khung được mở rộng thì không để thu gọn
+  try { localStorage.setItem("bds-ss-side", ssSide); localStorage.setItem("bds-ss-collapsed", [...ssShut].join(",")); } catch { /* chế độ riêng tư */ }
+}
 /* 28/12 (Long: "có mục căn đề xuất các căn hot như AD cao giá hợp cho khách này"): 🔥 trên từng dòng khách =
    số căn HỢP khách (đi lại ≤ giới hạn, trong ngân sách — vượt quá 2 man không tính) có AD ≥ 100%, chưa gửi / chưa loại.
    Lấy từ server (MCP hot_homes), nhớ 10 phút. */
@@ -614,14 +626,14 @@ async function openHotDlg(clientId) {
 }
 function renderSavedSearches() {
   let box = $("#saved-search-box");
-  const host = $("#near-box"); if (!host) return;
+  const host = NEW_NHA ? $("#nha-ss") : $("#near-box"); if (!host) return;
   if (!box) { box = document.createElement("div"); box.id = "saved-search-box"; box.className = "saved-search-box"; host.prepend(box); }
   syncMapSaveBtns();
-  if (!savedSearches.length) { box.hidden = true; return; }
+  if (!savedSearches.length) { box.hidden = true; paintNhaFor(""); return; }
   box.hidden = false;
   if (!HOT.at && !HOT.loading) loadHot().then((ok) => { if (ok) renderSavedSearches(); });
   // 23/12: thu gọn mặc định 4 dòng (+ dòng đang mở) — 15 dòng đẩy danh sách căn xuống quá sâu
-  const SS_FOLD = 10; // giữ như Long dặn trước: hiện 10 người đầu
+  const SS_FOLD = innerWidth < 720 ? 5 : 10; // giữ như Long dặn trước: hiện 10 người đầu (điện thoại 5, còn lại bấm Xem thêm)
   // 24/12: ⭐ Đáng chú ý luôn nổi lên đầu, 🔕 Không phản hồi chìm xuống cuối (giữ thứ tự kéo thả trong từng nhóm)
   const ord = orderedSaved();
   // 25/12: ô 🔍 tìm tên — khớp tên tìm kiếm hoặc tên khách CRM (bỏ dấu / hoa thường); khi đang tìm thì hiện mọi dòng khớp, kể cả dòng bị thu gọn
@@ -636,6 +648,8 @@ function renderSavedSearches() {
     return { ...bx, all, vis, open, shut };
   });
   const visible = boxes.flatMap((bx) => bx.vis);
+  const side = qn ? "" : ssSide;
+  box.dataset.side = side;
   const nHot = ord.filter((s) => ssGroup(s) === 0).length, nCold = ord.filter((s) => ssGroup(s) === 2).length;
   const headHtml = `<div class="ss-head">
       <span class="ss-head-l">💾 <b>Tìm kiếm đã lưu (${savedSearches.length})</b>${nHot ? ` <span class="ss-head-tag is-hot">⭐ ${nHot}</span>` : ""}${nCold ? ` <span class="ss-head-tag is-cold">🔕 ${nCold}</span>` : ""}</span>
@@ -665,7 +679,7 @@ function renderSavedSearches() {
     const warnHtml = warns.map((w) => `<span class="ss-warn ss-warn-${w.cls}" title="${esc(w.tip)}">${esc(w.text)}</span>`).join("");
     const warnTip = warns.length ? ` · ${warns.map((w) => w.tip).join(" ")}` : "";
     const g = ssGroup(s), oi = ord.indexOf(s);
-    const inbox = ssInbox(s);
+    const inbox = ssInbox(s), brief = critBrief(s.crit);
     const rowCls = ["ss-row", isActive ? "is-active" : "", freshN && !isActive ? "has-new" : "", g === 0 ? "is-hot" : "", g === 2 ? "is-cold" : ""].filter(Boolean).join(" ");
     const coldDays = g === 2 && s.crit.flag_at ? Math.floor((Date.now() - Date.parse(s.crit.flag_at)) / 864e5) : null;
     return `<div class="${rowCls}" draggable="true" data-ss-row="${s.id}">
@@ -677,8 +691,8 @@ function renderSavedSearches() {
       </span>
       <button type="button" class="ss-flag${g === 0 ? " is-on" : ""}" data-ss-flag="hot" data-ss-id="${s.id}" aria-pressed="${g === 0}" aria-label="Đáng chú ý" title="${g === 0 ? "⭐ Đang đánh dấu Đáng chú ý — bấm để bỏ" : "⭐ Đánh dấu khách Đáng chú ý (nổi lên đầu danh sách)"}">⭐</button>
       <button type="button" class="ss-flag ss-flag-cold${g === 2 ? " is-on" : ""}" data-ss-flag="cold" data-ss-id="${s.id}" aria-pressed="${g === 2}" aria-label="Không phản hồi" title="${g === 2 ? `🔕 Khách không phản hồi${coldDays != null ? ` (${coldDays} ngày)` : ""} — bấm khi khách trả lời lại` : "🔕 Khách không phản hồi (tô đỏ, đẩy xuống cuối)"}">🔕</button>
-      <button type="button" class="ss-row-main${freshN ? " has-new" : ""}${isActive ? " is-active" : ""}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${totalN} căn hợp toàn kho${freshN ? ` · +${freshN} căn mới` : ""}${dropN ? ` · ${dropN} căn vừa giảm giá 14 ngày qua` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""}${warnTip} · bấm để mở trên bản đồ">
-        <span class="ss-row-name">${isActive ? "✓ " : ""}${esc(s.name)}${g === 2 ? `<span class="ss-cold-tag">không phản hồi${coldDays ? ` ${coldDays}n` : ""}</span>` : ""}</span>
+      <button type="button" class="ss-row-main${freshN ? " has-new" : ""}${isActive ? " is-active" : ""}" data-ss-open="${s.id}" aria-pressed="${isActive}" title="${esc(s.name)}${brief ? `\nĐiều kiện: ${esc(brief)}` : ""}\n${totalN} căn hợp toàn kho${freshN ? ` · +${freshN} căn mới` : ""}${dropN ? ` · ${dropN} căn vừa giảm giá 14 ngày qua` : ""}${sentCnt ? ` · đã gửi ${sentCnt}` : ""}${exclCnt ? ` · đã loại ${exclCnt}` : ""}${warnTip} · bấm để mở trên bản đồ">
+        <span class="ss-row-name">${isActive ? "✓ " : ""}${esc(s.name)}${g === 2 ? `<span class="ss-cold-tag">không phản hồi${coldDays ? ` ${coldDays}n` : ""}</span>` : ""}</span><span class="ss-crit">${esc(brief || "Chưa đặt điều kiện lọc")}</span>
         <span class="ss-row-meta"><span class="ss-cnt">(${totalN})</span>${freshN ? `<span class="ss-plus">+${freshN}</span>` : ""}${dropN ? `<span class="ss-drop" role="button" tabindex="0" data-ss-open-drop="${s.id}" title="Bấm để lọc ngay ${dropN} căn vừa giảm giá">📉${dropN}</span>` : ""}${warnHtml}</span>
       </button>
       ${(() => { const hc = s.client_id && HOT.byClient.get(s.client_id); return hc?.homes?.length ? `<button type="button" class="ss-hot" data-ss-hot="${s.client_id}" title="🔥 ${hc.total} căn hợp khách có AD ≥ 100% (chưa gửi) — bấm xem ${hc.homes.length} căn tốt nhất">🔥${hc.total}</button>` : ""; })()}
@@ -699,8 +713,11 @@ function renderSavedSearches() {
     const nHotBx = bx.all.filter((x) => ssGroup(x) === 0).length;
     const nFire = bx.all.filter((x) => x.client_id && HOT.byClient.get(x.client_id)?.homes?.length).length;
     return `<section class="ss-box ss-box-${bx.key}${bx.shut ? " is-shut" : ""}" data-ss-box="${bx.key}" aria-label="${esc(bx.label)}">
+      <button type="button" class="ss-rail" data-ss-side="${bx.key}" aria-label="Mở lại khung ${esc(bx.label)}" title="Mở lại khung ${esc(bx.label)}"><span aria-hidden="true">${bx.n ? "◀" : "▶"}</span><span class="ss-box-n">${bx.all.length}</span><span class="ss-rail-t">${bx.icon} ${esc(bx.label)}</span></button>
       <div class="ss-box-head"><button type="button" class="ss-box-title ss-box-toggle" data-ss-collapse="${bx.key}" aria-expanded="${!bx.shut}" title="${bx.shut ? "Mở khung" : "Thu gọn khung"} ${esc(bx.label)}"><span class="kt-caret" aria-hidden="true">${bx.shut ? "▸" : "▾"}</span> ${bx.icon} <b>${esc(bx.label)}</b> <span class="ss-box-n">${bx.all.length}</span>${bx.shut ? `<span class="ss-box-sum">${[nHotBx && `⭐ ${nHotBx}`, nFire && `🔥 ${nFire} khách có căn hot`].filter(Boolean).join(" · ")}</span>` : ""}</button>
-        <button type="button" class="btn btn-primary sm ss-new-btn" data-ss-new data-ss-new-inbox="${bx.key}" title="${esc(bx.newTip)}">＋ Tìm kiếm mới</button></div>
+        <button type="button" class="btn btn-primary sm ss-new-btn" data-ss-new data-ss-new-inbox="${bx.key}" title="${esc(bx.newTip)}">＋ Tìm kiếm mới</button>
+        ${side && side !== bx.key ? `<button type="button" class="btn btn-ghost sm ss-side-btn" data-ss-side="${side}" title="Hiện lại cả 2 khung cạnh nhau">Hiện cả 2 khung</button>`
+          : `<button type="button" class="btn btn-ghost sm ss-side-btn" data-ss-side="${bx.key}" title="Ẩn khung ${esc(bx.label)} sang ${bx.n ? "phải" : "trái"}, khung kia rộng hết">${bx.n ? "Ẩn ▶" : "◀ Ẩn"}</button>`}</div>
       <div class="ss-list${scrollCls}">${bx.vis.map((s) => rowHtml(s, bx.all.indexOf(s) + 1, bx.all.length)).join("")}</div>${empty}${more}
     </section>`;
   }).join("");
@@ -710,7 +727,7 @@ function renderSavedSearches() {
   const mergedSent = activeSentSet();
   let toolsHtml = "";
   if (active || mergedSent.size || exclIds.length) {
-    const allMatched = active ? state.properties.filter((p) => matchCrit(p, active.crit)) : state.properties.filter((p) => p.available && nearOk(p));
+    const allMatched = active ? state.properties.filter((p) => matchCrit(p, active.crit, mergedSent)) : state.properties.filter((p) => p.available && nearOk(p));
     const sentInMatched = allMatched.filter((p) => mergedSent.has(p.id)).length;
     const unsentInMatched = Math.max(0, allMatched.length - sentInMatched);
     const dropInMatched = allMatched.filter((p) => priceDrop.has(p.id)).length;
@@ -722,7 +739,7 @@ function renderSavedSearches() {
         <button type="button" class="btn btn-ghost sm${sentFilter === "sent" ? " is-on" : ""}" data-ss-sent-f="sent">✓ Đã gửi (${sentInMatched})</button>
         ${(dropInMatched > 0 || sentFilter === "drop") ? `<button type="button" class="btn btn-ghost sm ss-drop-tab${sentFilter === "drop" ? " is-on" : ""}" data-ss-sent-f="drop" title="Chỉ hiện các căn vừa giảm giá">📉 Giảm giá (${dropInMatched})</button>` : ""}
       </span>
-      ${active ? `<button type="button" class="btn btn-primary sm" data-ss-update title="Lưu đè bộ lọc, khoảng giá, sơ đồ, bán kính hoặc vùng vẽ đang chọn vào tìm kiếm này (giữ nguyên căn đã gửi & đã loại)">💾 Cập nhật “${esc(active.name)}”</button><button type="button" class="btn btn-ghost sm" data-ss-new title="Thoát khách đang mở, xoá bộ lọc cũ để tìm cho khách khác">＋ Tìm khách mới</button>` : ""}
+      ${active && NEW_NHA ? `<button type="button" class="btn btn-ghost sm" data-ss-update title="Lưu các ô lọc đang chọn vào khách này (giữ nguyên căn đã gửi và đã loại)">💾 Lưu bộ lọc</button>` : active ? `<button type="button" class="btn btn-primary sm" data-ss-update title="Lưu đè bộ lọc, khoảng giá, sơ đồ, bán kính hoặc vùng vẽ đang chọn vào tìm kiếm này (giữ nguyên căn đã gửi & đã loại)">💾 Cập nhật “${esc(active.name)}”</button><button type="button" class="btn btn-ghost sm" data-ss-new title="Thoát khách đang mở, xoá bộ lọc cũ để tìm cho khách khác">＋ Tìm khách mới</button>` : ""}
       ${active && unsentInMatched > 0 ? `<button type="button" class="btn btn-primary sm" data-ss-send5 title="Kiểm tra lại 申込 → tạo 1 link baryuu.com/p/ gồm 5 căn tốt nhất chưa gửi cho khách này → copy tin nhắn (theo ngôn ngữ khách) → nút mở Messenger của khách">📤 Gửi 5 căn tốt nhất chưa gửi</button>` : ""}
       ${active && unsentInMatched > 0 ? `<button type="button" class="btn btn-ghost sm" data-ss-enrich title="Đẩy top 5 căn chưa gửi thiếu ảnh/cũ của khách này sang Tiện ích Cốc Cốc để lấy ảnh tạm 24h & kiểm tra 募集中/申込">⚡ Lấy ảnh top 5 chưa gửi</button>` : ""}
       ${exclIds.length ? `<button type="button" class="btn btn-ghost sm" data-ss-excl-toggle>${exclOpen ? "▾" : "▸"} 🚫 Đã loại ${exclIds.length} căn · Xem / Hoàn tác</button><button type="button" class="btn btn-ghost sm" data-ss-undo-all>↩ Hoàn tác tất cả</button>` : ""}
@@ -733,7 +750,24 @@ function renderSavedSearches() {
       }).join("")}</div>` : ""}
     </div>`;
   }
-  box.innerHTML = headHtml + listHtml + moreHtml + toolsHtml;
+  box.innerHTML = headHtml + listHtml + moreHtml + (NEW_NHA ? "" : toolsHtml);
+  if (NEW_NHA) {
+    setNhaCount("clients", savedSearches.length, ord.reduce((n, s) => n + (s.id === activeSavedSearchId ? 0 : Math.min(999, savedStats.get(s.id)?.fresh || 0)), 0));
+    paintNhaFor(toolsHtml);
+  }
+}
+/* 1/1 đợt 2 — tab Nhà mới: thanh "Đang tìm cho …" ngay trên danh sách căn (kèm nút gửi 5 căn, đã gửi / chưa gửi, căn đã loại) */
+let nhaListN = 0;
+function paintNhaFor(toolsHtml) {
+  if (!NEW_NHA) return;
+  const bar = $("#nha-for"), misc = $("#nha-misc"), act = activeSaved(), onMap = mapOn() || !!BROWSE.poly;
+  misc.innerHTML = act ? "" : toolsHtml;
+  bar.hidden = !act && !onMap;
+  if (bar.hidden) { bar.innerHTML = ""; return; }
+  const where = nearOn() ? `${esc(NEAR.label || "điểm đã chọn")} · ${NEAR.maxMin ? `≤ ${NEAR.maxMin} phút` : `${NEAR.km} km`}` : onMap ? "khu đang xem trên bản đồ" : "";
+  const c = act?.client_id ? state.clients.find((x) => x.id === act.client_id) : null, fb = c && clientFbUrl(c);
+  bar.innerHTML = `<div class="nha-for-h"><p><b>${act ? `Đang tìm cho ${esc(act.name)}` : nearOn() ? `Quanh ${where}` : "Khu đang xem trên bản đồ"}</b><span>${[act && where, `${nhaListN.toLocaleString("vi-VN")} căn`].filter(Boolean).join(" · ")}</span></p>
+      <div class="row-actions">${onMap ? '<button type="button" class="btn btn-ghost sm" data-nha-go="map">🗺 Xem bản đồ</button>' : ""}${c ? `<button type="button" class="btn btn-ghost sm" data-ss-client="${c.id}">Hồ sơ khách</button>` : ""}${fb ? `<a class="btn btn-ghost sm" href="${esc(fb)}" target="_blank" rel="noopener">Messenger ↗</a>` : ""}<button type="button" class="btn btn-ghost sm" data-nha-clear>✕ Bỏ</button></div></div>${act ? toolsHtml : ""}`;
 }
 async function persistSavedOrder() {
   savedSearches = orderedSaved(); state.savedSearches = savedSearches; // lưu đúng thứ tự đang hiện (⭐ → thường → 🔕) để số thứ tự khớp sau F5
@@ -1047,7 +1081,7 @@ async function saveSearchNow() {
   // 24/12: tìm kiếm mới lên đầu (ngay dưới các dòng ⭐) và LƯU thứ tự — trước chỉ lên đầu tạm, F5 lại rơi xuống cuối
   savedSearches.unshift(data); renderSavedSearches(); refreshSavedStats(); persistSavedOrder(); toast(`Đã lưu “${data.name}”. Có căn mới hợp sẽ hiện 🔔 ở đây.`);
 }
-function startNewSearch() {
+function startNewSearch({ stay = false } = {}) {
   activeSavedSearchId = null;
   activeSavedSearchPrevSeen = 0;
   userTouchedLays = false;
@@ -1070,6 +1104,8 @@ function startNewSearch() {
   const stEl = $("#near-status");
   if (stEl) stEl.textContent = "✨ Đang ở tìm kiếm mới — nhập ga / khu vực (hoặc dán tin nhắn khách), chọn bộ lọc rồi bấm 💾 Lưu tìm kiếm mới.";
   renderProps();
+  if (stay) return; // tab Nhà mới: "✕ Bỏ" chỉ bỏ khách đang mở, vẫn ở danh sách căn
+  showNha("map");
   if (qEl) {
     qEl.scrollIntoView({ behavior: "smooth", block: "center" });
     setTimeout(() => qEl.focus(), 200);
@@ -1127,10 +1163,12 @@ async function updateActiveSavedSearch() {
 }
 async function openSavedSearch(id, { onlyDrops = false } = {}) {
   const s = savedSearches.find((x) => x.id === id); if (!s) return;
+  if (ssSide && SS_BOXES[ssBox(s)].key === ssSide) setSsSide(""); // khách nằm ở khung đang ẩn → mở lại khung đó
   const c = s.crit || {}, f = c.f || {};
   activeSavedSearchId = id;
   activeSavedSearchPrevSeen = Date.parse(s.last_seen_at || 0);
   userTouchedLays = false;
+  if (NEW_NHA) { showNha("list"); nhaTop(); const bar = $("#nha-for"); bar.hidden = false; bar.innerHTML = `<p class="muted">⏳ Đang mở <b>${esc(s.name)}</b>…</p>`; $("#prop-list").innerHTML = ""; }
   setNewSince(activeSavedSearchPrevSeen);
   Object.assign(PF2, { pref: "", city: "", fresh: "", priceMin: f.priceMin || (c.mcp?.budget_min_man ? String(c.mcp.budget_min_man) : ""), price: f.price || (c.mcp?.budget_man ? String(c.mcp.budget_man) : ""), lay: f.lay || "", size: f.size || (c.mcp?.size_min ? String(c.mcp.size_min) : ""), sizeMax: f.sizeMax || (c.mcp?.size_max ? String(c.mcp.size_max) : ""), walk: f.walk || (c.mcp?.walk_max ? String(c.mcp.walk_max) : ""), src: f.src || "" });
   const initLays = Array.isArray(c.mcp?.layouts) && c.mcp.layouts.length ? c.mcp.layouts : (Array.isArray(f.lays) && f.lays.length ? f.lays : []);
@@ -1163,7 +1201,7 @@ async function openSavedSearch(id, { onlyDrops = false } = {}) {
   renderProps(); if (c.b) setTimeout(() => fitTo(c.b), 300);
   await sb.from("saved_searches").update({ last_seen_at: nowIso }).eq("id", id);
   renderSavedSearches();
-  $("#near-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (NEW_NHA) nhaTop(); else $("#near-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 async function deleteSavedSearch(id) {
   const s = savedSearches.find((x) => x.id === id); if (!s || !(await confirmDialog(`Xoá tìm kiếm “${s.name}”?`, "Xoá"))) return;
@@ -1448,9 +1486,12 @@ async function bulkWeb(publish) {
 }
 
 // allArea / withNoAd: mặc định TẮT → chỉ hiện căn Kanto có AD (riêng Nhà Leo phủ TOÀN NHẬT BẢN ≤25 man). leoNoAd: lọc nhanh căn Leo chưa nhập AD.
-let propShow = 48;
-const PF2 = { pref: "", city: "", priceMin: "", price: "", lay: "", lays: new Set(), walk: "", size: "", sizeMax: "", fresh: "", src: "", sort: "best", feats: new Set(), allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false };
+const PAGE = NEW_NHA ? 24 : 48; // thẻ ảnh to: 24 căn / lượt
+let propShow = PAGE;
+const PF2 = { pref: "", city: "", priceMin: "", price: "", lay: "", lays: new Set(), walk: "", size: "", sizeMax: "", fresh: "", src: "", sort: "best", feats: new Set(), allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false, withBoth: false };
 const expOk = (p) => PF2.withExpired || !isExpired(p);
+// 1/1 (Long): căn phải đóng cả cọc và lễ → đầu vào quá cao, mặc định ẩn khỏi danh sách / bản đồ / số đếm của khách; căn đã gửi cho khách (sent) vẫn hiện
+const bothOk = (p, sent = null) => PF2.withBoth || !bothDeposits(p) || !!sent?.has(p.id);
 // Long 18/12: căn quá 25 man/tháng (gồm phí) không cần → mặc định ẩn (13/12 là 13 man)
 const MAX13 = 250000;
 const priceOk = (p) => PF2.over13 || (+PF2.price > 25) || (+PF2.priceMin > 25) || p.kind === "buy" || !+p.rent || monthlyRent(p) <= MAX13;
@@ -1495,7 +1536,7 @@ const FEATS = { client: ["👥 Có khách hợp", (p) => (fitOrLocal(p).ok || []
   leohot: ["🔥 Leo hot (ダブル割 + rẻ hơn khu + gần ga lớn)", (p) => !!leoHot(p)],
   // 29/12 (Long: "đầu vào chỉ 1 tháng tiền nhà hay cực ưu đãi vào nhà thấp"): đầu vào ước tính (trừ tháng được miễn) ≤ 4 tháng tiền nhà.
   // Thực tế thấp nhất trong kho ≈ 2,5 tháng (Leo) / ≈ 3,7 tháng (nhà thường 0 cọc 0 lễ): luôn có tháng vào + tháng sau, bảo lãnh, bảo hiểm, đổi khoá, môi giới
-  lowinit: ["💴 Đầu vào ≤ 4 tháng nhà", (p) => { const r = initRatio(p); return r > 0 && r <= 4; }], crei0: ["礼金 0", (p) => leoCampaign(p).rei0], ad2: ["AD ≥ 2 tháng", (p) => +p.ad_months >= 2], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
+  lowinit: ["💴 Đầu vào ≤ 4 tháng nhà", (p) => { const r = initRatio(p); return r > 0 && r <= 4; }], crei0: ["礼金 0", (p) => leoCampaign(p).rei0], ad2: ["AD ≥ 2 tháng", (p) => +p.ad_months >= 2], ad3: ["AD ≥ 3 tháng", (p) => +p.ad_months >= 3], stale: ["⚠ Cần xác nhận lại", isStale], photo: ["📷 Có ảnh phòng", (p) => liveCard(p).n > 0], nophoto: ["Chưa có ảnh", (p) => !(p.photos || []).length] };
 // 28/12 (lag tab Nhà): ngày ISO so bằng < > (localeCompare chậm ~10× trên 20.000 căn); "⭐ Tốt nhất" tính khoá 1 lần / căn rồi mới xếp
 const strDesc = (x, y) => (x < y ? 1 : x > y ? -1 : 0);
 function sortProps(arr, cmp) {
@@ -1581,10 +1622,15 @@ function renderFilters2(n, sc = {}) {
   const prefs = PF2.allArea ? [...KANTO, ...others] : KANTO;
   const cities = PF2.pref ? [...new Set(state.properties.filter((p) => areaOf(p) === PF2.pref).map(cityOf).filter(Boolean))] : [];
   const sel = (k, label, opts) => `<label class="pf-sel"><span>${label}</span><select data-pf="${k}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(PF2[k]) === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
-  const advCnt = (PF2.src ? 1 : 0) + (PF2.fresh ? 1 : 0) + (PF2.size ? 1 : 0) + (PF2.sizeMax ? 1 : 0) + PF2.feats.size + (PF2.allArea ? 1 : 0) + (PF2.withNoAd ? 1 : 0) + (PF2.leoNoAd ? 1 : 0) + (PF2.over13 ? 1 : 0) + (PF2.withExpired ? 1 : 0);
+  const advCnt = (PF2.src ? 1 : 0) + (PF2.fresh ? 1 : 0) + (PF2.size ? 1 : 0) + (PF2.sizeMax ? 1 : 0) + PF2.feats.size + (PF2.allArea ? 1 : 0) + (PF2.withNoAd ? 1 : 0) + (PF2.leoNoAd ? 1 : 0) + (PF2.over13 ? 1 : 0) + (PF2.withExpired ? 1 : 0) + (PF2.withBoth ? 1 : 0);
   const active = PF2.pref || PF2.priceMin || PF2.price || PF2.lay || PF2.lays.size || PF2.walk || advCnt;
   const scopeBtn = (k, t, extra, tip) => `<button type="button" data-pfscope="${k}" aria-pressed="${PF2[k]}" title="${esc(tip)}">${esc(t)}${extra ? ` <span class="muted">(+${extra})</span>` : ""}</button>`;
   const wasOpen = $("#pf-adv")?.open; if (wasOpen !== undefined) pfAdvOpen = wasOpen;
+  // tab Nhà mới: 1 hàng ô chọn hay dùng nhất + 6 chip; mọi thứ khác nằm trong "Lọc nâng cao" (chip đang bật ở đó vẫn hiện ra ngoài để bấm tắt)
+  const QUICK = [["fresh", `Mới 24 giờ${sc.fresh ? ` (${sc.fresh})` : ""}`], ["photo", "📷 Có ảnh phòng"], ["zero", "0 cọc 0 lễ"], ["lowinit", "Đầu vào thấp"], ["two_ok", "Ở 2 người"], ["pet", "Thú cưng"]];
+  const quickNew = [...QUICK, ...[...PF2.feats].filter((k) => !QUICK.some(([q]) => q === k)).map((k) => [k, `✕ ${FEATS[k][0]}`])];
+  const advIn = advCnt - (NEW_NHA ? QUICK.filter(([k]) => PF2.feats.has(k)).length : 0);
+  const pfChips = (arr) => arr.map(([k, t]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("");
   box.innerHTML = `<div class="pf-sels">
       ${sel("pref", "Khu vực", [["", PF2.allArea ? "Tất cả" : "Cả 4 tỉnh Kanto"], ...prefs.map((x) => [x, PREF_VI[x] ? `${PREF_VI[x]} (${x})` : x])])}
       ${cities.length > 1 ? sel("city", "Quận / TP", [["", "Tất cả"], ...cities.map((x) => [x, x])]) : ""}
@@ -1593,9 +1639,10 @@ function renderFilters2(n, sc = {}) {
       ${sel("walk", "Đi bộ tới ga", [["", "Không giới hạn"], ["5", "≤ 5 phút"], ["10", "≤ 10 phút"], ["15", "≤ 15 phút"]])}
       ${sel("sort", "Sắp xếp", Object.entries(SORTS).filter(([k]) => nearOn() || !NEAR_SORTS.includes(k)).map(([k, [t]]) => [k, t]))}
     </div>
-    <div class="chips pf-quick" role="group" aria-label="Lọc nhanh phổ biến">${[["client", "👥 Có khách hợp"], ["zero", "0 cọc 0 lễ"], ["foreign", "🌏 外国籍可"], ["two_ok", "👥 2 người"], ["share_ok", "🤝 Ở ghép"], ["verified3d", "🟢 Mới kiểm ≤3 ngày"], ["pet", "🐾 ペット可/相談"], ["maisonette", "🪜 メゾネット"], ["flat1", "🏢 1 tầng"], ["ad2", "AD ≥ 2"], ["cfree1", "🎁 Free rent"], ["lowinit", "💴 Đầu vào thấp"], ["fresh", "🆕 Mới 24h"]].map(([k, t]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
+    <div class="chips pf-quick" role="group" aria-label="Lọc nhanh phổ biến">${pfChips(NEW_NHA ? quickNew : [["client", "👥 Có khách hợp"], ["zero", "0 cọc 0 lễ"], ["foreign", "🌏 外国籍可"], ["two_ok", "👥 2 người"], ["share_ok", "🤝 Ở ghép"], ["verified3d", "🟢 Mới kiểm ≤3 ngày"], ["pet", "🐾 ペット可/相談"], ["maisonette", "🪜 メゾネット"], ["flat1", "🏢 1 tầng"], ["ad2", "AD ≥ 2"], ["cfree1", "🎁 Free rent"], ["lowinit", "💴 Đầu vào thấp"], ["fresh", "🆕 Mới 24h"]])}</div>
+    ${sc.typed && sc.both && !PF2.withBoth ? `<p class="muted pf-note">Có ${sc.both.toLocaleString("vi-VN")} căn khớp tên đang ẩn vì vừa cọc vừa lễ. <button type="button" class="link-btn" data-pfscope="withBoth">Hiện các căn này</button></p>` : ""}
     <details class="pf-adv" id="pf-adv"${pfAdvOpen ? " open" : ""}>
-      <summary>⚙ Lọc nâng cao${advCnt ? ` <b>(${advCnt} đang bật)</b>` : ""} <span class="muted">· ${PF2.allArea ? "mọi khu vực" : "Kanto"} · ${PF2.withNoAd || PF2.leoNoAd ? "cả AD < 50%" : "AD ≥ 50%"} · ${PF2.over13 ? "mọi giá" : "≤ 25 man"}</span></summary>
+      <summary>⚙ Lọc nâng cao${advIn ? ` <b>(${advIn} đang bật)</b>` : ""} <span class="muted">· ${PF2.allArea ? "mọi khu vực" : "Kanto"} · ${PF2.withNoAd || PF2.leoNoAd ? "cả AD < 50%" : "AD ≥ 50%"} · ${PF2.over13 ? "mọi giá" : "≤ 25 man"}${PF2.withBoth ? "" : " · bỏ căn vừa cọc vừa lễ"}</span></summary>
       <div class="pf-sels pf-sels-adv">
         ${sel("src", "Nguồn", [["", "Mọi nguồn"], ["itandi", "ITANDI"], ["atbb", "ATBB"], ["leo", "Leo (trang Leo)"], ["other", "Khác"]])}
         ${sel("fresh", "Căn mới thêm", [["", "Mọi lúc"], ["1", "🆕 24 giờ qua"], ["3", "🆕 3 ngày qua"], ["7", "🆕 7 ngày qua"]])}
@@ -1606,6 +1653,7 @@ function renderFilters2(n, sc = {}) {
         ${scopeBtn("allArea", "Cả ngoài Kanto", PF2.allArea ? 0 : sc.outArea, "Mặc định tắt: chỉ hiện căn ở Tokyo, Saitama, Chiba, Kanagawa")}
         ${scopeBtn("withNoAd", "Cả căn AD < 50%", PF2.withNoAd ? 0 : sc.noAd, "Mặc định tắt: chỉ hiện căn có AD (広告料) từ 50% (0.5 tháng)")}
         ${scopeBtn("over13", "Cả căn > 25 man", PF2.over13 ? 0 : sc.over13, "Mặc định tắt: chỉ hiện căn ≤ 25 man/tháng (gồm phí quản lý)")}
+        ${scopeBtn("withBoth", "Cả căn vừa cọc vừa lễ", PF2.withBoth ? 0 : sc.both, "Mặc định tắt: căn phải đóng cả cọc (敷金) và lễ (礼金) có đầu vào cao → không nổi bật, không đề xuất cho khách")}
         ${scopeBtn("withExpired", "⌛ Cả căn hết hạn", PF2.withExpired ? 0 : sc.expired, `Mặc định tắt: căn quá ${EXPIRE_DAYS} ngày không ai thấy lại (không xác nhận, tiện ích không quét lại) bị ẩn, không đăng, không gợi ý cho khách`)}
       </div>
       <div class="chips pf-feats">${Object.entries(FEATS).map(([k, [t]]) => `<button type="button" data-pft="${k}" aria-pressed="${PF2.feats.has(k)}">${esc(t)}</button>`).join("")}</div>
@@ -1613,9 +1661,9 @@ function renderFilters2(n, sc = {}) {
       ${!PF2.allArea && sc.unknown ? `<p class="muted pf-note">${sc.unknown} căn chưa rõ khu vực (không có địa chỉ, không đoán được từ ga/tên) đang bị ẩn — mở căn, nhập địa chỉ để hiện.</p>` : ""}
       ${sc.leoNoAd || PF2.leoNoAd ? `<p class="muted pf-note">${PF2.leoNoAd ? `Đang lọc <b>${sc.leoNoAd || 0} căn Leo chưa nhập AD</b> — mở từng căn, nhập AD để hiện trong danh sách. <button type="button" class="link-btn" data-pfleo>Thoát lọc</button>` : `${sc.leoNoAd} căn Leo chưa nhập AD — mở căn, nhập AD để hiện trong danh sách. <button type="button" class="link-btn" data-pfleo>Xem các căn này</button>`}</p>` : ""}
     </details>
-    ${sc.fresh && !PF2.feats.has("fresh") ? `<p class="muted pf-note">🆕 <b>${sc.fresh} căn mới</b> tiện ích tự đưa lên trong 24 giờ (có AD, Kanto) — gọi 管理会社 xác nhận rồi đăng. <button type="button" class="link-btn" data-pft="fresh">Xem các căn này</button></p>` : ""}
-    ${nearOn() ? `<p class="muted pf-note">📍 Đang lọc căn trong <b>${NEAR.km} km</b> quanh <b>${esc(NEAR.label)}</b>${sc.noGeo ? ` · ${sc.noGeo} căn chưa có toạ độ nên chưa tính được khoảng cách` : ""}. <button type="button" class="link-btn" data-near-itandi>🔎 Tìm thêm trên ITANDI quanh đây</button> · <button type="button" class="link-btn" data-near-leo>🏠 Lấy nhà Leo quanh đây (◎/○)</button> <span id="near-auto">${autoMsg}</span></p>` : ""}
-    <p class="muted pf-count"><b>${n}</b> căn${!loadAll ? ` · <span title="Nhà thường và Leo lấy riêng: mới đăng · AD cao · 0 cọc 0 lễ gần ga · giá tốt gần ga · đang chạy">⚡ Chế độ nhẹ: ${state.properties.length.toLocaleString("vi-VN")} căn nổi bật (mới · AD cao · 0 cọc gần ga · giá tốt)${state.availTotal ? ` trong ${state.availTotal.toLocaleString("vi-VN")} căn còn trống` : ""}</span> · <button type="button" class="link-btn" data-loadall>Tải toàn kho${state.availTotal ? ` (${state.availTotal.toLocaleString("vi-VN")})` : ""}</button>` : ""}${active ? ` · <button type="button" class="link-btn" data-pfreset>Xoá bộ lọc</button>` : ""}</p>`;
+    ${!NEW_NHA && sc.fresh && !PF2.feats.has("fresh") ? `<p class="muted pf-note">🆕 <b>${sc.fresh} căn mới</b> tiện ích tự đưa lên trong 24 giờ (có AD, Kanto) — gọi 管理会社 xác nhận rồi đăng. <button type="button" class="link-btn" data-pft="fresh">Xem các căn này</button></p>` : ""}
+    ${nearOn() && !NEW_NHA ? `<p class="muted pf-note">📍 Đang lọc căn trong <b>${NEAR.km} km</b> quanh <b>${esc(NEAR.label)}</b>${sc.noGeo ? ` · ${sc.noGeo} căn chưa có toạ độ nên chưa tính được khoảng cách` : ""}. <button type="button" class="link-btn" data-near-itandi>🔎 Tìm thêm trên ITANDI quanh đây</button> · <button type="button" class="link-btn" data-near-leo>🏠 Lấy nhà Leo quanh đây (◎/○)</button> <span id="near-auto">${autoMsg}</span></p>` : ""}
+    ${NEW_NHA ? `<p class="muted pf-count"><b>${n.toLocaleString("vi-VN")}</b> căn${!loadAll ? ` · <button type="button" class="link-btn" data-loadall title="Đang xem ${state.properties.length.toLocaleString("vi-VN")} căn nổi bật (mới · AD cao · 0 cọc gần ga · giá tốt)">Tìm cả kho${state.availTotal ? ` (${state.availTotal.toLocaleString("vi-VN")})` : ""}</button>` : ""}${active ? ` · <button type="button" class="link-btn" data-pfreset>Xoá bộ lọc</button>` : ""}</p>` : `<p class="muted pf-count"><b>${n}</b> căn${!loadAll ? ` · <span title="Nhà thường và Leo lấy riêng: mới đăng · AD cao · 0 cọc 0 lễ gần ga · giá tốt gần ga · đang chạy">⚡ Chế độ nhẹ: ${state.properties.length.toLocaleString("vi-VN")} căn nổi bật (mới · AD cao · 0 cọc gần ga · giá tốt)${state.availTotal ? ` trong ${state.availTotal.toLocaleString("vi-VN")} căn còn trống` : ""}</span> · <button type="button" class="link-btn" data-loadall>Tải toàn kho${state.availTotal ? ` (${state.availTotal.toLocaleString("vi-VN")})` : ""}</button>` : ""}${active ? ` · <button type="button" class="link-btn" data-pfreset>Xoá bộ lọc</button>` : ""}</p>`}`;
 }
 
 /* 18/12 — Lọc nhanh ngay trên bản đồ "📍 quanh địa điểm khách" (dùng chung bộ lọc của tab Nhà: bấm là danh sách + ghim đổi ngay) */
@@ -1708,7 +1756,7 @@ function renderNearQuick(n) {
     + (nqMoreOpen ? `<div class="nq-more-wrap">${more.map(renderGroup).join("")}</div>` : "");
 }
 function nearQuick(k, v) {
-  propShow = 48;
+  propShow = PAGE;
   if (k === "reset") { userTouchedLays = true; Object.assign(PF2, { priceMin: "", price: "", lay: "", walk: "", size: "", sizeMax: "", fresh: "", src: "" }); PF2.lays.clear(); PF2.feats.clear(); propKind = ""; $$("#prop-kind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === ""))); }
   else if (k === "lays") { userTouchedLays = true; PF2.lay = ""; PF2.lays.has(v) ? PF2.lays.delete(v) : PF2.lays.add(v); }
   else if (["price", "lay", "walk", "size", "fresh", "src"].includes(k)) { PF2[k] = PF2[k] === v ? "" : v; if (k === "fresh" && PF2.fresh && !NEAR_SORTS.includes(PF2.sort)) PF2.sort = "added"; }
@@ -1762,6 +1810,23 @@ async function ensureGeoPool() {
   } catch { /* bỏ qua lỗi mạng tạm */ }
   finally { geoPoolBusy = false; }
 }
+const cardUrl = (p, x) => photoUrl(p.thumbs?.[x] || x), liveCard = (p) => cardPhotos(p, (x) => photoAlive(cardUrl(p, x)));
+/* 1/1 đợt 2 — thẻ căn của tab Nhà mới (nha-card.js): ảnh phòng trước ảnh mặt bằng, tối đa 2 nhãn */
+function nhaItem(p) {
+  const buy = p.kind === "buy", ic = !buy && +p.rent ? initialCost(p).total : 0, ar = p.available ? areaRatio(p) : null, camp = leoCampaign(p);
+  const ph = liveCard(p), url = (x) => cardUrl(p, x), fresh = Date.parse(p.created_at || 0);
+  const tags = nhaTags({
+    gone: !p.available, expired: isExpired(p) ? seenDays(p) : 0, warn: p.available && /^⚠/.test(p.check_note || "") ? p.check_note : "", stale: isStale(p) ? ageDays(p) : 0,
+    drop: priceDrop.get(p.id)?.diff, isNew: activeSavedSearchPrevSeen > 0 ? fresh > activeSavedSearchPrevSeen : addedDays(p) < 1, tier: dealScore(p).tier,
+    camp: camp.text && (camp.double ? "ダブル割" : camp.freeMonths ? `${camp.freeMonths}ヶ月無料` : camp.text.slice(0, 14)), cheap: ar != null && ar <= 0.85 ? Math.round((1 - ar) * 100) : 0, zero: p.zero_initial,
+  });
+  return nhaCard({
+    id: p.id, photo: ph.first && url(ph.first), alts: ph.alts.map(url), plan: ph.plan, lost: ph.lost, photoN: ph.n, price: buy ? man(p.price || 0) : p.rent ? man(monthlyOf(p)) + "/tháng" : "", init: ic ? man(ic) : "",
+    layout: p.layout, m2: p.size_m2, city: placeOf(p)?.city, station: p.station, walk: p.walk_min, near: nearOn() ? nearBadge(p) : "", name: p.title, ad: buy ? null : +p.ad_months || 0, tags,
+    age: [isLeo(p) ? "Nhà Leo" : SRC_NAME[srcOf(p)] !== "Khác" && SRC_NAME[srcOf(p)], p.created_at && `Đăng ${timeAgoVi(p.created_at)}`, p._leoSiblings?.length > 1 && `+${p._leoSiblings.length - 1} phòng cùng toà`].filter(Boolean).join(" · "),
+    fit: buy ? "" : fitBtn(p), select: selMode, selected: selected.has(p.id),
+  });
+}
 function renderProps() {
   ensureGeoPool();
   const q = norm($("#pq").value), qa = placeAlias($("#pq").value);
@@ -1774,7 +1839,7 @@ function renderProps() {
   const sentSet = activeSentSet();
   const activeMcp = activeSaved()?.crit?.mcp || null;
   const activeExactLay = (!PF2.lays.size && !PF2.lay && !userTouchedLays && activeMcp) ? ((Array.isArray(activeMcp.layouts) && activeMcp.layouts.length) ? activeMcp.layouts : activeMcp.layout) : null;
-  const listRaw = base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)
+  const listRaw = base.filter((p) => areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p) && bothOk(p, sentSet)
     && (!activeExactLay || matchMcpLayout(p, activeExactLay))
     && (!exclSet.size || !exclSet.has(p.id))
     && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : sentFilter === "drop" ? priceDrop.has(p.id) : !sentSet.has(p.id)))
@@ -1784,7 +1849,7 @@ function renderProps() {
   loadFitBox(listPre); // 28/12: khung 👥 Căn hợp khách = bộ lọc (hợp / suýt hợp / tên khách)
   const list = applyFitFilter(listPre);
   // 28/12 (lag tab Nhà): đếm căn đang ẩn trong 3 lượt duyệt thay vì 9 lượt filter riêng
-  const sc = { outArea: 0, noAd: 0, unknown: 0, leoNoAd: 0, fresh: 0, over13: 0, expired: 0, junk: 0, noGeo: 0 };
+  const sc = { outArea: 0, noAd: 0, unknown: 0, leoNoAd: 0, fresh: 0, over13: 0, expired: 0, both: 0, junk: 0, noGeo: 0, typed: !!q };
   for (const p of base) {
     const ad = adOk(p), lna = leoNoAdOk(p);
     if (!lna) continue;
@@ -1792,21 +1857,23 @@ function renderProps() {
     if (ad && !isKanto(p)) sc.outArea++;
     if (ar && !hasAd(p) && p.kind !== "buy") sc.noAd++;
     if (ad && !areaOf(p)) sc.unknown++;
-    if (ar && ad) { if (!priceOk(p)) sc.over13++; else if (isExpired(p)) sc.expired++; }
+    if (ar && ad) { if (!priceOk(p)) sc.over13++; else if (isExpired(p)) sc.expired++; else if (!sentSet.has(p.id) && bothDeposits(p)) sc.both++; }
   }
   for (const p of state.properties) {
     if (p.available && isLeo(p) && !hasAd(p) && areaOk(p)) sc.leoNoAd++;
-    if (p.available && isFreshAuto(p)) sc.fresh++;
+    if (p.available && isFreshAuto(p) && bothOk(p)) sc.fresh++;
     if (isJunk(p)) sc.junk++;
   }
-  if (nearOn()) for (const p of base0) if (!hasGeo(p) && areaOk(p) && adOk(p) && priceOk(p) && expOk(p)) sc.noGeo++;
+  if (nearOn()) for (const p of base0) if (!hasGeo(p) && areaOk(p) && adOk(p) && priceOk(p) && expOk(p) && bothOk(p, sentSet)) sc.noGeo++;
   renderFilters2(list.length, sc);
   renderPicks();
   renderFitBox(listPre, list.length);
   $("#prop-empty").hidden = list.length > 0;
   // 13/12: có ~1.300 căn → vẽ trước 150 căn đầu (đã xếp tốt nhất lên đầu), bấm "Xem thêm" để vẽ tiếp
   const shown = list.slice(0, propShow);
+  nhaListN = list.length;
   $("#prop-list").innerHTML = shown.map((p) => {
+    if (NEW_NHA) return nhaItem(p);
     const ad = +p.ad_months || 0; // AD nội bộ: chỉ hiện trong tool, không bao giờ lên web / bài đăng
     const adBadge = p.kind === "buy" ? "" : ad > 0 ? `<span class="badge ad ad-${ad >= 3 ? "hi" : ad >= 2 ? "mid" : "lo"}" title="AD ${ad} tháng (広告料)">AD ${Math.round(ad * 100)}%</span>` : '<span class="badge ad ad-none" title="Chưa biết AD: hỏi 管理会社 / xem trên ATBB, ITANDI">AD ?</span>';
     const ic = p.kind !== "buy" && +p.rent ? initialCost(p).total : 0;
@@ -1828,8 +1895,8 @@ function renderProps() {
         ${ic ? `<span class="card-cost" title="Ước tính: cọc + lễ + môi giới + tháng đầu + bảo lãnh 50% + bảo hiểm/khoá">Đầu vào ≈ <b>${esc(man(ic))}</b></span>` : ""}
         ${isExpired(p) ? `<span class="card-next stale">⌛ Hết hạn · ${seenDays(p) >= 999 ? "không rõ ngày" : `không ai thấy lại ${seenDays(p)} ngày`} · không đăng, không gợi ý khách</span>` : isStale(p) ? `<span class="card-next stale">⚠ Cần xác nhận lại · ${ageDays(p) >= 999 ? "chưa có ngày xác nhận" : `xác nhận ${ageDays(p)} ngày trước`}</span>` : ""}
       </span></button>${p.kind === "buy" ? "" : fitBtn(p)}</li>`;
-  }).join("") + (list.length > shown.length ? `<li class="more-row"><button class="btn btn-ghost" type="button" id="prop-more">Xem thêm ${Math.min(48, list.length - shown.length)} căn (còn ${list.length - shown.length})</button></li>` : "");
-  $("#prop-more")?.addEventListener("click", () => { propShow += 48; renderProps(); });
+  }).join("") + (list.length > shown.length ? `<li class="more-row"><button class="btn btn-ghost" type="button" id="prop-more">Xem thêm ${Math.min(PAGE, list.length - shown.length)} căn (còn ${list.length - shown.length})</button></li>` : "");
+  $("#prop-more")?.addEventListener("click", () => { propShow += PAGE; renderProps(); });
   fillStations(shown);
   // 28/12: khách hợp căn (giờ tàu ≤ 60′ tới ga khách) — tải cho thẻ đang hiện; bật lọc "👥 Có khách hợp" → tải cả kho đang mở
   loadFits(shown.map((p) => p.id)).then((n) => { if (n) refreshFitLines(); });
@@ -1856,7 +1923,7 @@ function renderProps() {
   renderNearQuick(list.length);
   const outerCand = nearOn()
     ? collapseLeoCheapest(base0
-        .filter((p) => !nearOk(p) && hasGeo(p) && areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p)
+        .filter((p) => !nearOk(p) && hasGeo(p) && areaOk(p) && adOk(p) && leoNoAdOk(p) && priceOk(p) && expOk(p) && bothOk(p, sentSet)
           && (!exclSet.size || !exclSet.has(p.id))
           && (sentFilter === "all" || (sentFilter === "sent" ? sentSet.has(p.id) : sentFilter === "drop" ? priceDrop.has(p.id) : !sentSet.has(p.id))))
         .map((p) => { const d = distKm(p); return { p, d, min: d <= 42 ? travelMin(d, p).min : 999 }; })
@@ -1878,7 +1945,7 @@ function renderProps() {
           : (showOuterPins ? `🔭 Pin ngoài vòng: Bật (${outerCand.length})` : `🔭 Pin ngoài vòng: Tắt (${outerCand.length})`);
     }
   }
-  drawMap(list, openProp, outerList);
+  if (!NEW_NHA || nhaPane() === "map") drawMap(list, openProp, outerList); // tab mới: bản đồ đang ẩn thì chưa vẽ (vẽ lúc ẩn sẽ sai khung)
   $$("#prop-list [data-id]").forEach((b) => b.addEventListener("click", () => { if (selMode) toggleSel(b.dataset.id); else openProp(b.dataset.id); }));
   $$("#prop-list [data-fit]").forEach((b) => b.addEventListener("click", () => openFitPop(b.dataset.fit)));
   $$("#prop-list [data-sel]").forEach((c) => c.addEventListener("change", () => toggleSel(c.dataset.sel)));
@@ -1913,7 +1980,7 @@ async function cleanJunk() {
 const lsFit = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch { return ""; } return v; };
 // 28/12 (2) (Long: "thêm 1 bộ lọc … căn hợp khách, 1 mục căn suýt hợp, 1 bên tìm theo tên khách → các căn ở dưới hiện đúng theo đó"):
 // khung này giờ là BỘ LỌC cho danh sách thẻ bên dưới (không còn danh sách riêng). mode: "" = mọi căn · "ok" = hợp khách · "near" = suýt hợp
-const fitBox = { mode: ["ok", "near", "leohot"].includes(lsFit("bds-fitbox-mode")) ? lsFit("bds-fitbox-mode") : "", q: "", list: [], shut: lsFit("bds-fitbox-shut") === "1" };
+const fitBox = { mode: ["ok", "near", "leohot"].includes(lsFit("bds-fitbox-mode")) ? lsFit("bds-fitbox-mode") : "", q: "", list: [], shut: lsFit("bds-fitbox-shut") !== "0" && !lsFit("bds-fitbox-mode") }; // 31/12: mặc định gọn 1 dòng
 const fitOn = () => !!(fitBox.mode || fitNorm(fitBox.q));
 // Khách khớp chữ đang gõ (trong các căn đã tính) → Set id; không gõ → null
 function fitQIds(list) {
@@ -1962,6 +2029,7 @@ function renderFitBox(list = fitBox.list, shownN = null) {
   const hotN = list.filter((p) => leoHot(p)).length;
   const hadFocus = document.activeElement?.matches?.("[data-fitbox-q]"), caret = hadFocus ? document.activeElement.selectionStart : 0;
   const chip = (m, label, tip = "") => `<button type="button" data-fitbox-mode="${m}" aria-pressed="${fitBox.mode === m}"${tip ? ` title="${esc(tip)}"` : ""}>${label}</button>`;
+  box.classList.toggle("is-open", !fitBox.shut);
   box.innerHTML = `<div class="fitbox-head"><button type="button" class="ss-box-toggle" data-fitbox-toggle aria-expanded="${!fitBox.shut}"><span class="kt-caret" aria-hidden="true">${fitBox.shut ? "▸" : "▾"}</span> <b>👥 Căn hợp khách</b> <span class="muted">${okN} căn hợp · ${nearN} suýt hợp${hotN ? ` · 🔥 ${hotN} Leo hot` : ""}${pending > 0 ? ` · đang tính… ${known.length}/${known.length + pending} căn` : ""}${fitOn() && shownN != null ? ` · <b>đang lọc ${shownN} căn bên dưới</b>` : ""}</span></button></div>
     ${fitBox.shut ? "" : `<div class="chips fitbox-tabs" role="group" aria-label="Lọc danh sách theo khách">
         ${chip("", "Mọi căn")}${chip("ok", `✅ Hợp khách (${okN})`)}${chip("near", `≈ Suýt hợp (${nearN})`)}${chip("leohot", `🔥 Leo hot (${hotN})`, "Leo Kanto đủ 3 điều: ダブル割 (miễn 2 tháng) · rẻ hơn ≥ 10% so với căn Leo cùng ga · ước tính ≤ 45′ tới ga lớn — căn nên giữ (仮押さえ) sớm")}
@@ -1993,13 +2061,14 @@ function loadFitBox(list) {
 function renderPicks() {
   const box = $("#prop-picks"); if (!box) return;
   // Chỉ căn Kanto + có AD + đăng được (không phụ thuộc nút bật tắt phạm vi)
-  const top = state.properties.filter((p) => canPost(p) && isKanto(p) && hasAd(p)).sort(dealCmp).slice(0, 5).map((p) => ({ p, d: dealScore(p) }));
+  const top = state.properties.filter((p) => canPost(p) && isKanto(p) && hasAd(p) && !bothDeposits(p)).sort(dealCmp).slice(0, 5).map((p) => ({ p, d: dealScore(p) }));
   const needCheck = state.properties.filter((p) => p.available && p.ad_allowed && isKanto(p) && hasAd(p) && isStale(p) && dealScore(p).tier).length;
   box.hidden = !top.length && !needCheck;
-  box.innerHTML = `<h3>Nên đăng hôm nay <span class="muted">(AD cao · đầu vào thấp · đăng được)</span></h3>
+  box.innerHTML = `<details${lsFit("bds-picks-open") === "1" ? " open" : ""}><summary><b>⭐ Nên đăng hôm nay</b> <span class="muted">${top.length} căn · AD cao, đầu vào thấp</span></summary>
     <ol>${top.map(({ p, d }) => `<li><button type="button" class="btn btn-primary sm" data-postnow="${p.id}" title="Mở tab Đăng với căn này, có sẵn bài tiếng Việt + tiếng Anh cho nhóm nước ngoài">Đăng ngay</button> <button type="button" class="link-btn" data-pick="${p.id}">${d.tier === "hot" ? "🔥 " : d.tier === "good" ? "⭐ " : ""}${esc(p.title)}</button>
       <span class="muted">AD ${Math.round((+p.ad_months || 0) * 100)}% · đầu vào ≈ ${esc(man(d.initial))}${p.zero_initial ? " (0円)" : ""}</span></li>`).join("")}</ol>
-    ${needCheck ? `<p class="muted">${needCheck} căn tốt khác cần gọi 管理会社 xác nhận còn trống rồi mới đăng (bấm lọc "⚠ Cần xác nhận lại").</p>` : ""}`;
+    ${needCheck ? `<p class="muted">${needCheck} căn tốt khác cần gọi 管理会社 xác nhận còn trống rồi mới đăng (bấm lọc "⚠ Cần xác nhận lại").</p>` : ""}</details>`;
+  box.querySelector("details").addEventListener("toggle", (e) => lsFit("bds-picks-open", e.target.open ? "1" : "0"));
   box.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => openProp(b.dataset.pick)));
   box.querySelectorAll("[data-postnow]").forEach((b) => b.addEventListener("click", () => { state.goTab?.("posts"); state.postProp?.(b.dataset.postnow); }));
 }
@@ -2183,7 +2252,7 @@ function openProposal(clientId, preselect = [], origin = null) {
   const c = state.clients.find((x) => x.id === clientId);
   if (!c) { toast("Chọn khách trước."); return; }
   const pickSet = new Set(preselect);
-  const props = state.properties.filter((p) => pickSet.has(p.id) || (p.available && !isExpired(p) && !isFlaggedGone(p) && (allowsJpSpouse(c) || p.foreigner_ok !== false)));
+  const props = state.properties.filter((p) => pickSet.has(p.id) || (p.available && !isExpired(p) && !isFlaggedGone(p) && !bothDeposits(p) && (allowsJpSpouse(c) || p.foreigner_ok !== false)));
   // 18/12: > 3.000 căn → chỉ liệt kê căn đã chọn + 40 căn hợp nhất (trước đây vẽ cả kho vào hộp thoại)
   const scoredAll = props.map((p) => ({ p, m: matchScore(c, p) }))
     .filter((x) => pickSet.has(x.p.id) || (x.m && (!x.m.hasAreaReq || x.m.areaHit)))
@@ -2456,7 +2525,7 @@ function renderClientMatchedList(clientId, proposals, keepLimit = false) {
   const shown = rows.slice(0, cmLimit);
 
   const condChips = [
-    budgetYen(c.budget) && `≤ ${man(budgetYen(c.budget))}`,
+    budgetOf(c) && `≤ ${man(budgetOf(c))}`,
     cd.minSize && `≥ ${cd.minSize}㎡`,
     cd.minRooms && `≥ ${cd.minRooms} phòng`,
     cd.needLdk && "≥ 1LDK",
@@ -2722,10 +2791,9 @@ async function renderExtHealth() {
     const remote = e && e.status === "ok" ? `🟢 Tiện ích ở máy nhà vẫn chạy (ghi tình trạng ${fmtAgo(e.last_seen_min)} trước${e.version ? ` · ${e.version}` : ""}).`
       : e && e.status === "down" ? `🔴 Tiện ích ở máy nhà im lặng ${fmtAgo(e.last_seen_min)} — kiểm 申込, lấy ảnh, căn mới đang DỪNG.` : "";
     box.hidden = false; box.className = "ext-health warn";
-    box.innerHTML = "⚠ Không thấy tiện ích BDS trên trình duyệt này — căn mới sẽ không tự lên app. Mở Cốc Cốc có cài tiện ích (bấm F5 nếu vừa cập nhật tiện ích)."
-      + (remote ? `<br>${esc(remote)}` : "")
-      + (jobs ? `<br>⏳ ${esc(jobs.text)}` : "")
-      + (tkHtml ? `<ul class="eh-list">${tkHtml}</ul>` : ""); return;
+    box.innerHTML = `<details><summary>⚠ Trình duyệt này chưa có tiện ích BDS <span class="muted">· ${remote ? esc(remote) : "căn mới không tự lên app từ máy này"}</span></summary><ul class="eh-list">
+      <li>Mở app bằng Cốc Cốc (có cài tiện ích) để căn mới tự lên. Vừa cập nhật tiện ích thì bấm F5.</li>
+      ${jobs ? `<li>⏳ ${esc(jobs.text)}</li>` : ""}${tkHtml}</ul></details>`; return;
   }
   // 20/12: gọn — 1 dòng trạng thái 3 nguồn; chỉ báo đỏ khi lỗi trong 3 giờ gần đây hoặc hết phiên đăng nhập
   const fresh = (t) => t && Date.now() - t < 3 * 3600e3;
@@ -2747,7 +2815,8 @@ async function renderExtHealth() {
   const SITE_KEY = { ITANDI: "itandi", ATBB: "atbb", Leo: "leo" };
   box.dataset.extV = d.version || "";
   const openBtn = (n, cls = "") => `<button type="button" class="eh-open${cls}" data-eh-open="${SITE_KEY[n]}" title="Mở ${n} (chuyển tới tab đang mở; chưa có thì mở tab mới) — đăng nhập lại nếu cần">↗ Mở ${n}</button>`;
-  box.innerHTML = `<details${anyBad ? " open" : ""}><summary>🧩 Tiện ích ${esc(d.version || "")} · ${src.map(([n, st]) => `${icon[st]} ${n} <span class="muted">${word[st]}</span>${st === "bad" ? " " + openBtn(n, " is-bad") : ""}`).join(" · ")}${tk ? ` · ${icon[tk.st]} Video <span class="muted">${tk.st === "ok" ? "worker chạy" : tk.bad ? "cần xem" : "worker tắt"}</span>` : ""}</summary>
+  // 31/12: luôn gọn 1 dòng — chấm 🔴 + nút ↗ Mở đã nằm ngay trên dòng tóm tắt, chi tiết bấm mới mở
+  box.innerHTML = `<details><summary>🧩 Tiện ích ${esc(d.version || "")} · ${src.map(([n, st]) => `${icon[st]} ${n} <span class="muted">${word[st]}</span>${st === "bad" ? " " + openBtn(n, " is-bad") : ""}`).join(" · ")}${tk ? ` · ${icon[tk.st]} Video <span class="muted">${tk.st === "ok" ? "worker chạy" : tk.bad ? "cần xem" : "worker tắt"}</span>` : ""}</summary>
     <ul class="eh-list">${src.map(([n, st, lines]) => `<li><b>${n}</b> ${openBtn(n)}: ${lines.filter(Boolean).map((l) => esc(l)).join(" · ") || "—"}</li>`).join("")}
     ${tkHtml}
     ${jobs ? `<li><b>⏳ Hàng đợi</b>: ${esc(jobs.text)}</li>` : ""}
@@ -2791,33 +2860,42 @@ window.__bdsOpenProp = async (id) => {
   openProp(id);
 };
 export function initProps() {
+  const ssHosts = [$("#near-box"), ...mountNha((name) => { // tab Nhà mới: mở mục Bản đồ thì mới vẽ bản đồ
+    if (name !== "map") return;
+    const b = BROWSE.on && BROWSE.b; renderProps(); if (b) setTimeout(() => fitTo(b), 300);
+  }, (name) => { if (name === "map" && !mapOn() && !BROWSE.poly) $("#near-browse").click(); }, () => { if (PF2.feats.has("photo") && nhaPane() === "list" && !document.querySelector("dialog[open]")) renderProps(); })]; // chưa chọn nơi nào → mở sẵn bản đồ ở chế độ lướt, không để trang trống
+  const onBox = (type, fn) => ssHosts.forEach((x) => x?.addEventListener(type, fn)); // các nút Tìm kiếm đã lưu (tab mới: nằm ngoài #near-box)
+  if (NEW_NHA) $("#nha-for").addEventListener("click", (e) => {
+    if (e.target.closest("[data-nha-go]")) { showNha("map"); setTimeout(() => $("#near-mapwrap")?.scrollIntoView({ block: "start" }), 50); }
+    if (e.target.closest("[data-nha-clear]")) { startNewSearch({ stay: true }); renderSavedSearches(); }
+  });
   initLiveSearch();
   $("#prop-fitbox")?.addEventListener("click", (e) => {
     if (e.target.closest("[data-fitbox-toggle]")) { fitBox.shut = !fitBox.shut; lsFit("bds-fitbox-shut", fitBox.shut ? "1" : "0"); renderProps(); return; }
-    const m = e.target.closest("[data-fitbox-mode]"); if (m) { fitBox.mode = m.dataset.fitboxMode; lsFit("bds-fitbox-mode", fitBox.mode); propShow = 48; renderProps(); return; }
-    if (e.target.closest("[data-fitbox-clear]")) { fitBox.mode = ""; fitBox.q = ""; lsFit("bds-fitbox-mode", ""); propShow = 48; renderProps(); return; }
+    const m = e.target.closest("[data-fitbox-mode]"); if (m) { fitBox.mode = m.dataset.fitboxMode; lsFit("bds-fitbox-mode", fitBox.mode); propShow = PAGE; renderProps(); return; }
+    if (e.target.closest("[data-fitbox-clear]")) { fitBox.mode = ""; fitBox.q = ""; lsFit("bds-fitbox-mode", ""); propShow = PAGE; renderProps(); return; }
     if (e.target.closest("[data-fitbox-ad]")) { setFitAd50(fitAdMin() >= 1); fitBoxSig = ""; renderProps(); state.renderClients?.(); return; }
     const r = e.target.closest("[data-fitp]"); if (r) openFitPop(r.dataset.fitp);
   });
   $("#prop-fitbox")?.addEventListener("input", (e) => {
     if (!e.target.matches("[data-fitbox-q]")) return;
     fitBox.q = e.target.value;
-    clearTimeout(fitBox.qT); fitBox.qT = setTimeout(() => { propShow = 48; renderProps(); }, 220);
+    clearTimeout(fitBox.qT); fitBox.qT = setTimeout(() => { propShow = PAGE; renderProps(); }, 220);
   });
   setTimeout(loadSavedSearches, 1500);
   setTimeout(renderExtHealth, 2500); setInterval(renderExtHealth, 15 * 60e3); // 28/12: 5 → 15 phút (source_health ~2,7 giây CPU / lần)
-  $("#near-box")?.addEventListener("click", (e) => {
+  onBox("click", (e) => {
     if (e.target.closest("[data-nq-more]")) { nqMoreOpen = !nqMoreOpen; renderProps(); return; }
     const b = e.target.closest("[data-nq]"); if (b) { if (b.dataset.nq === "reset" && activeSavedSearchId) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); } nearQuick(b.dataset.nq, b.dataset.v); }
     if (e.target.closest("#near-clear")) { activeSavedSearchId = null; activeSavedSearchPrevSeen = 0; setNewSince(0); renderSavedSearches(); }
   });
   let priceInputT = null;
-  $("#near-box")?.addEventListener("keydown", (e) => {
+  onBox("keydown", (e) => {
     if (e.target?.id !== "ss-q") return;
     if (e.key === "Escape") { ssQuery = ""; renderSavedSearches(); $("#ss-q")?.focus(); }
     if (e.key === "Enter") { e.preventDefault(); const first = $("#saved-search-box [data-ss-open]"); if (first) openSavedSearch(first.dataset.ssOpen); }
   });
-  $("#near-box")?.addEventListener("input", (e) => {
+  onBox("input", (e) => {
     // 25/12: ô tìm tên nhanh trong Tìm kiếm đã lưu — vẽ lại ngay, giữ con trỏ trong ô
     const ssq = e.target.closest("#ss-q");
     if (ssq) {
@@ -2836,7 +2914,7 @@ export function initProps() {
       if (id === "nq-pmax") PF2.price = val;
       if (id === "nq-smin") PF2.size = val && +val > 0 ? String(+val) : "";
       if (id === "nq-smax") PF2.sizeMax = val && +val > 0 ? String(+val) : "";
-      propShow = 48;
+      propShow = PAGE;
       const focusId = document.activeElement?.id;
       const selStart = document.activeElement?.selectionStart;
       renderProps();
@@ -2846,7 +2924,7 @@ export function initProps() {
       }
     }, 280);
   });
-  $("#near-box")?.addEventListener("click", (e) => {
+  onBox("click", (e) => {
     const lb = e.target.closest("[data-near-leo]"); if (lb) leoNearNow(lb);
     if (e.target.closest("[data-near-itandi]")) { const sp = searchPoint(); if (sp) liveSearchAt(sp); }
     const ab = e.target.closest("[data-near-atbb]"); if (ab) atbbNearNow(ab);
@@ -2866,6 +2944,8 @@ export function initProps() {
     const suUp = e.target.closest("[data-ss-up]"); if (suUp) moveSavedSearch(suUp.dataset.ssUp, -1);
     const suDn = e.target.closest("[data-ss-down]"); if (suDn) moveSavedSearch(suDn.dataset.ssDown, 1);
     const ssMore = e.target.closest("[data-ss-more]"); if (ssMore) { toggleSsBox(ssMore.dataset.ssMore); return; }
+    const ssSd = e.target.closest("[data-ss-side]");
+    if (ssSd) { setSsSide(nextSide(ssSide, ssSd.dataset.ssSide)); renderSavedSearches(); [...$$(`#saved-search-box [data-ss-side="${ssSd.dataset.ssSide}"]`)].find((b) => b.offsetParent)?.focus(); return; }
     const ssCol = e.target.closest("[data-ss-collapse]"); if (ssCol) { toggleSsShut(ssCol.dataset.ssCollapse); return; }
     const ssHot = e.target.closest("[data-ss-hot]"); if (ssHot) { e.stopPropagation(); openHotDlg(ssHot.dataset.ssHot); return; }
     const sd = e.target.closest("[data-ss-del]"); if (sd) deleteSavedSearch(sd.dataset.ssDel);
@@ -2904,24 +2984,24 @@ export function initProps() {
       renderProps();
     }
   });
-  $("#near-box")?.addEventListener("dragstart", (e) => {
+  onBox("dragstart", (e) => {
     const row = e.target.closest(".ss-row[data-ss-row]"); if (!row) return;
     dragSavedId = row.dataset.ssRow;
     row.classList.add("is-dragging");
     try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragSavedId); } catch {}
   });
-  $("#near-box")?.addEventListener("dragover", (e) => {
+  onBox("dragover", (e) => {
     const row = e.target.closest(".ss-row[data-ss-row]");
     if (!row || !dragSavedId || row.dataset.ssRow === dragSavedId) return;
     e.preventDefault();
     $$("#saved-search-box .ss-row.drag-over").forEach((r) => { if (r !== row) r.classList.remove("drag-over"); });
     row.classList.add("drag-over");
   });
-  $("#near-box")?.addEventListener("dragleave", (e) => {
+  onBox("dragleave", (e) => {
     const row = e.target.closest(".ss-row[data-ss-row]");
     if (row && !row.contains(e.relatedTarget)) row.classList.remove("drag-over");
   });
-  $("#near-box")?.addEventListener("drop", (e) => {
+  onBox("drop", (e) => {
     const row = e.target.closest(".ss-row[data-ss-row]");
     if (!row || !dragSavedId) return;
     e.preventDefault();
@@ -2931,7 +3011,7 @@ export function initProps() {
     dragSavedId = null;
     reorderSavedSearch(fromId, targetId);
   });
-  $("#near-box")?.addEventListener("dragend", () => {
+  onBox("dragend", () => {
     dragSavedId = null;
     $$("#saved-search-box .ss-row.is-dragging, #saved-search-box .ss-row.drag-over").forEach((r) => r.classList.remove("is-dragging", "drag-over"));
   });
@@ -3058,9 +3138,10 @@ export function initProps() {
       if (r.people >= 3) PF2.lay = "2";
     },
     // 27/12: kéo / phóng bản đồ xong → tải ĐỦ căn còn trống trong khung đang xem (không chỉ bộ căn nổi bật)
+    onMapWanted: () => showNha("map"),
     onViewport: (b) => { ensureBoxLoaded(b).catch(() => {}); },
     onChange: () => {
-      propShow = 48;
+      propShow = PAGE;
       if (nearOn() && !NEAR_SORTS.includes(PF2.sort)) PF2.sort = "fit";
       if (!nearOn() && NEAR_SORTS.includes(PF2.sort)) PF2.sort = "best";
       renderProps();
@@ -3077,20 +3158,20 @@ export function initProps() {
   let pqTimer = 0;
   $("#pq").addEventListener("input", () => {
     clearTimeout(pqTimer);
-    pqTimer = setTimeout(() => { propShow = 48; renderProps(); }, 220);
+    pqTimer = setTimeout(() => { propShow = PAGE; renderProps(); }, 220);
   });
   $$("#prop-chips button").forEach((b) => b.addEventListener("click", () => { propFilter = b.dataset.k; if (propFilter === "all" && !loadAll) { loadAll = true; loadProps(); } else renderProps(); }));
   $$("#prop-kind button").forEach((b) => b.addEventListener("click", () => { propKind = b.dataset.kind; renderProps(); }));
-  $("#prop-filters").addEventListener("change", (e) => { const s = e.target.closest("[data-pf]"); if (!s) return; propShow = 48; PF2[s.dataset.pf] = s.value; if (s.dataset.pf === "pref") PF2.city = ""; renderProps(); });
+  $("#prop-filters").addEventListener("change", (e) => { const s = e.target.closest("[data-pf]"); if (!s) return; propShow = PAGE; PF2[s.dataset.pf] = s.value; if (s.dataset.pf === "pref") PF2.city = ""; renderProps(); });
   $("#prop-filters").addEventListener("click", (e) => {
     const la = e.target.closest("[data-loadall]");
     if (la && !loadAll) { loadAll = true; toast("Đang tải toàn bộ kho căn…"); loadProps(); return; }
     const f = e.target.closest("[data-pft]"), r = e.target.closest("[data-pfreset]"), s = e.target.closest("[data-pfscope]"), l = e.target.closest("[data-pfleo]");
-    if (f || r || s || l) propShow = 48;
+    if (f || r || s || l) propShow = PAGE;
     if (f) { const k = f.dataset.pft; PF2.feats.has(k) ? PF2.feats.delete(k) : PF2.feats.add(k); renderProps(); }
     else if (s) { const k = s.dataset.pfscope; PF2[k] = !PF2[k]; renderProps(); }
     else if (l) { PF2.leoNoAd = !PF2.leoNoAd; renderProps(); }
-    else if (r) { pfAdvOpen = false; Object.assign(PF2, { pref: "", city: "", priceMin: "", price: "", lay: "", walk: "", size: "", sizeMax: "", fresh: "", src: "", allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false }); PF2.lays.clear(); PF2.feats.clear(); renderProps(); }
+    else if (r) { pfAdvOpen = false; Object.assign(PF2, { pref: "", city: "", priceMin: "", price: "", lay: "", walk: "", size: "", sizeMax: "", fresh: "", src: "", allArea: false, withNoAd: false, leoNoAd: false, over13: false, withExpired: false, withBoth: false }); PF2.lays.clear(); PF2.feats.clear(); renderProps(); }
     else if (e.target.closest("[data-pfjunk]")) cleanJunk();
     else if (e.target.closest("[data-near-itandi]")) liveSearchAt({ lat: NEAR.lat, lon: NEAR.lon, label: NEAR.label, km: NEAR.km });
     else if (e.target.closest("[data-near-leo]")) leoNearNow(e.target.closest("[data-near-leo]"));

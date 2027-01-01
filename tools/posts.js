@@ -14,7 +14,7 @@ export function srcLabel(code) {
 }
 const leadsFrom = (code) => (state.clients || []).filter((c) => c.src === code).length;
 /* ═════════ Trạng thái ═════════ */
-let mode = "prop", propId = "", channels = [], logs = [], chFilter = "todo", chType = "all", chQuery = "", chCountry = "all", ideaId = "";
+let mode = "prop", propId = "", channels = [], logs = [], chFilter = "todo", chType = "all", chQuery = "", chCountry = "all", ideaId = "", chShow = 15, chSig = "";
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* chế độ riêng tư */ } } };
 let gStyle = ls.get("bds-gstyle2") || "mini"; // 25/12: Long chốt bài siêu ngắn 4 dòng làm mặc định (khoá mới để bỏ lựa chọn "simple" cũ đã nhớ)
 // Ngôn ngữ bài đăng (11/12: tập trung khách nước ngoài → mặc định tiếng Anh cho mọi nền tảng + mọi nhóm, kể cả nhóm Việt)
@@ -271,7 +271,10 @@ export function renderPosts() {
   const cnt = $("#ch-count");
   cnt.textContent = `Hiện ${shown.length}/${channels.length} nhóm · Hôm nay đã đăng ${groupsToday} nhóm` + (groupsToday >= DAILY_GROUP_LIMIT ? ` — đã đủ ${DAILY_GROUP_LIMIT} nhóm, nên nghỉ để tránh bị Facebook chặn đăng bài.` : "");
   cnt.classList.toggle("warn", groupsToday >= DAILY_GROUP_LIMIT);
-  $("#channel-list").innerHTML = shown.length ? shown.map(([c, i]) => {
+  // 31/12: hiện 15 nhóm hợp nhất trước (đã xếp theo điểm) — trước vẽ cả trăm nhóm, trang dài 16.000px
+  const sig = [chFilter, chType, chCountry, chQuery].join("|"); if (sig !== chSig) { chSig = sig; chShow = 15; }
+  const more = $("#ch-more"), left = shown.length - chShow; more.hidden = left <= 0; if (left > 0) more.textContent = `Xem thêm ${Math.min(30, left)} nhóm (còn ${left})`;
+  $("#channel-list").innerHTML = shown.length ? shown.slice(0, chShow).map(([c, i]) => {
     const done = posted(c.kind, c.id);
     const last = logs.find((l) => l.channel_id === c.id);
     const sc = chScore(c), nLead = leadsFrom(chSrc(c));
@@ -413,6 +416,7 @@ export function initPosts() {
   });
   $("#open-page").href = PAGE_URL;
 
+  $("#ch-more").addEventListener("click", () => { chShow += 30; renderPosts(); });
   let st; $("#ch-search").addEventListener("input", (e) => { clearTimeout(st); st = setTimeout(() => { chQuery = e.target.value.trim(); renderPosts(); }, 200); });
   // Mở nhóm kế tiếp chưa đăng hôm nay theo thứ hạng (ưu tiên → điểm cao) + copy sẵn bài
   $("#ch-next").addEventListener("click", async () => {

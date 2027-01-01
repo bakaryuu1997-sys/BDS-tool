@@ -1,7 +1,7 @@
 // Metadata extraction, deduplication, filter evaluation, building_intel index & saved_search matcher (split from _bds.mjs).
 import {
   today, isStale, ageDays, initialCost, detailedInitialCost,
-  isRunning, isExpired, dealScore, canPost, monthlyRent, STATIONS, placeAlias, leoApOf,
+  isRunning, isExpired, dealScore, canPost, monthlyRent, STATIONS, placeAlias, leoApOf, bothDeposits,
 } from "../content.js";
 import { geocodeText, travelMin, kmBetween } from "../geo.js";
 import { resolveRailStation, resolveRailLine, nearestRailStation, buildTransitLookup } from "./_transit.mjs";
@@ -466,6 +466,7 @@ export function evaluatePropertyFilters(p, meta, opts) {
   const fails = [];
   if (opts.excludeMoshikomi && meta.moshikomi) fails.push("moshikomi");
   if (!opts.include_stale && isStale(p)) fails.push("stale");
+  if (!opts.include_both_deposits && bothDeposits(p)) fails.push("both_deposits");
   if (opts.sentSet?.has(p.id)) fails.push("already_sent");
   if (opts.has_photos && !(p.photos || []).length) fails.push("has_photos");
   const mRent = monthlyRent(p);
@@ -534,6 +535,7 @@ export function evaluatePropertyFilters(p, meta, opts) {
 export const FAIL_LABEL = {
   moshikomi: "Đã có người nộp hồ sơ / hết phòng",
   stale: "Chưa xác nhận còn trống trong 7 ngày (stale)",
+  both_deposits: "Vừa cọc vừa lễ — đầu vào cao, Long không đề xuất (xem lại: include_both_deposits=true)",
   already_sent: "Đã gửi cho khách trước đó",
   has_photos: "Chưa tải ảnh vào kho",
   budget: "Vượt ngân sách tháng",
@@ -613,6 +615,22 @@ export function safePublicUrl(raw) {
 const LOGIN_PORTALS = ["itandibb.com", "itandi.co.jp", "athome.jp", "reins.or.jp", "reins.jp", "es-square.net"];
 const LIVE_ENDED_RE = /(募集終了|募集を終了|掲載終了|掲載を終了|掲載期間が終了|成約済|成約しました|契約済|ご成約|申込済|この物件は(?:現在)?(?:募集|掲載|ご紹介)(?:され|し)ておりません|お探しの物件(?:情報)?は(?:見つかりません|掲載を終了|削除)|物件が見つかりません|ページが見つかりません)/i;
 
+/* 31/12: trang phòng Leo VẪN MỞ ĐƯỢC khi phòng đã có người (tiêu đề còn nguyên tên toà) → trước đây báo "vẫn còn đăng" cho phòng đã thuê.
+   Thử 70 phòng thật: còn cho thuê = đúng số phòng + 現況 "空室" / "退去予定"; hết = "現在、募集対象外です" (現況 居住中); số phòng không có = trang tìm kiếm chung.
+   Trả { gone, note } hoặc null khi trang không đủ dấu hiệu (không đoán). */
+export function leoRoomState(visible, url, title = "") {
+  const t = String(visible || "").normalize("NFKC").replace(/\s+/g, " ");
+  const room = (String(url || "").replace(/[?#].*$/, "").match(/\/([^/]+)\/?$/) || [])[1] || "";
+  const now = (t.match(/現況\s*(空室|退去予定|居住中)/) || [])[1];
+  if (/募集対象外/.test(t) || now === "居住中") return { gone: true, note: "Trang Leo ghi phòng này không còn cho thuê (募集対象外)" };
+  const sameRoom = room && [...t.matchAll(/号室\s*:\s*([0-9A-Za-z-]+)/g)].some((m) => m[1].toUpperCase() === room.toUpperCase());
+  if (sameRoom && now) return { gone: false, note: `Trang Leo còn cho thuê (${now})` };
+  if (!sameRoom && !now && /検索/.test(title)) return { gone: true, note: "Trang Leo không còn phòng này (trả về trang tìm kiếm)" };
+  return null;
+}
+// "どり～む" (app) và "どり〜む" (trang Leo) là 2 ký tự khác nhau → trước đây tưởng đổi toà nhà, tự ẩn phòng vẫn còn
+const sameChars = (s) => String(s || "").normalize("NFKC").replace(/[〜～~]/g, "~").toLowerCase();
+
 export async function liveCheckPublicListing(p) {
   const u = safePublicUrl(p.source_url);
   if (!u) return { checked: false, reason: "Không có source_url hợp lệ" };
@@ -644,7 +662,10 @@ export async function liveCheckPublicListing(p) {
     if (m) return { checked: true, gone: true, note: `Trang nguồn ghi "${m[0]}"` };
     const titleNow = ((html.match(/<meta[^>]+property=["']og:title["'][^>]*content=["']([^"']+)/i) || html.match(/<title[^>]*>([^<]+)/i) || [])[1] || "").trim();
     const key = p.source_title ? p.source_title.replace(/【[^】]*】|\[[^\]]*\]/g, " ").trim().split(/[\s（(｜|:：/／・,、]+/).find((x) => x.length >= 3) || "" : "";
-    if (key && titleNow && !titleNow.includes(key)) {
+    const leoState = host.endsWith("leopalace21.com") && /\/properties\/chintai\//.test(u.pathname) ? leoRoomState(visible, u.pathname, titleNow) : undefined;
+    if (leoState?.gone) return { checked: true, gone: true, note: leoState.note };
+    if (leoState === null) return { checked: false, reason: "Trang Leo đổi mẫu — không đọc được phòng còn hay hết" };
+    if (!leoState && key && titleNow && !sameChars(titleNow).includes(sameChars(key))) {
       return { checked: true, gone: true, note: `Trang nguồn không còn toà nhà này ("${titleNow.slice(0, 50)}")` };
     }
     const isLeoHost = host.endsWith("leopalace21.com");
@@ -660,7 +681,7 @@ export async function liveCheckPublicListing(p) {
     const photos = [...new Set(rawImgs
       .map((srcUrl) => { try { return new URL(srcUrl, cur).href; } catch { return null; } })
       .filter((srcUrl) => srcUrl && /^https?:/.test(srcUrl) && !BAD_IMG_RE.test(srcUrl) && (!isLeoHost || LEO_ROOM_IMG_RE.test(srcUrl))))].slice(0, 8);
-    return { checked: true, gone: false, note: "Trang nguồn vẫn còn đăng", owner_site: isLeoHost, photos };
+    return { checked: true, gone: false, note: leoState?.note || "Trang nguồn vẫn còn đăng", owner_site: isLeoHost, photos };
   } catch (e) {
     return { checked: false, reason: e?.message || "Lỗi mạng khi kiểm tra nguồn" };
   } finally {
@@ -883,6 +904,7 @@ export async function buildSavedSearchCrit(args = {}) {
 export function matchPropWithSavedCrit(p, meta, crit = {}, transitCache = null) {
   if (Array.isArray(crit?.excluded_ids) && crit.excluded_ids.includes(p.id)) return false;
   if (Array.isArray(crit?.sent_ids) && crit.sent_ids.includes(p.id)) return false;
+  if (bothDeposits(p)) return false; // 1/1 (Long): vừa cọc vừa lễ → không báo cho khách
   const f = crit?.f || {};
   const mcp = crit?.mcp || {};
   const m = monthlyRent(p);
